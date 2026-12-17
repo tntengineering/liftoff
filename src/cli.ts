@@ -24,10 +24,10 @@ import type { PipelineTriggerRequest } from "./storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS } from "./storage/index.ts";
 
 const HELP_TEXT = `
-Subscription Agent Starter CLI
+LiftOff CLI — Autonomous Subscription Cloud Agents
 
 Usage:
-  agent-starter <command> [options]
+  liftoff <command> [options]
 
 Easy Onboarding & Day-2 Commands:
   install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)

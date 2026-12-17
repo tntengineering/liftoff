@@ -36,16 +36,16 @@ Copy [`deploy/admin/claude-managed-settings.json`](../deploy/admin/claude-manage
 ```json
 {
   "extraKnownMarketplaces": {
-    "agent-starter": {
+    "liftoff": {
       "source": {
         "source": "github",
-        "repo": "tntengineering/agent-starter"
+        "repo": "tntengineering/liftoff"
       },
       "autoUpdate": true
     }
   },
   "enabledPlugins": {
-    "cloud-agent@agent-starter": true
+    "cloud-agent@liftoff": true
   }
 }
 ```
