@@ -1,5 +1,9 @@
 # Multi-Agent Orchestration (`AGENT_MODE=team`)
 
+<p align="center">
+  <img src="assets/multi-agent-banner.svg" alt="LiftOff Multi-Agent Team Engine — Orchestrator, Parallel Specialists, and Independent QA Reviewer" width="100%" />
+</p>
+
 LiftOff includes a built-in, crash-safe **Multi-Agent Team Engine** ([`src/agent/team.ts`](../src/agent/team.ts)) configured via [`agent/team.json`](../agent/team.json) and Markdown role instructions in [`agent/roles/`](../agent/roles/).
 
 ---

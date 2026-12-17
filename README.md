@@ -119,6 +119,10 @@ Even when a Claude Artifact already refreshes on a daily schedule inside Claude,
 <a id="multi-agent-teams"></a>
 ## 🤝 Multi-Agent Teams (`AGENT_MODE=team`) vs. Codex / Claude Desktop Sessions
 
+<p align="center">
+  <img src="docs/assets/multi-agent-banner.svg" alt="LiftOff Multi-Agent Team Engine — Orchestrator, Isolated Specialists, and Independent QA Reviewer" width="100%" />
+</p>
+
 Running parallel threads in **Codex Desktop** or **Claude Desktop** is great while you are actively coding at your desk—but LiftOff's built-in `Orchestrator -> Implementers -> QA Reviewer` mode ([`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md)) solves a fundamentally different problem:
 
 | Dimension | Codex Desktop / Claude Desktop Sessions | **LiftOff Cloud Multi-Agent (`AGENT_MODE=team`)** |
