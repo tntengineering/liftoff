@@ -12,6 +12,31 @@ Born out of production operations at **TNT Growth**, LiftOff gives non-technical
 
 ---
 
+## Why LiftOff Instead of Built-In Scheduled Tasks or Artifacts?
+
+ChatGPT Scheduled Tasks, Claude Scheduled Tasks, and Claude Artifacts are great for quick personal reminders or one-off prototypes—but you hit a wall the moment you try to run real operational work for yourself or a team:
+
+| Capability | ChatGPT / Claude Web Scheduled Tasks & Artifacts | Local Desktop Cron / Cowork | **LiftOff** |
+|---|---|---|---|
+| **Runs when your laptop is closed / offline** | Yes, but inside a locked-down consumer chat sandbox | **No** — stops when your Mac sleeps or loses Wi-Fi | **Yes** — runs 24/7 on a ~$0–$7/mo cloud runner |
+| **Connects private APIs, scripts & MCPs safely** | Limited to consumer connectors; risky to paste API tokens in prompts | Uses local `.env` files on one person's laptop | **Full scripts + MCPs** with tokens loaded from Secret Manager into RAM-only `tmpfs` |
+| **Persistent multi-month memory & caching** | Stateless chat threads; Artifacts reset on refresh | Local files stuck on your hard drive | **Embedded SQLite + 90-day backups** + SHA-256 caching so unchanged items aren't re-judged |
+| **Shared team web app with saved edits** | Static / single-player; teammates can't save overrides back to tomorrow's run | None (localhost only) | **Private Google Sign-In / Cloudflare dashboard** with filters, CSV export, "Run Now", and persistent team notes |
+| **Switch AI accounts or providers anytime** | Locked to one account and one vendor | Manual re-login per tool | **1 command (`/switch-account`)** switches personal <-> work seats or swaps **Claude <-> Codex <-> Gemini** |
+| **Deterministic anti-hallucination & secret gates** | Pure chat output | Up to you to build | **Strict JSON Schemas + auto-retry + outbound secret scanner** that halts before leaking credentials |
+
+---
+
+## What People Build With LiftOff (Use Cases)
+
+- **Morning Engineering & SLA Triage Desk:** Wakes up at 7:00 AM, pulls open tickets, PRs, and incidents from ClickUp, Linear, or GitHub, evaluates what is genuinely blocked vs. stale against your team rubric, and updates a shared Google Sign-In dashboard where leads add coaching or override notes.
+- **RevOps, Churn & Lead Signal Radar:** Checks CRM pipeline shifts, Stripe webhook anomalies, or call transcripts every hour, flags high-intent buyers or at-risk renewals with cited evidence, and gives the revenue team a filterable board + 1-click CSV export.
+- **Support & Escalation Watchdog:** Polls Intercom, Zendesk, or Slack channels every 15 minutes during business hours, spots unacknowledged P1s or sentiment drops, and lets on-call operators click **"Trigger Run Now"** or override priorities in the browser.
+- **Daily Ad Pacing, Finance & Competitor Briefings:** Pulls ad spend, analytics, or competitor pricing/changelog updates overnight, tracks week-over-week trends in SQLite, and has an executive briefing waiting before your 8:30 AM standup.
+- **"Graduate My Local Agent Folder" Without a Rewrite:** Take any working `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` folder of skills, `.mcp.json` servers, and Python/Node scripts off your laptop so your team can rely on it while you're on vacation—without rewriting it onto per-token OpenAI/Anthropic SDKs and managed databases.
+
+---
+
 ## Not Technical? Start Right Inside Claude, Codex, or Gemini (Zero GitHub Required)
 
 Users **never need a GitHub account, `git`, or `github.com`**—both installation and cloud deployment work directly from chat:
