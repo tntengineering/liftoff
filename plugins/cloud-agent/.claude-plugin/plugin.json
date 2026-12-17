@@ -1,5 +1,5 @@
 {
   "name": "cloud-agent",
-  "version": "1.0.0",
-  "description": "Turn any local Claude Code or OpenAI Codex agent into an autonomous cloud agent with optional web dashboard—using plain-English prompts."
+  "version": "1.1.0",
+  "description": "Guided plain-English wizard to create or move any Claude, Codex, or Gemini agent to run automatically in the cloud on a schedule (even when your laptop is closed), with subscription-only billing and an optional team dashboard."
 }

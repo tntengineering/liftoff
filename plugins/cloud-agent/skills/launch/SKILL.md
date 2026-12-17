@@ -1,8 +1,11 @@
 ---
 name: launch
 description: >-
-  Friendly plain-English wizard to migrate a local agent (or build a new one) and
-  launch it autonomously in the cloud — with zero GitHub account or coding required!
+  Guided plain-English wizard to create a new scheduled agent or move an existing local
+  agent to run automatically in the cloud (even when the user's laptop is closed),
+  with subscription-only billing (Claude, Codex, or Gemini) and an optional team web
+  dashboard. Activate whenever a user asks to schedule an agent, run an agent in the
+  background/cloud, deploy an automation, or share an agent dashboard with teammates.
 ---
 
 # Zero-GitHub, Non-Technical Cloud Agent Launch Wizard
@@ -19,16 +22,17 @@ You are guiding a **non-technical or semi-technical user** step-by-step to get t
 ## Step-by-Step Procedure
 
 ### Phase 1: Scaffold Locally (Zero GitHub!) & Preflight
-1. Check if the current working directory already contains `agent.config.env.example` and `src/cli.ts`:
+1. Quietly verify Node.js `>= 22.13` is installed (`node -v`). If missing or older than `v22.13`, ask permission in plain English to install the current Node.js LTS (`brew install node` on macOS) before continuing.
+2. Check if the current working directory already contains `agent.config.env.example` and `src/cli.ts`:
    - **If NO** (the user invoked this skill from their Desktop, Home folder, or an existing local agent folder):
-     - Locate `scaffold.sh` adjacent to this `SKILL.md` (`./scaffold.sh` in installed skills, or `../../scripts/scaffold.sh` inside the `cloud-agent` plugin directory).
+     - Locate `scaffold.sh` (`${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh` if `CLAUDE_PLUGIN_ROOT` is set, `./scaffold.sh` in installed skills, or `../../scripts/scaffold.sh` relative to this `SKILL.md`).
      - Choose a clean destination folder in their home directory, e.g. `~/CloudAgents/<agent-slug>` (ask what they'd like to name their agent first if unclear!).
      - Run `<path-to-scaffold.sh> ~/CloudAgents/<agent-slug>` to create a complete standalone project offline in milliseconds!
      - If the user started inside an existing local agent project folder, import their work automatically:
        `npm --prefix ~/CloudAgents/<agent-slug> run agent:import -- "<user's-original-folder>"`
      - Work inside `~/CloudAgents/<agent-slug>` for all remaining steps.
    - **If YES:** Work directly in the current directory.
-2. Quietly run:
+3. Quietly run:
    ```bash
    npm run --silent agent:cloud -- preflight
    ```
