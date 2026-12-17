@@ -30,7 +30,7 @@ fi
 
 mkdir -p "${DEST_DIR}"
 
-for f in package.json package-lock.json tsconfig.json tsconfig.build.json Dockerfile .dockerignore .gitignore .editorconfig cloudbuild.yaml agent.config.env.example .env.example LICENSE README.md ONBOARDING.md CLAUDE.md AGENTS.md; do
+for f in package.json package-lock.json tsconfig.json tsconfig.build.json Dockerfile docker-compose.yml .dockerignore .gitignore .editorconfig cloudbuild.yaml agent.config.env.example .env.example LICENSE README.md ONBOARDING.md CLAUDE.md AGENTS.md; do
   if [[ -f "${SRC_ROOT}/${f}" ]]; then
     cp "${SRC_ROOT}/${f}" "${DEST_DIR}/${f}"
   fi

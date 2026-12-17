@@ -28,6 +28,7 @@
     ".agents",
     ".github",
     "Dockerfile",
+    "docker-compose.yml",
     ".dockerignore",
     ".gitignore",
     ".editorconfig",

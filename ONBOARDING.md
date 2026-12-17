@@ -58,28 +58,14 @@ Ask:
 2. Run a local dry-run (`npm run agent:run -- --dry-run`) and show them a short, celebratory 2-sentence preview of what their agent produced!
    *(Tip: Mention they can also view it locally anytime with `npm run agent:serve`.)*
 
-### Step 5: Cloud Launch (Zero Console Clicking)
-1. **Verify Google Cloud readiness:**
-   - Mention upfront: *"This runs on Google Cloud's smallest micro server (~$0–$7/month, often covered by free tier) and uses your existing Claude/ChatGPT subscription so there are zero per-token AI charges."*
-   - If `gcloud` isn't installed, offer to install it (`brew install --cask google-cloud-sdk` on macOS) with their permission.
-   - If `gcloud` isn't logged in, run or guide `gcloud auth login` (opens their normal web browser).
-   - Let them pick from the `gcpProjects` list found in Step 1 (or enter a Project ID) and save `GCP_PROJECT_ID` in `agent.config.env`.
-2. **Provision Cloud Infrastructure (Directly From Their Computer — Zero GitHub Needed!):**
-   - Run `./deploy/provision-gcp.sh` (or `./deploy/provision-gcp.sh --no-ui` when `UI_ENABLED="false"`).
-   - This uploads their local project directly to Google Cloud Build and sets up the runner VM, private storage, backups, and optional Cloud Run Google Sign-In dashboard—with **no GitHub account, `git`, or `gh` CLI required**! *(If they do happen to use GitHub, committing/pushing is optional and `provision-gcp.sh` auto-wires GitHub Actions variables too.)*
-3. **Connect External Secrets (if their agent needs Slack/ClickUp/GitHub/etc.):**
-   - Guide them through `npm run agent:cloud -- add-secret <ENV_NAME>` using hidden terminal input so keys go straight into Google Secret Manager.
-4. **Connect Their AI Subscription (Browser Sign-In, Zero SSH):**
-   - Run or guide `./deploy/connect-subscription.sh`.
-5. **Verify Live Cloud Run & Hand Off:**
-   - Trigger their first cloud run (`npm run agent:cloud -- run-now`) and check `npm run agent:cloud -- status`.
-   - Give them:
-     1. Their **clickable Dashboard URL** (if enabled)
-     2. Their **active schedule** in plain English
-     3. Everyday commands they can use anytime:
-        - `/status` — *"How is my agent doing?"*
-        - `/run-now` — *"Run my agent right now"*
-        - `/switch-account` — *"Switch to a different work/personal account or switch between Claude, Codex, and Gemini"*
-        - `/share colleague@company.com` — *"Give a teammate access to the dashboard"*
-        - `/secrets` — *"Add or update an API key"*
-        - *"Update my schedule / instructions"* -> runs `npm run agent:cloud -- deploy` directly to Google Cloud!
+### Step 5: Cloud Launch (Zero Lock-In — GCP, Any VPS, or Docker!)
+Ask where they prefer to host their agent (**Google Cloud**, **any DigitalOcean / Hetzner / Lightsail / Linux server**, or **Docker**):
+- **If deploying to any Linux server / VPS (DigitalOcean, Hetzner, Lightsail, Linode):**
+  Run `./deploy/deploy-ssh-vm.sh <user@server-ip>` followed by `./deploy/connect-subscription.sh`!
+- **If deploying via Docker (Coolify, Portainer, Home Lab):**
+  Run `docker compose up -d --build`.
+- **If deploying to Google Cloud:**
+  1. Mention upfront: *"This runs on Google Cloud's smallest micro server (~$0–$7/month, often covered by free tier) and uses your existing subscription so there are zero per-token AI charges."*
+  2. If `gcloud` isn't installed/logged in, guide `gcloud auth login`, let them pick from `gcpProjects` found in Step 1, and save `GCP_PROJECT_ID` in `agent.config.env`.
+  3. Run `./deploy/provision-gcp.sh` (or `--no-ui`), connect secrets if needed (`npm run agent:cloud -- add-secret`), run `./deploy/connect-subscription.sh`, and verify their first cloud run (`npm run agent:cloud -- run-now`).
+- **Hand Off:** Give them their clickable Dashboard URL (if enabled), their plain-English schedule, and their everyday commands (`/status`, `/run-now`, `/learn`, `/switch-account`, `/share`, `/secrets`)!

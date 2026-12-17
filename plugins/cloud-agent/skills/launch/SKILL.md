@@ -55,15 +55,16 @@ Then ask one friendly question at a time:
 1. Write `agent.config.env` cleanly (resolving `AGENT_SCHEDULE_ONCALENDAR` via `node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<phrase>" --timezone "<tz>"`).
 2. Run a local dry-run (`npm run agent:run -- --dry-run`) and share a short 2-sentence preview of what their agent produced!
 
-### Phase 4: Direct-to-Cloud Launch (Only Google Sign-In Needed — Zero GitHub!)
-1. Explain upfront: *"This runs on Google Cloud's micro server (~$0–$7/month, often covered by free tier) and uses your existing Claude/ChatGPT subscription with zero per-token AI bills."*
-2. Check `gcloud` from preflight:
-   - If `gcloud` isn't installed, offer to install Google Cloud CLI (`brew install --cask google-cloud-sdk` on Mac) after asking permission.
-   - If `gcloud` isn't signed in, run or guide `gcloud auth login` (opens their normal web browser).
-   - Let them pick one of their detected Google Cloud projects (or type a Project ID) and save `GCP_PROJECT_ID` in `agent.config.env`.
-3. Run `./deploy/provision-gcp.sh` (or `./deploy/provision-gcp.sh --no-ui` if `UI_ENABLED="false"`). This builds and deploys **directly from their computer to Google Cloud** with zero GitHub repository needed! *(If they happen to have a GitHub remote configured, it also auto-wires GitHub Actions variables as a bonus.)*
-4. Connect their AI subscription via `./deploy/connect-subscription.sh` (opens their browser—zero Linux/SSH commands!).
-5. Trigger their first live cloud run via `npm run agent:cloud -- run-now`, check `npm run agent:cloud -- status`, and celebrate by sharing:
+### Phase 4: Deploy Anywhere (Zero Cloud Lock-In & Zero GitHub Needed!)
+1. Ask where they'd like their agent to run in plain English:
+   - **Option A — Any DigitalOcean, Hetzner, Lightsail, or Linux Server (`user@server-ip`):**
+     Run `./deploy/deploy-ssh-vm.sh <user@server-ip>` (or `--no-ui` if `UI_ENABLED="false"`), then `./deploy/connect-subscription.sh`. Zero GCP or GitHub account needed!
+   - **Option B — Docker / Self-Hosted (`docker compose up -d --build`):**
+     Great for Coolify, Portainer, Railway, or an always-on Mac/Linux mini server!
+   - **Option C — Google Cloud (`./deploy/provision-gcp.sh`):**
+     Explain upfront: *"Runs on Google Cloud's micro server (~$0–$7/month, often covered by free tier) and uses your existing subscription with zero per-token AI bills."*
+     Check `gcloud` from preflight (offer `brew install --cask google-cloud-sdk` and `gcloud auth login` if needed), let them pick a project from `gcpProjects`, save `GCP_PROJECT_ID`, run `./deploy/provision-gcp.sh`, and run `./deploy/connect-subscription.sh`.
+2. Trigger their first live cloud run (`npm run agent:cloud -- run-now` on GCP, or `ssh <host> "sudo systemctl start <slug>-run.service"` on SSH servers) and celebrate by sharing:
    - Their clickable **Web Dashboard URL** (if enabled)
    - Their active schedule in plain English
-   - How to manage it anytime in plain English (`/status`, `/run-now`, `/switch-account`, `/share`, `/secrets`, or *"Change my schedule / rules"* -> `npm run agent:cloud -- deploy`)!
+   - How to manage it anytime in plain English (`/status`, `/run-now`, `/learn`, `/switch-account`, `/share`, `/secrets`)!

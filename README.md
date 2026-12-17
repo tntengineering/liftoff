@@ -10,26 +10,31 @@
 </p>
 
 <p align="center">
+  <a href="#our-goal">💡 Our Goal</a> •
   <a href="#zero-github-quickstart">🚀 Quickstart (No GitHub)</a> •
+  <a href="#deploy-anywhere">🌍 Deploy Anywhere (No Lock-In)</a> •
   <a href="#why-liftoff">⚡ vs. Scheduled Tasks &amp; Artifacts</a> •
   <a href="#use-cases">🎯 Use Cases</a> •
   <a href="#multi-agent-teams">🤝 Multi-Agent Teams</a> •
   <a href="#plain-english-commands">💬 Slash Commands</a> •
-  <a href="#under-the-hood">🧠 Memory &amp; Crash Recovery</a> •
-  <a href="#roadmap">🗺️ Roadmap</a> •
-  <a href="#docs-index">📚 Docs</a>
+  <a href="#under-the-hood">🧠 Memory &amp; Recovery</a> •
+  <a href="#roadmap">🗺️ Roadmap</a>
 </p>
+
+<a id="our-goal"></a>
+> **💡 Our Goal:** Make it easy for *anyone*—without needing to be deeply technical—to put AI agents to real work **without the extra cost of per-token API billing**, and **without locking you into any single AI vendor or cloud platform**. Use the flat-rate Claude, ChatGPT, or Gemini subscription you already pay for, set it up in plain English, and deploy wherever you want—Google Cloud, DigitalOcean, Cloudflare, Hetzner, AWS, Fly.io, Docker, or your own server.
 
 ---
 
 ### ✨ Features at a Glance (Click Any Feature to Jump)
 
-- 🚀 [**Zero-Code & Zero-GitHub Onboarding**](#zero-github-quickstart) — Pre-install on your Claude Org / Codex fleet or launch from a point-and-click browser wizard (`npm run setup`) without ever touching `git` or cloud consoles.
-- 💸 [**$0 Per-Token API Bills & Instant Account Switching**](#subscription-only-billing) — Uses your flat-rate Claude, ChatGPT Codex, or Google Gemini subscription via browser OAuth while actively blocking per-token API & Vertex keys (`/switch-account` swaps seats or providers in one step).
+- 🚀 [**Plain-English, Zero-GitHub Onboarding**](#zero-github-quickstart) — Pre-install on your Claude Org / Codex fleet or click through the local browser wizard (`npm run setup`) with zero coding or `git` required.
+- 💸 [**$0 Extra API Billing & Instant Account Switching**](#subscription-only-billing) — Runs on your existing flat-rate Claude, ChatGPT Codex, or Google Gemini subscription while actively blocking pay-per-token API keys (`/switch-account` swaps seats or providers in one step).
+- 🌍 [**Deploy Anywhere — Zero Platform Lock-In**](#deploy-anywhere) — 1-command deploy to Google Cloud (`provision-gcp.sh`), *any* DigitalOcean / Hetzner / Lightsail / Linux server (`deploy-ssh-vm.sh`), or Docker Compose (`docker-compose.yml`), backed by pluggable Local, GCS, or S3/R2 storage.
 - 🤝 [**Autonomous Multi-Agent Teams (`Orchestrator -> Implementers -> QA`)**](#multi-agent-teams) — Mix Claude, Codex, and Gemini across specialist roles in isolated sandboxes with automatic QA revision loops.
 - 🧠 [**Persistent Cross-Run Memory & Safe Self-Improvement**](#memory-and-self-improvement) — Bounded SQLite memory with auto-compaction plus a self-improvement loop that learns from human dashboard overrides (`propose` 1-click approval or `autonomous` mode).
-- 🛡️ [**Crash-Proof Cloud Recovery & Zero Re-Login**](#crash-proof-recovery) — Mid-run SQLite checkpoints resume right where an interrupted run stopped, and all 3 subscription sessions are backed up encrypted in Secret Manager.
-- 📊 [**Optional Portable Team Dashboard**](#optional-team-dashboard) — Deploy behind Google Sign-In (IAP), Cloudflare Access, or token auth anywhere Docker/S3/R2 runs—or disable the UI completely (`UI_ENABLED=false`).
+- 🛡️ [**Crash-Proof Cloud Recovery & Zero Re-Login**](#crash-proof-recovery) — Mid-run SQLite checkpoints resume right where an interrupted run stopped, and subscription sessions survive reboots.
+- 📊 [**Optional Portable Team Dashboard**](#optional-team-dashboard) — Host on Cloud Run (IAP), Cloudflare, DigitalOcean, Fly.io, Render, or your VPS—or disable the UI completely (`UI_ENABLED=false`).
 - ⚡ [**Built Beyond Chat Scheduled Tasks & Static Artifacts**](#why-liftoff) — Born out of production operations at **TNT Growth** for real, stateful team workflows.
 
 ---
@@ -104,6 +109,20 @@ Opens **`http://127.0.0.1:8080/setup`** where you can import a local folder in 1
 
 ---
 
+<a id="deploy-anywhere"></a>
+## 🌍 Deploy Anywhere — Zero Cloud or AI Vendor Lock-In
+
+LiftOff uses **zero cloud-specific SDKs** and **zero runtime npm dependencies**. Your agent, SQLite database, storage adapter (`local`, `gcs`, or S3-compatible `s3`), and optional UI are completely portable across providers:
+
+| Platform / Host | How It Runs Today | One-Line Deploy |
+|---|---|---|
+| **DigitalOcean / Hetzner / Lightsail / Linode / Any Linux VPS** | Runs scheduled agent + trigger watcher + optional UI directly on any Ubuntu/Debian box (with local disk or S3/Spaces/R2 sync) | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
+| **Google Cloud Platform (GCP)** | Free-tier eligible `e2-micro` runner VM + private GCS backups + optional Cloud Run Google Sign-In (IAP) UI | `./deploy/provision-gcp.sh` |
+| **Docker / Coolify / Portainer / Railway / Home Server** | Portable container + Compose stack running the dashboard and trigger watcher anywhere Docker runs | `docker compose up -d --build` |
+| **Cloudflare / Fly.io / Render / Vercel (Split UI)** | Sync state via **Cloudflare R2 / DigitalOcean Spaces / Fly Tigris** (`STORAGE_BACKEND=s3`) and gate the UI with **Cloudflare Access** or `UI_AUTH_TOKEN` | See [`docs/UI_DEPLOYMENT.md`](docs/UI_DEPLOYMENT.md) |
+
+---
+
 <a id="plain-english-commands"></a>
 ## 💬 Everyday Plain-English Commands
 
@@ -151,11 +170,10 @@ flowchart LR
 <a id="roadmap"></a>
 ## 🗺️ Roadmap
 
-LiftOff's storage (`GCS` + zero-SDK `S3`/`R2`) and auth (`IAP` + `Cloudflare Access` + `Bearer/Basic Token`) layers are already cloud-agnostic. Next up on the roadmap:
+Today you can already deploy to **Google Cloud**, **any SSH Linux VPS** (DigitalOcean, Hetzner, Lightsail, Linode), **Docker Compose**, and any **S3/R2** host. Next up to make non-GCP cloud creation even more turnkey:
 
-- [ ] **1-Command DigitalOcean Deployment (`deploy/provision-digitalocean.sh`):** Provision a low-cost Droplet runner (`doctl`) + DigitalOcean Spaces (S3) state sync + optional App Platform UI.
-- [ ] **First-Class Cloudflare Deployment (`deploy/provision-cloudflare.sh`):** Turnkey Cloudflare R2 state bucket + Cloudflare Containers / Workers UI gated by Cloudflare Zero Trust Access.
-- [ ] **Fly.io, Hetzner & AWS Lightsail Provisioners:** 1-command runner & UI setup for Fly Machines + Tigris S3, €4/mo Hetzner Cloud VMs, and AWS Lightsail + S3 + SSM Parameter Store.
+- [ ] **Automated API Provisioners (`doctl` & Cloudflare):** 1-click VM/container creation on **DigitalOcean** and **Cloudflare Containers / Workers** without even creating a droplet first.
+- [ ] **Native Fly.io & AWS Lightsail CLI Provisioners:** Automated `flyctl` Machine + Tigris setup and 1-command AWS Lightsail + S3 + SSM setup.
 - [ ] **Plug-and-Play Connector & Notification Starters:** Drop-in templates for Slack digests, Linear, ClickUp, Gmail, Notion, HubSpot, and inbound webhooks.
 
 ---

@@ -59,6 +59,56 @@ set -a && source "${CONFIG_FILE}" && set +a
 AGENT_SLUG="${AGENT_SLUG:-my-agent}"
 PREV_CLI="${AGENT_CLI:-claude}"
 TARGET_CLI="${OVERRIDE_CLI:-${PREV_CLI}}"
+DEPLOY_TARGET="${DEPLOY_TARGET:-gcp}"
+SSH_HOST="${DEPLOY_SSH_HOST:-}"
+
+if [[ "${DEPLOY_TARGET}" == "ssh" ]]; then
+  if [[ -z "${SSH_HOST}" ]]; then
+    echo "ERROR: DEPLOY_SSH_HOST must be set in ${CONFIG_FILE} when DEPLOY_TARGET=ssh." >&2
+    exit 1
+  fi
+  echo ""
+  echo "=================================================================="
+  echo " Subscription-Only Sign-In -> SSH Server (${SSH_HOST})"
+  echo "=================================================================="
+  if [[ "${TARGET_CLI}" == "claude" ]]; then
+    if command -v claude >/dev/null 2>&1; then
+      claude setup-token || true
+    else
+      npx --yes @anthropic-ai/claude-code@latest setup-token || true
+    fi
+    read -r -s -p "Paste your Claude setup-token here and press Enter: " CLAUDE_OAT
+    echo ""
+    ssh "${SSH_HOST}" "sudo install -d -m 0700 /etc/${AGENT_SLUG} && sudo touch /etc/${AGENT_SLUG}/secrets.env && sudo chmod 0600 /etc/${AGENT_SLUG}/secrets.env && sudo sed -i '/^CLAUDE_CODE_OAUTH_TOKEN=/d' /etc/${AGENT_SLUG}/secrets.env"
+    printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "${CLAUDE_OAT}" | ssh "${SSH_HOST}" "sudo tee -a /etc/${AGENT_SLUG}/secrets.env >/dev/null"
+    echo "Connected! '${AGENT_SLUG}' on ${SSH_HOST} now uses your Claude subscription."
+    exit 0
+  elif [[ "${TARGET_CLI}" == "codex" ]]; then
+    if [[ "${SWITCH_ACCOUNT}" == "true" ]]; then
+      ssh "${SSH_HOST}" "sudo -iu agent codex logout || true" >/dev/null 2>&1 || true
+    fi
+    ssh -t "${SSH_HOST}" "sudo -iu agent codex login --device-auth"
+    echo "Connected! '${AGENT_SLUG}' on ${SSH_HOST} now uses your ChatGPT Codex subscription."
+    exit 0
+  elif [[ "${TARGET_CLI}" == "gemini" ]]; then
+    TMP_GEMINI_HOME="$(mktemp -d)"
+    chmod 0700 "${TMP_GEMINI_HOME}"
+    trap 'rm -rf "${TMP_GEMINI_HOME}"' EXIT
+    mkdir -p "${TMP_GEMINI_HOME}/.gemini"
+    printf '{"selectedAuthType":"oauth-personal"}\n' > "${TMP_GEMINI_HOME}/.gemini/settings.json"
+    if [[ "${SWITCH_ACCOUNT}" != "true" && -f "${HOME}/.gemini/oauth_creds.json" ]]; then
+      cp "${HOME}/.gemini/oauth_creds.json" "${TMP_GEMINI_HOME}/.gemini/oauth_creds.json"
+    else
+      GEMINI_CLI_HOME="${TMP_GEMINI_HOME}" npx --yes @google/gemini-cli@latest -p "Reply OK" || true
+    fi
+    ssh "${SSH_HOST}" "sudo install -d -m 0700 -o agent -g agent /home/agent/.gemini"
+    scp -q "${TMP_GEMINI_HOME}/.gemini/oauth_creds.json" "${SSH_HOST}:/tmp/gemini_oauth_creds.json"
+    ssh "${SSH_HOST}" "sudo mv /tmp/gemini_oauth_creds.json /home/agent/.gemini/oauth_creds.json && sudo chown agent:agent /home/agent/.gemini/oauth_creds.json && sudo chmod 0600 /home/agent/.gemini/oauth_creds.json && printf '{\"selectedAuthType\":\"oauth-personal\"}\n' | sudo -u agent tee /home/agent/.gemini/settings.json >/dev/null"
+    echo "Connected! '${AGENT_SLUG}' on ${SSH_HOST} now uses your Google Gemini subscription."
+    exit 0
+  fi
+fi
+
 PROJECT_ID="${GCP_PROJECT_ID:?GCP_PROJECT_ID must be set in ${CONFIG_FILE}}"
 REGION="${GCP_REGION:-us-east1}"
 ZONE="${GCP_ZONE:-${REGION}-b}"
