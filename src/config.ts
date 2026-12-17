@@ -179,7 +179,7 @@ export function normalizeEmail(raw: string): string | undefined {
   const parts = lower.split("@");
   if (parts.length !== 2) return undefined;
   const [local, domain] = parts;
-  if (!local || !domain || !domain.includes(".")) return undefined;
+  if (!local || !domain || (!domain.includes(".") && domain !== "localhost")) return undefined;
   if (/[\s,:;<>"\\]/.test(lower)) return undefined;
   return lower;
 }
