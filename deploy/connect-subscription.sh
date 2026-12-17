@@ -1,19 +1,53 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Browser-Bridge Subscription Authenticator (`deploy/connect-subscription.sh`)
+# Browser-Bridge Subscription Authenticator & Account Switcher
+# (`deploy/connect-subscription.sh`)
 #
-# Connects the user's flat-rate Claude or ChatGPT Codex subscription to their
-# cloud runner VM WITHOUT requiring Linux/SSH expertise:
+# Connects (or switches!) your flat-rate Claude, ChatGPT Codex, or Google Gemini
+# subscription on the cloud runner VM using your laptop's normal web browser.
 #
-# - Claude (`AGENT_CLI=claude`): Runs `claude setup-token` right on the user's
-#   laptop (opens their normal browser!) and pipes the token straight into
-#   Google Secret Manager (`${AGENT_SLUG}-claude-oauth-token`). Zero SSH!
-# - Codex (`AGENT_CLI=codex`): Starts `codex login --device-auth` on the VM and
-#   displays the 1-click browser verification link + 8-letter code.
+# Why zero API fees?
+#   This never uses pay-per-token API keys (ANTHROPIC_API_KEY, OPENAI_API_KEY,
+#   and GEMINI_API_KEY are actively stripped at runtime). Your cloud runner
+#   uses your existing flat-rate subscription login instead.
+#
+# Usage:
+#   ./deploy/connect-subscription.sh [--config agent.config.env] [--cli claude|codex|gemini] [--switch]
 # ==============================================================================
 set -euo pipefail
 
-CONFIG_FILE="${1:-agent.config.env}"
+CONFIG_FILE="agent.config.env"
+OVERRIDE_CLI=""
+SWITCH_ACCOUNT="false"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --config)
+      CONFIG_FILE="$2"
+      shift 2
+      ;;
+    --cli)
+      OVERRIDE_CLI="$2"
+      shift 2
+      ;;
+    --switch)
+      SWITCH_ACCOUNT="true"
+      shift
+      ;;
+    *)
+      # Backwards-compatible positional config file path
+      if [[ -f "$1" ]]; then
+        CONFIG_FILE="$1"
+        shift
+      else
+        echo "Unknown argument: $1" >&2
+        echo "Usage: ./deploy/connect-subscription.sh [--config agent.config.env] [--cli claude|codex|gemini] [--switch]" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done
+
 if [[ ! -f "${CONFIG_FILE}" ]]; then
   echo "ERROR: ${CONFIG_FILE} not found. Run 'npm run setup' or '/launch' first." >&2
   exit 1
@@ -23,26 +57,74 @@ fi
 set -a && source "${CONFIG_FILE}" && set +a
 
 AGENT_SLUG="${AGENT_SLUG:-my-agent}"
-AGENT_CLI="${AGENT_CLI:-claude}"
+PREV_CLI="${AGENT_CLI:-claude}"
+TARGET_CLI="${OVERRIDE_CLI:-${PREV_CLI}}"
 PROJECT_ID="${GCP_PROJECT_ID:?GCP_PROJECT_ID must be set in ${CONFIG_FILE}}"
 REGION="${GCP_REGION:-us-east1}"
 ZONE="${GCP_ZONE:-${REGION}-b}"
 VM_NAME="${AGENT_SLUG}-runner"
 
-if [[ "${AGENT_CLI}" == "claude" ]]; then
+echo ""
+echo "=================================================================="
+echo " Subscription-Only Sign-In (Zero Per-Token API Billing)"
+echo "=================================================================="
+echo "Provider : ${TARGET_CLI}"
+echo "Agent    : ${AGENT_SLUG} (GCP project: ${PROJECT_ID})"
+echo "Billing  : Uses your flat-rate subscription — API keys are blocked."
+echo "=================================================================="
+
+# Ensure secret container exists before uploading
+ensure_secret() {
+  local sec_name="$1"
+  local runner_sa="${AGENT_SLUG}-runner@${PROJECT_ID}.iam.gserviceaccount.com"
+  if ! gcloud secrets describe "${sec_name}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    gcloud secrets create "${sec_name}" --project="${PROJECT_ID}" --replication-policy="automatic" >/dev/null
+    gcloud secrets add-iam-policy-binding "${sec_name}" \
+      --project="${PROJECT_ID}" \
+      --member="serviceAccount:${runner_sa}" \
+      --role="roles/secretmanager.secretAccessor" >/dev/null || true
+  fi
+}
+
+# Sync provider switch to agent.config.env and live cloud VM if changed
+sync_provider_to_vm_if_needed() {
+  if [[ "${TARGET_CLI}" != "${PREV_CLI}" ]]; then
+    if grep -q "^AGENT_CLI=" "${CONFIG_FILE}"; then
+      sed -i.bak "s/^AGENT_CLI=.*/AGENT_CLI=\"${TARGET_CLI}\"/" "${CONFIG_FILE}" && rm -f "${CONFIG_FILE}.bak"
+    else
+      printf '\nAGENT_CLI="%s"\n' "${TARGET_CLI}" >> "${CONFIG_FILE}"
+    fi
+    echo "==> Updated AGENT_CLI=\"${TARGET_CLI}\" in ${CONFIG_FILE}"
+
+    if gcloud compute instances describe "${VM_NAME}" --project="${PROJECT_ID}" --zone="${ZONE}" >/dev/null 2>&1; then
+      echo "==> Applying provider switch (${PREV_CLI} -> ${TARGET_CLI}) on cloud runner ${VM_NAME}..."
+      gcloud compute instances add-metadata "${VM_NAME}" \
+        --project="${PROJECT_ID}" \
+        --zone="${ZONE}" \
+        --metadata-from-file="agent-config=${CONFIG_FILE}" >/dev/null
+      gcloud compute ssh "${VM_NAME}" \
+        --project="${PROJECT_ID}" \
+        --zone="${ZONE}" \
+        --command="sudo sed -i 's/^AGENT_CLI=.*/AGENT_CLI=${TARGET_CLI}/' /etc/default/${AGENT_SLUG} && sudo systemctl restart ${AGENT_SLUG}-trigger-watcher.service || true" >/dev/null || true
+    fi
+  fi
+}
+
+if [[ "${TARGET_CLI}" == "claude" ]]; then
   echo ""
-  echo "=================================================================="
-  echo " Connecting Your Claude Subscription (Browser Sign-In)"
-  echo "=================================================================="
-  echo "1. Your browser will open to authorize Claude Code."
-  echo "2. Copy the generated OAuth token when shown and paste it below"
-  echo "   (input is hidden so your token never appears in terminal history)."
+  if [[ "${SWITCH_ACCOUNT}" == "true" ]]; then
+    echo "Switching Claude Account:"
+    echo "  In your web browser, make sure you are signed into the NEW Claude"
+    echo "  account (e.g. your Team/Work account) before approving."
+  fi
+  echo "1. Your browser will open to authorize your Claude subscription."
+  echo "2. Copy the generated OAuth token and paste it below (input is hidden)."
   echo ""
 
   if command -v claude >/dev/null 2>&1; then
     claude setup-token || true
   else
-    echo "Tip: Run 'npx @anthropic-ai/claude-code setup-token' if you don't have a token yet."
+    npx --yes @anthropic-ai/claude-code@latest setup-token || true
   fi
 
   echo ""
@@ -53,28 +135,88 @@ if [[ "${AGENT_CLI}" == "claude" ]]; then
     exit 1
   fi
 
-  printf '%s' "${CLAUDE_OAT}" | gcloud secrets versions add "${AGENT_SLUG}-claude-oauth-token" \
+  SEC_NAME="${AGENT_SLUG}-claude-oauth-token"
+  ensure_secret "${SEC_NAME}"
+  printf '%s' "${CLAUDE_OAT}" | gcloud secrets versions add "${SEC_NAME}" \
     --project="${PROJECT_ID}" \
     --data-file=- >/dev/null
 
-  echo "Connected! Your cloud runner (${VM_NAME}) now uses your Claude subscription."
+  sync_provider_to_vm_if_needed
+  echo "Connected! '${AGENT_SLUG}' now runs on that Claude subscription."
   exit 0
 fi
 
-if [[ "${AGENT_CLI}" == "codex" ]]; then
+if [[ "${TARGET_CLI}" == "codex" ]]; then
   echo ""
-  echo "=================================================================="
-  echo " Connecting Your ChatGPT Codex Subscription (1-Click Device Link)"
-  echo "=================================================================="
-  echo "Open the URL printed below in your browser and enter the code shown:"
+  if [[ "${SWITCH_ACCOUNT}" == "true" ]]; then
+    echo "Clearing previous ChatGPT Codex session on ${VM_NAME}..."
+    gcloud compute ssh "${VM_NAME}" \
+      --project="${PROJECT_ID}" \
+      --zone="${ZONE}" \
+      --command="sudo -iu agent codex logout || true" >/dev/null 2>&1 || true
+    echo "Tip: Open the link below in the browser profile signed into your NEW ChatGPT account."
+  fi
+  echo "Open the verification link printed below in your browser and enter the 8-letter code:"
   echo ""
   gcloud compute ssh "${VM_NAME}" \
     --project="${PROJECT_ID}" \
     --zone="${ZONE}" \
     -- -t "sudo -iu agent codex login --device-auth"
+
+  sync_provider_to_vm_if_needed
   echo ""
-  echo "Connected! Your cloud runner (${VM_NAME}) now uses your Codex subscription."
+  echo "Connected! '${AGENT_SLUG}' now runs on that ChatGPT Codex subscription."
   exit 0
 fi
 
-echo "AGENT_CLI='${AGENT_CLI}' does not require cloud OAuth setup."
+if [[ "${TARGET_CLI}" == "gemini" ]]; then
+  echo ""
+  LOCAL_CREDS="${HOME}/.gemini/oauth_creds.json"
+  USE_EXISTING="false"
+
+  if [[ "${SWITCH_ACCOUNT}" != "true" && -f "${LOCAL_CREDS}" ]]; then
+    read -r -p "Found an existing Google Gemini login on this computer. Press Enter to use it, or type 's' to sign into a different Google account: " CHOICE
+    if [[ -z "${CHOICE}" ]]; then
+      USE_EXISTING="true"
+    fi
+  fi
+
+  SEC_NAME="${AGENT_SLUG}-gemini-oauth-creds"
+  ensure_secret "${SEC_NAME}"
+
+  if [[ "${USE_EXISTING}" == "true" ]]; then
+    gcloud secrets versions add "${SEC_NAME}" \
+      --project="${PROJECT_ID}" \
+      --data-file="${LOCAL_CREDS}" >/dev/null
+  else
+    TMP_GEMINI_HOME="$(mktemp -d)"
+    chmod 0700 "${TMP_GEMINI_HOME}"
+    trap 'rm -rf "${TMP_GEMINI_HOME}"' EXIT
+    mkdir -p "${TMP_GEMINI_HOME}/.gemini"
+    printf '{"selectedAuthType":"oauth-personal"}\n' > "${TMP_GEMINI_HOME}/.gemini/settings.json"
+
+    echo "Opening Google Sign-In in your browser (your personal laptop Gemini profile will NOT be overwritten)..."
+    echo "Choose whichever Google account holds your Gemini subscription:"
+    echo ""
+    if command -v gemini >/dev/null 2>&1; then
+      GEMINI_CLI_HOME="${TMP_GEMINI_HOME}" gemini -p "Reply OK" || true
+    else
+      GEMINI_CLI_HOME="${TMP_GEMINI_HOME}" npx --yes @google/gemini-cli@latest -p "Reply OK" || true
+    fi
+
+    if [[ ! -f "${TMP_GEMINI_HOME}/.gemini/oauth_creds.json" ]]; then
+      echo "ERROR: Google OAuth sign-in did not complete (oauth_creds.json not created)." >&2
+      exit 1
+    fi
+
+    gcloud secrets versions add "${SEC_NAME}" \
+      --project="${PROJECT_ID}" \
+      --data-file="${TMP_GEMINI_HOME}/.gemini/oauth_creds.json" >/dev/null
+  fi
+
+  sync_provider_to_vm_if_needed
+  echo "Connected! '${AGENT_SLUG}' now runs on that Google Gemini subscription (stored encrypted in Secret Manager and loaded only into RAM during runs)."
+  exit 0
+fi
+
+echo "AGENT_CLI='${TARGET_CLI}' does not require cloud OAuth setup."

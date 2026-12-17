@@ -208,6 +208,7 @@ export interface InstallSkillsResult {
  * (complete with offline `template/` payload and `scaffold.sh`) into:
  *   - ~/.claude/skills/   (Claude Code)
  *   - ~/.agents/skills/   (OpenAI Codex & Google Antigravity)
+ *   - ~/.gemini/skills/   (Google Gemini CLI)
  *   - ~/.codex/skills/    (Codex legacy compatibility)
  * so users can launch cloud agents from ANY folder without ever visiting GitHub!
  */
@@ -225,6 +226,7 @@ export function installGlobalSkills(options?: InstallSkillsOptions): InstallSkil
   const targetRoots = [
     path.join(homeDir, ".claude", "skills"),
     path.join(homeDir, ".agents", "skills"),
+    path.join(homeDir, ".gemini", "skills"),
     path.join(homeDir, ".codex", "skills"),
   ];
   if (options?.includeSystemCodex) {

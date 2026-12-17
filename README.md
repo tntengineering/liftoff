@@ -1,6 +1,6 @@
 # Subscription Agent Starter
 
-Move any working **Claude Code** or **ChatGPT Codex** agent from your computer to the cloud so it runs automatically on a schedule—**using your existing flat-rate subscription (zero per-token AI bills)**, with an optional private web dashboard.
+Move any working **Claude Code**, **ChatGPT Codex**, or **Google Gemini CLI** agent from your computer to the cloud so it runs automatically on a schedule—**using your existing flat-rate subscription (zero per-token API bills)**, easy 1-command account switching, and an optional private web dashboard.
 
 ---
 
@@ -10,12 +10,12 @@ Users **never need a GitHub account, `git`, or `github.com`**—both installatio
 
 ### 1. Pre-Install Once (Or Push Org-Wide by Admin)
 - **Team / Org Auto-Install (0 clicks for teammates):** Paste [`deploy/admin/claude-managed-settings.json`](deploy/admin/claude-managed-settings.json) into `claude.ai` Organization Managed Settings (or deploy [`deploy/admin/mdm-install-fleet.sh`](deploy/admin/mdm-install-fleet.sh) via MDM for both Claude & Codex). Every teammate opens Claude/Codex with **`/cloud-agent:launch`** already installed! See [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md).
-- **1-Command `npx` Skill Installer (Claude + Codex):**
+- **1-Command `npx` Skill Installer (Claude + Codex + Gemini CLI):**
   ```bash
   npx subscription-agent-starter install-skills
   ```
-  *(Embeds the complete starter template offline inside `~/.claude/skills/` and `~/.agents/skills/`—or drag `cloud-agent-skill.zip` into Claude Desktop **Settings -> Skills**!)*
-- **Then from ANY folder on your computer**, open Claude or Codex and say:
+  *(Embeds the complete starter template offline inside `~/.claude/skills/`, `~/.agents/skills/`, and `~/.gemini/skills/`—or drag `cloud-agent-skill.zip` into Claude Desktop **Settings -> Skills**!)*
+- **Then from ANY folder on your computer**, open Claude, Codex, or Gemini CLI and say:
   > *"Move my agent in this folder to run in the cloud every weekday at 8:30am."*
 
 ### 2. Point-and-Click Web Browser Setup Wizard
@@ -42,6 +42,7 @@ Once inside your agent repo, you never need cloud consoles to manage it—just a
 | **`/launch`** | Conversational wizard to configure, test, and deploy your agent to the cloud. |
 | **`/status`** | Checks cloud health, your schedule, recent logs, and gives you your live dashboard link. |
 | **`/run-now`** | Triggers an immediate cloud run and summarizes what your agent found. |
+| **`/switch-account`** | Switches from a personal account to a work/team account—or switches between **Claude**, **Codex**, and **Gemini**! |
 | **`/share teammate@company.com`** | Grants (or revokes) Google Sign-In access to your private web dashboard. |
 | **`/secrets`** | Safely saves or rotates Slack / ClickUp / Linear / GitHub keys in Secret Manager. |
 
@@ -51,7 +52,7 @@ Once inside your agent repo, you never need cloud consoles to manage it—just a
 
 Inspired by production operations in [`tntengineering/engineering-desk`](https://github.com/tntengineering/engineering-desk), the friendly plain-English UX is backed by rigorous cloud engineering:
 
-- **Zero Surprise Token Bills:** Invokes `claude -p` or `codex exec` headlessly under a dedicated non-root VM user—and strips `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` from child environments by default so runs strictly bill your subscription.
+- **Zero Surprise Token Bills (Guaranteed Subscription-Only):** Invokes `claude -p`, `codex exec`, or `gemini -p` headlessly—and **actively strips** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `GOOGLE_GENAI_USE_VERTEXAI` from child environments by default so runs strictly bill your flat-rate subscription (see [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
 - **Supports Both Agent Styles:**
   1. **Workspace / Skill Agents (`agent/workspace/`):** Drop in `CLAUDE.md`, `AGENTS.md`, `.claude/` skills, `.mcp.json`, and scripts (`npm run agent:import -- ~/my-folder`).
   2. **Structured Pipeline Agents (`src/agent/` + `agent/RUBRIC.md`):** Collect external signals, evaluate batches in a `read-only` sandbox with strict JSON Schemas, cache unchanged items by canonical SHA-256 in SQLite, and auto-retry validation failures once.
@@ -105,7 +106,8 @@ npm run agent:serve
 | Guide | What It Covers |
 |---|---|
 | [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md) | How to pre-install in Claude Org Settings, MDM (`/etc/codex/skills`), `npx`, or Slack `.zip` so users never touch GitHub. |
-| [`ONBOARDING.md`](ONBOARDING.md) | Conversational plain-English onboarding playbook used by `/launch`, Claude Code, and Codex. |
+| [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md) | Plain-English explanation of how subscription-only billing blocks API charges & how to switch accounts/providers in 1 step. |
+| [`ONBOARDING.md`](ONBOARDING.md) | Conversational plain-English onboarding playbook used by `/launch`, Claude Code, Codex, and Gemini CLI. |
 | [`docs/MIGRATING.md`](docs/MIGRATING.md) | Detailed guide for migrating workspace/skill agents and data-pipeline agents. |
 | [`docs/GCP_OPERATIONS.md`](docs/GCP_OPERATIONS.md) | Complete GCP resource inventory, IAM, `tmpfs` secrets, IAP, Cloudflare domains, and SQLite restores. |
 | [`docs/UI_DEPLOYMENT.md`](docs/UI_DEPLOYMENT.md) | Running with no UI, deploying on GCP Cloud Run + IAP, hosting on Fly/Render via S3/R2, or Vercel APIs. |

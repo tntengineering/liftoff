@@ -112,7 +112,7 @@ describe("Browser Setup Wizard security boundary & settings persistence", () => 
 
         const saveBody = new URLSearchParams({
           agent_name: "Customer Ops Helper",
-          cli: "claude",
+          cli: "gemini",
           mode: "hybrid",
           schedule: "Weekdays at 9:15am",
           timezone: "America/New_York",
@@ -133,6 +133,7 @@ describe("Browser Setup Wizard security boundary & settings persistence", () => 
           fs.readFileSync(path.join(tmpRepo, "agent.config.env"), "utf8"),
         );
         assert.equal(writtenEnv.AGENT_SLUG, "customer-ops-helper");
+        assert.equal(writtenEnv.AGENT_CLI, "gemini");
         assert.equal(
           writtenEnv.AGENT_SCHEDULE_ONCALENDAR,
           "Mon..Fri *-*-* 09:15:00 America/New_York",
@@ -152,13 +153,15 @@ describe("Zero-GitHub offline skill installer and project scaffolder", () => {
     const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "agent-skill-home-"));
     try {
       const installed = installGlobalSkills({ homeDir: tmpHome });
-      assert.equal(installed.installedSkillDirs.length, 6);
+      assert.equal(installed.installedSkillDirs.length, 8);
 
-      // Verify both Claude Code (~/.claude/skills) and Codex (~/.agents/skills) have embedded template + scaffold.sh
+      // Verify Claude Code (~/.claude/skills), Codex (~/.agents/skills), and Gemini CLI (~/.gemini/skills)
       const codexLaunchSkill = path.join(tmpHome, ".agents", "skills", "cloud-agent-launch");
       const claudeLaunchSkill = path.join(tmpHome, ".claude", "skills", "cloud-agent-launch");
+      const geminiLaunchSkill = path.join(tmpHome, ".gemini", "skills", "cloud-agent-launch");
       assert.ok(fs.existsSync(path.join(codexLaunchSkill, "SKILL.md")));
       assert.ok(fs.existsSync(path.join(claudeLaunchSkill, "SKILL.md")));
+      assert.ok(fs.existsSync(path.join(geminiLaunchSkill, "SKILL.md")));
       assert.ok(fs.existsSync(path.join(codexLaunchSkill, "template", "Dockerfile")));
 
       // Execute bundled scaffold.sh directly (simulating Claude/Codex running it offline with zero GitHub)

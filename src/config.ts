@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { registerRuntimeSecrets } from "./security/redact.ts";
 
-export type CliProvider = "claude" | "codex" | "agy" | "mock";
+export type CliProvider = "claude" | "codex" | "gemini" | "agy" | "mock";
 export type AgentExecutionMode = "pipeline" | "workspace" | "hybrid";
 export type SandboxMode = "read-only" | "workspace-write";
 export type StorageBackend = "local" | "gcs" | "s3" | "none";
@@ -215,7 +215,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   const timezone = nonEmpty(env.AGENT_TIMEZONE) ?? "America/New_York";
   const cli = parseEnum<CliProvider>(
     env.AGENT_CLI,
-    ["claude", "codex", "agy", "mock"],
+    ["claude", "codex", "gemini", "agy", "mock"],
     "claude",
     "AGENT_CLI",
   );

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { CliProvider, SandboxMode } from "../config.ts";
 import type { JsonSchema } from "./schema-validator.ts";
@@ -52,9 +53,11 @@ interface SpawnResult {
 }
 
 /**
- * Strips per-token API billing environment variables by default so `claude` and `codex`
- * strictly run against the user's flat-rate subscription rather than incurring surprise API usage.
- * Set `ALLOW_API_KEY_BILLING=true` only if you intentionally want API-key fallback.
+ * Strips per-token API & Vertex billing environment variables by default so `claude`, `codex`,
+ * and `gemini` strictly run against the user's flat-rate subscription rather than incurring
+ * surprise pay-per-token API or GCP Vertex AI usage.
+ *
+ * Set `ALLOW_API_KEY_BILLING=true` only if you intentionally want pay-per-token API fallback.
  */
 export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv };
@@ -64,6 +67,9 @@ export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.en
   if (!allowApiBilling) {
     delete env.ANTHROPIC_API_KEY;
     delete env.OPENAI_API_KEY;
+    delete env.GEMINI_API_KEY;
+    delete env.GOOGLE_API_KEY;
+    delete env.GOOGLE_GENAI_USE_VERTEXAI;
   }
   return env;
 }
@@ -133,6 +139,15 @@ export function extractJsonFromCliOutput(raw: string): unknown {
   try {
     return JSON.parse(trimmed);
   } catch {
+    // Strip markdown ```json ... ``` fences if present
+    const fenceMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
+    if (fenceMatch?.[1]) {
+      try {
+        return JSON.parse(fenceMatch[1].trim());
+      } catch {
+        // continue to brace extraction below
+      }
+    }
     // Attempt extracting outermost JSON object if CLI printed banner lines around it
     const firstBrace = trimmed.indexOf("{");
     const lastBrace = trimmed.lastIndexOf("}");
@@ -150,7 +165,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         cli,
         authenticated: true,
         detail: "Mock CLI active (no external subscription required)",
-        loginHint: "Set AGENT_CLI=claude or AGENT_CLI=codex for real runs.",
+        loginHint: "Set AGENT_CLI=claude, codex, or gemini for real runs.",
       };
     }
 
@@ -159,8 +174,8 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         return {
           cli,
           authenticated: true,
-          detail: "CLAUDE_CODE_OAUTH_TOKEN environment variable is configured",
-          loginHint: "Run `claude setup-token` to rotate if expired.",
+          detail: "CLAUDE_CODE_OAUTH_TOKEN subscription token is configured",
+          loginHint: "Run `./deploy/connect-subscription.sh --switch --cli claude` to switch accounts.",
         };
       }
       try {
@@ -183,7 +198,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           authenticated: loggedIn,
           detail: combined.slice(0, 240) || (loggedIn ? "Authenticated" : "Not logged in"),
           loginHint:
-            "Interactive: `claude auth login` | Headless VM: run `claude setup-token` on laptop and store `CLAUDE_CODE_OAUTH_TOKEN` or run `sudo -iu agent claude auth login`.",
+            "Local: `claude auth login` | Cloud: `./deploy/connect-subscription.sh --cli claude`",
         };
       } catch (err) {
         return {
@@ -207,7 +222,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           authenticated: res.exitCode === 0,
           detail: combined.slice(0, 240) || (res.exitCode === 0 ? "Authenticated" : "Not logged in"),
           loginHint:
-            "Local: `codex login` | Headless VM: `sudo -iu agent codex login --device-auth`",
+            "Local: `codex login` | Cloud: `./deploy/connect-subscription.sh --cli codex`",
         };
       } catch (err) {
         return {
@@ -215,6 +230,42 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           authenticated: false,
           detail: err instanceof Error ? err.message : String(err),
           loginHint: "Install with `npm install -g @openai/codex` and run `codex login --device-auth`.",
+        };
+      }
+    }
+
+    if (cli === "gemini") {
+      const geminiBaseHome = process.env.GEMINI_CLI_HOME?.trim() || os.homedir();
+      const oauthCredsPath = path.join(geminiBaseHome, ".gemini", "oauth_creds.json");
+      const hasOauthFile = fs.existsSync(oauthCredsPath);
+      try {
+        const res = await runCommandWithStdin("gemini", ["--version"], {
+          cwd: process.cwd(),
+          timeoutMs: 10_000,
+        });
+        if (res.exitCode !== 0) {
+          return {
+            cli,
+            authenticated: false,
+            detail: `gemini CLI exited ${res.exitCode}: ${res.stderr.trim().slice(0, 180)}`,
+            loginHint: "Install with `npm install -g @google/gemini-cli` and run `gemini` to sign in with Google.",
+          };
+        }
+        return {
+          cli,
+          authenticated: hasOauthFile,
+          detail: hasOauthFile
+            ? `Gemini CLI (${res.stdout.trim()}) authenticated via Google OAuth (${oauthCredsPath})`
+            : `Gemini CLI (${res.stdout.trim()}) installed, but no Google OAuth session found at ${oauthCredsPath}`,
+          loginHint:
+            "Local: run `gemini` and choose 'Login with Google' | Cloud: `./deploy/connect-subscription.sh --cli gemini`",
+        };
+      } catch (err) {
+        return {
+          cli,
+          authenticated: false,
+          detail: err instanceof Error ? err.message : String(err),
+          loginHint: "Install with `npm install -g @google/gemini-cli` and run `gemini` to sign in with Google.",
         };
       }
     }
@@ -310,10 +361,44 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           throw new Error(`claude -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
         }
         const parsed = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
-        if (parsed && typeof parsed === "object" && "structured_output" in parsed && parsed.structured_output !== undefined) {
+        if (
+          parsed &&
+          typeof parsed === "object" &&
+          "structured_output" in parsed &&
+          parsed.structured_output !== undefined
+        ) {
           return parsed.structured_output;
         }
         return parsed;
+      }
+
+      if (req.cli === "gemini") {
+        const compactSchema = JSON.stringify(req.schema);
+        const schemaInstruction = `Read the rubric and item packets from stdin. Do NOT invoke any tools or shell commands. Output ONLY a single valid JSON object conforming strictly to this JSON Schema (no markdown fences, no prose): ${compactSchema}`;
+        const args = ["-p", schemaInstruction, "--output-format", "json"];
+        if (req.model) {
+          args.push("-m", req.model);
+        }
+        const env = {
+          ...buildSubscriptionSafeEnv(),
+          BROWSER: "none",
+          GEMINI_CLI_TRUST_WORKSPACE: "true",
+        };
+
+        const res = await runCommandWithStdin("gemini", args, {
+          cwd: req.workDir,
+          stdinText: req.prompt,
+          timeoutMs,
+          env,
+        });
+        if (res.exitCode !== 0) {
+          throw new Error(`gemini -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+        }
+        const envelope = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
+        if (typeof envelope.response === "string") {
+          return extractJsonFromCliOutput(envelope.response);
+        }
+        return envelope;
       }
 
       // agy
@@ -384,7 +469,9 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           timeoutMs,
         });
         if (res.exitCode !== 0) {
-          throw new Error(`codex workspace exec failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+          throw new Error(
+            `codex workspace exec failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+          );
         }
         const rawText = fs.existsSync(outPath)
           ? fs.readFileSync(outPath, "utf8").trim()
@@ -422,7 +509,9 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           timeoutMs,
         });
         if (res.exitCode !== 0) {
-          throw new Error(`claude workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+          throw new Error(
+            `claude workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+          );
         }
         const envelope = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
         const summaryText =
@@ -431,6 +520,49 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
             : JSON.stringify(envelope.structured_output ?? envelope);
         const structuredOutput = req.outputSchema
           ? (envelope.structured_output ?? envelope)
+          : undefined;
+        return {
+          summaryText,
+          structuredOutput,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      if (req.cli === "gemini") {
+        const instruction = req.outputSchema
+          ? `Follow GEMINI.md and the task on stdin. Respond ONLY with valid JSON matching this schema: ${JSON.stringify(req.outputSchema)}`
+          : "Follow GEMINI.md and complete the operational task provided on stdin.";
+        const args = ["-p", instruction, "--output-format", "json"];
+        if (req.model) {
+          args.push("-m", req.model);
+        }
+        if (req.allowedTools && req.allowedTools.length > 0) {
+          args.push("--allowed-tools", req.allowedTools.join(","));
+        } else if (req.sandbox === "workspace-write") {
+          args.push("--approval-mode", "auto_edit");
+        }
+        const env = {
+          ...buildSubscriptionSafeEnv(),
+          BROWSER: "none",
+          GEMINI_CLI_TRUST_WORKSPACE: "true",
+        };
+
+        const res = await runCommandWithStdin("gemini", args, {
+          cwd: req.workspaceDir,
+          stdinText: req.prompt,
+          timeoutMs,
+          env,
+        });
+        if (res.exitCode !== 0) {
+          throw new Error(
+            `gemini workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+          );
+        }
+        const envelope = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
+        const summaryText =
+          typeof envelope.response === "string" ? envelope.response.trim() : res.stdout.trim();
+        const structuredOutput = req.outputSchema
+          ? extractJsonFromCliOutput(summaryText)
           : undefined;
         return {
           summaryText,
@@ -453,7 +585,9 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         timeoutMs,
       });
       if (res.exitCode !== 0) {
-        throw new Error(`agy workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+        throw new Error(
+          `agy workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+        );
       }
       const structuredOutput = req.outputSchema ? extractJsonFromCliOutput(res.stdout) : undefined;
       return {
@@ -483,8 +617,9 @@ export class MockSubscriptionCliExecutor implements SubscriptionCliExecutor {
   }
 
   async executeStructured(req: StructuredExecutionRequest): Promise<unknown> {
-    // Parse packet headers `--- ITEM <id> ---` from prompt to return valid structured evaluations
-    const itemMatches = [...req.prompt.matchAll(/--- ITEM (\S+) ---\n([\s\S]*?)(?=\n--- ITEM |\n*$)/g)];
+    const itemMatches = [
+      ...req.prompt.matchAll(/--- ITEM (\S+) ---\n([\s\S]*?)(?=\n--- ITEM |\n*$)/g),
+    ];
     if (itemMatches.length > 0 && req.schema.properties?.evaluations) {
       const evaluations = itemMatches.map((m) => {
         const id = m[1] ?? "unknown";

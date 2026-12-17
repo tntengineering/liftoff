@@ -1,0 +1,68 @@
+# Subscriptions vs. API Billing & Easy Account Switching
+
+One of the biggest worries when moving a local agent to the cloud is: *"Will this accidentally rack up a huge pay-per-token OpenAI, Anthropic, or Google Cloud Vertex AI bill?"*
+
+Here is how this starter **guarantees flat-rate subscription usage** and lets you **switch accounts or providers in 30 seconds**.
+
+---
+
+## 1. How It Uses Your Subscription (and Blocks Per-Token API Billing)
+
+1. **Browser OAuth Instead of API Keys:**
+   Just like when you run `claude`, `codex`, or `gemini` on your own laptop, the cloud runner uses your **browser sign-in session** from your existing flat-rate plan:
+   - **Claude (`AGENT_CLI=claude`):** Claude Pro, Max, Team, or Enterprise
+   - **ChatGPT Codex (`AGENT_CLI=codex`):** ChatGPT Plus, Pro, Business/Team, or Enterprise
+   - **Google Gemini (`AGENT_CLI=gemini`):** Google One AI Pro/Ultra, Google Workspace with Gemini, or free daily Gemini CLI quota
+2. **Automatic Per-Token API & Vertex Stripping (`buildSubscriptionSafeEnv`):**
+   Before spawning `claude`, `codex`, or `gemini`, [`src/cli-runner/executor.ts`](../src/cli-runner/executor.ts) **actively deletes**:
+   - `ANTHROPIC_API_KEY`
+   - `OPENAI_API_KEY`
+   - `GEMINI_API_KEY`
+   - `GOOGLE_API_KEY`
+   - `GOOGLE_GENAI_USE_VERTEXAI`
+   Even if your laptop shell has an API key sitting in `.zshrc`—or even though your cloud runner runs on a Google Cloud VM—it **cannot** silently fall back to pay-per-token API or Vertex AI billing unless you explicitly set `ALLOW_API_KEY_BILLING=true`.
+3. **Encrypted in Secret Manager, Loaded Only in RAM (`tmpfs`):**
+   For Claude and Google Gemini, [`deploy/connect-subscription.sh`](../deploy/connect-subscription.sh) runs the sign-in flow in your **normal laptop browser** and uploads the OAuth token to Google Secret Manager. During each scheduled cloud run, the VM loads the credential into RAM (`/run/<agent>` `tmpfs`, mode `0600`) and **wipes it from memory the instant the run finishes**.
+
+---
+
+## 2. Supported Subscription Providers at a Glance
+
+| Provider (`AGENT_CLI`) | Compatible Plans | How Cloud Sign-In Works (`connect-subscription.sh`) |
+|---|---|---|
+| **`claude`** | Claude Pro, Max, Team, Enterprise | Opens your laptop browser (`claude setup-token`) -> stores encrypted token in Secret Manager (`<slug>-claude-oauth-token`). |
+| **`codex`** | ChatGPT Plus, Pro, Team, Enterprise | Prints a 1-click verification link + 8-letter code (`codex login --device-auth`) -> open in whichever browser profile holds your ChatGPT plan. |
+| **`gemini`** | Google One AI Pro/Ultra, Google Workspace Gemini, or Gemini CLI free tier | Reuses your laptop login in 1 click OR opens Google's **"Choose an account"** screen in an isolated temp profile (without touching your laptop's `~/.gemini`!) -> stores encrypted credentials in Secret Manager (`<slug>-gemini-oauth-creds`). |
+
+---
+
+## 3. Switching Accounts or Switching AI Providers Anytime
+
+Common real-world scenarios:
+- You tested on your **personal** Claude / ChatGPT / Gmail account and now want the cloud agent to run on your **company Team / Workspace** account.
+- One seat reached its weekly usage cap and you want to switch to another team seat.
+- You want to switch an existing cloud agent from **Claude -> Google Gemini** or **Codex -> Claude**.
+
+### Option A: Ask in Plain English (Inside Claude, Codex, or Gemini CLI)
+Just type:
+```text
+/switch-account
+```
+or say:
+> *"Switch my cloud agent to our work Google Gemini account."*
+
+### Option B: Run the 1-Line Helper Directly
+```bash
+# Switch to a different account on your current provider:
+npm run agent:cloud -- switch-account
+
+# Or switch to a specific provider (claude | codex | gemini) AND sign in:
+npm run agent:cloud -- switch-account gemini
+npm run agent:cloud -- switch-account claude
+npm run agent:cloud -- switch-account codex
+```
+
+What happens automatically:
+1. Opens your normal web browser so you can pick the new account (for Gemini, it uses an isolated temporary directory so your personal laptop `~/.gemini` login is never overwritten; for Codex, it cleanly logs out the old VM session first).
+2. Saves the new credential version in Google Secret Manager (and updates `AGENT_CLI` on the cloud VM immediately if you changed providers).
+3. Your very next scheduled or `/run-now` execution uses the new subscription!

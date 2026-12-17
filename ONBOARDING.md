@@ -26,9 +26,12 @@ This tells you:
 - Whether `gh` (GitHub) and `gcloud` (Google Cloud) are installed and signed in
 - Their existing Google Cloud projects (`gcpProjects`)
 
-### Step 2: Understand Their Agent (Ask Plainly)
-Ask:
-> *"Do you already have a working agent folder on your computer you'd like me to bring in (just paste the folder path, or drag the folder into this chat), or tell me in plain English what you'd like your new cloud agent to do?"*
+### Step 2: Reassure on Subscription Billing & Understand Their Agent
+Start with a short, reassuring note so they know there are no surprise API bills:
+> *"Good news on billing: this never uses pay-per-token API keys (API keys and Vertex billing are actively blocked at runtime). It uses your existing flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** subscription via normal browser sign-in—and you can switch accounts (like personal -> company Team) or switch AI providers anytime with `/switch-account`."*
+
+Then ask:
+> *"Which subscription should power this agent (**Claude**, **ChatGPT Codex**, or **Google Gemini**), and do you have an existing folder on your computer to bring in—or tell me in plain English what you'd like your agent to do?"*
 
 - **If they provide an existing local folder:**
   1. Run `npm run agent:import -- "<their-folder-path>"` (copies prompts, skills, `.mcp.json`, and scripts into `agent/workspace/` while automatically skipping `.env` and secret key files).
@@ -75,6 +78,7 @@ Ask:
      3. Everyday commands they can use anytime:
         - `/status` — *"How is my agent doing?"*
         - `/run-now` — *"Run my agent right now"*
+        - `/switch-account` — *"Switch to a different work/personal account or switch between Claude, Codex, and Gemini"*
         - `/share colleague@company.com` — *"Give a teammate access to the dashboard"*
         - `/secrets` — *"Add or update an API key"*
         - *"Update my schedule / instructions"* -> runs `npm run agent:cloud -- deploy` directly to Google Cloud!

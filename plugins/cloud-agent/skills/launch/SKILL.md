@@ -35,9 +35,12 @@ You are guiding a **non-technical or semi-technical user** step-by-step to get t
    to see whether their `claude` / `codex` subscription and `gcloud` (Google Cloud) are already signed in, and list their Google Cloud projects.
 
 ### Phase 2: Plain-English Interview (Skip Anything Already Known!)
-Ask one friendly question at a time:
-1. **What should your agent do?**
-   - If you haven't imported a folder yet: *"Do you have an existing folder on your computer you'd like me to bring in, or tell me in plain English what you want this agent to check and report on?"*
+First, reassure the user in 2 friendly sentences about how billing and accounts work:
+> *"Quick note on billing: This never uses pay-per-token API keys—in fact, API keys are actively blocked! Instead, it signs into your existing flat-rate **Claude**, **ChatGPT (Codex)**, or **Google Gemini** subscription via your web browser, and you can switch accounts (for example, personal -> work) or switch AI providers anytime with `/switch-account`."*
+
+Then ask one friendly question at a time:
+1. **Which AI subscription & what should your agent do?**
+   - Ask which subscription they'd like to power it (**Claude**, **ChatGPT Codex**, or **Google Gemini**—mentioning which ones preflight detected as already signed in on their computer!) and what they want the agent to do (or which local folder to import).
    - Adapt `agent/RUBRIC.md`, `agent/workspace/`, and/or `src/agent/collector.ts` for them automatically!
 2. **Schedule & Optional Web Dashboard:**
    - *"How often should it run (for example: 'Weekdays at 8:30am Eastern' or 'Every hour'), and would you like a private Google Sign-In web dashboard where you or teammates can view runs and click 'Run Now'?"*
@@ -58,4 +61,4 @@ Ask one friendly question at a time:
 5. Trigger their first live cloud run via `npm run agent:cloud -- run-now`, check `npm run agent:cloud -- status`, and celebrate by sharing:
    - Their clickable **Web Dashboard URL** (if enabled)
    - Their active schedule in plain English
-   - How to manage it anytime in plain English (`/status`, `/run-now`, `/share`, `/secrets`, or *"Change my schedule / rules"* -> `npm run agent:cloud -- deploy`)!
+   - How to manage it anytime in plain English (`/status`, `/run-now`, `/switch-account`, `/share`, `/secrets`, or *"Change my schedule / rules"* -> `npm run agent:cloud -- deploy`)!

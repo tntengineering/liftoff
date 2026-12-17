@@ -10,6 +10,8 @@ description: >-
 
 Use the built-in CLI helpers in `src/cli.ts` so the user never needs cloud consoles or GitHub:
 
+- **Switch subscription account (e.g. personal -> company Team) or switch AI provider (`claude` | `codex` | `gemini`):**
+  `npm run agent:cloud -- switch-account [claude|codex|gemini]`
 - **Push updated rules, code, or schedule directly to Google Cloud (zero GitHub needed):**
   `npm run agent:cloud -- deploy`
 - **Check health & live URL:** `npm run agent:doctor` and `npm run agent:cloud -- status`

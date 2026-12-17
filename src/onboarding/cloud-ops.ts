@@ -15,6 +15,8 @@ export interface PreflightReport {
   claudeDetail: string;
   codexAuthenticated: boolean;
   codexDetail: string;
+  geminiAuthenticated: boolean;
+  geminiDetail: string;
   ghInstalled: boolean;
   ghAuthenticated: boolean;
   ghAccount?: string;
@@ -53,9 +55,10 @@ function commandExists(cmd: string): boolean {
  */
 export async function runOnboardingPreflight(): Promise<PreflightReport> {
   const executor = new ProcessSubscriptionCliExecutor();
-  const [claudeAuth, codexAuth] = await Promise.all([
+  const [claudeAuth, codexAuth, geminiAuth] = await Promise.all([
     executor.checkAuthStatus("claude"),
     executor.checkAuthStatus("codex"),
+    executor.checkAuthStatus("gemini"),
   ]);
 
   const ghInstalled = commandExists("gh");
@@ -110,6 +113,8 @@ export async function runOnboardingPreflight(): Promise<PreflightReport> {
     claudeDetail: claudeAuth.detail,
     codexAuthenticated: codexAuth.authenticated,
     codexDetail: codexAuth.detail,
+    geminiAuthenticated: geminiAuth.authenticated,
+    geminiDetail: geminiAuth.detail,
     ghInstalled,
     ghAuthenticated,
     ghAccount,
@@ -132,7 +137,7 @@ export function slugifyAgentName(name: string): string {
 export interface WizardSettingsInput {
   agentName: string;
   agentSlug?: string;
-  cli: "claude" | "codex" | "agy" | "mock";
+  cli: "claude" | "codex" | "gemini" | "agy" | "mock";
   mode: "pipeline" | "workspace" | "hybrid";
   scheduleInput: string;
   timezone: string;

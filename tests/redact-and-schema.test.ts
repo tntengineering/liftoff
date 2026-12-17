@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ITEM_EVALUATION_SCHEMA } from "../src/agent/pipeline.ts";
-import { buildSubscriptionSafeEnv } from "../src/cli-runner/executor.ts";
+import { buildSubscriptionSafeEnv, extractJsonFromCliOutput } from "../src/cli-runner/executor.ts";
 import { validateJsonSchema } from "../src/cli-runner/schema-validator.ts";
 import {
   clearRegisteredSecretsForTests,
@@ -33,15 +33,21 @@ describe("Secret scrubbing and publication gate scanner", () => {
 });
 
 describe("Subscription-safe child environment", () => {
-  it("strips ANTHROPIC_API_KEY and OPENAI_API_KEY by default unless ALLOW_API_KEY_BILLING=true", () => {
+  it("strips Claude, OpenAI, and Gemini/Vertex API keys by default unless ALLOW_API_KEY_BILLING=true", () => {
     const base = {
       PATH: "/usr/bin",
       ANTHROPIC_API_KEY: "sk-ant-api03-test",
       OPENAI_API_KEY: "sk-proj-test",
+      GEMINI_API_KEY: "AIzaSyTestKey1234567890123456789012345",
+      GOOGLE_API_KEY: "AIzaSyGoogleKey12345678901234567890123",
+      GOOGLE_GENAI_USE_VERTEXAI: "true",
     };
     const safe = buildSubscriptionSafeEnv(base);
     assert.equal(safe.ANTHROPIC_API_KEY, undefined);
     assert.equal(safe.OPENAI_API_KEY, undefined);
+    assert.equal(safe.GEMINI_API_KEY, undefined);
+    assert.equal(safe.GOOGLE_API_KEY, undefined);
+    assert.equal(safe.GOOGLE_GENAI_USE_VERTEXAI, undefined);
 
     const optedIn = buildSubscriptionSafeEnv({
       ...base,
@@ -49,6 +55,12 @@ describe("Subscription-safe child environment", () => {
     });
     assert.equal(optedIn.ANTHROPIC_API_KEY, "sk-ant-api03-test");
     assert.equal(optedIn.OPENAI_API_KEY, "sk-proj-test");
+    assert.equal(optedIn.GEMINI_API_KEY, "AIzaSyTestKey1234567890123456789012345");
+  });
+
+  it("extracts structured JSON cleanly even when wrapped in markdown code fences", () => {
+    const fenced = '```json\n{"evaluations":[{"id":"sig-1"}]}\n```';
+    assert.deepEqual(extractJsonFromCliOutput(fenced), { evaluations: [{ id: "sig-1" }] });
   });
 });
 

@@ -91,6 +91,10 @@ if ! command -v codex >/dev/null 2>&1; then
   npm install -g @openai/codex@latest
 fi
 
+if ! command -v gemini >/dev/null 2>&1; then
+  npm install -g @google/gemini-cli@latest
+fi
+
 # 4. Extract prebuilt `/app` from Artifact Registry image (no compilation on e2-micro)
 if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
   gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet >/dev/null 2>&1 || true

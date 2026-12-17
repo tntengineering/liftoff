@@ -212,7 +212,12 @@ export async function startUiServer(opts: {
         if (req.method === "POST" && pathname === "/setup/save") {
           const params = new URLSearchParams(await readRequestBody(req));
           try {
-            const cliRaw = (params.get("cli") ?? "claude") as "claude" | "codex" | "agy" | "mock";
+            const cliRaw = (params.get("cli") ?? "claude") as
+              | "claude"
+              | "codex"
+              | "gemini"
+              | "agy"
+              | "mock";
             const modeRaw = (params.get("mode") ?? "hybrid") as "pipeline" | "workspace" | "hybrid";
             const saved = saveWizardSettings(config.repoDir, {
               agentName: params.get("agent_name") ?? "My Autonomous Agent",
@@ -248,7 +253,8 @@ export async function startUiServer(opts: {
             const preflight = await runOnboardingPreflight();
             const cliToRun =
               (freshConfig.cli === "claude" && !preflight.claudeAuthenticated) ||
-              (freshConfig.cli === "codex" && !preflight.codexAuthenticated)
+              (freshConfig.cli === "codex" && !preflight.codexAuthenticated) ||
+              (freshConfig.cli === "gemini" && !preflight.geminiAuthenticated)
                 ? "mock"
                 : freshConfig.cli;
             const runRes = await runAgentPipeline({

@@ -37,6 +37,7 @@ Easy Onboarding & Day-2 Commands:
   cloud <subcommand>    Zero-console cloud helpers:
                           preflight              Check laptop logins & list GCP projects (JSON)
                           deploy                 Push code/rubric/schedule updates directly to GCP (no GitHub needed!)
+                          switch-account         Switch subscription account (e.g. personal -> work) or switch AI provider
                           status                 Check cloud VM & dashboard URL status
                           run-now                Trigger an immediate cloud run & stream live logs
                           logs                   Show recent cloud runner logs
@@ -95,9 +96,13 @@ async function cmdDoctor(overrides: Partial<NodeJS.ProcessEnv>): Promise<void> {
 
   console.log(`[ok] Node.js ${process.version} (built-in node:sqlite available)`);
 
-  const apiKeysPresent = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"].filter(
-    (k) => Boolean(process.env[k]?.trim()),
-  );
+  const apiKeysPresent = [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "GOOGLE_GENAI_USE_VERTEXAI",
+  ].filter((k) => Boolean(process.env[k]?.trim()));
   if (apiKeysPresent.length > 0) {
     console.log(
       `[info] Detected ${apiKeysPresent.join(", ")} in shell environment — automatically stripped during CLI invocation so runs use your flat-rate subscription.`,
@@ -201,7 +206,11 @@ async function cmdWatchTrigger(
   }, Math.max(2, intervalSecs) * 1000);
 }
 
-async function cmdCloud(repoDir: string, args: string[]): Promise<void> {
+async function cmdCloud(
+  repoDir: string,
+  args: string[],
+  cliOverride?: CliProvider,
+): Promise<void> {
   const sub = args[0];
   switch (sub) {
     case "preflight": {
@@ -211,6 +220,16 @@ async function cmdCloud(repoDir: string, args: string[]): Promise<void> {
     }
     case "deploy": {
       console.log(deployDirectToGcp(repoDir));
+      return;
+    }
+    case "switch-account": {
+      const scriptPath = path.join(repoDir, "deploy", "connect-subscription.sh");
+      const scriptArgs = ["--switch"];
+      const targetCli = cliOverride ?? (args[1] as CliProvider | undefined);
+      if (targetCli) {
+        scriptArgs.push("--cli", targetCli);
+      }
+      execFileSync(scriptPath, scriptArgs, { cwd: repoDir, stdio: "inherit" });
       return;
     }
     case "status": {
@@ -271,7 +290,7 @@ async function cmdCloud(repoDir: string, args: string[]): Promise<void> {
     }
     default:
       throw new Error(
-        `Unknown cloud subcommand "${sub ?? ""}". Expected: preflight | deploy | status | run-now | logs | share | revoke | add-secret`,
+        `Unknown cloud subcommand "${sub ?? ""}". Expected: preflight | deploy | switch-account | status | run-now | logs | share | revoke | add-secret`,
       );
   }
 }
@@ -379,7 +398,7 @@ async function main(): Promise<void> {
       break;
     }
     case "cloud": {
-      await cmdCloud(process.cwd(), positionals.slice(1));
+      await cmdCloud(process.cwd(), positionals.slice(1), overrides.AGENT_CLI as CliProvider | undefined);
       break;
     }
     case "doctor": {

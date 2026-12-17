@@ -49,7 +49,13 @@ export function renderSetupWizardPage(opts: {
   const currentName = cfg.AGENT_NAME || "My Autonomous Agent";
   const currentCli =
     cfg.AGENT_CLI ||
-    (preflight.claudeAuthenticated ? "claude" : preflight.codexAuthenticated ? "codex" : "mock");
+    (preflight.claudeAuthenticated
+      ? "claude"
+      : preflight.codexAuthenticated
+        ? "codex"
+        : preflight.geminiAuthenticated
+          ? "gemini"
+          : "mock");
   const currentMode = cfg.AGENT_MODE || "hybrid";
   const currentTimezone = cfg.AGENT_TIMEZONE || "America/New_York";
   const currentSchedule = cfg.AGENT_SCHEDULE || "weekdays at 8:00am";
@@ -136,6 +142,10 @@ export function renderSetupWizardPage(opts: {
         ${statusPill(preflight.codexAuthenticated, "Signed In & Ready", "Not signed in on this computer")}
       </div>
       <div class="check-row">
+        <span><strong>Google Gemini Subscription</strong> (<code>gemini</code>)</span>
+        ${statusPill(preflight.geminiAuthenticated, "Signed In & Ready", "Not signed in on this computer")}
+      </div>
+      <div class="check-row">
         <span><strong>GitHub Connection</strong> (<code>gh</code>)</span>
         ${statusPill(
           preflight.ghAuthenticated,
@@ -174,10 +184,11 @@ export function renderSetupWizardPage(opts: {
 
           <label class="field">
             Which Subscription Should Power It?
-            <span class="hint">Uses your flat-rate plan — zero per-token API charges</span>
+            <span class="hint">Uses your flat-rate plan — API keys are blocked so you never pay per token</span>
             <select name="cli">
-              <option value="claude" ${currentCli === "claude" ? "selected" : ""}>Claude Subscription (Claude Code)</option>
-              <option value="codex" ${currentCli === "codex" ? "selected" : ""}>ChatGPT Subscription (OpenAI Codex)</option>
+              <option value="claude" ${currentCli === "claude" ? "selected" : ""}>Claude Subscription (Pro / Max / Team)</option>
+              <option value="codex" ${currentCli === "codex" ? "selected" : ""}>ChatGPT Subscription (Plus / Pro / Team Codex)</option>
+              <option value="gemini" ${currentCli === "gemini" ? "selected" : ""}>Google Gemini Subscription (Google One AI / Workspace)</option>
               <option value="mock" ${currentCli === "mock" ? "selected" : ""}>Instant Offline Demo (No login needed)</option>
             </select>
           </label>
@@ -252,6 +263,14 @@ export function renderSetupWizardPage(opts: {
           <span class="hint">Saved to <code>agent/RUBRIC.md</code> — tell your agent how to prioritize and summarize items</span>
           <textarea name="rubric_content" rows="7">${escapeHtml(rubricText)}</textarea>
         </label>
+
+        <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:14px 16px;margin-bottom:18px;font-size:13px;color:#1e3a8a;">
+          <strong>How Subscription-Only Billing &amp; Account Switching Works:</strong>
+          <ul style="margin:6px 0 0;padding-left:18px;">
+            <li><strong>Zero Per-Token API Bills:</strong> Pay-per-token keys (<code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>, <code>GEMINI_API_KEY</code>, and Vertex AI billing) are automatically stripped at runtime. Your cloud server signs into your flat-rate subscription via your web browser instead.</li>
+            <li><strong>Switch Accounts or Providers Anytime:</strong> Want to move from a personal account to a company Team account—or switch between Claude, ChatGPT Codex, and Google Gemini? Just type <code>/switch-account</code> in chat (or run <code>npm run agent:cloud -- switch-account</code>).</li>
+          </ul>
+        </div>
 
         <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
           <button type="submit" class="btn">Save My Settings</button>

@@ -233,8 +233,9 @@ for pair in ${GCP_RUNTIME_SECRETS:-}; do
   SEC_NAME="${pair#*:}"
   ensure_secret_with_runner_access "${SEC_NAME}"
 done
-# Optional headless Claude Code OAuth token secret (`claude setup-token`)
+# Optional headless Claude & Gemini subscription secrets (populated via deploy/connect-subscription.sh)
 ensure_secret_with_runner_access "${AGENT_SLUG}-claude-oauth-token"
+ensure_secret_with_runner_access "${AGENT_SLUG}-gemini-oauth-creds"
 
 # 6. Keyless GitHub Actions Workload Identity Federation
 PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" --format='value(projectNumber)' 2>/dev/null || echo 'PROJECT_NUMBER')"

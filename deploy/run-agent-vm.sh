@@ -80,6 +80,17 @@ if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
     printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "${CLAUDE_TOK}" >> "${ENV_FILE}"
   fi
 
+  # Optional headless Google Gemini subscription OAuth credentials (`oauth_creds.json` in RAM tmpfs)
+  if GEMINI_OAUTH_JSON="$(gcloud secrets versions access latest --project="${PROJECT_ID}" --secret="${AGENT_SLUG}-gemini-oauth-creds" 2>/dev/null)" && [[ -n "${GEMINI_OAUTH_JSON}" ]]; then
+    GEMINI_TMP_HOME="${RUNTIME_SECRET_DIR}/gemini-home"
+    install -d -m 0700 -o agent -g agent "${GEMINI_TMP_HOME}" "${GEMINI_TMP_HOME}/.gemini"
+    printf '%s\n' "${GEMINI_OAUTH_JSON}" > "${GEMINI_TMP_HOME}/.gemini/oauth_creds.json"
+    printf '{"selectedAuthType":"oauth-personal"}\n' > "${GEMINI_TMP_HOME}/.gemini/settings.json"
+    chmod 0600 "${GEMINI_TMP_HOME}/.gemini/oauth_creds.json" "${GEMINI_TMP_HOME}/.gemini/settings.json"
+    chown -R agent:agent "${GEMINI_TMP_HOME}"
+    printf 'GEMINI_CLI_HOME=%s\n' "${GEMINI_TMP_HOME}" >> "${ENV_FILE}"
+  fi
+
   # Configured external connector tokens (`ENV_VAR:secret-name`)
   for pair in ${GCP_RUNTIME_SECRETS:-}; do
     ENV_KEY="${pair%%:*}"
@@ -133,7 +144,12 @@ if [[ "${AGENT_CLI}" == "codex" ]]; then
   fi
 elif [[ "${AGENT_CLI}" == "claude" ]]; then
   if ! grep -q "^CLAUDE_CODE_OAUTH_TOKEN=" "${ENV_FILE}" && ! sudo -iu agent claude auth status >/dev/null 2>&1; then
-    echo "ERROR: Claude subscription auth is not active for user 'agent'. Run 'sudo -iu agent claude auth login' or store a 'claude setup-token' value in Secret Manager (${AGENT_SLUG}-claude-oauth-token)." >&2
+    echo "ERROR: Claude subscription auth is not active for user 'agent'. Run './deploy/connect-subscription.sh --cli claude' from your computer." >&2
+    exit 2
+  fi
+elif [[ "${AGENT_CLI}" == "gemini" ]]; then
+  if ! grep -q "^GEMINI_CLI_HOME=" "${ENV_FILE}" && [[ ! -f "/home/agent/.gemini/oauth_creds.json" ]]; then
+    echo "ERROR: Google Gemini subscription auth is not active. Run './deploy/connect-subscription.sh --cli gemini' from your computer." >&2
     exit 2
   fi
 fi
