@@ -1,22 +1,31 @@
-# Subscription Agent Starter
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="LiftOff — Autonomous Cloud Agents on Your Existing AI Subscription" width="100%" />
+</p>
 
-Move any working **Claude Code**, **ChatGPT Codex**, or **Google Gemini CLI** agent from your computer to the cloud so it runs automatically on a schedule—**using your existing flat-rate subscription (zero per-token API bills)**, easy 1-command account switching, and an optional private web dashboard.
+# LiftOff
+
+**Close your laptop. Your AI agents keep working.**
+
+**LiftOff** moves any working **Claude Code**, **ChatGPT Codex**, or **Google Gemini CLI** agent from your computer to the cloud so it runs automatically on a schedule—**powered by your existing flat-rate subscription (zero per-token API bills)**, with 1-command account switching and an optional private web dashboard.
+
+Born out of production operations at **TNT Growth**, LiftOff gives non-technical operators a plain-English launch wizard while giving engineers clean, zero-dependency cloud primitives underneath.
 
 ---
 
-## Not Technical? Start Right Inside Claude or Codex (Zero GitHub Required)
+## Not Technical? Start Right Inside Claude, Codex, or Gemini (Zero GitHub Required)
 
-Users **never need a GitHub account, `git`, or `github.com`**—both installation and cloud deployment work directly from Claude or Codex:
+Users **never need a GitHub account, `git`, or `github.com`**—both installation and cloud deployment work directly from chat:
 
-### 1. Pre-Install Once (Or Push Org-Wide by Admin)
-- **Team / Org Auto-Install (0 clicks for teammates):** Paste [`deploy/admin/claude-managed-settings.json`](deploy/admin/claude-managed-settings.json) into `claude.ai` Organization Managed Settings (or deploy [`deploy/admin/mdm-install-fleet.sh`](deploy/admin/mdm-install-fleet.sh) via MDM for both Claude & Codex). Every teammate opens Claude/Codex with **`/cloud-agent:launch`** already installed! See [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md).
+### 1. Pre-Install Once (Or Push Org-Wide in 60 Seconds)
+- **Claude Team / Enterprise Admin Push (0 clicks for teammates):**
+  - **In `claude.ai`:** Go to **Organization settings -> Plugins & skills -> Add -> Upload a skill** and drop in `cloud-agent-skill.zip` (or register this repo once public!).
+  - **Or via MDM (`managed-settings.json`):** Deploy [`deploy/admin/claude-managed-settings.json`](deploy/admin/claude-managed-settings.json) to `/Library/Application Support/ClaudeCode/managed-settings.json` (or [`deploy/admin/mdm-install-fleet.sh`](deploy/admin/mdm-install-fleet.sh) for Claude + Codex + Gemini). Full steps in [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md).
 - **1-Command `npx` Skill Installer (Claude + Codex + Gemini CLI):**
   ```bash
   npx subscription-agent-starter install-skills
   ```
-  *(Embeds the complete starter template offline inside `~/.claude/skills/`, `~/.agents/skills/`, and `~/.gemini/skills/`—or drag `cloud-agent-skill.zip` into Claude Desktop **Settings -> Skills**!)*
-- **Then from ANY folder on your computer**, open Claude, Codex, or Gemini CLI and say:
-  > *"Move my agent in this folder to run in the cloud every weekday at 8:30am."*
+- **Then from ANY folder on your computer**, open Claude, Codex, or Gemini and just describe what you want:
+  > *"Move my agent in this folder to run in the cloud every weekday at 8:30am, and give my team a private dashboard."*
 
 ### 2. Point-and-Click Web Browser Setup Wizard
 Prefer clicking dropdowns and buttons in Safari or Chrome instead of chatting in a terminal?
@@ -24,22 +33,17 @@ Prefer clicking dropdowns and buttons in Safari or Chrome instead of chatting in
 npx subscription-agent-starter create ~/CloudAgents/my-agent
 cd ~/CloudAgents/my-agent && npm run setup
 ```
-Opens **`http://127.0.0.1:8080/setup`** where you can import a local folder in 1 click, pick a schedule from a dropdown (*"Weekdays at 8:00 AM"*), run a practice test, and preview your dashboard.
-
-### 3. Optional GitHub Copy-Paste Prompt (If Starting From GitHub)
-```text
-Create a standalone cloud agent for me from `tntengineering/agent-starter`, read its `ONBOARDING.md` file, and guide me step-by-step in plain English (one question at a time, no technical jargon) to launch my agent in the cloud.
-```
+Opens **`http://127.0.0.1:8080/setup`** where you can import a local folder in 1 click, choose your subscription (**Claude**, **Codex**, or **Gemini**), pick a schedule from a dropdown (*"Weekdays at 8:00 AM"*), run a practice test, and preview your dashboard.
 
 ---
 
-## Everyday Plain-English Commands (Inside Claude Code or Codex)
+## Everyday Plain-English Commands
 
-Once inside your agent repo, you never need cloud consoles to manage it—just ask in plain English or use a slash command:
+Once your agent is created, you never need cloud consoles or server commands—just ask in plain English or use a slash command:
 
-| Command / Phrase | What It Does For You |
+| Command / Phrase | What LiftOff Does For You |
 |---|---|
-| **`/launch`** | Conversational wizard to configure, test, and deploy your agent to the cloud. |
+| **`/launch`** | Conversational wizard to build/import, test, and deploy your agent to the cloud. |
 | **`/status`** | Checks cloud health, your schedule, recent logs, and gives you your live dashboard link. |
 | **`/run-now`** | Triggers an immediate cloud run and summarizes what your agent found. |
 | **`/switch-account`** | Switches from a personal account to a work/team account—or switches between **Claude**, **Codex**, and **Gemini**! |
@@ -48,27 +52,38 @@ Once inside your agent repo, you never need cloud consoles to manage it—just a
 
 ---
 
-## Why Engineers Love It Under the Hood
+## Why Teams Love LiftOff Under the Hood
 
-Inspired by production operations in [`tntengineering/engineering-desk`](https://github.com/tntengineering/engineering-desk), the friendly plain-English UX is backed by rigorous cloud engineering:
+Inspired by production operations at **TNT Growth**, the friendly plain-English UX is backed by rigorous cloud engineering:
 
 - **Zero Surprise Token Bills (Guaranteed Subscription-Only):** Invokes `claude -p`, `codex exec`, or `gemini -p` headlessly—and **actively strips** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `GOOGLE_GENAI_USE_VERTEXAI` from child environments by default so runs strictly bill your flat-rate subscription (see [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
 - **Supports Both Agent Styles:**
-  1. **Workspace / Skill Agents (`agent/workspace/`):** Drop in `CLAUDE.md`, `AGENTS.md`, `.claude/` skills, `.mcp.json`, and scripts (`npm run agent:import -- ~/my-folder`).
+  1. **Workspace / Skill Agents (`agent/workspace/`):** Drop in `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, skills, `.mcp.json`, and scripts (`npm run agent:import -- ~/my-folder`).
   2. **Structured Pipeline Agents (`src/agent/` + `agent/RUBRIC.md`):** Collect external signals, evaluate batches in a `read-only` sandbox with strict JSON Schemas, cache unchanged items by canonical SHA-256 in SQLite, and auto-retry validation failures once.
-- **~$0–$7/mo Cloud Footprint:** Runs on an `e2-micro` GCE VM (provisioned with a **4 GB swapfile** to prevent OOMs and **RAM-only `tmpfs` secret materialization**) with built-in Node **`node:sqlite`** (zero runtime `npm` dependencies!) replicated to object storage (`GCS` or `S3`/`R2`).
-- **Optional, Decoupled UI:** Run the built-in dashboard + JSON API on **GCP Cloud Run behind Identity-Aware Proxy (IAP)**, host it anywhere else (**Fly.io, Render, Railway, Docker, Cloudflare Access**, or a custom **Vercel/Next.js** frontend), or set `UI_ENABLED=false` for a pure headless runner.
+- **~$0–$7/mo Cloud Footprint:** Runs on an `e2-micro` VM (provisioned with a **4 GB swapfile** to prevent OOMs and **RAM-only `tmpfs` secret materialization**) with built-in Node **`node:sqlite`** (zero runtime `npm` dependencies!) replicated to object storage (`GCS` or `S3`/`R2`).
+- **Optional, Portable UI:** Run the built-in dashboard + JSON API on **GCP Cloud Run behind Identity-Aware Proxy (IAP)**, host it anywhere else (**Cloudflare, DigitalOcean, Fly.io, Render, Railway, Docker**, or a custom **Vercel/Next.js** frontend), or set `UI_ENABLED=false` for a pure headless runner.
 
 ```mermaid
 flowchart LR
-  USER["Plain English (/launch or Browser Wizard)"] --> REPO["GitHub Repo (Auto-wired Actions)"]
+  USER["Plain English (/launch or Browser Wizard)"] --> REPO["Local Project or GitHub Repo"]
   SRC["External Sources (Slack / ClickUp / GitHub / APIs)"] --> VM["Runner VM (systemd Timer + Trigger Watcher)"]
-  SUB["Subscription CLI (Claude / Codex)"] --> VM
+  SUB["Subscription CLI (Claude / Codex / Gemini)"] --> VM
   SEC["Secret Manager -> RAM tmpfs (/run/agent)"] --> VM
   VM -->|"WAL + VACUUM INTO + Secret Scan"| DB["Embedded SQLite (agent.db)"]
   DB <-->|"Conditional Sync + 90d Backups + Annotations"| OBJ["Object Storage (GCS / S3 / R2 / Local)"]
-  OBJ <-->|"Stateless Read + Append-Only Events"| UI["Optional Web UI & JSON API (Cloud Run IAP / Fly / Any)"]
+  OBJ <-->|"Stateless Read + Append-Only Events"| UI["Optional Web UI & JSON API (Cloud Run / Cloudflare / Any)"]
 ```
+
+---
+
+## Roadmap
+
+LiftOff's storage (`GCS` + zero-SDK `S3`/`R2`) and auth (`IAP` + `Cloudflare Access` + `Bearer/Basic Token`) layers are already cloud-agnostic. Next up on the roadmap:
+
+- [ ] **1-Command DigitalOcean Deployment (`deploy/provision-digitalocean.sh`):** Provision a low-cost Droplet runner (`doctl`) + DigitalOcean Spaces (S3) state sync + optional App Platform UI.
+- [ ] **First-Class Cloudflare Deployment (`deploy/provision-cloudflare.sh`):** Turnkey Cloudflare R2 state bucket + Cloudflare Containers / Workers UI gated by Cloudflare Zero Trust Access.
+- [ ] **Fly.io, Hetzner & AWS Lightsail Provisioners:** 1-command runner & UI setup for Fly Machines + Tigris S3, €4/mo Hetzner Cloud VMs, and AWS Lightsail + S3 + SSM Parameter Store.
+- [ ] **Plug-and-Play Connector & Notification Starters:** Drop-in templates for Slack digests, Linear, ClickUp, Gmail, Notion, HubSpot, and inbound webhooks.
 
 ---
 
@@ -91,13 +106,13 @@ npm run agent:serve
 |---|---|
 | `npm run setup` | Opens the local point-and-click Setup Wizard (`http://127.0.0.1:8080/setup`). |
 | `npm run agent:import -- <dir>` | Copies an existing local agent folder into `agent/workspace/` (skipping `.env`/keys). |
-| `npm run agent:cloud -- <cmd>` | Zero-console helpers (`preflight`, `status`, `run-now`, `logs`, `share`, `revoke`, `add-secret`). |
+| `npm run agent:cloud -- <cmd>` | Zero-console helpers (`preflight`, `deploy`, `switch-account`, `status`, `run-now`, `logs`, `share`, `revoke`, `add-secret`). |
 | `npm run agent:init` | Creates `agent.config.env` and `.env` from templates. |
 | `npm run agent:doctor` | Verifies Node `node:sqlite`, subscription login, API-key isolation, and storage connectivity. |
 | `npm run agent:run` | Runs `sync -> collect -> evaluate -> workspace -> gates -> publish` (`--cli`, `--mode`, `--dry-run`). |
 | `npm run agent:serve` | Starts the stateless HTTP dashboard and JSON API server (`/`, `/items`, `/api/status`, `/healthz`). |
-| `./deploy/provision-gcp.sh` | Idempotent GCP setup (`--no-ui` supported; auto-wires GitHub Actions variables via `gh`). |
-| `./deploy/connect-subscription.sh` | Browser sign-in bridge to link your Claude or Codex subscription with zero Linux SSH commands. |
+| `./deploy/provision-gcp.sh` | Idempotent GCP setup (`--no-ui` supported; auto-wires GitHub Actions variables if using GitHub). |
+| `./deploy/connect-subscription.sh` | Browser sign-in & account-switching bridge (`--cli claude\|codex\|gemini --switch`). |
 
 ---
 
@@ -105,10 +120,10 @@ npm run agent:serve
 
 | Guide | What It Covers |
 |---|---|
-| [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md) | How to pre-install in Claude Org Settings, MDM (`/etc/codex/skills`), `npx`, or Slack `.zip` so users never touch GitHub. |
-| [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md) | Plain-English explanation of how subscription-only billing blocks API charges & how to switch accounts/providers in 1 step. |
-| [`ONBOARDING.md`](ONBOARDING.md) | Conversational plain-English onboarding playbook used by `/launch`, Claude Code, Codex, and Gemini CLI. |
+| [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md) | Click-by-click guide to pre-install on your Claude Org (`claude.ai` or `managed-settings.json`), MDM, or `npx`. |
+| [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md) | How subscription-only billing blocks API charges & how to switch accounts/providers in 1 step. |
+| [`ONBOARDING.md`](ONBOARDING.md) | Conversational plain-English onboarding playbook used by `/launch`, Claude, Codex, and Gemini. |
 | [`docs/MIGRATING.md`](docs/MIGRATING.md) | Detailed guide for migrating workspace/skill agents and data-pipeline agents. |
 | [`docs/GCP_OPERATIONS.md`](docs/GCP_OPERATIONS.md) | Complete GCP resource inventory, IAM, `tmpfs` secrets, IAP, Cloudflare domains, and SQLite restores. |
-| [`docs/UI_DEPLOYMENT.md`](docs/UI_DEPLOYMENT.md) | Running with no UI, deploying on GCP Cloud Run + IAP, hosting on Fly/Render via S3/R2, or Vercel APIs. |
+| [`docs/UI_DEPLOYMENT.md`](docs/UI_DEPLOYMENT.md) | Running with no UI, deploying on GCP Cloud Run + IAP, hosting on DigitalOcean/Fly/Render via S3/R2, or Vercel APIs. |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Security gates, API-key stripping, SHA-256 caching, and SQLite concurrency design. |

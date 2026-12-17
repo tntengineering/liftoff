@@ -34,7 +34,7 @@ Inspect my existing local agent at ../path-to-my-local-agent and migrate it into
 4. Customize the prompt passed to `runWorkspaceTask(...)` in [`src/agent/pipeline.ts`](../src/agent/pipeline.ts) if your agent expects a specific daily prompt.
 
 ### Pattern B: Deterministic Data Pipeline + Structured CLI Judge (`AGENT_MODE=pipeline`)
-**Best when your local agent:** fetches tickets, PRs, emails, leads, or alerts from an API, asks Claude/Codex to classify/score/summarize each item, and publishes a dashboard or report (like `engineering-desk`).
+**Best when your local agent:** fetches tickets, PRs, emails, leads, or alerts from an API, asks Claude/Codex/Gemini to classify/score/summarize each item, and publishes a dashboard or report.
 
 1. **Data Collection (`src/agent/collector.ts`):**
    - Replace `collectSignals(...)` with `fetch(...)` calls to your APIs (GitHub, Linear, ClickUp, Slack, HubSpot, Postgres, etc.).

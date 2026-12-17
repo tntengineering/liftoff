@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-labelledby="liftoff-title liftoff-desc">
+  <title id="liftoff-title">LiftOff — Autonomous Cloud Agents on Your Existing AI Subscription</title>
+  <desc id="liftoff-desc">Close your laptop. Your Claude, Codex, and Gemini agents keep running in the cloud with zero per-token API bills.</desc>
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090E1A" />
+      <stop offset="55%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#131F38" />
+    </linearGradient>
+
+    <radialGradient id="glow-sky" cx="78%" cy="32%" r="42%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.24" />
+      <stop offset="60%" stop-color="#6366F1" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="glow-emerald" cx="18%" cy="85%" r="38%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="arc-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.2" />
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="1" />
+    </linearGradient>
+
+    <linearGradient id="craft-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="100%" stop-color="#bae6fd" />
+    </linearGradient>
+
+    <pattern id="dot-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94A3B8" fill-opacity="0.12" />
+    </pattern>
+  </defs>
+
+  <!-- Outer Card -->
+  <rect x="2" y="2" width="1196" height="416" rx="22" fill="url(#bg-grad)" stroke="#1E293B" stroke-width="2" />
+  <rect x="2" y="2" width="1196" height="416" rx="22" fill="url(#dot-grid)" />
+  <rect x="2" y="2" width="1196" height="416" rx="22" fill="url(#glow-sky)" />
+  <rect x="2" y="2" width="1196" height="416" rx="22" fill="url(#glow-emerald)" />
+
+  <!-- Left Editorial Copy -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif">
+    <!-- Eyebrow Badge -->
+    <rect x="68" y="56" width="258" height="30" rx="15" fill="#0F172A" fill-opacity="0.85" stroke="#334155" stroke-width="1" />
+    <circle cx="86" cy="71" r="4.5" fill="#34D399" />
+    <text x="100" y="75" fill="#CBD5E1" font-size="11.5" font-weight="600" letter-spacing="0.9">OPEN SOURCE  •  TNT GROWTH</text>
+
+    <!-- Main Brand Wordmark -->
+    <text x="66" y="162" fill="#F8FAFC" font-size="72" font-weight="800" letter-spacing="-2">LiftOff<tspan fill="#38BDF8">.</tspan></text>
+
+    <!-- Tagline -->
+    <text x="68" y="208" fill="#F1F5F9" font-size="24" font-weight="600" letter-spacing="-0.3">Close your laptop. Your AI agents keep working.</text>
+
+    <!-- Subtitle -->
+    <text x="68" y="244" fill="#94A3B8" font-size="16" font-weight="400">Move local Claude, ChatGPT Codex &amp; Google Gemini agents to the cloud</text>
+    <text x="68" y="268" fill="#94A3B8" font-size="16" font-weight="400">in plain English — powered by your existing flat-rate subscription.</text>
+
+    <!-- Feature Pills -->
+    <g transform="translate(68, 314)">
+      <rect x="0" y="0" width="206" height="36" rx="18" fill="#0C4A6E" fill-opacity="0.45" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.2" />
+      <text x="103" y="23" text-anchor="middle" fill="#E0F2FE" font-size="13" font-weight="600">Claude • Codex • Gemini</text>
+
+      <rect x="218" y="0" width="186" height="36" rx="18" fill="#064E3B" fill-opacity="0.45" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.2" />
+      <text x="311" y="23" text-anchor="middle" fill="#D1FAE5" font-size="13" font-weight="600">$0 Per-Token API Bills</text>
+
+      <rect x="416" y="0" width="174" height="36" rx="18" fill="#78350F" fill-opacity="0.38" stroke="#FBBF24" stroke-opacity="0.55" stroke-width="1.2" />
+      <text x="503" y="23" text-anchor="middle" fill="#FEF3C7" font-size="13" font-weight="600">Zero GitHub Needed</text>
+    </g>
+  </g>
+
+  <!-- Right Orbital Illustration: Closed Laptop -> Autonomous Cloud Constellation -->
+  <g transform="translate(720, 30)">
+    <!-- Subtle Orbital Rings -->
+    <circle cx="290" cy="128" r="98" fill="none" stroke="#38BDF8" stroke-opacity="0.14" stroke-width="1.2" stroke-dasharray="5 6" />
+    <circle cx="290" cy="128" r="64" fill="#0EA5E9" fill-opacity="0.07" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="1.2" />
+
+    <!-- Cloud Core Hub -->
+    <g transform="translate(246, 102)">
+      <path d="M22 38h46a16 16 0 0 0 2-31.8A22 22 0 0 0 27 11a18 18 0 0 0-5 27z" fill="#0F172A" stroke="#38BDF8" stroke-width="2.2" />
+      <circle cx="35" cy="24" r="3" fill="#34D399" />
+      <circle cx="47" cy="24" r="3" fill="#38BDF8" />
+      <circle cx="59" cy="24" r="3" fill="#FBBF24" />
+    </g>
+
+    <!-- Floating Telemetry Badges -->
+    <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11" font-weight="600">
+      <rect x="318" y="42" width="114" height="26" rx="13" fill="#0F172A" stroke="#334155" />
+      <circle cx="332" cy="55" r="3.5" fill="#34D399" />
+      <text x="342" y="59" fill="#E2E8F0">08:00 AM Run</text>
+
+      <rect x="336" y="182" width="108" height="26" rx="13" fill="#0F172A" stroke="#334155" />
+      <circle cx="350" cy="195" r="3.5" fill="#38BDF8" />
+      <text x="360" y="199" fill="#E2E8F0">Team UI Live</text>
+    </g>
+
+    <!-- Launch Trajectory Arc from Closed Laptop to Cloud -->
+    <path d="M 118 296 C 132 212, 184 156, 238 134" fill="none" stroke="url(#arc-grad)" stroke-width="3" stroke-linecap="round" />
+    <path d="M 118 296 C 132 212, 184 156, 238 134" fill="none" stroke="#38BDF8" stroke-opacity="0.22" stroke-width="10" stroke-linecap="round" />
+
+    <!-- Ascending Paper-Plane / Launch Craft -->
+    <g transform="translate(174, 174) rotate(-32)">
+      <polygon points="0,12 34,0 16,26 13,15" fill="url(#craft-grad)" />
+      <polygon points="13,15 34,0 19,19" fill="#38BDF8" />
+    </g>
+
+    <!-- Desk Horizon & Sleek Closed Clamshell Laptop -->
+    <line x1="36" y1="322" x2="260" y2="322" stroke="#1E293B" stroke-width="2" stroke-linecap="round" />
+    <!-- Closed Laptop Lid -->
+    <rect x="64" y="304" width="128" height="8" rx="4" fill="#334155" stroke="#64748B" stroke-width="1" />
+    <!-- Closed Laptop Base -->
+    <rect x="56" y="312" width="144" height="9" rx="4.5" fill="#1E293B" stroke="#475569" stroke-width="1" />
+    <!-- Sleep / Standby Indicator -->
+    <circle cx="128" cy="316.5" r="2" fill="#38BDF8" />
+    <text x="128" y="344" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5" font-weight="500" fill="#64748B">Laptop Closed • Agent Active</text>
+  </g>
+</svg>

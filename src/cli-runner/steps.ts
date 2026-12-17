@@ -22,8 +22,8 @@ export interface BatchStepOptions<TInput, TItemOutput extends { id: string }> {
   executor: SubscriptionCliExecutor;
   batchSize?: number;
   /**
-   * Optional semantic validator (mirrors engineering-desk's `judge::ingest` check—for instance,
-   * verifying cited evidence IDs actually belong to that item's packet).
+   * Optional semantic validator (for instance, verifying cited evidence IDs actually belong
+   * to that item's packet before caching).
    */
   validateSemantics?: (itemOutput: TItemOutput, sourceItem: BatchItemInput<TInput>) => string[];
 }

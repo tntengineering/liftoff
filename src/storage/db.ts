@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS kv_state (
 
 /**
  * Deterministic key-sorted JSON serialization so SHA-256 cache keys stay stable across runs
- * and platforms (mirrors engineering-desk's canonical reuse_key hashing).
+ * and platforms.
  */
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== "object") {

@@ -1,7 +1,7 @@
 /**
  * Secret scrubbing and publication gate scanner.
  *
- * Mirrors engineering-desk's defense-in-depth approach:
+ * Defense-in-depth approach inspired by production operations at TNT Growth:
  * 1. Inbound external data has URL tokens and API keys scrubbed immediately upon collection.
  * 2. Outbound SQLite databases, JSON payloads, and HTML reports are scanned before publication
  *    to ensure zero credentials ever reach object storage or the UI.

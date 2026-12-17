@@ -90,7 +90,7 @@ export function renderSetupWizardPage(opts: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Agent Cloud Setup Wizard</title>
+  <title>LiftOff — Agent Cloud Setup Wizard</title>
   <style>
     * { box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; line-height: 1.5; }
@@ -121,7 +121,7 @@ export function renderSetupWizardPage(opts: {
 </head>
 <body>
   <div class="topbar">
-    <strong>Autonomous Agent — Point-and-Click Setup Wizard</strong>
+    <strong>LiftOff — Point-and-Click Cloud Setup Wizard</strong>
     <a href="/">Open Live Dashboard Preview &rarr;</a>
   </div>
   <div class="wrap">
