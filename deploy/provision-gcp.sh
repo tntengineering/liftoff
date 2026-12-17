@@ -1,0 +1,336 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Idempotent GCP Infrastructure Provisioner for Subscription Agent Starter
+#
+# Provisions:
+#   1. Required GCP APIs
+#   2. Private Cloud Storage bucket + 90-day SQLite backup lifecycle rule
+#   3. Artifact Registry Docker repository
+#   4. Least-privilege Service Accounts (runner, ui, deployer)
+#   5. Keyless GitHub Actions OIDC Workload Identity Pool & Provider
+#   6. Secret Manager secret placeholders (materialized only into RAM on VM)
+#   7. e2-micro Debian 12 Runner VM (bootstrapped with 4 GB swap + systemd timers)
+#   8. Optional Cloud Run UI service (with optional Google Cloud IAP)
+#
+# Usage:
+#   ./deploy/provision-gcp.sh [--config agent.config.env] [--no-ui] [--dry-run]
+# ==============================================================================
+set -euo pipefail
+
+CONFIG_FILE="agent.config.env"
+FORCE_NO_UI="false"
+DRY_RUN="false"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --config)
+      CONFIG_FILE="$2"
+      shift 2
+      ;;
+    --no-ui)
+      FORCE_NO_UI="true"
+      shift
+      ;;
+    --dry-run)
+      DRY_RUN="true"
+      shift
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ ! -f "${CONFIG_FILE}" ]]; then
+  echo "ERROR: Configuration file '${CONFIG_FILE}' not found. Run 'npm run agent:init' first." >&2
+  exit 1
+fi
+
+# shellcheck disable=SC1090
+set -a && source "${CONFIG_FILE}" && set +a
+
+AGENT_SLUG="${AGENT_SLUG:-my-agent}"
+PROJECT_ID="${GCP_PROJECT_ID:?GCP_PROJECT_ID must be set in ${CONFIG_FILE}}"
+REGION="${GCP_REGION:-us-east1}"
+ZONE="${GCP_ZONE:-${REGION}-b}"
+MACHINE_TYPE="${GCE_MACHINE_TYPE:-e2-micro}"
+DISK_SIZE_GB="${GCE_DISK_SIZE_GB:-20}"
+GCS_BUCKET="${GCS_BUCKET:-${PROJECT_ID}-${AGENT_SLUG}}"
+UI_ENABLED="${UI_ENABLED:-true}"
+if [[ "${FORCE_NO_UI}" == "true" ]]; then
+  UI_ENABLED="false"
+fi
+ENABLE_IAP="${GCP_ENABLE_IAP:-true}"
+GITHUB_REPO="${GITHUB_REPO:-}"
+
+RUNNER_SA_NAME="${AGENT_SLUG}-runner"
+UI_SA_NAME="${AGENT_SLUG}-ui"
+DEPLOYER_SA_NAME="${AGENT_SLUG}-deployer"
+
+RUNNER_SA="${RUNNER_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+UI_SA="${UI_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+DEPLOYER_SA="${DEPLOYER_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+VM_NAME="${AGENT_SLUG}-runner"
+UI_SERVICE="${AGENT_SLUG}-ui"
+IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AGENT_SLUG}/agent:latest"
+
+run_cmd() {
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    echo "[dry-run] $*"
+  else
+    "$@"
+  fi
+}
+
+echo "==> Provisioning '${AGENT_SLUG}' in GCP project '${PROJECT_ID}' (${REGION}) [UI_ENABLED=${UI_ENABLED}]"
+
+# 1. Enable APIs
+APIS=(
+  compute.googleapis.com
+  secretmanager.googleapis.com
+  artifactregistry.googleapis.com
+  cloudbuild.googleapis.com
+  iamcredentials.googleapis.com
+  storage.googleapis.com
+)
+if [[ "${UI_ENABLED}" == "true" ]]; then
+  APIS+=(run.googleapis.com iap.googleapis.com)
+fi
+run_cmd gcloud services enable "${APIS[@]}" --project="${PROJECT_ID}"
+
+# 2. Private GCS Bucket + 90-day backup retention lifecycle
+if ! gcloud storage buckets describe "gs://${GCS_BUCKET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  run_cmd gcloud storage buckets create "gs://${GCS_BUCKET}" \
+    --project="${PROJECT_ID}" \
+    --location="${REGION}" \
+    --uniform-bucket-level-access \
+    --public-access-prevention
+fi
+
+LIFECYCLE_TMP="$(mktemp)"
+cat >"${LIFECYCLE_TMP}" <<'EOF'
+{
+  "rule": [
+    {
+      "action": { "type": "Delete" },
+      "condition": {
+        "age": 90,
+        "matchesPrefix": ["db/backups/"]
+      }
+    }
+  ]
+}
+EOF
+run_cmd gcloud storage buckets update "gs://${GCS_BUCKET}" \
+  --project="${PROJECT_ID}" \
+  --lifecycle-file="${LIFECYCLE_TMP}"
+rm -f "${LIFECYCLE_TMP}"
+
+# 3. Artifact Registry Docker Repository
+if ! gcloud artifacts repositories describe "${AGENT_SLUG}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  run_cmd gcloud artifacts repositories create "${AGENT_SLUG}" \
+    --project="${PROJECT_ID}" \
+    --location="${REGION}" \
+    --repository-format=docker \
+    --description="Container images for ${AGENT_SLUG}"
+fi
+
+# 4. Least-Privilege Service Accounts
+create_sa_if_missing() {
+  local sa_name="$1"
+  local display="$2"
+  local sa_email="${sa_name}@${PROJECT_ID}.iam.gserviceaccount.com"
+  if ! gcloud iam service-accounts describe "${sa_email}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    run_cmd gcloud iam service-accounts create "${sa_name}" \
+      --project="${PROJECT_ID}" \
+      --display-name="${display}"
+  fi
+}
+
+create_sa_if_missing "${RUNNER_SA_NAME}" "${AGENT_SLUG} GCE Autonomous Runner"
+create_sa_if_missing "${DEPLOYER_SA_NAME}" "${AGENT_SLUG} GitHub Actions Deployer"
+if [[ "${UI_ENABLED}" == "true" ]]; then
+  create_sa_if_missing "${UI_SA_NAME}" "${AGENT_SLUG} Cloud Run UI"
+fi
+
+# Runner IAM: object storage + logging + artifact reader
+run_cmd gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET}" \
+  --member="serviceAccount:${RUNNER_SA}" \
+  --role="roles/storage.objectAdmin" >/dev/null
+run_cmd gcloud artifacts repositories add-iam-policy-binding "${AGENT_SLUG}" \
+  --project="${PROJECT_ID}" \
+  --location="${REGION}" \
+  --member="serviceAccount:${RUNNER_SA}" \
+  --role="roles/artifactregistry.reader" >/dev/null
+run_cmd gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${RUNNER_SA}" \
+  --role="roles/logging.logWriter" >/dev/null
+
+# UI IAM: strictly GCS bucket access ONLY (zero access to Secret Manager API tokens!)
+if [[ "${UI_ENABLED}" == "true" ]]; then
+  run_cmd gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET}" \
+    --member="serviceAccount:${UI_SA}" \
+    --role="roles/storage.objectAdmin" >/dev/null
+fi
+
+# Deployer IAM
+for role in \
+  roles/cloudbuild.builds.editor \
+  roles/artifactregistry.writer \
+  roles/run.developer \
+  roles/serviceusage.serviceUsageConsumer \
+  roles/browser; do
+  run_cmd gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+    --member="serviceAccount:${DEPLOYER_SA}" \
+    --role="${role}" >/dev/null
+done
+
+if [[ "${UI_ENABLED}" == "true" ]]; then
+  run_cmd gcloud iam service-accounts add-iam-policy-binding "${UI_SA}" \
+    --project="${PROJECT_ID}" \
+    --member="serviceAccount:${DEPLOYER_SA}" \
+    --role="roles/iam.serviceAccountUser" >/dev/null
+fi
+
+# 5. Secret Manager secrets (runner-only access)
+ensure_secret_with_runner_access() {
+  local sec_name="$1"
+  if [[ -z "${sec_name}" ]]; then return; fi
+  if ! gcloud secrets describe "${sec_name}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    run_cmd gcloud secrets create "${sec_name}" \
+      --project="${PROJECT_ID}" \
+      --replication-policy="automatic"
+  fi
+  run_cmd gcloud secrets add-iam-policy-binding "${sec_name}" \
+    --project="${PROJECT_ID}" \
+    --member="serviceAccount:${RUNNER_SA}" \
+    --role="roles/secretmanager.secretAccessor" >/dev/null
+}
+
+if [[ -n "${GCP_GITHUB_SSH_SECRET:-}" ]]; then
+  ensure_secret_with_runner_access "${GCP_GITHUB_SSH_SECRET}"
+fi
+for pair in ${GCP_RUNTIME_SECRETS:-}; do
+  SEC_NAME="${pair#*:}"
+  ensure_secret_with_runner_access "${SEC_NAME}"
+done
+# Optional headless Claude Code OAuth token secret (`claude setup-token`)
+ensure_secret_with_runner_access "${AGENT_SLUG}-claude-oauth-token"
+
+# 6. Keyless GitHub Actions Workload Identity Federation
+PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" --format='value(projectNumber)' 2>/dev/null || echo 'PROJECT_NUMBER')"
+if [[ -n "${GITHUB_REPO}" && "${GITHUB_REPO}" != "your-org/your-agent-repo" ]]; then
+  if ! gcloud iam workload-identity-pools describe "github-actions" --project="${PROJECT_ID}" --location="global" >/dev/null 2>&1; then
+    run_cmd gcloud iam workload-identity-pools create "github-actions" \
+      --project="${PROJECT_ID}" \
+      --location="global" \
+      --display-name="GitHub Actions Pool"
+  fi
+  if ! gcloud iam workload-identity-pools providers describe "github" --project="${PROJECT_ID}" --location="global" --workload-identity-pool="github-actions" >/dev/null 2>&1; then
+    run_cmd gcloud iam workload-identity-pools providers create-oidc "github" \
+      --project="${PROJECT_ID}" \
+      --location="global" \
+      --workload-identity-pool="github-actions" \
+      --issuer-uri="https://token.actions.githubusercontent.com" \
+      --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+      --attribute-condition="assertion.repository == '${GITHUB_REPO}' && assertion.ref == 'refs/heads/main'"
+  fi
+  run_cmd gcloud iam service-accounts add-iam-policy-binding "${DEPLOYER_SA}" \
+    --project="${PROJECT_ID}" \
+    --role="roles/iam.workloadIdentityUser" \
+    --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github-actions/attribute.repository/${GITHUB_REPO}" >/dev/null
+fi
+
+# 7. Initial Container Build via Cloud Build
+echo "==> Building and pushing initial container image via Cloud Build..."
+run_cmd gcloud builds submit \
+  --project="${PROJECT_ID}" \
+  --region="${REGION}" \
+  --config=cloudbuild.yaml \
+  --substitutions="_REGION=${REGION},_REPO=${AGENT_SLUG},_IMAGE=agent,_UI_SERVICE=${UI_SERVICE},_TAG=bootstrap,_DEPLOY_CLOUD_RUN=false" \
+  .
+
+# 8. Provision e2-micro Runner VM
+if ! gcloud compute instances describe "${VM_NAME}" --project="${PROJECT_ID}" --zone="${ZONE}" >/dev/null 2>&1; then
+  run_cmd gcloud compute instances create "${VM_NAME}" \
+    --project="${PROJECT_ID}" \
+    --zone="${ZONE}" \
+    --machine-type="${MACHINE_TYPE}" \
+    --image-family="debian-12" \
+    --image-project="debian-cloud" \
+    --boot-disk-size="${DISK_SIZE_GB}GB" \
+    --boot-disk-type="pd-standard" \
+    --service-account="${RUNNER_SA}" \
+    --scopes="https://www.googleapis.com/auth/cloud-platform" \
+    --metadata-from-file="startup-script=deploy/setup-runner-vm.sh,agent-config=${CONFIG_FILE}"
+fi
+
+# 9. Optional Cloud Run UI Service
+if [[ "${UI_ENABLED}" == "true" ]]; then
+  IAP_ARGS=()
+  UI_AUTH="auto"
+  if [[ "${ENABLE_IAP}" == "true" ]]; then
+    IAP_ARGS+=(--iap)
+    UI_AUTH="iap"
+  fi
+  run_cmd gcloud run deploy "${UI_SERVICE}" \
+    --project="${PROJECT_ID}" \
+    --region="${REGION}" \
+    --image="${IMAGE_URI}" \
+    --service-account="${UI_SA}" \
+    --memory="256Mi" \
+    --max-instances="3" \
+    --no-allow-unauthenticated \
+    "${IAP_ARGS[@]}" \
+    --set-env-vars="AGENT_SLUG=${AGENT_SLUG},AGENT_NAME=${AGENT_NAME:-Autonomous Agent},STORAGE_BACKEND=gcs,GCS_BUCKET=${GCS_BUCKET},UI_ENABLED=true,UI_AUTH_MODE=${UI_AUTH},UI_ADMIN_EMAILS=${UI_ADMIN_EMAILS:-}"
+
+  IFS=',' read -ra ADMINS <<< "${UI_ADMIN_EMAILS:-}"
+  for email in "${ADMINS[@]}"; do
+    CLEAN_EMAIL="$(echo "${email}" | xargs)"
+    if [[ -n "${CLEAN_EMAIL}" && "${CLEAN_EMAIL}" != "you@example.com" ]]; then
+      run_cmd gcloud run services add-iam-policy-binding "${UI_SERVICE}" \
+        --project="${PROJECT_ID}" \
+        --region="${REGION}" \
+        --member="user:${CLEAN_EMAIL}" \
+        --role="roles/run.invoker" >/dev/null
+      if [[ "${ENABLE_IAP}" == "true" ]]; then
+        run_cmd gcloud iap web add-iam-policy-binding \
+          --project="${PROJECT_ID}" \
+          --resource-type=cloud-run \
+          --region="${REGION}" \
+          --service="${UI_SERVICE}" \
+          --member="user:${CLEAN_EMAIL}" \
+          --role="roles/iap.httpsResourceAccessor" >/dev/null || true
+      fi
+    fi
+  done
+fi
+
+cat <<EOF
+
+================================================================================
+Provisioning complete for '${AGENT_SLUG}'!
+
+1. Authenticate your subscription CLI once on the Runner VM:
+   - If using Codex:
+     gcloud compute ssh ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} -- -t "sudo -iu agent codex login --device-auth"
+   - If using Claude Code:
+     Option A (interactive):
+       gcloud compute ssh ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} -- -t "sudo -iu agent claude auth login"
+     Option B (headless token from laptop):
+       claude setup-token   # then store in Secret Manager:
+       printf '%s' "\$TOKEN" | gcloud secrets versions add ${AGENT_SLUG}-claude-oauth-token --project=${PROJECT_ID} --data-file=-
+
+2. Set GitHub Actions Repository Variables (Settings -> Secrets and variables -> Actions -> Variables):
+   GCP_PROJECT_ID=${PROJECT_ID}
+   GCP_PROJECT_NUMBER=${PROJECT_NUMBER}
+   GCP_REGION=${REGION}
+   AGENT_SLUG=${AGENT_SLUG}
+   UI_ENABLED=${UI_ENABLED}
+
+3. Trigger your first cloud run & watch live logs:
+   gcloud compute ssh ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} \
+     --command="sudo systemctl start --no-block ${AGENT_SLUG}-run.service && sudo journalctl -u ${AGENT_SLUG}-run.service -f"
+================================================================================
+EOF

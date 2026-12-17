@@ -1,0 +1,62 @@
+[
+  {
+    "id": "sig-101",
+    "title": "Checkout webhook retries spiking in us-east1",
+    "source": "alerts",
+    "status": "open",
+    "updatedAt": "2026-12-17T12:15:00Z",
+    "ownerHint": "platform-oncall",
+    "evidence": [
+      {
+        "id": "ev-101a",
+        "timestamp": "2026-12-17T12:04:00Z",
+        "author": "monitor-bot",
+        "text": "P1 alert: 5xx error rate on /webhooks/stripe reached 8.4% over 10m window."
+      },
+      {
+        "id": "ev-101b",
+        "timestamp": "2026-12-17T12:15:00Z",
+        "author": "alex",
+        "text": "Investigating connection pool saturation after release v2.14.0; rollback PR drafted."
+      }
+    ]
+  },
+  {
+    "id": "sig-102",
+    "title": "Q1 billing export CSV column ordering regression",
+    "source": "issue-tracker",
+    "status": "in_review",
+    "updatedAt": "2026-12-17T11:30:00Z",
+    "ownerHint": "billing-team",
+    "evidence": [
+      {
+        "id": "ev-102a",
+        "timestamp": "2026-12-16T19:20:00Z",
+        "author": "qa-lead",
+        "text": "Staging QA found `tax_amount` and `net_amount` swapped compared to documented schema; blocked sign-off."
+      },
+      {
+        "id": "ev-102b",
+        "timestamp": "2026-12-17T11:30:00Z",
+        "author": "sam",
+        "text": "Fix pushed to PR #418; awaiting independent QA verification on staging."
+      }
+    ]
+  },
+  {
+    "id": "sig-103",
+    "title": "Weekly dependency maintenance batch",
+    "source": "github",
+    "status": "open",
+    "updatedAt": "2026-12-17T09:00:00Z",
+    "ownerHint": "core-eng",
+    "evidence": [
+      {
+        "id": "ev-103a",
+        "timestamp": "2026-12-17T09:00:00Z",
+        "author": "renovate",
+        "text": "Routine minor devDependency bump; all CI checks passing with zero breaking changes."
+      }
+    ]
+  }
+]

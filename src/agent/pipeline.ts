@@ -1,0 +1,421 @@
+import fs from "node:fs";
+import path from "node:path";
+import {
+  type BatchItemInput,
+  type JsonSchema,
+  ProcessSubscriptionCliExecutor,
+  runStructuredBatchStep,
+  runWorkspaceTask,
+  type SubscriptionCliExecutor,
+} from "../cli-runner/index.ts";
+import type { AgentConfig } from "../config.ts";
+import { scanForLeakedSecrets } from "../security/redact.ts";
+import {
+  AgentDatabase,
+  type AgentItemRecord,
+  type PipelineStatus,
+  publishDatabaseToStorage,
+  type RunRecord,
+  syncDatabaseFromStorage,
+} from "../storage/db.ts";
+import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
+import { collectSignals, type RawSignalItem, renderSignalPacket } from "./collector.ts";
+import { renderStandaloneReportHtml } from "./report.ts";
+
+export interface EvaluatedSignalOutput {
+  id: string;
+  priority: "critical" | "high" | "medium" | "low";
+  action_required: boolean;
+  owner: string;
+  next_step: string;
+  summary: string;
+  citations: string[];
+}
+
+export const ITEM_EVALUATION_SCHEMA: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["id", "priority", "action_required", "owner", "next_step", "summary", "citations"],
+  properties: {
+    id: { type: "string", minLength: 1 },
+    priority: { type: "string", enum: ["critical", "high", "medium", "low"] },
+    action_required: { type: "boolean" },
+    owner: { type: "string" },
+    next_step: { type: "string" },
+    summary: { type: "string", minLength: 1 },
+    citations: {
+      type: "array",
+      items: { type: "string" },
+    },
+  },
+};
+
+export interface PublicationGateResult {
+  passed: boolean;
+  checks: Record<string, boolean>;
+  reasons: string[];
+}
+
+export interface PipelineRunResult {
+  runId: string;
+  runDir: string;
+  status: "completed" | "held";
+  itemsTotal: number;
+  itemsActionRequired: number;
+  cacheHits: number;
+  evaluatedCount: number;
+  retriedCount: number;
+  gates: PublicationGateResult;
+  publishedDbVersion?: string;
+}
+
+export function generateRunId(now = new Date()): string {
+  return now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+
+async function writePipelineStatus(
+  storage: StorageAdapter,
+  status: PipelineStatus,
+): Promise<void> {
+  if (storage.kind === "none") return;
+  try {
+    await storage.putObject(STORAGE_KEYS.pipelineStatus, JSON.stringify(status, null, 2), {
+      contentType: "application/json",
+    });
+  } catch {
+    // Non-fatal telemetry update
+  }
+}
+
+/**
+ * Executes the end-to-end autonomous agent pipeline:
+ * 1. Syncs `db/agent.db` + UI `annotations/*.json` from object storage
+ * 2. Verifies subscription CLI auth (`claude` / `codex` / `agy`)
+ * 3. Collects & scrubs inbound signals (`src/agent/collector.ts`)
+ * 4. Runs structured batch evaluation (`pipeline` / `hybrid`) and/or workspace agent (`workspace` / `hybrid`)
+ * 5. Applies operator overrides from UI annotations, evaluates publication & secret gates,
+ *    and publishes compacted SQLite + HTML/JSON artifacts (unless `--dry-run` or held by a gate).
+ */
+export async function runAgentPipeline(opts: {
+  config: AgentConfig;
+  executor?: SubscriptionCliExecutor;
+  storage?: StorageAdapter;
+  dryRun?: boolean;
+  runId?: string;
+}): Promise<PipelineRunResult> {
+  const { config, dryRun = false } = opts;
+  const executor = opts.executor ?? new ProcessSubscriptionCliExecutor();
+  const storage = opts.storage ?? createStorageAdapter(config);
+
+  const startedAt = new Date().toISOString();
+  const runId = opts.runId ?? generateRunId(new Date(startedAt));
+  const runDir = path.join(config.runsDir, runId);
+  fs.mkdirSync(runDir, { recursive: true });
+  fs.mkdirSync(config.dataDir, { recursive: true });
+
+  const dbPath = path.join(config.dataDir, "agent.db");
+
+  const updateStage = async (
+    state: PipelineStatus["state"],
+    stage: string,
+    finished = false,
+  ): Promise<void> => {
+    await writePipelineStatus(storage, {
+      state,
+      stage,
+      runId,
+      startedAt,
+      updatedAt: new Date().toISOString(),
+      finishedAt: finished ? new Date().toISOString() : "",
+    });
+  };
+
+  try {
+    await updateStage("running", "Syncing state database and operator annotations");
+    const syncInfo = await syncDatabaseFromStorage(dbPath, storage);
+
+    await updateStage("running", `Verifying ${config.cli} subscription authentication`);
+    const auth = await executor.checkAuthStatus(config.cli);
+    if (!auth.authenticated) {
+      throw new Error(
+        `Subscription CLI "${config.cli}" is not authenticated (${auth.detail}). ${auth.loginHint}`,
+      );
+    }
+
+    const db = new AgentDatabase(dbPath);
+    let items: AgentItemRecord[] = [];
+    let cacheHits = 0;
+    let evaluatedCount = 0;
+    let retriedCount = 0;
+    const validationFailures = new Map<string, string>();
+    let summaryMarkdown = "";
+
+    try {
+      await updateStage("running", "Collecting inbound signals");
+      const rawSignals = await collectSignals(config, db);
+      fs.writeFileSync(
+        path.join(runDir, "collected-signals.json"),
+        JSON.stringify(rawSignals, null, 2),
+        "utf8",
+      );
+
+      if (config.mode === "pipeline" || config.mode === "hybrid") {
+        await updateStage("running", `Evaluating ${rawSignals.length} signal(s) via ${config.cli}`);
+        const rubric = fs.existsSync(config.rubricPath)
+          ? fs.readFileSync(config.rubricPath, "utf8")
+          : "Evaluate each item priority, owner, next_step, and summary grounded in evidence.";
+
+        const batchInputs: Array<BatchItemInput<RawSignalItem>> = rawSignals.map((sig) => ({
+          id: sig.id,
+          data: sig,
+          renderedPacket: renderSignalPacket(sig),
+        }));
+
+        const stepRes = await runStructuredBatchStep<RawSignalItem, EvaluatedSignalOutput>({
+          stepName: "triage-v1",
+          rubricMarkdown: rubric,
+          items: batchInputs,
+          itemSchema: ITEM_EVALUATION_SCHEMA,
+          cli: config.cli,
+          model: config.model,
+          workDir: runDir,
+          db,
+          executor,
+          validateSemantics: (out, src) => {
+            const validIds = new Set(src.data.evidence.map((e) => e.id));
+            const badCites = out.citations.filter((c) => !validIds.has(c));
+            if (badCites.length > 0) {
+              return [
+                `Invalid citation ID(s) ${JSON.stringify(badCites)}; allowed IDs for ${src.id}: ${JSON.stringify([...validIds])}`,
+              ];
+            }
+            return [];
+          },
+        });
+
+        cacheHits = stepRes.cacheHits;
+        evaluatedCount = stepRes.evaluatedCount;
+        retriedCount = stepRes.retriedCount;
+        for (const [k, v] of stepRes.validationFailures) {
+          validationFailures.set(k, v);
+        }
+
+        // Incorporate latest operator overrides from UI annotations (non-destructive overlay)
+        const itemAnnotations = db.listAnnotations("item", undefined, 200);
+        const latestOverrideByItem = new Map<string, { priority?: string; actionRequired?: boolean; owner?: string }>();
+        for (const ann of itemAnnotations) {
+          if (!latestOverrideByItem.has(ann.targetId) && ann.formKind === "item_override") {
+            latestOverrideByItem.set(ann.targetId, {
+              priority: typeof ann.payload.priority === "string" ? ann.payload.priority : undefined,
+              actionRequired:
+                typeof ann.payload.actionRequired === "boolean"
+                  ? ann.payload.actionRequired
+                  : undefined,
+              owner: typeof ann.payload.owner === "string" ? ann.payload.owner : undefined,
+            });
+          }
+        }
+
+        items = rawSignals.map((sig) => {
+          const judged = stepRes.outputsById.get(sig.id);
+          const override = latestOverrideByItem.get(sig.id);
+          const priority =
+            (override?.priority as AgentItemRecord["priority"] | undefined) ??
+            judged?.priority ??
+            "medium";
+          const actionRequired =
+            override?.actionRequired ?? judged?.action_required ?? false;
+          const owner = override?.owner || judged?.owner || sig.ownerHint || "unassigned";
+
+          return {
+            runId,
+            itemId: sig.id,
+            title: sig.title,
+            source: sig.source,
+            status: sig.status,
+            priority,
+            actionRequired,
+            nextStep: judged?.next_step ?? "Review signal details manually.",
+            owner,
+            summary: judged?.summary ?? "Pending structured evaluation.",
+            citations: judged?.citations ?? [],
+            raw: sig as unknown as Record<string, unknown>,
+            updatedAt: sig.updatedAt,
+          };
+        });
+      }
+
+      if (config.mode === "workspace" || config.mode === "hybrid") {
+        await updateStage("running", `Executing workspace agent in ${config.workspaceDir}`);
+        const contextLines = [
+          `Run ID: ${runId}`,
+          `Agent: ${config.name}`,
+          `Evaluated Items (${items.length}):`,
+          ...items.map(
+            (i) =>
+              `- [${i.priority.toUpperCase()}] ${i.itemId} (${i.title}) — actionRequired=${i.actionRequired}, owner=${i.owner}, nextStep=${i.nextStep}`,
+          ),
+          "",
+          "Produce a concise 3-6 bullet operational briefing for operators.",
+        ];
+        const wsResult = await runWorkspaceTask({
+          cli: config.cli,
+          model: config.model,
+          workspaceDir: config.workspaceDir,
+          sandbox: config.sandbox,
+          prompt: contextLines.join("\n"),
+          executor,
+        });
+        summaryMarkdown = wsResult.summaryText.trim();
+      } else {
+        const urgentCount = items.filter((i) => i.actionRequired).length;
+        summaryMarkdown = `${items.length} signal(s) evaluated (${urgentCount} requiring operator action, ${cacheHits} reused from SHA-256 step cache).`;
+      }
+
+      const finishedAt = new Date().toISOString();
+      const itemsActionRequired = items.filter((i) => i.actionRequired).length;
+
+      const tentativeRun: RunRecord = {
+        runId,
+        startedAt,
+        finishedAt,
+        status: "completed",
+        cli: config.cli,
+        mode: config.mode,
+        itemsTotal: items.length,
+        itemsActionRequired,
+        summaryMarkdown,
+        metrics: {
+          cacheHits,
+          evaluatedCount,
+          retriedCount,
+          mergedAnnotations: syncInfo.mergedAnnotations,
+        },
+        data: {
+          timezone: config.timezone,
+          sandbox: config.sandbox,
+        },
+      };
+
+      const allAnnotations = db.listAnnotations(undefined, undefined, 25);
+      const reportHtml = renderStandaloneReportHtml({
+        agentName: config.name,
+        run: tentativeRun,
+        items,
+        annotations: allAnnotations,
+      });
+
+      // Evaluate hard publication gates before writing final status or uploading to cloud storage
+      const htmlSecretFindings = scanForLeakedSecrets(reportHtml, "report.html");
+      const checks: Record<string, boolean> = {
+        validation_clean: validationFailures.size === 0,
+        no_html_secrets: htmlSecretFindings.length === 0,
+        report_under_512kb: Buffer.byteLength(reportHtml, "utf8") <= 512 * 1024,
+      };
+      const reasons: string[] = [];
+      if (!checks.validation_clean) {
+        for (const [id, err] of validationFailures) {
+          reasons.push(`Validation failed for ${id}: ${err}`);
+        }
+      }
+      if (!checks.no_html_secrets) {
+        for (const f of htmlSecretFindings) {
+          reasons.push(`Secret scanner matched ${f.kind} in ${f.context}`);
+        }
+      }
+      if (!checks.report_under_512kb) {
+        reasons.push("Rendered HTML report exceeded 512 KB limit");
+      }
+
+      const gatesPassed = Object.values(checks).every(Boolean);
+      tentativeRun.status = gatesPassed ? "completed" : "held";
+
+      db.recordRun(tentativeRun, items);
+      const dbSecretFindings = db.scanForSecrets();
+      checks.no_db_secrets = dbSecretFindings.length === 0;
+      if (!checks.no_db_secrets) {
+        for (const f of dbSecretFindings) {
+          reasons.push(`Secret scanner matched ${f.kind} in ${f.context}`);
+        }
+        tentativeRun.status = "held";
+        db.recordRun(tentativeRun, items);
+      }
+
+      const gates: PublicationGateResult = {
+        passed: Object.values(checks).every(Boolean),
+        checks,
+        reasons,
+      };
+
+      fs.writeFileSync(path.join(runDir, "gates.json"), JSON.stringify(gates, null, 2), "utf8");
+      fs.writeFileSync(path.join(runDir, "report.html"), reportHtml, "utf8");
+      const latestDataPayload = JSON.stringify({ run: tentativeRun, items }, null, 2);
+      fs.writeFileSync(path.join(runDir, "data.json"), latestDataPayload, "utf8");
+
+      if (!gates.passed) {
+        const holdLines = [
+          `# Run Held (${runId})`,
+          "",
+          "Publication to remote storage was blocked by one or more safety gates:",
+          ...gates.reasons.map((r) => `- ${r}`),
+          "",
+        ];
+        fs.writeFileSync(path.join(runDir, "HOLD.md"), holdLines.join("\n"), "utf8");
+        db.close();
+        await updateStage("held", `Publication held: ${gates.reasons[0] ?? "gate failure"}`, true);
+        return {
+          runId,
+          runDir,
+          status: "held",
+          itemsTotal: items.length,
+          itemsActionRequired,
+          cacheHits,
+          evaluatedCount,
+          retriedCount,
+          gates,
+        };
+      }
+
+      db.close();
+
+      let publishedDbVersion: string | undefined;
+      if (!dryRun && storage.kind !== "none") {
+        await updateStage("running", `Publishing SQLite snapshot and artifacts to ${storage.describe()}`);
+        const pub = await publishDatabaseToStorage(
+          dbPath,
+          storage,
+          runId,
+          syncInfo.remoteVersion,
+        );
+        publishedDbVersion = pub.uploadedVersion;
+        await storage.putObject(STORAGE_KEYS.latestHtml, reportHtml, {
+          contentType: "text/html; charset=utf-8",
+        });
+        await storage.putObject(STORAGE_KEYS.latestData, latestDataPayload, {
+          contentType: "application/json",
+        });
+      }
+
+      await updateStage("completed", "Run completed and published", true);
+      return {
+        runId,
+        runDir,
+        status: "completed",
+        itemsTotal: items.length,
+        itemsActionRequired,
+        cacheHits,
+        evaluatedCount,
+        retriedCount,
+        gates,
+        publishedDbVersion,
+      };
+    } catch (innerErr) {
+      db.close();
+      throw innerErr;
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    await updateStage("failed", msg.slice(0, 240), true);
+    throw err;
+  }
+}

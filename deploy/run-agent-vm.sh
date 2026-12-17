@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Autonomous Cloud Runner Script (`systemd` oneshot service)
+#
+# - Materializes Secret Manager credentials exclusively into RAM (`tmpfs` `/run/${AGENT_SLUG}`)
+#   with mode 0600 and wipes them unconditionally on exit (`trap cleanup EXIT`).
+# - Refreshes prebuilt `/opt/${AGENT_SLUG}` from Artifact Registry `:latest`.
+# - Verifies `claude` or `codex` subscription login before starting.
+# - Acquires single-writer `flock` and executes `node dist/cli.js run`.
+# - Prunes local raw run directories older than 14 days.
+# ==============================================================================
+set -euo pipefail
+
+AGENT_SLUG="${AGENT_SLUG:-my-agent}"
+AGENT_CLI="${AGENT_CLI:-claude}"
+AGENT_TIMEZONE="${AGENT_TIMEZONE:-America/New_York}"
+PROJECT_ID="${GCP_PROJECT_ID:-}"
+REGION="${GCP_REGION:-us-east1}"
+STORAGE_BACKEND="${STORAGE_BACKEND:-gcs}"
+GCS_BUCKET="${GCS_BUCKET:-${PROJECT_ID}-${AGENT_SLUG}}"
+
+BASE_DIR="/var/lib/${AGENT_SLUG}"
+APP_DIR="/opt/${AGENT_SLUG}"
+REPO_CHECKOUT="${BASE_DIR}/repo"
+DATA_DIR="${AGENT_DATA_DIR:-${BASE_DIR}/data}"
+RUNTIME_SECRET_DIR="/run/${AGENT_SLUG}"
+FLOCK_FILE="/run/lock/${AGENT_SLUG}.lock"
+IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AGENT_SLUG}/agent:latest"
+
+STARTED_AT="$(TZ="${AGENT_TIMEZONE}" date +%Y-%m-%dT%H:%M:%S%:z)"
+PIPELINE_DONE=0
+
+write_gcs_failure_status() {
+  local message="$1"
+  if [[ "${STORAGE_BACKEND}" != "gcs" || -z "${GCS_BUCKET}" ]] || ! command -v gcloud >/dev/null 2>&1; then
+    return
+  fi
+  local now_ts
+  now_ts="$(TZ="${AGENT_TIMEZONE}" date +%Y-%m-%dT%H:%M:%S%:z)"
+  jq -n \
+    --arg state "failed" \
+    --arg stage "${message}" \
+    --arg startedAt "${STARTED_AT}" \
+    --arg updatedAt "${now_ts}" \
+    --arg finishedAt "${now_ts}" \
+    '{state: $state, stage: $stage, runId: "", startedAt: $startedAt, updatedAt: $updatedAt, finishedAt: $finishedAt}' \
+    | gcloud storage cp - "gs://${GCS_BUCKET}/status/pipeline.json" --content-type="application/json" >/dev/null 2>&1 || true
+}
+
+cleanup() {
+  local rc=$?
+  rm -rf "${RUNTIME_SECRET_DIR}"
+  if [[ "${rc}" -ne 0 && "${PIPELINE_DONE}" -eq 0 ]]; then
+    write_gcs_failure_status "Runner exited with status ${rc}"
+  fi
+}
+trap cleanup EXIT
+
+install -d -m 0700 -o agent -g agent "${RUNTIME_SECRET_DIR}"
+install -d -m 0750 -o agent -g agent "${BASE_DIR}" "${DATA_DIR}" "${DATA_DIR}/runs"
+
+ENV_FILE="${RUNTIME_SECRET_DIR}/agent.env"
+: > "${ENV_FILE}"
+chmod 0600 "${ENV_FILE}"
+
+# 1. Materialize secrets into RAM-backed tmpfs without echoing values
+GIT_SSH_CMD="ssh"
+if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
+  if [[ -n "${GCP_GITHUB_SSH_SECRET:-}" ]]; then
+    SSH_KEY_FILE="${RUNTIME_SECRET_DIR}/id_ed25519"
+    if gcloud secrets versions access latest --project="${PROJECT_ID}" --secret="${GCP_GITHUB_SSH_SECRET}" > "${SSH_KEY_FILE}" 2>/dev/null; then
+      chmod 0600 "${SSH_KEY_FILE}"
+      chown agent:agent "${SSH_KEY_FILE}"
+      GIT_SSH_CMD="ssh -i ${SSH_KEY_FILE} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+    fi
+  fi
+
+  # Optional headless Claude subscription token (`claude setup-token`)
+  if CLAUDE_TOK="$(gcloud secrets versions access latest --project="${PROJECT_ID}" --secret="${AGENT_SLUG}-claude-oauth-token" 2>/dev/null | tr -d '\r\n')" && [[ -n "${CLAUDE_TOK}" ]]; then
+    printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "${CLAUDE_TOK}" >> "${ENV_FILE}"
+  fi
+
+  # Configured external connector tokens (`ENV_VAR:secret-name`)
+  for pair in ${GCP_RUNTIME_SECRETS:-}; do
+    ENV_KEY="${pair%%:*}"
+    SEC_NAME="${pair#*:}"
+    if [[ -n "${ENV_KEY}" && -n "${SEC_NAME}" ]]; then
+      if VAL="$(gcloud secrets versions access latest --project="${PROJECT_ID}" --secret="${SEC_NAME}" 2>/dev/null | tr -d '\r\n')" && [[ -n "${VAL}" ]]; then
+        printf '%s=%s\n' "${ENV_KEY}" "${VAL}" >> "${ENV_FILE}"
+      fi
+    fi
+  done
+elif [[ -f "/etc/${AGENT_SLUG}/secrets.env" ]]; then
+  # Non-GCP VPS fallback
+  cat "/etc/${AGENT_SLUG}/secrets.env" >> "${ENV_FILE}"
+fi
+chown agent:agent "${ENV_FILE}"
+
+# 2. Refresh prebuilt application from Artifact Registry if available
+if [[ -n "${PROJECT_ID}" ]] && command -v docker >/dev/null 2>&1 && command -v gcloud >/dev/null 2>&1; then
+  gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet >/dev/null 2>&1 || true
+  if docker pull "${IMAGE_URI}" >/dev/null 2>&1; then
+    CID="$(docker create "${IMAGE_URI}")"
+    rm -rf "${APP_DIR}.new"
+    mkdir -p "${APP_DIR}.new"
+    docker cp "${CID}:/app/." "${APP_DIR}.new/"
+    docker rm -f "${CID}" >/dev/null
+    rm -rf "${APP_DIR}"
+    mv "${APP_DIR}.new" "${APP_DIR}"
+    chown -R agent:agent "${APP_DIR}"
+  fi
+fi
+
+# 3. Fast-forward optional Git checkout so RUBRIC.md / workspace edits apply immediately
+EFFECTIVE_REPO_DIR="${APP_DIR}"
+if [[ -d "${REPO_CHECKOUT}/.git" ]]; then
+  sudo -u agent env GIT_SSH_COMMAND="${GIT_SSH_CMD}" \
+    git -C "${REPO_CHECKOUT}" fetch --quiet origin main || true
+  sudo -u agent git -C "${REPO_CHECKOUT}" merge --ff-only FETCH_HEAD || true
+  if [[ -f "${REPO_CHECKOUT}/deploy/run-agent-vm.sh" ]]; then
+    install -m 0755 "${REPO_CHECKOUT}/deploy/run-agent-vm.sh" "/usr/local/bin/${AGENT_SLUG}-run"
+  fi
+fi
+
+# 4. Verify subscription CLI authentication before starting run
+if [[ "${AGENT_CLI}" == "codex" ]]; then
+  if ! sudo -iu agent codex login status >/dev/null 2>&1; then
+    echo "ERROR: Codex subscription auth is not active for user 'agent'. Run: sudo -iu agent codex login --device-auth" >&2
+    exit 2
+  fi
+elif [[ "${AGENT_CLI}" == "claude" ]]; then
+  if ! grep -q "^CLAUDE_CODE_OAUTH_TOKEN=" "${ENV_FILE}" && ! sudo -iu agent claude auth status >/dev/null 2>&1; then
+    echo "ERROR: Claude subscription auth is not active for user 'agent'. Run 'sudo -iu agent claude auth login' or store a 'claude setup-token' value in Secret Manager (${AGENT_SLUG}-claude-oauth-token)." >&2
+    exit 2
+  fi
+fi
+
+# 5. Execute pipeline under single-writer flock
+RUBRIC_ARG="${APP_DIR}/agent/RUBRIC.md"
+WORKSPACE_ARG="${APP_DIR}/agent/workspace"
+if [[ -f "${REPO_CHECKOUT}/agent/RUBRIC.md" ]]; then
+  RUBRIC_ARG="${REPO_CHECKOUT}/agent/RUBRIC.md"
+fi
+if [[ -d "${REPO_CHECKOUT}/agent/workspace" ]]; then
+  WORKSPACE_ARG="${REPO_CHECKOUT}/agent/workspace"
+fi
+
+flock -w 300 "${FLOCK_FILE}" sudo -u agent env \
+  HOME="/home/agent" \
+  PATH="/usr/local/bin:/usr/bin:/bin" \
+  AGENT_SLUG="${AGENT_SLUG}" \
+  AGENT_CLI="${AGENT_CLI}" \
+  AGENT_MODEL="${AGENT_MODEL:-}" \
+  AGENT_MODE="${AGENT_MODE:-hybrid}" \
+  AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}" \
+  AGENT_TIMEZONE="${AGENT_TIMEZONE}" \
+  AGENT_REPO_DIR="${EFFECTIVE_REPO_DIR}" \
+  AGENT_RUBRIC_PATH="${RUBRIC_ARG}" \
+  AGENT_WORKSPACE_DIR="${WORKSPACE_ARG}" \
+  AGENT_DATA_DIR="${DATA_DIR}" \
+  AGENT_ENV_FILE="${ENV_FILE}" \
+  STORAGE_BACKEND="${STORAGE_BACKEND}" \
+  GCS_BUCKET="${GCS_BUCKET}" \
+  /usr/bin/node "${APP_DIR}/dist/cli.js" run
+
+PIPELINE_DONE=1
+
+# 6. Prune local raw run directories older than 14 days to bound disk usage
+find "${DATA_DIR}/runs" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
+
+if systemctl is-enabled --quiet "${AGENT_SLUG}-trigger-watcher.service" 2>/dev/null; then
+  systemctl restart "${AGENT_SLUG}-trigger-watcher.service" || true
+fi

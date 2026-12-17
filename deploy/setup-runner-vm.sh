@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Idempotent Bootstrap / Startup Script for the Runner VM (Debian 12 / Ubuntu)
+#
+# - Configures a 4 GB `/swapfile` so e2-micro (1 GB RAM) never hits Linux OOM
+# - Creates dedicated non-root `agent` user
+# - Installs Docker, Git, jq, Node.js 24 LTS, `@anthropic-ai/claude-code`, and `@openai/codex`
+# - Pulls `/opt/${AGENT_SLUG}` from Artifact Registry
+# - Installs systemd timers & trigger watcher daemon
+# ==============================================================================
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+
+# Load GCE instance metadata `agent-config` if available
+META_CONFIG="$(curl -fsSL -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/attributes/agent-config 2>/dev/null || true)"
+if [[ -n "${META_CONFIG}" ]]; then
+  install -d -m 0755 /etc/agent-starter
+  printf '%s\n' "${META_CONFIG}" > /etc/agent-starter/agent.config.env
+  # shellcheck disable=SC1091
+  set -a && source /etc/agent-starter/agent.config.env && set +a
+elif [[ -f /etc/agent-starter/agent.config.env ]]; then
+  # shellcheck disable=SC1091
+  set -a && source /etc/agent-starter/agent.config.env && set +a
+fi
+
+AGENT_SLUG="${AGENT_SLUG:-my-agent}"
+AGENT_NAME="${AGENT_NAME:-Autonomous Agent}"
+AGENT_CLI="${AGENT_CLI:-claude}"
+AGENT_MODEL="${AGENT_MODEL:-}"
+AGENT_MODE="${AGENT_MODE:-hybrid}"
+AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}"
+AGENT_TIMEZONE="${AGENT_TIMEZONE:-America/New_York}"
+SCHEDULE="${AGENT_SCHEDULE_ONCALENDAR:-*-*-* 07:07:00 America/New_York}"
+POLL_SCHEDULE="${AGENT_POLL_ONCALENDAR:-Mon..Fri *-*-* 08..18:00/15:00 America/New_York}"
+ENABLE_WATCHER="${AGENT_ENABLE_TRIGGER_WATCHER:-true}"
+ENABLE_POLLER="${AGENT_ENABLE_QUEUE_POLLER:-false}"
+SWAP_GB="${GCE_SWAP_SIZE_GB:-4}"
+
+PROJECT_ID="${GCP_PROJECT_ID:-}"
+REGION="${GCP_REGION:-us-east1}"
+STORAGE_BACKEND="${STORAGE_BACKEND:-gcs}"
+GCS_BUCKET="${GCS_BUCKET:-${PROJECT_ID}-${AGENT_SLUG}}"
+IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AGENT_SLUG}/agent:latest"
+
+# 1. Configure swapfile (prevents OOM on 1 GB e2-micro instances)
+if ! swapon --show | grep -q /swapfile; then
+  fallocate -l "${SWAP_GB}G" /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=$((SWAP_GB * 1024))
+  chmod 0600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  grep -q "/swapfile" /etc/fstab || echo "/swapfile none swap sw 0 0" >> /etc/fstab
+fi
+
+# 2. Dedicated non-root `agent` user and state directories
+if ! id -u agent >/dev/null 2>&1; then
+  useradd -m -s /bin/bash agent
+fi
+
+BASE_DIR="/var/lib/${AGENT_SLUG}"
+APP_DIR="/opt/${AGENT_SLUG}"
+install -d -m 0750 -o agent -g agent "${BASE_DIR}" "${BASE_DIR}/data" "${BASE_DIR}/data/runs"
+install -d -m 0755 "${APP_DIR}"
+
+# 3. Install system packages, Docker, Node.js 24 LTS, Claude Code CLI, and Codex CLI
+if ! command -v docker >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+  apt-get update
+  apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    docker.io \
+    git \
+    gnupg \
+    jq \
+    openssh-client \
+    sudo \
+    util-linux
+  systemctl enable --now docker
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+  apt-get install -y --no-install-recommends nodejs
+fi
+
+if ! command -v claude >/dev/null 2>&1; then
+  npm install -g @anthropic-ai/claude-code@latest
+fi
+
+if ! command -v codex >/dev/null 2>&1; then
+  npm install -g @openai/codex@latest
+fi
+
+# 4. Extract prebuilt `/app` from Artifact Registry image (no compilation on e2-micro)
+if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
+  gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet >/dev/null 2>&1 || true
+  if docker pull "${IMAGE_URI}" >/dev/null 2>&1; then
+    CID="$(docker create "${IMAGE_URI}")"
+    rm -rf "${APP_DIR}.new"
+    mkdir -p "${APP_DIR}.new"
+    docker cp "${CID}:/app/." "${APP_DIR}.new/"
+    docker rm -f "${CID}" >/dev/null
+    rm -rf "${APP_DIR}"
+    mv "${APP_DIR}.new" "${APP_DIR}"
+    chown -R agent:agent "${APP_DIR}"
+  fi
+fi
+
+# Optional Git repo checkout for live RUBRIC.md / workspace updates
+if [[ -n "${GITHUB_REPO:-}" && "${GITHUB_REPO}" != "your-org/your-agent-repo" ]]; then
+  TMP_BOOT="/run/${AGENT_SLUG}-bootstrap"
+  install -d -m 0700 -o agent -g agent "${TMP_BOOT}"
+  if [[ -n "${GCP_GITHUB_SSH_SECRET:-}" ]] && gcloud secrets versions access latest --project="${PROJECT_ID}" --secret="${GCP_GITHUB_SSH_SECRET}" > "${TMP_BOOT}/id_ed25519" 2>/dev/null; then
+    chmod 0600 "${TMP_BOOT}/id_ed25519"
+    chown agent:agent "${TMP_BOOT}/id_ed25519"
+    GIT_SSH_CMD="ssh -i ${TMP_BOOT}/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+    if [[ ! -d "${BASE_DIR}/repo/.git" ]]; then
+      sudo -u agent env GIT_SSH_COMMAND="${GIT_SSH_CMD}" \
+        git clone --branch main --single-branch "git@github.com:${GITHUB_REPO}.git" "${BASE_DIR}/repo" || true
+    fi
+  elif [[ ! -d "${BASE_DIR}/repo/.git" ]]; then
+    sudo -u agent git clone --branch main --single-branch "https://github.com/${GITHUB_REPO}.git" "${BASE_DIR}/repo" || true
+  fi
+  rm -rf "${TMP_BOOT}"
+fi
+
+# Install runner wrapper script
+for candidate in "${BASE_DIR}/repo/deploy/run-agent-vm.sh" "/var/lib/google/startup-scripts/run-agent-vm.sh"; do
+  if [[ -f "${candidate}" ]]; then
+    install -m 0755 "${candidate}" "/usr/local/bin/${AGENT_SLUG}-run"
+    break
+  fi
+done
+
+# 5. Write environment file and systemd units
+cat >"/etc/default/${AGENT_SLUG}" <<EOF
+AGENT_SLUG=${AGENT_SLUG}
+AGENT_NAME="${AGENT_NAME}"
+AGENT_CLI=${AGENT_CLI}
+AGENT_MODEL=${AGENT_MODEL}
+AGENT_MODE=${AGENT_MODE}
+AGENT_SANDBOX=${AGENT_SANDBOX}
+AGENT_TIMEZONE=${AGENT_TIMEZONE}
+STORAGE_BACKEND=${STORAGE_BACKEND}
+GCS_BUCKET=${GCS_BUCKET}
+GCP_PROJECT_ID=${PROJECT_ID}
+GCP_REGION=${REGION}
+GITHUB_REPO=${GITHUB_REPO:-}
+GCP_GITHUB_SSH_SECRET=${GCP_GITHUB_SSH_SECRET:-}
+GCP_RUNTIME_SECRETS="${GCP_RUNTIME_SECRETS:-}"
+AGENT_DATA_DIR=${BASE_DIR}/data
+AGENT_REPO_DIR=${APP_DIR}
+EOF
+
+cat >"/etc/systemd/system/${AGENT_SLUG}-run.service" <<EOF
+[Unit]
+Description=${AGENT_NAME} Autonomous Pipeline Run
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/${AGENT_SLUG}
+ExecStart=/usr/local/bin/${AGENT_SLUG}-run
+TimeoutStartSec=3600
+StandardOutput=journal
+StandardError=journal
+EOF
+
+cat >"/etc/systemd/system/${AGENT_SLUG}-run.timer" <<EOF
+[Unit]
+Description=Scheduled Timer for ${AGENT_NAME}
+
+[Timer]
+OnCalendar=${SCHEDULE}
+Persistent=true
+RandomizedDelaySec=90
+
+[Install]
+WantedBy=timers.target
+EOF
+
+cat >"/etc/systemd/system/${AGENT_SLUG}-trigger-watcher.service" <<EOF
+[Unit]
+Description=${AGENT_NAME} On-Demand Trigger Watcher
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=agent
+Group=agent
+EnvironmentFile=/etc/default/${AGENT_SLUG}
+ExecStart=/usr/bin/node ${APP_DIR}/dist/cli.js watch-trigger --interval-secs 10
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat >"/etc/systemd/system/${AGENT_SLUG}-poll.service" <<EOF
+[Unit]
+Description=${AGENT_NAME} Frequent Queue Poller
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/${AGENT_SLUG}
+ExecStart=/usr/local/bin/${AGENT_SLUG}-run
+TimeoutStartSec=600
+StandardOutput=journal
+StandardError=journal
+EOF
+
+cat >"/etc/systemd/system/${AGENT_SLUG}-poll.timer" <<EOF
+[Unit]
+Description=Business-Hours Poller Timer for ${AGENT_NAME}
+
+[Timer]
+OnCalendar=${POLL_SCHEDULE}
+Persistent=false
+RandomizedDelaySec=20
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now "${AGENT_SLUG}-run.timer"
+
+if [[ "${ENABLE_WATCHER}" == "true" && -f "${APP_DIR}/dist/cli.js" ]]; then
+  systemctl enable --now "${AGENT_SLUG}-trigger-watcher.service"
+fi
+
+if [[ "${ENABLE_POLLER}" == "true" ]]; then
+  systemctl enable --now "${AGENT_SLUG}-poll.timer"
+fi

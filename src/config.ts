@@ -1,0 +1,328 @@
+import fs from "node:fs";
+import path from "node:path";
+import { registerRuntimeSecrets } from "./security/redact.ts";
+
+export type CliProvider = "claude" | "codex" | "agy" | "mock";
+export type AgentExecutionMode = "pipeline" | "workspace" | "hybrid";
+export type SandboxMode = "read-only" | "workspace-write";
+export type StorageBackend = "local" | "gcs" | "s3" | "none";
+export type UiAuthMode = "auto" | "iap" | "cloudflare-access" | "token";
+
+export interface AgentConfig {
+  slug: string;
+  name: string;
+  timezone: string;
+  cli: CliProvider;
+  model?: string;
+  mode: AgentExecutionMode;
+  sandbox: SandboxMode;
+  repoDir: string;
+  dataDir: string;
+  runsDir: string;
+  workspaceDir: string;
+  rubricPath: string;
+  storage: {
+    backend: StorageBackend;
+    localBucketDir: string;
+    gcsBucket?: string;
+    s3?: {
+      endpoint: string;
+      region: string;
+      bucket: string;
+      accessKeyId: string;
+      secretAccessKey: string;
+      sessionToken?: string;
+      forcePathStyle: boolean;
+    };
+  };
+  ui: {
+    enabled: boolean;
+    port: number;
+    authMode: UiAuthMode;
+    adminEmails: Set<string>;
+    authToken?: string;
+    localDevEmail?: string;
+  };
+}
+
+/**
+ * Parses a standard KEY=VALUE dotenv file without mutating existing environment variables
+ * unless `overrideExisting` is true.
+ */
+export function parseEnvFileContent(content: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) {
+      continue;
+    }
+    const normalized = line.startsWith("export ") ? line.slice(7).trim() : line;
+    const eqIdx = normalized.indexOf("=");
+    if (eqIdx <= 0) {
+      continue;
+    }
+    const key = normalized.slice(0, eqIdx).trim();
+    let val = normalized.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+    ) {
+      val = val.slice(1, -1);
+    }
+    result[key] = val;
+  }
+  return result;
+}
+
+const NON_SECRET_ENV_KEYS = new Set([
+  "AGENT_SLUG",
+  "AGENT_NAME",
+  "AGENT_TIMEZONE",
+  "AGENT_CLI",
+  "AGENT_MODEL",
+  "AGENT_MODE",
+  "AGENT_SANDBOX",
+  "AGENT_REPO_DIR",
+  "AGENT_DATA_DIR",
+  "AGENT_ENV_FILE",
+  "AGENT_SCHEDULE_ONCALENDAR",
+  "AGENT_ENABLE_TRIGGER_WATCHER",
+  "AGENT_ENABLE_QUEUE_POLLER",
+  "AGENT_POLL_ONCALENDAR",
+  "STORAGE_BACKEND",
+  "GCS_BUCKET",
+  "S3_ENDPOINT",
+  "S3_REGION",
+  "S3_BUCKET",
+  "S3_FORCE_PATH_STYLE",
+  "UI_ENABLED",
+  "PORT",
+  "UI_AUTH_MODE",
+  "UI_ADMIN_EMAILS",
+  "UI_LOCAL_DEV_EMAIL",
+  "GCP_PROJECT_ID",
+  "GCP_REGION",
+  "GCP_ZONE",
+  "GCE_MACHINE_TYPE",
+  "GCE_DISK_SIZE_GB",
+  "GCE_SWAP_SIZE_GB",
+  "GITHUB_REPO",
+  "UI_CUSTOM_DOMAIN",
+  "GCP_ENABLE_IAP",
+  "GCP_RUNTIME_SECRETS",
+  "GCP_GITHUB_SSH_SECRET",
+]);
+
+function loadEnvFileIfPresent(
+  filePath: string,
+  env: NodeJS.ProcessEnv,
+  trackAsSecrets: boolean,
+): void {
+  if (!fs.existsSync(filePath)) {
+    return;
+  }
+  const parsed = parseEnvFileContent(fs.readFileSync(filePath, "utf8"));
+  const candidateSecrets: string[] = [];
+  for (const [key, val] of Object.entries(parsed)) {
+    if (env[key] === undefined) {
+      env[key] = val;
+    }
+    const effective = env[key] ?? val;
+    if (
+      effective &&
+      effective.length >= 8 &&
+      (trackAsSecrets ||
+        (!NON_SECRET_ENV_KEYS.has(key) && /(TOKEN|SECRET|KEY|PASSWORD|WEBHOOK)/i.test(key)))
+    ) {
+      candidateSecrets.push(effective);
+    }
+  }
+  if (candidateSecrets.length > 0) {
+    registerRuntimeSecrets(candidateSecrets);
+  }
+}
+
+function nonEmpty(val: string | undefined): string | undefined {
+  const trimmed = val?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+function parseBool(val: string | undefined, fallback: boolean): boolean {
+  const v = nonEmpty(val)?.toLowerCase();
+  if (!v) return fallback;
+  if (["1", "true", "yes", "on"].includes(v)) return true;
+  if (["0", "false", "no", "off"].includes(v)) return false;
+  return fallback;
+}
+
+function parseEnum<T extends string>(
+  raw: string | undefined,
+  allowed: readonly T[],
+  fallback: T,
+  label: string,
+): T {
+  const v = nonEmpty(raw)?.toLowerCase();
+  if (!v) return fallback;
+  if ((allowed as readonly string[]).includes(v)) {
+    return v as T;
+  }
+  throw new Error(`Invalid ${label} "${raw}". Expected one of: ${allowed.join(", ")}`);
+}
+
+export function normalizeEmail(raw: string): string | undefined {
+  let trimmed = raw.trim();
+  const iapPrefix = "accounts.google.com:";
+  if (trimmed.toLowerCase().startsWith(iapPrefix)) {
+    trimmed = trimmed.slice(iapPrefix.length).trim();
+  }
+  const lower = trimmed.toLowerCase();
+  const parts = lower.split("@");
+  if (parts.length !== 2) return undefined;
+  const [local, domain] = parts;
+  if (!local || !domain || !domain.includes(".")) return undefined;
+  if (/[\s,:;<>"\\]/.test(lower)) return undefined;
+  return lower;
+}
+
+export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentConfig {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...overrides };
+  const repoDir = path.resolve(nonEmpty(env.AGENT_REPO_DIR) ?? process.cwd());
+
+  // Precedence: explicit env > AGENT_ENV_FILE (tmpfs secrets on VM) > .env > agent.config.env
+  const runtimeSecretEnvFile = nonEmpty(env.AGENT_ENV_FILE);
+  if (runtimeSecretEnvFile) {
+    loadEnvFileIfPresent(runtimeSecretEnvFile, env, true);
+  }
+  loadEnvFileIfPresent(path.join(repoDir, ".env"), env, false);
+  loadEnvFileIfPresent(path.join(repoDir, "agent.config.env"), env, false);
+
+  // Also register any secret-shaped environment variables already present in process.env
+  const envSecrets: string[] = [];
+  for (const [k, v] of Object.entries(env)) {
+    if (v && v.length >= 8 && !NON_SECRET_ENV_KEYS.has(k) && /(TOKEN|SECRET|KEY|PASSWORD)/i.test(k)) {
+      envSecrets.push(v);
+    }
+  }
+  registerRuntimeSecrets(envSecrets);
+
+  // Propagate loaded keys back into process.env if not set so child connectors can read them
+  for (const [k, v] of Object.entries(env)) {
+    if (process.env[k] === undefined && v !== undefined) {
+      process.env[k] = v;
+    }
+  }
+
+  const slug = nonEmpty(env.AGENT_SLUG) ?? "my-agent";
+  const name = nonEmpty(env.AGENT_NAME) ?? "Autonomous Agent";
+  const timezone = nonEmpty(env.AGENT_TIMEZONE) ?? "America/New_York";
+  const cli = parseEnum<CliProvider>(
+    env.AGENT_CLI,
+    ["claude", "codex", "agy", "mock"],
+    "claude",
+    "AGENT_CLI",
+  );
+  const model = nonEmpty(env.AGENT_MODEL);
+  const mode = parseEnum<AgentExecutionMode>(
+    env.AGENT_MODE,
+    ["pipeline", "workspace", "hybrid"],
+    "hybrid",
+    "AGENT_MODE",
+  );
+  const sandbox = parseEnum<SandboxMode>(
+    env.AGENT_SANDBOX,
+    ["read-only", "workspace-write"],
+    "read-only",
+    "AGENT_SANDBOX",
+  );
+
+  const dataDir = path.resolve(nonEmpty(env.AGENT_DATA_DIR) ?? path.join(repoDir, ".agent-data"));
+  const runsDir = path.join(dataDir, "runs");
+  const workspaceDir = path.resolve(
+    nonEmpty(env.AGENT_WORKSPACE_DIR) ?? path.join(repoDir, "agent", "workspace"),
+  );
+  const rubricPath = path.resolve(
+    nonEmpty(env.AGENT_RUBRIC_PATH) ?? path.join(repoDir, "agent", "RUBRIC.md"),
+  );
+
+  const backend = parseEnum<StorageBackend>(
+    env.STORAGE_BACKEND,
+    ["local", "gcs", "s3", "none"],
+    "local",
+    "STORAGE_BACKEND",
+  );
+  const localBucketDir = path.join(dataDir, "bucket");
+  const gcsBucket = nonEmpty(env.GCS_BUCKET);
+
+  let s3Config: AgentConfig["storage"]["s3"];
+  if (backend === "s3") {
+    const endpoint = nonEmpty(env.S3_ENDPOINT) ?? "https://s3.us-east-1.amazonaws.com";
+    const region = nonEmpty(env.S3_REGION) ?? "auto";
+    const bucket = nonEmpty(env.S3_BUCKET);
+    const accessKeyId = nonEmpty(env.S3_ACCESS_KEY_ID);
+    const secretAccessKey = nonEmpty(env.S3_SECRET_ACCESS_KEY);
+    if (!bucket || !accessKeyId || !secretAccessKey) {
+      throw new Error(
+        "STORAGE_BACKEND=s3 requires S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY",
+      );
+    }
+    s3Config = {
+      endpoint: endpoint.replace(/\/+$/, ""),
+      region,
+      bucket,
+      accessKeyId,
+      secretAccessKey,
+      sessionToken: nonEmpty(env.S3_SESSION_TOKEN),
+      forcePathStyle: parseBool(env.S3_FORCE_PATH_STYLE, false),
+    };
+  }
+
+  if (backend === "gcs" && !gcsBucket) {
+    throw new Error("STORAGE_BACKEND=gcs requires GCS_BUCKET to be set");
+  }
+
+  const adminEmails = new Set<string>();
+  for (const entry of (env.UI_ADMIN_EMAILS ?? "").split(",")) {
+    const norm = normalizeEmail(entry);
+    if (norm) adminEmails.add(norm);
+  }
+
+  const portRaw = Number.parseInt(nonEmpty(env.PORT) ?? "8080", 10);
+  const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : 8080;
+  const authMode = parseEnum<UiAuthMode>(
+    env.UI_AUTH_MODE,
+    ["auto", "iap", "cloudflare-access", "token"],
+    "auto",
+    "UI_AUTH_MODE",
+  );
+
+  return {
+    slug,
+    name,
+    timezone,
+    cli,
+    model,
+    mode,
+    sandbox,
+    repoDir,
+    dataDir,
+    runsDir,
+    workspaceDir,
+    rubricPath,
+    storage: {
+      backend,
+      localBucketDir,
+      gcsBucket,
+      s3: s3Config,
+    },
+    ui: {
+      enabled: parseBool(env.UI_ENABLED, true),
+      port,
+      authMode,
+      adminEmails,
+      authToken: nonEmpty(env.UI_AUTH_TOKEN),
+      localDevEmail: nonEmpty(env.UI_LOCAL_DEV_EMAIL)
+        ? normalizeEmail(env.UI_LOCAL_DEV_EMAIL!)
+        : undefined,
+    },
+  };
+}

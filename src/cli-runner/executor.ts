@@ -1,0 +1,523 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import type { CliProvider, SandboxMode } from "../config.ts";
+import type { JsonSchema } from "./schema-validator.ts";
+
+export interface AuthCheckResult {
+  cli: CliProvider;
+  authenticated: boolean;
+  detail: string;
+  loginHint: string;
+}
+
+export interface StructuredExecutionRequest {
+  cli: CliProvider;
+  model?: string;
+  prompt: string;
+  schema: JsonSchema;
+  workDir: string;
+  timeoutMs?: number;
+  reasoningEffort?: "low" | "medium" | "high";
+}
+
+export interface WorkspaceExecutionRequest {
+  cli: CliProvider;
+  model?: string;
+  prompt: string;
+  workspaceDir: string;
+  sandbox: SandboxMode;
+  outputSchema?: JsonSchema;
+  allowedTools?: string[];
+  maxTurns?: number;
+  timeoutMs?: number;
+}
+
+export interface WorkspaceExecutionResult {
+  summaryText: string;
+  structuredOutput?: unknown;
+  durationMs: number;
+}
+
+export interface SubscriptionCliExecutor {
+  checkAuthStatus(cli: CliProvider): Promise<AuthCheckResult>;
+  executeStructured(req: StructuredExecutionRequest): Promise<unknown>;
+  executeWorkspaceAgent(req: WorkspaceExecutionRequest): Promise<WorkspaceExecutionResult>;
+}
+
+interface SpawnResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}
+
+/**
+ * Strips per-token API billing environment variables by default so `claude` and `codex`
+ * strictly run against the user's flat-rate subscription rather than incurring surprise API usage.
+ * Set `ALLOW_API_KEY_BILLING=true` only if you intentionally want API-key fallback.
+ */
+export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  const allowApiBilling = ["1", "true", "yes"].includes(
+    (env.ALLOW_API_KEY_BILLING ?? "").trim().toLowerCase(),
+  );
+  if (!allowApiBilling) {
+    delete env.ANTHROPIC_API_KEY;
+    delete env.OPENAI_API_KEY;
+  }
+  return env;
+}
+
+function runCommandWithStdin(
+  command: string,
+  args: string[],
+  options: {
+    cwd: string;
+    stdinText?: string;
+    timeoutMs: number;
+    env?: NodeJS.ProcessEnv;
+  },
+): Promise<SpawnResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: options.env ?? buildSubscriptionSafeEnv(),
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let timedOut = false;
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGTERM");
+      setTimeout(() => child.kill("SIGKILL"), 3_000).unref();
+    }, options.timeoutMs);
+
+    child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject(new Error(`Failed spawning "${command}": ${err.message}`));
+    });
+
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+      const stderr = Buffer.concat(stderrChunks).toString("utf8");
+      if (timedOut) {
+        reject(new Error(`"${command}" timed out after ${options.timeoutMs}ms`));
+        return;
+      }
+      resolve({
+        exitCode: code ?? 1,
+        stdout,
+        stderr,
+      });
+    });
+
+    if (options.stdinText !== undefined) {
+      child.stdin.write(options.stdinText, "utf8");
+    }
+    child.stdin.end();
+  });
+}
+
+export function extractJsonFromCliOutput(raw: string): unknown {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error("CLI returned empty output");
+  }
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    // Attempt extracting outermost JSON object if CLI printed banner lines around it
+    const firstBrace = trimmed.indexOf("{");
+    const lastBrace = trimmed.lastIndexOf("}");
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
+    }
+    throw new Error(`Could not locate valid JSON object in CLI output: ${trimmed.slice(0, 240)}`);
+  }
+}
+
+export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
+  async checkAuthStatus(cli: CliProvider): Promise<AuthCheckResult> {
+    if (cli === "mock") {
+      return {
+        cli,
+        authenticated: true,
+        detail: "Mock CLI active (no external subscription required)",
+        loginHint: "Set AGENT_CLI=claude or AGENT_CLI=codex for real runs.",
+      };
+    }
+
+    if (cli === "claude") {
+      if (process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) {
+        return {
+          cli,
+          authenticated: true,
+          detail: "CLAUDE_CODE_OAUTH_TOKEN environment variable is configured",
+          loginHint: "Run `claude setup-token` to rotate if expired.",
+        };
+      }
+      try {
+        const res = await runCommandWithStdin("claude", ["auth", "status"], {
+          cwd: process.cwd(),
+          timeoutMs: 15_000,
+        });
+        const combined = `${res.stdout}\n${res.stderr}`.trim();
+        let loggedIn = res.exitCode === 0;
+        try {
+          const parsed = JSON.parse(res.stdout) as { loggedIn?: boolean };
+          if (typeof parsed.loggedIn === "boolean") {
+            loggedIn = parsed.loggedIn;
+          }
+        } catch {
+          // Non-JSON status output on older versions; rely on exit code
+        }
+        return {
+          cli,
+          authenticated: loggedIn,
+          detail: combined.slice(0, 240) || (loggedIn ? "Authenticated" : "Not logged in"),
+          loginHint:
+            "Interactive: `claude auth login` | Headless VM: run `claude setup-token` on laptop and store `CLAUDE_CODE_OAUTH_TOKEN` or run `sudo -iu agent claude auth login`.",
+        };
+      } catch (err) {
+        return {
+          cli,
+          authenticated: false,
+          detail: err instanceof Error ? err.message : String(err),
+          loginHint: "Install with `npm install -g @anthropic-ai/claude-code` and run `claude auth login`.",
+        };
+      }
+    }
+
+    if (cli === "codex") {
+      try {
+        const res = await runCommandWithStdin("codex", ["login", "status"], {
+          cwd: process.cwd(),
+          timeoutMs: 15_000,
+        });
+        const combined = `${res.stdout}\n${res.stderr}`.trim();
+        return {
+          cli,
+          authenticated: res.exitCode === 0,
+          detail: combined.slice(0, 240) || (res.exitCode === 0 ? "Authenticated" : "Not logged in"),
+          loginHint:
+            "Local: `codex login` | Headless VM: `sudo -iu agent codex login --device-auth`",
+        };
+      } catch (err) {
+        return {
+          cli,
+          authenticated: false,
+          detail: err instanceof Error ? err.message : String(err),
+          loginHint: "Install with `npm install -g @openai/codex` and run `codex login --device-auth`.",
+        };
+      }
+    }
+
+    // agy
+    try {
+      const res = await runCommandWithStdin("agy", ["--version"], {
+        cwd: process.cwd(),
+        timeoutMs: 10_000,
+      });
+      return {
+        cli,
+        authenticated: res.exitCode === 0,
+        detail: `${res.stdout}\n${res.stderr}`.trim().slice(0, 200),
+        loginHint: "Ensure `agy` is installed and signed in.",
+      };
+    } catch (err) {
+      return {
+        cli,
+        authenticated: false,
+        detail: err instanceof Error ? err.message : String(err),
+        loginHint: "Install and authenticate the Antigravity CLI (`agy`).",
+      };
+    }
+  }
+
+  async executeStructured(req: StructuredExecutionRequest): Promise<unknown> {
+    if (req.cli === "mock") {
+      return new MockSubscriptionCliExecutor().executeStructured(req);
+    }
+
+    const timeoutMs = req.timeoutMs ?? 300_000;
+    const scratchDir = path.join(req.workDir, ".cli-scratch");
+    fs.mkdirSync(scratchDir, { recursive: true });
+    const schemaPath = path.join(scratchDir, `schema-${process.pid}-${Date.now()}.json`);
+    const outPath = path.join(scratchDir, `out-${process.pid}-${Date.now()}.json`);
+    fs.writeFileSync(schemaPath, JSON.stringify(req.schema, null, 2), "utf8");
+
+    try {
+      if (req.cli === "codex") {
+        const args = [
+          "exec",
+          "-s",
+          "read-only",
+          "--skip-git-repo-check",
+          "--ephemeral",
+          "--color",
+          "never",
+        ];
+        if (req.model) {
+          args.push("-m", req.model);
+        }
+        if (req.reasoningEffort) {
+          args.push("-c", `model_reasoning_effort="${req.reasoningEffort}"`);
+        }
+        args.push("--output-schema", schemaPath, "-o", outPath, "-");
+
+        const res = await runCommandWithStdin("codex", args, {
+          cwd: req.workDir,
+          stdinText: req.prompt,
+          timeoutMs,
+        });
+        if (res.exitCode !== 0) {
+          throw new Error(`codex exec failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+        }
+        if (!fs.existsSync(outPath)) {
+          throw new Error("codex exec did not write output file");
+        }
+        return JSON.parse(fs.readFileSync(outPath, "utf8").trim());
+      }
+
+      if (req.cli === "claude") {
+        const compactSchema = JSON.stringify(req.schema);
+        const args = [
+          "-p",
+          "--output-format",
+          "json",
+          "--json-schema",
+          compactSchema,
+          "--tools",
+          "",
+        ];
+        if (req.model) {
+          args.push("--model", req.model);
+        }
+
+        const res = await runCommandWithStdin("claude", args, {
+          cwd: req.workDir,
+          stdinText: req.prompt,
+          timeoutMs,
+        });
+        if (res.exitCode !== 0) {
+          throw new Error(`claude -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+        }
+        const parsed = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
+        if (parsed && typeof parsed === "object" && "structured_output" in parsed && parsed.structured_output !== undefined) {
+          return parsed.structured_output;
+        }
+        return parsed;
+      }
+
+      // agy
+      const args = [
+        "-p",
+        "Read the instructions and data from stdin and output only JSON matching the schema.",
+        "--input-format",
+        "text",
+        "--sandbox",
+        "--json-schema",
+        schemaPath,
+      ];
+      if (req.model) {
+        args.push("--model", req.model);
+      }
+      const res = await runCommandWithStdin("agy", args, {
+        cwd: req.workDir,
+        stdinText: req.prompt,
+        timeoutMs,
+      });
+      if (res.exitCode !== 0) {
+        throw new Error(`agy -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+      }
+      return extractJsonFromCliOutput(res.stdout);
+    } finally {
+      if (fs.existsSync(schemaPath)) fs.unlinkSync(schemaPath);
+      if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
+    }
+  }
+
+  async executeWorkspaceAgent(req: WorkspaceExecutionRequest): Promise<WorkspaceExecutionResult> {
+    if (req.cli === "mock") {
+      return new MockSubscriptionCliExecutor().executeWorkspaceAgent(req);
+    }
+
+    const started = Date.now();
+    const timeoutMs = req.timeoutMs ?? 600_000;
+    fs.mkdirSync(req.workspaceDir, { recursive: true });
+    const scratchDir = path.join(req.workspaceDir, ".cli-scratch");
+    fs.mkdirSync(scratchDir, { recursive: true });
+    const schemaPath = path.join(scratchDir, `ws-schema-${process.pid}-${Date.now()}.json`);
+    const outPath = path.join(scratchDir, `ws-out-${process.pid}-${Date.now()}.txt`);
+
+    try {
+      if (req.cli === "codex") {
+        const args = [
+          "exec",
+          "-s",
+          req.sandbox,
+          "--skip-git-repo-check",
+          "--color",
+          "never",
+          "-C",
+          req.workspaceDir,
+        ];
+        if (req.model) {
+          args.push("-m", req.model);
+        }
+        if (req.outputSchema) {
+          fs.writeFileSync(schemaPath, JSON.stringify(req.outputSchema, null, 2), "utf8");
+          args.push("--output-schema", schemaPath);
+        }
+        args.push("-o", outPath, "-");
+
+        const res = await runCommandWithStdin("codex", args, {
+          cwd: req.workspaceDir,
+          stdinText: req.prompt,
+          timeoutMs,
+        });
+        if (res.exitCode !== 0) {
+          throw new Error(`codex workspace exec failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+        }
+        const rawText = fs.existsSync(outPath)
+          ? fs.readFileSync(outPath, "utf8").trim()
+          : res.stdout.trim();
+        const structuredOutput = req.outputSchema ? extractJsonFromCliOutput(rawText) : undefined;
+        return {
+          summaryText: rawText,
+          structuredOutput,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      if (req.cli === "claude") {
+        const args = ["-p", "--output-format", "json"];
+        if (req.model) {
+          args.push("--model", req.model);
+        }
+        if (req.maxTurns) {
+          args.push("--max-turns", String(req.maxTurns));
+        }
+        if (req.outputSchema) {
+          args.push("--json-schema", JSON.stringify(req.outputSchema));
+        }
+        if (req.allowedTools && req.allowedTools.length > 0) {
+          args.push("--allowedTools", req.allowedTools.join(","));
+        } else if (req.sandbox === "read-only") {
+          args.push("--allowedTools", "Read,Glob,Grep,LS");
+        } else {
+          args.push("--permission-mode", "acceptEdits");
+        }
+
+        const res = await runCommandWithStdin("claude", args, {
+          cwd: req.workspaceDir,
+          stdinText: req.prompt,
+          timeoutMs,
+        });
+        if (res.exitCode !== 0) {
+          throw new Error(`claude workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+        }
+        const envelope = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
+        const summaryText =
+          typeof envelope.result === "string"
+            ? envelope.result
+            : JSON.stringify(envelope.structured_output ?? envelope);
+        const structuredOutput = req.outputSchema
+          ? (envelope.structured_output ?? envelope)
+          : undefined;
+        return {
+          summaryText,
+          structuredOutput,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      // agy
+      const args = ["-p", req.prompt, "--sandbox"];
+      if (req.model) {
+        args.push("--model", req.model);
+      }
+      if (req.outputSchema) {
+        fs.writeFileSync(schemaPath, JSON.stringify(req.outputSchema, null, 2), "utf8");
+        args.push("--json-schema", schemaPath);
+      }
+      const res = await runCommandWithStdin("agy", args, {
+        cwd: req.workspaceDir,
+        timeoutMs,
+      });
+      if (res.exitCode !== 0) {
+        throw new Error(`agy workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+      }
+      const structuredOutput = req.outputSchema ? extractJsonFromCliOutput(res.stdout) : undefined;
+      return {
+        summaryText: res.stdout.trim(),
+        structuredOutput,
+        durationMs: Date.now() - started,
+      };
+    } finally {
+      if (fs.existsSync(schemaPath)) fs.unlinkSync(schemaPath);
+      if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
+    }
+  }
+}
+
+/**
+ * Deterministic offline Mock CLI executor so developers can test the full pipeline,
+ * SQLite caching, storage sync, and web UI locally with `AGENT_CLI=mock` in <1s.
+ */
+export class MockSubscriptionCliExecutor implements SubscriptionCliExecutor {
+  async checkAuthStatus(cli: CliProvider): Promise<AuthCheckResult> {
+    return {
+      cli,
+      authenticated: true,
+      detail: "Mock executor ready",
+      loginHint: "",
+    };
+  }
+
+  async executeStructured(req: StructuredExecutionRequest): Promise<unknown> {
+    // Parse packet headers `--- ITEM <id> ---` from prompt to return valid structured evaluations
+    const itemMatches = [...req.prompt.matchAll(/--- ITEM (\S+) ---\n([\s\S]*?)(?=\n--- ITEM |\n*$)/g)];
+    if (itemMatches.length > 0 && req.schema.properties?.evaluations) {
+      const evaluations = itemMatches.map((m) => {
+        const id = m[1] ?? "unknown";
+        const body = m[2] ?? "";
+        const isUrgent = /urgent|outage|incident|breach|p1|fail/i.test(body);
+        const isHigh = /high|regression|blocked|stale/i.test(body);
+        const priority = isUrgent ? "critical" : isHigh ? "high" : "medium";
+        const citeMatches = [...body.matchAll(/\[(ev-[A-Za-z0-9_-]+)\]/g)].map((cm) => cm[1]!);
+        return {
+          id,
+          priority,
+          action_required: isUrgent || isHigh,
+          owner: "on-call",
+          next_step:
+            isUrgent || isHigh
+              ? "Verify root cause and post remediation update."
+              : "Monitor on next scheduled check.",
+          summary: `Automated triage completed for ${id} (${priority} priority).`,
+          citations: citeMatches.slice(0, 2),
+        };
+      });
+      return { evaluations };
+    }
+    return {};
+  }
+
+  async executeWorkspaceAgent(req: WorkspaceExecutionRequest): Promise<WorkspaceExecutionResult> {
+    const note =
+      "Mock workspace agent inspected `agent/workspace/` instructions and verified operational readiness.";
+    return {
+      summaryText: note,
+      structuredOutput: req.outputSchema ? { headline: note, highlights: [note] } : undefined,
+      durationMs: 5,
+    };
+  }
+}

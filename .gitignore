@@ -1,0 +1,28 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-test/
+
+# Local runtime state & SQLite snapshots
+.agent-data/
+*.db
+*.db-shm
+*.db-wal
+*.db.version
+
+# Secrets & local environment overrides
+.env
+.env.*
+!.env.example
+agent.config.env
+!agent.config.env.example
+*.pem
+*.key
+id_ed25519*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

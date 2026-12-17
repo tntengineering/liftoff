@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-test
+.git
+.github
+.agent-data
+.env
+.env.*
+agent.config.env
+*.db
+*.db-shm
+*.db-wal
+*.log
+.DS_Store

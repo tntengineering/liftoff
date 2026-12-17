@@ -1,0 +1,58 @@
+name: Deploy to GCP
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-gcp-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build Image & Roll Out Optional Cloud Run UI
+    # Skips automatically on unconfigured forks/templates until GCP_PROJECT_ID variable is set
+    if: ${{ vars.GCP_PROJECT_ID != '' && vars.GCP_PROJECT_NUMBER != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-actions/providers/github
+          service_account: ${{ vars.AGENT_SLUG || 'my-agent' }}-deployer@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push container via Cloud Build
+        env:
+          REGION: ${{ vars.GCP_REGION || 'us-east1' }}
+          SLUG: ${{ vars.AGENT_SLUG || 'my-agent' }}
+        run: |
+          gcloud builds submit \
+            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --region="${REGION}" \
+            --config=cloudbuild.yaml \
+            --substitutions="_REGION=${REGION},_REPO=${SLUG},_IMAGE=agent,_UI_SERVICE=${SLUG}-ui,_TAG=${GITHUB_SHA},_DEPLOY_CLOUD_RUN=false" \
+            --suppress-logs \
+            .
+
+      - name: Update Cloud Run UI service (when UI_ENABLED != false)
+        if: ${{ vars.UI_ENABLED != 'false' }}
+        env:
+          REGION: ${{ vars.GCP_REGION || 'us-east1' }}
+          SLUG: ${{ vars.AGENT_SLUG || 'my-agent' }}
+        run: |
+          gcloud run services update "${SLUG}-ui" \
+            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --region="${REGION}" \
+            --image="${REGION}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${SLUG}/agent:${GITHUB_SHA}"

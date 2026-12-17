@@ -1,0 +1,616 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { scanForLeakedSecrets, scrubJsonValue, scrubSecrets, type SecretFinding } from "../security/redact.ts";
+import { STORAGE_KEYS, type StorageAdapter } from "./adapter.ts";
+
+export interface RunRecord {
+  runId: string;
+  startedAt: string;
+  finishedAt: string;
+  status: "completed" | "held" | "failed";
+  cli: string;
+  mode: string;
+  itemsTotal: number;
+  itemsActionRequired: number;
+  summaryMarkdown: string;
+  metrics: Record<string, number | string | boolean>;
+  data: Record<string, unknown>;
+}
+
+export interface AgentItemRecord {
+  runId: string;
+  itemId: string;
+  title: string;
+  source: string;
+  status: string;
+  priority: "critical" | "high" | "medium" | "low";
+  actionRequired: boolean;
+  nextStep: string;
+  owner: string;
+  summary: string;
+  citations: string[];
+  raw: Record<string, unknown>;
+  updatedAt: string;
+}
+
+export interface AnnotationRecord {
+  id: string;
+  createdAt: string;
+  authorEmail: string;
+  targetKind: "run" | "item" | "config";
+  targetId: string;
+  formKind: string;
+  note: string;
+  payload: Record<string, unknown>;
+}
+
+export interface PipelineStatus {
+  state: "idle" | "running" | "completed" | "held" | "failed";
+  stage: string;
+  runId: string;
+  startedAt: string;
+  updatedAt: string;
+  finishedAt: string;
+}
+
+export interface PipelineTriggerRequest {
+  requestId: string;
+  requestedAt: string;
+  requestedBy: string;
+  reason?: string;
+  handled: boolean;
+  handledAt?: string;
+}
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS runs (
+  run_id TEXT PRIMARY KEY,
+  started_at TEXT NOT NULL,
+  finished_at TEXT NOT NULL,
+  status TEXT NOT NULL,
+  cli TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  items_total INTEGER NOT NULL DEFAULT 0,
+  items_action_required INTEGER NOT NULL DEFAULT 0,
+  summary_markdown TEXT NOT NULL DEFAULT '',
+  metrics_json TEXT NOT NULL DEFAULT '{}',
+  data_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_runs_started ON runs(started_at DESC);
+
+CREATE TABLE IF NOT EXISTS items (
+  run_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '',
+  priority TEXT NOT NULL DEFAULT 'medium',
+  action_required INTEGER NOT NULL DEFAULT 0,
+  next_step TEXT NOT NULL DEFAULT '',
+  owner TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  citations_json TEXT NOT NULL DEFAULT '[]',
+  raw_json TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (run_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_items_item_id ON items(item_id, run_id DESC);
+CREATE INDEX IF NOT EXISTS idx_items_priority ON items(run_id, action_required DESC, priority);
+
+CREATE TABLE IF NOT EXISTS step_cache (
+  cache_key TEXT PRIMARY KEY,
+  input_sha256 TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  output_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_step_cache_sha ON step_cache(input_sha256);
+
+CREATE TABLE IF NOT EXISTS annotations (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  author_email TEXT NOT NULL,
+  target_kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  form_kind TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_annotations_target ON annotations(target_kind, target_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS kv_state (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`;
+
+/**
+ * Deterministic key-sorted JSON serialization so SHA-256 cache keys stay stable across runs
+ * and platforms (mirrors engineering-desk's canonical reuse_key hashing).
+ */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => canonicalJson(v)).join(",")}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  const entries = keys
+    .filter((k) => obj[k] !== undefined)
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`);
+  return `{${entries.join(",")}}`;
+}
+
+export function sha256Hex(input: string): string {
+  return crypto.createHash("sha256").update(input, "utf8").digest("hex");
+}
+
+export class AgentDatabase {
+  public readonly dbPath: string;
+  private readonly db: DatabaseSync;
+  private readonly readOnly: boolean;
+
+  constructor(dbPath: string, options?: { readOnly?: boolean }) {
+    this.dbPath = path.resolve(dbPath);
+    this.readOnly = options?.readOnly ?? false;
+    if (!this.readOnly) {
+      fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
+    }
+    this.db = new DatabaseSync(this.dbPath, {
+      open: true,
+      readOnly: this.readOnly,
+    });
+    this.db.exec("PRAGMA busy_timeout = 5000;");
+    if (!this.readOnly) {
+      this.db.exec("PRAGMA journal_mode = WAL;");
+      this.db.exec("PRAGMA synchronous = NORMAL;");
+      this.db.exec(SCHEMA_SQL);
+    }
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  // --- Deterministic Step Cache (skips re-evaluating unchanged items) ---
+
+  getCachedStep<T = unknown>(cacheKey: string, inputSha256: string): T | undefined {
+    const row = this.db
+      .prepare("SELECT output_json FROM step_cache WHERE cache_key = ? AND input_sha256 = ?")
+      .get(cacheKey, inputSha256) as { output_json?: string } | undefined;
+    if (!row?.output_json) return undefined;
+    try {
+      return JSON.parse(row.output_json) as T;
+    } catch {
+      return undefined;
+    }
+  }
+
+  setCachedStep(cacheKey: string, inputSha256: string, output: unknown): void {
+    const clean = scrubJsonValue(output);
+    this.db
+      .prepare(
+        `INSERT INTO step_cache (cache_key, input_sha256, updated_at, output_json)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(cache_key) DO UPDATE SET
+           input_sha256 = excluded.input_sha256,
+           updated_at = excluded.updated_at,
+           output_json = excluded.output_json`,
+      )
+      .run(cacheKey, inputSha256, new Date().toISOString(), JSON.stringify(clean));
+  }
+
+  // --- KV State (watermarks, cursors, checkpoints across runs) ---
+
+  getState<T = unknown>(key: string): T | undefined {
+    const row = this.db.prepare("SELECT value_json FROM kv_state WHERE key = ?").get(key) as
+      | { value_json?: string }
+      | undefined;
+    if (!row?.value_json) return undefined;
+    return JSON.parse(row.value_json) as T;
+  }
+
+  setState(key: string, value: unknown): void {
+    const clean = scrubJsonValue(value);
+    this.db
+      .prepare(
+        `INSERT INTO kv_state (key, value_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value_json = excluded.value_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(key, JSON.stringify(clean), new Date().toISOString());
+  }
+
+  // --- Runs & Evaluated Items ---
+
+  recordRun(run: RunRecord, items: AgentItemRecord[]): void {
+    const insertRun = this.db.prepare(
+      `INSERT INTO runs (
+        run_id, started_at, finished_at, status, cli, mode,
+        items_total, items_action_required, summary_markdown, metrics_json, data_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(run_id) DO UPDATE SET
+        started_at = excluded.started_at,
+        finished_at = excluded.finished_at,
+        status = excluded.status,
+        cli = excluded.cli,
+        mode = excluded.mode,
+        items_total = excluded.items_total,
+        items_action_required = excluded.items_action_required,
+        summary_markdown = excluded.summary_markdown,
+        metrics_json = excluded.metrics_json,
+        data_json = excluded.data_json`,
+    );
+
+    const deleteItems = this.db.prepare("DELETE FROM items WHERE run_id = ?");
+    const insertItem = this.db.prepare(
+      `INSERT INTO items (
+        run_id, item_id, title, source, status, priority, action_required,
+        next_step, owner, summary, citations_json, raw_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      insertRun.run(
+        run.runId,
+        run.startedAt,
+        run.finishedAt,
+        run.status,
+        run.cli,
+        run.mode,
+        run.itemsTotal,
+        run.itemsActionRequired,
+        scrubSecrets(run.summaryMarkdown),
+        JSON.stringify(scrubJsonValue(run.metrics)),
+        JSON.stringify(scrubJsonValue(run.data)),
+      );
+      deleteItems.run(run.runId);
+      for (const item of items) {
+        insertItem.run(
+          run.runId,
+          item.itemId,
+          scrubSecrets(item.title),
+          scrubSecrets(item.source),
+          scrubSecrets(item.status),
+          item.priority,
+          item.actionRequired ? 1 : 0,
+          scrubSecrets(item.nextStep),
+          scrubSecrets(item.owner),
+          scrubSecrets(item.summary),
+          JSON.stringify(scrubJsonValue(item.citations)),
+          JSON.stringify(scrubJsonValue(item.raw)),
+          item.updatedAt,
+        );
+      }
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  listRuns(limit = 30): RunRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM runs ORDER BY started_at DESC, run_id DESC LIMIT ?")
+      .all(limit) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapRunRow(r));
+  }
+
+  getRun(runId?: string): RunRecord | undefined {
+    const row = (
+      runId
+        ? this.db.prepare("SELECT * FROM runs WHERE run_id = ?").get(runId)
+        : this.db.prepare("SELECT * FROM runs ORDER BY started_at DESC, run_id DESC LIMIT 1").get()
+    ) as Record<string, unknown> | undefined;
+    return row ? this.mapRunRow(row) : undefined;
+  }
+
+  private mapRunRow(row: Record<string, unknown>): RunRecord {
+    return {
+      runId: String(row.run_id ?? ""),
+      startedAt: String(row.started_at ?? ""),
+      finishedAt: String(row.finished_at ?? ""),
+      status: (row.status as RunRecord["status"]) ?? "completed",
+      cli: String(row.cli ?? ""),
+      mode: String(row.mode ?? ""),
+      itemsTotal: Number(row.items_total ?? 0),
+      itemsActionRequired: Number(row.items_action_required ?? 0),
+      summaryMarkdown: String(row.summary_markdown ?? ""),
+      metrics: JSON.parse(String(row.metrics_json ?? "{}")) as Record<
+        string,
+        number | string | boolean
+      >,
+      data: JSON.parse(String(row.data_json ?? "{}")) as Record<string, unknown>,
+    };
+  }
+
+  queryItems(filter: {
+    runId: string;
+    query?: string;
+    priority?: string;
+    actionOnly?: boolean;
+    source?: string;
+  }): AgentItemRecord[] {
+    const clauses: string[] = ["run_id = ?"];
+    const params: Array<string | number> = [filter.runId];
+
+    if (filter.priority) {
+      clauses.push("priority = ?");
+      params.push(filter.priority);
+    }
+    if (filter.actionOnly) {
+      clauses.push("action_required = 1");
+    }
+    if (filter.source) {
+      clauses.push("source = ?");
+      params.push(filter.source);
+    }
+    if (filter.query?.trim()) {
+      const like = `%${filter.query.trim()}%`;
+      clauses.push("(title LIKE ? OR summary LIKE ? OR next_step LIKE ? OR item_id LIKE ? OR owner LIKE ?)");
+      params.push(like, like, like, like, like);
+    }
+
+    const sql = `
+      SELECT * FROM items
+      WHERE ${clauses.join(" AND ")}
+      ORDER BY action_required DESC,
+        CASE priority
+          WHEN 'critical' THEN 1
+          WHEN 'high' THEN 2
+          WHEN 'medium' THEN 3
+          ELSE 4
+        END ASC,
+        item_id ASC
+    `;
+    const rows = this.db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapItemRow(r));
+  }
+
+  getItemHistory(itemId: string, limit = 15): AgentItemRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM items WHERE item_id = ? ORDER BY run_id DESC LIMIT ?")
+      .all(itemId, limit) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapItemRow(r));
+  }
+
+  private mapItemRow(row: Record<string, unknown>): AgentItemRecord {
+    return {
+      runId: String(row.run_id ?? ""),
+      itemId: String(row.item_id ?? ""),
+      title: String(row.title ?? ""),
+      source: String(row.source ?? ""),
+      status: String(row.status ?? ""),
+      priority: (row.priority as AgentItemRecord["priority"]) ?? "medium",
+      actionRequired: Number(row.action_required ?? 0) === 1,
+      nextStep: String(row.next_step ?? ""),
+      owner: String(row.owner ?? ""),
+      summary: String(row.summary ?? ""),
+      citations: JSON.parse(String(row.citations_json ?? "[]")) as string[],
+      raw: JSON.parse(String(row.raw_json ?? "{}")) as Record<string, unknown>,
+      updatedAt: String(row.updated_at ?? ""),
+    };
+  }
+
+  // --- Concurrency-Safe UI Annotations ---
+
+  upsertAnnotation(ann: AnnotationRecord): void {
+    this.db
+      .prepare(
+        `INSERT INTO annotations (
+          id, created_at, author_email, target_kind, target_id, form_kind, note, payload_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO NOTHING`,
+      )
+      .run(
+        ann.id,
+        ann.createdAt,
+        scrubSecrets(ann.authorEmail),
+        ann.targetKind,
+        ann.targetId,
+        ann.formKind,
+        scrubSecrets(ann.note),
+        JSON.stringify(scrubJsonValue(ann.payload)),
+      );
+  }
+
+  listAnnotations(targetKind?: string, targetId?: string, limit = 50): AnnotationRecord[] {
+    let sql = "SELECT * FROM annotations";
+    const params: Array<string | number> = [];
+    if (targetKind && targetId) {
+      sql += " WHERE target_kind = ? AND target_id = ?";
+      params.push(targetKind, targetId);
+    } else if (targetKind) {
+      sql += " WHERE target_kind = ?";
+      params.push(targetKind);
+    }
+    sql += " ORDER BY created_at DESC LIMIT ?";
+    params.push(limit);
+
+    const rows = this.db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id ?? ""),
+      createdAt: String(r.created_at ?? ""),
+      authorEmail: String(r.author_email ?? ""),
+      targetKind: (r.target_kind as AnnotationRecord["targetKind"]) ?? "item",
+      targetId: String(r.target_id ?? ""),
+      formKind: String(r.form_kind ?? ""),
+      note: String(r.note ?? ""),
+      payload: JSON.parse(String(r.payload_json ?? "{}")) as Record<string, unknown>,
+    }));
+  }
+
+  // --- Publication Gate Scanner & VACUUM INTO Compaction ---
+
+  scanForSecrets(): SecretFinding[] {
+    const findings: SecretFinding[] = [];
+    const checks: Array<{ label: string; sql: string }> = [
+      { label: "runs", sql: "SELECT summary_markdown, metrics_json, data_json FROM runs" },
+      { label: "items", sql: "SELECT title, next_step, summary, raw_json FROM items" },
+      { label: "annotations", sql: "SELECT note, payload_json FROM annotations" },
+      { label: "step_cache", sql: "SELECT output_json FROM step_cache" },
+      { label: "kv_state", sql: "SELECT value_json FROM kv_state" },
+    ];
+    for (const check of checks) {
+      const rows = this.db.prepare(check.sql).all() as Array<Record<string, unknown>>;
+      for (const row of rows) {
+        for (const [col, val] of Object.entries(row)) {
+          if (typeof val === "string" && val) {
+            findings.push(...scanForLeakedSecrets(val, `sqlite:${check.label}.${col}`));
+          }
+        }
+      }
+    }
+    return findings;
+  }
+
+  compactSnapshot(destPath: string): void {
+    const abs = path.resolve(destPath);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    if (fs.existsSync(abs)) {
+      fs.unlinkSync(abs);
+    }
+    const escaped = abs.replace(/'/g, "''");
+    this.db.exec(`VACUUM INTO '${escaped}';`);
+  }
+}
+
+// --- Remote Object-Storage Synchronization Helpers ---
+
+function versionFileFor(dbPath: string): string {
+  return `${path.resolve(dbPath)}.version`;
+}
+
+export function readLocalDbVersion(dbPath: string): string | undefined {
+  const vf = versionFileFor(dbPath);
+  if (!fs.existsSync(vf)) return undefined;
+  const raw = fs.readFileSync(vf, "utf8").trim();
+  return raw || undefined;
+}
+
+export function writeLocalDbVersion(dbPath: string, version: string): void {
+  fs.writeFileSync(versionFileFor(dbPath), `${version}\n`, "utf8");
+}
+
+/**
+ * Pulls `db/agent.db` from object storage if the remote version/generation advanced, and
+ * idempotently merges all append-only `annotations/*.json` events written by the UI.
+ */
+export async function syncDatabaseFromStorage(
+  dbPath: string,
+  storage: StorageAdapter,
+): Promise<{ pulledRemoteDb: boolean; remoteVersion: string; mergedAnnotations: number }> {
+  if (storage.kind === "none") {
+    return { pulledRemoteDb: false, remoteVersion: "0", mergedAnnotations: 0 };
+  }
+
+  let pulledRemoteDb = false;
+  let remoteVersion = "0";
+  const remoteMeta = await storage.statObject(STORAGE_KEYS.db);
+  const localVersion = readLocalDbVersion(dbPath);
+
+  if (remoteMeta) {
+    remoteVersion = remoteMeta.version;
+    if (!fs.existsSync(dbPath) || localVersion !== remoteMeta.version) {
+      const obj = await storage.getObject(STORAGE_KEYS.db);
+      if (obj) {
+        fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
+        for (const suffix of ["-wal", "-shm"]) {
+          const walFile = `${path.resolve(dbPath)}${suffix}`;
+          if (fs.existsSync(walFile)) fs.unlinkSync(walFile);
+        }
+        const tmp = `${path.resolve(dbPath)}.download.${process.pid}`;
+        fs.writeFileSync(tmp, obj.data);
+        fs.renameSync(tmp, path.resolve(dbPath));
+        remoteVersion = obj.meta.version;
+        writeLocalDbVersion(dbPath, remoteVersion);
+        pulledRemoteDb = true;
+      }
+    }
+  }
+
+  // Merge append-only UI annotations so zero edits are lost across concurrent UI/runner writes
+  const annotationKeys = await storage.listObjects(`${STORAGE_KEYS.annotationsPrefix}/`);
+  let mergedAnnotations = 0;
+  if (annotationKeys.length > 0) {
+    const db = new AgentDatabase(dbPath);
+    try {
+      for (const key of annotationKeys) {
+        if (!key.endsWith(".json")) continue;
+        const rawObj = await storage.getObject(key);
+        if (!rawObj) continue;
+        try {
+          const parsed = JSON.parse(rawObj.data.toString("utf8")) as AnnotationRecord;
+          if (parsed.id && parsed.createdAt && parsed.targetKind) {
+            db.upsertAnnotation(parsed);
+            mergedAnnotations += 1;
+          }
+        } catch {
+          // Ignore malformed annotation object
+        }
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  return { pulledRemoteDb, remoteVersion, mergedAnnotations };
+}
+
+/**
+ * Compacts `dbPath` via `VACUUM INTO`, scans for leaked secrets, conditionally uploads
+ * `db/agent.db` with optimistic locking (`ifVersionMatch`), and writes a point-in-time backup.
+ */
+export async function publishDatabaseToStorage(
+  dbPath: string,
+  storage: StorageAdapter,
+  runId: string,
+  expectedRemoteVersion?: string,
+): Promise<{ uploadedVersion: string; backupKey?: string }> {
+  const snapshotPath = `${path.resolve(dbPath)}.snapshot.${process.pid}.db`;
+  const db = new AgentDatabase(dbPath);
+  try {
+    const findings = db.scanForSecrets();
+    if (findings.length > 0) {
+      const detail = findings.map((f) => `${f.kind} in ${f.context}`).join("; ");
+      throw new Error(`Publication gate blocked database upload — leaked secret detected: ${detail}`);
+    }
+    db.compactSnapshot(snapshotPath);
+  } finally {
+    db.close();
+  }
+
+  try {
+    if (storage.kind === "none") {
+      return { uploadedVersion: "0" };
+    }
+
+    const bytes = fs.readFileSync(snapshotPath);
+    const precondition =
+      expectedRemoteVersion !== undefined ? expectedRemoteVersion : readLocalDbVersion(dbPath) ?? "0";
+
+    const meta = await storage.putObject(STORAGE_KEYS.db, bytes, {
+      contentType: "application/vnd.sqlite3",
+      ifVersionMatch: precondition,
+    });
+    writeLocalDbVersion(dbPath, meta.version);
+
+    const backupKey = `${STORAGE_KEYS.backupPrefix}/agent-${runId}.db`;
+    await storage.putObject(backupKey, bytes, {
+      contentType: "application/vnd.sqlite3",
+    });
+
+    return { uploadedVersion: meta.version, backupKey };
+  } finally {
+    if (fs.existsSync(snapshotPath)) {
+      fs.unlinkSync(snapshotPath);
+    }
+  }
+}
