@@ -315,35 +315,6 @@ export function renderItemsExplorerPage(opts: {
           )
           .join("");
 
-  const teamTrace = item.raw.teamTrace as TeamExecutionTrace | undefined;
-  const teamTraceHtml = teamTrace
-    ? `<div class="panel" style="border-color:#bae6fd;background:#f8fafc;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-          <h2 style="margin:0;font-size:16px;">Multi-Agent Execution Trace</h2>
-          <div style="font-size:12px;color:#0369a1;font-weight:600;">
-            Orchestrator (<code>${escapeHtml(teamTrace.orchestratorCli)}</code>)
-            &rarr; ${escapeHtml(teamTrace.assignedRole)} (<code>${escapeHtml(teamTrace.implementerCli)}</code>)
-            &rarr; QA Reviewer (<code>${escapeHtml(teamTrace.reviewerCli)}</code> • ${
-              teamTrace.reviewerApproved ? "Approved" : "Needs Review"
-            }${teamTrace.revisionCount > 0 ? `, ${teamTrace.revisionCount} revision(s)` : ""})
-          </div>
-        </div>
-        <div style="font-size:13px;color:#334155;margin-bottom:8px;">
-          <strong>Objective:</strong> ${escapeHtml(teamTrace.objective)}<br/>
-          <strong>Acceptance Criteria:</strong> ${escapeHtml(teamTrace.acceptanceCriteria)}
-        </div>
-        <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:8px;">
-          <div style="font-size:11px;text-transform:uppercase;color:#64748b;font-weight:600;margin-bottom:4px;">Specialist Deliverable</div>
-          <pre style="white-space:pre-wrap;font-family:inherit;margin:0;font-size:13px;color:#0f172a;">${escapeHtml(
-            teamTrace.deliverableMarkdown,
-          )}</pre>
-        </div>
-        <div style="font-size:13px;color:#475569;">
-          <strong>QA Reviewer Verdict:</strong> ${escapeHtml(teamTrace.reviewerSummary)}
-        </div>
-      </div>`
-    : "";
-
   return pageShell({
     title: "Items Explorer",
     agentName,
