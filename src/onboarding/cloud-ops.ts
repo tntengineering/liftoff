@@ -412,3 +412,111 @@ export function getCloudDeploymentSummary(repoDir: string): Record<string, unkno
     uiUrl,
   };
 }
+
+/**
+ * Deploys code, RUBRIC.md, workspace files, schedule updates, and optional Cloud Run UI changes
+ * directly from the user's computer to Google Cloud — with ZERO GitHub repository or git required!
+ */
+export function deployDirectToGcp(repoDir: string): string {
+  const { slug, projectId, region, zone, uiEnabled, configMap } = loadDeploymentTarget(repoDir);
+  const configPath = path.join(repoDir, "agent.config.env");
+
+  // Re-resolve plain-English AGENT_SCHEDULE if present so schedule changes take effect
+  const rawSchedule = configMap.AGENT_SCHEDULE?.trim();
+  const tz = configMap.AGENT_TIMEZONE?.trim() || "America/New_York";
+  if (rawSchedule) {
+    const resolved = parseHumanSchedule(rawSchedule, tz);
+    let content = fs.readFileSync(configPath, "utf8");
+    if (/^AGENT_SCHEDULE_ONCALENDAR=/m.test(content)) {
+      content = content.replace(
+        /^AGENT_SCHEDULE_ONCALENDAR=.*$/m,
+        `AGENT_SCHEDULE_ONCALENDAR="${resolved.onCalendar}"`,
+      );
+    } else {
+      content += `\nAGENT_SCHEDULE_ONCALENDAR="${resolved.onCalendar}"\n`;
+    }
+    fs.writeFileSync(configPath, content, "utf8");
+  }
+
+  const tag = `direct-${Date.now()}`;
+  const uiService = `${slug}-ui`;
+  const imageUri = `${region}-docker.pkg.dev/${projectId}/${slug}/agent:${tag}`;
+  const gcsBucket = (configMap.GCS_BUCKET ?? "").trim() || `${projectId}-${slug}`;
+
+  // 1. Build & push container directly from local folder via Cloud Build
+  execFileSync(
+    "gcloud",
+    [
+      "builds",
+      "submit",
+      `--project=${projectId}`,
+      `--region=${region}`,
+      "--config=cloudbuild.yaml",
+      `--substitutions=_REGION=${region},_REPO=${slug},_IMAGE=agent,_UI_SERVICE=${uiService},_TAG=${tag},_DEPLOY_CLOUD_RUN=false`,
+      "--suppress-logs",
+      ".",
+    ],
+    { cwd: repoDir, stdio: "inherit" },
+  );
+
+  // 2. Roll out Cloud Run UI if enabled
+  if (uiEnabled) {
+    const adminEmails = (configMap.UI_ADMIN_EMAILS ?? "").trim();
+    const agentName = (configMap.AGENT_NAME ?? "Autonomous Agent").trim();
+    execFileSync(
+      "gcloud",
+      [
+        "run",
+        "services",
+        "update",
+        uiService,
+        `--project=${projectId}`,
+        `--region=${region}`,
+        `--image=${imageUri}`,
+        `--update-env-vars=AGENT_SLUG=${slug},AGENT_NAME=${agentName},STORAGE_BACKEND=gcs,GCS_BUCKET=${gcsBucket},UI_ENABLED=true,UI_ADMIN_EMAILS=${adminEmails}`,
+      ],
+      { cwd: repoDir, stdio: "inherit" },
+    );
+  }
+
+  // 3. Push updated agent.config.env metadata to Runner VM and re-apply systemd timers/env
+  const vmCheck = tryExec("gcloud", [
+    "compute",
+    "instances",
+    "describe",
+    `${slug}-runner`,
+    `--project=${projectId}`,
+    `--zone=${zone}`,
+    "--format=value(status)",
+  ]);
+  if (vmCheck.ok && vmCheck.stdout === "RUNNING") {
+    execFileSync(
+      "gcloud",
+      [
+        "compute",
+        "instances",
+        "add-metadata",
+        `${slug}-runner`,
+        `--project=${projectId}`,
+        `--zone=${zone}`,
+        `--metadata-from-file=agent-config=${configPath}`,
+      ],
+      { cwd: repoDir, stdio: "inherit" },
+    );
+
+    execFileSync(
+      "gcloud",
+      [
+        "compute",
+        "ssh",
+        `${slug}-runner`,
+        `--project=${projectId}`,
+        `--zone=${zone}`,
+        `--command=sudo bash /opt/${slug}/deploy/setup-runner-vm.sh || true`,
+      ],
+      { cwd: repoDir, stdio: "inherit" },
+    );
+  }
+
+  return `Deployed latest agent files and schedule (${tag}) directly to GCP (${projectId}).`;
+}

@@ -108,6 +108,9 @@ if [[ -n "${PROJECT_ID}" ]] && command -v docker >/dev/null 2>&1 && command -v g
     rm -rf "${APP_DIR}"
     mv "${APP_DIR}.new" "${APP_DIR}"
     chown -R agent:agent "${APP_DIR}"
+    if [[ -f "${APP_DIR}/deploy/run-agent-vm.sh" ]]; then
+      install -m 0755 "${APP_DIR}/deploy/run-agent-vm.sh" "/usr/local/bin/${AGENT_SLUG}-run"
+    fi
   fi
 fi
 

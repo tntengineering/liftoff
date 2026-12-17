@@ -18,6 +18,7 @@ WORKDIR /app
 COPY --from=builder /src/package.json /app/package.json
 COPY --from=builder /src/dist /app/dist
 COPY agent /app/agent
+COPY deploy /app/deploy
 
 ENV AGENT_REPO_DIR=/app
 ENV NODE_ENV=production

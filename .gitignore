@@ -5,6 +5,7 @@ dist-test/
 
 # Local runtime state & SQLite snapshots
 .agent-data/
+release/
 *.db
 *.db-shm
 *.db-wal

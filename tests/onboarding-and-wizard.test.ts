@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { loadConfig, parseEnvFileContent } from "../src/config.ts";
 import { importLocalAgentFolder } from "../src/onboarding/importer.ts";
+import { installGlobalSkills, scaffoldAgentProject } from "../src/onboarding/scaffolder.ts";
 import { parseHumanSchedule } from "../src/onboarding/schedule.ts";
 import { startUiServer } from "../src/server/serve.ts";
 
@@ -141,6 +143,42 @@ describe("Browser Setup Wizard security boundary & settings persistence", () => 
       }
     } finally {
       fs.rmSync(tmpRepo, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Zero-GitHub offline skill installer and project scaffolder", () => {
+  it("installs self-contained Claude & Codex skills and scaffolds standalone projects offline", () => {
+    const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "agent-skill-home-"));
+    try {
+      const installed = installGlobalSkills({ homeDir: tmpHome });
+      assert.equal(installed.installedSkillDirs.length, 6);
+
+      // Verify both Claude Code (~/.claude/skills) and Codex (~/.agents/skills) have embedded template + scaffold.sh
+      const codexLaunchSkill = path.join(tmpHome, ".agents", "skills", "cloud-agent-launch");
+      const claudeLaunchSkill = path.join(tmpHome, ".claude", "skills", "cloud-agent-launch");
+      assert.ok(fs.existsSync(path.join(codexLaunchSkill, "SKILL.md")));
+      assert.ok(fs.existsSync(path.join(claudeLaunchSkill, "SKILL.md")));
+      assert.ok(fs.existsSync(path.join(codexLaunchSkill, "template", "Dockerfile")));
+
+      // Execute bundled scaffold.sh directly (simulating Claude/Codex running it offline with zero GitHub)
+      const targetProject = path.join(tmpHome, "CloudAgents", "ops-assistant");
+      execFileSync(path.join(codexLaunchSkill, "scaffold.sh"), [targetProject], {
+        stdio: "pipe",
+      });
+
+      assert.ok(fs.existsSync(path.join(targetProject, "agent.config.env")));
+      assert.ok(fs.existsSync(path.join(targetProject, "deploy", "provision-gcp.sh")));
+      assert.ok(fs.existsSync(path.join(targetProject, "src", "cli.ts")));
+      assert.ok(!fs.existsSync(path.join(targetProject, ".git")));
+
+      // Also verify TypeScript scaffoldAgentProject API directly
+      const apiProject = path.join(tmpHome, "CloudAgents", "api-created");
+      const scRes = scaffoldAgentProject(apiProject);
+      assert.ok(scRes.filesCopied > 20);
+      assert.ok(fs.existsSync(path.join(apiProject, "ONBOARDING.md")));
+    } finally {
+      fs.rmSync(tmpHome, { recursive: true, force: true });
     }
   });
 });

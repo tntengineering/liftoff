@@ -60,22 +60,21 @@ Ask:
    - If `gcloud` isn't installed, offer to install it (`brew install --cask google-cloud-sdk` on macOS) with their permission.
    - If `gcloud` isn't logged in, run or guide `gcloud auth login` (opens their normal web browser).
    - Let them pick from the `gcpProjects` list found in Step 1 (or enter a Project ID) and save `GCP_PROJECT_ID` in `agent.config.env`.
-2. **Commit & push to their GitHub repo:**
-   - Stage, commit, and push `main` (creating a new private repo via `gh repo create` first if they are still inside a raw clone without their own remote).
-3. **Provision Cloud Infrastructure:**
+2. **Provision Cloud Infrastructure (Directly From Their Computer — Zero GitHub Needed!):**
    - Run `./deploy/provision-gcp.sh` (or `./deploy/provision-gcp.sh --no-ui` when `UI_ENABLED="false"`).
-   - This automatically sets up the runner VM, private storage, backups, optional Cloud Run Google Sign-In dashboard, AND GitHub Actions variables!
-4. **Connect External Secrets (if their agent needs Slack/ClickUp/GitHub/etc.):**
+   - This uploads their local project directly to Google Cloud Build and sets up the runner VM, private storage, backups, and optional Cloud Run Google Sign-In dashboard—with **no GitHub account, `git`, or `gh` CLI required**! *(If they do happen to use GitHub, committing/pushing is optional and `provision-gcp.sh` auto-wires GitHub Actions variables too.)*
+3. **Connect External Secrets (if their agent needs Slack/ClickUp/GitHub/etc.):**
    - Guide them through `npm run agent:cloud -- add-secret <ENV_NAME>` using hidden terminal input so keys go straight into Google Secret Manager.
-5. **Connect Their AI Subscription (Browser Sign-In, Zero SSH):**
+4. **Connect Their AI Subscription (Browser Sign-In, Zero SSH):**
    - Run or guide `./deploy/connect-subscription.sh`.
-6. **Verify Live Cloud Run & Hand Off:**
+5. **Verify Live Cloud Run & Hand Off:**
    - Trigger their first cloud run (`npm run agent:cloud -- run-now`) and check `npm run agent:cloud -- status`.
    - Give them:
      1. Their **clickable Dashboard URL** (if enabled)
      2. Their **active schedule** in plain English
-     3. Four everyday commands they can type anytime:
+     3. Everyday commands they can use anytime:
         - `/status` — *"How is my agent doing?"*
         - `/run-now` — *"Run my agent right now"*
         - `/share colleague@company.com` — *"Give a teammate access to the dashboard"*
         - `/secrets` — *"Add or update an API key"*
+        - *"Update my schedule / instructions"* -> runs `npm run agent:cloud -- deploy` directly to Google Cloud!

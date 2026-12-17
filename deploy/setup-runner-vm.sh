@@ -124,8 +124,8 @@ if [[ -n "${GITHUB_REPO:-}" && "${GITHUB_REPO}" != "your-org/your-agent-repo" ]]
   rm -rf "${TMP_BOOT}"
 fi
 
-# Install runner wrapper script
-for candidate in "${BASE_DIR}/repo/deploy/run-agent-vm.sh" "/var/lib/google/startup-scripts/run-agent-vm.sh"; do
+# Install runner wrapper script (works both with Artifact Registry image alone — zero GitHub — and with optional Git checkout)
+for candidate in "${APP_DIR}/deploy/run-agent-vm.sh" "${BASE_DIR}/repo/deploy/run-agent-vm.sh" "/var/lib/google/startup-scripts/run-agent-vm.sh"; do
   if [[ -f "${candidate}" ]]; then
     install -m 0755 "${candidate}" "/usr/local/bin/${AGENT_SLUG}-run"
     break

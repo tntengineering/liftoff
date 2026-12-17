@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "agent-starter": {
+      "source": {
+        "source": "github",
+        "repo": "tntengineering/agent-starter"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "cloud-agent@agent-starter": true
+  }
+}

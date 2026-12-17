@@ -1,0 +1,263 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const TEMPLATE_FILES = [
+  "package.json",
+  "package-lock.json",
+  "tsconfig.json",
+  "tsconfig.build.json",
+  "Dockerfile",
+  ".dockerignore",
+  ".gitignore",
+  ".editorconfig",
+  "cloudbuild.yaml",
+  "agent.config.env.example",
+  ".env.example",
+  "LICENSE",
+  "README.md",
+  "ONBOARDING.md",
+  "CLAUDE.md",
+  "AGENTS.md",
+] as const;
+
+const TEMPLATE_DIRS = [
+  "src",
+  "dist",
+  "agent",
+  "deploy",
+  "docs",
+  ".claude",
+  ".agents",
+  ".github",
+] as const;
+
+export function resolvePackageRoot(): string {
+  let dir = path.dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 6; i++) {
+    if (
+      fs.existsSync(path.join(dir, "package.json")) &&
+      fs.existsSync(path.join(dir, "agent.config.env.example"))
+    ) {
+      return dir;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return process.cwd();
+}
+
+function expandHome(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (trimmed === "~") return os.homedir();
+  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
+    return path.join(os.homedir(), trimmed.slice(2));
+  }
+  return trimmed;
+}
+
+function copyTreeClean(srcDir: string, destDir: string): number {
+  if (!fs.existsSync(srcDir)) return 0;
+  fs.mkdirSync(destDir, { recursive: true });
+  let count = 0;
+
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    if (entry.name === ".DS_Store" || entry.name.includes(".cli-scratch")) continue;
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+
+    if (entry.isDirectory()) {
+      count += copyTreeClean(srcPath, destPath);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(srcPath, destPath);
+      if (entry.name.endsWith(".sh") || entry.name === "cli.ts" || entry.name === "cli.js") {
+        fs.chmodSync(destPath, 0o755);
+      }
+      count += 1;
+    }
+  }
+  return count;
+}
+
+export interface ScaffoldResult {
+  destDir: string;
+  filesCopied: number;
+}
+
+/**
+ * Scaffolds a standalone agent project into `rawDestDir` directly from local template files —
+ * requiring zero GitHub account, zero `git`, and zero network access.
+ */
+export function scaffoldAgentProject(
+  rawDestDir: string,
+  options?: {
+    templateRoot?: string;
+    initEnvFiles?: boolean;
+  },
+): ScaffoldResult {
+  const templateRoot = path.resolve(options?.templateRoot ?? resolvePackageRoot());
+  const destDir = path.resolve(expandHome(rawDestDir));
+  const initEnvFiles = options?.initEnvFiles ?? true;
+
+  if (destDir === templateRoot) {
+    throw new Error("Destination directory cannot be the template source directory itself.");
+  }
+
+  fs.mkdirSync(destDir, { recursive: true });
+  let filesCopied = 0;
+
+  for (const fileName of TEMPLATE_FILES) {
+    const src = path.join(templateRoot, fileName);
+    if (fs.existsSync(src)) {
+      fs.copyFileSync(src, path.join(destDir, fileName));
+      filesCopied += 1;
+    }
+  }
+
+  for (const dirName of TEMPLATE_DIRS) {
+    const src = path.join(templateRoot, dirName);
+    if (fs.existsSync(src)) {
+      filesCopied += copyTreeClean(src, path.join(destDir, dirName));
+    }
+  }
+
+  if (initEnvFiles) {
+    const configEx = path.join(destDir, "agent.config.env.example");
+    const configOut = path.join(destDir, "agent.config.env");
+    if (fs.existsSync(configEx) && !fs.existsSync(configOut)) {
+      fs.copyFileSync(configEx, configOut);
+    }
+    const envEx = path.join(destDir, ".env.example");
+    const envOut = path.join(destDir, ".env");
+    if (fs.existsSync(envEx) && !fs.existsSync(envOut)) {
+      fs.copyFileSync(envEx, envOut);
+    }
+  }
+
+  return { destDir, filesCopied };
+}
+
+export const PORTABLE_SCAFFOLD_SH = `#!/usr/bin/env bash
+# Self-contained offline project scaffolder bundled inside the skill/plugin.
+# Works with ZERO GitHub access — copies either ./template/ or the enclosing plugin repo root.
+set -euo pipefail
+
+DEST_DIR="\${1:-}"
+if [[ -z "\${DEST_DIR}" ]]; then
+  echo "Usage: scaffold.sh <destination-folder>" >&2
+  exit 1
+fi
+
+# Expand leading ~
+if [[ "\${DEST_DIR}" == "~/"* ]]; then
+  DEST_DIR="\${HOME}/\${DEST_DIR:2}"
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+
+# Locate bundled template directory (installed skill layout vs marketplace plugin repo layout)
+if [[ -f "\${SCRIPT_DIR}/template/package.json" ]]; then
+  SRC_ROOT="\${SCRIPT_DIR}/template"
+elif [[ -f "\${SCRIPT_DIR}/../template/package.json" ]]; then
+  SRC_ROOT="$(cd "\${SCRIPT_DIR}/../template" && pwd)"
+elif [[ -f "\${SCRIPT_DIR}/../../package.json" ]]; then
+  SRC_ROOT="$(cd "\${SCRIPT_DIR}/../.." && pwd)"
+elif [[ -f "\${SCRIPT_DIR}/../../../package.json" ]]; then
+  SRC_ROOT="$(cd "\${SCRIPT_DIR}/../../.." && pwd)"
+else
+  echo "ERROR: Could not locate bundled starter template relative to \${SCRIPT_DIR}" >&2
+  exit 1
+fi
+
+mkdir -p "\${DEST_DIR}"
+
+for f in package.json package-lock.json tsconfig.json tsconfig.build.json Dockerfile .dockerignore .gitignore .editorconfig cloudbuild.yaml agent.config.env.example .env.example LICENSE README.md ONBOARDING.md CLAUDE.md AGENTS.md; do
+  if [[ -f "\${SRC_ROOT}/\${f}" ]]; then
+    cp "\${SRC_ROOT}/\${f}" "\${DEST_DIR}/\${f}"
+  fi
+done
+
+for d in src dist agent deploy docs .claude .agents .github; do
+  if [[ -d "\${SRC_ROOT}/\${d}" ]]; then
+    mkdir -p "\${DEST_DIR}/\${d}"
+    cp -R "\${SRC_ROOT}/\${d}/." "\${DEST_DIR}/\${d}/"
+  fi
+done
+
+chmod +x "\${DEST_DIR}"/deploy/*.sh 2>/dev/null || true
+[[ -f "\${DEST_DIR}/agent.config.env" ]] || cp "\${DEST_DIR}/agent.config.env.example" "\${DEST_DIR}/agent.config.env"
+[[ -f "\${DEST_DIR}/.env" ]] || cp "\${DEST_DIR}/.env.example" "\${DEST_DIR}/.env"
+
+echo "\${DEST_DIR}"
+`;
+
+export interface InstallSkillsOptions {
+  homeDir?: string;
+  templateRoot?: string;
+  includeSystemCodex?: boolean;
+}
+
+export interface InstallSkillsResult {
+  installedSkillDirs: string[];
+}
+
+/**
+ * Installs self-contained `cloud-agent-launch` and `cloud-agent-manage` skills
+ * (complete with offline `template/` payload and `scaffold.sh`) into:
+ *   - ~/.claude/skills/   (Claude Code)
+ *   - ~/.agents/skills/   (OpenAI Codex & Google Antigravity)
+ *   - ~/.codex/skills/    (Codex legacy compatibility)
+ * so users can launch cloud agents from ANY folder without ever visiting GitHub!
+ */
+export function installGlobalSkills(options?: InstallSkillsOptions): InstallSkillsResult {
+  const homeDir = path.resolve(options?.homeDir ?? os.homedir());
+  const templateRoot = path.resolve(options?.templateRoot ?? resolvePackageRoot());
+
+  const launchSkillSrc = path.join(templateRoot, "plugins", "cloud-agent", "skills", "launch", "SKILL.md");
+  const manageSkillSrc = path.join(templateRoot, ".agents", "skills", "cloud-manage", "SKILL.md");
+
+  if (!fs.existsSync(launchSkillSrc) || !fs.existsSync(manageSkillSrc)) {
+    throw new Error(`Missing skill markdown files under ${templateRoot}`);
+  }
+
+  const targetRoots = [
+    path.join(homeDir, ".claude", "skills"),
+    path.join(homeDir, ".agents", "skills"),
+    path.join(homeDir, ".codex", "skills"),
+  ];
+  if (options?.includeSystemCodex) {
+    targetRoots.push("/etc/codex/skills");
+  }
+
+  const installedSkillDirs: string[] = [];
+
+  for (const base of targetRoots) {
+    const launchDir = path.join(base, "cloud-agent-launch");
+    const manageDir = path.join(base, "cloud-agent-manage");
+    fs.mkdirSync(launchDir, { recursive: true });
+    fs.mkdirSync(manageDir, { recursive: true });
+
+    fs.copyFileSync(launchSkillSrc, path.join(launchDir, "SKILL.md"));
+    fs.copyFileSync(manageSkillSrc, path.join(manageDir, "SKILL.md"));
+
+    const scaffoldPath = path.join(launchDir, "scaffold.sh");
+    fs.writeFileSync(scaffoldPath, PORTABLE_SCAFFOLD_SH, "utf8");
+    fs.chmodSync(scaffoldPath, 0o755);
+
+    // Embed full clean starter template right inside the skill so offline scaffolding needs zero GitHub
+    const embeddedTemplateDir = path.join(launchDir, "template");
+    if (fs.existsSync(embeddedTemplateDir)) {
+      fs.rmSync(embeddedTemplateDir, { recursive: true, force: true });
+    }
+    scaffoldAgentProject(embeddedTemplateDir, {
+      templateRoot,
+      initEnvFiles: false,
+    });
+
+    installedSkillDirs.push(launchDir, manageDir);
+  }
+
+  return { installedSkillDirs };
+}

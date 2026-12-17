@@ -9,6 +9,7 @@ import { runAgentPipeline } from "./agent/pipeline.ts";
 import { ProcessSubscriptionCliExecutor } from "./cli-runner/executor.ts";
 import { type AgentExecutionMode, type CliProvider, loadConfig } from "./config.ts";
 import {
+  deployDirectToGcp,
   getCloudDeploymentSummary,
   loadDeploymentTarget,
   runOnboardingPreflight,
@@ -16,6 +17,7 @@ import {
   storeCloudRuntimeSecret,
 } from "./onboarding/cloud-ops.ts";
 import { importLocalAgentFolder } from "./onboarding/importer.ts";
+import { installGlobalSkills, scaffoldAgentProject } from "./onboarding/scaffolder.ts";
 import { parseHumanSchedule } from "./onboarding/schedule.ts";
 import { startUiServer } from "./server/serve.ts";
 import type { PipelineTriggerRequest } from "./storage/db.ts";
@@ -28,10 +30,13 @@ Usage:
   agent-starter <command> [options]
 
 Easy Onboarding & Day-2 Commands:
+  install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)
+  create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
   import <folder>       Copy an existing local Claude/Codex agent folder into agent/workspace/
   cloud <subcommand>    Zero-console cloud helpers:
                           preflight              Check laptop logins & list GCP projects (JSON)
+                          deploy                 Push code/rubric/schedule updates directly to GCP (no GitHub needed!)
                           status                 Check cloud VM & dashboard URL status
                           run-now                Trigger an immediate cloud run & stream live logs
                           logs                   Show recent cloud runner logs
@@ -204,6 +209,10 @@ async function cmdCloud(repoDir: string, args: string[]): Promise<void> {
       console.log(JSON.stringify(report, null, 2));
       return;
     }
+    case "deploy": {
+      console.log(deployDirectToGcp(repoDir));
+      return;
+    }
     case "status": {
       const summary = getCloudDeploymentSummary(repoDir);
       console.log(JSON.stringify(summary, null, 2));
@@ -262,7 +271,7 @@ async function cmdCloud(repoDir: string, args: string[]): Promise<void> {
     }
     default:
       throw new Error(
-        `Unknown cloud subcommand "${sub ?? ""}". Expected: preflight | status | run-now | logs | share | revoke | add-secret`,
+        `Unknown cloud subcommand "${sub ?? ""}". Expected: preflight | deploy | status | run-now | logs | share | revoke | add-secret`,
       );
   }
 }
@@ -276,6 +285,7 @@ async function main(): Promise<void> {
       port: { type: "string" },
       schedule: { type: "string" },
       timezone: { type: "string" },
+      system: { type: "boolean", default: false },
       "interval-secs": { type: "string" },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -296,6 +306,26 @@ async function main(): Promise<void> {
   switch (command) {
     case "init": {
       await cmdInit(process.cwd());
+      break;
+    }
+    case "install-skills": {
+      const res = installGlobalSkills({
+        includeSystemCodex: values.system ?? false,
+      });
+      console.log("Installed self-contained Cloud Agent skills (offline template included):");
+      for (const dir of res.installedSkillDirs) {
+        console.log(`  - ${dir}`);
+      }
+      console.log(
+        '\nOpen Claude Code or OpenAI Codex in ANY folder and say: "Put my agent in the cloud" (zero GitHub needed!).',
+      );
+      break;
+    }
+    case "create": {
+      const destArg = positionals[1] ?? path.join(process.env.HOME ?? ".", "CloudAgents", "my-agent");
+      const res = scaffoldAgentProject(destArg);
+      console.log(`Created standalone cloud agent project at: ${res.destDir} (${res.filesCopied} files)`);
+      console.log(`\nNext:\n  cd "${res.destDir}"\n  npm run setup   # or open claude / codex and type /launch`);
       break;
     }
     case "setup": {

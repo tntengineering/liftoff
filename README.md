@@ -4,35 +4,32 @@ Move any working **Claude Code** or **ChatGPT Codex** agent from your computer t
 
 ---
 
-## Not Technical? Start Here (Zero Coding Required)
+## Not Technical? Start Right Inside Claude or Codex (Zero GitHub Required)
 
-Pick whichever way feels easiest—**you never need to write code, cron syntax, or server commands**:
+Users **never need a GitHub account, `git`, or `github.com`**—both installation and cloud deployment work directly from Claude or Codex:
 
-### Option A: Copy & Paste One Prompt (Nothing to Install First)
-Open **Claude Code** (`claude`) or **OpenAI Codex** (`codex`) anywhere on your computer (even inside an existing folder you already built) and paste:
-
-```text
-Create a new private GitHub repo for me from the template `tntengineering/agent-starter` and clone it. Then read its `ONBOARDING.md` file and guide me step-by-step in plain English (one question at a time, no technical jargon) to move my agent into it and launch it in the cloud.
-```
-
-### Option B: Install the Plugin / Skill Once, Use Anywhere
-- **In Claude Code:**
-  ```text
-  /plugin marketplace add tntengineering/agent-starter
-  /plugin install cloud-agent@agent-starter
-  ```
-  Then type **`/cloud-agent:launch`** inside *any* project folder on your computer!
-- **In Codex or Claude Code (1-line global skill installer):**
+### 1. Pre-Install Once (Or Push Org-Wide by Admin)
+- **Team / Org Auto-Install (0 clicks for teammates):** Paste [`deploy/admin/claude-managed-settings.json`](deploy/admin/claude-managed-settings.json) into `claude.ai` Organization Managed Settings (or deploy [`deploy/admin/mdm-install-fleet.sh`](deploy/admin/mdm-install-fleet.sh) via MDM for both Claude & Codex). Every teammate opens Claude/Codex with **`/cloud-agent:launch`** already installed! See [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md).
+- **1-Command `npx` Skill Installer (Claude + Codex):**
   ```bash
-  ./deploy/install-skills.sh
+  npx subscription-agent-starter install-skills
   ```
+  *(Embeds the complete starter template offline inside `~/.claude/skills/` and `~/.agents/skills/`—or drag `cloud-agent-skill.zip` into Claude Desktop **Settings -> Skills**!)*
+- **Then from ANY folder on your computer**, open Claude or Codex and say:
+  > *"Move my agent in this folder to run in the cloud every weekday at 8:30am."*
 
-### Option C: Point-and-Click Web Browser Setup Wizard
+### 2. Point-and-Click Web Browser Setup Wizard
 Prefer clicking dropdowns and buttons in Safari or Chrome instead of chatting in a terminal?
 ```bash
-npm run setup
+npx subscription-agent-starter create ~/CloudAgents/my-agent
+cd ~/CloudAgents/my-agent && npm run setup
 ```
 Opens **`http://127.0.0.1:8080/setup`** where you can import a local folder in 1 click, pick a schedule from a dropdown (*"Weekdays at 8:00 AM"*), run a practice test, and preview your dashboard.
+
+### 3. Optional GitHub Copy-Paste Prompt (If Starting From GitHub)
+```text
+Create a standalone cloud agent for me from `tntengineering/agent-starter`, read its `ONBOARDING.md` file, and guide me step-by-step in plain English (one question at a time, no technical jargon) to launch my agent in the cloud.
+```
 
 ---
 
@@ -107,6 +104,7 @@ npm run agent:serve
 
 | Guide | What It Covers |
 |---|---|
+| [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md) | How to pre-install in Claude Org Settings, MDM (`/etc/codex/skills`), `npx`, or Slack `.zip` so users never touch GitHub. |
 | [`ONBOARDING.md`](ONBOARDING.md) | Conversational plain-English onboarding playbook used by `/launch`, Claude Code, and Codex. |
 | [`docs/MIGRATING.md`](docs/MIGRATING.md) | Detailed guide for migrating workspace/skill agents and data-pipeline agents. |
 | [`docs/GCP_OPERATIONS.md`](docs/GCP_OPERATIONS.md) | Complete GCP resource inventory, IAM, `tmpfs` secrets, IAP, Cloudflare domains, and SQLite restores. |

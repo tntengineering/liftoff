@@ -4,6 +4,7 @@ dist-test
 .git
 .github
 .agent-data
+release
 .env
 .env.*
 agent.config.env

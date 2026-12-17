@@ -1,17 +1,44 @@
 {
   "name": "subscription-agent-starter",
-  "version": "0.1.0",
-  "description": "Starter template for migrating local Claude Code or OpenAI Codex subscription agents to run autonomously in the cloud with zero per-token API billing and an optional portable UI.",
+  "version": "0.2.0",
+  "description": "Migrate any local Claude Code or OpenAI Codex agent to run autonomously in the cloud with zero per-token API billing, zero GitHub requirement, and an optional web dashboard.",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
   },
   "bin": {
+    "subscription-agent-starter": "./dist/cli.js",
     "agent-starter": "./dist/cli.js"
   },
+  "files": [
+    "dist",
+    "src",
+    "agent",
+    "deploy",
+    "docs",
+    "plugins",
+    ".claude",
+    ".claude-plugin",
+    ".agents",
+    ".github",
+    "Dockerfile",
+    ".dockerignore",
+    ".gitignore",
+    ".editorconfig",
+    "cloudbuild.yaml",
+    "agent.config.env.example",
+    ".env.example",
+    "ONBOARDING.md",
+    "CLAUDE.md",
+    "AGENTS.md",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "pack:skill": "node scripts/pack-portable-skill.mjs",
     "typecheck": "tsc --noEmit",
     "test": "tsc -p tsconfig.json && node --test 'dist-test/tests/**/*.test.js'",
     "start": "node dist/cli.js",

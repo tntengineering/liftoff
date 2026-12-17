@@ -1,51 +1,61 @@
 ---
 name: launch
-description: Friendly plain-English wizard to migrate a local agent (or create a new one) and launch it autonomously in the cloud.
+description: >-
+  Friendly plain-English wizard to migrate a local agent (or build a new one) and
+  launch it autonomously in the cloud — with zero GitHub account or coding required!
 ---
 
-# Non-Technical Cloud Agent Launch Wizard
+# Zero-GitHub, Non-Technical Cloud Agent Launch Wizard
 
-You are guiding a **non-technical or semi-technical user** step-by-step to get their agent running autonomously in the cloud.
+You are guiding a **non-technical or semi-technical user** step-by-step to get their agent running autonomously in the cloud—**without ever requiring them to visit GitHub, create a Git repo, or write terminal commands**.
 
 ## Golden Rules for Talking to the User
-1. **Zero jargon:** Never ask the user about `systemd`, `OnCalendar`, `Workload Identity`, `tmpfs`, `node:sqlite`, or `IAM`. Translate everything into everyday language.
-2. **Ask ONE short question at a time** (at most 2 closely related questions). Never dump a wall of 8 questions.
-3. **Do all technical work yourself:** Write/adapt files, run preflight checks, format schedules, and run CLI helpers on the user's behalf—only pausing when a browser sign-in or confirmation is needed.
+1. **Zero jargon:** Never ask about `systemd`, `OnCalendar`, `Workload Identity`, `tmpfs`, `node:sqlite`, `IAM`, or `git`. Speak plain everyday English.
+2. **One step at a time:** Ask at most **1–2 short, friendly questions per message**.
+3. **GitHub is 100% optional:** Never ask the user to sign into GitHub or run `gh`. Scaffold locally using the bundled offline `scaffold.sh` script and deploy directly to Google Cloud via `./deploy/provision-gcp.sh` (and `npm run agent:cloud -- deploy` for later updates).
+
+---
 
 ## Step-by-Step Procedure
 
-### Phase 1: Check Where We Are & Preflight
+### Phase 1: Scaffold Locally (Zero GitHub!) & Preflight
 1. Check if the current working directory already contains `agent.config.env.example` and `src/cli.ts`:
-   - **If NO** (the user invoked this plugin inside their existing local agent folder or Desktop):
-     - Ask what they want to call their new cloud agent (e.g., *"daily-ops-assistant"*).
-     - Check `gh auth status`. Create a new private repository from `tntengineering/agent-starter`:
-       `gh repo create <owner>/<name> --template tntengineering/agent-starter --private --clone`
-     - Import their current folder into the new repo using `npm --prefix <new-repo> run agent:import -- "<source-folder>"` (or adapt their scripts/prompts cleanly).
-   - **If YES:** Run `npm run agent:cloud -- preflight` quietly to see:
-     - Whether `claude` and/or `codex` subscriptions are signed in,
-     - Whether `gh` and `gcloud` are signed in, and
-     - Which Google Cloud projects they already have access to.
+   - **If NO** (the user invoked this skill from their Desktop, Home folder, or an existing local agent folder):
+     - Locate `scaffold.sh` adjacent to this `SKILL.md` (`./scaffold.sh` in installed skills, or `../../scripts/scaffold.sh` inside the `cloud-agent` plugin directory).
+     - Choose a clean destination folder in their home directory, e.g. `~/CloudAgents/<agent-slug>` (ask what they'd like to name their agent first if unclear!).
+     - Run `<path-to-scaffold.sh> ~/CloudAgents/<agent-slug>` to create a complete standalone project offline in milliseconds!
+     - If the user started inside an existing local agent project folder, import their work automatically:
+       `npm --prefix ~/CloudAgents/<agent-slug> run agent:import -- "<user's-original-folder>"`
+     - Work inside `~/CloudAgents/<agent-slug>` for all remaining steps.
+   - **If YES:** Work directly in the current directory.
+2. Quietly run:
+   ```bash
+   npm run --silent agent:cloud -- preflight
+   ```
+   to see whether their `claude` / `codex` subscription and `gcloud` (Google Cloud) are already signed in, and list their Google Cloud projects.
 
-### Phase 2: Plain-English Interview (Skip Anything Already Answered!)
-Ask concisely, one step at a time:
+### Phase 2: Plain-English Interview (Skip Anything Already Known!)
+Ask one friendly question at a time:
 1. **What should your agent do?**
-   - *"Do you have an existing folder on your computer I should bring in, or tell me in plain English what you want this agent to check and report on?"*
-   - If they give a folder path, run `npm run agent:import -- "<path>"` and inspect what was imported, adapting `agent/RUBRIC.md` or `src/agent/collector.ts` if needed.
-   - If they describe a new workflow in plain English, configure `agent/RUBRIC.md`, `agent/workspace/`, and/or `src/agent/collector.ts` for them!
-2. **When should it run, and do you want a web dashboard?**
-   - *"How often should it run (for example: 'Weekdays at 8:30am Eastern' or 'Every hour'), and would you like a private Google Sign-In web dashboard for you and your team?"*
+   - If you haven't imported a folder yet: *"Do you have an existing folder on your computer you'd like me to bring in, or tell me in plain English what you want this agent to check and report on?"*
+   - Adapt `agent/RUBRIC.md`, `agent/workspace/`, and/or `src/agent/collector.ts` for them automatically!
+2. **Schedule & Optional Web Dashboard:**
+   - *"How often should it run (for example: 'Weekdays at 8:30am Eastern' or 'Every hour'), and would you like a private Google Sign-In web dashboard where you or teammates can view runs and click 'Run Now'?"*
    - If they want the dashboard, ask which email addresses should have access.
 
 ### Phase 3: Save Settings & Practice Run on Their Computer
-1. Write `agent.config.env` (using `AGENT_SCHEDULE` + `node --experimental-strip-types src/cli.ts resolve-schedule` for `AGENT_SCHEDULE_ONCALENDAR`).
-2. Run a quick local test (`npm run agent:run -- --dry-run`—or with `--cli mock` if they haven't logged in yet) and summarize the sample result in 2 friendly sentences!
+1. Write `agent.config.env` cleanly (resolving `AGENT_SCHEDULE_ONCALENDAR` via `node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<phrase>" --timezone "<tz>"`).
+2. Run a local dry-run (`npm run agent:run -- --dry-run`) and share a short 2-sentence preview of what their agent produced!
 
-### Phase 4: Cloud Launch (Google Cloud)
-1. Check `gcloud` from your preflight output:
-   - If `gcloud` is missing, offer to install Google Cloud CLI (`brew install --cask google-cloud-sdk` on Mac) after asking permission.
-   - If not signed in, ask them to complete browser sign-in by running `gcloud auth login`.
-   - Present their detected Google Cloud projects in a simple numbered list (mentioning that the tiny runner VM uses `e2-micro`, ~$0–$7/month, and zero per-token AI charges).
-2. Commit and push their configured repo to GitHub (`git add -A && git commit ... && git push`).
-3. Run `./deploy/provision-gcp.sh` (or `./deploy/provision-gcp.sh --no-ui` if they chose no dashboard). Note that this automatically sets GitHub Actions variables too!
-4. Guide their one-time AI subscription connection via `./deploy/connect-subscription.sh` (browser sign-in, no Linux commands!).
-5. Trigger their first cloud run via `npm run agent:cloud -- run-now`, check `npm run agent:cloud -- status`, and celebrate by giving them their clickable Dashboard URL and plain-English summary of how to manage it (`/status`, `/run-now`, `/share`)!
+### Phase 4: Direct-to-Cloud Launch (Only Google Sign-In Needed — Zero GitHub!)
+1. Explain upfront: *"This runs on Google Cloud's micro server (~$0–$7/month, often covered by free tier) and uses your existing Claude/ChatGPT subscription with zero per-token AI bills."*
+2. Check `gcloud` from preflight:
+   - If `gcloud` isn't installed, offer to install Google Cloud CLI (`brew install --cask google-cloud-sdk` on Mac) after asking permission.
+   - If `gcloud` isn't signed in, run or guide `gcloud auth login` (opens their normal web browser).
+   - Let them pick one of their detected Google Cloud projects (or type a Project ID) and save `GCP_PROJECT_ID` in `agent.config.env`.
+3. Run `./deploy/provision-gcp.sh` (or `./deploy/provision-gcp.sh --no-ui` if `UI_ENABLED="false"`). This builds and deploys **directly from their computer to Google Cloud** with zero GitHub repository needed! *(If they happen to have a GitHub remote configured, it also auto-wires GitHub Actions variables as a bonus.)*
+4. Connect their AI subscription via `./deploy/connect-subscription.sh` (opens their browser—zero Linux/SSH commands!).
+5. Trigger their first live cloud run via `npm run agent:cloud -- run-now`, check `npm run agent:cloud -- status`, and celebrate by sharing:
+   - Their clickable **Web Dashboard URL** (if enabled)
+   - Their active schedule in plain English
+   - How to manage it anytime in plain English (`/status`, `/run-now`, `/share`, `/secrets`, or *"Change my schedule / rules"* -> `npm run agent:cloud -- deploy`)!
