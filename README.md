@@ -2,17 +2,40 @@
   <img src="docs/assets/banner.svg" alt="LiftOff — Autonomous Cloud Agents on Your Existing AI Subscription" width="100%" />
 </p>
 
-# LiftOff
+<h1 align="center">LiftOff</h1>
 
-**Close your laptop. Your AI agents keep working.**
+<p align="center">
+  <strong>Close your laptop. Your AI agents keep working.</strong><br/>
+  Run local <strong>Claude Code</strong>, <strong>ChatGPT Codex</strong>, and <strong>Google Gemini</strong> agents autonomously in the cloud — powered by your existing flat-rate subscription with zero per-token API bills.
+</p>
 
-**LiftOff** moves any working **Claude Code**, **ChatGPT Codex**, or **Google Gemini CLI** agent from your computer to the cloud so it runs automatically on a schedule—**powered by your existing flat-rate subscription (zero per-token API bills)**, with 1-command account switching and an optional private web dashboard.
-
-Born out of production operations at **TNT Growth**, LiftOff gives non-technical operators a plain-English launch wizard while giving engineers clean, zero-dependency cloud primitives underneath.
+<p align="center">
+  <a href="#zero-github-quickstart">🚀 Quickstart (No GitHub)</a> •
+  <a href="#why-liftoff">⚡ vs. Scheduled Tasks &amp; Artifacts</a> •
+  <a href="#use-cases">🎯 Use Cases</a> •
+  <a href="#multi-agent-teams">🤝 Multi-Agent Teams</a> •
+  <a href="#plain-english-commands">💬 Slash Commands</a> •
+  <a href="#under-the-hood">🧠 Memory &amp; Crash Recovery</a> •
+  <a href="#roadmap">🗺️ Roadmap</a> •
+  <a href="#docs-index">📚 Docs</a>
+</p>
 
 ---
 
-## Why LiftOff Instead of Built-In Scheduled Tasks or Artifacts?
+### ✨ Features at a Glance (Click Any Feature to Jump)
+
+- 🚀 [**Zero-Code & Zero-GitHub Onboarding**](#zero-github-quickstart) — Pre-install on your Claude Org / Codex fleet or launch from a point-and-click browser wizard (`npm run setup`) without ever touching `git` or cloud consoles.
+- 💸 [**$0 Per-Token API Bills & Instant Account Switching**](#subscription-only-billing) — Uses your flat-rate Claude, ChatGPT Codex, or Google Gemini subscription via browser OAuth while actively blocking per-token API & Vertex keys (`/switch-account` swaps seats or providers in one step).
+- 🤝 [**Autonomous Multi-Agent Teams (`Orchestrator -> Implementers -> QA`)**](#multi-agent-teams) — Mix Claude, Codex, and Gemini across specialist roles in isolated sandboxes with automatic QA revision loops.
+- 🧠 [**Persistent Cross-Run Memory & Safe Self-Improvement**](#memory-and-self-improvement) — Bounded SQLite memory with auto-compaction plus a self-improvement loop that learns from human dashboard overrides (`propose` 1-click approval or `autonomous` mode).
+- 🛡️ [**Crash-Proof Cloud Recovery & Zero Re-Login**](#crash-proof-recovery) — Mid-run SQLite checkpoints resume right where an interrupted run stopped, and all 3 subscription sessions are backed up encrypted in Secret Manager.
+- 📊 [**Optional Portable Team Dashboard**](#optional-team-dashboard) — Deploy behind Google Sign-In (IAP), Cloudflare Access, or token auth anywhere Docker/S3/R2 runs—or disable the UI completely (`UI_ENABLED=false`).
+- ⚡ [**Built Beyond Chat Scheduled Tasks & Static Artifacts**](#why-liftoff) — Born out of production operations at **TNT Growth** for real, stateful team workflows.
+
+---
+
+<a id="why-liftoff"></a>
+## ⚡ Why LiftOff Instead of Built-In Scheduled Tasks or Artifacts?
 
 ChatGPT Scheduled Tasks, Claude Scheduled Tasks, and Claude Artifacts are great for quick personal reminders or one-off prototypes—but you hit a wall the moment you try to run real operational work for yourself or a team:
 
@@ -29,7 +52,8 @@ ChatGPT Scheduled Tasks, Claude Scheduled Tasks, and Claude Artifacts are great 
 
 ---
 
-## What People Build With LiftOff (Use Cases)
+<a id="use-cases"></a>
+## 🎯 What People Build With LiftOff (Use Cases)
 
 - **Morning Engineering & SLA Triage Desk:** Wakes up at 7:00 AM, pulls open tickets, PRs, and incidents from ClickUp, Linear, or GitHub, evaluates what is genuinely blocked vs. stale against your team rubric, and updates a shared Google Sign-In dashboard where leads add coaching or override notes.
 - **RevOps, Churn & Lead Signal Radar:** Checks CRM pipeline shifts, Stripe webhook anomalies, or call transcripts every hour, flags high-intent buyers or at-risk renewals with cited evidence, and gives the revenue team a filterable board + 1-click CSV export.
@@ -39,7 +63,8 @@ ChatGPT Scheduled Tasks, Claude Scheduled Tasks, and Claude Artifacts are great 
 
 ---
 
-## Multi-Agent Teams (`AGENT_MODE=team`) vs. Codex / Claude Desktop Sessions
+<a id="multi-agent-teams"></a>
+## 🤝 Multi-Agent Teams (`AGENT_MODE=team`) vs. Codex / Claude Desktop Sessions
 
 Running parallel threads in **Codex Desktop** or **Claude Desktop** is great while you are actively coding at your desk—but LiftOff's built-in `Orchestrator -> Implementers -> QA Reviewer` mode ([`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md)) solves a fundamentally different problem:
 
@@ -53,7 +78,8 @@ Running parallel threads in **Codex Desktop** or **Claude Desktop** is great whi
 
 ---
 
-## Not Technical? Start Right Inside Claude, Codex, or Gemini (Zero GitHub Required)
+<a id="zero-github-quickstart"></a>
+## 🚀 Not Technical? Start Right Inside Claude, Codex, or Gemini (Zero GitHub Required)
 
 Users **never need a GitHub account, `git`, or `github.com`**—both installation and cloud deployment work directly from chat:
 
@@ -78,7 +104,8 @@ Opens **`http://127.0.0.1:8080/setup`** where you can import a local folder in 1
 
 ---
 
-## Everyday Plain-English Commands
+<a id="plain-english-commands"></a>
+## 💬 Everyday Plain-English Commands
 
 Once your agent is created, you never need cloud consoles or server commands—just ask in plain English or use a slash command:
 
@@ -94,18 +121,19 @@ Once your agent is created, you never need cloud consoles or server commands—j
 
 ---
 
-## Why Teams Love LiftOff Under the Hood
+<a id="under-the-hood"></a>
+## ⚙️ Why Teams Love LiftOff Under the Hood
 
 Inspired by production operations at **TNT Growth**, the friendly plain-English UX is backed by rigorous cloud engineering:
 
-- **Zero Surprise Token Bills (Guaranteed Subscription-Only):** Invokes `claude -p`, `codex exec`, or `gemini -p` headlessly—and **actively strips** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `GOOGLE_GENAI_USE_VERTEXAI` from child environments by default so runs strictly bill your flat-rate subscription (see [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
-- **Supports Three Execution Topologies (`AGENT_MODE`):**
+- <a id="subscription-only-billing"></a>💸 **Zero Surprise Token Bills (Guaranteed Subscription-Only):** Invokes `claude -p`, `codex exec`, or `gemini -p` headlessly—and **actively strips** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `GOOGLE_GENAI_USE_VERTEXAI` from child environments by default so runs strictly bill your flat-rate subscription (see [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
+- 🤝 **Three Execution Topologies (`AGENT_MODE`):**
   1. **Workspace / Skill Agents (`workspace`):** Drop in `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, skills, `.mcp.json`, and scripts (`npm run agent:import -- ~/my-folder`).
   2. **Structured Pipeline + Executive Briefing (`pipeline` / `hybrid`):** Collect external signals, evaluate batches in a `read-only` sandbox with strict JSON Schemas, cache unchanged items by canonical SHA-256 in SQLite, and auto-retry validation failures once.
   3. **Multi-Agent Teams (`team` — `agent/team.json`):** Autonomous `Orchestrator -> Implementers -> Independent QA Reviewer` pipeline with isolated per-task sandboxes, automatic revision loops, and optional cross-provider mixing (`claude` + `codex` + `gemini`).
-- **Persistent Context Compaction & Self-Improvement (`src/agent/memory.ts`):** Maintains bounded cross-run memory (auto-compacted when entries grow past threshold and synced to `agent/workspace/.memory/MEMORY.md`), learns automatically from dashboard human overrides, and supports both **1-click human-approved rule proposals (`propose`)** and **opt-in autonomous self-editing (`autonomous`)** on `/memory`.
-- **Crash-Proof Recovery & Zero Re-Login:** Mid-run `step_cache` checkpoints survive VM reboots (`Restart=on-failure`), and **Claude, Codex, and Gemini** OAuth sessions are all backed up encrypted in Secret Manager so even replacing the VM never loses context or requires signing in again.
-- **Optional, Portable UI:** Run the built-in dashboard + JSON API on **GCP Cloud Run behind Identity-Aware Proxy (IAP)**, host it anywhere else (**Cloudflare, DigitalOcean, Fly.io, Render, Railway, Docker**, or a custom **Vercel/Next.js** frontend), or set `UI_ENABLED=false` for a pure headless runner.
+- <a id="memory-and-self-improvement"></a>🧠 **Persistent Context Compaction & Self-Improvement (`src/agent/memory.ts`):** Maintains bounded cross-run memory (auto-compacted when entries grow past threshold and synced to `agent/workspace/.memory/MEMORY.md`), learns automatically from dashboard human overrides, and supports both **1-click human-approved rule proposals (`propose`)** and **opt-in autonomous self-editing (`autonomous`)** on `/memory`.
+- <a id="crash-proof-recovery"></a>🛡️ **Crash-Proof Recovery & Zero Re-Login:** Mid-run `step_cache` checkpoints survive VM reboots (`Restart=on-failure`), and **Claude, Codex, and Gemini** OAuth sessions are all backed up encrypted in Secret Manager so even replacing the VM never loses context or requires signing in again.
+- <a id="optional-team-dashboard"></a>📊 **Optional, Portable UI:** Run the built-in dashboard + JSON API on **GCP Cloud Run behind Identity-Aware Proxy (IAP)**, host it anywhere else (**Cloudflare, DigitalOcean, Fly.io, Render, Railway, Docker**, or a custom **Vercel/Next.js** frontend), or set `UI_ENABLED=false` for a pure headless runner.
 
 ```mermaid
 flowchart LR
@@ -120,7 +148,8 @@ flowchart LR
 
 ---
 
-## Roadmap
+<a id="roadmap"></a>
+## 🗺️ Roadmap
 
 LiftOff's storage (`GCS` + zero-SDK `S3`/`R2`) and auth (`IAP` + `Cloudflare Access` + `Bearer/Basic Token`) layers are already cloud-agnostic. Next up on the roadmap:
 
@@ -131,7 +160,8 @@ LiftOff's storage (`GCS` + zero-SDK `S3`/`R2`) and auth (`IAP` + `Cloudflare Acc
 
 ---
 
-## Developer CLI Quickstart
+<a id="developer-cli"></a>
+## 🛠️ Developer CLI Quickstart
 
 > **Prerequisites:** Node.js **`>= 22.13.0`** (Node 24 LTS recommended).
 
@@ -154,13 +184,14 @@ npm run agent:serve
 | `npm run agent:init` | Creates `agent.config.env` and `.env` from templates. |
 | `npm run agent:doctor` | Verifies Node `node:sqlite`, subscription login, API-key isolation, and storage connectivity. |
 | `npm run agent:run` | Runs `sync -> collect -> evaluate -> workspace -> gates -> publish` (`--cli`, `--mode`, `--dry-run`). |
-| `npm run agent:serve` | Starts the stateless HTTP dashboard and JSON API server (`/`, `/items`, `/api/status`, `/healthz`). |
+| `npm run agent:serve` | Starts the stateless HTTP dashboard and JSON API server (`/`, `/items`, `/memory`, `/api/status`, `/healthz`). |
 | `./deploy/provision-gcp.sh` | Idempotent GCP setup (`--no-ui` supported; auto-wires GitHub Actions variables if using GitHub). |
 | `./deploy/connect-subscription.sh` | Browser sign-in & account-switching bridge (`--cli claude\|codex\|gemini --switch`). |
 
 ---
 
-## Documentation Index
+<a id="docs-index"></a>
+## 📚 Documentation Index
 
 | Guide | What It Covers |
 |---|---|

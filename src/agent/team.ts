@@ -626,7 +626,7 @@ export async function runMultiAgentTeam(opts: {
     (i) => (i.raw.teamTrace as TeamExecutionTrace | undefined)?.reviewerApproved,
   ).length;
   const executiveSummary = [
-    plan.executive_plan.trim(),
+    (plan.executive_plan ?? "").trim(),
     "",
     `Team Trace: Orchestrator (${orchestratorCli}) -> ${items.length} specialist task(s) -> QA Reviewer (${reviewerCli}: ${approvedCount}/${items.length} approved, ${revisionsTriggered} revision pass(es)).`,
   ].join("\n");

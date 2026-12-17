@@ -642,32 +642,33 @@ export class MockSubscriptionCliExecutor implements SubscriptionCliExecutor {
         };
       });
       return { evaluations };
-      // Deterministic mock support for Multi-Agent Orchestrator Plan schema
-      if (req.schema.properties?.executive_plan && req.schema.properties?.tasks) {
-        const tasks = itemMatches.map((m) => {
-          const item_id = m[1] ?? "unknown";
-          const body = m[2] ?? "";
-          const isUrgent = /urgent|outage|incident|breach|p1|fail/i.test(body);
-          const isHigh = /high|regression|blocked|stale/i.test(body);
-          const priority = isUrgent ? "critical" : isHigh ? "high" : "medium";
-          const action_required = isUrgent || isHigh;
-          return {
-            item_id,
-            assigned_role: action_required ? "implementer" : "researcher",
-            priority,
-            action_required,
-            owner: action_required ? "on-call" : "core-eng",
-            objective: action_required
-              ? `Draft concrete remediation steps for ${item_id}.`
-              : `Summarize status and evidence for ${item_id}.`,
-            acceptance_criteria: "Cite valid [ev-...] packet IDs and define a concrete next step.",
-          };
-        });
+    }
+
+    // Deterministic mock support for Multi-Agent Orchestrator Plan schema
+    if (itemMatches.length > 0 && req.schema.properties?.executive_plan && req.schema.properties?.tasks) {
+      const tasks = itemMatches.map((m) => {
+        const item_id = m[1] ?? "unknown";
+        const body = m[2] ?? "";
+        const isUrgent = /urgent|outage|incident|breach|p1|fail/i.test(body);
+        const isHigh = /high|regression|blocked|stale/i.test(body);
+        const priority = isUrgent ? "critical" : isHigh ? "high" : "medium";
+        const action_required = isUrgent || isHigh;
         return {
-          executive_plan: `Orchestrated ${tasks.length} signal(s) across specialist roles.`,
-          tasks,
+          item_id,
+          assigned_role: action_required ? "implementer" : "researcher",
+          priority,
+          action_required,
+          owner: action_required ? "on-call" : "core-eng",
+          objective: action_required
+            ? `Draft concrete remediation steps for ${item_id}.`
+            : `Summarize status and evidence for ${item_id}.`,
+          acceptance_criteria: "Cite valid [ev-...] packet IDs and define a concrete next step.",
         };
-      }
+      });
+      return {
+        executive_plan: `Orchestrated ${tasks.length} signal(s) across specialist roles.`,
+        tasks,
+      };
     }
 
     // Deterministic mock support for Multi-Agent QA Reviewer schema

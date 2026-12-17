@@ -184,4 +184,19 @@ describe("Zero-GitHub offline skill installer and project scaffolder", () => {
       fs.rmSync(tmpHome, { recursive: true, force: true });
     }
   });
+
+  it("verifies every README top-level anchor link resolves to an explicit target id", () => {
+    const readme = fs.readFileSync(path.join(process.cwd(), "README.md"), "utf8");
+    const definedIds = new Set(
+      [...readme.matchAll(/<a id="([^"]+)"><\/a>/g)].map((m) => m[1]!),
+    );
+    const linkedIds = [
+      ...readme.matchAll(/(?:\]\(#([a-z0-9-]+)\)|href="#([a-z0-9-]+)")/g),
+    ].map((m) => (m[1] ?? m[2])!);
+
+    assert.ok(linkedIds.length >= 10);
+    for (const id of linkedIds) {
+      assert.ok(definedIds.has(id), `Missing <a id="${id}"></a> target in README.md`);
+    }
+  });
 });
