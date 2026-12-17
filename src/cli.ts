@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -7,6 +8,15 @@ import { parseArgs } from "node:util";
 import { runAgentPipeline } from "./agent/pipeline.ts";
 import { ProcessSubscriptionCliExecutor } from "./cli-runner/executor.ts";
 import { type AgentExecutionMode, type CliProvider, loadConfig } from "./config.ts";
+import {
+  getCloudDeploymentSummary,
+  loadDeploymentTarget,
+  runOnboardingPreflight,
+  shareCloudUiAccess,
+  storeCloudRuntimeSecret,
+} from "./onboarding/cloud-ops.ts";
+import { importLocalAgentFolder } from "./onboarding/importer.ts";
+import { parseHumanSchedule } from "./onboarding/schedule.ts";
 import { startUiServer } from "./server/serve.ts";
 import type { PipelineTriggerRequest } from "./storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS } from "./storage/index.ts";
@@ -17,22 +27,44 @@ Subscription Agent Starter CLI
 Usage:
   agent-starter <command> [options]
 
-Commands:
-  init            Create local agent.config.env and .env from example templates
-  doctor          Verify Node SQLite, subscription CLI auth, API-key safety, and storage access
-  run             Execute the autonomous pipeline once (sync -> collect -> evaluate -> publish)
-  serve           Start the optional HTTP dashboard & JSON API server
-  trigger         Queue an immediate run request in object storage for the cloud runner
-  watch-trigger   Daemon on the runner VM that polls status/trigger.json and launches runs
+Easy Onboarding & Day-2 Commands:
+  setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
+  import <folder>       Copy an existing local Claude/Codex agent folder into agent/workspace/
+  cloud <subcommand>    Zero-console cloud helpers:
+                          preflight              Check laptop logins & list GCP projects (JSON)
+                          status                 Check cloud VM & dashboard URL status
+                          run-now                Trigger an immediate cloud run & stream live logs
+                          logs                   Show recent cloud runner logs
+                          share <email>          Grant a colleague Google Sign-In dashboard access
+                          revoke <email>         Remove a colleague's dashboard access
+                          add-secret <ENV_NAME>  Read secret value from stdin & store in Secret Manager
 
-Options:
-  --cli <name>            Override AGENT_CLI (claude | codex | agy | mock)
-  --mode <mode>           Override AGENT_MODE (pipeline | workspace | hybrid)
-  --port <number>         Override HTTP listen PORT for \`serve\`
-  --interval-secs <num>   Poll interval in seconds for \`watch-trigger\` (default: 10)
-  --dry-run               Skip uploading results to remote object storage
-  -h, --help              Show this help message
+Core Runtime Commands:
+  init                  Create local agent.config.env and .env from example templates
+  doctor                Verify Node SQLite, subscription CLI auth, API-key safety, and storage
+  run                   Execute the autonomous pipeline once (sync -> collect -> evaluate -> publish)
+  serve                 Start the optional HTTP dashboard & JSON API server
+  trigger               Queue an immediate run request in object storage
+  watch-trigger         Daemon on the runner VM that polls status/trigger.json and launches runs
+  resolve-schedule      Convert a plain-English schedule into a systemd OnCalendar string
 `.trim();
+
+function tryOpenBrowser(url: string): void {
+  if (process.env.CI || process.env.NO_OPEN_BROWSER === "1") return;
+  const opener =
+    process.platform === "darwin"
+      ? "open"
+      : process.platform === "win32"
+        ? "cmd"
+        : "xdg-open";
+  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  try {
+    const child = spawn(opener, args, { stdio: "ignore", detached: true });
+    child.unref();
+  } catch {
+    // Ignore if headless environment has no browser opener
+  }
+}
 
 async function cmdInit(repoDir: string): Promise<void> {
   const pairs: Array<[string, string]> = [
@@ -49,32 +81,26 @@ async function cmdInit(repoDir: string): Promise<void> {
       console.log(`[ok]   Created ${destName} from ${srcName}`);
     }
   }
-  console.log("\nNext steps:");
-  console.log("  1. Edit `agent.config.env` with your AGENT_SLUG, AGENT_CLI (claude|codex), and GCP_PROJECT_ID.");
-  console.log("  2. Run `npm run agent:doctor` to verify your local subscription login.");
-  console.log("  3. Test locally with `AGENT_CLI=mock npm run agent:run` or `npm run agent:run`.");
+  console.log("\nTip: Run `npm run setup` for the visual browser wizard, or type `/launch` in Claude Code / Codex!");
 }
 
 async function cmdDoctor(overrides: Partial<NodeJS.ProcessEnv>): Promise<void> {
   const config = loadConfig(overrides);
   console.log(`=== Agent Doctor: ${config.name} (${config.slug}) ===\n`);
 
-  // 1. Node & SQLite check
   console.log(`[ok] Node.js ${process.version} (built-in node:sqlite available)`);
 
-  // 2. Per-token API key warning
   const apiKeysPresent = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"].filter(
     (k) => Boolean(process.env[k]?.trim()),
   );
   if (apiKeysPresent.length > 0) {
     console.log(
-      `[info] Detected ${apiKeysPresent.join(", ")} in shell environment — automatically stripped during CLI invocation so runs use your flat-rate subscription (set ALLOW_API_KEY_BILLING=true to override).`,
+      `[info] Detected ${apiKeysPresent.join(", ")} in shell environment — automatically stripped during CLI invocation so runs use your flat-rate subscription.`,
     );
   } else {
     console.log("[ok] Zero per-token LLM API keys in environment (subscription-only billing)");
   }
 
-  // 3. Subscription CLI check
   const executor = new ProcessSubscriptionCliExecutor();
   const auth = await executor.checkAuthStatus(config.cli);
   if (auth.authenticated) {
@@ -84,7 +110,6 @@ async function cmdDoctor(overrides: Partial<NodeJS.ProcessEnv>): Promise<void> {
     console.error(`       Hint: ${auth.loginHint}`);
   }
 
-  // 4. Storage adapter check
   const storage = createStorageAdapter(config);
   try {
     const meta = await storage.statObject(STORAGE_KEYS.db);
@@ -102,7 +127,6 @@ async function cmdDoctor(overrides: Partial<NodeJS.ProcessEnv>): Promise<void> {
     process.exitCode = 1;
   }
 
-  // 5. Rubric & workspace check
   console.log(
     `[${fs.existsSync(config.rubricPath) ? "ok" : "warn"}] Rubric path: ${config.rubricPath}`,
   );
@@ -172,6 +196,77 @@ async function cmdWatchTrigger(
   }, Math.max(2, intervalSecs) * 1000);
 }
 
+async function cmdCloud(repoDir: string, args: string[]): Promise<void> {
+  const sub = args[0];
+  switch (sub) {
+    case "preflight": {
+      const report = await runOnboardingPreflight();
+      console.log(JSON.stringify(report, null, 2));
+      return;
+    }
+    case "status": {
+      const summary = getCloudDeploymentSummary(repoDir);
+      console.log(JSON.stringify(summary, null, 2));
+      return;
+    }
+    case "share": {
+      const email = args[1];
+      if (!email) throw new Error("Usage: agent-starter cloud share <email>");
+      console.log(shareCloudUiAccess(repoDir, email, false));
+      return;
+    }
+    case "revoke": {
+      const email = args[1];
+      if (!email) throw new Error("Usage: agent-starter cloud revoke <email>");
+      console.log(shareCloudUiAccess(repoDir, email, true));
+      return;
+    }
+    case "add-secret": {
+      const envName = args[1];
+      if (!envName) throw new Error("Usage: printf '%s' \"$VAL\" | agent-starter cloud add-secret <ENV_NAME>");
+      const val = fs.readFileSync(0, "utf8");
+      console.log(storeCloudRuntimeSecret(repoDir, envName, val));
+      return;
+    }
+    case "run-now": {
+      const { slug, projectId, zone } = loadDeploymentTarget(repoDir);
+      execFileSync(
+        "gcloud",
+        [
+          "compute",
+          "ssh",
+          `${slug}-runner`,
+          `--project=${projectId}`,
+          `--zone=${zone}`,
+          `--command=sudo systemctl start ${slug}-run.service && sudo journalctl -u ${slug}-run.service -n 40 --no-pager`,
+        ],
+        { stdio: "inherit" },
+      );
+      return;
+    }
+    case "logs": {
+      const { slug, projectId, zone } = loadDeploymentTarget(repoDir);
+      execFileSync(
+        "gcloud",
+        [
+          "compute",
+          "ssh",
+          `${slug}-runner`,
+          `--project=${projectId}`,
+          `--zone=${zone}`,
+          `--command=sudo journalctl -u ${slug}-run.service -n 80 --no-pager`,
+        ],
+        { stdio: "inherit" },
+      );
+      return;
+    }
+    default:
+      throw new Error(
+        `Unknown cloud subcommand "${sub ?? ""}". Expected: preflight | status | run-now | logs | share | revoke | add-secret`,
+      );
+  }
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -179,6 +274,8 @@ async function main(): Promise<void> {
       cli: { type: "string" },
       mode: { type: "string" },
       port: { type: "string" },
+      schedule: { type: "string" },
+      timezone: { type: "string" },
       "interval-secs": { type: "string" },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -199,6 +296,60 @@ async function main(): Promise<void> {
   switch (command) {
     case "init": {
       await cmdInit(process.cwd());
+      break;
+    }
+    case "setup": {
+      const config = loadConfig({
+        ...overrides,
+        STORAGE_BACKEND: "local",
+        UI_ENABLED: "true",
+        UI_AUTH_MODE: "auto",
+        UI_LOCAL_DEV_EMAIL: "setup@localhost",
+        UI_ADMIN_EMAILS: "setup@localhost",
+      });
+      const running = await startUiServer({
+        config,
+        host: "127.0.0.1",
+        enableLocalSetupWizard: true,
+      });
+      const wizardUrl = `http://127.0.0.1:${running.port}/setup`;
+      console.log(`\nSetup Wizard running at: ${wizardUrl}\n(Press Ctrl+C when finished)\n`);
+      tryOpenBrowser(wizardUrl);
+      const shutdown = () => {
+        void running.close().finally(() => process.exit(0));
+      };
+      process.on("SIGINT", shutdown);
+      process.on("SIGTERM", shutdown);
+      break;
+    }
+    case "import": {
+      const sourceFolder = positionals[1];
+      if (!sourceFolder) {
+        throw new Error("Usage: agent-starter import <path-to-local-agent-folder>");
+      }
+      const config = loadConfig(overrides);
+      const res = importLocalAgentFolder(sourceFolder, config.workspaceDir);
+      console.log(
+        JSON.stringify(
+          {
+            importedCount: res.copiedPaths.length,
+            destination: res.destDir,
+            skippedSecretFiles: res.skippedSecretFiles,
+          },
+          null,
+          2,
+        ),
+      );
+      break;
+    }
+    case "resolve-schedule": {
+      const raw = values.schedule ?? positionals.slice(1).join(" ");
+      const parsed = parseHumanSchedule(raw, values.timezone ?? "America/New_York");
+      console.log(parsed.onCalendar);
+      break;
+    }
+    case "cloud": {
+      await cmdCloud(process.cwd(), positionals.slice(1));
       break;
     }
     case "doctor": {

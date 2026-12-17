@@ -1,0 +1,13 @@
+{
+  "name": "agent-starter",
+  "owner": {
+    "name": "TNT Engineering"
+  },
+  "plugins": [
+    {
+      "name": "cloud-agent",
+      "source": "./plugins/cloud-agent",
+      "description": "Plain-English wizard to move any local Claude or Codex agent to run autonomously in the cloud (/cloud-agent:launch, /cloud-agent:status, /cloud-agent:run-now, /cloud-agent:share, /cloud-agent:secrets)."
+    }
+  ]
+}

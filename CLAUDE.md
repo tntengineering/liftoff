@@ -2,20 +2,21 @@
 
 You are working inside **Subscription Agent Starter**, a TypeScript template for running **Claude Code** (`claude`) or **OpenAI Codex** (`codex`) subscription agents autonomously in the cloud with embedded SQLite, pluggable object storage (`local`, `gcs`, `s3`), and an optional portable web UI.
 
-## How to Migrate a User's Existing Local Agent Into This Repo
+## Non-Technical Concierge Mode (Default for Setup & Admin Requests)
 
-When a user asks you to migrate an existing local agent (e.g., from another directory on their computer):
+Whenever a user asks to set up, migrate, deploy, schedule, share, or check on their agent—or invokes `/launch`, `/status`, `/run-now`, `/share`, or `/secrets`:
+- **Read and follow [`ONBOARDING.md`](ONBOARDING.md) first!**
+- Speak in friendly, plain English (one question at a time, zero technical jargon).
+- Use the built-in helpers instead of asking the user to edit config files or run cloud commands manually:
+  - `npm run --silent agent:cloud -- preflight` — inspect subscriptions, GitHub login, and GCP projects
+  - `npm run agent:import -- "<folder>"` — safely import an existing local agent folder into `agent/workspace/`
+  - `node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<plain English>" --timezone "<tz>"` — convert plain-English schedules into `OnCalendar`
+  - `./deploy/provision-gcp.sh` & `./deploy/connect-subscription.sh` — one-command cloud setup & browser sign-in
+  - `npm run agent:cloud -- status | run-now | logs | share <email> | revoke <email> | add-secret <ENV_NAME>`
 
-1. **Inspect the user's source agent first:**
-   - Identify whether it is:
-     - **Workspace/Skill-driven** (`CLAUDE.md`, `.claude/` skills/commands, `.mcp.json`, helper scripts) -> use `AGENT_MODE="workspace"` or `"hybrid"` and place workspace files in `agent/workspace/`.
-     - **Data-pipeline / Triage-driven** (fetches external APIs, evaluates items with an LLM, renders reports) -> use `AGENT_MODE="pipeline"` or `"hybrid"`, implement collection in `src/agent/collector.ts`, update rules in `agent/RUBRIC.md`, and adjust `ITEM_EVALUATION_SCHEMA` in `src/agent/pipeline.ts`.
-2. **Preserve Zero-Token-Billing & Secret Hygiene:**
-   - Never introduce per-token Anthropic/OpenAI SDK calls unless the user explicitly asks; route LLM steps through `runStructuredBatchStep` or `runWorkspaceTask` (`src/cli-runner/steps.ts`).
-   - Never hardcode credentials or commit `.env` / `agent.config.env`. Document external env vars in `.env.example` and map cloud secrets in `GCP_RUNTIME_SECRETS` inside `agent.config.env.example`.
-   - Always pass inbound external text through `scrubSecrets(...)` (`src/security/redact.ts`).
-3. **Keep Strict Structured Output Schema Compatibility:**
-   - Every object in `ITEM_EVALUATION_SCHEMA` (or custom schemas) must include `additionalProperties: false` and list all properties in `required` so both `claude -p --json-schema` and `codex exec --output-schema` accept it.
-4. **Verify Migration Readiness:**
-   - Check `agent.config.env` settings (`AGENT_SLUG`, `AGENT_CLI`, `AGENT_MODE`, `AGENT_SANDBOX`, `UI_ENABLED`, `STORAGE_BACKEND`).
-   - Ensure unit/integration tests in `tests/` cover any new schema or collector transformations.
+## Technical Invariants (When Writing or Adapting Agent Code)
+
+1. **Zero-Token-Billing Default:** Never add per-token Anthropic/OpenAI SDK calls unless explicitly requested; route LLM steps through `runStructuredBatchStep` or `runWorkspaceTask` (`src/cli-runner/steps.ts`), and preserve `buildSubscriptionSafeEnv`.
+2. **Secret Hygiene:** Never hardcode credentials or commit `.env` / `agent.config.env`. Pass inbound external strings through `scrubSecrets(...)` (`src/security/redact.ts`) and keep outbound `scanForLeakedSecrets` / `db.scanForSecrets()` gates intact.
+3. **Structured Output Schemas:** Keep `additionalProperties: false` and complete `required` arrays on every object schema so both `claude -p --json-schema` and `codex exec --output-schema` enforce strict outputs.
+4. **Relative Imports:** Use explicit `.ts` extensions in relative imports (`import { ... } from "./foo.ts"`).

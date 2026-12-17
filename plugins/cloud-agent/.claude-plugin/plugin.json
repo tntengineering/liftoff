@@ -1,0 +1,5 @@
+{
+  "name": "cloud-agent",
+  "version": "1.0.0",
+  "description": "Turn any local Claude Code or OpenAI Codex agent into an autonomous cloud agent with optional web dashboard—using plain-English prompts."
+}

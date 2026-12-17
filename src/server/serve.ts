@@ -3,7 +3,10 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import type { AgentConfig } from "../config.ts";
+import { runAgentPipeline } from "../agent/pipeline.ts";
+import { type AgentConfig, loadConfig } from "../config.ts";
+import { runOnboardingPreflight, saveWizardSettings } from "../onboarding/cloud-ops.ts";
+import { importLocalAgentFolder } from "../onboarding/importer.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import {
   AgentDatabase,
@@ -13,6 +16,7 @@ import {
 } from "../storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { authenticateRequest } from "./auth.ts";
+import { renderSetupWizardPage } from "./setup-wizard.ts";
 import {
   formatItemsCsv,
   renderItemDetailPage,
@@ -90,8 +94,9 @@ export async function startUiServer(opts: {
   storage?: StorageAdapter;
   port?: number;
   host?: string;
+  enableLocalSetupWizard?: boolean;
 }): Promise<RunningServer> {
-  const { config } = opts;
+  const { config, enableLocalSetupWizard = false } = opts;
   const storage = opts.storage ?? createStorageAdapter(config);
   const listenPort = opts.port ?? config.ui.port;
   const listenHost = opts.host ?? "0.0.0.0";
@@ -167,6 +172,101 @@ export async function startUiServer(opts: {
       if (req.method === "GET" && pathname === "/healthz") {
         sendJson(res, 200, { ok: true, slug: config.slug, storage: storage.kind });
         return;
+      }
+
+      // Local-only Point-and-Click Setup Wizard (strictly disabled unless launched via `npm run setup`)
+      if (enableLocalSetupWizard && (pathname === "/setup" || pathname.startsWith("/setup/"))) {
+        if (req.method === "GET" && pathname === "/setup") {
+          const preflight = await runOnboardingPreflight();
+          sendHtml(
+            res,
+            200,
+            renderSetupWizardPage({
+              repoDir: config.repoDir,
+              preflight,
+              flashMessage: reqUrl.searchParams.get("flash") ?? undefined,
+              errorMessage: reqUrl.searchParams.get("error") ?? undefined,
+            }),
+          );
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/import") {
+          const params = new URLSearchParams(await readRequestBody(req));
+          const sourceDir = (params.get("source_dir") ?? "").trim();
+          try {
+            const imported = importLocalAgentFolder(sourceDir, config.workspaceDir);
+            const msg = `Imported ${imported.copiedPaths.length} file(s) into agent/workspace/${
+              imported.skippedSecretFiles.length > 0
+                ? ` (safely skipped ${imported.skippedSecretFiles.length} secret/dotenv file(s))`
+                : ""
+            }.`;
+            redirect(res, `/setup?flash=${encodeURIComponent(msg)}`);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
+          }
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/save") {
+          const params = new URLSearchParams(await readRequestBody(req));
+          try {
+            const cliRaw = (params.get("cli") ?? "claude") as "claude" | "codex" | "agy" | "mock";
+            const modeRaw = (params.get("mode") ?? "hybrid") as "pipeline" | "workspace" | "hybrid";
+            const saved = saveWizardSettings(config.repoDir, {
+              agentName: params.get("agent_name") ?? "My Autonomous Agent",
+              cli: cliRaw,
+              mode: modeRaw,
+              scheduleInput: params.get("schedule") ?? "weekdays at 8:00am",
+              timezone: params.get("timezone") ?? "America/New_York",
+              uiEnabled: params.get("ui_enabled") === "true",
+              adminEmails: params.get("admin_emails") ?? "",
+              gcpProjectId: params.get("gcp_project_id") ?? "",
+              rubricContent: params.get("rubric_content") ?? undefined,
+            });
+            redirect(
+              res,
+              `/setup?flash=${encodeURIComponent(
+                `Saved settings (${saved.scheduleSummary}). Click "Run a Practice Test Now" below to try it!`,
+              )}`,
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
+          }
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/test-run") {
+          try {
+            const freshConfig = loadConfig({
+              AGENT_REPO_DIR: config.repoDir,
+              AGENT_DATA_DIR: config.dataDir,
+              STORAGE_BACKEND: "local",
+            });
+            const preflight = await runOnboardingPreflight();
+            const cliToRun =
+              (freshConfig.cli === "claude" && !preflight.claudeAuthenticated) ||
+              (freshConfig.cli === "codex" && !preflight.codexAuthenticated)
+                ? "mock"
+                : freshConfig.cli;
+            const runRes = await runAgentPipeline({
+              config: { ...freshConfig, cli: cliToRun },
+            });
+            lastCheckedMs = 0;
+            redirect(
+              res,
+              `/setup?flash=${encodeURIComponent(
+                `Practice run ${runRes.runId} finished (${runRes.itemsTotal} items evaluated via ${cliToRun})!`,
+              )}`,
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
+          }
+          return;
+        }
       }
 
       if (!config.ui.enabled) {

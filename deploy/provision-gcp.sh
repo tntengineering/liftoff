@@ -63,6 +63,24 @@ if [[ "${FORCE_NO_UI}" == "true" ]]; then
 fi
 ENABLE_IAP="${GCP_ENABLE_IAP:-true}"
 GITHUB_REPO="${GITHUB_REPO:-}"
+if [[ -z "${GITHUB_REPO}" || "${GITHUB_REPO}" == "your-org/your-agent-repo" ]]; then
+  if command -v gh >/dev/null 2>&1; then
+    DETECTED_REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"
+    if [[ -n "${DETECTED_REPO}" ]]; then
+      GITHUB_REPO="${DETECTED_REPO}"
+      echo "==> Auto-detected GitHub repository: ${GITHUB_REPO}"
+    fi
+  fi
+fi
+
+# Resolve plain-English AGENT_SCHEDULE if provided
+if [[ -n "${AGENT_SCHEDULE:-}" ]] && command -v node >/dev/null 2>&1 && [[ -f "src/cli.ts" ]]; then
+  RESOLVED_CAL="$(node --experimental-strip-types src/cli.ts resolve-schedule --schedule "${AGENT_SCHEDULE}" --timezone "${AGENT_TIMEZONE:-America/New_York}" 2>/dev/null || true)"
+  if [[ -n "${RESOLVED_CAL}" ]]; then
+    export AGENT_SCHEDULE_ONCALENDAR="${RESOLVED_CAL}"
+    echo "==> Schedule '${AGENT_SCHEDULE}' -> OnCalendar='${AGENT_SCHEDULE_ONCALENDAR}'"
+  fi
+fi
 
 RUNNER_SA_NAME="${AGENT_SLUG}-runner"
 UI_SA_NAME="${AGENT_SLUG}-ui"
@@ -307,30 +325,28 @@ if [[ "${UI_ENABLED}" == "true" ]]; then
   done
 fi
 
+# 10. Auto-configure GitHub Actions variables via `gh` if available (zero manual GitHub Settings clicks!)
+if [[ -n "${GITHUB_REPO}" && "${GITHUB_REPO}" != "your-org/your-agent-repo" ]] && command -v gh >/dev/null 2>&1; then
+  if gh auth status >/dev/null 2>&1; then
+    echo "==> Configuring GitHub Actions variables on ${GITHUB_REPO}..."
+    run_cmd gh variable set GCP_PROJECT_ID --repo "${GITHUB_REPO}" --body "${PROJECT_ID}" || true
+    run_cmd gh variable set GCP_PROJECT_NUMBER --repo "${GITHUB_REPO}" --body "${PROJECT_NUMBER}" || true
+    run_cmd gh variable set GCP_REGION --repo "${GITHUB_REPO}" --body "${REGION}" || true
+    run_cmd gh variable set AGENT_SLUG --repo "${GITHUB_REPO}" --body "${AGENT_SLUG}" || true
+    run_cmd gh variable set UI_ENABLED --repo "${GITHUB_REPO}" --body "${UI_ENABLED}" || true
+  fi
+fi
+
 cat <<EOF
 
 ================================================================================
 Provisioning complete for '${AGENT_SLUG}'!
 
-1. Authenticate your subscription CLI once on the Runner VM:
-   - If using Codex:
-     gcloud compute ssh ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} -- -t "sudo -iu agent codex login --device-auth"
-   - If using Claude Code:
-     Option A (interactive):
-       gcloud compute ssh ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} -- -t "sudo -iu agent claude auth login"
-     Option B (headless token from laptop):
-       claude setup-token   # then store in Secret Manager:
-       printf '%s' "\$TOKEN" | gcloud secrets versions add ${AGENT_SLUG}-claude-oauth-token --project=${PROJECT_ID} --data-file=-
+Next steps:
+1. Connect your Claude or ChatGPT Codex subscription (browser sign-in, no SSH needed):
+   ./deploy/connect-subscription.sh
 
-2. Set GitHub Actions Repository Variables (Settings -> Secrets and variables -> Actions -> Variables):
-   GCP_PROJECT_ID=${PROJECT_ID}
-   GCP_PROJECT_NUMBER=${PROJECT_NUMBER}
-   GCP_REGION=${REGION}
-   AGENT_SLUG=${AGENT_SLUG}
-   UI_ENABLED=${UI_ENABLED}
-
-3. Trigger your first cloud run & watch live logs:
-   gcloud compute ssh ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} \
-     --command="sudo systemctl start --no-block ${AGENT_SLUG}-run.service && sudo journalctl -u ${AGENT_SLUG}-run.service -f"
+2. Trigger your first cloud run & watch progress:
+   npm run agent:cloud -- run-now
 ================================================================================
 EOF

@@ -1,0 +1,414 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { ProcessSubscriptionCliExecutor } from "../cli-runner/executor.ts";
+import { parseEnvFileContent } from "../config.ts";
+import { parseHumanSchedule } from "./schedule.ts";
+
+export interface GcpProjectSummary {
+  projectId: string;
+  name: string;
+}
+
+export interface PreflightReport {
+  claudeAuthenticated: boolean;
+  claudeDetail: string;
+  codexAuthenticated: boolean;
+  codexDetail: string;
+  ghInstalled: boolean;
+  ghAuthenticated: boolean;
+  ghAccount?: string;
+  gcloudInstalled: boolean;
+  gcloudAuthenticated: boolean;
+  gcloudAccount?: string;
+  gcpProjects: GcpProjectSummary[];
+}
+
+function tryExec(cmd: string, args: string[], timeoutMs = 8_000): { ok: boolean; stdout: string; stderr: string } {
+  try {
+    const stdout = execFileSync(cmd, args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: timeoutMs,
+    });
+    return { ok: true, stdout: stdout.trim(), stderr: "" };
+  } catch (err) {
+    const e = err as { stdout?: string | Buffer; stderr?: string | Buffer; message?: string };
+    return {
+      ok: false,
+      stdout: e.stdout ? String(e.stdout).trim() : "",
+      stderr: e.stderr ? String(e.stderr).trim() : e.message ?? "",
+    };
+  }
+}
+
+function commandExists(cmd: string): boolean {
+  const probe = process.platform === "win32" ? "where" : "which";
+  return tryExec(probe, [cmd], 3_000).ok;
+}
+
+/**
+ * Inspects the user's laptop for Claude/Codex subscriptions, GitHub CLI, and Google Cloud projects
+ * so both the Browser Setup Wizard and `/launch` slash command can guide non-technical users cleanly.
+ */
+export async function runOnboardingPreflight(): Promise<PreflightReport> {
+  const executor = new ProcessSubscriptionCliExecutor();
+  const [claudeAuth, codexAuth] = await Promise.all([
+    executor.checkAuthStatus("claude"),
+    executor.checkAuthStatus("codex"),
+  ]);
+
+  const ghInstalled = commandExists("gh");
+  let ghAuthenticated = false;
+  let ghAccount: string | undefined;
+  if (ghInstalled) {
+    const ghUser = tryExec("gh", ["api", "user", "--jq", ".login"]);
+    if (ghUser.ok && ghUser.stdout) {
+      ghAuthenticated = true;
+      ghAccount = ghUser.stdout;
+    }
+  }
+
+  const gcloudInstalled = commandExists("gcloud");
+  let gcloudAuthenticated = false;
+  let gcloudAccount: string | undefined;
+  let gcpProjects: GcpProjectSummary[] = [];
+
+  if (gcloudInstalled) {
+    const acct = tryExec("gcloud", [
+      "auth",
+      "list",
+      "--filter=status:ACTIVE",
+      "--format=value(account)",
+    ]);
+    if (acct.ok && acct.stdout) {
+      gcloudAuthenticated = true;
+      gcloudAccount = acct.stdout.split(/\r?\n/)[0]?.trim();
+      const projRes = tryExec(
+        "gcloud",
+        ["projects", "list", "--format=json(projectId,name)", "--limit=25"],
+        12_000,
+      );
+      if (projRes.ok && projRes.stdout) {
+        try {
+          const parsed = JSON.parse(projRes.stdout) as Array<{ projectId?: string; name?: string }>;
+          gcpProjects = parsed
+            .filter((p) => Boolean(p.projectId))
+            .map((p) => ({
+              projectId: p.projectId!,
+              name: p.name ?? p.projectId!,
+            }));
+        } catch {
+          // Ignore malformed gcloud output
+        }
+      }
+    }
+  }
+
+  return {
+    claudeAuthenticated: claudeAuth.authenticated,
+    claudeDetail: claudeAuth.detail,
+    codexAuthenticated: codexAuth.authenticated,
+    codexDetail: codexAuth.detail,
+    ghInstalled,
+    ghAuthenticated,
+    ghAccount,
+    gcloudInstalled,
+    gcloudAuthenticated,
+    gcloudAccount,
+    gcpProjects,
+  };
+}
+
+export function slugifyAgentName(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 28);
+  return slug || "my-agent";
+}
+
+export interface WizardSettingsInput {
+  agentName: string;
+  agentSlug?: string;
+  cli: "claude" | "codex" | "agy" | "mock";
+  mode: "pipeline" | "workspace" | "hybrid";
+  scheduleInput: string;
+  timezone: string;
+  uiEnabled: boolean;
+  adminEmails: string;
+  gcpProjectId?: string;
+  gcpRegion?: string;
+  githubRepo?: string;
+  rubricContent?: string;
+}
+
+/**
+ * Writes `agent.config.env` (preserving any extra keys from existing file/template) and optionally
+ * updates `agent/RUBRIC.md` from plain-English wizard inputs.
+ */
+export function saveWizardSettings(repoDir: string, input: WizardSettingsInput): {
+  configPath: string;
+  slug: string;
+  onCalendar: string;
+  scheduleSummary: string;
+} {
+  const slug = slugifyAgentName(input.agentSlug?.trim() || input.agentName);
+  const resolvedSchedule = parseHumanSchedule(input.scheduleInput, input.timezone);
+
+  const configPath = path.join(repoDir, "agent.config.env");
+  const templatePath = path.join(repoDir, "agent.config.env.example");
+  const existingContent = fs.existsSync(configPath)
+    ? fs.readFileSync(configPath, "utf8")
+    : fs.existsSync(templatePath)
+      ? fs.readFileSync(templatePath, "utf8")
+      : "";
+  const existingMap = parseEnvFileContent(existingContent);
+
+  const gcpProject = (input.gcpProjectId ?? existingMap.GCP_PROJECT_ID ?? "").trim();
+  const gcpRegion = (input.gcpRegion ?? existingMap.GCP_REGION ?? "us-east1").trim() || "us-east1";
+  const githubRepo = (input.githubRepo ?? existingMap.GITHUB_REPO ?? "").trim();
+  const storageBackend =
+    existingMap.STORAGE_BACKEND && existingMap.STORAGE_BACKEND !== "local"
+      ? existingMap.STORAGE_BACKEND
+      : "local";
+
+  const lines = [
+    "# Generated by Agent Starter Setup Wizard",
+    `AGENT_SLUG="${slug}"`,
+    `AGENT_NAME="${input.agentName.replace(/"/g, "'").trim() || "My Autonomous Agent"}"`,
+    `AGENT_TIMEZONE="${input.timezone.trim() || "America/New_York"}"`,
+    `AGENT_CLI="${input.cli}"`,
+    `AGENT_MODEL="${existingMap.AGENT_MODEL ?? ""}"`,
+    `AGENT_MODE="${input.mode}"`,
+    `AGENT_SANDBOX="${existingMap.AGENT_SANDBOX ?? "read-only"}"`,
+    `AGENT_SCHEDULE="${input.scheduleInput.replace(/"/g, "'").trim()}"`,
+    `AGENT_SCHEDULE_ONCALENDAR="${resolvedSchedule.onCalendar}"`,
+    `AGENT_ENABLE_TRIGGER_WATCHER="true"`,
+    `AGENT_ENABLE_QUEUE_POLLER="${existingMap.AGENT_ENABLE_QUEUE_POLLER ?? "false"}"`,
+    `STORAGE_BACKEND="${storageBackend}"`,
+    `GCS_BUCKET="${gcpProject && gcpProject !== "your-gcp-project-id" ? `${gcpProject}-${slug}` : existingMap.GCS_BUCKET ?? ""}"`,
+    `UI_ENABLED="${input.uiEnabled ? "true" : "false"}"`,
+    `PORT="${existingMap.PORT ?? "8080"}"`,
+    `UI_AUTH_MODE="${existingMap.UI_AUTH_MODE ?? "auto"}"`,
+    `UI_ADMIN_EMAILS="${input.adminEmails.replace(/"/g, "").trim()}"`,
+    `UI_LOCAL_DEV_EMAIL="${existingMap.UI_LOCAL_DEV_EMAIL ?? "dev@localhost"}"`,
+    `GCP_PROJECT_ID="${gcpProject}"`,
+    `GCP_REGION="${gcpRegion}"`,
+    `GCP_ZONE="${gcpRegion}-b"`,
+    `GCE_MACHINE_TYPE="${existingMap.GCE_MACHINE_TYPE ?? "e2-micro"}"`,
+    `GCE_DISK_SIZE_GB="${existingMap.GCE_DISK_SIZE_GB ?? "20"}"`,
+    `GCE_SWAP_SIZE_GB="${existingMap.GCE_SWAP_SIZE_GB ?? "4"}"`,
+    `GITHUB_REPO="${githubRepo}"`,
+    `GCP_ENABLE_IAP="true"`,
+    `GCP_RUNTIME_SECRETS="${existingMap.GCP_RUNTIME_SECRETS ?? ""}"`,
+    `GCP_GITHUB_SSH_SECRET="${existingMap.GCP_GITHUB_SSH_SECRET ?? ""}"`,
+    "",
+  ];
+
+  fs.writeFileSync(configPath, lines.join("\n"), "utf8");
+
+  if (input.rubricContent !== undefined && input.rubricContent.trim().length > 0) {
+    const rubricPath = path.join(repoDir, "agent", "RUBRIC.md");
+    fs.mkdirSync(path.dirname(rubricPath), { recursive: true });
+    fs.writeFileSync(rubricPath, input.rubricContent.trim() + "\n", "utf8");
+  }
+
+  return {
+    configPath,
+    slug,
+    onCalendar: resolvedSchedule.onCalendar,
+    scheduleSummary: resolvedSchedule.humanSummary,
+  };
+}
+
+/**
+ * Day-2 Zero-Console Cloud Operations (share dashboard access, trigger cloud run, tail logs, store secret).
+ */
+export function loadDeploymentTarget(repoDir: string): {
+  slug: string;
+  projectId: string;
+  region: string;
+  zone: string;
+  uiEnabled: boolean;
+  configMap: Record<string, string>;
+} {
+  const configPath = path.join(repoDir, "agent.config.env");
+  if (!fs.existsSync(configPath)) {
+    throw new Error("agent.config.env not found. Run setup first (`npm run setup` or `/launch`).");
+  }
+  const map = parseEnvFileContent(fs.readFileSync(configPath, "utf8"));
+  const projectId = (map.GCP_PROJECT_ID ?? "").trim();
+  if (!projectId || projectId === "your-gcp-project-id") {
+    throw new Error("GCP_PROJECT_ID is not configured in agent.config.env yet.");
+  }
+  const region = (map.GCP_REGION ?? "us-east1").trim() || "us-east1";
+  const zone = (map.GCP_ZONE ?? `${region}-b`).trim() || `${region}-b`;
+  const slug = (map.AGENT_SLUG ?? "my-agent").trim() || "my-agent";
+  const uiEnabled = (map.UI_ENABLED ?? "true").toLowerCase() !== "false";
+  return { slug, projectId, region, zone, uiEnabled, configMap: map };
+}
+
+export function shareCloudUiAccess(repoDir: string, email: string, revoke = false): string {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail.includes("@")) {
+    throw new Error(`Invalid email address: "${email}"`);
+  }
+  const { slug, projectId, region, uiEnabled } = loadDeploymentTarget(repoDir);
+  if (!uiEnabled) {
+    throw new Error("Dashboard UI is disabled (UI_ENABLED=false).");
+  }
+  const verb = revoke ? "remove-iam-policy-binding" : "add-iam-policy-binding";
+  const service = `${slug}-ui`;
+
+  execFileSync(
+    "gcloud",
+    [
+      "run",
+      "services",
+      verb,
+      service,
+      `--project=${projectId}`,
+      `--region=${region}`,
+      `--member=user:${cleanEmail}`,
+      "--role=roles/run.invoker",
+    ],
+    { stdio: "inherit" },
+  );
+
+  execFileSync(
+    "gcloud",
+    [
+      "iap",
+      "web",
+      verb,
+      `--project=${projectId}`,
+      "--resource-type=cloud-run",
+      `--region=${region}`,
+      `--service=${service}`,
+      `--member=user:${cleanEmail}`,
+      "--role=roles/iap.httpsResourceAccessor",
+    ],
+    { stdio: "inherit" },
+  );
+
+  return revoke
+    ? `Removed dashboard access for ${cleanEmail}.`
+    : `Granted Google Sign-In dashboard access to ${cleanEmail} on ${service}.`;
+}
+
+export function storeCloudRuntimeSecret(
+  repoDir: string,
+  envVarName: string,
+  secretValue: string,
+): string {
+  const cleanEnv = envVarName.trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9_]*$/.test(cleanEnv)) {
+    throw new Error(`Invalid environment variable name "${envVarName}" (use e.g. SLACK_BOT_TOKEN).`);
+  }
+  if (!secretValue.trim()) {
+    throw new Error("Secret value cannot be empty.");
+  }
+
+  const { slug, projectId } = loadDeploymentTarget(repoDir);
+  const secretName = `${slug}-${cleanEnv.toLowerCase().replace(/_/g, "-")}`;
+  const runnerSa = `${slug}-runner@${projectId}.iam.gserviceaccount.com`;
+
+  const exists = tryExec("gcloud", [
+    "secrets",
+    "describe",
+    secretName,
+    `--project=${projectId}`,
+  ]);
+  if (!exists.ok) {
+    execFileSync(
+      "gcloud",
+      ["secrets", "create", secretName, `--project=${projectId}`, "--replication-policy=automatic"],
+      { stdio: "inherit" },
+    );
+  }
+
+  execFileSync(
+    "gcloud",
+    [
+      "secrets",
+      "add-iam-policy-binding",
+      secretName,
+      `--project=${projectId}`,
+      `--member=serviceAccount:${runnerSa}`,
+      "--role=roles/secretmanager.secretAccessor",
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+
+  execFileSync(
+    "gcloud",
+    ["secrets", "versions", "add", secretName, `--project=${projectId}`, "--data-file=-"],
+    {
+      input: secretValue.trim(),
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "inherit"],
+    },
+  );
+
+  // Ensure mapping exists in agent.config.env
+  const configPath = path.join(repoDir, "agent.config.env");
+  let content = fs.readFileSync(configPath, "utf8");
+  const parsed = parseEnvFileContent(content);
+  const existingPairs = (parsed.GCP_RUNTIME_SECRETS ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter((p) => !p.startsWith(`${cleanEnv}:`));
+  existingPairs.push(`${cleanEnv}:${secretName}`);
+  const nextVal = existingPairs.join(" ");
+
+  if (/^GCP_RUNTIME_SECRETS=/m.test(content)) {
+    content = content.replace(/^GCP_RUNTIME_SECRETS=.*$/m, `GCP_RUNTIME_SECRETS="${nextVal}"`);
+  } else {
+    content += `\nGCP_RUNTIME_SECRETS="${nextVal}"\n`;
+  }
+  fs.writeFileSync(configPath, content, "utf8");
+
+  return `Stored ${cleanEnv} securely in GCP Secret Manager (${secretName}) and linked it to ${slug}-runner.`;
+}
+
+export function getCloudDeploymentSummary(repoDir: string): Record<string, unknown> {
+  const { slug, projectId, region, zone, uiEnabled } = loadDeploymentTarget(repoDir);
+  let uiUrl: string | null = null;
+  if (uiEnabled) {
+    const urlRes = tryExec("gcloud", [
+      "run",
+      "services",
+      "describe",
+      `${slug}-ui`,
+      `--project=${projectId}`,
+      `--region=${region}`,
+      "--format=value(status.url)",
+    ]);
+    if (urlRes.ok && urlRes.stdout) {
+      uiUrl = urlRes.stdout;
+    }
+  }
+
+  const vmRes = tryExec("gcloud", [
+    "compute",
+    "instances",
+    "describe",
+    `${slug}-runner`,
+    `--project=${projectId}`,
+    `--zone=${zone}`,
+    "--format=value(status)",
+  ]);
+
+  return {
+    slug,
+    projectId,
+    region,
+    zone,
+    vmName: `${slug}-runner`,
+    vmStatus: vmRes.ok ? vmRes.stdout : "NOT_PROVISIONED",
+    uiService: uiEnabled ? `${slug}-ui` : null,
+    uiUrl,
+  };
+}

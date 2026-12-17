@@ -1,0 +1,277 @@
+import fs from "node:fs";
+import path from "node:path";
+import { escapeHtml } from "../agent/report.ts";
+import { parseEnvFileContent } from "../config.ts";
+import type { PreflightReport } from "../onboarding/cloud-ops.ts";
+import { parseHumanSchedule, SCHEDULE_PRESETS } from "../onboarding/schedule.ts";
+
+const COMMON_TIMEZONES = [
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "UTC",
+  "Europe/London",
+  "Europe/Berlin",
+  "Asia/Tokyo",
+  "Australia/Sydney",
+];
+
+function statusPill(ok: boolean, yesLabel: string, noLabel: string): string {
+  const style = ok
+    ? "background:#dcfce7;color:#166534;border:1px solid #86efac;"
+    : "background:#fef3c7;color:#92400e;border:1px solid #fcd34d;";
+  return `<span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;${style}">${escapeHtml(
+    ok ? yesLabel : noLabel,
+  )}</span>`;
+}
+
+export function renderSetupWizardPage(opts: {
+  repoDir: string;
+  preflight: PreflightReport;
+  flashMessage?: string;
+  errorMessage?: string;
+}): string {
+  const { repoDir, preflight, flashMessage, errorMessage } = opts;
+
+  const configPath = path.join(repoDir, "agent.config.env");
+  const templatePath = path.join(repoDir, "agent.config.env.example");
+  const rawConfig = fs.existsSync(configPath)
+    ? fs.readFileSync(configPath, "utf8")
+    : fs.existsSync(templatePath)
+      ? fs.readFileSync(templatePath, "utf8")
+      : "";
+  const cfg = parseEnvFileContent(rawConfig);
+
+  const rubricPath = path.join(repoDir, "agent", "RUBRIC.md");
+  const rubricText = fs.existsSync(rubricPath) ? fs.readFileSync(rubricPath, "utf8") : "";
+
+  const currentName = cfg.AGENT_NAME || "My Autonomous Agent";
+  const currentCli =
+    cfg.AGENT_CLI ||
+    (preflight.claudeAuthenticated ? "claude" : preflight.codexAuthenticated ? "codex" : "mock");
+  const currentMode = cfg.AGENT_MODE || "hybrid";
+  const currentTimezone = cfg.AGENT_TIMEZONE || "America/New_York";
+  const currentSchedule = cfg.AGENT_SCHEDULE || "weekdays at 8:00am";
+  const currentUiEnabled = (cfg.UI_ENABLED ?? "true").toLowerCase() !== "false";
+  const currentEmails =
+    cfg.UI_ADMIN_EMAILS && cfg.UI_ADMIN_EMAILS !== "you@example.com"
+      ? cfg.UI_ADMIN_EMAILS
+      : preflight.gcloudAccount ?? "";
+  const currentProject =
+    cfg.GCP_PROJECT_ID && cfg.GCP_PROJECT_ID !== "your-gcp-project-id"
+      ? cfg.GCP_PROJECT_ID
+      : preflight.gcpProjects[0]?.projectId ?? "";
+
+  let schedulePreview = "";
+  try {
+    schedulePreview = parseHumanSchedule(currentSchedule, currentTimezone).humanSummary;
+  } catch {
+    schedulePreview = currentSchedule;
+  }
+
+  const projectOptions = preflight.gcpProjects
+    .map(
+      (p) =>
+        `<option value="${escapeHtml(p.projectId)}" ${p.projectId === currentProject ? "selected" : ""}>${escapeHtml(
+          `${p.name} (${p.projectId})`,
+        )}</option>`,
+    )
+    .join("");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Cloud Setup Wizard</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; line-height: 1.5; }
+    .topbar { background: #0f172a; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+    .topbar a { color: #93c5fd; text-decoration: none; font-size: 14px; font-weight: 500; }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 28px 20px 60px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 22px 24px; margin-bottom: 20px; box-shadow: 0 1px 2px rgba(15,23,42,0.03); }
+    h1 { margin: 0 0 6px; font-size: 26px; }
+    h2 { margin: 0 0 14px; font-size: 18px; }
+    .sub { color: #475569; font-size: 15px; margin: 0 0 22px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    label.field { display: grid; gap: 5px; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 14px; }
+    label.field span.hint { font-weight: 400; color: #64748b; font-size: 12px; }
+    input[type="text"], input[type="email"], select, textarea {
+      font: inherit; font-size: 14px; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; width: 100%;
+    }
+    .btn { display: inline-block; background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none; }
+    .btn:hover { background: #1d4ed8; }
+    .btn-dark { background: #0f172a; }
+    .btn-dark:hover { background: #1e293b; }
+    .btn-outline { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; }
+    .flash-ok { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; padding: 12px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 14px; }
+    .flash-err { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; padding: 12px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 14px; }
+    .check-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+    .check-row:last-child { border-bottom: none; }
+    pre.prompt-box { background: #0f172a; color: #f8fafc; padding: 14px 16px; border-radius: 8px; font-size: 13px; white-space: pre-wrap; margin: 8px 0 0; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <strong>Autonomous Agent — Point-and-Click Setup Wizard</strong>
+    <a href="/">Open Live Dashboard Preview &rarr;</a>
+  </div>
+  <div class="wrap">
+    <h1>Move Your Agent to the Cloud</h1>
+    <p class="sub">No code edits or server commands needed. Configure how your agent runs below, test it on your computer in one click, or ask Claude/Codex to finish cloud launch for you.</p>
+
+    ${flashMessage ? `<div class="flash-ok">${escapeHtml(flashMessage)} <a href="/" style="color:#047857;font-weight:600;margin-left:8px;">View Dashboard &rarr;</a></div>` : ""}
+    ${errorMessage ? `<div class="flash-err">${escapeHtml(errorMessage)}</div>` : ""}
+
+    <section class="card">
+      <h2>1. Your Computer's Readiness Check</h2>
+      <div class="check-row">
+        <span><strong>Claude Subscription</strong> (<code>claude</code>)</span>
+        ${statusPill(preflight.claudeAuthenticated, "Signed In & Ready", "Not signed in on this computer")}
+      </div>
+      <div class="check-row">
+        <span><strong>ChatGPT Codex Subscription</strong> (<code>codex</code>)</span>
+        ${statusPill(preflight.codexAuthenticated, "Signed In & Ready", "Not signed in on this computer")}
+      </div>
+      <div class="check-row">
+        <span><strong>GitHub Connection</strong> (<code>gh</code>)</span>
+        ${statusPill(
+          preflight.ghAuthenticated,
+          `Connected (${preflight.ghAccount ?? "ready"})`,
+          preflight.ghInstalled ? "Installed — run gh auth login" : "Optional for local test",
+        )}
+      </div>
+      <div class="check-row">
+        <span><strong>Google Cloud</strong> (<code>gcloud</code>)</span>
+        ${statusPill(
+          preflight.gcloudAuthenticated,
+          `Connected (${preflight.gcloudAccount ?? "ready"})`,
+          preflight.gcloudInstalled ? "Installed — run gcloud auth login" : "Needed only when deploying to GCP",
+        )}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Have an Existing Agent Folder on Your Computer? (Optional)</h2>
+      <p style="margin:0 0 12px;font-size:14px;color:#475569;">Paste the folder path of your working local Claude or Codex project (for example <code>~/Desktop/my-agent</code>). We'll copy its prompts, skills, and scripts into <code>agent/workspace/</code> while automatically skipping secret <code>.env</code> files.</p>
+      <form method="POST" action="/setup/import" style="display:flex;gap:10px;flex-wrap:wrap;">
+        <input type="text" name="source_dir" placeholder="~/Desktop/my-local-agent" required style="flex:1;min-width:240px;" />
+        <button type="submit" class="btn btn-outline">Import Folder</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>3. Plain-English Agent Settings</h2>
+      <form method="POST" action="/setup/save">
+        <div class="grid-2">
+          <label class="field">
+            Agent Name
+            <span class="hint">Shown at the top of your dashboard and reports</span>
+            <input type="text" name="agent_name" value="${escapeHtml(currentName)}" required />
+          </label>
+
+          <label class="field">
+            Which Subscription Should Power It?
+            <span class="hint">Uses your flat-rate plan — zero per-token API charges</span>
+            <select name="cli">
+              <option value="claude" ${currentCli === "claude" ? "selected" : ""}>Claude Subscription (Claude Code)</option>
+              <option value="codex" ${currentCli === "codex" ? "selected" : ""}>ChatGPT Subscription (OpenAI Codex)</option>
+              <option value="mock" ${currentCli === "mock" ? "selected" : ""}>Instant Offline Demo (No login needed)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            How Does Your Agent Work?
+            <span class="hint">Choose "Folder / Skills" if you imported a local project above</span>
+            <select name="mode">
+              <option value="hybrid" ${currentMode === "hybrid" ? "selected" : ""}>Hybrid — Evaluate items + write executive summary (Recommended)</option>
+              <option value="workspace" ${currentMode === "workspace" ? "selected" : ""}>Folder / Skills Agent — Run my agent/workspace/ project</option>
+              <option value="pipeline" ${currentMode === "pipeline" ? "selected" : ""}>Structured Triage — Score items against the rules below</option>
+            </select>
+          </label>
+
+          <label class="field">
+            Timezone
+            <span class="hint">Used for your schedule</span>
+            <select name="timezone">
+              ${COMMON_TIMEZONES.map(
+                (tz) => `<option value="${tz}" ${tz === currentTimezone ? "selected" : ""}>${tz}</option>`,
+              ).join("")}
+            </select>
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            Quick Schedule Preset
+            <span class="hint">Pick a common schedule or type any plain-English schedule on the right</span>
+            <select onchange="if(this.value) document.getElementById('schedule-input').value = this.value;">
+              <option value="">-- Choose a preset to fill in --</option>
+              ${SCHEDULE_PRESETS.map(
+                (p) => `<option value="${escapeHtml(p.expression)}">${escapeHtml(p.label)}</option>`,
+              ).join("")}
+            </select>
+          </label>
+
+          <label class="field">
+            When Should It Run? (Plain English)
+            <span class="hint">Currently: ${escapeHtml(schedulePreview)}</span>
+            <input id="schedule-input" type="text" name="schedule" value="${escapeHtml(currentSchedule)}" placeholder="e.g. Weekdays at 8:30am, Every hour, Mondays at 9am" required />
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            Google Cloud Project (For Cloud Launch)
+            <span class="hint">Select from your Google account or type your Project ID</span>
+            ${
+              preflight.gcpProjects.length > 0
+                ? `<select name="gcp_project_id">${projectOptions}</select>`
+                : `<input type="text" name="gcp_project_id" value="${escapeHtml(currentProject)}" placeholder="my-gcp-project-id (optional for local test)" />`
+            }
+          </label>
+
+          <label class="field">
+            Who Can View &amp; Manage the Web Dashboard?
+            <span class="hint">Comma-separated Google / work email addresses</span>
+            <input type="text" name="admin_emails" value="${escapeHtml(currentEmails)}" placeholder="you@company.com, colleague@company.com" />
+          </label>
+        </div>
+
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;margin:4px 0 16px;">
+          <input type="checkbox" name="ui_enabled" value="true" ${currentUiEnabled ? "checked" : ""} />
+          Include the private Web Dashboard (uncheck to run quietly in the background with no web UI)
+        </label>
+
+        <label class="field">
+          Agent Instructions &amp; Rules (Plain English)
+          <span class="hint">Saved to <code>agent/RUBRIC.md</code> — tell your agent how to prioritize and summarize items</span>
+          <textarea name="rubric_content" rows="7">${escapeHtml(rubricText)}</textarea>
+        </label>
+
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+          <button type="submit" class="btn">Save My Settings</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>4. Test Locally &amp; Launch to the Cloud</h2>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:18px;">
+        <form method="POST" action="/setup/test-run" style="margin:0;">
+          <button type="submit" class="btn btn-dark">Run a Practice Test Now</button>
+        </form>
+        <a href="/" class="btn btn-outline">Open Dashboard Preview</a>
+      </div>
+      <p style="margin:0;font-size:14px;color:#334155;"><strong>Ready to put it in the cloud?</strong> Open <code>claude</code> or <code>codex</code> in this folder and type:</p>
+      <pre class="prompt-box">/launch</pre>
+      <p style="margin:8px 0 0;font-size:13px;color:#64748b;">(Or paste: <em>"Read ONBOARDING.md and deploy my saved settings to Google Cloud step by step."</em>)</p>
+    </section>
+  </div>
+</body>
+</html>`;
+}
