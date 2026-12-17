@@ -3,7 +3,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
 import {
   MockSubscriptionCliExecutor,
@@ -17,7 +16,7 @@ describe("Autonomous pipeline, targeted retry, caching, and portable UI server",
   it("evaluates items, caches SHA-256 steps on second run, and serves IAP + CSV + annotations", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-starter-e2e-"));
     try {
-      const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+      const repoRoot = process.cwd();
       const config = loadConfig({
         AGENT_SLUG: "test-agent",
         AGENT_NAME: "Test Autonomous Agent",
@@ -127,7 +126,7 @@ describe("Autonomous pipeline, targeted retry, caching, and portable UI server",
   it("performs one targeted retry when an evaluation cites a non-existent evidence ID", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-starter-retry-"));
     try {
-      const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+      const repoRoot = process.cwd();
       const config = loadConfig({
         AGENT_SLUG: "retry-agent",
         AGENT_CLI: "mock",

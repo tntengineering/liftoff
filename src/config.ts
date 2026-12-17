@@ -185,18 +185,23 @@ export function normalizeEmail(raw: string): string | undefined {
 }
 
 export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentConfig {
-  const env: NodeJS.ProcessEnv = { ...process.env, ...overrides };
-  const repoDir = path.resolve(nonEmpty(env.AGENT_REPO_DIR) ?? process.cwd());
+  const baseRepoDir = path.resolve(
+    nonEmpty(overrides.AGENT_REPO_DIR ?? process.env.AGENT_REPO_DIR) ?? process.cwd(),
+  );
 
-  // Precedence: explicit env > AGENT_ENV_FILE (tmpfs secrets on VM) > .env > agent.config.env
-  const runtimeSecretEnvFile = nonEmpty(env.AGENT_ENV_FILE);
+  // Load file-based defaults into process.env without overriding existing process.env keys
+  const runtimeSecretEnvFile = nonEmpty(overrides.AGENT_ENV_FILE ?? process.env.AGENT_ENV_FILE);
   if (runtimeSecretEnvFile) {
-    loadEnvFileIfPresent(runtimeSecretEnvFile, env, true);
+    loadEnvFileIfPresent(runtimeSecretEnvFile, process.env, true);
   }
-  loadEnvFileIfPresent(path.join(repoDir, ".env"), env, false);
-  loadEnvFileIfPresent(path.join(repoDir, "agent.config.env"), env, false);
+  loadEnvFileIfPresent(path.join(baseRepoDir, ".env"), process.env, false);
+  loadEnvFileIfPresent(path.join(baseRepoDir, "agent.config.env"), process.env, false);
 
-  // Also register any secret-shaped environment variables already present in process.env
+  // Precedence: explicit `overrides` > `process.env` > file defaults (never leak `overrides` into `process.env`)
+  const env: NodeJS.ProcessEnv = { ...process.env, ...overrides };
+  const repoDir = path.resolve(nonEmpty(env.AGENT_REPO_DIR) ?? baseRepoDir);
+
+  // Also register any secret-shaped environment variables present in effective env
   const envSecrets: string[] = [];
   for (const [k, v] of Object.entries(env)) {
     if (v && v.length >= 8 && !NON_SECRET_ENV_KEYS.has(k) && /(TOKEN|SECRET|KEY|PASSWORD)/i.test(k)) {
@@ -204,13 +209,6 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     }
   }
   registerRuntimeSecrets(envSecrets);
-
-  // Propagate loaded keys back into process.env if not set so child connectors can read them
-  for (const [k, v] of Object.entries(env)) {
-    if (process.env[k] === undefined && v !== undefined) {
-      process.env[k] = v;
-    }
-  }
 
   const slug = nonEmpty(env.AGENT_SLUG) ?? "my-agent";
   const name = nonEmpty(env.AGENT_NAME) ?? "Autonomous Agent";
