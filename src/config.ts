@@ -3,7 +3,7 @@ import path from "node:path";
 import { registerRuntimeSecrets } from "./security/redact.ts";
 
 export type CliProvider = "claude" | "codex" | "gemini" | "agy" | "mock";
-export type AgentExecutionMode = "pipeline" | "workspace" | "hybrid";
+export type AgentExecutionMode = "pipeline" | "workspace" | "hybrid" | "team";
 export type SandboxMode = "read-only" | "workspace-write";
 export type SelfImproveMode = "off" | "propose" | "autonomous";
 export type StorageBackend = "local" | "gcs" | "s3" | "none";
@@ -235,7 +235,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   const model = nonEmpty(env.AGENT_MODEL);
   const mode = parseEnum<AgentExecutionMode>(
     env.AGENT_MODE,
-    ["pipeline", "workspace", "hybrid"],
+    ["pipeline", "workspace", "hybrid", "team"],
     "hybrid",
     "AGENT_MODE",
   );

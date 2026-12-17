@@ -1,0 +1,30 @@
+{
+  "maxConcurrency": 2,
+  "maxRevisionRounds": 1,
+  "orchestrator": {
+    "cli": "inherit",
+    "model": "",
+    "sandbox": "read-only",
+    "instructionsPath": "agent/roles/orchestrator.md"
+  },
+  "implementers": {
+    "researcher": {
+      "cli": "inherit",
+      "model": "",
+      "sandbox": "read-only",
+      "instructionsPath": "agent/roles/researcher.md"
+    },
+    "implementer": {
+      "cli": "inherit",
+      "model": "",
+      "sandbox": "workspace-write",
+      "instructionsPath": "agent/roles/implementer.md"
+    }
+  },
+  "reviewer": {
+    "cli": "inherit",
+    "model": "",
+    "sandbox": "read-only",
+    "instructionsPath": "agent/roles/reviewer.md"
+  }
+}

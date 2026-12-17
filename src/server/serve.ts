@@ -219,7 +219,11 @@ export async function startUiServer(opts: {
               | "gemini"
               | "agy"
               | "mock";
-            const modeRaw = (params.get("mode") ?? "hybrid") as "pipeline" | "workspace" | "hybrid";
+            const modeRaw = (params.get("mode") ?? "hybrid") as
+              | "pipeline"
+              | "workspace"
+              | "hybrid"
+              | "team";
             const saved = saveWizardSettings(config.repoDir, {
               agentName: params.get("agent_name") ?? "My Autonomous Agent",
               cli: cliRaw,

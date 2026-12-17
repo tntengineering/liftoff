@@ -39,8 +39,9 @@ Then ask:
      - If it's a prompt/skill/MCP workspace project, set `AGENT_MODE="workspace"` (or `"hybrid"`).
      - If it contains Python/JS/TS scripts that pull external data (Slack, ClickUp, Linear, HubSpot, Gmail, etc.), wire or wrap that data collection cleanly inside `src/agent/collector.ts` and put their evaluation rules in `agent/RUBRIC.md`!
      - If their original folder had a `.env` file, check *only the variable names* (never print secret values in chat!) and let them know which external service keys we'll connect safely in Step 5.
-- **If they describe a brand-new agent in plain English:**
-  - Write clear rules in `agent/RUBRIC.md`, `agent/workspace/CLAUDE.md` + `AGENTS.md`, and customize `src/agent/collector.ts` to fetch the data they asked for!
+- **If they describe a brand-new agent (or a multi-agent team!) in plain English:**
+  - Write clear rules in `agent/RUBRIC.md`, `agent/workspace/CLAUDE.md` + `AGENTS.md` + `GEMINI.md`, and customize `src/agent/collector.ts`!
+  - If they want an **Orchestrator + Implementers + QA Reviewer** workflow (or want to mix Claude, Codex, and Gemini across roles), set `AGENT_MODE="team"` and configure `agent/team.json` and `agent/roles/*.md`! *(Tip: If running 3+ heavy parallel implementers, recommend `GCE_MACHINE_TYPE="e2-small"` or `"e2-medium"`.)*
 
 ### Step 3: Schedule & Dashboard Preferences
 Ask:

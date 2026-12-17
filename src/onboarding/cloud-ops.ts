@@ -138,7 +138,7 @@ export interface WizardSettingsInput {
   agentName: string;
   agentSlug?: string;
   cli: "claude" | "codex" | "gemini" | "agy" | "mock";
-  mode: "pipeline" | "workspace" | "hybrid";
+  mode: "pipeline" | "workspace" | "hybrid" | "team";
   selfImproveMode?: "off" | "propose" | "autonomous";
   scheduleInput: string;
   timezone: string;

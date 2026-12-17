@@ -39,6 +39,20 @@ ChatGPT Scheduled Tasks, Claude Scheduled Tasks, and Claude Artifacts are great 
 
 ---
 
+## Multi-Agent Teams (`AGENT_MODE=team`) vs. Codex / Claude Desktop Sessions
+
+Running parallel threads in **Codex Desktop** or **Claude Desktop** is great while you are actively coding at your desk—but LiftOff's built-in `Orchestrator -> Implementers -> QA Reviewer` mode ([`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md)) solves a fundamentally different problem:
+
+| Dimension | Codex Desktop / Claude Desktop Sessions | **LiftOff Cloud Multi-Agent (`AGENT_MODE=team`)** |
+|---|---|---|
+| **Who drives the handoffs?** | **You** sit in the chair opening tabs, nudging threads, and keeping your laptop awake. | **Unattended 24/7:** An Orchestrator wakes up on schedule/trigger, delegates to specialists, runs QA review, and publishes while your laptop is closed. |
+| **Cross-provider adversarial review** | Locked to **one** vendor per app (Claude subagents can't spawn Codex; Codex threads can't spawn Claude/Gemini). | **Mix & match per role (`agent/team.json`):** e.g. **Claude** orchestrates, **Codex** implements, and **Gemini/Claude** runs independent QA review—all on flat-rate subscriptions. |
+| **Per-role security sandboxes** | Broad tool permissions shared across an interactive session. | **Role-isolated:** Orchestrator & QA Reviewer run strictly `read-only`; each Implementer task gets an isolated sandbox directory, gated by Reviewer approval + secret scan. |
+| **Crash & retry resilience** | If your laptop sleeps or step 4/5 errors out, orchestration state is lost. | **SQLite stage checkpoints:** Completed specialist tasks are cached; rejected drafts auto-loop for a 1-pass revision, and VM restarts resume right where they left off. |
+| **Shared team audit trail** | Stuck inside one person's local desktop app history. | **Web Dashboard Execution Trace:** Teammates inspect the Orchestrator objective, specialist deliverable, and QA Reviewer verdict on every item (`/items/:id`). |
+
+---
+
 ## Not Technical? Start Right Inside Claude, Codex, or Gemini (Zero GitHub Required)
 
 Users **never need a GitHub account, `git`, or `github.com`**—both installation and cloud deployment work directly from chat:
@@ -85,9 +99,10 @@ Once your agent is created, you never need cloud consoles or server commands—j
 Inspired by production operations at **TNT Growth**, the friendly plain-English UX is backed by rigorous cloud engineering:
 
 - **Zero Surprise Token Bills (Guaranteed Subscription-Only):** Invokes `claude -p`, `codex exec`, or `gemini -p` headlessly—and **actively strips** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `GOOGLE_GENAI_USE_VERTEXAI` from child environments by default so runs strictly bill your flat-rate subscription (see [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
-- **Supports Both Agent Styles:**
-  1. **Workspace / Skill Agents (`agent/workspace/`):** Drop in `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, skills, `.mcp.json`, and scripts (`npm run agent:import -- ~/my-folder`).
-  2. **Structured Pipeline Agents (`src/agent/` + `agent/RUBRIC.md`):** Collect external signals, evaluate batches in a `read-only` sandbox with strict JSON Schemas, cache unchanged items by canonical SHA-256 in SQLite, and auto-retry validation failures once.
+- **Supports Three Execution Topologies (`AGENT_MODE`):**
+  1. **Workspace / Skill Agents (`workspace`):** Drop in `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, skills, `.mcp.json`, and scripts (`npm run agent:import -- ~/my-folder`).
+  2. **Structured Pipeline + Executive Briefing (`pipeline` / `hybrid`):** Collect external signals, evaluate batches in a `read-only` sandbox with strict JSON Schemas, cache unchanged items by canonical SHA-256 in SQLite, and auto-retry validation failures once.
+  3. **Multi-Agent Teams (`team` — `agent/team.json`):** Autonomous `Orchestrator -> Implementers -> Independent QA Reviewer` pipeline with isolated per-task sandboxes, automatic revision loops, and optional cross-provider mixing (`claude` + `codex` + `gemini`).
 - **Persistent Context Compaction & Self-Improvement (`src/agent/memory.ts`):** Maintains bounded cross-run memory (auto-compacted when entries grow past threshold and synced to `agent/workspace/.memory/MEMORY.md`), learns automatically from dashboard human overrides, and supports both **1-click human-approved rule proposals (`propose`)** and **opt-in autonomous self-editing (`autonomous`)** on `/memory`.
 - **Crash-Proof Recovery & Zero Re-Login:** Mid-run `step_cache` checkpoints survive VM reboots (`Restart=on-failure`), and **Claude, Codex, and Gemini** OAuth sessions are all backed up encrypted in Secret Manager so even replacing the VM never loses context or requires signing in again.
 - **Optional, Portable UI:** Run the built-in dashboard + JSON API on **GCP Cloud Run behind Identity-Aware Proxy (IAP)**, host it anywhere else (**Cloudflare, DigitalOcean, Fly.io, Render, Railway, Docker**, or a custom **Vercel/Next.js** frontend), or set `UI_ENABLED=false` for a pure headless runner.
@@ -150,6 +165,7 @@ npm run agent:serve
 | Guide | What It Covers |
 |---|---|
 | [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md) | Click-by-click guide to pre-install on your Claude Org (`claude.ai` or `managed-settings.json`), MDM, or `npx`. |
+| [`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md) | Configuring `Orchestrator -> Implementers -> Reviewer` teams and mixing Claude, Codex, and Gemini per role. |
 | [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md) | How subscription-only billing blocks API charges & how to switch accounts/providers in 1 step. |
 | [`ONBOARDING.md`](ONBOARDING.md) | Conversational plain-English onboarding playbook used by `/launch`, Claude, Codex, and Gemini. |
 | [`docs/MIGRATING.md`](docs/MIGRATING.md) | Detailed guide for migrating workspace/skill agents and data-pipeline agents. |

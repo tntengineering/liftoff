@@ -45,7 +45,8 @@ First, reassure the user in 2 friendly sentences about how billing and accounts 
 Then ask one friendly question at a time:
 1. **Which AI subscription & what should your agent do?**
    - Ask which subscription they'd like to power it (**Claude**, **ChatGPT Codex**, or **Google Gemini**—mentioning which ones preflight detected as already signed in on their computer!) and what they want the agent to do (or which local folder to import).
-   - Adapt `agent/RUBRIC.md`, `agent/workspace/`, and/or `src/agent/collector.ts` for them automatically!
+   - If they ask for a **multi-agent workflow** (e.g., an Orchestrator delegating to Researcher/Implementer specialists with an independent QA Reviewer—or mixing providers like Claude + Codex + Gemini across roles), set `AGENT_MODE="team"` and customize `agent/team.json` and `agent/roles/*.md` for them!
+   - Otherwise, adapt `agent/RUBRIC.md`, `agent/workspace/`, and/or `src/agent/collector.ts` automatically!
 2. **Schedule & Optional Web Dashboard:**
    - *"How often should it run (for example: 'Weekdays at 8:30am Eastern' or 'Every hour'), and would you like a private Google Sign-In web dashboard where you or teammates can view runs and click 'Run Now'?"*
    - If they want the dashboard, ask which email addresses should have access.

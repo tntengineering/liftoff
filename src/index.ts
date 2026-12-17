@@ -2,6 +2,7 @@ export * from "./agent/collector.ts";
 export * from "./agent/memory.ts";
 export * from "./agent/pipeline.ts";
 export * from "./agent/report.ts";
+export * from "./agent/team.ts";
 export * from "./cli-runner/index.ts";
 export * from "./config.ts";
 export * from "./onboarding/cloud-ops.ts";

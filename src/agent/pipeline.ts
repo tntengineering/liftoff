@@ -27,6 +27,7 @@ import {
   writeWorkspaceMemorySnapshot,
 } from "./memory.ts";
 import { renderStandaloneReportHtml } from "./report.ts";
+import { getUniqueTeamClis, loadTeamSpec, runMultiAgentTeam } from "./team.ts";
 
 export interface EvaluatedSignalOutput {
   id: string;
@@ -140,12 +141,17 @@ export async function runAgentPipeline(opts: {
     await updateStage("running", "Syncing state database and operator annotations");
     const syncInfo = await syncDatabaseFromStorage(dbPath, storage);
 
-    await updateStage("running", `Verifying ${config.cli} subscription authentication`);
-    const auth = await executor.checkAuthStatus(config.cli);
-    if (!auth.authenticated) {
-      throw new Error(
-        `Subscription CLI "${config.cli}" is not authenticated (${auth.detail}). ${auth.loginHint}`,
-      );
+    const teamSpec = config.mode === "team" ? loadTeamSpec(config.repoDir) : undefined;
+    const clisToVerify = teamSpec ? getUniqueTeamClis(config, teamSpec) : [config.cli];
+
+    for (const cliName of clisToVerify) {
+      await updateStage("running", `Verifying ${cliName} subscription authentication`);
+      const auth = await executor.checkAuthStatus(cliName);
+      if (!auth.authenticated) {
+        throw new Error(
+          `Subscription CLI "${cliName}" is not authenticated (${auth.detail}). ${auth.loginHint}`,
+        );
+      }
     }
 
     const db = new AgentDatabase(dbPath);
@@ -258,7 +264,28 @@ export async function runAgentPipeline(opts: {
         });
       }
 
-      if (config.mode === "workspace" || config.mode === "hybrid") {
+      if (config.mode === "team" && teamSpec) {
+        await updateStage(
+          "running",
+          `Running Multi-Agent Team (Orchestrator -> Implementers -> Reviewer)`,
+        );
+        const teamRes = await runMultiAgentTeam({
+          config,
+          teamSpec,
+          rawSignals,
+          effectiveRubric: memoryContext.effectiveRubric,
+          contextMarkdown: memoryContext.contextMarkdown,
+          runId,
+          runDir,
+          db,
+          executor,
+        });
+        items = teamRes.items;
+        cacheHits = teamRes.cacheHits;
+        evaluatedCount = teamRes.evaluatedCount;
+        retriedCount = teamRes.revisionsTriggered;
+        summaryMarkdown = teamRes.executiveSummary;
+      } else if (config.mode === "workspace" || config.mode === "hybrid") {
         await updateStage("running", `Executing workspace agent in ${config.workspaceDir}`);
         writeWorkspaceMemorySnapshot(config.workspaceDir, memoryContext.contextMarkdown);
         const contextLines = [

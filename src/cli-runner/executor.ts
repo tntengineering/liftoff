@@ -642,6 +642,41 @@ export class MockSubscriptionCliExecutor implements SubscriptionCliExecutor {
         };
       });
       return { evaluations };
+      // Deterministic mock support for Multi-Agent Orchestrator Plan schema
+      if (req.schema.properties?.executive_plan && req.schema.properties?.tasks) {
+        const tasks = itemMatches.map((m) => {
+          const item_id = m[1] ?? "unknown";
+          const body = m[2] ?? "";
+          const isUrgent = /urgent|outage|incident|breach|p1|fail/i.test(body);
+          const isHigh = /high|regression|blocked|stale/i.test(body);
+          const priority = isUrgent ? "critical" : isHigh ? "high" : "medium";
+          const action_required = isUrgent || isHigh;
+          return {
+            item_id,
+            assigned_role: action_required ? "implementer" : "researcher",
+            priority,
+            action_required,
+            owner: action_required ? "on-call" : "core-eng",
+            objective: action_required
+              ? `Draft concrete remediation steps for ${item_id}.`
+              : `Summarize status and evidence for ${item_id}.`,
+            acceptance_criteria: "Cite valid [ev-...] packet IDs and define a concrete next step.",
+          };
+        });
+        return {
+          executive_plan: `Orchestrated ${tasks.length} signal(s) across specialist roles.`,
+          tasks,
+        };
+      }
+    }
+
+    // Deterministic mock support for Multi-Agent QA Reviewer schema
+    if (req.schema.properties?.approved && req.schema.properties?.verdict_summary) {
+      return {
+        approved: true,
+        verdict_summary: "Verified against Orchestrator acceptance criteria and packet citations.",
+        required_fixes: [],
+      };
     }
 
     // Deterministic mock support for Memory Compaction schema
@@ -674,6 +709,22 @@ export class MockSubscriptionCliExecutor implements SubscriptionCliExecutor {
   }
 
   async executeWorkspaceAgent(req: WorkspaceExecutionRequest): Promise<WorkspaceExecutionResult> {
+    if (req.outputSchema?.properties?.deliverable_markdown) {
+      const citeMatches = [...req.prompt.matchAll(/\[(ev-[A-Za-z0-9_-]+)\]/g)].map((cm) => cm[1]!);
+      const uniqueCites = [...new Set(citeMatches)].slice(0, 2);
+      const deliverable = {
+        deliverable_markdown: `### Action Plan\n- Verified evidence ${uniqueCites.join(", ") || "(none)"}\n- Prepared remediation & stakeholder update.`,
+        next_step: "Execute specialist remediation plan and confirm recovery.",
+        summary: "Specialist completed investigation and prepared action plan.",
+        citations: uniqueCites,
+      };
+      return {
+        summaryText: deliverable.deliverable_markdown,
+        structuredOutput: deliverable,
+        durationMs: 5,
+      };
+    }
+
     const note =
       "Mock workspace agent inspected `agent/workspace/` instructions and verified operational readiness.";
     return {

@@ -201,6 +201,7 @@ export function renderSetupWizardPage(opts: {
             <span class="hint">Choose "Folder / Skills" if you imported a local project above</span>
             <select name="mode">
               <option value="hybrid" ${currentMode === "hybrid" ? "selected" : ""}>Hybrid — Evaluate items + write executive summary (Recommended)</option>
+              <option value="team" ${currentMode === "team" ? "selected" : ""}>Multi-Agent Team — Orchestrator &rarr; Implementers &rarr; QA Reviewer (agent/team.json)</option>
               <option value="workspace" ${currentMode === "workspace" ? "selected" : ""}>Folder / Skills Agent — Run my agent/workspace/ project</option>
               <option value="pipeline" ${currentMode === "pipeline" ? "selected" : ""}>Structured Triage — Score items against the rules below</option>
             </select>
