@@ -10,6 +10,10 @@ description: >-
 
 Use the built-in CLI helpers in `src/cli.ts` so the user never needs cloud consoles or GitHub:
 
+- **Add a zero-code connector, Slack/webhook digest, or official MCP server:**
+  `npm run agent:connect -- <slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|webhook> [--target <id/url>] [--mcp]`
+- **Import or host a daily-updating Claude Artifact (`.html` or `.jsx`/`.tsx`):**
+  `npm run agent:artifact -- <path-to-artifact>` (saved in `agent/artifact/` and served live at `/` with `window.__LIFTOFF_DATA__`)
 - **Teach a new permanent rule or trigger self-improvement reflection:**
   `node --experimental-strip-types src/cli.ts learn --rule "<rule>"` (or omit `--rule` to synthesize from recent overrides; `compact` compacts memory)
 - **Switch subscription account (e.g. personal -> company Team) or switch AI provider (`claude` | `codex` | `gemini`):**

@@ -3,6 +3,7 @@ import path from "node:path";
 import type { AgentConfig } from "../config.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import type { AgentDatabase } from "../storage/db.ts";
+import { collectConfiguredConnectorSignals } from "./connectors.ts";
 
 export interface EvidenceEntry {
   id: string;
@@ -32,8 +33,15 @@ export interface RawSignalItem {
  */
 export async function collectSignals(
   config: AgentConfig,
-  _db: AgentDatabase,
+  db: AgentDatabase,
 ): Promise<RawSignalItem[]> {
+  if (!process.env.AGENT_SIGNALS_FILE) {
+    const fromConnectors = await collectConfiguredConnectorSignals(config, db);
+    if (fromConnectors.activeSourcesCount > 0 || !fromConnectors.useSampleFallback) {
+      return fromConnectors.items;
+    }
+  }
+
   const customFile = process.env.AGENT_SIGNALS_FILE
     ? path.resolve(process.env.AGENT_SIGNALS_FILE)
     : path.join(config.repoDir, "agent", "sample-signals.json");

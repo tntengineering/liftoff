@@ -46,6 +46,8 @@ Then ask one friendly question at a time:
 1. **Which AI subscription & what should your agent do?**
    - Ask which subscription they'd like to power it (**Claude**, **ChatGPT Codex**, or **Google Gemini**—mentioning which ones preflight detected as already signed in on their computer!) and what they want the agent to do (or which local folder to import).
    - If they ask for a **multi-agent workflow** (e.g., an Orchestrator delegating to Researcher/Implementer specialists with an independent QA Reviewer—or mixing providers like Claude + Codex + Gemini across roles), set `AGENT_MODE="team"` and customize `agent/team.json` and `agent/roles/*.md` for them!
+   - If they already have a **Claude Artifact** (`.html` or `.jsx`/`.tsx`) they want updated daily, run `npm run agent:artifact -- "<file>"` (or save their Artifact code into `agent/artifact/`) and wire `window.__LIFTOFF_DATA__` so LiftOff hosts it live at `/`!
+   - If they want to pull from **Slack, ClickUp, HubSpot, Linear, GitHub, Notion, or any JSON API** (or post Slack/webhook digests) with zero code changes, run `npm run agent:connect -- <provider> ...`!
    - Otherwise, adapt `agent/RUBRIC.md`, `agent/workspace/`, and/or `src/agent/collector.ts` automatically!
 2. **Schedule & Optional Web Dashboard:**
    - *"How often should it run (for example: 'Weekdays at 8:30am Eastern' or 'Every hour'), and would you like a private Google Sign-In web dashboard where you or teammates can view runs and click 'Run Now'?"*
@@ -67,4 +69,4 @@ Then ask one friendly question at a time:
 2. Trigger their first live cloud run (`npm run agent:cloud -- run-now` on GCP, or `ssh <host> "sudo systemctl start <slug>-run.service"` on SSH servers) and celebrate by sharing:
    - Their clickable **Web Dashboard URL** (if enabled)
    - Their active schedule in plain English
-   - How to manage it anytime in plain English (`/status`, `/run-now`, `/learn`, `/switch-account`, `/share`, `/secrets`)!
+   - How to manage it anytime in plain English (`/status`, `/run-now`, `/connect`, `/learn`, `/switch-account`, `/share`, `/secrets`)!

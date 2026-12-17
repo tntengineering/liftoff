@@ -1,4 +1,5 @@
 export * from "./agent/collector.ts";
+export * from "./agent/connectors.ts";
 export * from "./agent/memory.ts";
 export * from "./agent/pipeline.ts";
 export * from "./agent/report.ts";
@@ -10,6 +11,7 @@ export * from "./onboarding/importer.ts";
 export * from "./onboarding/scaffolder.ts";
 export * from "./onboarding/schedule.ts";
 export * from "./security/redact.ts";
+export * from "./server/artifact-host.ts";
 export * from "./server/auth.ts";
 export * from "./server/serve.ts";
 export * from "./server/setup-wizard.ts";

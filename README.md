@@ -12,6 +12,8 @@
 <p align="center">
   <a href="#our-goal">💡 Our Goal</a> •
   <a href="#zero-github-quickstart">🚀 Quickstart (No GitHub)</a> •
+  <a href="#zero-code-connectors">🔌 Zero-Code Connectors</a> •
+  <a href="#claude-artifacts">🎨 Move a Claude Artifact</a> •
   <a href="#deploy-anywhere">🌍 Deploy Anywhere (No Lock-In)</a> •
   <a href="#why-liftoff">⚡ vs. Scheduled Tasks &amp; Artifacts</a> •
   <a href="#use-cases">🎯 Use Cases</a> •
@@ -30,6 +32,8 @@
 
 - 🚀 [**Plain-English, Zero-GitHub Onboarding**](#zero-github-quickstart) — Pre-install on your Claude Org / Codex fleet or click through the local browser wizard (`npm run setup`) with zero coding or `git` required.
 - 💸 [**$0 Extra API Billing & Instant Account Switching**](#subscription-only-billing) — Runs on your existing flat-rate Claude, ChatGPT Codex, or Google Gemini subscription while actively blocking pay-per-token API keys (`/switch-account` swaps seats or providers in one step).
+- 🔌 [**Zero-Code Connectors & Slack/Webhook Alerts**](#zero-code-connectors) — Connect Slack, ClickUp, HubSpot, Linear, GitHub, Notion, REST JSON feeds, and outbound Slack/webhook digests via `/connect` or dropdowns with zero code changes.
+- 🎨 [**Drop-In Daily Claude Artifact Hosting**](#claude-artifacts) — Drop any `.html` or React `.jsx`/`.tsx` Claude Artifact into `agent/artifact/` to turn it into a permanent, authenticated team app with live SQLite data, 90-day history, and two-way saved edits.
 - 🌍 [**Deploy Anywhere — Zero Platform Lock-In**](#deploy-anywhere) — 1-command deploy to Google Cloud (`provision-gcp.sh`), *any* DigitalOcean / Hetzner / Lightsail / Linux server (`deploy-ssh-vm.sh`), or Docker Compose (`docker-compose.yml`), backed by pluggable Local, GCS, or S3/R2 storage.
 - 🤝 [**Autonomous Multi-Agent Teams (`Orchestrator -> Implementers -> QA`)**](#multi-agent-teams) — Mix Claude, Codex, and Gemini across specialist roles in isolated sandboxes with automatic QA revision loops.
 - 🧠 [**Persistent Cross-Run Memory & Safe Self-Improvement**](#memory-and-self-improvement) — Bounded SQLite memory with auto-compaction plus a self-improvement loop that learns from human dashboard overrides (`propose` 1-click approval or `autonomous` mode).
@@ -65,6 +69,50 @@ ChatGPT Scheduled Tasks, Claude Scheduled Tasks, and Claude Artifacts are great 
 - **Support & Escalation Watchdog:** Polls Intercom, Zendesk, or Slack channels every 15 minutes during business hours, spots unacknowledged P1s or sentiment drops, and lets on-call operators click **"Trigger Run Now"** or override priorities in the browser.
 - **Daily Ad Pacing, Finance & Competitor Briefings:** Pulls ad spend, analytics, or competitor pricing/changelog updates overnight, tracks week-over-week trends in SQLite, and has an executive briefing waiting before your 8:30 AM standup.
 - **"Graduate My Local Agent Folder" Without a Rewrite:** Take any working `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` folder of skills, `.mcp.json` servers, and Python/Node scripts off your laptop so your team can rely on it while you're on vacation—without rewriting it onto per-token OpenAI/Anthropic SDKs and managed databases.
+
+---
+
+<a id="zero-code-connectors"></a>
+## 🔌 Zero-Code Connectors & Alerts (Slack, ClickUp, HubSpot, Linear, Notion & More)
+
+Adding new data sources or notifications **requires zero code changes**. Type **`/connect`** in chat, pick from the dropdowns in `npm run setup`, or edit [`agent/connectors.json`](agent/connectors.json) (full guide in [`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md)):
+
+| Integration Mode | Built-In Zero-Code Providers | How It Works |
+|---|---|---|
+| **Inbound Data Pollers (`sources`)** | **Slack**, **ClickUp**, **HubSpot** (`tickets` / `deals` / `contacts`), **Linear**, **GitHub**, **Any REST JSON URL (`http-json`)** | Automatically polled on schedule, scrubbed for leaked secrets, and deduplicated via SQLite's SHA-256 cache before calling your subscription CLI. |
+| **Outbound Digests & Hooks (`notifications`)** | **Slack Incoming Webhook**, **Slack Bot Channel**, **Generic Outbound Webhook** (Zapier / Make / n8n / Microsoft Teams) | Posts action-required digests + priorities automatically when a scheduled or on-demand run completes. |
+| **1-Click Official MCP Tools (`--mcp`)** | **Slack**, **ClickUp**, **HubSpot**, **Linear**, **GitHub**, **Notion** | Writes `agent/workspace/.mcp.json` so `workspace` and `team` runs get interactive search/read/write MCP tools—with tokens kept solely in RAM `tmpfs` via `/secrets`. |
+
+```bash
+# Examples — zero TypeScript edits required:
+npm run agent:connect -- clickup --target "90120001"
+npm run agent:connect -- hubspot --target "deals"
+npm run agent:connect -- slack-digest
+npm run agent:connect -- notion --mcp
+```
+
+---
+
+<a id="claude-artifacts"></a>
+## 🎨 Already Have a Daily Claude Artifact? Move It to LiftOff in 30 Seconds
+
+If you already have an `.html` or React (`.jsx` / `.tsx`) **Claude Artifact** that runs daily and updates metrics, queues, or briefings, you don't have to rebuild it in Next.js or Vite:
+
+1. **Drop your Artifact file in as-is:** Paste it into `npm run setup`, ask `/connect`, or run:
+   ```bash
+   npm run agent:artifact -- ~/Downloads/my-daily-artifact.jsx
+   ```
+2. **Automatic live data & zero build step:** LiftOff serves your `.html` or React/Tailwind `.jsx` directly at `/` behind Google Sign-In / Cloudflare Access, injects every run's structured SQLite output into `window.__LIFTOFF_DATA__` (and `{ data, liftoff }` React props), adds a slim historical run switcher + **"Run Now"** bar, and wires `window.liftoff.saveNote(...)` for two-way persistence.
+
+### Why Move a Daily-Updating Artifact to LiftOff? (Beyond "Artifacts Are for Prototypes")
+
+Even when a Claude Artifact already refreshes on a daily schedule inside Claude, teams hit five concrete operational ceilings that LiftOff solves immediately:
+
+1. **One Permanent, Authenticated Team URL (No Buried Chat Threads):** Scheduled updates inside Claude generate new chat turns or static snapshot links you have to re-share. LiftOff hosts your exact Artifact at **one permanent URL** (e.g. `ops.yourcompany.com`) gated by Google Sign-In or Cloudflare Access—everyone bookmarks it once and sees fresh data every morning.
+2. **90-Day SQLite Trend Memory & SHA-256 Caching (Zero Context-Window Amnesia or Quota Burn):** Updating an Artifact daily in a chat thread either forgets last month's baselines or stuffs growing history into the prompt until accuracy degrades and subscription rate limits trigger. LiftOff stores 90 days of structured SQLite runs, skips unchanged items via SHA-256 caching, and adds a 1-click **time-machine dropdown** to inspect any past day's snapshot.
+3. **Two-Way Team State That Feeds Tomorrow's Run (`window.liftoff.saveNote`):** Checkboxes, owner assignments, or `localStorage` edits inside a Claude Artifact are trapped on one person's browser and wiped whenever a new Artifact renders. In LiftOff, clicking *"Mark Resolved"* or changing a priority in your Artifact saves durably to cloud storage—visible to every teammate **and** injected into tomorrow morning's AI evaluation (plus the self-improvement loop!).
+4. **Server-Side API Pagination & RAM-Only Secret Isolation:** Browser-sandboxed Artifacts hit CORS walls against HubSpot, ClickUp, Linear, or internal APIs and can never safely hold API tokens, while chat connectors truncate big payloads. LiftOff fetches & paginates your APIs server-side using Secret Manager keys mounted only in RAM (`tmpfs`), scrubs secrets, and hands clean JSON (`window.__LIFTOFF_DATA__`) to your UI.
+5. **Proactive Slack/Webhook Alerts + Zero Single-Employee Seat Fragility:** Your daily update doesn't sit silently waiting for someone to open Claude—LiftOff pushes urgent digests straight to **Slack or webhooks**, and if the original creator goes on PTO or changes roles, `/switch-account` swaps the underlying Claude, Codex, or Gemini seat in 30 seconds without rebuilding anything.
 
 ---
 
@@ -133,6 +181,7 @@ Once your agent is created, you never need cloud consoles or server commands—j
 | **`/launch`** | Conversational wizard to build/import, test, and deploy your agent to the cloud. |
 | **`/status`** | Checks cloud health, your schedule, recent logs, and gives you your live dashboard link. |
 | **`/run-now`** | Triggers an immediate cloud run and summarizes what your agent found. |
+| **`/connect`** | Connects Slack, ClickUp, HubSpot, Linear, GitHub, Notion, webhooks—or imports a Claude Artifact with zero code changes. |
 | **`/learn <rule>`** | Teaches your agent a new permanent rule, reviews self-improvement proposals, or compacts memory. |
 | **`/switch-account`** | Switches from a personal account to a work/team account—or switches between **Claude**, **Codex**, and **Gemini**! |
 | **`/share teammate@company.com`** | Grants (or revokes) Google Sign-In access to your private web dashboard. |
@@ -174,7 +223,8 @@ Today you can already deploy to **Google Cloud**, **any SSH Linux VPS** (Digital
 
 - [ ] **Automated API Provisioners (`doctl` & Cloudflare):** 1-click VM/container creation on **DigitalOcean** and **Cloudflare Containers / Workers** without even creating a droplet first.
 - [ ] **Native Fly.io & AWS Lightsail CLI Provisioners:** Automated `flyctl` Machine + Tigris setup and 1-command AWS Lightsail + S3 + SSM setup.
-- [ ] **Plug-and-Play Connector & Notification Starters:** Drop-in templates for Slack digests, Linear, ClickUp, Gmail, Notion, HubSpot, and inbound webhooks.
+- [x] **Zero-Code Connectors, Alerts & Drop-In Claude Artifact Hosting:** Shipped! Built-in adapters for Slack, ClickUp, HubSpot, Linear, GitHub, Notion MCP, REST JSON feeds, Slack/webhook digests, and zero-build `.html`/`.jsx` Claude Artifacts.
+- [ ] **More Zero-Code Enterprise Connectors:** Native adapters for Gmail/Google Workspace, Jira, Zendesk, Intercom, Stripe, and inbound webhook signature verification.
 
 ---
 
@@ -197,6 +247,8 @@ npm run agent:serve
 | Command | Description |
 |---|---|
 | `npm run setup` | Opens the local point-and-click Setup Wizard (`http://127.0.0.1:8080/setup`). |
+| `npm run agent:connect -- <p>` | Adds a zero-code connector, Slack/webhook digest, or MCP server (`agent/connectors.json` / `.mcp.json`). |
+| `npm run agent:artifact -- <f>` | Hosts an existing `.html` or `.jsx`/`.tsx` Claude Artifact live at `/` with SQLite data & saved notes. |
 | `npm run agent:import -- <dir>` | Copies an existing local agent folder into `agent/workspace/` (skipping `.env`/keys). |
 | `npm run agent:cloud -- <cmd>` | Zero-console helpers (`preflight`, `deploy`, `switch-account`, `status`, `run-now`, `logs`, `share`, `revoke`, `add-secret`). |
 | `npm run agent:init` | Creates `agent.config.env` and `.env` from templates. |
@@ -214,6 +266,7 @@ npm run agent:serve
 | Guide | What It Covers |
 |---|---|
 | [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md) | Click-by-click guide to pre-install on your Claude Org (`claude.ai` or `managed-settings.json`), MDM, or `npx`. |
+| [`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md) | Zero-code connectors (Slack, ClickUp, HubSpot, Linear, Notion, webhooks) & migrating daily Claude Artifacts. |
 | [`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md) | Configuring `Orchestrator -> Implementers -> Reviewer` teams and mixing Claude, Codex, and Gemini per role. |
 | [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md) | How subscription-only billing blocks API charges & how to switch accounts/providers in 1 step. |
 | [`ONBOARDING.md`](ONBOARDING.md) | Conversational plain-English onboarding playbook used by `/launch`, Claude, Codex, and Gemini. |

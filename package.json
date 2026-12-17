@@ -50,6 +50,8 @@
     "start": "node dist/cli.js",
     "setup": "node --experimental-strip-types src/cli.ts setup",
     "agent:cloud": "node --experimental-strip-types src/cli.ts cloud",
+    "agent:connect": "node --experimental-strip-types src/cli.ts connect",
+    "agent:artifact": "node --experimental-strip-types src/cli.ts import-artifact",
     "agent:import": "node --experimental-strip-types src/cli.ts import",
     "agent:run": "node --experimental-strip-types src/cli.ts run",
     "agent:serve": "node --experimental-strip-types src/cli.ts serve",

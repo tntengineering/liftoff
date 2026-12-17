@@ -39,6 +39,9 @@ Then ask:
      - If it's a prompt/skill/MCP workspace project, set `AGENT_MODE="workspace"` (or `"hybrid"`).
      - If it contains Python/JS/TS scripts that pull external data (Slack, ClickUp, Linear, HubSpot, Gmail, etc.), wire or wrap that data collection cleanly inside `src/agent/collector.ts` and put their evaluation rules in `agent/RUBRIC.md`!
      - If their original folder had a `.env` file, check *only the variable names* (never print secret values in chat!) and let them know which external service keys we'll connect safely in Step 5.
+- **If they have an existing daily Claude Artifact (`.html` or `.jsx`/`.tsx`) or want to connect Slack, ClickUp, HubSpot, Linear, GitHub, Notion, or webhooks:**
+  - Use **zero-code connectors** (`npm run agent:connect -- <slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|webhook> [--target ...] [--mcp]`) so `agent/connectors.json` or `agent/workspace/.mcp.json` handles data collection and Slack/webhook alerts with zero custom code!
+  - If they have a **Claude Artifact**, drop it into `agent/artifact/` via `npm run agent:artifact -- "<path>"` (and optionally wire `window.__LIFTOFF_DATA__` + `window.liftoff.saveNote(...)`) so LiftOff hosts their exact UI live at `/` with historical run snapshots and persistent team edits!
 - **If they describe a brand-new agent (or a multi-agent team!) in plain English:**
   - Write clear rules in `agent/RUBRIC.md`, `agent/workspace/CLAUDE.md` + `AGENTS.md` + `GEMINI.md`, and customize `src/agent/collector.ts`!
   - If they want an **Orchestrator + Implementers + QA Reviewer** workflow (or want to mix Claude, Codex, and Gemini across roles), set `AGENT_MODE="team"` and configure `agent/team.json` and `agent/roles/*.md`! *(Tip: If running 3+ heavy parallel implementers, recommend `GCE_MACHINE_TYPE="e2-small"` or `"e2-medium"`.)*
@@ -68,4 +71,4 @@ Ask where they prefer to host their agent (**Google Cloud**, **any DigitalOcean 
   1. Mention upfront: *"This runs on Google Cloud's smallest micro server (~$0–$7/month, often covered by free tier) and uses your existing subscription so there are zero per-token AI charges."*
   2. If `gcloud` isn't installed/logged in, guide `gcloud auth login`, let them pick from `gcpProjects` found in Step 1, and save `GCP_PROJECT_ID` in `agent.config.env`.
   3. Run `./deploy/provision-gcp.sh` (or `--no-ui`), connect secrets if needed (`npm run agent:cloud -- add-secret`), run `./deploy/connect-subscription.sh`, and verify their first cloud run (`npm run agent:cloud -- run-now`).
-- **Hand Off:** Give them their clickable Dashboard URL (if enabled), their plain-English schedule, and their everyday commands (`/status`, `/run-now`, `/learn`, `/switch-account`, `/share`, `/secrets`)!
+- **Hand Off:** Give them their clickable Dashboard URL (if enabled), their plain-English schedule, and their everyday commands (`/status`, `/run-now`, `/connect`, `/learn`, `/switch-account`, `/share`, `/secrets`)!

@@ -6,6 +6,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
+  enableMcpPreset,
+  loadConnectorsConfig,
+  saveConnectorsConfig,
+} from "./agent/connectors.ts";
+import {
   isSafeLearnedRule,
   recordRunMemoryAndCompact,
   runSelfImprovementPass,
@@ -24,6 +29,7 @@ import {
 import { importLocalAgentFolder } from "./onboarding/importer.ts";
 import { installGlobalSkills, scaffoldAgentProject } from "./onboarding/scaffolder.ts";
 import { parseHumanSchedule } from "./onboarding/schedule.ts";
+import { saveCustomArtifact } from "./server/artifact-host.ts";
 import { startUiServer } from "./server/serve.ts";
 import {
   AgentDatabase,
@@ -43,6 +49,8 @@ Easy Onboarding & Day-2 Commands:
   install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)
   create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
+  connect <provider>    Add a zero-code connector, Slack/webhook alert, or MCP server (--target ..., --mcp)
+  import-artifact <f>   Drop in an HTML or React (.jsx/.tsx) Claude Artifact to host live at /
   import <folder>       Copy an existing local Claude/Codex agent folder into agent/workspace/
   cloud <subcommand>    Zero-console cloud helpers:
                           preflight              Check laptop logins & list GCP projects (JSON)
@@ -317,6 +325,8 @@ async function main(): Promise<void> {
       schedule: { type: "string" },
       timezone: { type: "string" },
       rule: { type: "string" },
+      target: { type: "string" },
+      mcp: { type: "boolean", default: false },
       system: { type: "boolean", default: false },
       "interval-secs": { type: "string" },
       "dry-run": { type: "boolean", default: false },
@@ -387,7 +397,7 @@ async function main(): Promise<void> {
     case "import": {
       const sourceFolder = positionals[1];
       if (!sourceFolder) {
-        throw new Error("Usage: agent-starter import <path-to-local-agent-folder>");
+        throw new Error("Usage: liftoff import <path-to-local-agent-folder>");
       }
       const config = loadConfig(overrides);
       const res = importLocalAgentFolder(sourceFolder, config.workspaceDir);
@@ -402,6 +412,115 @@ async function main(): Promise<void> {
           2,
         ),
       );
+      break;
+    }
+    case "import-artifact": {
+      const srcFile = positionals[1];
+      if (!srcFile || !fs.existsSync(srcFile)) {
+        throw new Error("Usage: liftoff import-artifact <path-to-artifact.html-or-artifact.jsx>");
+      }
+      const ext = path.extname(srcFile).toLowerCase();
+      const kind = ext === ".jsx" || ext === ".tsx" ? "react" : "html";
+      const savedPath = saveCustomArtifact(process.cwd(), {
+        kind,
+        code: fs.readFileSync(srcFile, "utf8"),
+      });
+      console.log(`Hosted Claude Artifact (${kind}) at: ${savedPath}`);
+      break;
+    }
+    case "connect": {
+      const provider = (positionals[1] ?? "").trim().toLowerCase();
+      if (!provider) {
+        throw new Error(
+          "Usage: liftoff connect <slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|webhook> [--target <id/url>] [--mcp]",
+        );
+      }
+      const config = loadConfig(overrides);
+      const targetVal = (values.target ?? positionals[2] ?? "").trim();
+      if (values.mcp || provider === "notion") {
+        const { mcpJsonPath, preset } = enableMcpPreset(
+          config.repoDir,
+          config.workspaceDir,
+          provider,
+        );
+        console.log(
+          JSON.stringify(
+            {
+              mode: "mcp",
+              preset: preset.id,
+              mcpJsonPath,
+              requiredSecrets: preset.requiredEnvVars,
+            },
+            null,
+            2,
+          ),
+        );
+        break;
+      }
+
+      const connCfg = loadConnectorsConfig(config.repoDir);
+      if (provider === "slack-digest") {
+        connCfg.notifications.push({
+          id: `slack-digest-${connCfg.notifications.length + 1}`,
+          type: "slack-webhook",
+          webhookEnvVar: "SLACK_WEBHOOK_URL",
+        });
+      } else if (provider === "webhook") {
+        connCfg.notifications.push({
+          id: `webhook-${connCfg.notifications.length + 1}`,
+          type: "webhook",
+          url: targetVal || undefined,
+          urlEnvVar: targetVal ? undefined : "OUTBOUND_WEBHOOK_URL",
+        });
+      } else if (provider === "slack") {
+        connCfg.sources.push({
+          id: `slack-${connCfg.sources.length + 1}`,
+          type: "slack",
+          channels: targetVal ? targetVal.split(",").map((s) => s.trim()) : ["C00000000"],
+        });
+      } else if (provider === "clickup") {
+        connCfg.sources.push({
+          id: `clickup-${connCfg.sources.length + 1}`,
+          type: "clickup",
+          listIds: targetVal ? targetVal.split(",").map((s) => s.trim()) : ["000000"],
+        });
+      } else if (provider === "hubspot") {
+        const objType =
+          targetVal === "deals" || targetVal === "contacts" ? targetVal : "tickets";
+        connCfg.sources.push({
+          id: `hubspot-${connCfg.sources.length + 1}`,
+          type: "hubspot",
+          objectType: objType,
+        });
+      } else if (provider === "linear") {
+        connCfg.sources.push({
+          id: `linear-${connCfg.sources.length + 1}`,
+          type: "linear",
+          teamKey: targetVal || undefined,
+        });
+      } else if (provider === "github") {
+        connCfg.sources.push({
+          id: `github-${connCfg.sources.length + 1}`,
+          type: "github",
+          repo: targetVal || "owner/repo",
+        });
+      } else if (provider === "http-json") {
+        if (!targetVal) {
+          throw new Error("liftoff connect http-json requires --target <https://...>");
+        }
+        connCfg.sources.push({
+          id: `http-${connCfg.sources.length + 1}`,
+          type: "http-json",
+          url: targetVal,
+        });
+      } else {
+        throw new Error(
+          `Unknown connector "${provider}". Supported: slack, clickup, hubspot, linear, github, notion, http-json, slack-digest, webhook`,
+        );
+      }
+
+      const savedFile = saveConnectorsConfig(config.repoDir, connCfg);
+      console.log(`Updated zero-code connectors in: ${savedFile}`);
       break;
     }
     case "resolve-schedule": {

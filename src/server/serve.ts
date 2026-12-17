@@ -3,6 +3,11 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import {
+  enableMcpPreset,
+  loadConnectorsConfig,
+  saveConnectorsConfig,
+} from "../agent/connectors.ts";
 import { runAgentPipeline } from "../agent/pipeline.ts";
 import { type AgentConfig, loadConfig } from "../config.ts";
 import { runOnboardingPreflight, saveWizardSettings } from "../onboarding/cloud-ops.ts";
@@ -15,6 +20,11 @@ import {
   type PipelineTriggerRequest,
 } from "../storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
+import {
+  detectCustomArtifact,
+  renderHostedArtifactPage,
+  saveCustomArtifact,
+} from "./artifact-host.ts";
 import { authenticateRequest } from "./auth.ts";
 import { renderSetupWizardPage } from "./setup-wizard.ts";
 import {
@@ -210,6 +220,111 @@ export async function startUiServer(opts: {
           return;
         }
 
+        if (req.method === "POST" && pathname === "/setup/add-connector") {
+          const params = new URLSearchParams(await readRequestBody(req));
+          const kind = (params.get("connector_kind") ?? "").trim();
+          const target = (params.get("connector_target") ?? "").trim();
+          try {
+            if (kind.startsWith("mcp:")) {
+              const presetId = kind.slice(4);
+              const { preset } = enableMcpPreset(config.repoDir, config.workspaceDir, presetId);
+              redirect(
+                res,
+                `/setup?flash=${encodeURIComponent(
+                  `Enabled ${preset.label} in agent/workspace/.mcp.json! Required secret(s): ${preset.requiredEnvVars.join(", ")}`,
+                )}`,
+              );
+              return;
+            }
+
+            const connCfg = loadConnectorsConfig(config.repoDir);
+            if (kind === "slack-digest") {
+              connCfg.notifications.push({
+                id: `slack-digest-${Date.now()}`,
+                type: "slack-webhook",
+                webhookEnvVar: "SLACK_WEBHOOK_URL",
+              });
+              saveConnectorsConfig(config.repoDir, connCfg);
+              redirect(
+                res,
+                `/setup?flash=${encodeURIComponent(
+                  "Added outbound Slack digest! Set SLACK_WEBHOOK_URL via /secrets or .env.",
+                )}`,
+              );
+              return;
+            }
+            if (kind === "webhook-out") {
+              connCfg.notifications.push({
+                id: `webhook-${Date.now()}`,
+                type: "webhook",
+                url: target || undefined,
+                urlEnvVar: target ? undefined : "OUTBOUND_WEBHOOK_URL",
+              });
+              saveConnectorsConfig(config.repoDir, connCfg);
+              redirect(res, `/setup?flash=${encodeURIComponent("Added outbound webhook notification!")}`);
+              return;
+            }
+
+            const id = `${kind}-${connCfg.sources.length + 1}`;
+            if (kind === "slack") {
+              connCfg.sources.push({
+                id,
+                type: "slack",
+                channels: target.split(",").map((s) => s.trim()).filter(Boolean),
+              });
+            } else if (kind === "clickup") {
+              connCfg.sources.push({
+                id,
+                type: "clickup",
+                listIds: target.split(",").map((s) => s.trim()).filter(Boolean),
+              });
+            } else if (kind === "hubspot") {
+              const objType =
+                target === "deals" || target === "contacts" ? target : "tickets";
+              connCfg.sources.push({ id, type: "hubspot", objectType: objType });
+            } else if (kind === "linear") {
+              connCfg.sources.push({ id, type: "linear", teamKey: target || undefined });
+            } else if (kind === "github") {
+              connCfg.sources.push({ id, type: "github", repo: target || "owner/repo" });
+            } else if (kind === "http-json") {
+              connCfg.sources.push({ id, type: "http-json", url: target });
+            } else {
+              throw new Error(`Unknown connector kind "${kind}"`);
+            }
+            saveConnectorsConfig(config.repoDir, connCfg);
+            redirect(
+              res,
+              `/setup?flash=${encodeURIComponent(`Added zero-code "${kind}" connector to agent/connectors.json!`)}`,
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
+          }
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/save-artifact") {
+          const params = new URLSearchParams(await readRequestBody(req));
+          const artifactKind = params.get("artifact_kind") === "react" ? "react" : "html";
+          const code = (params.get("artifact_code") ?? "").trim();
+          try {
+            if (!code) {
+              throw new Error("Paste your Claude Artifact HTML or React JSX code first.");
+            }
+            const savedPath = saveCustomArtifact(config.repoDir, { kind: artifactKind, code });
+            redirect(
+              res,
+              `/setup?flash=${encodeURIComponent(
+                `Saved custom Claude Artifact (${path.basename(savedPath)})! Click "View Dashboard" to preview it live.`,
+              )}`,
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
+          }
+          return;
+        }
+
         if (req.method === "POST" && pathname === "/setup/save") {
           const params = new URLSearchParams(await readRequestBody(req));
           try {
@@ -334,6 +449,53 @@ export async function startUiServer(opts: {
           },
           corsOrigin,
         );
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/data") {
+        const hasDb = await ensureSyncedDb(forceRefresh);
+        const pipelineStatus = await readPipelineStatus();
+        if (!hasDb) {
+          sendJson(
+            res,
+            200,
+            {
+              agentName: config.name,
+              viewer,
+              run: null,
+              runs: [],
+              items: [],
+              annotations: [],
+              pipelineStatus,
+            },
+            corsOrigin,
+          );
+          return;
+        }
+        const db = new AgentDatabase(serveDbPath, { readOnly: true });
+        try {
+          const runs = db.listRuns(30);
+          const wantedRunId = reqUrl.searchParams.get("run") ?? undefined;
+          const activeRun = db.getRun(wantedRunId) ?? runs[0] ?? null;
+          const items = activeRun ? db.queryItems({ runId: activeRun.runId }) : [];
+          const annotations = db.listAnnotations(undefined, undefined, 30);
+          sendJson(
+            res,
+            200,
+            {
+              agentName: config.name,
+              viewer,
+              run: activeRun,
+              runs,
+              items,
+              annotations,
+              pipelineStatus,
+            },
+            corsOrigin,
+          );
+        } finally {
+          db.close();
+        }
         return;
       }
 
@@ -515,7 +677,28 @@ export async function startUiServer(opts: {
 
       if (req.method === "GET" && pathname === "/") {
         const pipelineStatus = await readPipelineStatus();
+        const forceNativeView = reqUrl.searchParams.get("native") === "1";
+        const chromeless = reqUrl.searchParams.get("chromeless") === "1";
+        const customArtifact = !forceNativeView ? detectCustomArtifact(config.repoDir) : null;
+
         if (!hasDb) {
+          if (customArtifact) {
+            sendHtml(
+              res,
+              200,
+              renderHostedArtifactPage({
+                artifact: customArtifact,
+                agentName: config.name,
+                viewer,
+                runs: [],
+                items: [],
+                annotations: [],
+                pipelineStatus,
+                chromeless,
+              }),
+            );
+            return;
+          }
           sendHtml(
             res,
             200,
@@ -538,6 +721,26 @@ export async function startUiServer(opts: {
           const activeRun = db.getRun(wantedRunId) ?? runs[0];
           const items = activeRun ? db.queryItems({ runId: activeRun.runId }) : [];
           const annotations = db.listAnnotations(undefined, undefined, 15);
+
+          if (customArtifact) {
+            sendHtml(
+              res,
+              200,
+              renderHostedArtifactPage({
+                artifact: customArtifact,
+                agentName: config.name,
+                viewer,
+                runs,
+                activeRun,
+                items,
+                annotations,
+                pipelineStatus,
+                chromeless,
+              }),
+            );
+            return;
+          }
+
           const proposedRulesCount = db.listLearnedRules("proposed", 50).length;
           sendHtml(
             res,

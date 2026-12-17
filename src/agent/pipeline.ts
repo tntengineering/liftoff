@@ -20,6 +20,7 @@ import {
 } from "../storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { collectSignals, type RawSignalItem, renderSignalPacket } from "./collector.ts";
+import { dispatchConfiguredNotifications } from "./connectors.ts";
 import {
   buildEffectiveRubricAndContext,
   recordRunMemoryAndCompact,
@@ -443,21 +444,39 @@ export async function runAgentPipeline(opts: {
       db.close();
 
       let publishedDbVersion: string | undefined;
-      if (!dryRun && storage.kind !== "none") {
-        await updateStage("running", `Publishing SQLite snapshot and artifacts to ${storage.describe()}`);
-        const pub = await publishDatabaseToStorage(
-          dbPath,
-          storage,
-          runId,
-          syncInfo.remoteVersion,
-        );
-        publishedDbVersion = pub.uploadedVersion;
-        await storage.putObject(STORAGE_KEYS.latestHtml, reportHtml, {
-          contentType: "text/html; charset=utf-8",
-        });
-        await storage.putObject(STORAGE_KEYS.latestData, latestDataPayload, {
-          contentType: "application/json",
-        });
+      if (!dryRun) {
+        if (storage.kind !== "none") {
+          await updateStage(
+            "running",
+            `Publishing SQLite snapshot and artifacts to ${storage.describe()}`,
+          );
+          const pub = await publishDatabaseToStorage(
+            dbPath,
+            storage,
+            runId,
+            syncInfo.remoteVersion,
+          );
+          publishedDbVersion = pub.uploadedVersion;
+          await storage.putObject(STORAGE_KEYS.latestHtml, reportHtml, {
+            contentType: "text/html; charset=utf-8",
+          });
+          await storage.putObject(STORAGE_KEYS.latestData, latestDataPayload, {
+            contentType: "application/json",
+          });
+        }
+        try {
+          await dispatchConfiguredNotifications({
+            config,
+            run: tentativeRun,
+            items,
+          });
+        } catch (notifyErr) {
+          console.warn(
+            `[warn] Outbound notification error: ${
+              notifyErr instanceof Error ? notifyErr.message : String(notifyErr)
+            }`,
+          );
+        }
       }
 
       await updateStage("completed", "Run completed and published", true);

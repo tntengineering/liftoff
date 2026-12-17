@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+import { loadConnectorsConfig } from "../agent/connectors.ts";
 import { escapeHtml } from "../agent/report.ts";
 import { parseEnvFileContent } from "../config.ts";
 import type { PreflightReport } from "../onboarding/cloud-ops.ts";
 import { parseHumanSchedule, SCHEDULE_PRESETS } from "../onboarding/schedule.ts";
+import { detectCustomArtifact } from "./artifact-host.ts";
 
 const COMMON_TIMEZONES = [
   "America/New_York",
@@ -45,6 +47,13 @@ export function renderSetupWizardPage(opts: {
 
   const rubricPath = path.join(repoDir, "agent", "RUBRIC.md");
   const rubricText = fs.existsSync(rubricPath) ? fs.readFileSync(rubricPath, "utf8") : "";
+  const connCfg = loadConnectorsConfig(repoDir);
+  const customArtifact = detectCustomArtifact(repoDir);
+  const activeConnectorBadges = [
+    ...connCfg.sources.map((s) => `${s.type} (${s.id})`),
+    ...connCfg.notifications.map((n) => `notify:${n.type}`),
+    ...(connCfg.mcpServers ?? []).map((m) => `mcp:${m}`),
+  ];
 
   const currentName = cfg.AGENT_NAME || "My Autonomous Agent";
   const currentCli =
@@ -165,16 +174,70 @@ export function renderSetupWizardPage(opts: {
     </section>
 
     <section class="card">
-      <h2>2. Have an Existing Agent Folder on Your Computer? (Optional)</h2>
-      <p style="margin:0 0 12px;font-size:14px;color:#475569;">Paste the folder path of your working local Claude or Codex project (for example <code>~/Desktop/my-agent</code>). We'll copy its prompts, skills, and scripts into <code>agent/workspace/</code> while automatically skipping secret <code>.env</code> files.</p>
-      <form method="POST" action="/setup/import" style="display:flex;gap:10px;flex-wrap:wrap;">
+      <h2>2. Bring an Existing Folder or Daily Claude Artifact (Optional)</h2>
+      <p style="margin:0 0 10px;font-size:14px;color:#475569;"><strong>Option A — Local Agent Folder:</strong> Paste a folder path (e.g. <code>~/Desktop/my-agent</code>) to import its prompts, skills, and scripts.</p>
+      <form method="POST" action="/setup/import" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
         <input type="text" name="source_dir" placeholder="~/Desktop/my-local-agent" required style="flex:1;min-width:240px;" />
         <button type="submit" class="btn btn-outline">Import Folder</button>
+      </form>
+
+      <p style="margin:0 0 8px;font-size:14px;color:#475569;"><strong>Option B — Drop-In Claude Artifact:</strong> Paste your HTML or React (<code>.jsx</code>) Claude Artifact code below. LiftOff hosts it live at <code>/</code> and automatically feeds it daily SQLite data (<code>window.__LIFTOFF_DATA__</code>) + persistent team notes!${
+        customArtifact
+          ? ` <strong style="color:#15803d;">(Active: ${escapeHtml(path.basename(customArtifact.filePath))})</strong>`
+          : ""
+      }</p>
+      <form method="POST" action="/setup/save-artifact" style="display:grid;gap:10px;">
+        <div style="display:flex;gap:10px;align-items:center;">
+          <select name="artifact_kind" style="max-width:240px;">
+            <option value="react" ${customArtifact?.kind === "react" ? "selected" : ""}>React Claude Artifact (.jsx / .tsx)</option>
+            <option value="html" ${customArtifact?.kind === "html" ? "selected" : ""}>HTML / JS Claude Artifact (.html)</option>
+          </select>
+          <button type="submit" class="btn btn-outline">Host My Claude Artifact</button>
+        </div>
+        <textarea name="artifact_code" rows="4" placeholder="Paste your Claude Artifact HTML or React component code here...">${escapeHtml(
+          customArtifact?.sourceCode ?? "",
+        )}</textarea>
       </form>
     </section>
 
     <section class="card">
-      <h2>3. Plain-English Agent Settings</h2>
+      <h2>3. Zero-Code Connectors &amp; Alerts (Slack, ClickUp, HubSpot, Linear, MCPs)</h2>
+      <p style="margin:0 0 10px;font-size:14px;color:#475569;">Add data sources, Slack digests, or official MCP tools without touching code (saved to <code>agent/connectors.json</code> &amp; <code>agent/workspace/.mcp.json</code>).</p>
+      ${
+        activeConnectorBadges.length > 0
+          ? `<div style="margin-bottom:12px;font-size:13px;color:#1e3a8a;"><strong>Configured:</strong> ${escapeHtml(activeConnectorBadges.join(" • "))}</div>`
+          : ""
+      }
+      <form method="POST" action="/setup/add-connector" style="display:flex;gap:10px;flex-wrap:wrap;">
+        <select name="connector_kind" style="flex:1;min-width:220px;">
+          <optgroup label="Inbound Data Sources (Zero-Code)">
+            <option value="slack">Slack Channel Reader (SLACK_READ_TOKEN)</option>
+            <option value="clickup">ClickUp List Tasks (CLICKUP_API_TOKEN)</option>
+            <option value="hubspot">HubSpot CRM Tickets/Deals (HUBSPOT_ACCESS_TOKEN)</option>
+            <option value="linear">Linear Active Issues (LINEAR_API_KEY)</option>
+            <option value="github">GitHub Issues &amp; PRs (GITHUB_TOKEN)</option>
+            <option value="http-json">Any JSON API / Feed URL</option>
+          </optgroup>
+          <optgroup label="Outbound Alerts &amp; Digests">
+            <option value="slack-digest">Post Run Summary to Slack (SLACK_WEBHOOK_URL)</option>
+            <option value="webhook-out">Outbound Webhook (Zapier / Make / n8n / Teams)</option>
+          </optgroup>
+          <optgroup label="1-Click Official MCP Servers (Workspace Tools)">
+            <option value="mcp:slack">Slack Workspace MCP</option>
+            <option value="mcp:clickup">ClickUp MCP</option>
+            <option value="mcp:hubspot">HubSpot CRM MCP</option>
+            <option value="mcp:linear">Linear MCP</option>
+            <option value="mcp:github">GitHub MCP</option>
+            <option value="mcp:notion">Notion MCP</option>
+          </optgroup>
+        </select>
+        <input type="text" name="connector_target" placeholder="Channel ID (C0123...), ClickUp List ID, owner/repo, or URL" style="flex:1;min-width:220px;" />
+        <button type="submit" class="btn btn-outline">Add Connector</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>4. Plain-English Agent Settings</h2>
       <form method="POST" action="/setup/save">
         <div class="grid-2">
           <label class="field">
@@ -291,7 +354,7 @@ export function renderSetupWizardPage(opts: {
     </section>
 
     <section class="card">
-      <h2>4. Test Locally &amp; Launch to the Cloud</h2>
+      <h2>5. Test Locally &amp; Launch to the Cloud</h2>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:18px;">
         <form method="POST" action="/setup/test-run" style="margin:0;">
           <button type="submit" class="btn btn-dark">Run a Practice Test Now</button>

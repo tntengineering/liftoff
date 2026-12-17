@@ -29,6 +29,7 @@ const TEMPLATE_DIRS = [
   "agent",
   "deploy",
   "docs",
+  "plugins",
   ".claude",
   ".agents",
   ".github",
@@ -186,7 +187,7 @@ for f in package.json package-lock.json tsconfig.json tsconfig.build.json Docker
   fi
 done
 
-for d in src dist agent deploy docs .claude .agents .github; do
+for d in src dist agent deploy docs plugins .claude .agents .github; do
   if [[ -d "\${SRC_ROOT}/\${d}" ]]; then
     mkdir -p "\${DEST_DIR}/\${d}"
     cp -R "\${SRC_ROOT}/\${d}/." "\${DEST_DIR}/\${d}/"
