@@ -57,6 +57,7 @@ export function renderSetupWizardPage(opts: {
           ? "gemini"
           : "mock");
   const currentMode = cfg.AGENT_MODE || "hybrid";
+  const currentSelfImprove = cfg.AGENT_SELF_IMPROVE_MODE || "propose";
   const currentTimezone = cfg.AGENT_TIMEZONE || "America/New_York";
   const currentSchedule = cfg.AGENT_SCHEDULE || "weekdays at 8:00am";
   const currentUiEnabled = (cfg.UI_ENABLED ?? "true").toLowerCase() !== "false";
@@ -252,6 +253,16 @@ export function renderSetupWizardPage(opts: {
             <input type="text" name="admin_emails" value="${escapeHtml(currentEmails)}" placeholder="you@company.com, colleague@company.com" />
           </label>
         </div>
+
+        <label class="field">
+          Memory &amp; Self-Improvement Mode
+          <span class="hint">Remembers context across runs (even if the cloud VM restarts!) and learns from your dashboard overrides</span>
+          <select name="self_improve_mode">
+            <option value="propose" ${currentSelfImprove === "propose" ? "selected" : ""}>Guided Learning (Recommended) — Proposes new rules for 1-click approval</option>
+            <option value="autonomous" ${currentSelfImprove === "autonomous" ? "selected" : ""}>Autonomous Self-Editing — Automatically activates learned rules</option>
+            <option value="off" ${currentSelfImprove === "off" ? "selected" : ""}>Memory Only — Keep cross-run memory, disable automatic rule proposals</option>
+          </select>
+        </label>
 
         <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;margin:4px 0 16px;">
           <input type="checkbox" name="ui_enabled" value="true" ${currentUiEnabled ? "checked" : ""} />

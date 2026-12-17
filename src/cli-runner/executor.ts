@@ -643,6 +643,33 @@ export class MockSubscriptionCliExecutor implements SubscriptionCliExecutor {
       });
       return { evaluations };
     }
+
+    // Deterministic mock support for Memory Compaction schema
+    if (req.schema.properties?.compacted_summary) {
+      const entryLines = [...req.prompt.matchAll(/^- \[([^\]]+)\]\s*(.+)$/gm)].map(
+        (m) => `${m[1]}: ${m[2]}`,
+      );
+      return {
+        compacted_summary:
+          entryLines.length > 0
+            ? `Compacted ${entryLines.length} run(s): ${entryLines.slice(0, 3).join(" | ")}`
+            : "Compacted historical operational baseline.",
+        durable_facts: entryLines.slice(0, 3),
+      };
+    }
+
+    // Deterministic mock support for Self-Improvement Rule Proposal schema
+    if (req.schema.properties?.proposed_rules) {
+      const overrideMatches = [
+        ...req.prompt.matchAll(/^- Item (\S+) \(([^)]*)\) by [^:]+: "([^"]+)"$/gm),
+      ];
+      const proposed_rules = overrideMatches.slice(0, 2).map((m) => ({
+        rule_text: `When triaging items similar to ${m[1]} (${m[3]}), apply ${m[2] || "operator guidance"}.`,
+        rationale: `Learned from operator override on ${m[1]}: "${m[3]}"`,
+      }));
+      return { proposed_rules };
+    }
+
     return {};
   }
 

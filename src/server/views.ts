@@ -2,6 +2,8 @@ import { escapeHtml, renderPriorityBadge } from "../agent/report.ts";
 import type {
   AgentItemRecord,
   AnnotationRecord,
+  LearnedRuleRecord,
+  MemoryEntryRecord,
   PipelineStatus,
   RunRecord,
 } from "../storage/db.ts";
@@ -11,7 +13,7 @@ function pageShell(opts: {
   title: string;
   agentName: string;
   viewer: ViewerContext;
-  activeNav: "overview" | "items";
+  activeNav: "overview" | "items" | "memory";
   flashMessage?: string;
   bodyHtml: string;
 }): string {
@@ -53,6 +55,7 @@ function pageShell(opts: {
       <div>
         <a href="/" class="${opts.activeNav === "overview" ? "active" : ""}">Overview</a>
         <a href="/items" class="${opts.activeNav === "items" ? "active" : ""}">Items Explorer</a>
+        <a href="/memory" class="${opts.activeNav === "memory" ? "active" : ""}">Memory &amp; Learning</a>
         <a href="/api/status">JSON API</a>
       </div>
     </div>
@@ -76,11 +79,29 @@ export function renderOverviewPage(opts: {
   activeRun?: RunRecord;
   items: AgentItemRecord[];
   annotations: AnnotationRecord[];
+  proposedRulesCount?: number;
   pipelineStatus?: PipelineStatus | null;
   flashMessage?: string;
 }): string {
-  const { agentName, viewer, runs, activeRun, items, annotations, pipelineStatus, flashMessage } =
-    opts;
+  const {
+    agentName,
+    viewer,
+    runs,
+    activeRun,
+    items,
+    annotations,
+    proposedRulesCount = 0,
+    pipelineStatus,
+    flashMessage,
+  } = opts;
+
+  const proposedBannerHtml =
+    proposedRulesCount > 0
+      ? `<div class="status-bar" style="background:#fefce8;border-color:#fde047;color:#854d0e;">
+          <span><strong>Self-Improvement:</strong> ${proposedRulesCount} proposed rule(s) learned from recent overrides are awaiting review.</span>
+          <a href="/memory" style="color:#854d0e;font-weight:700;">Review &amp; Approve &rarr;</a>
+        </div>`
+      : "";
 
   const statusHtml = pipelineStatus
     ? `<div class="status-bar">
@@ -172,6 +193,7 @@ export function renderOverviewPage(opts: {
     flashMessage,
     bodyHtml: `
       ${statusHtml}
+      ${proposedBannerHtml}
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
         <form method="GET" action="/" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <label for="run-select" style="font-size:13px;font-weight:600;color:#475569;">Snapshot:</label>
@@ -449,6 +471,153 @@ export function renderItemDetailPage(opts: {
         </thead>
         <tbody>${historyRows}</tbody>
       </table>
+    `,
+  });
+}
+
+export function renderMemoryPage(opts: {
+  agentName: string;
+  viewer: ViewerContext;
+  selfImproveMode: string;
+  compactedSummary: string;
+  recentMemory: MemoryEntryRecord[];
+  proposedRules: LearnedRuleRecord[];
+  activeRules: LearnedRuleRecord[];
+  flashMessage?: string;
+}): string {
+  const {
+    agentName,
+    viewer,
+    selfImproveMode,
+    compactedSummary,
+    recentMemory,
+    proposedRules,
+    activeRules,
+    flashMessage,
+  } = opts;
+
+  const renderRuleActions = (rule: LearnedRuleRecord): string => {
+    if (!viewer.isAdmin) return "";
+    if (rule.status === "proposed") {
+      return `
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <form method="POST" action="/annotations" style="margin:0;">
+            <input type="hidden" name="target_kind" value="rule" />
+            <input type="hidden" name="target_id" value="${escapeHtml(rule.id)}" />
+            <input type="hidden" name="form_kind" value="rule_decision" />
+            <input type="hidden" name="status" value="active" />
+            <input type="hidden" name="redirect_to" value="/memory" />
+            <button type="submit" class="btn" style="background:#15803d;">Approve Rule</button>
+          </form>
+          <form method="POST" action="/annotations" style="margin:0;">
+            <input type="hidden" name="target_kind" value="rule" />
+            <input type="hidden" name="target_id" value="${escapeHtml(rule.id)}" />
+            <input type="hidden" name="form_kind" value="rule_decision" />
+            <input type="hidden" name="status" value="dismissed" />
+            <input type="hidden" name="redirect_to" value="/memory" />
+            <button type="submit" class="btn btn-secondary">Dismiss</button>
+          </form>
+        </div>`;
+    }
+    return `
+      <form method="POST" action="/annotations" style="margin:0;">
+        <input type="hidden" name="target_kind" value="rule" />
+        <input type="hidden" name="target_id" value="${escapeHtml(rule.id)}" />
+        <input type="hidden" name="form_kind" value="rule_decision" />
+        <input type="hidden" name="status" value="dismissed" />
+        <input type="hidden" name="redirect_to" value="/memory" />
+        <button type="submit" class="btn btn-secondary" style="padding:5px 10px;font-size:12px;">Retire</button>
+      </form>`;
+  };
+
+  const proposedHtml =
+    proposedRules.length === 0
+      ? `<p style="margin:0;color:#64748b;font-size:14px;">No pending rule proposals right now.</p>`
+      : proposedRules
+          .map(
+            (r) => `
+          <div style="border:1px solid #fde047;background:#fefce8;border-radius:8px;padding:14px;margin-bottom:10px;">
+            <div style="font-weight:600;color:#0f172a;">${escapeHtml(r.ruleText)}</div>
+            <div style="font-size:13px;color:#475569;margin-top:4px;">Why proposed: ${escapeHtml(r.rationale)}</div>
+            ${renderRuleActions(r)}
+          </div>`,
+          )
+          .join("");
+
+  const activeHtml =
+    activeRules.length === 0
+      ? `<p style="margin:0;color:#64748b;font-size:14px;">No learned rules active yet. Override an item or teach a rule below!</p>`
+      : activeRules
+          .map(
+            (r) => `
+          <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:600;color:#0f172a;">${escapeHtml(r.ruleText)}</div>
+              <div style="font-size:12px;color:#64748b;margin-top:3px;">Source: ${escapeHtml(r.source)}${r.approvedBy ? ` • Approved by ${escapeHtml(r.approvedBy)}` : ""}</div>
+            </div>
+            ${renderRuleActions(r)}
+          </div>`,
+          )
+          .join("");
+
+  const teachForm = viewer.isAdmin
+    ? `<form method="POST" action="/annotations" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+        <input type="hidden" name="target_kind" value="rule" />
+        <input type="hidden" name="target_id" value="" />
+        <input type="hidden" name="form_kind" value="manual_rule" />
+        <input type="hidden" name="redirect_to" value="/memory" />
+        <input type="text" name="note" placeholder="Teach a permanent rule in plain English (e.g. 'Treat Stripe webhook 5xx above 2% as critical')..." required style="flex:1;min-width:260px;" />
+        <button type="submit" class="btn">Add Active Rule</button>
+      </form>`
+    : "";
+
+  const recentMemHtml =
+    recentMemory.length === 0
+      ? `<p style="margin:0;color:#64748b;font-size:14px;">No recent uncompacted run notes.</p>`
+      : `<ul style="margin:0;padding-left:18px;font-size:14px;color:#334155;">
+          ${recentMemory
+            .map(
+              (m) =>
+                `<li style="margin-bottom:6px;"><code>${escapeHtml(m.runId)}</code> (${escapeHtml(m.createdAt)}): ${escapeHtml(m.summary)}</li>`,
+            )
+            .join("")}
+        </ul>`;
+
+  return pageShell({
+    title: "Memory & Self-Improvement",
+    agentName,
+    viewer,
+    activeNav: "memory",
+    flashMessage,
+    bodyHtml: `
+      <div class="status-bar">
+        <span><strong>Self-Improvement Mode:</strong> <code>${escapeHtml(selfImproveMode)}</code> (Memory &amp; learned rules sync durably to cloud storage so VM restarts never lose context)</span>
+      </div>
+
+      <section class="panel">
+        <h2 style="margin:0 0 10px;font-size:17px;">Proposed Self-Improvement Rules (${proposedRules.length})</h2>
+        ${proposedHtml}
+      </section>
+
+      <section class="panel">
+        <h2 style="margin:0 0 10px;font-size:17px;">Active Learned Rules (${activeRules.length})</h2>
+        ${activeHtml}
+        ${teachForm}
+      </section>
+
+      <section class="panel">
+        <h2 style="margin:0 0 8px;font-size:17px;">Compacted Long-Term Memory</h2>
+        ${
+          compactedSummary
+            ? `<pre style="white-space:pre-wrap;font-family:inherit;margin:0;font-size:14px;color:#1e293b;">${escapeHtml(compactedSummary)}</pre>`
+            : `<p style="margin:0;color:#64748b;font-size:14px;">Long-term compaction triggers automatically once recent run notes reach threshold (or run <code>liftoff compact</code>).</p>`
+        }
+      </section>
+
+      <section class="panel">
+        <h2 style="margin:0 0 10px;font-size:17px;">Recent Episodic Run Notes (${recentMemory.length})</h2>
+        ${recentMemHtml}
+      </section>
     `,
   });
 }

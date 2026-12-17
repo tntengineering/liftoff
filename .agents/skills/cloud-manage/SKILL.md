@@ -10,6 +10,8 @@ description: >-
 
 Use the built-in CLI helpers in `src/cli.ts` so the user never needs cloud consoles or GitHub:
 
+- **Teach a new permanent rule or trigger self-improvement reflection:**
+  `node --experimental-strip-types src/cli.ts learn --rule "<rule>"` (or omit `--rule` to synthesize from recent overrides; `compact` compacts memory)
 - **Switch subscription account (e.g. personal -> company Team) or switch AI provider (`claude` | `codex` | `gemini`):**
   `npm run agent:cloud -- switch-account [claude|codex|gemini]`
 - **Push updated rules, code, or schedule directly to Google Cloud (zero GitHub needed):**

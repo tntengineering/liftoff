@@ -5,6 +5,7 @@ dist-test/
 
 # Local runtime state & SQLite snapshots
 .agent-data/
+agent/workspace/.memory/
 release/
 *.db
 *.db-shm

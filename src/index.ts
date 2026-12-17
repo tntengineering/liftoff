@@ -1,4 +1,5 @@
 export * from "./agent/collector.ts";
+export * from "./agent/memory.ts";
 export * from "./agent/pipeline.ts";
 export * from "./agent/report.ts";
 export * from "./cli-runner/index.ts";

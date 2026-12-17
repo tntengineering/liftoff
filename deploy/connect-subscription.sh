@@ -163,6 +163,15 @@ if [[ "${TARGET_CLI}" == "codex" ]]; then
     --zone="${ZONE}" \
     -- -t "sudo -iu agent codex login --device-auth"
 
+  # Back up /home/agent/.codex/auth.json into Secret Manager so VM replacements never require re-login!
+  CODEX_SEC="${AGENT_SLUG}-codex-auth-json"
+  ensure_secret "${CODEX_SEC}"
+  if CODEX_AUTH_PAYLOAD="$(gcloud compute ssh "${VM_NAME}" --project="${PROJECT_ID}" --zone="${ZONE}" --command="sudo cat /home/agent/.codex/auth.json 2>/dev/null" 2>/dev/null)" && [[ -n "${CODEX_AUTH_PAYLOAD}" ]]; then
+    printf '%s\n' "${CODEX_AUTH_PAYLOAD}" | gcloud secrets versions add "${CODEX_SEC}" \
+      --project="${PROJECT_ID}" \
+      --data-file=- >/dev/null || true
+  fi
+
   sync_provider_to_vm_if_needed
   echo ""
   echo "Connected! '${AGENT_SLUG}' now runs on that ChatGPT Codex subscription."

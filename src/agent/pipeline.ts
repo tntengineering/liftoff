@@ -20,6 +20,12 @@ import {
 } from "../storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { collectSignals, type RawSignalItem, renderSignalPacket } from "./collector.ts";
+import {
+  buildEffectiveRubricAndContext,
+  recordRunMemoryAndCompact,
+  runSelfImprovementPass,
+  writeWorkspaceMemorySnapshot,
+} from "./memory.ts";
 import { renderStandaloneReportHtml } from "./report.ts";
 
 export interface EvaluatedSignalOutput {
@@ -159,11 +165,18 @@ export async function runAgentPipeline(opts: {
         "utf8",
       );
 
+      const baseRubric = fs.existsSync(config.rubricPath)
+        ? fs.readFileSync(config.rubricPath, "utf8")
+        : "Evaluate each item priority, owner, next_step, and summary grounded in evidence.";
+
+      const memoryContext = buildEffectiveRubricAndContext({
+        db,
+        baseRubric,
+        config,
+      });
+
       if (config.mode === "pipeline" || config.mode === "hybrid") {
         await updateStage("running", `Evaluating ${rawSignals.length} signal(s) via ${config.cli}`);
-        const rubric = fs.existsSync(config.rubricPath)
-          ? fs.readFileSync(config.rubricPath, "utf8")
-          : "Evaluate each item priority, owner, next_step, and summary grounded in evidence.";
 
         const batchInputs: Array<BatchItemInput<RawSignalItem>> = rawSignals.map((sig) => ({
           id: sig.id,
@@ -173,7 +186,7 @@ export async function runAgentPipeline(opts: {
 
         const stepRes = await runStructuredBatchStep<RawSignalItem, EvaluatedSignalOutput>({
           stepName: "triage-v1",
-          rubricMarkdown: rubric,
+          rubricMarkdown: memoryContext.effectiveRubric,
           items: batchInputs,
           itemSchema: ITEM_EVALUATION_SCHEMA,
           cli: config.cli,
@@ -247,9 +260,13 @@ export async function runAgentPipeline(opts: {
 
       if (config.mode === "workspace" || config.mode === "hybrid") {
         await updateStage("running", `Executing workspace agent in ${config.workspaceDir}`);
+        writeWorkspaceMemorySnapshot(config.workspaceDir, memoryContext.contextMarkdown);
         const contextLines = [
           `Run ID: ${runId}`,
           `Agent: ${config.name}`,
+          ...(memoryContext.contextMarkdown
+            ? ["", "=== PERSISTENT CROSS-RUN MEMORY ===", memoryContext.contextMarkdown, "=== END MEMORY ===", ""]
+            : []),
           `Evaluated Items (${items.length}):`,
           ...items.map(
             (i) =>
@@ -272,6 +289,23 @@ export async function runAgentPipeline(opts: {
         summaryMarkdown = `${items.length} signal(s) evaluated (${urgentCount} requiring operator action, ${cacheHits} reused from SHA-256 step cache).`;
       }
 
+      // Record run into persistent memory, auto-compact if over threshold, and run self-improvement pass
+      const compactRes = await recordRunMemoryAndCompact({
+        db,
+        config,
+        executor,
+        workDir: runDir,
+        runId,
+        items,
+        summaryMarkdown,
+      });
+      const improveRes = await runSelfImprovementPass({
+        db,
+        config,
+        executor,
+        workDir: runDir,
+      });
+
       const finishedAt = new Date().toISOString();
       const itemsActionRequired = items.filter((i) => i.actionRequired).length;
 
@@ -290,6 +324,9 @@ export async function runAgentPipeline(opts: {
           evaluatedCount,
           retriedCount,
           mergedAnnotations: syncInfo.mergedAnnotations,
+          activeLearnedRules: memoryContext.activeRulesCount + improveRes.activatedCount,
+          proposedRules: improveRes.proposedCount,
+          memoryCompacted: compactRes.compacted,
         },
         data: {
           timezone: config.timezone,

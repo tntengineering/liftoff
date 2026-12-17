@@ -64,7 +64,13 @@ function copyTreeClean(srcDir: string, destDir: string): number {
   let count = 0;
 
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
-    if (entry.name === ".DS_Store" || entry.name.includes(".cli-scratch")) continue;
+    if (
+      entry.name === ".DS_Store" ||
+      entry.name === ".memory" ||
+      entry.name.includes(".cli-scratch")
+    ) {
+      continue;
+    }
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
 

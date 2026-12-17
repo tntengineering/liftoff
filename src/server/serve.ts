@@ -21,6 +21,7 @@ import {
   formatItemsCsv,
   renderItemDetailPage,
   renderItemsExplorerPage,
+  renderMemoryPage,
   renderOverviewPage,
 } from "./views.ts";
 
@@ -223,6 +224,9 @@ export async function startUiServer(opts: {
               agentName: params.get("agent_name") ?? "My Autonomous Agent",
               cli: cliRaw,
               mode: modeRaw,
+              selfImproveMode:
+                (params.get("self_improve_mode") as "off" | "propose" | "autonomous" | null) ??
+                "propose",
               scheduleInput: params.get("schedule") ?? "weekdays at 8:00am",
               timezone: params.get("timezone") ?? "America/New_York",
               uiEnabled: params.get("ui_enabled") === "true",
@@ -329,6 +333,37 @@ export async function startUiServer(opts: {
         return;
       }
 
+      if (req.method === "GET" && pathname === "/api/memory") {
+        const hasDb = await ensureSyncedDb(forceRefresh);
+        if (!hasDb) {
+          sendJson(
+            res,
+            200,
+            { compactedSummary: "", recentMemory: [], activeRules: [], proposedRules: [] },
+            corsOrigin,
+          );
+          return;
+        }
+        const db = new AgentDatabase(serveDbPath, { readOnly: true });
+        try {
+          sendJson(
+            res,
+            200,
+            {
+              selfImproveMode: config.memory.selfImproveMode,
+              compactedSummary: db.getCompactedMemorySummary(),
+              recentMemory: db.listMemoryEntries({ includeCompacted: false, limit: 15 }),
+              activeRules: db.listLearnedRules("active", 50),
+              proposedRules: db.listLearnedRules("proposed", 50),
+            },
+            corsOrigin,
+          );
+        } finally {
+          db.close();
+        }
+        return;
+      }
+
       if (req.method === "GET" && pathname === "/api/runs") {
         const hasDb = await ensureSyncedDb(forceRefresh);
         if (!hasDb) {
@@ -415,8 +450,10 @@ export async function startUiServer(opts: {
 
         const targetKindRaw = fields.target_kind ?? "item";
         const targetKind: AnnotationRecord["targetKind"] =
-          targetKindRaw === "run" || targetKindRaw === "config" ? targetKindRaw : "item";
-        const targetId = scrubSecrets((fields.target_id ?? "general").trim());
+          targetKindRaw === "run" || targetKindRaw === "config" || targetKindRaw === "rule"
+            ? targetKindRaw
+            : "item";
+        const targetId = scrubSecrets((fields.target_id ?? "").trim());
         const formKind = scrubSecrets((fields.form_kind ?? "note").trim());
         const note = scrubSecrets((fields.note ?? "").trim());
 
@@ -425,6 +462,7 @@ export async function startUiServer(opts: {
         if (fields.action_required === "true") payload.actionRequired = true;
         if (fields.action_required === "false") payload.actionRequired = false;
         if (fields.owner) payload.owner = scrubSecrets(fields.owner.trim());
+        if (fields.status) payload.status = scrubSecrets(fields.status.trim());
 
         const ann: AnnotationRecord = {
           id: `ann-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
@@ -496,6 +534,7 @@ export async function startUiServer(opts: {
           const activeRun = db.getRun(wantedRunId) ?? runs[0];
           const items = activeRun ? db.queryItems({ runId: activeRun.runId }) : [];
           const annotations = db.listAnnotations(undefined, undefined, 15);
+          const proposedRulesCount = db.listLearnedRules("proposed", 50).length;
           sendHtml(
             res,
             200,
@@ -506,7 +545,48 @@ export async function startUiServer(opts: {
               activeRun,
               items,
               annotations,
+              proposedRulesCount,
               pipelineStatus,
+              flashMessage,
+            }),
+          );
+        } finally {
+          db.close();
+        }
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/memory") {
+        if (!hasDb) {
+          sendHtml(
+            res,
+            200,
+            renderMemoryPage({
+              agentName: config.name,
+              viewer,
+              selfImproveMode: config.memory.selfImproveMode,
+              compactedSummary: "",
+              recentMemory: [],
+              proposedRules: [],
+              activeRules: [],
+              flashMessage,
+            }),
+          );
+          return;
+        }
+        const db = new AgentDatabase(serveDbPath, { readOnly: true });
+        try {
+          sendHtml(
+            res,
+            200,
+            renderMemoryPage({
+              agentName: config.name,
+              viewer,
+              selfImproveMode: config.memory.selfImproveMode,
+              compactedSummary: db.getCompactedMemorySummary(),
+              recentMemory: db.listMemoryEntries({ includeCompacted: false, limit: 15 }),
+              proposedRules: db.listLearnedRules("proposed", 50),
+              activeRules: db.listLearnedRules("active", 50),
               flashMessage,
             }),
           );

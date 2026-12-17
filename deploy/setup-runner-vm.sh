@@ -144,6 +144,8 @@ AGENT_CLI=${AGENT_CLI}
 AGENT_MODEL=${AGENT_MODEL}
 AGENT_MODE=${AGENT_MODE}
 AGENT_SANDBOX=${AGENT_SANDBOX}
+AGENT_MEMORY_ENABLED=${AGENT_MEMORY_ENABLED:-true}
+AGENT_SELF_IMPROVE_MODE=${AGENT_SELF_IMPROVE_MODE:-propose}
 AGENT_TIMEZONE=${AGENT_TIMEZONE}
 STORAGE_BACKEND=${STORAGE_BACKEND}
 GCS_BUCKET=${GCS_BUCKET}
@@ -161,11 +163,16 @@ cat >"/etc/systemd/system/${AGENT_SLUG}-run.service" <<EOF
 Description=${AGENT_NAME} Autonomous Pipeline Run
 Wants=network-online.target docker.service
 After=network-online.target docker.service
+StartLimitIntervalSec=900
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/default/${AGENT_SLUG}
 ExecStart=/usr/local/bin/${AGENT_SLUG}-run
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=2 3
 TimeoutStartSec=3600
 StandardOutput=journal
 StandardError=journal

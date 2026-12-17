@@ -136,10 +136,22 @@ if [[ -d "${REPO_CHECKOUT}/.git" ]]; then
   fi
 fi
 
-# 4. Verify subscription CLI authentication before starting run
+# 4. Verify (and auto-restore if VM was replaced!) subscription CLI authentication before starting run
+CODEX_PRE_SHA=""
 if [[ "${AGENT_CLI}" == "codex" ]]; then
+  if [[ ! -f "/home/agent/.codex/auth.json" ]] && [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
+    if CODEX_BACKUP="$(gcloud secrets versions access latest --project="${PROJECT_ID}" --secret="${AGENT_SLUG}-codex-auth-json" 2>/dev/null)" && [[ -n "${CODEX_BACKUP}" ]]; then
+      install -d -m 0700 -o agent -g agent "/home/agent/.codex"
+      printf '%s\n' "${CODEX_BACKUP}" > "/home/agent/.codex/auth.json"
+      chmod 0600 "/home/agent/.codex/auth.json"
+      chown agent:agent "/home/agent/.codex/auth.json"
+    fi
+  fi
+  if [[ -f "/home/agent/.codex/auth.json" ]]; then
+    CODEX_PRE_SHA="$(sha256sum /home/agent/.codex/auth.json | awk '{print $1}')"
+  fi
   if ! sudo -iu agent codex login status >/dev/null 2>&1; then
-    echo "ERROR: Codex subscription auth is not active for user 'agent'. Run: sudo -iu agent codex login --device-auth" >&2
+    echo "ERROR: Codex subscription auth is not active for user 'agent'. Run './deploy/connect-subscription.sh --cli codex' from your computer." >&2
     exit 2
   fi
 elif [[ "${AGENT_CLI}" == "claude" ]]; then
@@ -172,6 +184,8 @@ flock -w 300 "${FLOCK_FILE}" sudo -u agent env \
   AGENT_MODEL="${AGENT_MODEL:-}" \
   AGENT_MODE="${AGENT_MODE:-hybrid}" \
   AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}" \
+  AGENT_MEMORY_ENABLED="${AGENT_MEMORY_ENABLED:-true}" \
+  AGENT_SELF_IMPROVE_MODE="${AGENT_SELF_IMPROVE_MODE:-propose}" \
   AGENT_TIMEZONE="${AGENT_TIMEZONE}" \
   AGENT_REPO_DIR="${EFFECTIVE_REPO_DIR}" \
   AGENT_RUBRIC_PATH="${RUBRIC_ARG}" \
@@ -183,6 +197,16 @@ flock -w 300 "${FLOCK_FILE}" sudo -u agent env \
   /usr/bin/node "${APP_DIR}/dist/cli.js" run
 
 PIPELINE_DONE=1
+
+# Sync refreshed Codex OAuth token back to Secret Manager if rotated during run
+if [[ "${AGENT_CLI}" == "codex" && -f "/home/agent/.codex/auth.json" && -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
+  CODEX_POST_SHA="$(sha256sum /home/agent/.codex/auth.json | awk '{print $1}')"
+  if [[ -n "${CODEX_POST_SHA}" && "${CODEX_POST_SHA}" != "${CODEX_PRE_SHA}" ]]; then
+    gcloud secrets versions add "${AGENT_SLUG}-codex-auth-json" \
+      --project="${PROJECT_ID}" \
+      --data-file="/home/agent/.codex/auth.json" >/dev/null 2>&1 || true
+  fi
+fi
 
 # 6. Prune local raw run directories older than 14 days to bound disk usage
 find "${DATA_DIR}/runs" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +

@@ -39,11 +39,31 @@ export interface AnnotationRecord {
   id: string;
   createdAt: string;
   authorEmail: string;
-  targetKind: "run" | "item" | "config";
+  targetKind: "run" | "item" | "config" | "rule";
   targetId: string;
   formKind: string;
   note: string;
   payload: Record<string, unknown>;
+}
+
+export interface MemoryEntryRecord {
+  id: string;
+  runId: string;
+  createdAt: string;
+  summary: string;
+  keyChanges: string[];
+  compacted: boolean;
+}
+
+export interface LearnedRuleRecord {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  status: "proposed" | "active" | "dismissed";
+  source: "human-override" | "agent-reflection" | "operator";
+  ruleText: string;
+  rationale: string;
+  approvedBy?: string;
 }
 
 export interface PipelineStatus {
@@ -124,6 +144,28 @@ CREATE TABLE IF NOT EXISTS kv_state (
   value_json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS memory_entries (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  key_changes_json TEXT NOT NULL DEFAULT '[]',
+  compacted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_memory_entries_created ON memory_entries(compacted, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS learned_rules (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'proposed',
+  source TEXT NOT NULL DEFAULT 'agent-reflection',
+  rule_text TEXT NOT NULL,
+  rationale TEXT NOT NULL DEFAULT '',
+  approved_by TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_learned_rules_status ON learned_rules(status, updated_at DESC);
 `;
 
 /**
@@ -190,7 +232,7 @@ export class AgentDatabase {
     }
   }
 
-  setCachedStep(cacheKey: string, inputSha256: string, output: unknown): void {
+  setCachedStep(cacheKey: string, inputSha256: string, output: unknown, updatedAt?: string): void {
     const clean = scrubJsonValue(output);
     this.db
       .prepare(
@@ -201,7 +243,53 @@ export class AgentDatabase {
            updated_at = excluded.updated_at,
            output_json = excluded.output_json`,
       )
-      .run(cacheKey, inputSha256, new Date().toISOString(), JSON.stringify(clean));
+      .run(cacheKey, inputSha256, updatedAt ?? new Date().toISOString(), JSON.stringify(clean));
+  }
+
+  exportStepCacheRows(): Array<{
+    cacheKey: string;
+    inputSha256: string;
+    updatedAt: string;
+    outputJson: string;
+  }> {
+    const rows = this.db
+      .prepare("SELECT cache_key, input_sha256, updated_at, output_json FROM step_cache")
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      cacheKey: String(r.cache_key ?? ""),
+      inputSha256: String(r.input_sha256 ?? ""),
+      updatedAt: String(r.updated_at ?? ""),
+      outputJson: String(r.output_json ?? "{}"),
+    }));
+  }
+
+  mergeStepCacheRows(
+    rows: Array<{ cacheKey: string; inputSha256: string; updatedAt: string; outputJson: string }>,
+  ): number {
+    if (rows.length === 0) return 0;
+    const stmt = this.db.prepare(
+      `INSERT INTO step_cache (cache_key, input_sha256, updated_at, output_json)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(cache_key) DO UPDATE SET
+         input_sha256 = excluded.input_sha256,
+         updated_at = excluded.updated_at,
+         output_json = excluded.output_json
+       WHERE excluded.updated_at >= step_cache.updated_at`,
+    );
+    let merged = 0;
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const r of rows) {
+        if (!r.cacheKey) continue;
+        const res = stmt.run(r.cacheKey, r.inputSha256, r.updatedAt, scrubSecrets(r.outputJson));
+        merged += Number(res.changes ?? 0);
+      }
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+    return merged;
   }
 
   // --- KV State (watermarks, cursors, checkpoints across runs) ---
@@ -419,6 +507,26 @@ export class AgentDatabase {
         scrubSecrets(ann.note),
         JSON.stringify(scrubJsonValue(ann.payload)),
       );
+
+    // Apply rule decision or manual rule annotations automatically when ingested
+    if (ann.targetKind === "rule" && ann.formKind === "rule_decision") {
+      const nextStatus = ann.payload.status;
+      if (nextStatus === "active" || nextStatus === "dismissed") {
+        this.updateLearnedRuleStatus(ann.targetId, nextStatus, ann.authorEmail);
+      }
+    }
+    if (ann.targetKind === "rule" && ann.formKind === "manual_rule" && ann.note.trim()) {
+      this.upsertLearnedRule({
+        id: ann.targetId || `rule-${ann.id}`,
+        createdAt: ann.createdAt,
+        updatedAt: ann.createdAt,
+        status: "active",
+        source: "operator",
+        ruleText: ann.note.trim(),
+        rationale: "Added directly by operator",
+        approvedBy: ann.authorEmail,
+      });
+    }
   }
 
   listAnnotations(targetKind?: string, targetId?: string, limit = 50): AnnotationRecord[] {
@@ -447,6 +555,134 @@ export class AgentDatabase {
     }));
   }
 
+  // --- Persistent Cross-Run Memory & Learned Self-Improvement Rules ---
+
+  recordMemoryEntry(entry: MemoryEntryRecord): void {
+    this.db
+      .prepare(
+        `INSERT INTO memory_entries (id, run_id, created_at, summary, key_changes_json, compacted)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           summary = excluded.summary,
+           key_changes_json = excluded.key_changes_json,
+           compacted = excluded.compacted`,
+      )
+      .run(
+        entry.id,
+        entry.runId,
+        entry.createdAt,
+        scrubSecrets(entry.summary),
+        JSON.stringify(scrubJsonValue(entry.keyChanges)),
+        entry.compacted ? 1 : 0,
+      );
+  }
+
+  listMemoryEntries(opts?: { includeCompacted?: boolean; limit?: number }): MemoryEntryRecord[] {
+    const includeCompacted = opts?.includeCompacted ?? false;
+    const limit = opts?.limit ?? 20;
+    const sql = includeCompacted
+      ? "SELECT * FROM memory_entries ORDER BY created_at DESC LIMIT ?"
+      : "SELECT * FROM memory_entries WHERE compacted = 0 ORDER BY created_at DESC LIMIT ?";
+    const rows = this.db.prepare(sql).all(limit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id ?? ""),
+      runId: String(r.run_id ?? ""),
+      createdAt: String(r.created_at ?? ""),
+      summary: String(r.summary ?? ""),
+      keyChanges: JSON.parse(String(r.key_changes_json ?? "[]")) as string[],
+      compacted: Number(r.compacted ?? 0) === 1,
+    }));
+  }
+
+  markMemoryEntriesCompacted(ids: string[]): void {
+    if (ids.length === 0) return;
+    const stmt = this.db.prepare("UPDATE memory_entries SET compacted = 1 WHERE id = ?");
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const id of ids) {
+        stmt.run(id);
+      }
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  getCompactedMemorySummary(): string {
+    return this.getState<{ summary?: string }>("memory:compacted_summary")?.summary ?? "";
+  }
+
+  setCompactedMemorySummary(summary: string): void {
+    this.setState("memory:compacted_summary", {
+      summary: scrubSecrets(summary),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  upsertLearnedRule(rule: LearnedRuleRecord): void {
+    this.db
+      .prepare(
+        `INSERT INTO learned_rules (
+          id, created_at, updated_at, status, source, rule_text, rationale, approved_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          updated_at = excluded.updated_at,
+          status = excluded.status,
+          rule_text = excluded.rule_text,
+          rationale = excluded.rationale,
+          approved_by = excluded.approved_by`,
+      )
+      .run(
+        rule.id,
+        rule.createdAt,
+        rule.updatedAt,
+        rule.status,
+        rule.source,
+        scrubSecrets(rule.ruleText),
+        scrubSecrets(rule.rationale),
+        scrubSecrets(rule.approvedBy ?? ""),
+      );
+  }
+
+  updateLearnedRuleStatus(
+    ruleId: string,
+    status: LearnedRuleRecord["status"],
+    approvedBy = "",
+  ): boolean {
+    const res = this.db
+      .prepare(
+        `UPDATE learned_rules
+         SET status = ?, updated_at = ?, approved_by = CASE WHEN ? != '' THEN ? ELSE approved_by END
+         WHERE id = ?`,
+      )
+      .run(status, new Date().toISOString(), approvedBy, approvedBy, ruleId);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  listLearnedRules(status?: LearnedRuleRecord["status"], limit = 50): LearnedRuleRecord[] {
+    const rows = (
+      status
+        ? this.db
+            .prepare("SELECT * FROM learned_rules WHERE status = ? ORDER BY updated_at DESC LIMIT ?")
+            .all(status, limit)
+        : this.db
+            .prepare("SELECT * FROM learned_rules ORDER BY updated_at DESC LIMIT ?")
+            .all(limit)
+    ) as Array<Record<string, unknown>>;
+
+    return rows.map((r) => ({
+      id: String(r.id ?? ""),
+      createdAt: String(r.created_at ?? ""),
+      updatedAt: String(r.updated_at ?? ""),
+      status: (r.status as LearnedRuleRecord["status"]) ?? "proposed",
+      source: (r.source as LearnedRuleRecord["source"]) ?? "agent-reflection",
+      ruleText: String(r.rule_text ?? ""),
+      rationale: String(r.rationale ?? ""),
+      approvedBy: String(r.approved_by ?? "") || undefined,
+    }));
+  }
+
   // --- Publication Gate Scanner & VACUUM INTO Compaction ---
 
   scanForSecrets(): SecretFinding[] {
@@ -457,6 +693,8 @@ export class AgentDatabase {
       { label: "annotations", sql: "SELECT note, payload_json FROM annotations" },
       { label: "step_cache", sql: "SELECT output_json FROM step_cache" },
       { label: "kv_state", sql: "SELECT value_json FROM kv_state" },
+      { label: "memory_entries", sql: "SELECT summary, key_changes_json FROM memory_entries" },
+      { label: "learned_rules", sql: "SELECT rule_text, rationale FROM learned_rules" },
     ];
     for (const check of checks) {
       const rows = this.db.prepare(check.sql).all() as Array<Record<string, unknown>>;
@@ -519,6 +757,21 @@ export async function syncDatabaseFromStorage(
   if (remoteMeta) {
     remoteVersion = remoteMeta.version;
     if (!fs.existsSync(dbPath) || localVersion !== remoteMeta.version) {
+      // Preserve any mid-run local step_cache checkpoints in case the VM crashed mid-run before uploading!
+      let rescuedCacheRows: ReturnType<AgentDatabase["exportStepCacheRows"]> = [];
+      if (fs.existsSync(dbPath)) {
+        try {
+          const prevLocalDb = new AgentDatabase(dbPath);
+          try {
+            rescuedCacheRows = prevLocalDb.exportStepCacheRows();
+          } finally {
+            prevLocalDb.close();
+          }
+        } catch {
+          rescuedCacheRows = [];
+        }
+      }
+
       const obj = await storage.getObject(STORAGE_KEYS.db);
       if (obj) {
         fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
@@ -532,6 +785,15 @@ export async function syncDatabaseFromStorage(
         remoteVersion = obj.meta.version;
         writeLocalDbVersion(dbPath, remoteVersion);
         pulledRemoteDb = true;
+
+        if (rescuedCacheRows.length > 0) {
+          const mergedDb = new AgentDatabase(dbPath);
+          try {
+            mergedDb.mergeStepCacheRows(rescuedCacheRows);
+          } finally {
+            mergedDb.close();
+          }
+        }
       }
     }
   }

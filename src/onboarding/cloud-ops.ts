@@ -139,6 +139,7 @@ export interface WizardSettingsInput {
   agentSlug?: string;
   cli: "claude" | "codex" | "gemini" | "agy" | "mock";
   mode: "pipeline" | "workspace" | "hybrid";
+  selfImproveMode?: "off" | "propose" | "autonomous";
   scheduleInput: string;
   timezone: string;
   uiEnabled: boolean;
@@ -188,6 +189,8 @@ export function saveWizardSettings(repoDir: string, input: WizardSettingsInput):
     `AGENT_MODEL="${existingMap.AGENT_MODEL ?? ""}"`,
     `AGENT_MODE="${input.mode}"`,
     `AGENT_SANDBOX="${existingMap.AGENT_SANDBOX ?? "read-only"}"`,
+    `AGENT_MEMORY_ENABLED="${existingMap.AGENT_MEMORY_ENABLED ?? "true"}"`,
+    `AGENT_SELF_IMPROVE_MODE="${input.selfImproveMode ?? existingMap.AGENT_SELF_IMPROVE_MODE ?? "propose"}"`,
     `AGENT_SCHEDULE="${input.scheduleInput.replace(/"/g, "'").trim()}"`,
     `AGENT_SCHEDULE_ONCALENDAR="${resolvedSchedule.onCalendar}"`,
     `AGENT_ENABLE_TRIGGER_WATCHER="true"`,

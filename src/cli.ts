@@ -5,6 +5,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import {
+  isSafeLearnedRule,
+  recordRunMemoryAndCompact,
+  runSelfImprovementPass,
+} from "./agent/memory.ts";
 import { runAgentPipeline } from "./agent/pipeline.ts";
 import { ProcessSubscriptionCliExecutor } from "./cli-runner/executor.ts";
 import { type AgentExecutionMode, type CliProvider, loadConfig } from "./config.ts";
@@ -20,7 +25,12 @@ import { importLocalAgentFolder } from "./onboarding/importer.ts";
 import { installGlobalSkills, scaffoldAgentProject } from "./onboarding/scaffolder.ts";
 import { parseHumanSchedule } from "./onboarding/schedule.ts";
 import { startUiServer } from "./server/serve.ts";
-import type { PipelineTriggerRequest } from "./storage/db.ts";
+import {
+  AgentDatabase,
+  type PipelineTriggerRequest,
+  publishDatabaseToStorage,
+  syncDatabaseFromStorage,
+} from "./storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS } from "./storage/index.ts";
 
 const HELP_TEXT = `
@@ -49,6 +59,8 @@ Core Runtime Commands:
   init                  Create local agent.config.env and .env from example templates
   doctor                Verify Node SQLite, subscription CLI auth, API-key safety, and storage
   run                   Execute the autonomous pipeline once (sync -> collect -> evaluate -> publish)
+  compact               Compact cross-run memory in SQLite and sync to cloud storage
+  learn                 Teach a new rule (--rule "...") or synthesize learned rules from overrides
   serve                 Start the optional HTTP dashboard & JSON API server
   trigger               Queue an immediate run request in object storage
   watch-trigger         Daemon on the runner VM that polls status/trigger.json and launches runs
@@ -304,6 +316,7 @@ async function main(): Promise<void> {
       port: { type: "string" },
       schedule: { type: "string" },
       timezone: { type: "string" },
+      rule: { type: "string" },
       system: { type: "boolean", default: false },
       "interval-secs": { type: "string" },
       "dry-run": { type: "boolean", default: false },
@@ -403,6 +416,76 @@ async function main(): Promise<void> {
     }
     case "doctor": {
       await cmdDoctor(overrides);
+      break;
+    }
+    case "compact": {
+      const config = loadConfig(overrides);
+      const storage = createStorageAdapter(config);
+      const dbPath = path.join(config.dataDir, "agent.db");
+      const syncInfo = await syncDatabaseFromStorage(dbPath, storage);
+      const db = new AgentDatabase(dbPath);
+      const executor = new ProcessSubscriptionCliExecutor();
+      try {
+        const res = await recordRunMemoryAndCompact({
+          db,
+          config,
+          executor,
+          workDir: config.dataDir,
+          runId: "",
+          items: [],
+          summaryMarkdown: "",
+          forceCompact: true,
+        });
+        console.log(JSON.stringify(res, null, 2));
+      } finally {
+        db.close();
+      }
+      if (!(values["dry-run"] ?? false) && storage.kind !== "none") {
+        await publishDatabaseToStorage(dbPath, storage, `compact-${Date.now()}`, syncInfo.remoteVersion);
+      }
+      break;
+    }
+    case "learn": {
+      const config = loadConfig(overrides);
+      const storage = createStorageAdapter(config);
+      const dbPath = path.join(config.dataDir, "agent.db");
+      const syncInfo = await syncDatabaseFromStorage(dbPath, storage);
+      const db = new AgentDatabase(dbPath);
+      const executor = new ProcessSubscriptionCliExecutor();
+      const manualRule = (values.rule ?? positionals.slice(1).join(" ")).trim();
+      try {
+        if (manualRule) {
+          if (!isSafeLearnedRule(manualRule)) {
+            throw new Error("Rule rejected by safety scanner (check length or prohibited patterns).");
+          }
+          const nowIso = new Date().toISOString();
+          db.upsertLearnedRule({
+            id: `rule-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            status: "active",
+            source: "operator",
+            ruleText: manualRule,
+            rationale: "Taught directly via CLI /learn",
+            approvedBy: process.env.USER ?? "cli",
+          });
+          console.log(`Added active learned rule: "${manualRule}"`);
+        } else {
+          const res = await runSelfImprovementPass({
+            db,
+            config,
+            executor,
+            workDir: config.dataDir,
+            force: true,
+          });
+          console.log(JSON.stringify(res, null, 2));
+        }
+      } finally {
+        db.close();
+      }
+      if (!(values["dry-run"] ?? false) && storage.kind !== "none") {
+        await publishDatabaseToStorage(dbPath, storage, `learn-${Date.now()}`, syncInfo.remoteVersion);
+      }
       break;
     }
     case "run": {

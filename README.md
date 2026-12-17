@@ -20,7 +20,9 @@ ChatGPT Scheduled Tasks, Claude Scheduled Tasks, and Claude Artifacts are great 
 |---|---|---|---|
 | **Runs when your laptop is closed / offline** | Yes, but inside a locked-down consumer chat sandbox | **No** — stops when your Mac sleeps or loses Wi-Fi | **Yes** — runs 24/7 on a ~$0–$7/mo cloud runner |
 | **Connects private APIs, scripts & MCPs safely** | Limited to consumer connectors; risky to paste API tokens in prompts | Uses local `.env` files on one person's laptop | **Full scripts + MCPs** with tokens loaded from Secret Manager into RAM-only `tmpfs` |
-| **Persistent multi-month memory & caching** | Stateless chat threads; Artifacts reset on refresh | Local files stuck on your hard drive | **Embedded SQLite + 90-day backups** + SHA-256 caching so unchanged items aren't re-judged |
+| **Persistent multi-month memory & caching** | Stateless chat threads; Artifacts reset on refresh | Local files stuck on your hard drive | **Bounded cross-run memory + auto-compaction** in SQLite/GCS/S3 + SHA-256 caching |
+| **Learns & self-improves over time** | Forgets corrections in tomorrow's scheduled chat | Static prompts unless you hand-edit files | **Self-improvement loop** learns from dashboard overrides (`propose` 1-click approval or `autonomous` mode) |
+| **Survives crashes, reboots & VM replacements** | N/A | Crashes or sleeps kill your run | **Crash-safe mid-run checkpoint resume** + all 3 OAuth sessions backed up in Secret Manager |
 | **Shared team web app with saved edits** | Static / single-player; teammates can't save overrides back to tomorrow's run | None (localhost only) | **Private Google Sign-In / Cloudflare dashboard** with filters, CSV export, "Run Now", and persistent team notes |
 | **Switch AI accounts or providers anytime** | Locked to one account and one vendor | Manual re-login per tool | **1 command (`/switch-account`)** switches personal <-> work seats or swaps **Claude <-> Codex <-> Gemini** |
 | **Deterministic anti-hallucination & secret gates** | Pure chat output | Up to you to build | **Strict JSON Schemas + auto-retry + outbound secret scanner** that halts before leaking credentials |
@@ -71,6 +73,7 @@ Once your agent is created, you never need cloud consoles or server commands—j
 | **`/launch`** | Conversational wizard to build/import, test, and deploy your agent to the cloud. |
 | **`/status`** | Checks cloud health, your schedule, recent logs, and gives you your live dashboard link. |
 | **`/run-now`** | Triggers an immediate cloud run and summarizes what your agent found. |
+| **`/learn <rule>`** | Teaches your agent a new permanent rule, reviews self-improvement proposals, or compacts memory. |
 | **`/switch-account`** | Switches from a personal account to a work/team account—or switches between **Claude**, **Codex**, and **Gemini**! |
 | **`/share teammate@company.com`** | Grants (or revokes) Google Sign-In access to your private web dashboard. |
 | **`/secrets`** | Safely saves or rotates Slack / ClickUp / Linear / GitHub keys in Secret Manager. |
@@ -85,7 +88,8 @@ Inspired by production operations at **TNT Growth**, the friendly plain-English 
 - **Supports Both Agent Styles:**
   1. **Workspace / Skill Agents (`agent/workspace/`):** Drop in `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, skills, `.mcp.json`, and scripts (`npm run agent:import -- ~/my-folder`).
   2. **Structured Pipeline Agents (`src/agent/` + `agent/RUBRIC.md`):** Collect external signals, evaluate batches in a `read-only` sandbox with strict JSON Schemas, cache unchanged items by canonical SHA-256 in SQLite, and auto-retry validation failures once.
-- **~$0–$7/mo Cloud Footprint:** Runs on an `e2-micro` VM (provisioned with a **4 GB swapfile** to prevent OOMs and **RAM-only `tmpfs` secret materialization**) with built-in Node **`node:sqlite`** (zero runtime `npm` dependencies!) replicated to object storage (`GCS` or `S3`/`R2`).
+- **Persistent Context Compaction & Self-Improvement (`src/agent/memory.ts`):** Maintains bounded cross-run memory (auto-compacted when entries grow past threshold and synced to `agent/workspace/.memory/MEMORY.md`), learns automatically from dashboard human overrides, and supports both **1-click human-approved rule proposals (`propose`)** and **opt-in autonomous self-editing (`autonomous`)** on `/memory`.
+- **Crash-Proof Recovery & Zero Re-Login:** Mid-run `step_cache` checkpoints survive VM reboots (`Restart=on-failure`), and **Claude, Codex, and Gemini** OAuth sessions are all backed up encrypted in Secret Manager so even replacing the VM never loses context or requires signing in again.
 - **Optional, Portable UI:** Run the built-in dashboard + JSON API on **GCP Cloud Run behind Identity-Aware Proxy (IAP)**, host it anywhere else (**Cloudflare, DigitalOcean, Fly.io, Render, Railway, Docker**, or a custom **Vercel/Next.js** frontend), or set `UI_ENABLED=false` for a pure headless runner.
 
 ```mermaid

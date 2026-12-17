@@ -4,6 +4,7 @@ dist-test
 .git
 .github
 .agent-data
+agent/workspace/.memory
 release
 .env
 .env.*

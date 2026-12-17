@@ -5,6 +5,7 @@ import { registerRuntimeSecrets } from "./security/redact.ts";
 export type CliProvider = "claude" | "codex" | "gemini" | "agy" | "mock";
 export type AgentExecutionMode = "pipeline" | "workspace" | "hybrid";
 export type SandboxMode = "read-only" | "workspace-write";
+export type SelfImproveMode = "off" | "propose" | "autonomous";
 export type StorageBackend = "local" | "gcs" | "s3" | "none";
 export type UiAuthMode = "auto" | "iap" | "cloudflare-access" | "token";
 
@@ -16,6 +17,13 @@ export interface AgentConfig {
   model?: string;
   mode: AgentExecutionMode;
   sandbox: SandboxMode;
+  memory: {
+    enabled: boolean;
+    maxContextChars: number;
+    compactThresholdEntries: number;
+    selfImproveMode: SelfImproveMode;
+    maxActiveLearnedRules: number;
+  };
   repoDir: string;
   dataDir: string;
   runsDir: string;
@@ -82,6 +90,11 @@ const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_MODEL",
   "AGENT_MODE",
   "AGENT_SANDBOX",
+  "AGENT_MEMORY_ENABLED",
+  "AGENT_MAX_CONTEXT_CHARS",
+  "AGENT_COMPACT_THRESHOLD",
+  "AGENT_SELF_IMPROVE_MODE",
+  "AGENT_MAX_ACTIVE_LEARNED_RULES",
   "AGENT_REPO_DIR",
   "AGENT_DATA_DIR",
   "AGENT_ENV_FILE",
@@ -232,6 +245,21 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     "read-only",
     "AGENT_SANDBOX",
   );
+  const selfImproveMode = parseEnum<SelfImproveMode>(
+    env.AGENT_SELF_IMPROVE_MODE,
+    ["off", "propose", "autonomous"],
+    "propose",
+    "AGENT_SELF_IMPROVE_MODE",
+  );
+  const maxContextCharsRaw = Number.parseInt(nonEmpty(env.AGENT_MAX_CONTEXT_CHARS) ?? "4000", 10);
+  const maxContextChars =
+    Number.isFinite(maxContextCharsRaw) && maxContextCharsRaw >= 500 ? maxContextCharsRaw : 4000;
+  const compactThresholdRaw = Number.parseInt(nonEmpty(env.AGENT_COMPACT_THRESHOLD) ?? "6", 10);
+  const compactThresholdEntries =
+    Number.isFinite(compactThresholdRaw) && compactThresholdRaw >= 2 ? compactThresholdRaw : 6;
+  const maxRulesRaw = Number.parseInt(nonEmpty(env.AGENT_MAX_ACTIVE_LEARNED_RULES) ?? "20", 10);
+  const maxActiveLearnedRules =
+    Number.isFinite(maxRulesRaw) && maxRulesRaw >= 1 ? maxRulesRaw : 20;
 
   const dataDir = path.resolve(nonEmpty(env.AGENT_DATA_DIR) ?? path.join(repoDir, ".agent-data"));
   const runsDir = path.join(dataDir, "runs");
@@ -301,6 +329,13 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     model,
     mode,
     sandbox,
+    memory: {
+      enabled: parseBool(env.AGENT_MEMORY_ENABLED, true),
+      maxContextChars,
+      compactThresholdEntries,
+      selfImproveMode,
+      maxActiveLearnedRules,
+    },
     repoDir,
     dataDir,
     runsDir,
