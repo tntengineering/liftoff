@@ -3342,7 +3342,11 @@ try {
         font-size: 0.84rem;
         line-height: 1.45;
       }
-      .lead-result {
+      .lead-feedback[hidden],
+      .lead-result[hidden] {
+        display: none;
+      }
+      .lead-result:not([hidden]) {
         margin-top: 14px;
         padding: 16px;
         border: 1px solid var(--outline-strong);
@@ -6202,6 +6206,13 @@ try {
               `Stack & Goals: ${notesVal}`,
             ].join("\n");
 
+            if (leadBriefPreview) leadBriefPreview.textContent = briefText;
+            if (leadScheduleLink) leadScheduleLink.setAttribute("href", bookingUrl);
+            if (leadResultStatus) {
+              leadResultStatus.textContent = "Stack brief ready below. Open the scheduler to pick a 30-minute slot.";
+            }
+            if (leadResult) leadResult.hidden = false;
+
             let copied = false;
             try {
               if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -6230,16 +6241,11 @@ try {
               } catch {}
             }
 
-            if (leadBriefPreview) leadBriefPreview.textContent = briefText;
-            if (leadScheduleLink) leadScheduleLink.setAttribute("href", bookingUrl);
-            if (leadResultStatus) {
+            if (leadResultStatus && (webhookDelivered || copied)) {
               leadResultStatus.textContent = webhookDelivered
                 ? "Stack brief sent to TNT Growth and copied to your clipboard."
-                : copied
-                  ? "Stack brief copied to your clipboard. Open the scheduler below to pick a time."
-                  : "Stack brief ready below. Open the scheduler to pick a 30-minute slot.";
+                : "Stack brief copied to your clipboard. Open the scheduler below to pick a time.";
             }
-            if (leadResult) leadResult.hidden = false;
             if (leadSubmitBtn) {
               leadSubmitBtn.disabled = false;
               leadSubmitBtn.textContent = "Update brief";

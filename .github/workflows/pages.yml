@@ -391,7 +391,10 @@ jobs:
                 throw new Error("Expected #work-with-us-heading kinetic heading to reveal when scrolled into view");
               }
 
-              // Verify bottom custom-buildout lead form: validation alert on empty submit + pre-filled tntgrowth.com scheduler on valid submit
+              // Verify bottom custom-buildout lead form: hidden result before submit, validation alert on empty submit + pre-filled tntgrowth.com scheduler on valid submit
+              if (!(await page.isHidden("#lead-form-result"))) {
+                throw new Error("Expected #lead-form-result to start hidden before form submission");
+              }
               await page.click("#lead-submit-btn");
               if (!(await page.isVisible("#lead-form-feedback")) || (await page.getAttribute("#lead-name", "aria-invalid")) !== "true") {
                 throw new Error("Expected empty #lead-inquiry-form submit to show #lead-form-feedback and mark #lead-name aria-invalid");
