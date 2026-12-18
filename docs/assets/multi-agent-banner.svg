@@ -1,181 +1,85 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 390" width="1200" height="390" role="img" aria-labelledby="ma-title ma-desc">
-  <title id="ma-title">LiftOff Multi-Agent Teams — Orchestrator, Parallel Specialists, and Independent QA Reviewer</title>
-  <desc id="ma-desc">Autonomous 24/7 cloud multi-agent pipeline mixing Claude, ChatGPT Codex, and Google Gemini across isolated role sandboxes with automatic QA revision loops and SQLite crash checkpoints.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-labelledby="ma-title ma-desc">
+  <title id="ma-title">LiftOff Multi-Agent Team Topology: Orchestrator, Specialists, and Independent QA Reviewer</title>
+  <desc id="ma-desc">Execution flow for AGENT_MODE=team showing inbound signals entering a read-only Orchestrator, fanning out to isolated Specialist sandboxes across mixed models, and passing through an independent QA Reviewer with a 1-pass revision loop.</desc>
   <defs>
-    <linearGradient id="ma-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#090E1A" />
-      <stop offset="52%" stop-color="#0F172A" />
-      <stop offset="100%" stop-color="#131F38" />
-    </linearGradient>
-
-    <radialGradient id="ma-glow-left" cx="32%" cy="48%" r="40%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.16" />
-      <stop offset="65%" stop-color="#6366F1" stop-opacity="0.06" />
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0" />
-    </radialGradient>
-
-    <radialGradient id="ma-glow-right" cx="82%" cy="52%" r="38%">
-      <stop offset="0%" stop-color="#10B981" stop-opacity="0.16" />
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0" />
-    </radialGradient>
-
-    <linearGradient id="ma-wire-sky" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#64748B" stop-opacity="0.6" />
-      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.95" />
-    </linearGradient>
-
-    <linearGradient id="ma-wire-emerald" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.85" />
-      <stop offset="100%" stop-color="#34D399" stop-opacity="0.95" />
-    </linearGradient>
-
-    <pattern id="ma-dots" width="28" height="28" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#94A3B8" fill-opacity="0.12" />
-    </pattern>
-
-    <marker id="arrow-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38BDF8" />
+    <marker id="ma-verm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#EC5327" />
     </marker>
-
-    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#34D399" />
-    </marker>
-
-    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#FBBF24" />
+    <marker id="ma-chalk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#BDB9B1" />
     </marker>
   </defs>
 
-  <!-- Outer Card Shell -->
-  <rect x="2" y="2" width="1196" height="386" rx="22" fill="url(#ma-bg)" stroke="#1E293B" stroke-width="2" />
-  <rect x="2" y="2" width="1196" height="386" rx="22" fill="url(#ma-dots)" />
-  <rect x="2" y="2" width="1196" height="386" rx="22" fill="url(#ma-glow-left)" />
-  <rect x="2" y="2" width="1196" height="386" rx="22" fill="url(#ma-glow-right)" />
+  <rect x="0" y="0" width="1200" height="380" rx="12" fill="#0D0D0C" />
+  <rect x="1" y="1" width="1198" height="378" rx="11" fill="none" stroke="#2E2C29" stroke-width="2" />
+  <line x1="12" y1="1" x2="1188" y2="1" stroke="#EC5327" stroke-width="4" />
 
-  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif">
-    <!-- Top Header Bar -->
-    <rect x="44" y="26" width="236" height="26" rx="13" fill="#0F172A" fill-opacity="0.9" stroke="#334155" stroke-width="1" />
-    <circle cx="60" cy="39" r="4" fill="#38BDF8" />
-    <text x="72" y="43" fill="#CBD5E1" font-size="11" font-weight="600" letter-spacing="0.7">AGENT_MODE=team  •  24/7 CLOUD</text>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'Segoe UI', sans-serif">
+    <text x="44" y="44" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700" letter-spacing="0.8">AGENT_MODE=team (agent/team.json)</text>
+    <text x="44" y="76" fill="#F4F3F0" font-family="Oswald, 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="28" font-weight="700">UNATTENDED MULTI-AGENT TEAMS WITH CROSS-MODEL QA</text>
 
-    <text x="44" y="80" fill="#F8FAFC" font-size="24" font-weight="800" letter-spacing="-0.5">Autonomous Multi-Agent Team Engine</text>
-
-    <!-- Top-Right Capability Pills -->
-    <rect x="750" y="28" width="194" height="28" rx="14" fill="#0C4A6E" fill-opacity="0.45" stroke="#38BDF8" stroke-opacity="0.5" stroke-width="1" />
-    <text x="847" y="46" text-anchor="middle" fill="#E0F2FE" font-size="11.5" font-weight="600">Cross-Model Adversarial QA</text>
-
-    <rect x="956" y="28" width="200" height="28" rx="14" fill="#064E3B" fill-opacity="0.45" stroke="#34D399" stroke-opacity="0.5" stroke-width="1" />
-    <text x="1056" y="46" text-anchor="middle" fill="#D1FAE5" font-size="11.5" font-weight="600">Isolated Per-Role Sandboxes</text>
-
-    <!-- ================= CONNECTOR WIRES ================= -->
-    <!-- Inbound -> Orchestrator -->
-    <line x1="228" y1="216" x2="270" y2="216" stroke="url(#ma-wire-sky)" stroke-width="2.4" marker-end="url(#arrow-sky)" />
-
-    <!-- Orchestrator -> Researcher (Top) -->
-    <path d="M 496 198 C 524 198, 524 153, 550 153" fill="none" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#arrow-sky)" />
-    <!-- Orchestrator -> Implementer (Bottom) -->
-    <path d="M 496 234 C 524 234, 524 277, 550 277" fill="none" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#arrow-sky)" />
-
-    <!-- Researcher -> QA Reviewer -->
-    <path d="M 812 153 C 840 153, 840 198, 866 198" fill="none" stroke="url(#ma-wire-emerald)" stroke-width="2.2" marker-end="url(#arrow-emerald)" />
-    <!-- Implementer -> QA Reviewer -->
-    <path d="M 812 277 C 840 277, 840 234, 866 234" fill="none" stroke="url(#ma-wire-emerald)" stroke-width="2.2" marker-end="url(#arrow-emerald)" />
-
-    <!-- Self-Healing Revision Loop (QA Reviewer -> Implementer) -->
-    <path d="M 1014 294 C 1014 352, 684 356, 684 332" fill="none" stroke="#FBBF24" stroke-opacity="0.85" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#arrow-amber)" />
-    <rect x="736" y="334" width="232" height="24" rx="12" fill="#451A03" stroke="#F59E0B" stroke-opacity="0.75" stroke-width="1" />
-    <text x="852" y="350" text-anchor="middle" fill="#FEF3C7" font-size="11" font-weight="600">↻ Auto 1-Pass Revision on Reject</text>
-
-    <!-- ================= STAGE 0: INBOUND & MEMORY ================= -->
-    <g transform="translate(44, 146)">
-      <rect x="0" y="0" width="184" height="140" rx="14" fill="#0F172A" stroke="#334155" stroke-width="1.4" />
-      <text x="16" y="24" fill="#94A3B8" font-size="10.5" font-weight="700" letter-spacing="0.8">INBOUND CONTEXT</text>
-
-      <rect x="14" y="36" width="156" height="26" rx="7" fill="#1E293B" />
-      <circle cx="26" cy="49" r="3.5" fill="#38BDF8" />
-      <text x="36" y="53" fill="#E2E8F0" font-size="11.5" font-weight="500">GitHub • Jira • Teams</text>
-
-      <rect x="14" y="69" width="156" height="26" rx="7" fill="#1E293B" />
-      <circle cx="26" cy="82" r="3.5" fill="#34D399" />
-      <text x="36" y="86" fill="#E2E8F0" font-size="11.5" font-weight="500">90d SQLite Memory</text>
-
-      <rect x="14" y="102" width="156" height="26" rx="7" fill="#1E293B" />
-      <circle cx="26" cy="115" r="3.5" fill="#FBBF24" />
-      <text x="36" y="119" fill="#E2E8F0" font-size="11.5" font-weight="500">RUBRIC + Learned Rules</text>
+    <!-- Stage 1: Signals & Memory -->
+    <g transform="translate(44, 128)">
+      <rect x="0" y="0" width="194" height="156" rx="8" fill="#191818" stroke="#2E2C29" stroke-width="1.5" />
+      <text x="16" y="28" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">01 / INPUTS</text>
+      <text x="16" y="50" fill="#F4F3F0" font-size="14" font-weight="700">Signals &amp; Playbook</text>
+      <text x="16" y="74" fill="#BDB9B1" font-size="12">Inbound API packets</text>
+      <text x="16" y="94" fill="#BDB9B1" font-size="12">Compacted SQLite memory</text>
+      <text x="16" y="114" fill="#BDB9B1" font-size="12">Active learned rules</text>
+      <text x="16" y="138" fill="#86EFAC" font-family="ui-monospace, monospace" font-size="11">Secrets scrubbed</text>
     </g>
 
-    <!-- ================= STAGE 1: ORCHESTRATOR ================= -->
-    <g transform="translate(276, 138)">
-      <rect x="0" y="0" width="220" height="156" rx="15" fill="#0F172A" stroke="#38BDF8" stroke-width="1.6" />
-      <rect x="16" y="14" width="118" height="22" rx="6" fill="#0C4A6E" fill-opacity="0.65" />
-      <text x="24" y="29" fill="#7DD3FC" font-size="10.5" font-weight="700" letter-spacing="0.6">1. ORCHESTRATOR</text>
+    <line x1="238" y1="206" x2="278" y2="206" stroke="#BDB9B1" stroke-width="2" marker-end="url(#ma-chalk)" />
 
-      <rect x="140" y="14" width="64" height="22" rx="6" fill="#1E293B" stroke="#475569" stroke-width="0.8" />
-      <text x="172" y="28.5" text-anchor="middle" fill="#CBD5E1" font-size="10" font-weight="600">read-only</text>
-
-      <!-- Subscription Pill -->
-      <circle cx="22" cy="54" r="4" fill="#F59E0B" />
-      <text x="32" y="58" fill="#F8FAFC" font-size="13" font-weight="700">Claude Subscription</text>
-
-      <text x="16" y="82" fill="#94A3B8" font-size="11.5">Breaks signals into specialist</text>
-      <text x="16" y="99" fill="#94A3B8" font-size="11.5">tasks &amp; acceptance criteria</text>
-
-      <rect x="16" y="116" width="188" height="24" rx="7" fill="#1E293B" fill-opacity="0.85" />
-      <text x="110" y="132" text-anchor="middle" fill="#7DD3FC" font-size="11" font-weight="600">✓ Plan Cached in SQLite</text>
+    <!-- Stage 2: Orchestrator -->
+    <g transform="translate(286, 128)">
+      <rect x="0" y="0" width="224" height="156" rx="8" fill="#191818" stroke="#2E2C29" stroke-width="1.5" />
+      <text x="16" y="28" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">02 / ORCHESTRATOR</text>
+      <text x="16" y="50" fill="#F4F3F0" font-size="14" font-weight="700">Task Planner</text>
+      <text x="16" y="74" fill="#BDB9B1" font-size="12">Breaks signal batch into</text>
+      <text x="16" y="92" fill="#BDB9B1" font-size="12">role-specific objectives.</text>
+      <rect x="16" y="112" width="192" height="26" rx="4" fill="#0D0D0C" stroke="#2E2C29" stroke-width="1" />
+      <text x="26" y="129" fill="#F4F3F0" font-family="ui-monospace, monospace" font-size="11">sandbox: read-only</text>
     </g>
 
-    <!-- ================= STAGE 2A: RESEARCHER ================= -->
-    <g transform="translate(556, 104)">
-      <rect x="0" y="0" width="256" height="98" rx="14" fill="#0F172A" stroke="#6366F1" stroke-width="1.5" />
-      <rect x="14" y="12" width="112" height="20" rx="5" fill="#1E1B4B" />
-      <text x="22" y="26" fill="#A5B4FC" font-size="10" font-weight="700" letter-spacing="0.6">2A. RESEARCHER</text>
+    <!-- Fan-out wires -->
+    <path d="M 510 184 C 538 184, 538 148, 564 148" fill="none" stroke="#EC5327" stroke-width="2" marker-end="url(#ma-verm)" />
+    <path d="M 510 228 C 538 228, 538 264, 564 264" fill="none" stroke="#EC5327" stroke-width="2" marker-end="url(#ma-verm)" />
 
-      <rect x="134" y="12" width="108" height="20" rx="5" fill="#1E293B" stroke="#475569" stroke-width="0.8" />
-      <text x="188" y="25.5" text-anchor="middle" fill="#CBD5E1" font-size="10" font-weight="600">read-only sandbox</text>
-
-      <circle cx="20" cy="48" r="4" fill="#818CF8" />
-      <text x="30" y="52" fill="#F8FAFC" font-size="12.5" font-weight="700">Gemini or Ollama (Qwen/Llama)</text>
-
-      <text x="14" y="74" fill="#94A3B8" font-size="11.5">Verifies context &amp; cites [ev-id] proof</text>
+    <!-- Stage 3A: Specialist 1 -->
+    <g transform="translate(572, 102)">
+      <rect x="0" y="0" width="262" height="94" rx="8" fill="#191818" stroke="#2E2C29" stroke-width="1.5" />
+      <text x="16" y="24" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">03A / RESEARCHER ROLE</text>
+      <text x="16" y="46" fill="#F4F3F0" font-size="13.5" font-weight="700">claude / gemini / ollama</text>
+      <text x="16" y="68" fill="#BDB9B1" font-size="11.5">Isolated task directory + JSON schema</text>
     </g>
 
-    <!-- ================= STAGE 2B: IMPLEMENTER ================= -->
-    <g transform="translate(556, 226)">
-      <rect x="0" y="0" width="256" height="100" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5" />
-      <rect x="14" y="12" width="118" height="20" rx="5" fill="#0C4A6E" fill-opacity="0.7" />
-      <text x="22" y="26" fill="#7DD3FC" font-size="10" font-weight="700" letter-spacing="0.6">2B. IMPLEMENTER</text>
-
-      <rect x="138" y="12" width="104" height="20" rx="5" fill="#064E3B" fill-opacity="0.55" stroke="#34D399" stroke-opacity="0.5" stroke-width="0.8" />
-      <text x="190" y="25.5" text-anchor="middle" fill="#A7F3D0" font-size="10" font-weight="600">isolated sandbox</text>
-
-      <circle cx="20" cy="48" r="4" fill="#34D399" />
-      <text x="30" y="52" fill="#F8FAFC" font-size="12.5" font-weight="700">Codex Subscription</text>
-
-      <text x="14" y="74" fill="#94A3B8" font-size="11.5">Executes action plan in isolated dir</text>
+    <!-- Stage 3B: Specialist 2 -->
+    <g transform="translate(572, 216)">
+      <rect x="0" y="0" width="262" height="94" rx="8" fill="#191818" stroke="#2E2C29" stroke-width="1.5" />
+      <text x="16" y="24" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">03B / IMPLEMENTER ROLE</text>
+      <text x="16" y="46" fill="#F4F3F0" font-size="13.5" font-weight="700">codex / opencode / custom</text>
+      <text x="16" y="68" fill="#BDB9B1" font-size="11.5">Per-task sandbox + SQLite checkpoint</text>
     </g>
 
-    <!-- ================= STAGE 3: QA REVIEWER ================= -->
-    <g transform="translate(872, 138)">
-      <rect x="0" y="0" width="284" height="156" rx="15" fill="#0F172A" stroke="#34D399" stroke-width="1.7" />
-      <rect x="16" y="14" width="120" height="22" rx="6" fill="#064E3B" fill-opacity="0.75" />
-      <text x="25" y="29" fill="#6EE7B7" font-size="10.5" font-weight="700" letter-spacing="0.6">3. QA REVIEWER</text>
+    <!-- Fan-in wires -->
+    <path d="M 834 148 C 862 148, 862 184, 888 184" fill="none" stroke="#BDB9B1" stroke-width="2" marker-end="url(#ma-chalk)" />
+    <path d="M 834 264 C 862 264, 862 228, 888 228" fill="none" stroke="#BDB9B1" stroke-width="2" marker-end="url(#ma-chalk)" />
 
-      <rect x="144" y="14" width="124" height="22" rx="6" fill="#1E293B" stroke="#475569" stroke-width="0.8" />
-      <text x="206" y="28.5" text-anchor="middle" fill="#CBD5E1" font-size="10" font-weight="600">read-only audit gate</text>
-
-      <circle cx="22" cy="54" r="4" fill="#34D399" />
-      <text x="32" y="58" fill="#F8FAFC" font-size="13" font-weight="700">Independent Model Audit</text>
-
-      <text x="16" y="82" fill="#94A3B8" font-size="11.5">Checks rubric, [ev-id] citations &amp;</text>
-      <text x="16" y="99" fill="#94A3B8" font-size="11.5">outbound secret-leak scanner</text>
-
-      <rect x="16" y="116" width="252" height="24" rx="7" fill="#064E3B" fill-opacity="0.65" stroke="#34D399" stroke-opacity="0.55" stroke-width="1" />
-      <text x="142" y="132" text-anchor="middle" fill="#D1FAE5" font-size="11" font-weight="600">✓ Publish to Team App, Teams &amp; Slack</text>
+    <!-- Stage 4: Focal Independent QA Reviewer -->
+    <g transform="translate(896, 118)">
+      <rect x="0" y="0" width="260" height="176" rx="8" fill="#F4F3F0" stroke="#EC5327" stroke-width="2" />
+      <text x="18" y="28" fill="#B83511" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">04 / INDEPENDENT QA GATE</text>
+      <text x="18" y="52" fill="#191818" font-size="15" font-weight="800">Cross-Model Reviewer</text>
+      <text x="18" y="74" fill="#4A4742" font-size="12">Verifies evidence citations and</text>
+      <text x="18" y="92" fill="#4A4742" font-size="12">playbook compliance (read-only).</text>
+      <rect x="18" y="108" width="224" height="26" rx="4" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+      <text x="28" y="125" fill="#14532D" font-size="11" font-weight="700">Pass -&gt; Secret Scan &amp; Publish</text>
+      <text x="18" y="156" fill="#7C2D12" font-size="11" font-weight="700">Reject -&gt; 1-pass targeted revision</text>
     </g>
 
-    <!-- Bottom-Left Key Telemetry Footer -->
-    <text x="44" y="352" fill="#94A3B8" font-size="12" font-weight="500">
-      <tspan fill="#34D399" font-weight="700">●</tspan> Crash-safe SQLite checkpoints   •   Mix Subscriptions &amp; Open-Source models   •   $0 API token bills
-    </text>
+    <!-- Revision Loop Arrow -->
+    <path d="M 1026 294 C 1026 346, 702 346, 702 314" fill="none" stroke="#EC5327" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#ma-verm)" />
+    <text x="864" y="358" text-anchor="middle" fill="#FF7A52" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Targeted 1-pass revision feedback on rejected drafts</text>
   </g>
 </svg>

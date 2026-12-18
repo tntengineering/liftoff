@@ -1,140 +1,82 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="sb-title sb-desc">
-  <title id="sb-title">LiftOff Shared 90-Day SQLite Brain — Analyze Once in the Cloud, Share Across Web &amp; Local AI</title>
-  <desc id="sb-desc">Your scheduled cloud agent pulls Slack, ClickUp, GitHub, and HubSpot once, writes pre-analyzed state to SQLite, and powers both your multiplayer web app and your local Claude, Codex, and Gemini chats via MCP.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-labelledby="sb-title sb-desc">
+  <title id="sb-title">LiftOff Shared SQLite Brain: Analyze Once in the Cloud, Query Locally via MCP</title>
+  <desc id="sb-desc">Architecture diagram showing the 24/7 cloud runner collecting external sources once into embedded SQLite (agent.db), which feeds both the shared web dashboard and local Claude Desktop, Claude Code, Codex, and Gemini sessions via MCP.</desc>
   <defs>
-    <linearGradient id="sb-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#090E1A" />
-      <stop offset="52%" stop-color="#0F172A" />
-      <stop offset="100%" stop-color="#131F38" />
-    </linearGradient>
-
-    <radialGradient id="sb-glow-center" cx="52%" cy="54%" r="36%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.20" />
-      <stop offset="60%" stop-color="#10B981" stop-opacity="0.08" />
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0" />
-    </radialGradient>
-
-    <pattern id="sb-dots" width="28" height="28" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#94A3B8" fill-opacity="0.12" />
-    </pattern>
-
-    <marker id="sb-arrow-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38BDF8" />
+    <marker id="sb-verm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#EC5327" />
     </marker>
-
-    <marker id="sb-arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#34D399" />
+    <marker id="sb-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#191818" />
     </marker>
   </defs>
 
-  <!-- Outer Card -->
-  <rect x="2" y="2" width="1196" height="396" rx="22" fill="url(#sb-bg)" stroke="#1E293B" stroke-width="2" />
-  <rect x="2" y="2" width="1196" height="396" rx="22" fill="url(#sb-dots)" />
-  <rect x="2" y="2" width="1196" height="396" rx="22" fill="url(#sb-glow-center)" />
+  <!-- Warm Chalk Canvas with TNT Vermilion Top Rule -->
+  <rect x="0" y="0" width="1200" height="380" rx="12" fill="#F4F3F0" />
+  <rect x="1" y="1" width="1198" height="378" rx="11" fill="none" stroke="#D8D5CE" stroke-width="2" />
+  <line x1="12" y1="1" x2="1188" y2="1" stroke="#EC5327" stroke-width="4" />
 
-  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif">
-    <!-- Header Band -->
-    <rect x="44" y="26" width="262" height="26" rx="13" fill="#0F172A" fill-opacity="0.9" stroke="#334155" stroke-width="1" />
-    <circle cx="60" cy="39" r="4" fill="#34D399" />
-    <text x="72" y="43" fill="#CBD5E1" font-size="11" font-weight="600" letter-spacing="0.7">ANALYZE ONCE  •  SHARE EVERYWHERE</text>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'Segoe UI', sans-serif">
+    <text x="44" y="44" fill="#B83511" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700" letter-spacing="0.8">LOCAL AI MCP BRIDGE (liftoff mcp)</text>
+    <text x="44" y="76" fill="#191818" font-family="Oswald, 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="28" font-weight="700">ANALYZE ONCE IN THE CLOUD. QUERY INSTANTLY IN LOCAL CHAT.</text>
 
-    <text x="44" y="78" fill="#F8FAFC" font-size="24" font-weight="800" letter-spacing="-0.5">How LiftOff Replaces Repetitive Chat Scraping</text>
+    <!-- Stage 01: Cloud Collector & Evaluator -->
+    <g transform="translate(44, 106)">
+      <rect x="0" y="0" width="296" height="236" rx="8" fill="#FFFFFF" stroke="#D8D5CE" stroke-width="1.5" />
+      <text x="20" y="28" fill="#B83511" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">01 / SCHEDULED CLOUD RUNNER</text>
+      <text x="20" y="50" fill="#191818" font-size="15" font-weight="800">Pulls &amp; Scores While Offline</text>
+      <text x="20" y="70" fill="#4A4742" font-size="12">Paginates APIs and scrubs secrets:</text>
 
-    <rect x="748" y="28" width="194" height="28" rx="14" fill="#0C4A6E" fill-opacity="0.45" stroke="#38BDF8" stroke-opacity="0.5" stroke-width="1" />
-    <text x="845" y="46" text-anchor="middle" fill="#E0F2FE" font-size="11.5" font-weight="600">Built-In Local MCP Server</text>
+      <rect x="20" y="84" width="256" height="32" rx="4" fill="#F4F3F0" stroke="#D8D5CE" stroke-width="1" />
+      <text x="32" y="105" fill="#191818" font-size="12" font-weight="600">Slack, Teams, Gmail, Outlook</text>
 
-    <rect x="954" y="28" width="202" height="28" rx="14" fill="#064E3B" fill-opacity="0.45" stroke="#34D399" stroke-opacity="0.5" stroke-width="1" />
-    <text x="1055" y="46" text-anchor="middle" fill="#D1FAE5" font-size="11.5" font-weight="600">Permanent 90d SQLite State</text>
+      <rect x="20" y="124" width="256" height="32" rx="4" fill="#F4F3F0" stroke="#D8D5CE" stroke-width="1" />
+      <text x="32" y="145" fill="#191818" font-size="12" font-weight="600">HubSpot, Clay, Zendesk, ServiceNow</text>
 
-    <!-- ================= CONNECTOR WIRES ================= -->
-    <!-- Col 1 -> Col 2 -->
-    <line x1="294" y1="218" x2="356" y2="218" stroke="#38BDF8" stroke-width="2.4" marker-end="url(#sb-arrow-sky)" />
-    <text x="325" y="206" text-anchor="middle" fill="#7DD3FC" font-size="10" font-weight="600">SHA-256</text>
-    <text x="325" y="236" text-anchor="middle" fill="#64748B" font-size="9.5" font-weight="600">cached</text>
+      <rect x="20" y="164" width="256" height="32" rx="4" fill="#F4F3F0" stroke="#D8D5CE" stroke-width="1" />
+      <text x="32" y="185" fill="#191818" font-size="12" font-weight="600">GitHub, Jira, Linear, Read-Only SQL</text>
 
-    <!-- Col 2 <-> Col 3A (Multiplayer Web App) -->
-    <path d="M 684 190 C 718 190, 722 156, 752 156" fill="none" stroke="#34D399" stroke-width="2.3" marker-start="url(#sb-arrow-emerald)" marker-end="url(#sb-arrow-emerald)" />
-
-    <!-- Col 2 <-> Col 3B (Local AI MCP) -->
-    <path d="M 684 248 C 718 248, 722 282, 752 282" fill="none" stroke="#38BDF8" stroke-width="2.3" marker-start="url(#sb-arrow-sky)" marker-end="url(#sb-arrow-sky)" />
-
-    <!-- ================= COLUMN 1: 24/7 CLOUD RUNNER ================= -->
-    <g transform="translate(44, 114)">
-      <rect x="0" y="0" width="250" height="210" rx="15" fill="#0F172A" stroke="#334155" stroke-width="1.5" />
-      <text x="16" y="24" fill="#38BDF8" font-size="10" font-weight="700" letter-spacing="0.7">1. 24/7 CLOUD RUNNER</text>
-      <text x="16" y="46" fill="#F8FAFC" font-size="14.5" font-weight="700">Wakes Up on Schedule</text>
-      <text x="16" y="63" fill="#94A3B8" font-size="11">Subscriptions or Open-Source Models</text>
-
-      <rect x="16" y="78" width="218" height="26" rx="7" fill="#1E293B" />
-      <circle cx="28" cy="91" r="3.5" fill="#38BDF8" />
-      <text x="38" y="95" fill="#E2E8F0" font-size="11.5" font-weight="500">Slack • Microsoft Teams</text>
-
-      <rect x="16" y="111" width="218" height="26" rx="7" fill="#1E293B" />
-      <circle cx="28" cy="124" r="3.5" fill="#818CF8" />
-      <text x="38" y="128" fill="#E2E8F0" font-size="11.5" font-weight="500">GitHub • Jira • Linear</text>
-
-      <rect x="16" y="144" width="218" height="26" rx="7" fill="#1E293B" />
-      <circle cx="28" cy="157" r="3.5" fill="#FBBF24" />
-      <text x="38" y="161" fill="#E2E8F0" font-size="11.5" font-weight="500">Notion • CRMs • REST APIs</text>
-
-      <text x="16" y="192" fill="#34D399" font-size="11" font-weight="600">✓ Paginates &amp; scrubs secrets</text>
+      <text x="20" y="220" fill="#14532D" font-size="11.5" font-weight="700">SHA-256 step_cache skips unchanged items</text>
     </g>
 
-    <!-- ================= COLUMN 2: SHARED SQLITE BRAIN ================= -->
-    <g transform="translate(364, 104)">
-      <rect x="0" y="0" width="320" height="230" rx="18" fill="#0F172A" stroke="#38BDF8" stroke-width="1.8" />
-      <rect x="18" y="16" width="168" height="22" rx="6" fill="#0C4A6E" fill-opacity="0.7" />
-      <text x="28" y="31" fill="#7DD3FC" font-size="10.5" font-weight="700" letter-spacing="0.6">2. SHARED TEAM BRAIN</text>
+    <!-- Wire 01 -> 02 -->
+    <line x1="340" y1="224" x2="408" y2="224" stroke="#EC5327" stroke-width="2.4" marker-end="url(#sb-verm)" />
 
-      <rect x="212" y="16" width="90" height="22" rx="6" fill="#064E3B" fill-opacity="0.7" stroke="#34D399" stroke-opacity="0.5" stroke-width="0.8" />
-      <text x="257" y="31" text-anchor="middle" fill="#A7F3D0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">agent.db</text>
+    <!-- Stage 02: Focal Embedded SQLite Database -->
+    <g transform="translate(416, 106)">
+      <rect x="0" y="0" width="332" height="236" rx="8" fill="#0D0D0C" stroke="#EC5327" stroke-width="2" />
+      <text x="22" y="28" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">02 / SHARED 90-DAY SQLITE BRAIN</text>
+      <text x="22" y="52" fill="#F4F3F0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="700">agent.db (node:sqlite)</text>
 
-      <text x="18" y="60" fill="#F8FAFC" font-size="15.5" font-weight="800">Embedded SQLite + Cloud Sync</text>
+      <line x1="22" y1="68" x2="310" y2="68" stroke="#2E2C29" stroke-width="1" />
+      <text x="22" y="92" fill="#F4F3F0" font-size="12.5" font-weight="600">runs &amp; items (90-day snapshots)</text>
+      <text x="22" y="116" fill="#F4F3F0" font-size="12.5" font-weight="600">annotations (@owner &amp; priority edits)</text>
+      <text x="22" y="140" fill="#F4F3F0" font-size="12.5" font-weight="600">memory_entries &amp; learned_rules</text>
+      <text x="22" y="164" fill="#F4F3F0" font-size="12.5" font-weight="600">staged_actions &amp; continuation state</text>
 
-      <rect x="18" y="76" width="284" height="30" rx="7" fill="#1E293B" />
-      <text x="30" y="95" fill="#E2E8F0" font-size="11.5" font-weight="500"><tspan fill="#34D399" font-weight="700">✓</tspan> Pre-scored late, blocked &amp; done items</text>
-
-      <rect x="18" y="113" width="284" height="30" rx="7" fill="#1E293B" />
-      <text x="30" y="132" fill="#E2E8F0" font-size="11.5" font-weight="500"><tspan fill="#38BDF8" font-weight="700">✓</tspan> 90-day GCS / S3 / R2 trend snapshots</text>
-
-      <rect x="18" y="150" width="284" height="30" rx="7" fill="#1E293B" />
-      <text x="30" y="169" fill="#E2E8F0" font-size="11.5" font-weight="500"><tspan fill="#FBBF24" font-weight="700">✓</tspan> Teammate @owners &amp; client form notes</text>
-
-      <rect x="18" y="187" width="284" height="30" rx="7" fill="#1E293B" />
-      <text x="30" y="206" fill="#E2E8F0" font-size="11.5" font-weight="500"><tspan fill="#A78BFA" font-weight="700">✓</tspan> Shared Playbook &amp; learned team rules</text>
+      <rect x="22" y="184" width="288" height="34" rx="4" fill="#191818" stroke="#2E2C29" stroke-width="1" />
+      <text x="34" y="206" fill="#BDB9B1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">Synced via GCS, S3/R2, SSH, or Local</text>
     </g>
 
-    <!-- ================= COLUMN 3A: MULTIPLAYER WEB APP ================= -->
-    <g transform="translate(760, 102)">
-      <rect x="0" y="0" width="396" height="108" rx="15" fill="#0F172A" stroke="#34D399" stroke-width="1.6" />
-      <rect x="16" y="14" width="196" height="20" rx="5" fill="#064E3B" fill-opacity="0.75" />
-      <text x="25" y="28" fill="#6EE7B7" font-size="10" font-weight="700" letter-spacing="0.6">3A. MULTIPLAYER WEB WORKSPACE</text>
+    <!-- Wires 02 <-> 03A and 02 <-> 03B -->
+    <path d="M 748 180 C 782 180, 782 158, 814 158" fill="none" stroke="#EC5327" stroke-width="2.2" marker-end="url(#sb-verm)" />
+    <path d="M 748 268 C 782 268, 782 288, 814 288" fill="none" stroke="#191818" stroke-width="2" marker-end="url(#sb-ink)" />
 
-      <rect x="268" y="14" width="112" height="20" rx="5" fill="#1E293B" />
-      <text x="324" y="27.5" text-anchor="middle" fill="#CBD5E1" font-size="10" font-weight="600">Editor &amp; Viewer</text>
-
-      <text x="16" y="54" fill="#F8FAFC" font-size="14" font-weight="700">One Permanent Team URL (ops.company.com)</text>
-      <text x="16" y="74" fill="#94A3B8" font-size="11.5">Claim @owners, edit Shared Playbook, host Claude Artifacts</text>
-      <text x="16" y="91" fill="#94A3B8" font-size="11.5">&amp; share read-only scorecards with $0 extra AI seats</text>
+    <!-- Stage 03A: Local AI Clients via MCP -->
+    <g transform="translate(822, 106)">
+      <rect x="0" y="0" width="334" height="108" rx="8" fill="#FFFFFF" stroke="#191818" stroke-width="1.5" />
+      <text x="18" y="26" fill="#B83511" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">03A / LOCAL AI APPS (STDIO MCP)</text>
+      <text x="18" y="48" fill="#191818" font-size="14" font-weight="800">Claude Desktop, Claude Code, Codex</text>
+      <text x="18" y="68" fill="#4A4742" font-size="12">Queries pre-analyzed SQLite in milliseconds</text>
+      <text x="18" y="88" fill="#4A4742" font-size="12">and writes updates back via liftoff_save_update.</text>
     </g>
 
-    <!-- ================= COLUMN 3B: LOCAL AI VIA MCP ================= -->
-    <g transform="translate(760, 226)">
-      <rect x="0" y="0" width="396" height="108" rx="15" fill="#0F172A" stroke="#38BDF8" stroke-width="1.6" />
-      <rect x="16" y="14" width="184" height="20" rx="5" fill="#0C4A6E" fill-opacity="0.75" />
-      <text x="25" y="28" fill="#7DD3FC" font-size="10" font-weight="700" letter-spacing="0.6">3B. YOUR LOCAL AI CHATS (MCP)</text>
-
-      <rect x="276" y="14" width="104" height="20" rx="5" fill="#1E293B" />
-      <text x="328" y="27.5" text-anchor="middle" fill="#7DD3FC" font-size="10" font-weight="700">&lt;200ms SQLite</text>
-
-      <text x="16" y="54" fill="#F8FAFC" font-size="14" font-weight="700">Claude Desktop • Claude Code • Codex • Gemini</text>
-      <text x="16" y="74" fill="#94A3B8" font-size="11.5">"What needs attention?" → Instant SQLite answer</text>
-      <text x="16" y="91" fill="#94A3B8" font-size="11.5">without re-querying every API • Saves updates back!</text>
+    <!-- Stage 03B: Shared Team Web App -->
+    <g transform="translate(822, 234)">
+      <rect x="0" y="0" width="334" height="108" rx="8" fill="#FFFFFF" stroke="#D8D5CE" stroke-width="1.5" />
+      <text x="18" y="26" fill="#4A4742" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">03B / TEAM BROWSER WORKSPACE</text>
+      <text x="18" y="48" fill="#191818" font-size="14" font-weight="800">Shared Dashboard &amp; Hosted Artifacts</text>
+      <text x="18" y="68" fill="#4A4742" font-size="12">Editors claim items, update the Shared Playbook,</text>
+      <text x="18" y="88" fill="#4A4742" font-size="12">and approve staged actions from one URL.</text>
     </g>
-
-    <!-- Footer Callout -->
-    <text x="44" y="368" fill="#94A3B8" font-size="12" font-weight="500">
-      <tspan fill="#34D399" font-weight="700">●</tspan> Two-way feedback loop: every browser click, form note, and local chat update feeds directly into tomorrow's AI run
-    </text>
   </g>
 </svg>

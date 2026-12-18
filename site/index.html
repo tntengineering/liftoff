@@ -1,0 +1,1308 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LiftOff by TNT Growth: 24/7 Cloud AI Agents on Subscriptions or Open Weights</title>
+  <meta name="description" content="Open-source Node.js runtime, MCP server, and skill platform by TNT Growth for running Claude, ChatGPT Codex, Gemini, or open-source AI agents 24/7 in the cloud with embedded SQLite memory and $0 per-token API bills." />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("liftoff-site-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var theme = saved === "dark" || saved === "light" ? saved : (prefersDark ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg-canvas: #f4f3f0;
+      --bg-surface: #ffffff;
+      --bg-subtle: #ebe9e4;
+      --bg-inverse: #0d0d0c;
+      --bg-inverse-elevated: #191818;
+      --text-primary: #191818;
+      --text-secondary: #4a4742;
+      --text-inverse: #f4f3f0;
+      --text-inverse-muted: #bdb9b1;
+      --accent: #ec5327;
+      --accent-text: #b83511;
+      --on-accent: #0d0d0c;
+      --border-subtle: #d8d5ce;
+      --border-control: #75716a;
+      --focus-ring: #b83511;
+      --ok-bg: #dcfce7;
+      --ok-fg: #14532d;
+      --ok-border: #15803d;
+      --warn-bg: #ffedd5;
+      --warn-fg: #7c2d12;
+      --warn-border: #c2410c;
+      --font-display: "Oswald", "Arial Narrow", "Helvetica Neue", sans-serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+      --radius-input: 4px;
+      --radius-button: 6px;
+      --radius-card: 8px;
+      --radius-frame: 12px;
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #0d0d0c;
+      --bg-surface: #191818;
+      --bg-subtle: #242220;
+      --bg-inverse: #f4f3f0;
+      --bg-inverse-elevated: #ffffff;
+      --text-primary: #f4f3f0;
+      --text-secondary: #bdb9b1;
+      --text-inverse: #0d0d0c;
+      --text-inverse-muted: #4a4742;
+      --accent: #ec5327;
+      --accent-text: #ff7a52;
+      --on-accent: #0d0d0c;
+      --border-subtle: #2e2c29;
+      --border-control: #8c877e;
+      --focus-ring: #ff7a52;
+      --ok-bg: #14261c;
+      --ok-fg: #86efac;
+      --ok-border: #22c55e;
+      --warn-bg: #291811;
+      --warn-fg: #fdba74;
+      --warn-border: #f97316;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      line-height: 1.6;
+      font-size: 1rem;
+    }
+
+    a[href], button:not(:disabled), summary, select:not(:disabled), input[type="radio"]:not(:disabled), label[for] {
+      cursor: pointer;
+    }
+    button:disabled { cursor: not-allowed; opacity: 0.6; }
+
+    :focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      border-radius: var(--radius-frame);
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 10px;
+      z-index: 200;
+      background: var(--accent);
+      color: var(--on-accent);
+      padding: 10px 16px;
+      border-radius: var(--radius-button);
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .skip-link:focus { left: 12px; }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 18px;
+    }
+    @media (min-width: 720px) {
+      .container { padding: 0 28px; }
+    }
+
+    /* Header & Responsive Navigation */
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #0d0d0c;
+      color: #f4f3f0;
+      border-bottom: 2px solid var(--accent);
+    }
+    .topbar-inner {
+      min-height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .wordmark {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 10px;
+      text-decoration: none;
+      color: #f4f3f0;
+      min-height: 44px;
+      padding: 8px 0;
+    }
+    .wordmark-main {
+      font-family: var(--font-display);
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+    .wordmark-square {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: var(--accent);
+      margin-left: 2px;
+    }
+    .wordmark-by {
+      font-size: 0.82rem;
+      color: #bdb9b1;
+    }
+
+    .nav-desktop {
+      display: none;
+      align-items: center;
+      gap: 4px;
+    }
+    .nav-desktop a {
+      min-height: 44px;
+      padding: 0 11px;
+      display: inline-flex;
+      align-items: center;
+      color: #f4f3f0;
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+      border-radius: var(--radius-button);
+    }
+    .nav-desktop a:hover { background: #191818; color: #ff7a52; }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ctrl-btn {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: var(--radius-button);
+      border: 1px solid #8c877e;
+      background: #191818;
+      color: #f4f3f0;
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+    }
+    .ctrl-btn:hover { border-color: #f4f3f0; background: #262422; }
+    .ctrl-btn:active { transform: translateY(1px); }
+
+    .mobile-menu-panel {
+      display: none;
+      background: #191818;
+      border-top: 1px solid #2e2c29;
+      padding: 12px 18px 18px;
+    }
+    .mobile-menu-panel[data-open="true"] { display: block; }
+    .mobile-menu-panel a {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 8px 10px;
+      color: #f4f3f0;
+      text-decoration: none;
+      font-weight: 600;
+      border-bottom: 1px solid #2e2c29;
+    }
+    .mobile-menu-panel a:last-child { border-bottom: none; }
+
+    @media (min-width: 980px) {
+      .nav-desktop { display: flex; }
+      #mobile-menu-btn, #mobile-menu-panel { display: none !important; }
+    }
+
+    /* Section 00: Obsidian Architectural Hero */
+    .hero {
+      background: #0d0d0c;
+      color: #f4f3f0;
+      padding: 36px 0 44px;
+      border-bottom: 1px solid #2e2c29;
+    }
+    @media (min-width: 980px) {
+      .hero { padding: 64px 0 60px; }
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 28px;
+      margin-bottom: 36px;
+    }
+    @media (min-width: 980px) {
+      .hero-grid {
+        grid-template-columns: minmax(0, 1.25fr) minmax(340px, 0.9fr);
+        gap: 48px;
+        align-items: end;
+      }
+    }
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.3rem, 5.4vw, 4.3rem);
+      line-height: 1.02;
+      margin: 0 0 16px;
+      letter-spacing: -0.015em;
+      text-transform: uppercase;
+      color: #f4f3f0;
+    }
+    .hero-sub {
+      margin: 0;
+      font-size: clamp(1rem, 1.5vw, 1.15rem);
+      color: #bdb9b1;
+      max-width: 58ch;
+    }
+    .hero-sub strong { color: #f4f3f0; }
+
+    /* Interactive Install Box */
+    .install-panel {
+      background: #191818;
+      border: 1px solid #2e2c29;
+      border-top: 3px solid var(--accent);
+      border-radius: var(--radius-card);
+      padding: 18px;
+    }
+    .install-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .install-tab {
+      min-height: 44px;
+      padding: 6px 12px;
+      border-radius: var(--radius-input);
+      border: 1px solid #8c877e;
+      background: #0d0d0c;
+      color: #bdb9b1;
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .install-tab[aria-selected="true"] {
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--accent);
+    }
+    .install-tab:hover:not([aria-selected="true"]) { color: #f4f3f0; border-color: #f4f3f0; }
+
+    .install-code {
+      background: #0d0d0c;
+      border: 1px solid #2e2c29;
+      border-radius: var(--radius-input);
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      color: #f4f3f0;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0 0 12px;
+      min-height: 64px;
+    }
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: var(--radius-button);
+      font: inherit;
+      font-size: 0.92rem;
+      font-weight: 700;
+      text-decoration: none;
+      border: 1px solid transparent;
+    }
+    .btn-accent {
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--on-accent);
+    }
+    .btn-accent:hover { filter: brightness(0.93); }
+    .btn-accent:active { transform: translateY(1px); }
+
+    .btn-dark-ghost {
+      background: #0d0d0c;
+      color: #f4f3f0;
+      border-color: #8c877e;
+    }
+    .btn-dark-ghost:hover { border-color: #f4f3f0; background: #262422; }
+    .btn-dark-ghost:active { transform: translateY(1px); }
+
+    .btn-surface {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border-color: var(--border-control);
+    }
+    .btn-surface:hover { background: var(--bg-subtle); border-color: var(--text-primary); }
+    .btn-surface:active { transform: translateY(1px); }
+
+    /* Shared Section Headings */
+    .sec {
+      padding: 44px 0;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    @media (min-width: 980px) {
+      .sec { padding: 76px 0; }
+    }
+    .sec-inverse {
+      background: #0d0d0c;
+      color: #f4f3f0;
+      border-bottom-color: #2e2c29;
+    }
+    .sec-index {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--accent-text);
+      display: block;
+      margin-bottom: 6px;
+    }
+    .sec-inverse .sec-index { color: #ff7a52; }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.65rem, 3.2vw, 2.45rem);
+      line-height: 1.1;
+      margin: 0 0 12px;
+      text-transform: uppercase;
+    }
+    .sec-lead {
+      margin: 0 0 28px;
+      color: var(--text-secondary);
+      max-width: 68ch;
+      font-size: 1.02rem;
+    }
+    .sec-inverse .sec-lead { color: #bdb9b1; }
+
+    /* Section 01: Comparison Table + View Switcher */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      background: var(--bg-surface);
+      margin-bottom: 32px;
+    }
+    table.comp-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+      text-align: left;
+      font-size: 0.92rem;
+    }
+    .comp-table th, .comp-table td {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+    }
+    .comp-table thead th {
+      background: var(--bg-subtle);
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+    .comp-table thead th.col-liftoff {
+      border-top: 3px solid var(--accent);
+    }
+    .comp-table tbody tr:last-child td { border-bottom: none; }
+
+    .view-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .view-tab {
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: var(--radius-button);
+      border: 1px solid var(--border-control);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .view-tab[aria-selected="true"] {
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--on-accent);
+    }
+
+    /* Section 02: Asymmetric Split (Plain-English Prompts + Optional Setup Studio + Live Connector Filter) */
+    .asym-split {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 28px;
+      align-items: start;
+      margin-bottom: 40px;
+    }
+    @media (min-width: 980px) {
+      .asym-split {
+        grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.35fr);
+        gap: 36px;
+      }
+    }
+    .prompt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .prompt-item {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      padding: 16px;
+    }
+    .prompt-item h3 {
+      margin: 0 0 6px;
+      font-size: 1rem;
+    }
+    .prompt-quote {
+      margin: 0 0 10px;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      background: var(--bg-canvas);
+      padding: 10px 12px;
+      border-radius: var(--radius-input);
+      border: 1px solid var(--border-subtle);
+    }
+
+    /* Live Interactive Connector Filter */
+    .connector-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      padding: 20px;
+    }
+    @media (min-width: 720px) {
+      .connector-box { padding: 26px; }
+    }
+    .filter-bar {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-bottom: 18px;
+      align-items: end;
+    }
+    @media (min-width: 720px) {
+      .filter-bar { grid-template-columns: minmax(220px, 1fr) auto; }
+    }
+    .search-field label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .search-field input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid var(--border-control);
+      border-radius: var(--radius-input);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font: inherit;
+    }
+    .cat-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .cat-btn {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: var(--radius-button);
+      border: 1px solid var(--border-control);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+    }
+    .cat-btn[aria-pressed="true"] {
+      background: var(--bg-inverse);
+      color: var(--text-inverse);
+      border-color: var(--bg-inverse);
+    }
+
+    .conn-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    @media (min-width: 640px) {
+      .conn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (min-width: 980px) {
+      .conn-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .conn-row {
+      padding: 12px 14px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-input);
+      background: var(--bg-canvas);
+    }
+    .conn-row strong { display: block; font-size: 0.93rem; }
+    .conn-row span { font-size: 0.82rem; color: var(--text-secondary); }
+    .conn-empty {
+      display: none;
+      padding: 18px;
+      border: 1px solid var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn-fg);
+      border-radius: var(--radius-input);
+      font-weight: 600;
+    }
+
+    /* Section 03: Dark Inverse Multi-Account Policy Simulator & Multi-Agent Teams */
+    .policy-sim {
+      background: #191818;
+      border: 1px solid #2e2c29;
+      border-top: 3px solid var(--accent);
+      border-radius: var(--radius-card);
+      padding: 20px;
+      margin-bottom: 28px;
+    }
+    @media (min-width: 720px) {
+      .policy-sim { padding: 26px; }
+    }
+    .policy-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      margin-top: 16px;
+    }
+    @media (min-width: 820px) {
+      .policy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .policy-detail {
+      background: #0d0d0c;
+      border: 1px solid #2e2c29;
+      border-radius: var(--radius-input);
+      padding: 16px;
+      font-size: 0.92rem;
+    }
+    .policy-detail h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      color: #ff7a52;
+      font-family: var(--font-mono);
+    }
+
+    /* Section 04: Cloud Host & Cost Explorer */
+    .cloud-explorer {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+    @media (min-width: 860px) {
+      .cloud-explorer { grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr); }
+    }
+    .host-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .host-btn {
+      min-height: 48px;
+      padding: 10px 14px;
+      text-align: left;
+      border-radius: var(--radius-button);
+      border: 1px solid var(--border-control);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font: inherit;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .host-btn[aria-selected="true"] {
+      background: var(--bg-inverse);
+      color: var(--text-inverse);
+      border-color: var(--bg-inverse);
+    }
+    .host-price {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+    .host-detail {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-top: 3px solid var(--accent);
+      border-radius: var(--radius-card);
+      padding: 22px;
+    }
+    .host-detail h3 { margin: 0 0 8px; font-size: 1.2rem; }
+    .host-cmd {
+      background: #0d0d0c;
+      color: #f4f3f0;
+      padding: 14px;
+      border-radius: var(--radius-input);
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      overflow-x: auto;
+      margin: 14px 0;
+    }
+
+    /* Section 05: Documentation Index (2-Column Editorial List) */
+    .docs-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    @media (min-width: 720px) {
+      .docs-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .doc-link {
+      display: block;
+      padding: 16px 18px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      text-decoration: none;
+      color: var(--text-primary);
+    }
+    .doc-link:hover { border-color: var(--accent); }
+    .doc-link strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      color: var(--accent-text);
+      margin-bottom: 4px;
+    }
+    .doc-link span {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    footer.site-footer {
+      background: #0d0d0c;
+      color: #bdb9b1;
+      padding: 32px 0;
+      font-size: 0.9rem;
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .footer-links a {
+      color: #f4f3f0;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+    }
+    .footer-links a:hover { color: #ff7a52; }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="wordmark" href="#overview">
+        <span class="wordmark-main">LiftOff<span class="wordmark-square" aria-hidden="true"></span></span>
+        <span class="wordmark-by">by TNT Growth</span>
+      </a>
+
+      <nav class="nav-desktop" aria-label="Primary sections">
+        <a href="#overview">Overview</a>
+        <a href="#why-liftoff">Why LiftOff</a>
+        <a href="#setup-and-chat">Setup &amp; Chat</a>
+        <a href="#multi-account">Multi-Account</a>
+        <a href="#deploy">Deploy</a>
+        <a href="#docs">Docs</a>
+      </nav>
+
+      <div class="header-controls">
+        <button type="button" class="ctrl-btn" id="theme-toggle" aria-pressed="false">Dark Theme</button>
+        <a class="ctrl-btn" href="https://github.com/tntengineering/liftoff">GitHub Repo</a>
+        <button type="button" class="ctrl-btn" id="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-menu-panel">Menu</button>
+      </div>
+    </div>
+
+    <nav id="mobile-menu-panel" class="mobile-menu-panel" aria-label="Mobile navigation" data-open="false">
+      <a href="#overview">Overview</a>
+      <a href="#why-liftoff">Why LiftOff</a>
+      <a href="#setup-and-chat">Setup &amp; Chat</a>
+      <a href="#multi-account">Multi-Account</a>
+      <a href="#deploy">Deploy</a>
+      <a href="#docs">Docs</a>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <!-- 00: Hero -->
+    <section class="hero" id="overview" aria-labelledby="hero-heading">
+      <div class="container">
+        <div class="hero-grid">
+          <div>
+            <h1 id="hero-heading">Close your laptop. Your AI agents keep working.</h1>
+            <p class="hero-sub">
+              Open-source Node.js runtime, MCP server, and skill kit by <strong>TNT Growth</strong> for running 24/7 cloud agents on flat-rate subscriptions (<strong>Claude</strong>, <strong>ChatGPT Codex</strong>, <strong>Gemini</strong>) or open-weight models (<strong>Ollama</strong>, <strong>vLLM</strong>, <strong>OpenCode</strong>), with 90-day SQLite memory and $0.00 per-token API bills.
+            </p>
+          </div>
+
+          <div class="install-panel">
+            <div class="install-tabs" role="tablist" aria-label="Installation method">
+              <button type="button" class="install-tab" role="tab" id="itab-prompt" aria-selected="true" aria-controls="install-code-box" data-snippet="Install TNT Growth's LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.">Prompt Claude / Codex</button>
+              <button type="button" class="install-tab" role="tab" id="itab-npx" aria-selected="false" aria-controls="install-code-box" data-snippet="npx --yes github:tntengineering/liftoff bootstrap &quot;My Cloud Agent&quot;">npx Bootstrap</button>
+              <button type="button" class="install-tab" role="tab" id="itab-curl" aria-selected="false" aria-controls="install-code-box" data-snippet="curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- &quot;My Cloud Agent&quot;">curl Script</button>
+            </div>
+            <pre class="install-code" id="install-code-box" role="tabpanel" aria-labelledby="itab-prompt">Install TNT Growth's LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.</pre>
+            <div class="hero-cta-row">
+              <button type="button" class="btn btn-accent" id="copy-install-btn">Copy Install Prompt</button>
+              <a class="btn btn-dark-ghost" href="#setup-and-chat">Inspect Setup &amp; Chat Modes</a>
+            </div>
+          </div>
+        </div>
+
+        <img src="./assets/banner.svg" alt="LiftOff runtime architecture showing model engines, 16+ connectors, embedded SQLite agent.db, local MCP sync, and optional team web app" width="1200" height="480" fetchpriority="high" />
+      </div>
+    </section>
+
+    <!-- 01: Why LiftOff -->
+    <section class="sec" id="why-liftoff" aria-labelledby="why-heading">
+      <div class="container">
+        <span class="sec-index">01 / OPERATIONAL COMPARISON</span>
+        <h2 id="why-heading">Why LiftOff Over Ephemeral Cloud Chat Sessions or Shared Artifacts</h2>
+        <p class="sec-lead">
+          Scheduled chat threads spin up temporary containers tied to one employee's login, and editing a shared Claude Artifact forks disconnected copies. LiftOff keeps one 90-day SQLite database, one shared workspace, and one local MCP bridge.
+        </p>
+
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th scope="col">Operational Requirement</th>
+                <th scope="col">Chat Scheduled Prompts &amp; Artifacts</th>
+                <th scope="col">Local Laptop Cron</th>
+                <th scope="col" class="col-liftoff">LiftOff</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Runs while your laptop is closed</strong></td>
+                <td>Inside a single-user chat sandbox</td>
+                <td>Stops when laptop sleeps or loses Wi-Fi</td>
+                <td><strong>Runs 24/7</strong> on a $0 to $6/mo cloud VM or container</td>
+              </tr>
+              <tr>
+                <td><strong>Multi-month memory &amp; caching</strong></td>
+                <td><code>window.storage</code> isolated from Scheduled Tasks; wiped on unpublish</td>
+                <td>Local files stuck on one disk</td>
+                <td><strong>Embedded SQLite (<code>agent.db</code>)</strong> + 90-day GCS/S3 backups + SHA-256 step cache</td>
+              </tr>
+              <tr>
+                <td><strong>Team collaboration</strong></td>
+                <td>Clicking Remix forks a separate copy per person</td>
+                <td>Localhost only</td>
+                <td><strong>One live URL (<code>/team</code>)</strong> with Editor/Viewer roles, Shared Playbook, and rollback</td>
+              </tr>
+              <tr>
+                <td><strong>Local AI desktop integration</strong></td>
+                <td>Re-queries raw Slack/CRM APIs on every prompt</td>
+                <td>Manual file inspection</td>
+                <td><strong>Built-in stdio MCP server</strong> reads pre-analyzed SQLite in milliseconds</td>
+              </tr>
+              <tr>
+                <td><strong>Usage caps &amp; billing</strong></td>
+                <td>Locked to one vendor and one account</td>
+                <td>Manual per tool</td>
+                <td><strong>API keys stripped</strong>; chains 2 to 4+ accounts across subscriptions or open weights</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="view-tabs" role="tablist" aria-label="Workspace and MCP architecture views">
+          <button type="button" class="view-tab" role="tab" id="vtab-workspace" aria-selected="true" aria-controls="vpanel-workspace">Shared Team Workspace (/)</button>
+          <button type="button" class="view-tab" role="tab" id="vtab-mcp" aria-selected="false" aria-controls="vpanel-mcp">Local AI SQLite MCP Bridge</button>
+        </div>
+
+        <div id="vpanel-workspace" role="tabpanel" aria-labelledby="vtab-workspace">
+          <img src="./assets/dashboard-preview.svg" alt="LiftOff shared team workspace displaying items sig-101, sig-102, and sig-103 with evidence citations and team playbook controls" width="1200" height="520" loading="lazy" />
+        </div>
+        <div id="vpanel-mcp" role="tabpanel" aria-labelledby="vtab-mcp" hidden>
+          <img src="./assets/shared-brain-banner.svg" alt="LiftOff local MCP bridge syncing pre-analyzed SQLite findings to Claude Desktop, Claude Code, and Codex" width="1200" height="380" loading="lazy" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 02: Setup & Plain-English Chat -->
+    <section class="sec" id="setup-and-chat" aria-labelledby="setup-heading">
+      <div class="container">
+        <span class="sec-index">02 / CHAT PARITY &amp; OPTIONAL SETUP STUDIO</span>
+        <h2 id="setup-heading">Prompt Claude Desktop or Codex Directly, or Use the Optional Browser Studio</h2>
+        <p class="sec-lead">
+          The browser Setup Studio at <code>http://127.0.0.1:8080/setup</code> is 100% optional. Running <code>bootstrap</code> registers <code>liftoff_configure_agent</code> and <code>liftoff_manage_accounts</code> in Claude Desktop and Codex so every setup step works from plain-English chat.
+        </p>
+
+        <div class="asym-split">
+          <div class="prompt-list">
+            <div class="prompt-item">
+              <h3>Replicate an Artifact or Prototype URL</h3>
+              <p class="prompt-quote">"Replicate this Claude Artifact URL into my live team app and generate matching prioritization rules."</p>
+              <button type="button" class="btn btn-surface copy-prompt-btn" data-copy="Replicate this Claude Artifact URL into my live team app and generate matching prioritization rules: https://">Copy Prompt</button>
+            </div>
+
+            <div class="prompt-item">
+              <h3>Share Local Claude / Codex Connectors</h3>
+              <p class="prompt-quote">"Import the MCP connectors from my local Claude Desktop and Codex into my cloud agent."</p>
+              <button type="button" class="btn btn-surface copy-prompt-btn" data-copy="Import the MCP connectors from my local Claude Desktop and Codex into my cloud agent.">Copy Prompt</button>
+            </div>
+
+            <div class="prompt-item">
+              <h3>Add a Co-Hosted Agent for $0 Extra</h3>
+              <p class="prompt-quote">"Add a second agent called Renewal Watch that runs weekdays at 8am on my existing server."</p>
+              <button type="button" class="btn btn-surface copy-prompt-btn" data-copy="Add a second agent called Renewal Watch that runs weekdays at 8am on my existing server so it adds $0 server cost.">Copy Prompt</button>
+            </div>
+          </div>
+
+          <div>
+            <img src="./assets/setup-wizard-preview.svg" alt="LiftOff optional local Setup Studio at http://127.0.0.1:8080/setup" width="1200" height="640" loading="lazy" />
+          </div>
+        </div>
+
+        <!-- Live Connector Explorer (Real Filtering + Honest Empty State) -->
+        <div class="connector-box">
+          <h3 style="margin:0 0 6px;font-size:1.2rem;">Built-In Zero-Code Connectors, Read-Only SQL &amp; Webhook Adapters</h3>
+          <p style="margin:0 0 16px;color:var(--text-secondary);font-size:0.93rem;">Filter the built-in adapters shipped in <code>src/agent/connectors.ts</code>:</p>
+
+          <div class="filter-bar">
+            <div class="search-field">
+              <label for="connector-search">Filter connectors by name, protocol, or auth variable</label>
+              <input id="connector-search" type="search" placeholder="Type clay, postgres, jira, hmac, teams..." />
+            </div>
+            <div class="cat-pills" role="group" aria-label="Filter by integration category">
+              <button type="button" class="cat-btn" data-cat="all" aria-pressed="true">All (18)</button>
+              <button type="button" class="cat-btn" data-cat="inbound" aria-pressed="false">Inbound Sources</button>
+              <button type="button" class="cat-btn" data-cat="sql" aria-pressed="false">Read-Only SQL</button>
+              <button type="button" class="cat-btn" data-cat="webhook" aria-pressed="false">Webhooks &amp; Alerts</button>
+              <button type="button" class="cat-btn" data-cat="mcp" aria-pressed="false">MCP Sync</button>
+            </div>
+          </div>
+
+          <div class="conn-grid" id="connector-grid">
+            <div class="conn-row" data-cat="mcp"><strong>Local MCP Sync (sync-local)</strong><span>Imports Claude Desktop, Claude Code, Codex &amp; Cursor MCPs</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>Clay Enrichment</strong><span>Webhook &amp; MCP preset (INBOUND_WEBHOOK_SECRET)</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>HubSpot CRM</strong><span>Deals, tickets &amp; contacts (HUBSPOT_ACCESS_TOKEN)</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>Slack Reader</strong><span>Incremental channel history cursor (SLACK_READ_TOKEN)</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>Gmail / Google Workspace</strong><span>Unread query threads (GMAIL_ACCESS_TOKEN)</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>Microsoft 365 / Outlook</strong><span>Graph API mail filter (MS_GRAPH_ACCESS_TOKEN)</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>Jira (JQL)</strong><span>Issue search &amp; status updates (JIRA_API_TOKEN)</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>Linear</strong><span>Active team cycle issues (LINEAR_API_KEY)</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>GitHub</strong><span>Issues, PRs &amp; review queues (GITHUB_TOKEN)</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>ClickUp</strong><span>List tasks &amp; status tracking (CLICKUP_API_TOKEN)</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>Zendesk</strong><span>Open support tickets (ZENDESK_API_TOKEN)</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>ServiceNow</strong><span>Incident table queries (SERVICENOW_TOKEN)</span></div>
+            <div class="conn-row" data-cat="sql"><strong>PostgreSQL Read-Only</strong><span>SELECT/WITH guard (POSTGRES_READONLY_URL)</span></div>
+            <div class="conn-row" data-cat="sql"><strong>MySQL Read-Only</strong><span>SELECT/WITH guard (MYSQL_READONLY_URL)</span></div>
+            <div class="conn-row" data-cat="sql"><strong>SQLite Read-Only</strong><span>Local or synced file poller (SQLITE_READONLY_PATH)</span></div>
+            <div class="conn-row" data-cat="webhook"><strong>Signed Inbound Webhooks</strong><span>HMAC-SHA256, Slack v0=, Stripe t=,v1= verification</span></div>
+            <div class="conn-row" data-cat="webhook"><strong>Slack &amp; Teams Digests</strong><span>Block Kit &amp; MessageCard run notifications</span></div>
+            <div class="conn-row" data-cat="inbound"><strong>Peer Agent Mesh &amp; REST JSON</strong><span>HMAC cross-cloud agent state + arbitrary JSON feeds</span></div>
+          </div>
+
+          <div class="conn-empty" id="connector-empty" role="status">
+            No built-in connector matched your filter. Clear the search box or connect any custom endpoint using the REST JSON poller (<code>http-json</code>) or Signed Inbound Webhook (<code>inbound-webhook</code>).
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03: Multi-Account Bounce-Back & Multi-Agent Teams (Dark Inverse Slab) -->
+    <section class="sec sec-inverse" id="multi-account" aria-labelledby="failover-heading">
+      <div class="container">
+        <span class="sec-index">03 / CONTINUITY &amp; MULTI-AGENT TEAMS</span>
+        <h2 id="failover-heading">2 to 4+ Account Bounce-Back Chains, Usage Alerts &amp; Mid-Task Continuation</h2>
+        <p class="sec-lead">
+          When an account hits a 5-hour or weekly usage limit mid-task, LiftOff rescues partial stdout and modified workspace files into <code>CONTINUATION.md</code> + SQLite <code>step_cache</code> so the next seat on the same model or another model picks up without redoing finished work.
+        </p>
+
+        <div class="policy-sim">
+          <div class="install-tabs" role="tablist" aria-label="Quota exhaustion policy">
+            <button type="button" class="install-tab" role="tab" id="ptab-auto" aria-selected="true" aria-controls="ppanel-body" data-policy="automatic">Policy: Automatic Cascade (Default)</button>
+            <button type="button" class="install-tab" role="tab" id="ptab-pause" aria-selected="false" aria-controls="ppanel-body" data-policy="pause">Policy: Pause &amp; Advise</button>
+          </div>
+
+          <div id="ppanel-body" class="policy-grid" role="tabpanel" aria-labelledby="ptab-auto">
+            <div class="policy-detail">
+              <h3 id="sim-flow-title">Runtime Execution Sequence</h3>
+              <p id="sim-flow-desc" style="margin:0;color:#f4f3f0;">
+                <code>codex:seat1</code> hits HTTP 429 after completing Phase 1. LiftOff preserves rescued progress across hops, cascades through <code>codex:seat2 -&gt; codex:seat3 -&gt; claude</code> inside the same run, and publishes the finished snapshot without stopping.
+              </p>
+            </div>
+            <div class="policy-detail">
+              <h3 id="sim-alert-title">Alert &amp; Recovery Behavior</h3>
+              <p id="sim-alert-desc" style="margin:0;color:#bdb9b1;">
+                Sends a Slack, Microsoft Teams, or webhook summary showing the exact cascade path (<code>codex:seat1 -&gt; codex:seat2 -&gt; claude</code>), or a critical alert if every configured backup is exhausted.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-bottom:32px;">
+          <img src="./assets/fleet-and-failover-preview.svg" alt="LiftOff /agents view showing saved usage-limit checkpoint banner, 1-click Switch to Next Account and Resume, and $0 co-hosting" width="1200" height="600" loading="lazy" />
+        </div>
+
+        <img src="./assets/multi-agent-banner.svg" alt="LiftOff AGENT_MODE=team pipeline with read-only Orchestrator, isolated Specialists, and cross-model QA Reviewer" width="1200" height="380" loading="lazy" />
+      </div>
+    </section>
+
+    <!-- 04: Deploy Anywhere & Cost Explorer -->
+    <section class="sec" id="deploy" aria-labelledby="deploy-heading">
+      <div class="container">
+        <span class="sec-index">04 / ZERO CLOUD LOCK-IN</span>
+        <h2 id="deploy-heading">Deploy Anywhere with Turnkey Provisioners &amp; Live Infra Cost</h2>
+        <p class="sec-lead">
+          Select a target host to inspect its provisioner script, storage backend, and monthly server run-rate (co-hosting additional agents on the same VM adds $0.00/mo extra compute):
+        </p>
+
+        <div class="cloud-explorer">
+          <div class="host-list" role="tablist" aria-label="Cloud deployment targets">
+            <button type="button" class="host-btn" role="tab" id="htab-gcp" aria-selected="true" data-title="Google Cloud Platform (GCE + GCS + Optional Cloud Run IAP)" data-cmd="./deploy/provision-gcp.sh" data-notes="Provisions an e2-micro runner VM ($0.00/mo in eligible Always-Free regions, $6.11/mo standard), private GCS bucket with 90-day retention, Secret Manager tmpfs loader, and optional Google Sign-In (IAP) UI. Pausing an unshared agent stops the VM to $0.00/mo compute.">
+              <span>Google Cloud Platform</span>
+              <span class="host-price">$0.00 to $6.11/mo</span>
+            </button>
+            <button type="button" class="host-btn" role="tab" id="htab-do" aria-selected="false" data-title="DigitalOcean Droplet (doctl or REST API)" data-cmd="./deploy/provision-digitalocean.sh" data-notes="Creates an Ubuntu 24.04 Droplet ($4 to $6/mo), configures swap, systemd schedule timer, trigger watcher, and stateless UI. Includes RAM headroom checks before co-hosting additional agents.">
+              <span>DigitalOcean</span>
+              <span class="host-price">$4.00 to $6.00/mo</span>
+            </button>
+            <button type="button" class="host-btn" role="tab" id="htab-cf" aria-selected="false" data-title="Cloudflare R2 + Containers" data-cmd="./deploy/provision-cloudflare.sh" data-notes="Creates a zero-egress Cloudflare R2 S3-compatible bucket ($0.00/mo free tier up to 10 GB) and generates + deploys wrangler.containers.toml behind Cloudflare Access.">
+              <span>Cloudflare (R2 + Containers)</span>
+              <span class="host-price">$0.00 R2 Free Tier</span>
+            </button>
+            <button type="button" class="host-btn" role="tab" id="htab-fly" aria-selected="false" data-title="Fly.io Machines + Tigris S3" data-cmd="./deploy/provision-fly.sh" data-notes="Creates a Fly App, provisions Tigris S3 object storage (or persistent Fly Volume), imports secrets, and deploys fly.toml.">
+              <span>Fly.io</span>
+              <span class="host-price">~$3.50 to $5.70/mo</span>
+            </button>
+            <button type="button" class="host-btn" role="tab" id="htab-aws" aria-selected="false" data-title="AWS Lightsail (+ Optional S3 &amp; SSM)" data-cmd="./deploy/provision-lightsail.sh" data-notes="Provisions an Ubuntu 24.04 Lightsail bundle ($3.50 to $5.00/mo) with optional S3 backup bucket and AWS SSM SecureString secret storage.">
+              <span>AWS Lightsail</span>
+              <span class="host-price">$3.50 to $5.00/mo</span>
+            </button>
+            <button type="button" class="host-btn" role="tab" id="htab-ssh" aria-selected="false" data-title="Hetzner, Linode, or Any SSH Linux Server" data-cmd="./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP" data-notes="Deploys scheduled systemd services, trigger watcher, and optional UI onto any existing Ubuntu or Debian host over SSH.">
+              <span>Any SSH Linux VPS / Docker</span>
+              <span class="host-price">$0.00 to $4.50/mo</span>
+            </button>
+          </div>
+
+          <div class="host-detail" id="host-detail-panel" role="tabpanel" aria-labelledby="htab-gcp">
+            <h3 id="host-detail-title">Google Cloud Platform (GCE + GCS + Optional Cloud Run IAP)</h3>
+            <p id="host-detail-notes" style="margin:0;color:var(--text-secondary);">
+              Provisions an e2-micro runner VM ($0.00/mo in eligible Always-Free regions, $6.11/mo standard), private GCS bucket with 90-day retention, Secret Manager tmpfs loader, and optional Google Sign-In (IAP) UI. Pausing an unshared agent stops the VM to $0.00/mo compute.
+            </p>
+            <pre class="host-cmd" id="host-detail-cmd">./deploy/provision-gcp.sh</pre>
+            <button type="button" class="btn btn-accent" id="copy-host-cmd-btn">Copy Deploy Command</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05: Documentation Index -->
+    <section class="sec" id="docs" aria-labelledby="docs-heading">
+      <div class="container">
+        <span class="sec-index">05 / REFERENCE GUIDES</span>
+        <h2 id="docs-heading">Documentation &amp; Architecture Guides</h2>
+        <p class="sec-lead">Every guide lives directly in the repository with runnable commands and security invariants:</p>
+
+        <div class="docs-list">
+          <a class="doc-link" href="https://github.com/tntengineering/liftoff/blob/main/ONBOARDING.md">
+            <strong>ONBOARDING.md</strong>
+            <span>Plain-English setup playbook executed by Claude Desktop, Claude Code, Codex, and Gemini skills.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/tntengineering/liftoff/blob/main/docs/SUBSCRIPTIONS_AND_SWITCHING.md">
+            <strong>docs/SUBSCRIPTIONS_AND_SWITCHING.md</strong>
+            <span>API-key stripping, multi-account bounce-back chains, usage alerts, and mid-task continuation.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/tntengineering/liftoff/blob/main/docs/MULTIPLAYER.md">
+            <strong>docs/MULTIPLAYER.md</strong>
+            <span>Team invites (Editor vs. Viewer), @owner assignments, Shared Playbook, and View Rollback.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/tntengineering/liftoff/blob/main/docs/FLEET_AND_COST.md">
+            <strong>docs/FLEET_AND_COST.md</strong>
+            <span>Co-hosting at $0 extra, VM RAM capacity safety, cross-cloud peer mesh, and /cost calculation.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/tntengineering/liftoff/blob/main/docs/CONNECTORS_AND_ARTIFACTS.md">
+            <strong>docs/CONNECTORS_AND_ARTIFACTS.md</strong>
+            <span>Zero-code connectors, read-only SQL, signed webhooks, local MCP sync, and URL Artifact replication.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/tntengineering/liftoff/blob/main/docs/MULTI_AGENT_TEAMS.md">
+            <strong>docs/MULTI_AGENT_TEAMS.md</strong>
+            <span>Orchestrator, Implementers, and Independent QA Reviewer across mixed subscriptions and open models.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/tntengineering/liftoff/blob/main/docs/ARCHITECTURE.md">
+            <strong>docs/ARCHITECTURE.md</strong>
+            <span>Prompt-injection isolation, SHA-256 step_cache, optimistic storage preconditions, and secret gates.</span>
+          </a>
+          <a class="doc-link" href="https://github.com/tntengineering/liftoff/blob/main/DESIGN.md">
+            <strong>DESIGN.md</strong>
+            <span>TNT Growth visual tokens, typography, WCAG AA contrast verification, and Liveliness Dials.</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong style="color:#f4f3f0;">LiftOff</strong> / Open-source agent infrastructure by <a href="https://tntgrowth.com/" style="color:#ff7a52;">TNT Growth</a>. MIT License.
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/tntengineering/liftoff">GitHub Repository</a>
+        <a href="https://github.com/tntengineering/liftoff/blob/main/README.md">README</a>
+        <a href="https://tntgrowth.com/">tntgrowth.com</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      // 1. Persisted Light / Dark Theme Toggle
+      var themeBtn = document.getElementById("theme-toggle");
+      function syncThemeUi() {
+        var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        if (themeBtn) {
+          themeBtn.setAttribute("aria-pressed", isDark ? "true" : "false");
+          themeBtn.textContent = isDark ? "Light Theme" : "Dark Theme";
+        }
+      }
+      syncThemeUi();
+      if (themeBtn) {
+        themeBtn.addEventListener("click", function () {
+          var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          try { localStorage.setItem("liftoff-site-theme", next); } catch (e) {}
+          syncThemeUi();
+        });
+      }
+
+      // 2. Accessible Mobile Navigation Sheet (Escape closes & restores focus)
+      var menuBtn = document.getElementById("mobile-menu-btn");
+      var menuPanel = document.getElementById("mobile-menu-panel");
+      function setMenuOpen(open) {
+        if (!menuBtn || !menuPanel) return;
+        menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        menuPanel.setAttribute("data-open", open ? "true" : "false");
+      }
+      if (menuBtn && menuPanel) {
+        menuBtn.addEventListener("click", function () {
+          setMenuOpen(menuBtn.getAttribute("aria-expanded") !== "true");
+        });
+        var mobileLinks = menuPanel.querySelectorAll("a");
+        for (var m = 0; m < mobileLinks.length; m++) {
+          mobileLinks[m].addEventListener("click", function () { setMenuOpen(false); });
+        }
+        document.addEventListener("keydown", function (ev) {
+          if (ev.key === "Escape" && menuBtn.getAttribute("aria-expanded") === "true") {
+            setMenuOpen(false);
+            menuBtn.focus();
+          }
+        });
+      }
+
+      // Helper: Copy text with accessible button confirmation
+      function copyWithFeedback(text, btn, restoreLabel) {
+        var done = function () {
+          btn.textContent = "Copied";
+          setTimeout(function () { btn.textContent = restoreLabel; }, 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () {});
+        } else {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand("copy"); done(); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+      }
+
+      // Helper: Wire keyboard arrow navigation on ARIA tablists
+      function wireTablist(tabs, onSelect) {
+        tabs.forEach(function (tab, idx) {
+          tab.addEventListener("click", function () { onSelect(idx); });
+          tab.addEventListener("keydown", function (ev) {
+            var nextIdx = -1;
+            if (ev.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+            else if (ev.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+            else if (ev.key === "Home") nextIdx = 0;
+            else if (ev.key === "End") nextIdx = tabs.length - 1;
+            if (nextIdx >= 0) {
+              ev.preventDefault();
+              tabs[nextIdx].focus();
+              onSelect(nextIdx);
+            }
+          });
+        });
+      }
+
+      // 3. Hero Install Tabs + Copy Button
+      var installTabs = Array.prototype.slice.call(document.querySelectorAll(".install-tab[data-snippet]"));
+      var installBox = document.getElementById("install-code-box");
+      var copyInstallBtn = document.getElementById("copy-install-btn");
+      var copyBtnDefaultLabel = "Copy Install Prompt";
+      wireTablist(installTabs, function (idx) {
+        installTabs.forEach(function (t, i) {
+          var active = i === idx;
+          t.setAttribute("aria-selected", active ? "true" : "false");
+          if (active && installBox) {
+            installBox.textContent = t.getAttribute("data-snippet") || "";
+            installBox.setAttribute("aria-labelledby", t.id);
+            copyBtnDefaultLabel = i === 0 ? "Copy Install Prompt" : "Copy Command";
+            if (copyInstallBtn) copyInstallBtn.textContent = copyBtnDefaultLabel;
+          }
+        });
+      });
+      if (copyInstallBtn && installBox) {
+        copyInstallBtn.addEventListener("click", function () {
+          copyWithFeedback(installBox.textContent || "", copyInstallBtn, copyBtnDefaultLabel);
+        });
+      }
+
+      // 4. Section 01 View Switcher Tabs
+      var viewTabs = Array.prototype.slice.call(document.querySelectorAll(".view-tab"));
+      var viewPanels = [
+        document.getElementById("vpanel-workspace"),
+        document.getElementById("vpanel-mcp")
+      ];
+      wireTablist(viewTabs, function (idx) {
+        viewTabs.forEach(function (t, i) {
+          var active = i === idx;
+          t.setAttribute("aria-selected", active ? "true" : "false");
+          if (viewPanels[i]) viewPanels[i].hidden = !active;
+        });
+      });
+
+      // 5. Section 02 Prompt Copy Buttons + Live Connector Filter
+      var promptBtns = document.querySelectorAll(".copy-prompt-btn");
+      for (var p = 0; p < promptBtns.length; p++) {
+        (function (btn) {
+          btn.addEventListener("click", function () {
+            copyWithFeedback(btn.getAttribute("data-copy") || "", btn, "Copy Prompt");
+          });
+        })(promptBtns[p]);
+      }
+
+      var searchInput = document.getElementById("connector-search");
+      var catBtns = Array.prototype.slice.call(document.querySelectorAll(".cat-btn"));
+      var connRows = Array.prototype.slice.call(document.querySelectorAll("#connector-grid .conn-row"));
+      var connEmpty = document.getElementById("connector-empty");
+      var activeCat = "all";
+
+      function applyConnectorFilter() {
+        var q = searchInput ? searchInput.value.trim().toLowerCase() : "";
+        var visible = 0;
+        connRows.forEach(function (row) {
+          var rowCat = row.getAttribute("data-cat") || "";
+          var matchCat = activeCat === "all" || rowCat === activeCat;
+          var matchText = !q || (row.textContent || "").toLowerCase().indexOf(q) !== -1;
+          var show = matchCat && matchText;
+          row.style.display = show ? "" : "none";
+          if (show) visible += 1;
+        });
+        if (connEmpty) connEmpty.style.display = visible === 0 ? "block" : "none";
+      }
+      if (searchInput) searchInput.addEventListener("input", applyConnectorFilter);
+      catBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          activeCat = btn.getAttribute("data-cat") || "all";
+          catBtns.forEach(function (b) {
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+          applyConnectorFilter();
+        });
+      });
+
+      // 6. Section 03 Policy Simulator Tabs
+      var policyTabs = Array.prototype.slice.call(document.querySelectorAll(".install-tab[data-policy]"));
+      var simFlowDesc = document.getElementById("sim-flow-desc");
+      var simAlertDesc = document.getElementById("sim-alert-desc");
+      var ppanelBody = document.getElementById("ppanel-body");
+      wireTablist(policyTabs, function (idx) {
+        policyTabs.forEach(function (t, i) {
+          t.setAttribute("aria-selected", i === idx ? "true" : "false");
+        });
+        var sel = policyTabs[idx];
+        if (!sel || !simFlowDesc || !simAlertDesc) return;
+        if (ppanelBody) ppanelBody.setAttribute("aria-labelledby", sel.id);
+        if (sel.getAttribute("data-policy") === "pause") {
+          simFlowDesc.innerHTML = "<code>codex:seat1</code> hits its usage limit mid-task. LiftOff writes <code>CONTINUATION.md</code> + <code>status/continuation.json</code>, sets <code>AGENT_PAUSED=&quot;true&quot;</code>, and holds account switching until you approve.";
+          simAlertDesc.textContent = "Dispatches a Usage-Exhausted Advisory naming codex:seat1 and next backup codex:seat2. Click 'Switch to Next Account & Resume' in /agents or ask Claude/Codex in plain English to rotate and resume.";
+        } else {
+          simFlowDesc.innerHTML = "<code>codex:seat1</code> hits HTTP 429 after completing Phase 1. LiftOff preserves rescued progress across hops, cascades through <code>codex:seat2 -&gt; codex:seat3 -&gt; claude</code> inside the same run, and publishes the finished snapshot without stopping.";
+          simAlertDesc.textContent = "Sends a Slack, Microsoft Teams, or webhook summary showing the exact cascade path (codex:seat1 -> codex:seat2 -> claude), or a critical alert if every configured backup is exhausted.";
+        }
+      });
+
+      // 7. Section 04 Cloud Host Explorer Tabs + Copy Command
+      var hostBtns = Array.prototype.slice.call(document.querySelectorAll(".host-btn"));
+      var hostTitle = document.getElementById("host-detail-title");
+      var hostNotes = document.getElementById("host-detail-notes");
+      var hostCmd = document.getElementById("host-detail-cmd");
+      var hostPanel = document.getElementById("host-detail-panel");
+      var copyHostBtn = document.getElementById("copy-host-cmd-btn");
+      wireTablist(hostBtns, function (idx) {
+        hostBtns.forEach(function (b, i) {
+          var active = i === idx;
+          b.setAttribute("aria-selected", active ? "true" : "false");
+          if (active) {
+            if (hostTitle) hostTitle.textContent = b.getAttribute("data-title") || "";
+            if (hostNotes) hostNotes.textContent = b.getAttribute("data-notes") || "";
+            if (hostCmd) hostCmd.textContent = b.getAttribute("data-cmd") || "";
+            if (hostPanel) hostPanel.setAttribute("aria-labelledby", b.id);
+          }
+        });
+      });
+      if (copyHostBtn && hostCmd) {
+        copyHostBtn.addEventListener("click", function () {
+          copyWithFeedback(hostCmd.textContent || "", copyHostBtn, "Copy Deploy Command");
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

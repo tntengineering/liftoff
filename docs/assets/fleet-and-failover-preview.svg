@@ -1,156 +1,112 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-labelledby="ff-title ff-desc">
-  <title id="ff-title">LiftOff Agents, Cost, and 1-Click Multi-Account Failover Preview (/agents)</title>
-  <desc id="ff-desc">Browser preview of LiftOff's /agents page showing the 1-click Switch to Next Account and Resume Unfinished Work banner, VM RAM capacity safety check, $0.00 AI token billing, $0 extra server cost co-hosting, and a 4-account bounce-back chain.</desc>
-  <defs>
-    <linearGradient id="ff-frame" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#090E1A" />
-      <stop offset="100%" stop-color="#1E293B" />
-    </linearGradient>
-    <filter id="ff-shadow" x="-2%" y="-2%" width="104%" height="106%">
-      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#020617" flood-opacity="0.45" />
-    </filter>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" role="img" aria-labelledby="ff-title ff-desc">
+  <title id="ff-title">LiftOff Agents, Cost, and Multi-Account Failover View (/agents)</title>
+  <desc id="ff-desc">Browser view of /agents showing a saved usage-limit checkpoint banner with 1-click Switch to Next Account and Resume, VM memory headroom safety check, real cloud server pricing ($6.00/mo DigitalOcean shared across 3 agents), and multi-account bounce-back configuration.</desc>
 
-  <!-- Outer Ambient Frame -->
-  <rect x="2" y="2" width="1196" height="616" rx="22" fill="url(#ff-frame)" stroke="#1E293B" stroke-width="2" />
+  <rect x="0" y="0" width="1200" height="600" rx="12" fill="#0D0D0C" />
+  <rect x="1" y="1" width="1198" height="598" rx="11" fill="none" stroke="#2E2C29" stroke-width="2" />
 
-  <!-- Browser Window -->
-  <g filter="url(#ff-shadow)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif">
-    <rect x="28" y="22" width="1144" height="576" rx="14" fill="#F8FAFC" stroke="#334155" stroke-width="1.5" />
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'Segoe UI', sans-serif">
+    <rect x="24" y="20" width="1152" height="560" rx="8" fill="#F4F3F0" stroke="#2E2C29" stroke-width="1.5" />
 
-    <!-- Browser Chrome -->
-    <path d="M 28 36 A 14 14 0 0 1 42 22 L 1158 22 A 14 14 0 0 1 1172 36 L 1172 60 L 28 60 Z" fill="#0B1120" />
-    <circle cx="52" cy="41" r="5.5" fill="#EF4444" />
-    <circle cx="70" cy="41" r="5.5" fill="#F59E0B" />
-    <circle cx="88" cy="41" r="5.5" fill="#10B981" />
+    <!-- Browser Bar -->
+    <path d="M 24 28 A 8 8 0 0 1 32 20 L 1168 20 A 8 8 0 0 1 1176 28 L 1176 56 L 24 56 Z" fill="#191818" />
+    <circle cx="46" cy="38" r="5" fill="#75716A" />
+    <circle cx="62" cy="38" r="5" fill="#75716A" />
+    <circle cx="78" cy="38" r="5" fill="#75716A" />
 
-    <!-- URL Bar -->
-    <rect x="340" y="29" width="520" height="24" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1" />
-    <circle cx="358" cy="41" r="3.5" fill="#34D399" />
-    <text x="370" y="45" fill="#F8FAFC" font-size="11.5" font-weight="600">https://ops.yourcompany.com/agents</text>
-    <text x="846" y="45" text-anchor="end" fill="#93C5FD" font-size="10.5" font-weight="600">Agents &amp; Cost</text>
+    <rect x="340" y="26" width="520" height="24" rx="4" fill="#0D0D0C" stroke="#2E2C29" stroke-width="1" />
+    <text x="356" y="42" fill="#F4F3F0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">/agents (Agents, Failover &amp; Infrastructure Cost)</text>
 
-    <!-- App Top Navigation Bar -->
-    <rect x="28" y="60" width="1144" height="42" fill="#0F172A" />
-    <text x="50" y="86" fill="#FFFFFF" font-size="14" font-weight="800">Revenue &amp; Ops Radar</text>
-    <text x="242" y="85" fill="#CBD5E1" font-size="12.5" font-weight="500">Overview</text>
-    <text x="318" y="85" fill="#CBD5E1" font-size="12.5" font-weight="500">Items</text>
-    <text x="374" y="85" fill="#CBD5E1" font-size="12.5" font-weight="500">Actions</text>
-    <text x="442" y="85" fill="#CBD5E1" font-size="12.5" font-weight="500">Team &amp; Playbook</text>
-    <text x="564" y="85" fill="#CBD5E1" font-size="12.5" font-weight="500">Memory</text>
-    <text x="634" y="85" fill="#FFFFFF" font-size="12.5" font-weight="700">Agents &amp; Cost</text>
-    <rect x="634" y="95" width="84" height="2.5" rx="1" fill="#38BDF8" />
-    <text x="1150" y="85" text-anchor="end" fill="#94A3B8" font-size="11.5">maya@company.com (Owner)</text>
+    <!-- App Topbar -->
+    <rect x="24" y="56" width="1152" height="44" fill="#0D0D0C" />
+    <line x1="24" y1="100" x2="1176" y2="100" stroke="#EC5327" stroke-width="2" />
+    <text x="48" y="83" fill="#F4F3F0" font-family="Oswald, 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="17" font-weight="700">LIFTOFF</text>
+    <text x="134" y="82" fill="#BDB9B1" font-size="12.5">Overview</text>
+    <text x="206" y="82" fill="#BDB9B1" font-size="12.5">Items</text>
+    <text x="260" y="82" fill="#BDB9B1" font-size="12.5">Actions</text>
+    <text x="326" y="82" fill="#BDB9B1" font-size="12.5">Team &amp; Playbook</text>
+    <text x="448" y="82" fill="#BDB9B1" font-size="12.5">Memory</text>
+    <text x="518" y="82" fill="#F4F3F0" font-size="12.5" font-weight="700">Agents &amp; Cost</text>
+    <rect x="518" y="93" width="84" height="3" fill="#EC5327" />
+    <text x="1152" y="82" text-anchor="end" fill="#BDB9B1" font-size="11.5">ops@example.com (Admin)</text>
 
-    <!-- 1-Click Usage Limit Saved Checkpoint Banner -->
-    <g transform="translate(48, 114)">
-      <rect x="0" y="0" width="1104" height="66" rx="10" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.4" />
-      <text x="18" y="25" fill="#78350F" font-size="13" font-weight="800">Usage Limit Reached on codex:seat1 — Mid-Task Progress Saved (Pause &amp; Advise Mode)</text>
-      <text x="18" y="45" fill="#92400E" font-size="11.5">Interrupted run 20261218T101500Z preserved 14 cached step(s) and 2 workspace file(s). Zero work will be redone.</text>
-      <rect x="756" y="16" width="332" height="34" rx="7" fill="#2563EB" />
-      <text x="922" y="37" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="700">Switch to Next Account (codex:seat2) &amp; Resume →</text>
+    <!-- 1. Usage Limit Checkpoint Banner (Pause & Advise Mode) -->
+    <g transform="translate(48, 116)">
+      <rect x="0" y="0" width="1104" height="68" rx="8" fill="#FFEDD5" stroke="#C2410C" stroke-width="1.5" />
+      <text x="18" y="26" fill="#7C2D12" font-size="13.5" font-weight="800">Usage Limit Reached on codex:seat1: Mid-Task Progress Saved</text>
+      <text x="18" y="48" fill="#7C2D12" font-size="12">Interrupted run preserved SQLite step_cache and modified workspace files in CONTINUATION.md.</text>
+      <rect x="758" y="16" width="328" height="36" rx="6" fill="#EC5327" stroke="#0D0D0C" stroke-width="1" />
+      <text x="922" y="39" text-anchor="middle" fill="#0D0D0C" font-size="12" font-weight="800">Switch to Next Account (codex:seat2) &amp; Resume</text>
     </g>
 
-    <!-- Server Capacity Check Banner -->
-    <g transform="translate(48, 190)">
-      <rect x="0" y="0" width="1104" height="34" rx="8" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1" />
-      <text x="16" y="21" fill="#14532D" font-size="11.5" font-weight="600">
-        <tspan font-weight="800">Server Capacity Check (DigitalOcean 1 GB Droplet):</tspan> 520 MB / 1024 MB est. peak RAM across 3 co-hosted agents — healthy headroom (next tier +$6.00/mo if needed).
-      </text>
+    <!-- 2. VM Capacity Check Banner -->
+    <g transform="translate(48, 196)">
+      <rect x="0" y="0" width="1104" height="36" rx="6" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+      <text x="16" y="23" fill="#14532D" font-size="12" font-weight="700">Server Capacity Check (DigitalOcean 1 GB Droplet, $6.00/mo): Peak RAM within safe headroom across co-hosted agents (next tier: 2 GB at +$6.00/mo).</text>
     </g>
 
-    <!-- 4 Cost & Fleet Summary Cards -->
-    <g transform="translate(48, 236)">
-      <!-- Card 1 -->
-      <rect x="0" y="0" width="264" height="82" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
-      <text x="16" y="24" fill="#64748B" font-size="11" font-weight="700">AI TOKEN / API BILLS</text>
-      <text x="16" y="52" fill="#15803D" font-size="22" font-weight="800">$0.00 / mo</text>
-      <text x="16" y="70" fill="#64748B" font-size="11">Covered by flat-rate subscriptions</text>
+    <!-- 3. Grounded Cost Summary Strip (Real Provider Tiers Only) -->
+    <g transform="translate(48, 246)">
+      <rect x="0" y="0" width="356" height="76" rx="8" fill="#FFFFFF" stroke="#D8D5CE" stroke-width="1" />
+      <text x="18" y="26" fill="#4A4742" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">AI TOKEN / API BILLS</text>
+      <text x="18" y="54" fill="#14532D" font-size="22" font-weight="800">$0.00 / mo</text>
+      <text x="156" y="53" fill="#4A4742" font-size="11.5">API keys stripped at runtime</text>
 
-      <!-- Card 2 -->
-      <rect x="280" y="0" width="264" height="82" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
-      <text x="296" y="24" fill="#64748B" font-size="11" font-weight="700">MONTHLY SERVER COST</text>
-      <text x="296" y="52" fill="#0F172A" font-size="22" font-weight="800">$6.00 / mo</text>
-      <text x="296" y="70" fill="#15803D" font-size="11" font-weight="600">Shared across all 3 agents ($0 extra)</text>
+      <rect x="374" y="0" width="356" height="76" rx="8" fill="#FFFFFF" stroke="#D8D5CE" stroke-width="1" />
+      <text x="392" y="26" fill="#4A4742" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">SHARED SERVER RUN-RATE</text>
+      <text x="392" y="54" fill="#191818" font-size="22" font-weight="800">$6.00 / mo</text>
+      <text x="530" y="53" fill="#4A4742" font-size="11.5">1 Droplet counted once</text>
 
-      <!-- Card 3 -->
-      <rect x="560" y="0" width="264" height="82" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
-      <text x="576" y="24" fill="#64748B" font-size="11" font-weight="700">SPENT SO FAR THIS MONTH</text>
-      <text x="576" y="52" fill="#0F172A" font-size="22" font-weight="800">$3.48</text>
-      <text x="576" y="70" fill="#64748B" font-size="11">Day 18 of 31 • No double-counting</text>
-
-      <!-- Card 4 -->
-      <rect x="840" y="0" width="264" height="82" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
-      <text x="856" y="24" fill="#64748B" font-size="11" font-weight="700">YOUR AGENT FLEET</text>
-      <text x="856" y="52" fill="#0F172A" font-size="20" font-weight="800">3 Active Agents</text>
-      <text x="856" y="70" fill="#2563EB" font-size="11" font-weight="600">~$148 API token bills saved</text>
+      <rect x="748" y="0" width="356" height="76" rx="8" fill="#FFFFFF" stroke="#D8D5CE" stroke-width="1" />
+      <text x="766" y="26" fill="#4A4742" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">CO-HOSTING OVERHEAD</text>
+      <text x="766" y="54" fill="#14532D" font-size="22" font-weight="800">+$0.00 / mo</text>
+      <text x="920" y="53" fill="#4A4742" font-size="11.5">Isolated systemd timers</text>
     </g>
 
-    <!-- Bottom Two-Column Panels: Left = Multi-Account Bounce-Back Chain | Right = 1-Click Add Agent ($0 Extra) -->
-    <!-- Left Panel: Multi-Account Bounce-Back Chain & Usage Policy -->
-    <g transform="translate(48, 332)">
-      <rect x="0" y="0" width="544" height="246" rx="11" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
-      <text x="18" y="28" fill="#0F172A" font-size="14.5" font-weight="800">Multi-Account Bounce-Back Chain &amp; Usage Alerts</text>
-      <text x="18" y="48" fill="#475569" font-size="11.5">Chain 2, 3, or 4+ seats across the same model or multiple models:</text>
+    <!-- 4. Bottom Two-Column Operational Controls -->
+    <!-- Left: Multi-Account Bounce-Back Chain -->
+    <g transform="translate(48, 336)">
+      <rect x="0" y="0" width="542" height="224" rx="8" fill="#FFFFFF" stroke="#D8D5CE" stroke-width="1" />
+      <line x1="1" y1="1" x2="541" y2="1" stroke="#EC5327" stroke-width="3" />
+      <text x="18" y="28" fill="#191818" font-size="15" font-weight="800">Multi-Account Bounce-Back Chain &amp; Usage Policy</text>
+      <text x="18" y="48" fill="#4A4742" font-size="12">Chain seats on the same model or across providers:</text>
 
-      <!-- Visual Chain Pills -->
-      <rect x="18" y="60" width="508" height="36" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
-      <text x="32" y="82" fill="#0F172A" font-size="11.5" font-weight="700">
-        <tspan fill="#B45309">codex:seat1</tspan>  →  <tspan fill="#15803D">codex:seat2</tspan>  →  <tspan fill="#1E40AF">codex:seat3</tspan>  →  <tspan fill="#6D28D9">claude:team</tspan>  →  <tspan fill="#334155">ollama</tspan>
-      </text>
+      <rect x="18" y="60" width="506" height="34" rx="4" fill="#0D0D0C" />
+      <text x="30" y="82" fill="#F4F3F0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">codex:seat1 -&gt; codex:seat2 -&gt; codex:seat3 -&gt; claude -&gt; ollama</text>
 
-      <text x="18" y="118" fill="#334155" font-size="11.5" font-weight="700">Backup Chain Order</text>
-      <rect x="18" y="125" width="508" height="32" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" />
-      <text x="28" y="145" fill="#0F172A" font-size="11.5">codex:seat2, codex:seat3, claude:team, ollama</text>
+      <text x="18" y="116" fill="#191818" font-size="11.5" font-weight="700">Backup Chain (AGENT_FALLBACK_CLIS)</text>
+      <rect x="18" y="123" width="506" height="32" rx="4" fill="#F4F3F0" stroke="#75716A" stroke-width="1" />
+      <text x="28" y="144" fill="#191818" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">codex:seat2, codex:seat3, claude, ollama</text>
 
-      <text x="18" y="178" fill="#334155" font-size="11.5" font-weight="700">When an Account Runs Out of Usage</text>
-      <rect x="18" y="185" width="336" height="34" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
-      <text x="28" y="206" fill="#0F172A" font-size="11.5" font-weight="600">Automatic Cascade (1 → 2 → 3 → 4) + Slack Alert ▾</text>
-
-      <rect x="364" y="185" width="162" height="34" rx="7" fill="#0F172A" />
-      <text x="445" y="206" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="700">Save Failover Chain</text>
+      <rect x="18" y="169" width="330" height="36" rx="4" fill="#F4F3F0" stroke="#75716A" stroke-width="1" />
+      <text x="28" y="191" fill="#191818" font-size="12" font-weight="600">Pause &amp; Advise Me Before Switching</text>
+      <rect x="360" y="169" width="164" height="36" rx="6" fill="#0D0D0C" />
+      <text x="442" y="191" text-anchor="middle" fill="#F4F3F0" font-size="12" font-weight="700">Save Failover Settings</text>
     </g>
 
-    <!-- Right Panel: 1-Click Co-Hosted Agent Creation + Active Fleet Controls -->
-    <g transform="translate(608, 332)">
-      <rect x="0" y="0" width="544" height="246" rx="11" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
-      <text x="18" y="28" fill="#0F172A" font-size="14.5" font-weight="800">+ Add Another Autonomous Agent (1 Click)</text>
-      <text x="18" y="48" fill="#475569" font-size="11.5">Run multiple isolated agents on your existing server at $0.00/mo extra infra:</text>
+    <!-- Right: + Add Another Autonomous Agent ($0 Extra) -->
+    <g transform="translate(610, 336)">
+      <rect x="0" y="0" width="542" height="224" rx="8" fill="#FFFFFF" stroke="#D8D5CE" stroke-width="1" />
+      <text x="18" y="28" fill="#191818" font-size="15" font-weight="800">Add Another Autonomous Agent</text>
+      <text x="18" y="48" fill="#4A4742" font-size="12">Deploy an isolated agent directory and timer on your existing host:</text>
 
-      <rect x="18" y="60" width="172" height="32" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
-      <text x="28" y="80" fill="#0F172A" font-size="11.5">Churn Signal Radar</text>
+      <rect x="18" y="60" width="174" height="34" rx="4" fill="#F4F3F0" stroke="#75716A" stroke-width="1" />
+      <text x="28" y="82" fill="#4A4742" font-size="12">Agent Name...</text>
 
-      <rect x="198" y="60" width="162" height="32" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
-      <text x="208" y="80" fill="#0F172A" font-size="11.5" font-weight="600">Claude Subscription ▾</text>
+      <rect x="200" y="60" width="164" height="34" rx="4" fill="#F4F3F0" stroke="#75716A" stroke-width="1" />
+      <text x="210" y="82" fill="#191818" font-size="12" font-weight="600">Claude Subscription</text>
 
-      <rect x="368" y="60" width="158" height="32" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
-      <text x="378" y="80" fill="#0F172A" font-size="11.5">Every hour</text>
+      <rect x="372" y="60" width="152" height="34" rx="4" fill="#F4F3F0" stroke="#75716A" stroke-width="1" />
+      <text x="382" y="82" fill="#191818" font-size="12">Weekdays at 8:30am</text>
 
-      <!-- Co-hosting checkbox + Create button -->
-      <rect x="18" y="104" width="16" height="16" rx="4" fill="#2563EB" />
-      <text x="26" y="116" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800">✓</text>
-      <text x="42" y="116" fill="#0F172A" font-size="11.5" font-weight="600">Put on my existing server (<tspan fill="#15803D" font-weight="800">$0.00/mo extra cost</tspan>)</text>
-      <rect x="382" y="98" width="144" height="32" rx="7" fill="#2563EB" />
-      <text x="454" y="118" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="700">Create New Agent</text>
+      <rect x="18" y="108" width="18" height="18" rx="3" fill="#EC5327" stroke="#0D0D0C" stroke-width="1" />
+      <text x="27" y="121" text-anchor="middle" fill="#0D0D0C" font-size="12" font-weight="800">✓</text>
+      <text x="44" y="121" fill="#191818" font-size="12" font-weight="600">Put on my existing server ($0.00/mo extra cost)</text>
 
-      <!-- Mini Fleet Rows with 1-Click Pause / Resume -->
-      <line x1="18" y1="142" x2="526" y2="142" stroke="#E2E8F0" stroke-width="1" />
-      <text x="18" y="166" fill="#0F172A" font-size="12" font-weight="700">Revenue &amp; Ops Radar</text>
-      <rect x="182" y="153" width="52" height="18" rx="9" fill="#DCFCE7" />
-      <text x="208" y="166" text-anchor="middle" fill="#166534" font-size="10" font-weight="700">Active</text>
-      <text x="246" y="166" fill="#64748B" font-size="11">CODEX • Weekdays 7:30am • $2.00 share</text>
-      <rect x="468" y="150" width="58" height="24" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" />
-      <text x="497" y="166" text-anchor="middle" fill="#334155" font-size="11" font-weight="600">Pause</text>
+      <rect x="18" y="142" width="174" height="36" rx="6" fill="#EC5327" stroke="#0D0D0C" stroke-width="1" />
+      <text x="105" y="165" text-anchor="middle" fill="#0D0D0C" font-size="12" font-weight="800">Create New Agent</text>
 
-      <line x1="18" y1="182" x2="526" y2="182" stroke="#F1F5F9" stroke-width="1" />
-      <text x="18" y="206" fill="#0F172A" font-size="12" font-weight="700">Call Tracking Briefing</text>
-      <rect x="182" y="193" width="52" height="18" rx="9" fill="#DCFCE7" />
-      <text x="208" y="206" text-anchor="middle" fill="#166534" font-size="10" font-weight="700">Active</text>
-      <text x="246" y="206" fill="#64748B" font-size="11">CLAUDE • Every hour • $2.00 share</text>
-      <rect x="468" y="190" width="58" height="24" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" />
-      <text x="497" y="206" text-anchor="middle" fill="#334155" font-size="11" font-weight="600">Pause</text>
-
-      <text x="18" y="234" fill="#64748B" font-size="10.5">Cross-Cloud Peer Mesh also available below to link DigitalOcean ↔ Render ↔ GCP agents.</text>
+      <text x="18" y="202" fill="#4A4742" font-size="11.5">Pausing an unshared GCP agent stops the VM so compute drops to $0.00/mo.</text>
     </g>
   </g>
 </svg>
