@@ -6,11 +6,10 @@
 
 <p align="center">
   <strong>Close your laptop. Your AI agents keep working.</strong><br/>
-  Run local <strong>Claude Code</strong>, <strong>ChatGPT Codex</strong>, and <strong>Google Gemini</strong> agents autonomously in the cloud — powered by your existing flat-rate subscription with zero per-token API bills.
+  Put AI agents to work in plain English using the <strong>Claude</strong>, <strong>ChatGPT</strong>, or <strong>Gemini</strong> subscription you already pay for — with zero API bills and zero cloud lock-in.
 </p>
 
 <p align="center">
-  <a href="#our-goal">💡 Our Goal</a> •
   <a href="#why-liftoff">⚡ Why Not Just Claude Sessions?</a> •
   <a href="#multiplayer">👥 Team Multiplayer</a> •
   <a href="#zero-github-quickstart">🚀 Quickstart (No GitHub)</a> •
@@ -22,9 +21,6 @@
   <a href="#plain-english-commands">💬 Slash Commands</a> •
   <a href="#roadmap">🗺️ Roadmap</a>
 </p>
-
-<a id="our-goal"></a>
-> **💡 The 1-Sentence Pitch:** **Claude Cloud Sessions & Artifacts are single-player tools you have to *open and feed*; LiftOff turns the Claude, ChatGPT, or Gemini subscription you already pay for into an *always-on teammate* that pulls your live data overnight, shares one multiplayer workspace with your whole team, and learns from everyone's decisions—at $0 extra AI API cost and zero cloud lock-in.**
 
 ---
 
