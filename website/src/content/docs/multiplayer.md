@@ -13,7 +13,7 @@ Sharing a consumer chat **Artifact** and clicking **Remix / Edit** forks a disco
 |---|---|---|
 | **Admin** (`admin`) | Team lead / operator | Invite or remove users, manage backup accounts, add/pause/remove agents, plus all Editor actions. |
 | **Editor** (`editor`) | Engineers, ops leads, on-call staff | Claim `@teammate` items, override priorities, approve staged actions, edit the Shared Playbook, customize the Shared View, and trigger runs. |
-| **Viewer** (`viewer`) | Leadership, cross-functional partners, clients | Read-only access to live findings, 90-day snapshot history, and CSV exports with zero extra AI subscription seats. |
+| **Viewer** (`viewer`) | Leadership, cross-functional partners, clients | Read-only access to live findings, full historical snapshots, and CSV exports with zero extra AI subscription seats. |
 
 ## Shared Playbook & View Studio
 

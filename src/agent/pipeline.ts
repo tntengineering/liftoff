@@ -17,11 +17,14 @@ import { scanForLeakedSecrets } from "../security/redact.ts";
 import {
   AgentDatabase,
   type AgentItemRecord,
+  type AnnotationRecord,
+  type LearnedRuleRecord,
   type PipelineStatus,
   publishDatabaseToStorage,
   type RunRecord,
   syncDatabaseFromStorage,
 } from "../storage/db.ts";
+import { syncSnapshotToExternalDb } from "../storage/external-db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { collectSignals, type RawSignalItem, renderSignalPacket } from "./collector.ts";
 import { stageActionsForCompletedRun } from "./action-queue.ts";
@@ -538,6 +541,14 @@ export async function runAgentPipeline(opts: {
           workspaceDir: config.workspaceDir,
         });
       }
+      const externalSyncAnnotations: AnnotationRecord[] =
+        !dryRun && config.database.externalEngine !== "none"
+          ? db.listAnnotations(undefined, undefined, 200)
+          : [];
+      const externalSyncRules: LearnedRuleRecord[] =
+        !dryRun && config.database.externalEngine !== "none"
+          ? db.listLearnedRules(undefined, 200)
+          : [];
       db.close();
 
       let publishedDbVersion: string | undefined;
@@ -560,6 +571,27 @@ export async function runAgentPipeline(opts: {
           await storage.putObject(STORAGE_KEYS.latestData, latestDataPayload, {
             contentType: "application/json",
           });
+        }
+        if (config.database.externalEngine !== "none") {
+          try {
+            await updateStage(
+              "running",
+              `Mirroring run ${runId} to external ${config.database.externalEngine} database`,
+            );
+            await syncSnapshotToExternalDb({
+              config,
+              runs: [tentativeRun],
+              items,
+              annotations: externalSyncAnnotations,
+              learnedRules: externalSyncRules,
+            });
+          } catch (extErr) {
+            console.warn(
+              `[warn] External database mirror (${config.database.externalEngine}) warning: ${
+                extErr instanceof Error ? extErr.message : String(extErr)
+              }`,
+            );
+          }
         }
         try {
           await dispatchConfiguredNotifications({

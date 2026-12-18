@@ -52,7 +52,7 @@ npm run agent:fleet -- remove churn-signal-radar --cloud
   # Push an immediate handoff event to a peer on DigitalOcean and trigger its run:
   npm run agent:fleet -- dispatch-peer https://gtm-agent.ondigitalocean.app "VIP Lead Escalation" "Series B account needs immediate review" --force
   ```
-- **On Google Cloud (GCP):** Co-hosted agents can share the same `<donor>-runner` VM while writing to isolated GCS buckets (`<project>-<slug>`). And when you **pause** an unshared GCP agent (`liftoff pause`), LiftOff automatically stops the GCE VM (`TERMINATED`) so **compute billing drops to `$0.00/mo`** while keeping your disk, 90-day SQLite backups, and OAuth secrets intact!
+- **On Google Cloud (GCP):** Co-hosted agents can share the same `<donor>-runner` VM while writing to isolated GCS buckets (`<project>-<slug>`). And when you **pause** an unshared GCP agent (`liftoff pause`), LiftOff automatically stops the GCE VM (`TERMINATED`) so **compute billing drops to `$0.00/mo`** while keeping your disk, persistent SQLite backups, and OAuth secrets intact!
 
 ---
 

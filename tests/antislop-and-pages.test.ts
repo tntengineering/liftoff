@@ -229,13 +229,20 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     const svgImports = [...landingAstro.matchAll(/from\s+"\.\.\/assets\/([a-z0-9-]+\.svg)"/g)].map(
       (m) => m[1]!,
     );
-    assert.equal(svgImports.length, 4);
-    for (const svgName of svgImports) {
-      assert.ok(
-        fs.existsSync(path.join(root, "website", "src", "assets", svgName)),
-        `Missing website/src/assets/${svgName}`,
-      );
-    }
+    assert.equal(
+      svgImports.length,
+      0,
+      "Band 3 must render live animated Console walkthroughs instead of static screenshot SVG imports",
+    );
+    assert.ok(landingAstro.includes("Run your AI agents 24/7 on any cloud. Zero API token bills."));
+    assert.ok(landingAstro.includes('id="wt-stage-team"'));
+    assert.ok(landingAstro.includes('id="wt-stage-failover"'));
+    assert.ok(landingAstro.includes('id="wt-stage-mcp"'));
+    assert.ok(landingAstro.includes('id="wt-stage-setup"'));
+    assert.ok(landingAstro.includes('class="wt-camera"'));
+    assert.ok(landingAstro.includes('class="wt-pointer-rig"'));
+    assert.ok(landingAstro.includes('class="wt-replay-btn"'));
+    assert.ok(landingAstro.includes("Unlimited node:sqlite + Postgres/Turso sync"));
 
     const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
     assert.ok(imgTags.length >= 16);

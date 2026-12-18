@@ -1,6 +1,6 @@
 ---
 title: Local AI MCP bridge
-description: Query your cloud agent's 90-day SQLite database and configure agents directly from Claude Desktop, Claude Code, Codex, and Gemini CLI.
+description: Query your cloud agent's persistent SQLite database and configure agents directly from Claude Desktop, Claude Code, Codex, and Gemini CLI.
 ---
 
 ![LiftOff local AI SQLite MCP bridge](../../assets/shared-brain-banner.svg)
@@ -9,20 +9,22 @@ Without LiftOff, asking your local AI *"What is urgent today?"* forces it to re-
 
 LiftOff includes a zero-dependency stdio MCP server (`src/mcp/server.ts`) wired automatically into **Claude Desktop**, **Claude Code**, **OpenAI Codex**, and **Gemini CLI** during `bootstrap` or `npm run agent:mcp-install`.
 
-## Built-in MCP tools (`10` tools)
+## Built-in MCP tools (`12` tools)
 
 | MCP tool | Purpose |
 |---|---|
 | `liftoff_list_agents` | Lists all configured local and cloud agents with schedule and status. |
 | `liftoff_get_briefing` | Syncs the latest cloud `agent.db` + teammate overrides and returns urgent, blocked, and completed items. |
 | `liftoff_query_items` | Filters evaluated items by `priority`, `action_only`, `owner`, `source`, or search query. |
-| `liftoff_sql_query` | Executes validated read-only `SELECT` / `WITH` SQL queries across 90 days of runs, items, annotations, and memory. |
+| `liftoff_sql_query` | Executes validated read-only `SELECT` / `WITH` SQL queries across full historical runs, items, annotations, and memory in `agent.db`. |
 | `liftoff_save_update` | Writes `@owner` claims, priority overrides, or resolution notes back to the shared cloud workspace. |
 | `liftoff_trigger_run` | Queues an immediate run on the cloud runner. |
 | `liftoff_configure_agent` | Updates schedule, engine, execution mode, UI toggle, admin emails, and `RUBRIC.md` (1:1 parity with `/setup`). |
 | `liftoff_manage_accounts` | Configures 2 to 4+ account bounce-back chains, sets `automatic` vs. `pause` quota policy, and switches/resumes checkpoints. |
 | `liftoff_import_folder` | Safely imports an existing local agent folder (skipping `.env` and private keys). |
 | `liftoff_replicate_artifact` | Replicates an HTML or React Artifact URL (or source snippet) into `agent/artifact/` and synthesizes `RUBRIC.md`. |
+| `liftoff_deploy_cloud` | Runs `liftoff deploy -c <cloud>` with the `$0.00/mo` Free-Tier Billing Failsafe and optional Ollama VM auto-install. |
+| `liftoff_security_audit` | Runs the 8-point runtime security, SSRF firewall, secret hygiene, and SHA-256 audit-chain verification check. |
 
 ## Manual registration
 

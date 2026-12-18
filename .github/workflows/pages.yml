@@ -201,10 +201,25 @@ jobs:
                 throw new Error("Install npx tab failed");
               }
 
-              // Product surface tabs switch panels
-              await page.click("#surf-tab-failover");
-              const failoverHidden = await page.isHidden("#surf-panel-failover");
-              if (failoverHidden) throw new Error("Failover surface panel did not reveal");
+              // Product surface tabs switch live animated Console walkthrough panels + replay button works
+              for (const [tabSel, panelSel, stageSel] of [
+                ["#surf-tab-team", "#surf-panel-team", "#wt-stage-team"],
+                ["#surf-tab-failover", "#surf-panel-failover", "#wt-stage-failover"],
+                ["#surf-tab-mcp", "#surf-panel-mcp", "#wt-stage-mcp"],
+                ["#surf-tab-setup", "#surf-panel-setup", "#wt-stage-setup"],
+              ]) {
+                await page.click(tabSel);
+                if (await page.isHidden(panelSel)) {
+                  throw new Error(`Walkthrough panel ${panelSel} did not reveal`);
+                }
+                const hasCamera = await page.$(`${stageSel} .wt-camera`);
+                const hasPointer = await page.$(`${stageSel} .wt-pointer-rig`);
+                if (!hasCamera || !hasPointer) {
+                  throw new Error(`Walkthrough stage ${stageSel} missing .wt-camera or .wt-pointer-rig`);
+                }
+                await page.click(`${panelSel} .wt-replay-btn`);
+              }
+              await page.click("#surf-tab-team");
 
               // Connector search + empty state
               await page.fill("#connector-search", "zzzz-nonexistent-xyz");

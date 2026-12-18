@@ -66,4 +66,4 @@ npm run agent:artifact -- https://gist.github.com/org/daily-retention-board.jsx
 
 - **Live SQLite injection:** Injects `window.__LIFTOFF_DATA__` and `window.liftoff.saveNote(...)` at `/`.
 - **Durable `window.storage` bridge:** Existing Artifacts calling `await window.storage.get(key, shared)` and `window.storage.set(key, value, shared)` persist to GCS or S3/R2 (`/api/artifact-storage`) and feed shared entries into scheduled AI runs.
-- **Display modes:** `/` adds a 90-day run selector bar; `/?chromeless=1` renders full-bleed for embeds; `/?native=1` renders LiftOff's built-in table view.
+- **Display modes:** `/` adds a historical run selector bar; `/?chromeless=1` renders full-bleed for embeds; `/?native=1` renders LiftOff's built-in console view.

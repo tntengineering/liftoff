@@ -14,7 +14,7 @@ npm run agent:fleet -- list
 # Add a co-hosted agent on your existing server ($0.00/mo extra compute):
 npm run agent:fleet -- add "Churn Signal Radar" --cli claude --schedule "Every hour" --share-host
 
-# Pause or resume an agent (preserves 90-day SQLite memory):
+# Pause or resume an agent (preserves full SQLite & external DB history):
 npm run agent:fleet -- pause churn-signal-radar
 npm run agent:fleet -- resume churn-signal-radar
 
@@ -25,7 +25,7 @@ npm run agent:fleet -- remove churn-signal-radar --cloud
 ## Co-hosting, RAM safety & cross-cloud peer mesh
 
 - **`$0.00/mo` co-hosting (`--share-host`):** On Linux VPS hosts, each agent uses isolated `/opt/<slug>`, `/var/lib/<slug>`, and `<slug>-run.timer` units, never double-counting shared server bills.
-- **Paused GCP VMs drop to `$0.00/mo` compute:** Pausing an unshared Google Cloud agent stops the Compute Engine VM (`TERMINATED`) while retaining persistent disk, 90-day GCS backups, and Secret Manager tokens.
+- **Paused GCP VMs drop to `$0.00/mo` compute:** Pausing an unshared Google Cloud agent stops the Compute Engine VM (`TERMINATED`) while retaining persistent disk, GCS backups, and Secret Manager tokens.
 - **VM RAM headroom & upgrade price delta:** LiftOff estimates peak RAM across co-hosted agents, `team` workers, UI servers, and `ollama` models, recommending the next tier with exact monthly price delta (`+$X.XX/mo`) before OOM occurs.
 - **Cross-cloud peer mesh (`link-peer` / `dispatch-peer`):** Agents on separate VMs or different clouds (GCP, DigitalOcean, Render, Railway, Fly.io) exchange signed handoffs over HTTPS (`HMAC-SHA256` via `AGENT_MESH_SECRET`).
 

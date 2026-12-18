@@ -20,6 +20,7 @@ export type SandboxMode = "read-only" | "workspace-write";
 export type QuotaExhaustionPolicy = "automatic" | "pause";
 export type SelfImproveMode = "off" | "propose" | "autonomous";
 export type StorageBackend = "local" | "gcs" | "s3" | "none";
+export type ExternalDbEngine = "none" | "postgres" | "turso" | "mysql";
 export type UiAuthMode = "auto" | "iap" | "cloudflare-access" | "token";
 
 export interface AgentConfig {
@@ -71,6 +72,13 @@ export interface AgentConfig {
       sessionToken?: string;
       forcePathStyle: boolean;
     };
+    backupRetentionDays: number;
+  };
+  database: {
+    externalEngine: ExternalDbEngine;
+    externalUrl?: string;
+    tursoUrl?: string;
+    tursoAuthToken?: string;
   };
   ui: {
     enabled: boolean;
@@ -148,6 +156,9 @@ const NON_SECRET_ENV_KEYS = new Set([
   "S3_REGION",
   "S3_BUCKET",
   "S3_FORCE_PATH_STYLE",
+  "BACKUP_RETENTION_DAYS",
+  "EXTERNAL_DB_ENGINE",
+  "TURSO_DATABASE_URL",
   "UI_ENABLED",
   "PORT",
   "UI_AUTH_MODE",
@@ -400,6 +411,47 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     throw new Error("STORAGE_BACKEND=gcs requires GCS_BUCKET to be set");
   }
 
+  const rawRetention = nonEmpty(env.BACKUP_RETENTION_DAYS)?.toLowerCase();
+  let backupRetentionDays = 365;
+  if (rawRetention) {
+    if (["0", "unlimited", "forever", "infinite", "none"].includes(rawRetention)) {
+      backupRetentionDays = 0;
+    } else {
+      const parsedDays = Number.parseInt(rawRetention, 10);
+      if (Number.isFinite(parsedDays) && parsedDays >= 0) {
+        backupRetentionDays = parsedDays;
+      }
+    }
+  }
+
+  const externalUrl = nonEmpty(env.EXTERNAL_DB_URL);
+  const tursoUrl = nonEmpty(env.TURSO_DATABASE_URL);
+  const tursoAuthToken = nonEmpty(env.TURSO_AUTH_TOKEN);
+  if (externalUrl && externalUrl.length >= 12) {
+    registerRuntimeSecrets([externalUrl]);
+  }
+  const rawExternalEngine = nonEmpty(env.EXTERNAL_DB_ENGINE)?.toLowerCase();
+  let inferredExternalEngine: ExternalDbEngine = "none";
+  if (!rawExternalEngine) {
+    if (tursoUrl) {
+      inferredExternalEngine = "turso";
+    } else if (externalUrl?.startsWith("postgres://") || externalUrl?.startsWith("postgresql://")) {
+      inferredExternalEngine = "postgres";
+    } else if (externalUrl?.startsWith("mysql://") || externalUrl?.startsWith("mariadb://")) {
+      inferredExternalEngine = "mysql";
+    } else if (externalUrl?.startsWith("libsql://")) {
+      inferredExternalEngine = "turso";
+    }
+  }
+  const externalEngine = rawExternalEngine
+    ? parseEnum<ExternalDbEngine>(
+        rawExternalEngine,
+        ["none", "postgres", "turso", "mysql"],
+        "none",
+        "EXTERNAL_DB_ENGINE",
+      )
+    : inferredExternalEngine;
+
   const adminEmails = new Set<string>();
   for (const entry of (env.UI_ADMIN_EMAILS ?? "").split(",")) {
     const norm = normalizeEmail(entry);
@@ -456,6 +508,13 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
       localBucketDir,
       gcsBucket,
       s3: s3Config,
+      backupRetentionDays,
+    },
+    database: {
+      externalEngine,
+      externalUrl,
+      tursoUrl,
+      tursoAuthToken,
     },
     ui: {
       enabled: parseBool(env.UI_ENABLED, true),

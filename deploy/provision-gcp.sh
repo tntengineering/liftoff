@@ -4,7 +4,7 @@
 #
 # Provisions:
 #   1. Required GCP APIs
-#   2. Private Cloud Storage bucket + 90-day SQLite backup lifecycle rule
+#   2. Private Cloud Storage bucket + configurable SQLite backup lifecycle rule (BACKUP_RETENTION_DAYS, default 365; 0 = unlimited)
 #   3. Artifact Registry Docker repository
 #   4. Least-privilege Service Accounts (runner, ui, deployer)
 #   5. Keyless GitHub Actions OIDC Workload Identity Pool & Provider
@@ -117,7 +117,8 @@ if [[ "${UI_ENABLED}" == "true" ]]; then
 fi
 run_cmd gcloud services enable "${APIS[@]}" --project="${PROJECT_ID}"
 
-# 2. Private GCS Bucket + 90-day backup retention lifecycle
+# 2. Private GCS Bucket + configurable backup retention lifecycle (0 / unlimited = never auto-delete)
+BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-365}"
 if ! gcloud storage buckets describe "gs://${GCS_BUCKET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   run_cmd gcloud storage buckets create "gs://${GCS_BUCKET}" \
     --project="${PROJECT_ID}" \
@@ -126,24 +127,28 @@ if ! gcloud storage buckets describe "gs://${GCS_BUCKET}" --project="${PROJECT_I
     --public-access-prevention
 fi
 
-LIFECYCLE_TMP="$(mktemp)"
-cat >"${LIFECYCLE_TMP}" <<'EOF'
+if [[ "${BACKUP_RETENTION_DAYS}" =~ ^[1-9][0-9]*$ ]]; then
+  LIFECYCLE_TMP="$(mktemp)"
+  cat >"${LIFECYCLE_TMP}" <<EOF
 {
   "rule": [
     {
       "action": { "type": "Delete" },
       "condition": {
-        "age": 90,
+        "age": ${BACKUP_RETENTION_DAYS},
         "matchesPrefix": ["db/backups/"]
       }
     }
   ]
 }
 EOF
-run_cmd gcloud storage buckets update "gs://${GCS_BUCKET}" \
-  --project="${PROJECT_ID}" \
-  --lifecycle-file="${LIFECYCLE_TMP}"
-rm -f "${LIFECYCLE_TMP}"
+  run_cmd gcloud storage buckets update "gs://${GCS_BUCKET}" \
+    --project="${PROJECT_ID}" \
+    --lifecycle-file="${LIFECYCLE_TMP}"
+  rm -f "${LIFECYCLE_TMP}"
+else
+  echo "[info] BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS} — keeping point-in-time SQLite backups indefinitely (no GCS deletion rule)."
+fi
 
 # 3. Artifact Registry Docker Repository
 if ! gcloud artifacts repositories describe "${AGENT_SLUG}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then

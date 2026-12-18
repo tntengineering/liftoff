@@ -6,11 +6,6 @@ import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/commit-mono/400.css";
 import "@fontsource/commit-mono/700.css";
 
-import dashboardSvg from "../assets/dashboard-preview.svg";
-import failoverSvg from "../assets/fleet-and-failover-preview.svg";
-import sharedBrainSvg from "../assets/shared-brain-banner.svg";
-import setupWizardSvg from "../assets/setup-wizard-preview.svg";
-
 import gcpLogo from "../assets/logos/google-cloud.svg";
 import awsLogo from "../assets/logos/aws.svg";
 import azureLogo from "../assets/logos/azure.svg";
@@ -82,10 +77,10 @@ const docsLinks = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>LiftOff | 24/7 Cloud AI Agents on Subscriptions or Open Weights</title>
+    <title>LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills</title>
     <meta
       name="description"
-      content="Open-source Node.js runtime, 90-day SQLite memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
+      content="Open-source Node.js runtime, unlimited SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
     />
     <script is:inline>
       (() => {
@@ -1094,7 +1089,7 @@ const docsLinks = [
         color: var(--ink);
       }
 
-      /* Band 3: Interactive Surface Explorer */
+      /* Band 3: Live Animated Console Walkthroughs (Cursor + Click + Camera Zoom) */
       .surface-tabs {
         display: flex;
         flex-wrap: wrap;
@@ -1103,6 +1098,445 @@ const docsLinks = [
       }
       .surface-panel[hidden] {
         display: none;
+      }
+      .wt-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 16px;
+        background: var(--surface-low);
+        border: 1px solid var(--outline);
+        border-bottom: none;
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        color: var(--ink-muted);
+      }
+      .wt-bar-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .wt-bar-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--primary);
+        flex-shrink: 0;
+      }
+      .wt-replay-btn {
+        min-height: 36px;
+        padding: 4px 12px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 3px;
+        background: var(--surface-cell);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        cursor: pointer;
+        transition:
+          background-color 180ms var(--ease-gleasing),
+          border-color 180ms var(--ease-gleasing),
+          transform 160ms var(--ease-ui-out);
+      }
+      @media (max-width: 639px) {
+        .wt-replay-btn {
+          min-height: 44px;
+        }
+      }
+      .wt-replay-btn:hover {
+        background: var(--surface);
+        border-color: var(--ink);
+      }
+      .wt-replay-btn:active {
+        transform: scale(0.97);
+      }
+
+      .wt-stage {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--outline);
+        background: var(--surface);
+      }
+      .wt-camera {
+        transform-origin: var(--cam-x, 74%) var(--cam-y, 50%);
+        will-change: transform;
+      }
+      @media (max-width: 719px) {
+        .wt-camera {
+          transform-origin: 54% 52%;
+        }
+      }
+
+      .wt-console {
+        display: grid;
+        grid-template-columns: 1fr;
+        min-height: 356px;
+        background: var(--surface);
+      }
+      @media (min-width: 760px) {
+        .wt-console {
+          grid-template-columns: 188px minmax(0, 1fr);
+        }
+      }
+      .wt-rail {
+        display: none;
+        border-right: 1px solid var(--outline);
+        background: var(--surface-low);
+        padding: 16px 12px;
+        flex-direction: column;
+        gap: 14px;
+      }
+      @media (min-width: 760px) {
+        .wt-rail {
+          display: flex;
+        }
+      }
+      .wt-rail-brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--ink);
+        padding: 0 6px 10px;
+        border-bottom: 1px solid var(--outline);
+      }
+      .wt-rail-sq {
+        width: 9px;
+        height: 9px;
+        background: var(--primary);
+        display: inline-block;
+      }
+      .wt-rail-group {
+        display: grid;
+        gap: 3px;
+      }
+      .wt-rail-heading {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ink-muted);
+        padding: 0 6px 3px;
+      }
+      .wt-rail-item {
+        padding: 6px 8px;
+        border-radius: 3px;
+        font-size: 0.78rem;
+        color: var(--ink-muted);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .wt-rail-item.is-current {
+        background: var(--primary);
+        color: var(--on-primary);
+        font-weight: 600;
+      }
+
+      .wt-main {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--surface-cell);
+      }
+      .wt-topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--outline);
+        background: var(--surface);
+      }
+      .wt-search-mock {
+        flex: 1 1 200px;
+        min-width: 0;
+        padding: 6px 11px;
+        border: 1px solid var(--outline);
+        border-radius: 3px;
+        background: var(--surface-cell);
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        color: var(--ink-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .wt-topbar-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        color: var(--ink-muted);
+      }
+      .wt-pill {
+        padding: 3px 8px;
+        border: 1px solid var(--outline);
+        border-radius: 3px;
+        background: var(--surface-low);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+      }
+      .wt-pill-ok {
+        background: var(--ok-bg);
+        color: var(--ok-fg);
+        border-color: transparent;
+        font-weight: 600;
+      }
+      .wt-pill-warn {
+        background: var(--warn-bg);
+        color: var(--warn-fg);
+        border-color: transparent;
+        font-weight: 600;
+      }
+
+      .wt-body {
+        padding: 18px;
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+      }
+      .wt-row {
+        border: 1px solid var(--outline);
+        background: var(--surface);
+        padding: 12px 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-width: 0;
+      }
+      .wt-row-info {
+        flex: 1 1 240px;
+        min-width: 0;
+        display: grid;
+        gap: 4px;
+      }
+      .wt-row-title {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .wt-row-sub {
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        color: var(--ink-muted);
+      }
+      .wt-row-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      /* Stacked before/after swap container (zero CLS reflow) */
+      .wt-swap {
+        display: grid;
+      }
+      .wt-swap > .wt-before,
+      .wt-swap > .wt-after {
+        grid-area: 1 / 1;
+        transition: opacity 220ms linear;
+      }
+      .wt-swap > .wt-after {
+        opacity: 0;
+      }
+
+      /* Target simulated button + relative resolution-independent cursor rig */
+      .wt-click-target {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 7px 13px;
+        border: 1px solid var(--ink);
+        border-radius: 3px;
+        background: var(--surface-cell);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .wt-pointer-rig {
+        position: absolute;
+        left: 52%;
+        top: 56%;
+        width: 28px;
+        height: 28px;
+        pointer-events: none;
+        z-index: 6;
+        opacity: 0;
+        will-change: transform, opacity;
+      }
+      .wt-pointer-svg {
+        display: block;
+        width: 24px;
+        height: 24px;
+        transform-origin: 2px 2px;
+        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
+      }
+      .wt-click-ring {
+        position: absolute;
+        left: -13px;
+        top: -13px;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        border: 2px solid var(--primary);
+        opacity: 0;
+        transform: scale(0.25);
+        pointer-events: none;
+      }
+
+      .wt-outcome-box {
+        border: 1px solid var(--outline);
+        background: var(--surface-low);
+        padding: 11px 14px;
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+      }
+      .wt-outcome-active {
+        border-color: var(--primary);
+        background: var(--surface);
+        color: var(--ink);
+      }
+
+      .wt-progress-track {
+        height: 8px;
+        background: var(--surface-low);
+        border: 1px solid var(--outline);
+        overflow: hidden;
+      }
+      .wt-progress-fill {
+        height: 100%;
+        width: 100%;
+        background: var(--primary);
+        transform-origin: left center;
+        transform: scaleX(0.86);
+      }
+
+      /* 8.4s Choreographed Keyframes: Overview -> Camera Zoom-In -> Cursor Click + Ripple -> Live UI Mutation -> Zoom-Out */
+      @keyframes wt-cam-zoom {
+        0%, 14% { transform: scale3d(1, 1, 1); }
+        32%, 72% { transform: scale3d(1.18, 1.18, 1); }
+        88%, 100% { transform: scale3d(1, 1, 1); }
+      }
+      @keyframes wt-cam-zoom-mobile {
+        0%, 14% { transform: scale3d(1, 1, 1); }
+        32%, 72% { transform: scale3d(1.07, 1.07, 1); }
+        88%, 100% { transform: scale3d(1, 1, 1); }
+      }
+      @keyframes wt-cursor-glide {
+        0%, 6% { opacity: 0; transform: translate3d(-136px, 74px, 0); }
+        12% { opacity: 1; transform: translate3d(-112px, 58px, 0); }
+        34%, 43% { opacity: 1; transform: translate3d(0, 0, 0); }
+        58%, 78% { opacity: 1; transform: translate3d(-34px, 34px, 0); }
+        88%, 100% { opacity: 0; transform: translate3d(-44px, 42px, 0); }
+      }
+      @keyframes wt-cursor-press {
+        0%, 36% { transform: scale(1); }
+        39% { transform: scale(0.82); }
+        43%, 100% { transform: scale(1); }
+      }
+      @keyframes wt-ring-pop {
+        0%, 37% { opacity: 0; transform: scale(0.25); }
+        39% { opacity: 0.95; transform: scale(0.55); }
+        50% { opacity: 0; transform: scale(2.35); }
+        100% { opacity: 0; transform: scale(2.35); }
+      }
+      @keyframes wt-btn-activate {
+        0%, 38% {
+          background-color: var(--surface-cell);
+          border-color: var(--ink);
+          color: var(--ink);
+        }
+        40%, 88% {
+          background-color: var(--primary);
+          border-color: var(--primary);
+          color: var(--on-primary);
+        }
+        94%, 100% {
+          background-color: var(--surface-cell);
+          border-color: var(--ink);
+          color: var(--ink);
+        }
+      }
+      @keyframes wt-show-before {
+        0%, 39% { opacity: 1; }
+        41%, 90% { opacity: 0; }
+        94%, 100% { opacity: 1; }
+      }
+      @keyframes wt-show-after {
+        0%, 39% { opacity: 0; }
+        41%, 90% { opacity: 1; }
+        94%, 100% { opacity: 0; }
+      }
+      @keyframes wt-fill-bar {
+        0%, 40% { transform: scaleX(0.86); }
+        54%, 90% { transform: scaleX(1); }
+        95%, 100% { transform: scaleX(0.86); }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        [data-motion="running"] .wt-stage .wt-camera {
+          animation: wt-cam-zoom 8.4s var(--ease-ui-out) infinite;
+        }
+        @media (max-width: 719px) {
+          [data-motion="running"] .wt-stage .wt-camera {
+            animation: wt-cam-zoom-mobile 8.4s var(--ease-ui-out) infinite;
+          }
+        }
+        [data-motion="running"] .wt-stage .wt-pointer-rig {
+          animation: wt-cursor-glide 8.4s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .wt-stage .wt-pointer-svg {
+          animation: wt-cursor-press 8.4s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .wt-stage .wt-click-ring {
+          animation: wt-ring-pop 8.4s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .wt-stage .wt-click-target {
+          animation: wt-btn-activate 8.4s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .wt-stage .wt-before {
+          animation: wt-show-before 8.4s linear infinite;
+        }
+        [data-motion="running"] .wt-stage .wt-after {
+          animation: wt-show-after 8.4s linear infinite;
+        }
+        [data-motion="running"] .wt-stage .wt-progress-fill {
+          animation: wt-fill-bar 8.4s var(--ease-ui-out) infinite;
+        }
+      }
+
+      /* Reduced-motion fallback shows the completed post-action Console state cleanly */
+      [data-motion="paused"] .wt-before {
+        opacity: 0;
+      }
+      [data-motion="paused"] .wt-after {
+        opacity: 1;
+      }
+      [data-motion="paused"] .wt-click-target {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+      }
+      [data-motion="paused"] .wt-progress-fill {
+        transform: scaleX(1);
+      }
+
+      .wt-replaying * {
+        animation: none !important;
       }
       .surface-footer {
         margin-top: 14px;
@@ -1830,9 +2264,9 @@ const docsLinks = [
       <section class="band hero-grid" id="hero-section" aria-label="Introduction">
         <div class="hero-left">
           <div class="hero-parallax-copy">
-            <h1>Close your laptop. Your agents keep working.</h1>
+            <h1>Run your AI agents 24/7 on any cloud. Zero API token bills.</h1>
             <p class="hero-summary">
-              Open-source Node.js runtime, 90-day SQLite memory, and MCP server for running 24/7 cloud AI agents on Claude, Codex, and Gemini subscriptions or open-weight models.
+              Move Claude, Codex, Gemini, or open-weight agents off your laptop onto $0 free-tier VMs, backed by unlimited SQLite or Postgres memory, multi-account failover, and a shared team console.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <span class="engine-chip">
@@ -1989,7 +2423,7 @@ const docsLinks = [
               <span>Scroll or move cursor to inspect layers</span>
             </span>
             <span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--ink-muted);">
-              API keys stripped • 90-day SQLite
+              API keys stripped • Unlimited SQLite + Postgres
             </span>
           </div>
 
@@ -2076,7 +2510,7 @@ const docsLinks = [
         </div>
       </section>
 
-      <!-- Band 3: Interactive Surface Explorer (Content-hashed _astro/*.svg URLs) -->
+      <!-- Band 3: Live Animated Console Walkthroughs (Cursor + Click + Camera Zoom) -->
       <section class="band section-pad reveal-band parallax-band" aria-labelledby="surfaces-heading">
         <h2 id="surfaces-heading">One runtime across chat, browser, and cloud</h2>
 
@@ -2109,7 +2543,7 @@ const docsLinks = [
             aria-selected="false"
             aria-controls="surf-panel-mcp"
           >
-            Local MCP SQLite bridge
+            Local MCP database bridge
           </button>
           <button
             type="button"
@@ -2123,52 +2557,343 @@ const docsLinks = [
           </button>
         </div>
 
+        <!-- Panel 1: Team Workspace (/team) Live Console Walkthrough -->
         <div class="surface-panel parallax-surface" id="surf-panel-team" role="tabpanel" aria-labelledby="surf-tab-team">
-          <img
-            src={dashboardSvg.src}
-            alt="Shared team workspace showing prioritized items, evidence citations, owner assignments, and playbook controls"
-            width={dashboardSvg.width}
-            height={dashboardSvg.height}
-          />
+          <div class="wt-bar">
+            <span class="wt-bar-status">
+              <span class="wt-bar-dot" aria-hidden="true"></span>
+              <span>Console walkthrough: /team &middot; Claim @owner &amp; queue shared Playbook rule</span>
+            </span>
+            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-team">Replay walkthrough</button>
+          </div>
+          <div class="wt-stage" id="wt-stage-team" style="--cam-x: 78%; --cam-y: 44%;" aria-hidden="true">
+            <div class="wt-camera">
+              <div class="wt-console">
+                <div class="wt-rail">
+                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>LiftOff Console</span></div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Workspaces</div>
+                    <div class="wt-rail-item"><span>Overview</span><span>Live</span></div>
+                    <div class="wt-rail-item"><span>Items Explorer</span><span>22</span></div>
+                    <div class="wt-rail-item"><span>Action Queue</span><span>1</span></div>
+                  </div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Collaboration</div>
+                    <div class="wt-rail-item is-current"><span>Team &amp; Playbook</span><span>3</span></div>
+                    <div class="wt-rail-item"><span>Memory &amp; Rules</span><span>14</span></div>
+                  </div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Infrastructure</div>
+                    <div class="wt-rail-item"><span>Agents &amp; Cost</span><span>$0</span></div>
+                  </div>
+                </div>
+                <div class="wt-main">
+                  <div class="wt-topbar">
+                    <div class="wt-search-mock">Filter 22 evaluated items, @owners, citations, or rules...</div>
+                    <div class="wt-topbar-meta">
+                      <span class="wt-pill">Unlimited SQLite + Postgres</span>
+                      <span class="wt-pill wt-pill-ok">IAP Signed-In</span>
+                    </div>
+                  </div>
+                  <div class="wt-body">
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-row-title">sig-101: Checkout webhook retries spiking in us-east1</div>
+                        <div class="wt-row-sub">5xx rate hit 8.4% on /webhooks/stripe &middot; citations [ev-101a, ev-101b]</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <div class="wt-swap">
+                          <span class="wt-pill wt-pill-warn wt-before">Unassigned</span>
+                          <span class="wt-pill wt-pill-ok wt-after">Assigned: @maya</span>
+                        </div>
+                        <div class="wt-click-target">
+                          <span class="wt-swap">
+                            <span class="wt-before">Claim @maya</span>
+                            <span class="wt-after">Claimed &amp; Learned</span>
+                          </span>
+                          <span class="wt-pointer-rig">
+                            <span class="wt-click-ring"></span>
+                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
+                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="wt-swap">
+                      <div class="wt-outcome-box wt-before">
+                        Shared Playbook standby: Overrides made by Editors train tomorrow's scheduled run automatically.
+                      </div>
+                      <div class="wt-outcome-box wt-outcome-active wt-after">
+                        Playbook rule queued: Route Stripe 5xx spikes -&gt; @maya &middot; Synced to agent.db &amp; Postgres mirror.
+                      </div>
+                    </div>
+
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-row-title">sig-102: Q1 billing CSV column ordering regression</div>
+                        <div class="wt-row-sub">Staging QA flagged swapped headers &middot; fix PR #418 &middot; owner: @alex</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <span class="wt-pill">High priority</span>
+                        <span class="wt-pill">SHA-256 cached</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="surface-footer">
             <span>Editor &amp; Viewer roles, @owner claims, Shared Playbook, and hosted HTML/React Artifacts on one URL.</span>
             <a class="inline-doc-link" href={`${base}/multiplayer/`}>Read multiplayer docs</a>
           </div>
         </div>
 
+        <!-- Panel 2: Account Bounce-Back (/agents) Live Console Walkthrough -->
         <div class="surface-panel parallax-surface" id="surf-panel-failover" role="tabpanel" aria-labelledby="surf-tab-failover" hidden>
-          <img
-            src={failoverSvg.src}
-            alt="Agents and cost view showing mid-task continuation checkpoint, multi-account bounce-back chain, and $0 extra server co-hosting"
-            width={failoverSvg.width}
-            height={failoverSvg.height}
-          />
+          <div class="wt-bar">
+            <span class="wt-bar-status">
+              <span class="wt-bar-dot" aria-hidden="true"></span>
+              <span>Console walkthrough: /agents &middot; Switch account &amp; resume mid-task checkpoint</span>
+            </span>
+            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-failover">Replay walkthrough</button>
+          </div>
+          <div class="wt-stage" id="wt-stage-failover" style="--cam-x: 76%; --cam-y: 46%;" aria-hidden="true">
+            <div class="wt-camera">
+              <div class="wt-console">
+                <div class="wt-rail">
+                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>LiftOff Console</span></div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Workspaces</div>
+                    <div class="wt-rail-item"><span>Overview</span><span>Live</span></div>
+                    <div class="wt-rail-item"><span>Items Explorer</span><span>22</span></div>
+                  </div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Infrastructure</div>
+                    <div class="wt-rail-item is-current"><span>Agents &amp; Cost</span><span>$0.00</span></div>
+                    <div class="wt-rail-item"><span>Failover Pool</span><span>4 seats</span></div>
+                    <div class="wt-rail-item"><span>Security Audit</span><span>8/8</span></div>
+                  </div>
+                </div>
+                <div class="wt-main">
+                  <div class="wt-topbar">
+                    <div class="wt-search-mock">Chain: codex:seat1 -&gt; codex:seat2 -&gt; claude:team -&gt; ollama</div>
+                    <div class="wt-topbar-meta">
+                      <span class="wt-pill">AI Tokens: $0.00/mo</span>
+                      <span class="wt-pill wt-pill-ok">Host: $0.00/mo Free VM</span>
+                    </div>
+                  </div>
+                  <div class="wt-body">
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-swap">
+                          <div class="wt-row-title wt-before">Quota pause on codex:seat1 at item 19/22 (429 usage cap)</div>
+                          <div class="wt-row-title wt-after">Resumed on codex:seat2 from CONTINUATION.md (22/22 complete)</div>
+                        </div>
+                        <div class="wt-row-sub">19 validated digests kept in SQLite step_cache &middot; 0 items re-evaluated</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <div class="wt-click-target">
+                          <span class="wt-swap">
+                            <span class="wt-before">Switch to codex:seat2 &amp; Resume</span>
+                            <span class="wt-after">Active: codex:seat2</span>
+                          </span>
+                          <span class="wt-pointer-rig">
+                            <span class="wt-click-ring"></span>
+                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
+                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="wt-progress-track">
+                      <div class="wt-progress-fill"></div>
+                    </div>
+
+                    <div class="wt-swap">
+                      <div class="wt-outcome-box wt-before">
+                        Checkpoint held: 19/22 items cached (86%) &middot; Waiting on seat switch approval or automatic policy.
+                      </div>
+                      <div class="wt-outcome-box wt-outcome-active wt-after">
+                        Batch finished: 22/22 items published to agent.db + Turso mirror &middot; Slack switch alert sent.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="surface-footer">
             <span>Mid-task checkpoints in SQLite + CONTINUATION.md, 2 to 4+ account chains, and $0.00/mo co-hosting.</span>
             <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Read failover docs</a>
           </div>
         </div>
 
+        <!-- Panel 3: Local MCP Database Bridge Walkthrough -->
         <div class="surface-panel parallax-surface" id="surf-panel-mcp" role="tabpanel" aria-labelledby="surf-tab-mcp" hidden>
-          <img
-            src={sharedBrainSvg.src}
-            alt="Local AI MCP bridge connecting Claude Desktop, Claude Code, and Codex directly to pre-analyzed SQLite findings"
-            width={sharedBrainSvg.width}
-            height={sharedBrainSvg.height}
-          />
+          <div class="wt-bar">
+            <span class="wt-bar-status">
+              <span class="wt-bar-dot" aria-hidden="true"></span>
+              <span>Console walkthrough: Local MCP &middot; Query pre-analyzed SQLite &amp; Postgres in 11ms</span>
+            </span>
+            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-mcp">Replay walkthrough</button>
+          </div>
+          <div class="wt-stage" id="wt-stage-mcp" style="--cam-x: 76%; --cam-y: 44%;" aria-hidden="true">
+            <div class="wt-camera">
+              <div class="wt-console">
+                <div class="wt-rail">
+                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Local AI + MCP</span></div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Connected Clients</div>
+                    <div class="wt-rail-item is-current"><span>Claude Code</span><span>stdio</span></div>
+                    <div class="wt-rail-item"><span>OpenAI Codex</span><span>stdio</span></div>
+                    <div class="wt-rail-item"><span>Gemini CLI</span><span>stdio</span></div>
+                  </div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Database State</div>
+                    <div class="wt-rail-item"><span>agent.db</span><span>Synced</span></div>
+                    <div class="wt-rail-item"><span>MCP Tools</span><span>12</span></div>
+                  </div>
+                </div>
+                <div class="wt-main">
+                  <div class="wt-topbar">
+                    <div class="wt-search-mock">Prompt: "What is urgent today and what did @maya already claim?"</div>
+                    <div class="wt-topbar-meta">
+                      <span class="wt-pill wt-pill-ok">0 raw API re-polls</span>
+                    </div>
+                  </div>
+                  <div class="wt-body">
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-row-title">MCP tool call: liftoff_get_briefing (agent="ops-radar")</div>
+                        <div class="wt-row-sub">Reads compacted cloud SQLite snapshot + teammate annotations locally</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <div class="wt-click-target">
+                          <span class="wt-swap">
+                            <span class="wt-before">Run MCP Query</span>
+                            <span class="wt-after">11ms &middot; Returned</span>
+                          </span>
+                          <span class="wt-pointer-rig">
+                            <span class="wt-click-ring"></span>
+                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
+                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="wt-swap">
+                      <div class="wt-outcome-box wt-before">
+                        Ready to query unlimited historical runs, items, annotations, and learned rules via SELECT / WITH.
+                      </div>
+                      <div class="wt-outcome-box wt-outcome-active wt-after">
+                        Briefing: sig-101 claimed by @maya (2m ago) &middot; 1 remaining action: review billing CSV PR #418 (@alex).
+                      </div>
+                    </div>
+
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-row-title">liftoff_sql_query &amp; liftoff_deploy_cloud</div>
+                        <div class="wt-row-sub">Run multi-month SQL trends or deploy to AWS, GCP, Azure &amp; Cloudflare from chat</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <span class="wt-pill">Read-only SQL guard</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="surface-footer">
-            <span>10 stdio MCP tools let local Claude Desktop, Claude Code, and Codex query 90 days of SQLite state directly.</span>
+            <span>12 stdio MCP tools let local Claude Desktop, Claude Code, Codex, and Gemini query unlimited SQLite history directly.</span>
             <a class="inline-doc-link" href={`${base}/local-mcp/`}>Read local MCP docs</a>
           </div>
         </div>
 
+        <!-- Panel 4: Setup Studio (/setup) Live Console Walkthrough -->
         <div class="surface-panel parallax-surface" id="surf-panel-setup" role="tabpanel" aria-labelledby="surf-tab-setup" hidden>
-          <img
-            src={setupWizardSvg.src}
-            alt="Optional local Setup Studio bound to http://127.0.0.1:8080/setup"
-            width={setupWizardSvg.width}
-            height={setupWizardSvg.height}
-          />
+          <div class="wt-bar">
+            <span class="wt-bar-status">
+              <span class="wt-bar-dot" aria-hidden="true"></span>
+              <span>Console walkthrough: 127.0.0.1:8080/setup &middot; Free-tier cloud deploy &amp; DB mirror</span>
+            </span>
+            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-setup">Replay walkthrough</button>
+          </div>
+          <div class="wt-stage" id="wt-stage-setup" style="--cam-x: 77%; --cam-y: 45%;" aria-hidden="true">
+            <div class="wt-camera">
+              <div class="wt-console">
+                <div class="wt-rail">
+                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Setup Studio</span></div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Configuration</div>
+                    <div class="wt-rail-item"><span>AI &amp; Failover</span><span>Ready</span></div>
+                    <div class="wt-rail-item is-current"><span>Cloud &amp; Failsafe</span><span>$0.00</span></div>
+                    <div class="wt-rail-item"><span>Connectors &amp; DB</span><span>PG/SQLite</span></div>
+                  </div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Bind Guard</div>
+                    <div class="wt-rail-item"><span>127.0.0.1 Only</span><span>404 prod</span></div>
+                  </div>
+                </div>
+                <div class="wt-main">
+                  <div class="wt-topbar">
+                    <div class="wt-search-mock">liftoff deploy -c cloudflare --model qwen3:0.6b</div>
+                    <div class="wt-topbar-meta">
+                      <span class="wt-pill wt-pill-ok">Free-Tier Guard: $0.00/mo</span>
+                    </div>
+                  </div>
+                  <div class="wt-body">
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-row-title">Target: Cloudflare R2 + Zero Trust Access + Open-Weight Fallback</div>
+                        <div class="wt-row-sub">Starts on $0.00/mo free quota &middot; Pauses &amp; alerts before any paid upgrade</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <div class="wt-click-target">
+                          <span class="wt-swap">
+                            <span class="wt-before">Verify &amp; Deploy ($0)</span>
+                            <span class="wt-after">Deployed &middot; $0.00/mo</span>
+                          </span>
+                          <span class="wt-pointer-rig">
+                            <span class="wt-click-ring"></span>
+                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
+                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="wt-swap">
+                      <div class="wt-outcome-box wt-before">
+                        Preflight ready: Subscription CLI signed in &middot; 0 API keys exposed &middot; Unlimited SQLite + optional Postgres.
+                      </div>
+                      <div class="wt-outcome-box wt-outcome-active wt-after">
+                        Live: R2 bucket + Access policy provisioned &middot; RAM tmpfs secrets &amp; SSRF metadata firewall verified.
+                      </div>
+                    </div>
+
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-row-title">Database &amp; Retention</div>
+                        <div class="wt-row-sub">Unlimited node:sqlite row history + optional Supabase / Neon / Turso sync</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <span class="wt-pill">BACKUP_RETENTION_DAYS=0</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="surface-footer">
             <span>Optional local browser studio on 127.0.0.1 (every control also works directly in chat via MCP).</span>
             <a class="inline-doc-link" href={`${base}/getting-started/`}>Read quickstart docs</a>
@@ -2203,10 +2928,10 @@ const docsLinks = [
                 <td>Scripts, read-only SQL &amp; RAM tmpfs secrets</td>
               </tr>
               <tr>
-                <td>Memory &amp; deduplication</td>
+                <td>Memory &amp; database choice</td>
                 <td>window.storage trapped in browser UI</td>
                 <td>Ad-hoc local files</td>
-                <td>90-day node:sqlite + SHA-256 step_cache</td>
+                <td>Unlimited node:sqlite + Postgres/Turso sync + SHA-256 step_cache</td>
               </tr>
               <tr>
                 <td>Human overrides</td>
@@ -3056,7 +3781,13 @@ const docsLinks = [
           });
         });
 
-        // 7. Product surface tabs with quintic panel entrance
+        // 7. Product surface tabs with quintic panel entrance + walkthrough replay
+        function restartWalkthroughStage(stageEl) {
+          if (!stageEl) return;
+          stageEl.classList.add("wt-replaying");
+          void stageEl.offsetWidth;
+          stageEl.classList.remove("wt-replaying");
+        }
         const surfTabs = Array.from(document.querySelectorAll('[id^="surf-tab-"]'));
         function selectSurfTab(tab, moveFocus) {
           surfTabs.forEach((t) => {
@@ -3066,7 +3797,10 @@ const docsLinks = [
             const panel = panelId ? document.getElementById(panelId) : null;
             if (panel) {
               panel.hidden = !active;
-              if (active) replayAnimation(panel, "panel-enter");
+              if (active) {
+                replayAnimation(panel, "panel-enter");
+                restartWalkthroughStage(panel.querySelector(".wt-stage"));
+              }
             }
           });
           if (moveFocus) tab.focus();
@@ -3079,6 +3813,13 @@ const docsLinks = [
               const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : surfTabs.length - 1)) % surfTabs.length;
               selectSurfTab(surfTabs[nextIdx], true);
             }
+          });
+        });
+        document.querySelectorAll(".wt-replay-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const stageId = btn.getAttribute("data-replay-stage");
+            const stageEl = stageId ? document.getElementById(stageId) : null;
+            restartWalkthroughStage(stageEl);
           });
         });
 

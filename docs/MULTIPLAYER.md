@@ -18,7 +18,7 @@ Open your Web Dashboard and click **`Team & Playbook`** in the top bar:
 |---|---|---|
 | **Owner / Admin** (`admin`) | Team Lead / Creator | Everything below + invite/remove teammates and pause/add/remove agents. |
 | **Editor** (`editor`) | Growth Managers, Ops Leads, On-Call Teammates | Claim/assign `@teammate` owners, override priorities, teach AI rules, edit the **Shared Playbook**, customize the **Shared View**, and click **Trigger Run Now**. |
-| **Viewer** (`viewer`) | Executives, Cross-Functional Partners, Clients | Read-only access to the live workspace, 90-day snapshot history, and CSV exports—**even if they don't pay for a Claude/ChatGPT seat!** |
+| **Viewer** (`viewer`) | Executives, Cross-Functional Partners, Clients | Read-only access to the live workspace, full snapshot history, and CSV exports, **even if they don't pay for a Claude/ChatGPT seat!** |
 
 ---
 

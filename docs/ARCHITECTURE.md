@@ -42,7 +42,7 @@ Implemented in [`src/storage/db.ts`](../src/storage/db.ts) and [`src/server/serv
   1. Checks remote `db/agent.db` version (`generation` on GCS, `ETag` on S3/R2) and downloads only when changed.
   2. Pulls and idempotently merges all append-only `annotations/*.json` objects (`INSERT ... ON CONFLICT(id) DO NOTHING`).
   3. Runs the pipeline in SQLite WAL mode, evaluates **Publication & Secret Gates** (`scanForSecrets` + HTML secret scan + 512 KB report bound), and writes `HOLD.md` without publishing if any gate fails.
-  4. Compacts a clean single-file snapshot via `VACUUM INTO`, uploads `db/agent.db` with `ifVersionMatch` optimistic concurrency (`HTTP 412` protection), and writes a 90-day point-in-time archive at `db/backups/agent-<runId>.db`.
+  4. Compacts a clean single-file snapshot via `VACUUM INTO` (`agent.db` keeps unlimited historical rows), uploads `db/agent.db` with `ifVersionMatch` optimistic concurrency (`HTTP 412` protection), writes a point-in-time archive at `db/backups/agent-<runId>.db` (`BACKUP_RETENTION_DAYS`, `365` default or `0` unlimited), and optionally mirrors into PostgreSQL (`Supabase`, `Neon`, `RDS`, `Cloud SQL`), Turso (`libSQL`), or MySQL via `src/storage/external-db.ts`.
 - **Optional UI Server (Stateless Reader + Append-Only Event Writer):**
   - Polls `statObject("db/agent.db")` at most once per 60 seconds (or immediately on `?refresh=1`), downloading into `/tmp` only when the remote version advances, and opens read-only SQLite connections per request.
   - Operator actions (`POST /annotations` and `POST /trigger`) write append-only JSON objects to object storage, guaranteeing **zero lost edits** even if the VM runner is mid-execution at that exact moment.

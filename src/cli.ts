@@ -92,10 +92,15 @@ import { remixSharedViewWithAi, type ViewRemixRequest } from "./server/multiplay
 import { startUiServer } from "./server/serve.ts";
 import {
   AgentDatabase,
+  type AgentItemRecord,
   type PipelineTriggerRequest,
   publishDatabaseToStorage,
   syncDatabaseFromStorage,
 } from "./storage/db.ts";
+import {
+  describeDatabaseRetention,
+  syncSnapshotToExternalDb,
+} from "./storage/external-db.ts";
 import { createStorageAdapter, STORAGE_KEYS } from "./storage/index.ts";
 
 const HELP_TEXT = `
@@ -146,7 +151,8 @@ Easy Onboarding & Day-2 Commands:
 
 Core Runtime Commands:
   init                  Create local agent.config.env and .env from example templates
-  doctor                Verify Node SQLite, subscription CLI auth, API-key safety, and storage
+  doctor                Verify Node SQLite, retention, external DB mirror, subscription CLI auth, and storage
+  db-sync               Mirror unlimited SQLite history to PostgreSQL (Supabase/Neon), Turso (libSQL), or MySQL (--dry-run, --json)
   run                   Execute the autonomous pipeline once (sync -> collect -> evaluate -> publish)
   compact               Compact cross-run memory in SQLite and sync to cloud storage
   learn                 Teach a new rule (--rule "...") or synthesize learned rules from overrides
@@ -237,6 +243,11 @@ async function cmdDoctor(overrides: Partial<NodeJS.ProcessEnv>): Promise<void> {
     );
     process.exitCode = 1;
   }
+
+  const dbRetention = describeDatabaseRetention(config);
+  console.log(`[ok] Primary DB: ${dbRetention.primaryEngine} (${dbRetention.rowRetention})`);
+  console.log(`[ok] Backup archive: ${dbRetention.backupRetention}`);
+  console.log(`[ok] External DB mirror: ${dbRetention.externalMirror}`);
 
   console.log(
     `[${fs.existsSync(config.rubricPath) ? "ok" : "warn"}] Rubric path: ${config.rubricPath}`,
@@ -558,6 +569,8 @@ async function main(): Promise<void> {
       gcp: { type: "boolean", default: false },
       fix: { type: "boolean", default: false },
       "allow-paid": { type: "boolean", default: false },
+      engine: { type: "string" },
+      limit: { type: "string" },
       "auth-env": { type: "string" },
       "interval-secs": { type: "string" },
       "dry-run": { type: "boolean", default: false },
@@ -1448,6 +1461,50 @@ async function main(): Promise<void> {
       throw new Error(
         `Unknown agents subcommand "${sub}". Expected: list | add | pause | resume | remove | add-role | pause-role | resume-role | remove-role`,
       );
+    }
+    case "db-sync": {
+      if (values.engine) {
+        overrides.EXTERNAL_DB_ENGINE = values.engine;
+      }
+      const config = loadConfig(overrides);
+      if (config.database.externalEngine === "none") {
+        throw new Error(
+          "Set EXTERNAL_DB_ENGINE=postgres|turso|mysql (or pass --engine postgres|turso|mysql) to mirror agent.db into an external database.",
+        );
+      }
+      const dbPath = path.join(config.dataDir, "agent.db");
+      const db = new AgentDatabase(dbPath);
+      try {
+        const runLimit = Math.max(1, Number.parseInt(values.limit ?? "100", 10) || 100);
+        const runs = db.listRuns(runLimit);
+        const allItems: AgentItemRecord[] = [];
+        for (const r of runs) {
+          allItems.push(...db.queryItems({ runId: r.runId }));
+        }
+        const annotations = db.listAnnotations(undefined, undefined, 500);
+        const learnedRules = db.listLearnedRules(undefined, 500);
+        const result = await syncSnapshotToExternalDb({
+          config,
+          runs,
+          items: allItems,
+          annotations,
+          learnedRules,
+          dryRun: values["dry-run"] ?? false,
+        });
+        if (values.json) {
+          console.log(JSON.stringify(result, null, 2));
+        } else {
+          console.log(
+            `[${result.dryRun ? "DRY RUN" : "SYNCED"}] ${result.engine} (${result.endpointSummary ?? "external"}): ${result.runsSynced} run(s), ${result.itemsSynced} item(s), ${result.annotationsSynced} annotation(s), ${result.rulesSynced} rule(s) across ${result.statementCount} statements.`,
+          );
+          if (result.sqlPreview) {
+            console.log(result.sqlPreview);
+          }
+        }
+      } finally {
+        db.close();
+      }
+      break;
     }
     case "run": {
       const config = loadConfig(overrides);

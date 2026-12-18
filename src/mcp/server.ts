@@ -322,7 +322,7 @@ export const LIFTOFF_MCP_TOOLS = [
   {
     name: "liftoff_sql_query",
     description:
-      "Runs a read-only SQLite SELECT/WITH query across 90 days of historical runs and items in `agent.db`. Tables: `runs(run_id, started_at, finished_at, status, cli, mode, items_total, items_action_required, summary_markdown)`, `items(run_id, item_id, title, source, status, priority, action_required, next_step, owner, summary, updated_at)`, `annotations(id, created_at, author_email, target_kind, target_id, form_kind, note, payload_json)`, `memory_entries(id, run_id, created_at, summary)`, `learned_rules(id, status, rule_text, rationale)`.",
+      "Runs a read-only SQLite SELECT/WITH query across all historical runs and items in `agent.db` (unlimited row history). Tables: `runs(run_id, started_at, finished_at, status, cli, mode, items_total, items_action_required, summary_markdown)`, `items(run_id, item_id, title, source, status, priority, action_required, next_step, owner, summary, updated_at)`, `annotations(id, created_at, author_email, target_kind, target_id, form_kind, note, payload_json)`, `memory_entries(id, run_id, created_at, summary)`, `learned_rules(id, status, rule_text, rationale)`.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

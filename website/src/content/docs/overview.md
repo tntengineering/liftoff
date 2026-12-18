@@ -15,7 +15,7 @@ Cloud coding sessions (Codex Cloud, Claude Code on the web) and scheduled chat p
 |---|---|---|---|
 | **Runs while your laptop is closed** | Consumer chat sandbox only | Stops when laptop sleeps or drops Wi-Fi | Runs 24/7 on a `$0` to `$7/mo` cloud host |
 | **Private APIs, SQL & MCPs** | Consumer connectors only | `.env` files on one machine | Scripts, read-only SQL pollers & MCPs with keys in RAM `tmpfs` |
-| **90-day memory & caching** | `window.storage` trapped in browser UI | Local files on one disk | `node:sqlite` + 90-day GCS/S3 backups + SHA-256 `step_cache` |
+| **Persistent memory & DB choice** | `window.storage` trapped in browser UI | Local files on one disk | Unlimited `node:sqlite` + optional Postgres / Turso / MySQL sync + SHA-256 `step_cache` |
 | **Human correction loop** | Edits forgotten in tomorrow's thread | Static prompts unless hand-edited | Override learning (`propose` approval or `autonomous` mode) |
 | **Crash & quota recovery** | Restarts from scratch | Sleep kills the run | Mid-run SQLite checkpoints + 2 to 4+ account bounce-back |
 | **Shared team workspace** | Edits fork disconnected personal copies | Localhost only | Google Sign-In / Cloudflare Access UI with Editor & Viewer roles |

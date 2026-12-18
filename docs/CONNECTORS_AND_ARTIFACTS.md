@@ -188,7 +188,7 @@ export default function DailyOpsArtifact({ data, liftoff }) {
 
 ### Built-In URL Parameters, JSON Endpoints & Native `window.storage` Compatibility
 - **100% Compatible with Claude's `window.storage` API:** If your existing Claude Artifact (e.g. a Client Retention tracker with a context form) calls `await window.storage.get(key, shared)` / `await window.storage.set(key, value, shared)`, it works **unmodified** in LiftOff (`/api/artifact-storage`)! Even better: unlike Claude (where `window.storage` is isolated from Claude Memory, unreachable by Scheduled Tasks, and permanently deleted if an Artifact is unpublished), LiftOff persists `window.storage` durably in cloud storage and **automatically feeds shared form entries into your scheduled AI runs**!
-- **`GET /`** — Renders your custom Artifact with a slim top bar containing a **90-day historical run selector**, links to `/items` (CSV export), `/team`, `/memory`, & `/agents`, viewer identity, and a **Run Now** button.
+- **`GET /`** - Renders your custom Artifact with a slim top bar containing a **historical run selector**, links to `/items` (CSV export), `/team`, `/memory`, & `/agents`, viewer identity, and a **Run Now** button.
 - **`GET /?chromeless=1`** — Renders your custom Artifact full-bleed with zero LiftOff top bar (ideal for wallboard TVs or Notion/iframe embeds).
 - **`GET /?native=1`** — Views LiftOff's built-in standard dashboard anytime without deleting your Artifact.
 - **`GET /api/data?run=<optional-run-id>`** — Returns `{ agentName, viewer, run, runs, items, annotations, pipelineStatus }` as JSON.
@@ -206,6 +206,6 @@ Click **`Connect My Local Claude / Codex / Gemini`** in `npm run setup` (or ask 
 | `liftoff_list_agents` | Discovers all autonomous agents in your fleet (`Engineering Desk`, `Client Retention`, `Churn Radar`). |
 | `liftoff_get_briefing` | Syncs the latest cloud `agent.db` + human dashboard overrides in milliseconds and returns what is late, blocked, urgent, and completed. |
 | `liftoff_query_items` | Filters pre-analyzed items by `priority`, `action_only`, `owner`, `source`, or search text. |
-| `liftoff_sql_query` | Runs read-only SQLite `SELECT` queries across 90 days of runs, items, annotations, and learned rules. |
+| `liftoff_sql_query` | Runs read-only SQLite `SELECT` queries across full historical runs, items, annotations, and learned rules in `agent.db`. |
 | `liftoff_save_update` | Saves `@owner` assignments, handled statuses, or notes from local chat straight back to the shared cloud dashboard! |
 | `liftoff_trigger_run` | Queues an immediate cloud run right from local chat. |
