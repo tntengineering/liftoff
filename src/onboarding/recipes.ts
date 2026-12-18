@@ -638,8 +638,9 @@ export async function runPracticePreview(opts: {
   const recipe = STARTER_RECIPES.find((r) => r.id === activeRecipeId);
 
   const config = loadConfig({
+    ...rawEnv,
     AGENT_REPO_DIR: opts.repoDir,
-    AGENT_DATA_DIR: path.join(opts.repoDir, ".agent-data"),
+    AGENT_DATA_DIR: rawEnv.AGENT_DATA_DIR || path.join(opts.repoDir, ".agent-data"),
   });
 
   let dataSource: "live_connectors" | "sample_preview" = "sample_preview";

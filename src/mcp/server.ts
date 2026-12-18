@@ -988,17 +988,20 @@ export async function executeLiftoffMcpTool(
     }
 
     if (toolName === "liftoff_approve_action") {
-      const repoDir = resolveTargetAgentRepo(
-        typeof args.agent === "string" ? args.agent : undefined,
-        ctx,
-      );
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
       const config = loadConfig({
+        ...rawMap,
         AGENT_REPO_DIR: repoDir,
-        AGENT_DATA_DIR: path.join(repoDir, ".agent-data"),
+        AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
       });
       const storage = createStorageAdapter(config);
       const synced = await syncAgentDbForLocalMcp({
-        agentSlug: config.slug,
+        agentSlug: explicitAgent,
         forceRefresh: true,
         cwd: ctx?.cwd,
         homeDir: ctx?.homeDir,
@@ -1470,17 +1473,20 @@ export async function executeLiftoffMcpTool(
     }
 
     if (toolName === "liftoff_handle_reply") {
-      const repoDir = resolveTargetAgentRepo(
-        typeof args.agent === "string" ? args.agent : undefined,
-        ctx,
-      );
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
       const config = loadConfig({
+        ...rawMap,
         AGENT_REPO_DIR: repoDir,
-        AGENT_DATA_DIR: path.join(repoDir, ".agent-data"),
+        AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
       });
       const storage = createStorageAdapter(config);
       const synced = await syncAgentDbForLocalMcp({
-        agentSlug: config.slug,
+        agentSlug: explicitAgent,
         forceRefresh: true,
         cwd: ctx?.cwd,
         homeDir: ctx?.homeDir,
