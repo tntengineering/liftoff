@@ -17,27 +17,207 @@ concurrency:
 
 jobs:
   build:
-    name: Assemble Static Site
+    name: Build Starlight Docs & Run Design Slop Cop
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
-      - name: Assemble _site directory
+      - name: Build Astro Starlight site
         run: |
-          rm -rf _site
-          mkdir -p _site/assets
-          cp site/index.html _site/index.html
-          cp docs/assets/*.svg _site/assets/
-          cp llms.txt _site/llms.txt
-          touch _site/.nojekyll
+          mkdir -p website/public/assets
+          cp docs/assets/*.svg website/public/assets/
+          cp llms.txt website/public/llms.txt
+          cd website
+          npm install --no-audit --no-fund
+          npm run build
+          touch dist/.nojekyll
+
+      - name: Check with Design Slop Cop & Interactive Playwright Audit
+        run: |
+          git clone --depth 1 https://github.com/AdrianKrebs/design-slop-cop.git /tmp/design-slop-cop
+          cd /tmp/design-slop-cop
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          cd "$GITHUB_WORKSPACE"
+
+          node --input-type=module --experimental-strip-types - <<'EOF'
+          import fs from "node:fs";
+          import http from "node:http";
+          import os from "node:os";
+          import path from "node:path";
+          import { execFileSync } from "node:child_process";
+          import { createRequire } from "node:module";
+          import { loadConfig } from "./src/config.ts";
+          import { startUiServer } from "./src/server/serve.ts";
+
+          const distRoot = path.resolve("website/dist");
+          const mime = {
+            ".html": "text/html; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".mjs": "application/javascript; charset=utf-8",
+            ".svg": "image/svg+xml",
+            ".woff2": "font/woff2",
+            ".woff": "font/woff",
+            ".json": "application/json; charset=utf-8",
+            ".txt": "text/plain; charset=utf-8",
+            ".xml": "application/xml; charset=utf-8",
+            ".pf_meta": "application/octet-stream",
+            ".pf_index": "application/octet-stream",
+            ".pf_fragment": "application/octet-stream",
+            ".pagefind": "application/octet-stream",
+          };
+
+          const staticServer = http.createServer((req, res) => {
+            const urlObj = new URL(req.url || "/", "http://127.0.0.1:4321");
+            let pathname = decodeURIComponent(urlObj.pathname);
+            if (!pathname.startsWith("/liftoff")) {
+              res.writeHead(404);
+              res.end("Not found");
+              return;
+            }
+            let rel = pathname.slice("/liftoff".length) || "/";
+            if (rel.endsWith("/")) rel += "index.html";
+            const candidate = path.resolve(distRoot, "." + rel);
+            if (!candidate.startsWith(distRoot) || !fs.existsSync(candidate) || fs.statSync(candidate).isDirectory()) {
+              const idx = path.join(candidate, "index.html");
+              if (candidate.startsWith(distRoot) && fs.existsSync(idx)) {
+                res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+                res.end(fs.readFileSync(idx));
+                return;
+              }
+              res.writeHead(404);
+              res.end("Not found: " + rel);
+              return;
+            }
+            const ext = path.extname(candidate);
+            res.writeHead(200, { "Content-Type": mime[ext] || "application/octet-stream" });
+            res.end(fs.readFileSync(candidate));
+          });
+
+          await new Promise((resolve) => staticServer.listen(4321, "127.0.0.1", resolve));
+
+          const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-slopcop-setup-"));
+          fs.mkdirSync(path.join(tmpRepo, "agent"), { recursive: true });
+          fs.writeFileSync(path.join(tmpRepo, "agent", "RUBRIC.md"), "# Prioritization Rules\nFlag urgent blockers.\n", "utf8");
+          const cfg = loadConfig({
+            AGENT_SLUG: "slopcop-studio",
+            AGENT_CLI: "mock",
+            AGENT_REPO_DIR: tmpRepo,
+            AGENT_DATA_DIR: path.join(tmpRepo, ".agent-data"),
+            STORAGE_BACKEND: "local",
+            UI_ENABLED: "true",
+            UI_AUTH_MODE: "auto",
+            UI_LOCAL_DEV_EMAIL: "dev@localhost",
+          });
+          const setupServer = await startUiServer({
+            config: cfg,
+            host: "127.0.0.1",
+            port: 8788,
+            enableLocalSetupWizard: true,
+          });
+
+          try {
+            const urls = [
+              "http://127.0.0.1:4321/liftoff/",
+              "http://127.0.0.1:4321/liftoff/getting-started/",
+              "http://127.0.0.1:8788/setup",
+            ];
+            for (const url of urls) {
+              const raw = execFileSync("node", ["/tmp/design-slop-cop/check.js", url, "--json"], {
+                encoding: "utf8",
+              });
+              console.log(`\n=== Design Slop Cop Report: ${url} ===\n${raw}`);
+              const report = JSON.parse(raw);
+              if (report.score !== 0 || report.patternsFlagged !== 0) {
+                throw new Error(
+                  `Design Slop Cop flagged ${report.patternsFlagged} pattern(s) (score ${report.score}) on ${url}: ${JSON.stringify(report.triggered)}`,
+                );
+              }
+            }
+
+            // R-35 / R-03 / R-34: Interactive click-through & responsive overflow audit via Playwright
+            const requireCop = createRequire("/tmp/design-slop-cop/package.json");
+            const { chromium } = requireCop("playwright");
+            const browser = await chromium.launch();
+            try {
+              const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+              await page.goto("http://127.0.0.1:4321/liftoff/", { waitUntil: "networkidle" });
+
+              // Theme toggle switches cleanly between light and dark
+              await page.click("#theme-toggle");
+              const darkTheme = await page.getAttribute("html", "data-theme");
+              if (darkTheme !== "dark") throw new Error("Expected dark theme after click");
+              await page.click("#theme-toggle");
+              const lightTheme = await page.getAttribute("html", "data-theme");
+              if (lightTheme !== "light") throw new Error("Expected light theme after second click");
+
+              // Hero install tabs update command
+              await page.click("#install-tab-npx");
+              const npxText = await page.textContent("#install-code");
+              if (!npxText || !npxText.includes("npx --yes github:tntengineering/liftoff")) {
+                throw new Error("Install npx tab failed");
+              }
+
+              // Product surface tabs switch panels
+              await page.click("#surf-tab-failover");
+              const failoverHidden = await page.isHidden("#surf-panel-failover");
+              if (failoverHidden) throw new Error("Failover surface panel did not reveal");
+
+              // Connector search + empty state
+              await page.fill("#connector-search", "zzzz-nonexistent-xyz");
+              const emptyVisible = await page.isVisible("#connector-empty");
+              if (!emptyVisible) throw new Error("Connector empty state did not display");
+              await page.fill("#connector-search", "");
+
+              // Cloud host selector updates command
+              await page.click('.host-btn[data-cmd="./deploy/provision-cloudflare.sh"]');
+              const cfCmd = await page.textContent("#host-cmd-code");
+              if (!cfCmd || !cfCmd.includes("provision-cloudflare.sh")) {
+                throw new Error("Cloud host selector failed");
+              }
+
+              // Responsive horizontal overflow check across 375px, 768px, and 1280px
+              for (const width of [375, 768, 1280]) {
+                await page.setViewportSize({ width, height: 860 });
+                const overflow = await page.evaluate(
+                  () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+                );
+                if (overflow) throw new Error(`Horizontal overflow detected at ${width}px on landing page`);
+              }
+
+              // Navigate into branded Starlight docs & verify zero horizontal overflow at 375px
+              await page.setViewportSize({ width: 1280, height: 860 });
+              await page.click('a.btn-primary[href="/liftoff/overview/"]');
+              await page.waitForURL("**/liftoff/overview/");
+              await page.setViewportSize({ width: 375, height: 860 });
+              const docsOverflow = await page.evaluate(
+                () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+              );
+              if (docsOverflow) throw new Error("Horizontal overflow detected at 375px on Starlight docs");
+              console.log("Interactive Playwright click-through & responsive audit PASSED.");
+            } finally {
+              await browser.close();
+            }
+          } finally {
+            await setupServer.close();
+            staticServer.close();
+            fs.rmSync(tmpRepo, { recursive: true, force: true });
+          }
+          EOF
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: website/dist
 
   deploy:
     name: Deploy to GitHub Pages

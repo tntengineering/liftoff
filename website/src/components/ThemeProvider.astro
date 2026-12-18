@@ -1,0 +1,14 @@
+<script is:inline>
+  (() => {
+    try {
+      const stored = typeof localStorage !== "undefined" && localStorage.getItem("starlight-theme");
+      const theme = stored === "dark" || stored === "light" ? stored : "light";
+      if (!stored && typeof localStorage !== "undefined") {
+        localStorage.setItem("starlight-theme", "light");
+      }
+      document.documentElement.dataset.theme = theme;
+    } catch {
+      document.documentElement.dataset.theme = "light";
+    }
+  })();
+</script>

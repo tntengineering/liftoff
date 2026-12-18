@@ -1,0 +1,65 @@
+---
+title: Quickstart & onboarding
+description: Launch a cloud agent from Claude Desktop, Codex, Claude Code, Gemini CLI, or the optional local Setup Studio without needing a GitHub account.
+---
+
+Every setup and management step in LiftOff works in plain English inside **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini CLI**. No `git` setup, YAML editing, or browser wizard is required.
+
+## Prompt directly in Claude Desktop, Codex, or Claude Code
+
+Paste into your AI client:
+
+```text
+Install TNT Growth's LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.
+```
+
+Or run the one-line bootstrapper once. It scaffolds `~/CloudAgents/my-cloud-agent`, installs portable skills, and registers LiftOff's stdio MCP server (`liftoff_configure_agent`, `liftoff_manage_accounts`, `liftoff_get_briefing`, and 7 other tools) across Claude Desktop, Codex, Claude Code, and Gemini:
+
+```bash
+npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
+```
+
+```bash
+# Alternative via curl:
+curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"
+```
+
+## Plain-English commands
+
+Once installed, manage everything conversationally or with slash commands:
+
+| Goal | What to say in chat | Slash command |
+|---|---|---|
+| Create or deploy an agent | *"Create a cloud agent that checks Zendesk and Jira every weekday at 8am."* | `/launch` |
+| Configure schedule or rules | *"Change my schedule to every hour and disable the web dashboard."* | `liftoff_configure_agent` (MCP) |
+| Set up backup accounts | *"When Seat 1 hits its limit, cascade to Seat 2, then Seat 3, then Claude."* | `/switch-account` |
+| Add a co-hosted agent (`$0` extra) | *"Add Churn Signal Radar on my existing server running every hour."* | `/agents` |
+| Check monthly server spend | *"How much are my agents costing me right now?"* | `/cost` |
+| Pause or resume an agent | *"Pause my Morning Triage agent while I am out next week."* | `/pause` |
+| Connect data sources or URLs | *"Sync my local MCP connectors and add Clay + Slack alerts."* | `/connect` |
+| Share with teammates | *"Give alex@company.com Editor access and leadership Viewer access."* | `/share` |
+| Trigger an immediate run | *"Run my cloud agent right now."* | `/run-now` |
+
+## Optional local Setup Studio (`http://127.0.0.1:8080/setup`)
+
+Prefer configuring settings in a browser window? Start the local-only Setup Studio (`127.0.0.1`, disabled in production):
+
+```bash
+cd ~/CloudAgents/my-cloud-agent && npm run setup
+```
+
+<img src="/liftoff/assets/setup-wizard-preview.svg" alt="LiftOff local Setup Studio at http://127.0.0.1:8080/setup" width="1200" height="560" />
+
+Every control in `/setup` writes to the same `agent.config.env`, `agent/RUBRIC.md`, and `agent/connectors.json` files managed by `liftoff_configure_agent` in chat.
+
+## Deploy to any cloud host
+
+| Platform | Provisioning command |
+|---|---|
+| **Google Cloud Platform (GCP)** | `./deploy/provision-gcp.sh` |
+| **DigitalOcean** | `./deploy/provision-digitalocean.sh` |
+| **Cloudflare (R2 + Containers)** | `./deploy/provision-cloudflare.sh` |
+| **Fly.io (Machines + Tigris S3)** | `./deploy/provision-fly.sh` |
+| **AWS Lightsail** | `./deploy/provision-lightsail.sh` |
+| **Hetzner / Linode / Any SSH VPS** | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
+| **Docker Compose** | `docker compose up -d --build` |

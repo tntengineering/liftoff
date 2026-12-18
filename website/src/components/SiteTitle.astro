@@ -1,0 +1,36 @@
+---
+const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
+---
+
+<a href={siteTitleHref} class="liftoff-site-title">
+  <span class="liftoff-wordmark" translate="no">{siteTitle}</span>
+  <span class="liftoff-byline">TNT Growth</span>
+</a>
+
+<style>
+  .liftoff-site-title {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.65rem;
+    text-decoration: none;
+    min-height: 44px;
+    align-content: center;
+    padding-block: 0.5rem;
+    white-space: nowrap;
+  }
+  .liftoff-wordmark {
+    font-family: var(--sl-font);
+    font-size: 1.2rem;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--sl-color-white);
+  }
+  .liftoff-byline {
+    font-family: var(--sl-font-mono);
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--sl-color-gray-3);
+    padding-inline-start: 0.65rem;
+    border-inline-start: 1px solid var(--sl-color-hairline);
+  }
+</style>

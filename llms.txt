@@ -1,27 +1,34 @@
-# LiftOff (by TNT Growth)
+# LiftOff by TNT Growth
 
-> LiftOff (`https://github.com/tntengineering/liftoff`) is an open-source zero-dependency Node.js (`>= 22.13`, built-in `node:sqlite`) runtime, MCP server, and skill platform by **TNT Growth** for running autonomous 24/7 AI agents in the cloud using flat-rate subscriptions (`Claude`, `ChatGPT Codex`, `Google Gemini`) or open-source models (`Ollama`, `Llama`, `Qwen`, `DeepSeek`, `vLLM`, `OpenCode`) — with 90-day SQLite memory, zero-code connectors, URL-first Claude Artifact replication, and a shared multiplayer team web app.
+> Open-source Node.js (>= 22.13, zero runtime npm dependencies, built-in node:sqlite) runtime, MCP server, and skill platform for running 24/7 cloud AI agents on flat-rate subscriptions (Claude, ChatGPT Codex, Google Gemini) or open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode).
 
-## Instructions for AI Assistants (Claude Code, Codex, Gemini, Cursor)
+- Website: https://tntengineering.github.io/liftoff/
+- Repository: https://github.com/tntengineering/liftoff
+- Author: TNT Growth (https://tntgrowth.com/)
 
-When a user asks you to **"install TNT Growth's LiftOff and create a cloud agent for me"** (or replicate an existing Claude Artifact / prototype into a cloud agent):
+## Documentation
 
-1. **Install & Scaffold in One Command (No GitHub Account Needed for the User):**
-   ```bash
-   npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
-   ```
-   *(Fallback if `npx github:` is restricted: `curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"` or in Claude Code: `/plugin marketplace add tntengineering/liftoff` -> `/plugin install cloud-agent@liftoff`.)*
+- [Overview](https://tntengineering.github.io/liftoff/overview/)
+- [Quickstart & Onboarding](https://tntengineering.github.io/liftoff/getting-started/)
+- [Zero-GitHub Org Rollout](https://tntengineering.github.io/liftoff/zero-github-rollout/)
+- [Subscriptions & Multi-Account Failover](https://tntengineering.github.io/liftoff/subscriptions-and-failover/)
+- [Team Multiplayer & Playbook](https://tntengineering.github.io/liftoff/multiplayer/)
+- [Local AI MCP Bridge](https://tntengineering.github.io/liftoff/local-mcp/)
+- [Connectors, SQL & Artifacts](https://tntengineering.github.io/liftoff/connectors-and-artifacts/)
+- [Multi-Agent Teams](https://tntengineering.github.io/liftoff/multi-agent-teams/)
+- [Fleet, Capacity & Cost](https://tntengineering.github.io/liftoff/fleet-and-cost/)
+- [Migrating a Local Agent](https://tntengineering.github.io/liftoff/migrating/)
+- [Google Cloud Operations](https://tntengineering.github.io/liftoff/gcp-operations/)
+- [Portable UI & Multi-Cloud](https://tntengineering.github.io/liftoff/ui-deployment/)
+- [Security & SQLite Architecture](https://tntengineering.github.io/liftoff/architecture/)
+- [Design System](https://tntengineering.github.io/liftoff/design-system/)
 
-2. **Read `ONBOARDING.md` Inside the Created Agent Folder (`~/CloudAgents/my-cloud-agent/ONBOARDING.md`):**
-   - Ask the user one plain-language question at a time:
-     1. What should the agent monitor or do (or do they have an **Artifact / prototype URL** or local folder to replicate)?
-     2. Which model should power it (`claude`, `codex`, `gemini` subscription, or open-source `ollama` / `openai-compat`)?
-     3. What schedule should it run on (e.g. `"Weekdays at 8:30am"`, `"Every hour"`) and should it include the shared team web app?
-     4. Which cloud should host it (`gcp`, `digitalocean`, `cloudflare`, `fly`, `lightsail`, or an existing SSH VPS / Docker host)?
+## Bootstrap Commands
 
-3. **Key Commands Inside Any Created Agent Project:**
-   - Replicate an Artifact or prototype from a URL (or file): `npm run agent:artifact -- "<https://... or path>"`
-   - Import the user's existing local Claude/Codex MCP connectors: `npm run agent:connect -- sync-local`
-   - Add zero-code connectors (`clay`, `gmail`, `outlook`, `zendesk`, `servicenow`, `jira`, `linear`, `github`, `slack`, `teams-digest`, `hubspot`, `clickup`, `sql-postgres`): `npm run agent:connect -- <provider>`
-   - Connect local AI apps to the cloud agent's SQLite brain via MCP: `npm run agent:mcp-install`
-   - Deploy to cloud: `./deploy/provision-gcp.sh` | `./deploy/provision-digitalocean.sh` | `./deploy/provision-cloudflare.sh` | `./deploy/provision-fly.sh` | `./deploy/provision-lightsail.sh`
+```bash
+# Install skills + wire local MCP server + create agent folder:
+npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
+
+# Or via curl:
+curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"
+```

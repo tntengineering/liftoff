@@ -1,100 +1,190 @@
-# DESIGN.md: LiftOff by TNT Growth
+---
+version: alpha
+name: LiftOff Industrial Grid
+description: Precision technical design system by TNT Growth inspired by architectural blueprints and continuous hairline grids.
+colors:
+  primary: "#EC5327"
+  on-primary: "#0A0A0A"
+  secondary: "#45433E"
+  on-secondary: "#FFFFFF"
+  tertiary: "#B82B08"
+  on-tertiary: "#FFFFFF"
+  error: "#B91C1C"
+  on-error: "#FFFFFF"
+  light:
+    surface: "#F7F6F3"
+    surface-container: "#FFFFFF"
+    surface-container-low: "#EFECE6"
+    on-surface: "#101010"
+    on-surface-muted: "#45433E"
+    outline: "#DFDCD4"
+    outline-strong: "#75716A"
+    accent-text: "#B82B08"
+  dark:
+    surface: "#101010"
+    surface-container: "#191919"
+    surface-container-low: "#232323"
+    on-surface: "#F4F3F0"
+    on-surface-muted: "#B8B4AC"
+    outline: "#2C2C2C"
+    outline-strong: "#8C877E"
+    accent-text: "#FF7A52"
+typography:
+  display-lg:
+    fontFamily: IBM Plex Sans
+    fontSize: 56px
+    fontWeight: 300
+    lineHeight: 1.06
+    letterSpacing: -0.025em
+  headline-lg:
+    fontFamily: IBM Plex Sans
+    fontSize: 32px
+    fontWeight: 400
+    lineHeight: 1.16
+    letterSpacing: -0.02em
+  headline-md:
+    fontFamily: IBM Plex Sans
+    fontSize: 20px
+    fontWeight: 500
+    lineHeight: 1.3
+    letterSpacing: -0.01em
+  body-lg:
+    fontFamily: IBM Plex Sans
+    fontSize: 17px
+    fontWeight: 400
+    lineHeight: 1.6
+  body-md:
+    fontFamily: IBM Plex Sans
+    fontSize: 15px
+    fontWeight: 400
+    lineHeight: 1.55
+  body-sm:
+    fontFamily: IBM Plex Sans
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.45
+  code-md:
+    fontFamily: Commit Mono
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.55
+  label-md:
+    fontFamily: Commit Mono
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 1.2
+rounded:
+  none: 0px
+  sm: 2px
+  md: 4px
+spacing:
+  xs: 4px
+  sm: 8px
+  md: 16px
+  lg: 24px
+  xl: 56px
+  xxl: 96px
+  gutter: 1px
+  safe: 24px
+  content-max: 1240px
+motion:
+  state-change:
+    duration: 90ms
+    delay: 0ms
+    timingFunction: ease-out
+  surface-enter:
+    duration: 200ms
+    delay: 0ms
+    timingFunction: cubic-bezier(0.2, 0, 0, 1)
+  surface-exit:
+    duration: 120ms
+    delay: 0ms
+    timingFunction: cubic-bezier(0.4, 0, 1, 1)
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.sm}"
+    height: 44px
+    padding: 12px
+  button-secondary:
+    backgroundColor: "{colors.light.surface-container}"
+    textColor: "{colors.light.on-surface}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.sm}"
+    height: 44px
+    padding: 12px
+  input-field:
+    backgroundColor: "{colors.light.surface-container}"
+    textColor: "{colors.light.on-surface}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.sm}"
+    height: 44px
+    padding: 12px
+---
 
-## Identity & Brand Lineage
+# LiftOff Design System
 
-LiftOff is open-source infrastructure by **TNT Growth** (`tntgrowth.com`) for running subscription and open-source AI agents on cloud servers 24/7 with persistent SQLite memory. Its visual identity inherits TNT Growth's architectural contrast, warm chalk and obsidian neutrals, condensed display headlines, and single vermilion accent.
+## Overview
 
-## Design Read & Liveliness Dials
+LiftOff is open-source cloud agent infrastructure by TNT Growth. Its visual language pairs TNT Growth's warm stone-and-vermilion palette with E2B-inspired architectural grid restraint: light-weight display typography (`300`), crisp `1px` continuous structural hairlines instead of nested cards, and `Commit Mono` for commands, paths, and SQLite primitives.
 
-- **GitHub Pages Site:** Open-source infrastructure showcase for operators, growth leads, and developers in TNT Growth's warm chalk-and-obsidian editorial language.
-  - `Dial: ENERGY 2 / RHYTHM 3 / MOTION 1`
-- **Setup Wizard (`/setup`):** Local browser configuration studio for setting up a cloud agent without terminal flags.
-  - `Dial: ENERGY 2 / RHYTHM 2 / MOTION 1`
+Dial setting for `antislop`: `ENERGY 2 / RHYTHM 3 / MOTION 1`.
 
-## Measured Tokens (Extracted from `tntgrowth.com`)
+## Colors
 
-```css
-:root {
-  /* Light Theme (Default) */
-  --bg-canvas: #f4f3f0;
-  --bg-surface: #ffffff;
-  --bg-inverse: #0d0d0c;
-  --bg-inverse-elevated: #191818;
+The system uses warm stone neutrals for surfaces, deep carbon ink for text (exceeding 9:1 AAA contrast in both themes), and TNT Vermilion (`#EC5327`) strictly for primary actions and active states.
 
-  --text-primary: #191818;
-  --text-secondary: #4a4742;
-  --text-inverse: #f4f3f0;
-  --text-inverse-muted: #bdb9b1;
+- **Primary (`#EC5327`):** TNT Vermilion paired with carbon ink (`#0A0A0A`, `5.50:1` AA) on primary action buttons.
+- **Secondary (`#45433E`):** Warm graphite (`9.14:1` AAA on `#F7F6F3`) for secondary text.
+- **Tertiary (`#B82B08`):** Darkened vermilion (`5.74:1` AA on `#F7F6F3`, `6.20:1` on `#FFFFFF`) when accent text sits on light backgrounds; `#FF7A52` (`7.39:1` AAA) on dark backgrounds.
+- **Light Surface (`#F7F6F3` & `#FFFFFF`):** Default canvas and flush grid cells divided by `1px` `#DFDCD4` hairlines.
+- **Dark Surface (`#101010` & `#191919`):** Optional user-toggled dark mode divided by `1px` `#2C2C2C` hairlines.
 
-  --accent: #ec5327;
-  --accent-text-light: #b83511; /* 5.91:1 on #ffffff, 5.32:1 on #f4f3f0 */
-  --accent-text-dark: #ff7a52;  /* 7.55:1 on #0d0d0c, 6.88:1 on #191818 */
-  --on-accent: #0d0d0c;         /* 5.40:1 on #ec5327 */
+## Typography
 
-  --border-subtle: #d8d5ce;
-  --border-control: #75716a;    /* 4.85:1 on #ffffff, 4.37:1 on #f4f3f0 (>= 3:1 WCAG 1.4.11) */
-  --focus-ring: #b83511;
+**IBM Plex Sans** carries headlines and interface copy with engineered proportions; **Commit Mono** marks terminal commands, environment keys, file paths, and pricing figures.
 
-  /* Semantic Status Pairs (All >= 6.8:1 WCAG AA) */
-  --ok-bg: #dcfce7;
-  --ok-fg: #14532d;
-  --ok-border: #15803d;
-  --warn-bg: #ffedd5;
-  --warn-fg: #7c2d12;
-  --warn-border: #c2410c;
-  --err-bg: #fee2e2;
-  --err-fg: #991b1b;
-  --err-border: #b91c1c;
+- **Display & Section Headings:** Sentence-case IBM Plex Sans in Light (`300`) and Regular (`400`) weights with tight negative tracking (`-0.025em`), letting scale carry hierarchy instead of heavy all-caps shouting.
+- **Body Copy:** IBM Plex Sans Regular (`400`) at `15px` to `17px` for dense operational tables and documentation.
+- **Technical Monospace:** Commit Mono Regular (`400`) at `12px` to `13px` for CLI snippets, SQLite table names, and runtime paths.
 
-  /* Typography */
-  --font-display: "Oswald", "Anton", "Arial Narrow", "Helvetica Neue", sans-serif;
-  --font-sans: "Plus Jakarta Sans", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+## Layout
 
-  /* Deliberate Radius Hierarchy (Never Uniform Pills) */
-  --radius-input: 4px;
-  --radius-button: 6px;
-  --radius-card: 8px;
-  --radius-frame: 12px;
-}
+Pages use a full-bleed `1px` hairline structural grid capped at `1240px` (`spacing.content-max`). Instead of placing bordered cards inside bordered containers, adjacent cells share a single `1px` border (`gap: 1px` over an `outline`-colored frame). Let the grid geometry do the explaining without filler intro paragraphs or eyebrow badges.
 
-[data-theme="dark"] {
-  --bg-canvas: #0d0d0c;
-  --bg-surface: #191818;
-  --bg-inverse: #f4f3f0;
-  --bg-inverse-elevated: #ffffff;
+## Elevation & Depth
 
-  --text-primary: #f4f3f0;
-  --text-secondary: #bdb9b1;
-  --text-inverse: #0d0d0c;
-  --text-inverse-muted: #4a4742;
+Surfaces are flat and architectural. Hierarchy comes from tonal steps (`#F7F6F3` canvas vs. `#FFFFFF` active cell in light mode; `#101010` vs. `#191919` in dark mode) and `1px` hairlines. Drop shadows, frosted glass (`backdrop-filter`), and colored glows are not used.
 
-  --accent: #ec5327;
-  --accent-text-light: #ff7a52;
-  --on-accent: #0d0d0c;
+## Shapes
 
-  --border-subtle: #2e2c29;
-  --border-control: #8c877e;    /* 4.96:1 on #191818, 5.45:1 on #0d0d0c */
-  --focus-ring: #ff7a52;
+Corners stay crisp (`0px` on structural grid cells, `2px` on buttons and inputs, `4px` on standalone code blocks). Pill-shaped capsules (`9999px`) and colored top/left card stripes are not used.
 
-  --ok-bg: #14261c;
-  --ok-fg: #86efac;
-  --ok-border: #22c55e;
-  --warn-bg: #291811;
-  --warn-fg: #fdba74;
-  --warn-border: #f97316;
-  --err-bg: #2b1414;
-  --err-fg: #fca5a5;
-  --err-border: #ef4444;
-}
-```
+## Motion & Micro-interaction
 
-## One-Line Decision Rationale (R-31)
+Motion is restricted to immediate `90ms` hover/focus state shifts (`MOTION 1`). Nothing pulses, floats, or loops continuously, and `@media (prefers-reduced-motion: reduce)` disables transitions.
 
-- **Palette (`#F4F3F0`, `#0D0D0C`, `#191818`, `#EC5327`):** Directly matches TNT Growth's warm chalk ground, obsidian inverse slabs, and single vermilion signal accent so LiftOff is immediately recognizable as TNT Growth engineering.
-- **On-Accent Ink (`#0D0D0C` on `#EC5327`):** Mirrors `tntgrowth.com`'s black-on-vermilion CTA treatment and achieves `5.40:1` WCAG AA contrast (whereas white on `#EC5327` fails normal-text AA).
-- **Typography:** Condensed grotesque display headings echo TNT Growth's architectural `Anton`/`Oswald` headlines, paired with clean humanist grotesque (`Plus Jakarta Sans` / system sans) for dense operational forms and tables, and `ui-monospace` strictly for real CLI commands, paths, and SQLite identifiers.
-- **Theme Toggle (`light` + `dark`):** Warm chalk (`#F4F3F0`) is readable for long documentation and setup forms, while obsidian (`#0D0D0C`) serves late-night operators; both themes ship with verified AA contrast and persisted preference.
-- **Radii (`4px` inputs, `6px` buttons, `8px` panels):** Mirrors `tntgrowth.com`'s sharp industrial geometry (`--radius-input: 4px`, `--radius-card: 8px`) so inputs, buttons, and panels remain visually distinct without pill-shaped uniformity.
-- **Identity Motif:** A 2px vermilion top-rule (`#EC5327`) on the primary focal workspace frame and numbered architectural section indices (`01`, `02`, `03`) anchor scan order without decorative stripes on every card.
-- **Zero Stock Art or Invented Metrics:** Visuals show only LiftOff's real interfaces (`/setup`, `/`, `/agents`), real cloud provider pricing tiers, and real architecture flows.
+## Voice & Content Strategy
+
+- **Tone of voice:** Direct, factual, and terse. Avoid unnecessary secondary labels, eyebrow badges, and explanatory fluff when a table, command, or diagram already communicates the point.
+- **Capitalization:** Sentence case across all headings, navigation links, buttons, and form labels.
+- **Punctuation:** Never use em-dashes; use periods, commas, colons, or parentheses.
+- **Honesty:** Never invent testimonials, company logos, user counts, or performance claims. Every metric must come from real code behavior or published cloud provider pricing.
+- **Button and action labels:** Concrete verb phrases (`Copy prompt`, `Save settings`, `Run practice test`, `Read docs`).
+- **Empty, loading, and error states:** State what is empty or failed in one plain sentence and give the immediate action that resolves it.
+
+## Components
+
+- **Grid Cell:** Flush container (`0px` radius) separated from neighbors by a shared `1px` hairline (`outline`), with `24px` to `32px` internal padding.
+- **Buttons:** `44px` minimum height, `2px` radius, `cursor: pointer`. Primary uses `{colors.primary}` with `{colors.on-primary}` text; secondary uses `{colors.light.surface-container}` with `1px solid {colors.light.outline-strong}`.
+- **Inputs & Selects:** `44px` minimum height, `2px` radius, `1px solid {colors.light.outline-strong}` (`>= 4.3:1` boundary contrast), paired with an explicit visible `<label for>`.
+
+## Do's and Don'ts
+
+- Do let layout structure, tables, and live controls speak for themselves without redundant eyebrow labels or multi-sentence preambles.
+- Don't add colored top or left accent stripes to cards (`border-top` / `border-left` stripes).
+- Do keep hero headlines left-aligned in a single typeface, weight, and color.
+- Don't invent customer logos, testimonials, or unverified statistics.
+- Do verify that every SVG text node clears box edges and sibling elements with zero overlap across system fallback fonts.

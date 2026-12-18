@@ -1,0 +1,34 @@
+# LiftOff by TNT Growth
+
+> Open-source Node.js (>= 22.13, zero runtime npm dependencies, built-in node:sqlite) runtime, MCP server, and skill platform for running 24/7 cloud AI agents on flat-rate subscriptions (Claude, ChatGPT Codex, Google Gemini) or open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode).
+
+- Website: https://tntengineering.github.io/liftoff/
+- Repository: https://github.com/tntengineering/liftoff
+- Author: TNT Growth (https://tntgrowth.com/)
+
+## Documentation
+
+- [Overview](https://tntengineering.github.io/liftoff/overview/)
+- [Quickstart & Onboarding](https://tntengineering.github.io/liftoff/getting-started/)
+- [Zero-GitHub Org Rollout](https://tntengineering.github.io/liftoff/zero-github-rollout/)
+- [Subscriptions & Multi-Account Failover](https://tntengineering.github.io/liftoff/subscriptions-and-failover/)
+- [Team Multiplayer & Playbook](https://tntengineering.github.io/liftoff/multiplayer/)
+- [Local AI MCP Bridge](https://tntengineering.github.io/liftoff/local-mcp/)
+- [Connectors, SQL & Artifacts](https://tntengineering.github.io/liftoff/connectors-and-artifacts/)
+- [Multi-Agent Teams](https://tntengineering.github.io/liftoff/multi-agent-teams/)
+- [Fleet, Capacity & Cost](https://tntengineering.github.io/liftoff/fleet-and-cost/)
+- [Migrating a Local Agent](https://tntengineering.github.io/liftoff/migrating/)
+- [Google Cloud Operations](https://tntengineering.github.io/liftoff/gcp-operations/)
+- [Portable UI & Multi-Cloud](https://tntengineering.github.io/liftoff/ui-deployment/)
+- [Security & SQLite Architecture](https://tntengineering.github.io/liftoff/architecture/)
+- [Design System](https://tntengineering.github.io/liftoff/design-system/)
+
+## Bootstrap Commands
+
+```bash
+# Install skills + wire local MCP server + create agent folder:
+npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
+
+# Or via curl:
+curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"
+```

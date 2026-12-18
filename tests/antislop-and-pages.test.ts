@@ -6,60 +6,215 @@ import { describe, it } from "node:test";
 import { loadConfig } from "../src/config.ts";
 import { startUiServer } from "../src/server/serve.ts";
 
-describe("antislop-ai compliance, TNT Growth DESIGN.md, Setup Studio, and GitHub Pages site", () => {
-  it("enforces R-02 (no em-dashes), R-24 (valid anchors), and R-40 (sized images) across README, SVGs, and GitHub Pages", () => {
+function verifySvgZeroOverlaps(svgPath: string): void {
+  const raw = fs.readFileSync(svgPath, "utf8");
+  assert.ok(!raw.includes("\u2014"), `${path.basename(svgPath)} must not contain em-dashes`);
+
+  const vbMatch = raw.match(/viewBox="0\s+0\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)"/);
+  assert.ok(vbMatch, `${path.basename(svgPath)} must declare viewBox`);
+  const vbW = Number(vbMatch[1]);
+  const vbH = Number(vbMatch[2]);
+
+  const rects: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+  for (const m of raw.matchAll(/<rect\b([^>]*)\/?>/g)) {
+    const attrs = m[1] ?? "";
+    const getNum = (k: string) => {
+      const am = attrs.match(new RegExp(`\\b${k}="([+-]?\\d+(?:\\.\\d+)?)"`));
+      return am ? Number(am[1]) : 0;
+    };
+    const x = getNum("x");
+    const y = getNum("y");
+    const w = getNum("width");
+    const h = getNum("height");
+    if (w > 0 && h > 0 && (w < vbW - 4 || h < vbH - 4)) {
+      rects.push({ x0: x, y0: y, x1: x + w, y1: y + h });
+    }
+  }
+
+  const vlines: Array<{ x: number; y0: number; y1: number }> = [];
+  const hlines: Array<{ y: number; x0: number; x1: number }> = [];
+  for (const m of raw.matchAll(/<line\b([^>]*)\/?>/g)) {
+    const attrs = m[1] ?? "";
+    const getNum = (k: string) => {
+      const am = attrs.match(new RegExp(`\\b${k}="([+-]?\\d+(?:\\.\\d+)?)"`));
+      return am ? Number(am[1]) : 0;
+    };
+    const x1 = getNum("x1");
+    const y1 = getNum("y1");
+    const x2 = getNum("x2");
+    const y2 = getNum("y2");
+    if (Math.abs(x1 - x2) < 0.5) {
+      vlines.push({ x: x1, y0: Math.min(y1, y2), y1: Math.max(y1, y2) });
+    } else if (Math.abs(y1 - y2) < 0.5) {
+      hlines.push({ y: y1, x0: Math.min(x1, x2), x1: Math.max(x1, x2) });
+    }
+  }
+
+  const texts: Array<{ x0: number; y0: number; x1: number; y1: number; label: string }> = [];
+  for (const m of raw.matchAll(/<text\b([^>]*)>([\s\S]*?)<\/text>/g)) {
+    const attrs = m[1] ?? "";
+    const label = (m[2] ?? "")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .trim();
+    if (!label) continue;
+    const getNum = (k: string, def = 0) => {
+      const am = attrs.match(new RegExp(`\\b${k}="([+-]?\\d+(?:\\.\\d+)?)"`));
+      return am ? Number(am[1]) : def;
+    };
+    const x = getNum("x", 0);
+    const y = getNum("y", 0);
+    const fsPx = getNum("font-size", 14);
+    const anchorMatch = attrs.match(/\btext-anchor="([^"]+)"/);
+    const anchor = anchorMatch ? anchorMatch[1] : "start";
+    const isMono = /mono|menlo/i.test(attrs);
+    const w = label.length * fsPx * (isMono ? 0.65 : 0.63);
+    const x0 = anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x;
+    const x1 = anchor === "middle" ? x + w / 2 : anchor === "end" ? x : x + w;
+    const y0 = y - fsPx * 0.85;
+    const y1 = y + fsPx * 0.25;
+    texts.push({ x0, y0, x1, y1, label });
+  }
+
+  for (const t of texts) {
+    assert.ok(
+      t.x0 >= 8 && t.x1 <= vbW - 8 && t.y0 >= 4 && t.y1 <= vbH - 6,
+      `${path.basename(svgPath)} text '${t.label}' overflows canvas`,
+    );
+    const cx = (t.x0 + t.x1) / 2;
+    const cy = (t.y0 + t.y1) / 2;
+    for (const r of rects) {
+      if (cx >= r.x0 && cx <= r.x1 && cy >= r.y0 && cy <= r.y1) {
+        assert.ok(
+          t.x0 >= r.x0 + 6 && t.x1 <= r.x1 - 6 && t.y0 >= r.y0 + 3 && t.y1 <= r.y1 - 3,
+          `${path.basename(svgPath)} text '${t.label}' overflows container box [${r.x0},${r.y0}..${r.x1},${r.y1}]`,
+        );
+      } else {
+        const intersects = t.x0 < r.x1 && t.x1 > r.x0 && t.y0 < r.y1 && t.y1 > r.y0;
+        assert.ok(
+          !intersects,
+          `${path.basename(svgPath)} text '${t.label}' collides with external box [${r.x0},${r.y0}..${r.x1},${r.y1}]`,
+        );
+      }
+    }
+    for (const vl of vlines) {
+      const crosses = t.x0 - 4 < vl.x && vl.x < t.x1 + 4 && t.y1 > vl.y0 && t.y0 < vl.y1;
+      assert.ok(!crosses, `${path.basename(svgPath)} text '${t.label}' crosses vertical line x=${vl.x}`);
+    }
+    for (const hl of hlines) {
+      const crosses = t.y0 - 2 < hl.y && hl.y < t.y1 + 2 && t.x1 > hl.x0 && t.x0 < hl.x1;
+      assert.ok(!crosses, `${path.basename(svgPath)} text '${t.label}' crosses horizontal line y=${hl.y}`);
+    }
+  }
+
+  for (let i = 0; i < texts.length; i += 1) {
+    const a = texts[i]!;
+    for (let j = i + 1; j < texts.length; j += 1) {
+      const b = texts[j]!;
+      const collides = a.x0 < b.x1 + 4 && a.x1 + 4 > b.x0 && a.y0 < b.y1 + 2 && a.y1 + 2 > b.y0;
+      assert.ok(
+        !collides,
+        `${path.basename(svgPath)} text collision between '${a.label}' and '${b.label}'`,
+      );
+    }
+  }
+}
+
+describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight website", () => {
+  it("conforms to Google Labs DESIGN.md spec, verifies zero SVG overlaps, and hosts Starlight docs without raw GitHub .md links", () => {
     const root = process.cwd();
     const designMd = fs.readFileSync(path.join(root, "DESIGN.md"), "utf8");
     const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
-    const siteHtml = fs.readFileSync(path.join(root, "site", "index.html"), "utf8");
+    const astroConfig = fs.readFileSync(path.join(root, "website", "astro.config.mjs"), "utf8");
+    const landingAstro = fs.readFileSync(
+      path.join(root, "website", "src", "pages", "index.astro"),
+      "utf8",
+    );
     const pagesWorkflow = fs.readFileSync(
       path.join(root, ".github", "workflows", "pages.yml"),
       "utf8",
     );
 
-    assert.ok(designMd.includes("#ec5327"));
-    assert.ok(pagesWorkflow.includes("actions/deploy-pages@v4"));
+    // 1. Google Labs DESIGN.md spec check (front matter + canonical section headings in order)
+    assert.match(designMd, /^---\nversion: alpha\n/);
+    assert.ok(designMd.includes('primary: "#EC5327"'));
+    assert.ok(designMd.includes("fontFamily: IBM Plex Sans"));
+    assert.ok(designMd.includes("fontFamily: Commit Mono"));
+    const canonicalHeadings = [
+      "## Overview",
+      "## Colors",
+      "## Typography",
+      "## Layout",
+      "## Elevation & Depth",
+      "## Shapes",
+      "## Motion & Micro-interaction",
+      "## Voice & Content Strategy",
+      "## Components",
+      "## Do's and Don'ts",
+    ];
+    let prevIdx = -1;
+    for (const h of canonicalHeadings) {
+      const idx = designMd.indexOf(h);
+      assert.ok(idx > prevIdx, `DESIGN.md missing or out-of-order section: ${h}`);
+      prevIdx = idx;
+    }
 
-    // R-02 Hard Gate: zero em-dashes in user-facing copy, README, DESIGN.md, and SVG assets
+    // 2. Zero em-dashes (R-02) across DESIGN.md, README.md, landing page, and Starlight docs
     assert.ok(!designMd.includes("\u2014"), "DESIGN.md must not contain em-dashes (R-02)");
     assert.ok(!readme.includes("\u2014"), "README.md must not contain em-dashes (R-02)");
-    assert.ok(!siteHtml.includes("\u2014"), "site/index.html must not contain em-dashes (R-02)");
+    assert.ok(!landingAstro.includes("\u2014"), "website/src/pages/index.astro must not contain em-dashes (R-02)");
+    assert.ok(astroConfig.includes("@astrojs/starlight"));
+    assert.ok(pagesWorkflow.includes("design-slop-cop"));
+    assert.ok(pagesWorkflow.includes("actions/deploy-pages@v4"));
 
+    // 3. Mathematical zero-overlap check on all 6 blueprint SVGs
     const svgFiles = fs
       .readdirSync(path.join(root, "docs", "assets"))
       .filter((f) => f.endsWith(".svg"));
     assert.equal(svgFiles.length, 6);
     for (const svgFile of svgFiles) {
-      const svgContent = fs.readFileSync(path.join(root, "docs", "assets", svgFile), "utf8");
-      assert.ok(!svgContent.includes("\u2014"), `${svgFile} must not contain em-dashes (R-02)`);
+      verifySvgZeroOverlaps(path.join(root, "docs", "assets", svgFile));
     }
 
-    // R-24 Hard Gate: every internal #anchor link in site/index.html resolves to an existing id
-    const definedIds = new Set(
-      [...siteHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]!),
+    // 4. Starlight docs exist natively and landing page has zero raw GitHub .md links
+    const docsDir = path.join(root, "website", "src", "content", "docs");
+    const docFiles = fs.readdirSync(docsDir).filter((f) => f.endsWith(".md"));
+    assert.ok(docFiles.length >= 12);
+    const docSlugs = new Set(docFiles.map((f) => path.basename(f, ".md")));
+    for (const docFile of docFiles) {
+      const content = fs.readFileSync(path.join(docsDir, docFile), "utf8");
+      assert.ok(!content.includes("\u2014"), `${docFile} must not contain em-dashes (R-02)`);
+    }
+
+    assert.ok(
+      !/https:\/\/github\.com\/[^\s"')]+?\.md/.test(landingAstro),
+      "Landing page must link to hosted Starlight docs rather than raw GitHub .md files",
     );
-    const anchorLinks = [...siteHtml.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]!);
-    assert.ok(anchorLinks.length >= 12);
-    for (const anchor of anchorLinks) {
-      assert.ok(definedIds.has(anchor), `Missing id="${anchor}" in site/index.html (R-24)`);
+
+    for (const m of landingAstro.matchAll(/\$\{base\}\/([a-z0-9-]+)\//g)) {
+      const slug = m[1]!;
+      if (slug !== "assets") {
+        assert.ok(docSlugs.has(slug), `Landing page links to missing Starlight doc slug: ${slug}`);
+      }
     }
 
-    // R-40 Hard Gate: every <img> in site/index.html has width, height, and resolves to docs/assets/
-    const imgTags = [...siteHtml.matchAll(/<img\s+[^>]+>/g)].map((m) => m[0]);
+    // 5. R-40: Every <img> in landing page has explicit width and height and resolves to docs/assets/
+    const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
     assert.equal(imgTags.length, 6);
     for (const tag of imgTags) {
       assert.match(tag, /\bwidth="\d+"/);
       assert.match(tag, /\bheight="\d+"/);
-      const srcMatch = tag.match(/\bsrc="\.\/assets\/([^"]+)"/);
-      assert.ok(srcMatch, `Expected ./assets/... src on ${tag}`);
+      const assetMatch = tag.match(/\/assets\/([a-z0-9-]+\.svg)/);
+      assert.ok(assetMatch, `Expected /assets/*.svg on ${tag}`);
       assert.ok(
-        fs.existsSync(path.join(root, "docs", "assets", srcMatch[1]!)),
-        `Missing asset docs/assets/${srcMatch[1]}`,
+        fs.existsSync(path.join(root, "docs", "assets", assetMatch[1]!)),
+        `Missing asset docs/assets/${assetMatch[1]}`,
       );
     }
   });
 
-  it("renders rebuilt /setup Studio with TNT Growth tokens, Light/Dark toggle, landmarks, and zero em-dashes", async () => {
+  it("renders /setup Studio in continuous hairline grid with Light/Dark toggle, landmarks, and zero em-dashes", async () => {
     const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-antislop-wizard-"));
     try {
       fs.mkdirSync(path.join(tmpRepo, "agent"), { recursive: true });
@@ -87,6 +242,9 @@ describe("antislop-ai compliance, TNT Growth DESIGN.md, Setup Studio, and GitHub
         assert.equal(res.status, 200);
         const html = await res.text();
         assert.ok(!html.includes("\u2014"), "/setup HTML must not contain em-dashes (R-02)");
+        assert.ok(!html.includes("border-top: 3px"), "/setup must not use colored top card stripes");
+        assert.ok(html.includes("IBM Plex Sans"), "/setup must use IBM Plex Sans typography");
+        assert.ok(html.includes("Commit Mono"), "/setup must use Commit Mono typography");
         assert.ok(html.includes('id="theme-toggle"'), "/setup must ship a working theme toggle (R-21)");
         assert.ok(html.includes('<main id="main-content"'), "/setup must include <main> landmark (R-39)");
         assert.ok(html.includes('for="source-dir-input"'), "/setup fields must have explicit <label for> (R-39)");

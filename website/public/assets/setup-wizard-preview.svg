@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="sw-title sw-desc">
+  <title id="sw-title">LiftOff local Setup Studio at http://127.0.0.1:8080/setup</title>
+  <desc id="sw-desc">Browser view of http://127.0.0.1:8080/setup showing readiness status, schedule and multi-account failover settings, Artifact URL replication, and local MCP connector sync.</desc>
+
+  <rect x="0" y="0" width="1200" height="560" fill="#F7F6F3" />
+  <rect x="0.5" y="0.5" width="1199" height="559" fill="none" stroke="#DFDCD4" stroke-width="1" />
+
+  <g font-family="'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <!-- Browser Bar -->
+    <rect x="24" y="20" width="1152" height="520" fill="#FFFFFF" stroke="#DFDCD4" stroke-width="1" />
+    <rect x="24" y="20" width="1152" height="36" fill="#EFECE6" stroke="#DFDCD4" stroke-width="1" />
+    <circle cx="44" cy="38" r="4.5" fill="#75716A" />
+    <circle cx="58" cy="38" r="4.5" fill="#75716A" />
+    <circle cx="72" cy="38" r="4.5" fill="#75716A" />
+    <rect x="360" y="26" width="480" height="24" rx="2" fill="#FFFFFF" stroke="#DFDCD4" stroke-width="1" />
+    <text x="600" y="42" text-anchor="middle" fill="#101010" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">http://127.0.0.1:8080/setup</text>
+
+    <!-- Studio Header -->
+    <rect x="24" y="56" width="1152" height="44" fill="#FFFFFF" stroke="#DFDCD4" stroke-width="1" />
+    <text x="48" y="83" fill="#101010" font-size="15" font-weight="600">LiftOff Setup Studio</text>
+    <rect x="1032" y="64" width="120" height="28" rx="2" fill="#F7F6F3" stroke="#75716A" stroke-width="1" />
+    <text x="1092" y="82" text-anchor="middle" fill="#101010" font-size="11.5" font-weight="500">Dark theme</text>
+
+    <!-- Vertical Split Line -->
+    <line x1="384" y1="100" x2="384" y2="540" stroke="#DFDCD4" stroke-width="1" />
+
+    <!-- LEFT RAIL: Readiness & Local MCP (x: 48..360, w=312) -->
+    <text x="48" y="132" fill="#101010" font-size="14" font-weight="600">Readiness</text>
+
+    <line x1="48" y1="146" x2="360" y2="146" stroke="#DFDCD4" stroke-width="1" />
+    <text x="48" y="170" fill="#101010" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">claude</text>
+    <rect x="256" y="154" width="104" height="22" rx="2" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+    <text x="308" y="169" text-anchor="middle" fill="#14532D" font-size="11" font-weight="600">Signed in</text>
+
+    <line x1="48" y1="186" x2="360" y2="186" stroke="#DFDCD4" stroke-width="1" />
+    <text x="48" y="210" fill="#101010" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">codex</text>
+    <rect x="256" y="194" width="104" height="22" rx="2" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+    <text x="308" y="209" text-anchor="middle" fill="#14532D" font-size="11" font-weight="600">Signed in</text>
+
+    <line x1="48" y1="226" x2="360" y2="226" stroke="#DFDCD4" stroke-width="1" />
+    <text x="48" y="250" fill="#101010" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">gemini</text>
+    <rect x="256" y="234" width="104" height="22" rx="2" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+    <text x="308" y="249" text-anchor="middle" fill="#14532D" font-size="11" font-weight="600">Signed in</text>
+
+    <line x1="48" y1="266" x2="360" y2="266" stroke="#DFDCD4" stroke-width="1" />
+    <text x="48" y="292" fill="#45433E" font-size="12">Server: $0.00/mo GCP e2-micro</text>
+    <text x="48" y="312" fill="#14532D" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">API tokens: $0.00/mo (stripped)</text>
+
+    <line x1="48" y1="336" x2="360" y2="336" stroke="#DFDCD4" stroke-width="1" />
+    <text x="48" y="364" fill="#101010" font-size="14" font-weight="600">Local MCP Connectors</text>
+    <text x="48" y="388" fill="#45433E" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">slack, hubspot, clay, jira</text>
+    <rect x="48" y="404" width="312" height="36" rx="2" fill="#101010" />
+    <text x="204" y="427" text-anchor="middle" fill="#F4F3F0" font-size="12" font-weight="500">Import Claude &amp; Codex MCPs</text>
+
+    <!-- RIGHT WORKSPACE (x: 412..1148, w=736) -->
+    <text x="412" y="132" fill="#101010" font-size="18" font-weight="500">Schedule, model &amp; multi-account bounce-back</text>
+
+    <!-- Row 1 -->
+    <text x="412" y="162" fill="#45433E" font-size="12" font-weight="500">Agent name</text>
+    <rect x="412" y="170" width="352" height="36" rx="2" fill="#F7F6F3" stroke="#75716A" stroke-width="1" />
+    <text x="424" y="193" fill="#101010" font-size="13">Inbound Lead &amp; SLA Triage</text>
+
+    <text x="788" y="162" fill="#45433E" font-size="12" font-weight="500">Engine</text>
+    <rect x="788" y="170" width="360" height="36" rx="2" fill="#F7F6F3" stroke="#75716A" stroke-width="1" />
+    <text x="800" y="193" fill="#101010" font-size="13">ChatGPT Codex Subscription</text>
+
+    <!-- Row 2 -->
+    <text x="412" y="232" fill="#45433E" font-size="12" font-weight="500">Schedule</text>
+    <rect x="412" y="240" width="352" height="36" rx="2" fill="#F7F6F3" stroke="#75716A" stroke-width="1" />
+    <text x="424" y="263" fill="#101010" font-size="13">Weekdays at 7:30am</text>
+
+    <text x="788" y="232" fill="#45433E" font-size="12" font-weight="500">Quota exhaustion policy</text>
+    <rect x="788" y="240" width="360" height="36" rx="2" fill="#F7F6F3" stroke="#75716A" stroke-width="1" />
+    <text x="800" y="263" fill="#101010" font-size="13">Automatic cascade + Slack alert</text>
+
+    <!-- Row 3 -->
+    <text x="412" y="302" fill="#45433E" font-size="12" font-weight="500">Backup chain</text>
+    <rect x="412" y="310" width="544" height="36" rx="2" fill="#F7F6F3" stroke="#75716A" stroke-width="1" />
+    <text x="424" y="333" fill="#101010" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">codex:seat2, codex:seat3, claude, ollama</text>
+
+    <rect x="972" y="310" width="176" height="36" rx="2" fill="#EC5327" stroke="#0A0A0A" stroke-width="1" />
+    <text x="1060" y="333" text-anchor="middle" fill="#0A0A0A" font-size="12.5" font-weight="600">Save settings</text>
+
+    <line x1="412" y1="370" x2="1148" y2="370" stroke="#DFDCD4" stroke-width="1" />
+
+    <!-- Artifact URL Replication & Practice Run -->
+    <text x="412" y="398" fill="#101010" font-size="15" font-weight="500">Replicate Artifact URL &amp; test locally</text>
+    <rect x="412" y="410" width="544" height="36" rx="2" fill="#F7F6F3" stroke="#75716A" stroke-width="1" />
+    <text x="424" y="433" fill="#45433E" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">https://gist.github.com/org/retention-board.jsx</text>
+    <rect x="972" y="410" width="176" height="36" rx="2" fill="#101010" />
+    <text x="1060" y="433" text-anchor="middle" fill="#F4F3F0" font-size="12.5" font-weight="500">Replicate URL</text>
+
+    <rect x="412" y="466" width="176" height="36" rx="2" fill="#EC5327" stroke="#0A0A0A" stroke-width="1" />
+    <text x="500" y="489" text-anchor="middle" fill="#0A0A0A" font-size="12.5" font-weight="600">Run practice test</text>
+
+    <rect x="604" y="466" width="248" height="36" rx="2" fill="#FFFFFF" stroke="#75716A" stroke-width="1" />
+    <text x="728" y="489" text-anchor="middle" fill="#101010" font-size="12.5" font-weight="500">Connect local AI (MCP)</text>
+  </g>
+</svg>

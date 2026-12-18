@@ -1,0 +1,1510 @@
+---
+import "@fontsource/ibm-plex-sans/300.css";
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/commit-mono/400.css";
+import "@fontsource/commit-mono/700.css";
+
+const base = "/liftoff";
+
+const connectors = [
+  { name: "Local MCP sync", category: "mcp", meta: "Claude, Codex, Gemini, Cursor -> .mcp.json" },
+  { name: "Clay", category: "sql", meta: "Signed webhook + workspace MCP" },
+  { name: "Slack", category: "inbound", meta: "Channel poller, Events v0=, digest" },
+  { name: "Microsoft Teams", category: "outbound", meta: "Action-required MessageCard digest" },
+  { name: "PostgreSQL", category: "sql", meta: "Read-only SELECT / WITH poller" },
+  { name: "MySQL & SQLite", category: "sql", meta: "Read-only query guard" },
+  { name: "HubSpot", category: "inbound", meta: "CRM deals, tickets, contacts + MCP" },
+  { name: "Jira", category: "inbound", meta: "JQL issue search (/rest/api/3)" },
+  { name: "Linear", category: "inbound", meta: "GraphQL active issues + MCP" },
+  { name: "GitHub", category: "inbound", meta: "Issues, PRs, HMAC webhooks + MCP" },
+  { name: "Gmail & Outlook", category: "inbound", meta: "Gmail REST v1 & MS Graph v1.0" },
+  { name: "Zendesk & ServiceNow", category: "inbound", meta: "Active tickets & incident tables" },
+  { name: "ClickUp & Notion", category: "mcp", meta: "List tasks poller & official MCPs" },
+  { name: "Stripe & Google Drive", category: "mcp", meta: "t=,v1= webhooks & workspace MCPs" },
+  { name: "REST JSON & HMAC", category: "sql", meta: "Dot-path JSON feed & /api/webhooks" },
+  { name: "Outbound webhook", category: "outbound", meta: "Zapier, Make, n8n, PagerDuty JSON" },
+];
+
+const docsLinks = [
+  { title: "Overview", href: `${base}/overview/`, path: "/overview/" },
+  { title: "Quickstart & onboarding", href: `${base}/getting-started/`, path: "/getting-started/" },
+  { title: "Zero-GitHub org rollout", href: `${base}/zero-github-rollout/`, path: "/zero-github-rollout/" },
+  { title: "Subscriptions & failover", href: `${base}/subscriptions-and-failover/`, path: "/subscriptions-and-failover/" },
+  { title: "Team multiplayer & playbook", href: `${base}/multiplayer/`, path: "/multiplayer/" },
+  { title: "Local AI MCP bridge", href: `${base}/local-mcp/`, path: "/local-mcp/" },
+  { title: "Connectors, SQL & Artifacts", href: `${base}/connectors-and-artifacts/`, path: "/connectors-and-artifacts/" },
+  { title: "Multi-agent teams", href: `${base}/multi-agent-teams/`, path: "/multi-agent-teams/" },
+  { title: "Fleet, capacity & cost", href: `${base}/fleet-and-cost/`, path: "/fleet-and-cost/" },
+  { title: "Migrating a local agent", href: `${base}/migrating/`, path: "/migrating/" },
+  { title: "Google Cloud operations", href: `${base}/gcp-operations/`, path: "/gcp-operations/" },
+  { title: "Security & SQLite architecture", href: `${base}/architecture/`, path: "/architecture/" },
+];
+---
+
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LiftOff by TNT Growth | 24/7 Cloud AI Agents on Subscriptions or Open Weights</title>
+    <meta
+      name="description"
+      content="Open-source Node.js runtime, 90-day SQLite memory, and MCP server by TNT Growth for running 24/7 cloud AI agents on Claude, Codex, and Gemini subscriptions or open-weight models."
+    />
+    <script is:inline>
+      (() => {
+        try {
+          const saved = typeof localStorage !== "undefined" && localStorage.getItem("starlight-theme");
+          const theme = saved === "dark" || saved === "light" ? saved : "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
+    <style>
+      :root {
+        --surface: #F7F6F3;
+        --surface-cell: #FFFFFF;
+        --surface-low: #EFECE6;
+        --ink: #101010;
+        --ink-muted: #45433E;
+        --primary: #EC5327;
+        --on-primary: #0A0A0A;
+        --accent-text: #B82B08;
+        --outline: #DFDCD4;
+        --outline-strong: #75716A;
+        --inverse-bg: #101010;
+        --inverse-fg: #F4F3F0;
+        --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --font-mono: "Commit Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+        --max-w: 1240px;
+      }
+
+      [data-theme="dark"] {
+        --surface: #101010;
+        --surface-cell: #191919;
+        --surface-low: #232323;
+        --ink: #F4F3F0;
+        --ink-muted: #B8B4AC;
+        --primary: #EC5327;
+        --on-primary: #0A0A0A;
+        --accent-text: #FF7A52;
+        --outline: #2C2C2C;
+        --outline-strong: #8C877E;
+        --inverse-bg: #F4F3F0;
+        --inverse-fg: #101010;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--surface);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        line-height: 1.55;
+        -webkit-text-size-adjust: 100%;
+      }
+
+      body {
+        margin: 0;
+        background: var(--surface);
+        color: var(--ink);
+      }
+
+      a[href],
+      button:not(:disabled),
+      input[type="search"],
+      label[for] {
+        cursor: pointer;
+      }
+
+      input[type="search"] {
+        cursor: text;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--accent-text);
+        outline-offset: 2px;
+      }
+
+      code,
+      pre {
+        font-family: var(--font-mono);
+      }
+
+      .skip-link {
+        position: absolute;
+        left: -9999px;
+        top: 8px;
+        z-index: 50;
+        padding: 10px 16px;
+        background: var(--primary);
+        color: var(--on-primary);
+        font-weight: 600;
+        border-radius: 2px;
+        text-decoration: none;
+      }
+      .skip-link:focus {
+        left: 12px;
+      }
+
+      /* Top navigation aligned to continuous 1240px vertical rails */
+      header.topbar {
+        background: var(--surface-cell);
+        border-bottom: 1px solid var(--outline);
+      }
+      .topbar-inner {
+        max-width: var(--max-w);
+        margin: 0 auto;
+        padding: 8px 16px;
+        border-inline: 1px solid var(--outline);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      @media (min-width: 640px) {
+        .topbar-inner {
+          padding: 8px 24px;
+        }
+      }
+
+      .brand-group {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+      }
+      .brand-title {
+        font-size: 1.2rem;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        color: var(--ink);
+        text-decoration: none;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+      }
+      .brand-org {
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        color: var(--ink-muted);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        padding-left: 12px;
+        border-left: 1px solid var(--outline);
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+      }
+      .brand-org:hover {
+        color: var(--accent-text);
+      }
+
+      nav.primary-nav {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      nav.primary-nav a {
+        min-height: 44px;
+        padding: 0 10px;
+        display: inline-flex;
+        align-items: center;
+        font-size: 0.88rem;
+        font-weight: 500;
+        color: var(--ink);
+        text-decoration: none;
+        border-radius: 2px;
+      }
+      nav.primary-nav a:hover {
+        background: var(--surface-low);
+      }
+
+      .theme-toggle {
+        min-height: 44px;
+        padding: 0 14px;
+        border-radius: 2px;
+        border: 1px solid var(--outline-strong);
+        background: var(--surface-cell);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.84rem;
+        font-weight: 500;
+      }
+      .theme-toggle:hover {
+        background: var(--surface-low);
+        border-color: var(--ink);
+      }
+
+      /* Outer continuous structural grid frame */
+      main.grid-frame {
+        max-width: var(--max-w);
+        margin: 0 auto;
+        border-inline: 1px solid var(--outline);
+      }
+
+      .band {
+        border-bottom: 1px solid var(--outline);
+        background: var(--surface-cell);
+      }
+      .band-canvas {
+        background: var(--surface);
+      }
+
+      /* Band 1: Asymmetric Hero */
+      .hero-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+      }
+      @media (min-width: 960px) {
+        .hero-grid {
+          grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+        }
+        .hero-left {
+          border-right: 1px solid var(--outline);
+        }
+      }
+
+      .hero-left {
+        padding: 36px 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 24px;
+        min-width: 0;
+      }
+      @media (min-width: 640px) {
+        .hero-left {
+          padding: 56px 40px;
+        }
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2.2rem, 4.4vw, 3.5rem);
+        font-weight: 300;
+        line-height: 1.06;
+        letter-spacing: -0.028em;
+        color: var(--ink);
+        text-align: left;
+      }
+
+      .hero-summary {
+        margin: 18px 0 0;
+        font-size: clamp(1rem, 1.3vw, 1.1rem);
+        color: var(--ink-muted);
+        max-width: 56ch;
+        line-height: 1.6;
+      }
+
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .btn {
+        min-height: 44px;
+        padding: 10px 20px;
+        border-radius: 2px;
+        font: inherit;
+        font-size: 0.92rem;
+        font-weight: 600;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid transparent;
+        transition: background-color 90ms ease-out, border-color 90ms ease-out;
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--on-primary);
+        border-color: var(--on-primary);
+      }
+      .btn-primary:hover {
+        filter: brightness(0.94);
+      }
+      .btn-secondary {
+        background: var(--surface-cell);
+        color: var(--ink);
+        border-color: var(--outline-strong);
+      }
+      .btn-secondary:hover {
+        background: var(--surface-low);
+        border-color: var(--ink);
+      }
+
+      .hero-right {
+        border-top: 1px solid var(--outline);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-width: 0;
+        background: var(--surface);
+      }
+      @media (min-width: 960px) {
+        .hero-right {
+          border-top: none;
+        }
+      }
+
+      .install-box {
+        padding: 24px 16px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      @media (min-width: 640px) {
+        .install-box {
+          padding: 36px 32px;
+        }
+      }
+
+      .tab-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .tablist-inline {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .tab-btn {
+        min-height: 44px;
+        padding: 0 14px;
+        border-radius: 2px;
+        border: 1px solid var(--outline-strong);
+        background: var(--surface-cell);
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-size: 0.8rem;
+      }
+      .tab-btn[aria-selected="true"] {
+        background: var(--inverse-bg);
+        color: var(--inverse-fg);
+        border-color: var(--inverse-bg);
+        font-weight: 700;
+      }
+
+      .copy-btn {
+        min-height: 44px;
+        padding: 0 14px;
+        border-radius: 2px;
+        border: 1px solid var(--outline-strong);
+        background: var(--surface-cell);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+      }
+      .copy-btn:hover {
+        background: var(--surface-low);
+        border-color: var(--ink);
+      }
+
+      .cmd-surface {
+        margin: 0;
+        padding: 18px 16px;
+        background: var(--surface-low);
+        color: var(--ink);
+        border: 1px solid var(--outline);
+        border-radius: 4px;
+        font-family: var(--font-mono);
+        font-size: 0.84rem;
+        line-height: 1.55;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .copy-status {
+        min-height: 1.3em;
+        margin-top: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        color: var(--accent-text);
+      }
+
+      .spec-strip {
+        border-top: 1px solid var(--outline);
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 600px) {
+        .spec-strip {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+      .spec-cell {
+        background: var(--surface-cell);
+        padding: 14px 16px;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        color: var(--ink);
+      }
+
+      /* Band 2: Full-bleed blueprint image */
+      .blueprint-wrap {
+        padding: 16px;
+        background: var(--surface);
+      }
+      @media (min-width: 640px) {
+        .blueprint-wrap {
+          padding: 24px;
+        }
+      }
+      .blueprint-wrap img,
+      .surface-panel img,
+      .split-cell img {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        height: auto;
+        border: 1px solid var(--outline);
+      }
+
+      /* Section headings: light weight, sentence case, zero eyebrow fluff */
+      .section-pad {
+        padding: 32px 16px;
+      }
+      @media (min-width: 640px) {
+        .section-pad {
+          padding: 48px 36px;
+        }
+      }
+
+      h2 {
+        margin: 0 0 24px;
+        font-size: clamp(1.5rem, 2.6vw, 2.15rem);
+        font-weight: 300;
+        line-height: 1.14;
+        letter-spacing: -0.022em;
+        color: var(--ink);
+      }
+
+      h3 {
+        margin: 0 0 8px;
+        font-size: 1.05rem;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        color: var(--ink);
+      }
+
+      /* Band 3: Interactive Surface Explorer */
+      .surface-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 20px;
+      }
+      .surface-panel[hidden] {
+        display: none;
+      }
+      .surface-footer {
+        margin-top: 14px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 0.92rem;
+        color: var(--ink-muted);
+      }
+      .inline-doc-link {
+        color: var(--accent-text);
+        font-family: var(--font-mono);
+        font-size: 0.84rem;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+      }
+
+      /* Band 4: Comparison Table */
+      .table-scroll {
+        overflow-x: auto;
+        border: 1px solid var(--outline);
+      }
+      table.comp-table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 640px;
+        font-size: 0.9rem;
+      }
+      .comp-table th,
+      .comp-table td {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--outline);
+        border-right: 1px solid var(--outline);
+        text-align: left;
+        vertical-align: top;
+      }
+      .comp-table th:last-child,
+      .comp-table td:last-child {
+        border-right: none;
+      }
+      .comp-table tr:last-child td {
+        border-bottom: none;
+      }
+      .comp-table thead th {
+        background: var(--surface-low);
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .comp-table tbody td {
+        background: var(--surface-cell);
+        color: var(--ink-muted);
+      }
+      .comp-table tbody td:first-child,
+      .comp-table tbody td:last-child {
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      /* Band 5: 2-Column Failover & Multi-Agent Split */
+      .split-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 960px) {
+        .split-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .split-cell {
+        background: var(--surface-cell);
+        padding: 32px 16px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 18px;
+      }
+      @media (min-width: 640px) {
+        .split-cell {
+          padding: 44px 36px;
+        }
+      }
+
+      .policy-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 600px) {
+        .policy-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .policy-cell {
+        background: var(--surface);
+        padding: 14px 16px;
+        font-size: 0.86rem;
+        color: var(--ink-muted);
+      }
+      .policy-cell strong {
+        display: block;
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.8rem;
+        margin-bottom: 4px;
+      }
+
+      /* Band 6: Filterable Connector Hairline Grid (3 responsive states) */
+      .filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        justify-content: space-between;
+        gap: 14px;
+        margin-bottom: 20px;
+      }
+      .filter-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .search-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 220px;
+        flex: 1;
+        max-width: 320px;
+      }
+      .search-group label {
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        color: var(--ink-muted);
+      }
+      .search-group input {
+        min-height: 44px;
+        padding: 8px 12px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.9rem;
+      }
+
+      .hairline-grid-4 {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 600px) {
+        .hairline-grid-4 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (min-width: 1024px) {
+        .hairline-grid-4 {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+
+      .conn-cell {
+        background: var(--surface-cell);
+        padding: 18px 16px;
+        min-width: 0;
+      }
+      .conn-cell[hidden] {
+        display: none;
+      }
+      .conn-meta {
+        margin: 4px 0 0;
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        color: var(--ink-muted);
+      }
+
+      .empty-state {
+        padding: 20px;
+        border: 1px solid var(--outline);
+        background: var(--surface);
+        font-size: 0.9rem;
+        color: var(--ink-muted);
+      }
+      .empty-state[hidden] {
+        display: none;
+      }
+
+      /* Band 7: Interactive Cloud Host Selector */
+      .host-layout {
+        display: grid;
+        grid-template-columns: 1fr;
+        border: 1px solid var(--outline);
+        background: var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 860px) {
+        .host-layout {
+          grid-template-columns: 280px minmax(0, 1fr);
+        }
+      }
+      .host-list {
+        background: var(--surface);
+        display: flex;
+        flex-direction: column;
+      }
+      .host-btn {
+        min-height: 46px;
+        padding: 10px 16px;
+        text-align: left;
+        border: none;
+        border-bottom: 1px solid var(--outline);
+        background: var(--surface);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 500;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .host-btn:last-child {
+        border-bottom: none;
+      }
+      .host-btn[aria-selected="true"] {
+        background: var(--primary);
+        color: var(--on-primary);
+        font-weight: 600;
+      }
+      .host-detail {
+        background: var(--surface-cell);
+        padding: 24px 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 16px;
+        min-width: 0;
+      }
+      @media (min-width: 640px) {
+        .host-detail {
+          padding: 28px 32px;
+        }
+      }
+      .host-specs {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+        font-family: var(--font-mono);
+        font-size: 0.82rem;
+        color: var(--ink-muted);
+      }
+      @media (min-width: 600px) {
+        .host-specs {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .host-specs strong {
+        color: var(--ink);
+      }
+
+      /* Band 8: Hosted Starlight Documentation Grid (3 responsive states) */
+      .docs-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 640px) {
+        .docs-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (min-width: 1024px) {
+        .docs-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+      .doc-cell {
+        background: var(--surface-cell);
+        padding: 20px 18px;
+        text-decoration: none;
+        color: var(--ink);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: 84px;
+        transition: background-color 90ms ease-out;
+      }
+      .doc-cell:hover {
+        background: var(--surface-low);
+      }
+      .doc-title {
+        font-size: 0.98rem;
+        font-weight: 500;
+      }
+      .doc-path {
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        color: var(--accent-text);
+      }
+
+      /* Footer */
+      footer.site-footer {
+        max-width: var(--max-w);
+        margin: 0 auto;
+        padding: 20px 16px 36px;
+        border-inline: 1px solid var(--outline);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        color: var(--ink-muted);
+      }
+      @media (min-width: 640px) {
+        footer.site-footer {
+          padding: 20px 24px 36px;
+        }
+      }
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .footer-links a {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        min-height: 44px;
+        padding: 0 8px;
+        display: inline-flex;
+        align-items: center;
+      }
+      .footer-links a:hover {
+        color: var(--accent-text);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <a class="brand-title" href={`${base}/`} translate="no">LiftOff</a>
+          <a class="brand-org" href="https://tntgrowth.com/">by TNT Growth</a>
+        </div>
+        <nav class="primary-nav" aria-label="Primary">
+          <a href={`${base}/overview/`}>Docs</a>
+          <a href={`${base}/getting-started/`}>Quickstart</a>
+          <a href={`${base}/subscriptions-and-failover/`}>Failover</a>
+          <a href={`${base}/connectors-and-artifacts/`}>Connectors</a>
+          <a href={`${base}/gcp-operations/`}>Deploy</a>
+          <a href="https://github.com/tntengineering/liftoff">GitHub</a>
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
+            Dark theme
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main-content" class="grid-frame">
+      <!-- Band 1: Asymmetric Hero -->
+      <section class="band hero-grid" aria-label="Introduction">
+        <div class="hero-left">
+          <div>
+            <h1>Close your laptop. Your agents keep working.</h1>
+            <p class="hero-summary">
+              Open-source Node.js runtime, 90-day SQLite memory, and MCP server for running 24/7 cloud AI agents on Claude, Codex, and Gemini subscriptions or open-weight models.
+            </p>
+          </div>
+          <div class="cta-row">
+            <a class="btn btn-primary" href={`${base}/overview/`}>Read documentation</a>
+            <a class="btn btn-secondary" href={`${base}/getting-started/`}>Quickstart guide</a>
+          </div>
+        </div>
+
+        <div class="hero-right">
+          <div class="install-box">
+            <div class="tab-strip">
+              <div class="tablist-inline" role="tablist" aria-label="Install method">
+                <button
+                  type="button"
+                  class="tab-btn"
+                  role="tab"
+                  id="install-tab-prompt"
+                  aria-selected="true"
+                  aria-controls="install-code"
+                  data-cmd={`Install TNT Growth's LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.`}
+                >
+                  Prompt
+                </button>
+                <button
+                  type="button"
+                  class="tab-btn"
+                  role="tab"
+                  id="install-tab-npx"
+                  aria-selected="false"
+                  aria-controls="install-code"
+                  data-cmd={`npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"`}
+                >
+                  npx
+                </button>
+                <button
+                  type="button"
+                  class="tab-btn"
+                  role="tab"
+                  id="install-tab-curl"
+                  aria-selected="false"
+                  aria-controls="install-code"
+                  data-cmd={`curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"`}
+                >
+                  curl
+                </button>
+              </div>
+              <button type="button" class="copy-btn" id="copy-install-btn">Copy</button>
+            </div>
+            <pre class="cmd-surface" id="install-code">Install TNT Growth's LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.</pre>
+            <div class="copy-status" id="copy-install-status" aria-live="polite"></div>
+          </div>
+
+          <div class="spec-strip">
+            <div class="spec-cell">$0.00 token billing</div>
+            <div class="spec-cell">node:sqlite (Node &gt;= 22.13)</div>
+            <div class="spec-cell">0 runtime npm deps</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 2: Full-bleed Architecture Blueprint -->
+      <section class="band band-canvas blueprint-wrap" aria-label="System architecture">
+        <img
+          src={`${base}/assets/banner.svg`}
+          alt="LiftOff architecture connecting Claude, Codex, Gemini, and open-weight engines plus 16+ connectors into embedded SQLite, local MCP clients, and a shared workspace"
+          width="1200"
+          height="420"
+          fetchpriority="high"
+        />
+      </section>
+
+      <!-- Band 3: Interactive Surface Explorer -->
+      <section class="band section-pad" aria-labelledby="surfaces-heading">
+        <h2 id="surfaces-heading">One runtime across chat, browser, and cloud</h2>
+
+        <div class="surface-tabs" role="tablist" aria-label="Product views">
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="surf-tab-team"
+            aria-selected="true"
+            aria-controls="surf-panel-team"
+          >
+            Team workspace (/team)
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="surf-tab-failover"
+            aria-selected="false"
+            aria-controls="surf-panel-failover"
+          >
+            Account bounce-back (/agents)
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="surf-tab-mcp"
+            aria-selected="false"
+            aria-controls="surf-panel-mcp"
+          >
+            Local MCP SQLite bridge
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="surf-tab-setup"
+            aria-selected="false"
+            aria-controls="surf-panel-setup"
+          >
+            Setup Studio (/setup)
+          </button>
+        </div>
+
+        <div class="surface-panel" id="surf-panel-team" role="tabpanel" aria-labelledby="surf-tab-team">
+          <img
+            src={`${base}/assets/dashboard-preview.svg`}
+            alt="Shared team workspace showing prioritized items, evidence citations, owner assignments, and playbook controls"
+            width="1200"
+            height="460"
+          />
+          <div class="surface-footer">
+            <span>Editor &amp; Viewer roles, @owner claims, Shared Playbook, and hosted HTML/React Artifacts on one URL.</span>
+            <a class="inline-doc-link" href={`${base}/multiplayer/`}>Read multiplayer docs</a>
+          </div>
+        </div>
+
+        <div class="surface-panel" id="surf-panel-failover" role="tabpanel" aria-labelledby="surf-tab-failover" hidden>
+          <img
+            src={`${base}/assets/fleet-and-failover-preview.svg`}
+            alt="Agents and cost view showing mid-task continuation checkpoint, multi-account bounce-back chain, and $0 extra server co-hosting"
+            width="1200"
+            height="540"
+          />
+          <div class="surface-footer">
+            <span>Mid-task checkpoints in SQLite + CONTINUATION.md, 2 to 4+ account chains, and $0.00/mo co-hosting.</span>
+            <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Read failover docs</a>
+          </div>
+        </div>
+
+        <div class="surface-panel" id="surf-panel-mcp" role="tabpanel" aria-labelledby="surf-tab-mcp" hidden>
+          <img
+            src={`${base}/assets/shared-brain-banner.svg`}
+            alt="Local AI MCP bridge connecting Claude Desktop, Claude Code, and Codex directly to pre-analyzed SQLite findings"
+            width="1200"
+            height="320"
+          />
+          <div class="surface-footer">
+            <span>10 stdio MCP tools let local Claude Desktop, Claude Code, and Codex query 90 days of SQLite state directly.</span>
+            <a class="inline-doc-link" href={`${base}/local-mcp/`}>Read local MCP docs</a>
+          </div>
+        </div>
+
+        <div class="surface-panel" id="surf-panel-setup" role="tabpanel" aria-labelledby="surf-tab-setup" hidden>
+          <img
+            src={`${base}/assets/setup-wizard-preview.svg`}
+            alt="Optional local Setup Studio bound to http://127.0.0.1:8080/setup"
+            width="1200"
+            height="560"
+          />
+          <div class="surface-footer">
+            <span>Optional local browser studio on 127.0.0.1 (every control also works directly in chat via MCP).</span>
+            <a class="inline-doc-link" href={`${base}/getting-started/`}>Read quickstart docs</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 4: Comparison Matrix -->
+      <section class="band section-pad" aria-labelledby="comparison-heading">
+        <h2 id="comparison-heading">Permanent infrastructure vs. ephemeral chat sessions</h2>
+        <div class="table-scroll">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col">Chat scheduled tasks &amp; Artifacts</th>
+                <th scope="col">Local laptop cron</th>
+                <th scope="col">LiftOff</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Runs when laptop is closed</td>
+                <td>Consumer chat sandbox only</td>
+                <td>Stops on sleep or Wi-Fi drop</td>
+                <td>24/7 on a $0 to $7/mo cloud host</td>
+              </tr>
+              <tr>
+                <td>Private APIs, SQL &amp; MCPs</td>
+                <td>Consumer connectors only</td>
+                <td>Plain .env files on one disk</td>
+                <td>Scripts, read-only SQL &amp; RAM tmpfs secrets</td>
+              </tr>
+              <tr>
+                <td>Memory &amp; deduplication</td>
+                <td>window.storage trapped in browser UI</td>
+                <td>Ad-hoc local files</td>
+                <td>90-day node:sqlite + SHA-256 step_cache</td>
+              </tr>
+              <tr>
+                <td>Human overrides</td>
+                <td>Forgotten in tomorrow's thread</td>
+                <td>Static prompt files</td>
+                <td>Playbook &amp; override rule learning</td>
+              </tr>
+              <tr>
+                <td>Quota caps &amp; crashes</td>
+                <td>Locked to one login</td>
+                <td>Kills active run</td>
+                <td>2 to 4+ account bounce-back + checkpoints</td>
+              </tr>
+              <tr>
+                <td>Team collaboration</td>
+                <td>Remix forks disconnected copies</td>
+                <td>Localhost only</td>
+                <td>Shared app (Editor &amp; Viewer roles)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Band 5: 2-Column Failover & Multi-Agent Split -->
+      <section class="band split-grid" aria-label="Failover and multi-agent teams">
+        <div class="split-cell">
+          <div>
+            <h2>2 to 4+ account bounce-back with mid-task continuation</h2>
+            <pre class="cmd-surface">liftoff accounts chain "codex:seat2,codex:seat3,claude:team,ollama" --policy automatic
+# Or promote next backup and resume saved checkpoint:
+liftoff switch-account --next --resume</pre>
+          </div>
+          <div class="policy-grid">
+            <div class="policy-cell">
+              <strong>Automatic cascade</strong>
+              Hops across seats or models inside the same run, resumes from CONTINUATION.md + step_cache, and sends a Slack/Teams alert.
+            </div>
+            <div class="policy-cell">
+              <strong>Pause &amp; advise</strong>
+              Saves the mid-task checkpoint, pauses the timer, and alerts you to confirm before switching accounts.
+            </div>
+          </div>
+          <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Subscriptions &amp; failover guide</a>
+        </div>
+
+        <div class="split-cell">
+          <div>
+            <h2>Unattended multi-agent teams</h2>
+            <img
+              src={`${base}/assets/multi-agent-banner.svg`}
+              alt="Orchestrator fanning out to isolated Researcher and Implementer sandboxes followed by an independent Cross-model QA gate"
+              width="1200"
+              height="320"
+            />
+          </div>
+          <div class="policy-grid">
+            <div class="policy-cell">
+              <strong>Cross-model roles</strong>
+              Mix Claude, Codex, Gemini, Ollama, vLLM, and OpenCode across Orchestrator, Specialist, and QA Reviewer stages.
+            </div>
+            <div class="policy-cell">
+              <strong>Isolated sandboxes</strong>
+              Orchestrator and QA run read-only; rejected specialist drafts run a 1-pass targeted revision before secret scanning.
+            </div>
+          </div>
+          <a class="inline-doc-link" href={`${base}/multi-agent-teams/`}>Multi-agent teams guide</a>
+        </div>
+      </section>
+
+      <!-- Band 6: Filterable Connectors & SQL Grid -->
+      <section class="band section-pad" aria-labelledby="connectors-heading">
+        <h2 id="connectors-heading">Connectors, webhooks, and read-only SQL</h2>
+
+        <div class="filter-bar">
+          <div class="filter-buttons" role="group" aria-label="Connector category">
+            <button type="button" class="tab-btn conn-filter" aria-selected="true" data-cat="all">All</button>
+            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="inbound">Inbound</button>
+            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="sql">SQL &amp; webhooks</button>
+            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="outbound">Outbound</button>
+            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="mcp">MCP sync</button>
+          </div>
+          <div class="search-group">
+            <label for="connector-search">Filter connectors</label>
+            <input id="connector-search" type="search" placeholder="Clay, Postgres, Jira, Slack..." />
+          </div>
+        </div>
+
+        <div class="hairline-grid-4" id="connector-grid">
+          {
+            connectors.map((c) => (
+              <div
+                class="conn-cell"
+                data-category={c.category}
+                data-search={`${c.name} ${c.meta}`.toLowerCase()}
+              >
+                <h3>{c.name}</h3>
+                <p class="conn-meta">{c.meta}</p>
+              </div>
+            ))
+          }
+        </div>
+
+        <div class="empty-state" id="connector-empty" hidden>
+          No built-in connectors match that filter. Connect any REST endpoint via <code>http-json</code> or signed <code>inbound-webhook</code> in <a href={`${base}/connectors-and-artifacts/`}>Connectors, SQL &amp; Artifacts</a>.
+        </div>
+      </section>
+
+      <!-- Band 7: Interactive Cloud Host Selector -->
+      <section class="band section-pad" aria-labelledby="deploy-heading">
+        <h2 id="deploy-heading">Our scripts, inside your cloud</h2>
+
+        <div class="host-layout">
+          <div class="host-list" role="tablist" aria-label="Cloud providers">
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="true"
+              data-cmd="./deploy/provision-gcp.sh"
+              data-cost="$0.00/mo (US Always-Free e2-micro) or ~$6.91/mo standard"
+              data-storage="GCS + Secret Manager tmpfs + optional Cloud Run IAP"
+            >
+              <span>Google Cloud</span>
+              <code>gcp</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cmd="./deploy/provision-digitalocean.sh"
+              data-cost="$4.00 to $6.00/mo Droplet (shared across co-hosted agents)"
+              data-storage="Ubuntu 24.04 systemd + Spaces S3 or local SQLite"
+            >
+              <span>DigitalOcean</span>
+              <code>do</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cmd="./deploy/provision-cloudflare.sh"
+              data-cost="$0.00 to $5.00/mo (R2 <10 GB & Access <=50 users free tiers)"
+              data-storage="Zero-egress R2 + Containers + Cloudflare Access"
+            >
+              <span>Cloudflare</span>
+              <code>cf</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cmd="./deploy/provision-fly.sh"
+              data-cost="$1.94 to $5.70/mo Fly Machine"
+              data-storage="Fly Machines + Tigris S3 + token or Access auth"
+            >
+              <span>Fly.io</span>
+              <code>fly</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cmd="./deploy/provision-lightsail.sh"
+              data-cost="$3.50 to $5.00/mo Lightsail instance"
+              data-storage="Ubuntu 24.04 + optional S3 & SSM SecureString"
+            >
+              <span>AWS Lightsail</span>
+              <code>aws</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cmd="./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP"
+              data-cost="~$4.50/mo Hetzner / Linode / Vultr ($0 extra per co-hosted agent)"
+              data-storage="Any Debian/Ubuntu SSH host + systemd timers"
+            >
+              <span>SSH Linux VPS</span>
+              <code>ssh</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cmd="docker compose up -d --build"
+              data-cost="$0.00/mo on existing Docker / Coolify / Portainer host"
+              data-storage="Local volume or any S3-compatible bucket"
+            >
+              <span>Docker Compose</span>
+              <code>docker</code>
+            </button>
+          </div>
+
+          <div class="host-detail" role="tabpanel" aria-live="polite">
+            <div>
+              <div class="tab-strip">
+                <span id="host-cost-label" style="font-family:var(--font-mono);font-size:0.82rem;color:var(--ink);">
+                  $0.00/mo (US Always-Free e2-micro) or ~$6.91/mo standard
+                </span>
+                <button type="button" class="copy-btn" id="copy-host-btn">Copy command</button>
+              </div>
+              <pre class="cmd-surface" id="host-cmd-code">./deploy/provision-gcp.sh</pre>
+              <div class="copy-status" id="copy-host-status" aria-live="polite"></div>
+            </div>
+
+            <div class="host-specs">
+              <div><strong>Storage &amp; auth:</strong> <span id="host-storage-label">GCS + Secret Manager tmpfs + optional Cloud Run IAP</span></div>
+              <div><strong>AI token billing:</strong> $0.00/mo (API keys stripped by default)</div>
+            </div>
+
+            <div class="cta-row">
+              <a class="inline-doc-link" href={`${base}/gcp-operations/`}>GCP operations runbook</a>
+              <a class="inline-doc-link" href={`${base}/ui-deployment/`}>Multi-cloud &amp; UI guide</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 8: Hosted Starlight Documentation Index -->
+      <section class="band section-pad" aria-labelledby="docs-heading">
+        <h2 id="docs-heading">Documentation</h2>
+        <div class="docs-grid">
+          {
+            docsLinks.map((d) => (
+              <a class="doc-cell" href={d.href}>
+                <span class="doc-title">{d.title}</span>
+                <span class="doc-path">{d.path}</span>
+              </a>
+            ))
+          }
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>LiftOff by <a href="https://tntgrowth.com/" style="color:inherit;">TNT Growth</a>. MIT License.</span>
+      <div class="footer-links">
+        <a href={`${base}/overview/`}>Documentation</a>
+        <a href={`${base}/design-system/`}>Design system</a>
+        <a href={`${base}/llms.txt`}>llms.txt</a>
+        <a href="https://github.com/tntengineering/liftoff">GitHub</a>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (() => {
+        // 1. Theme toggle synced with Starlight docs ("starlight-theme")
+        const themeBtn = document.getElementById("theme-toggle");
+        function syncThemeLabel() {
+          const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+          if (themeBtn) {
+            themeBtn.setAttribute("aria-pressed", isDark ? "true" : "false");
+            themeBtn.textContent = isDark ? "Light theme" : "Dark theme";
+          }
+        }
+        syncThemeLabel();
+        if (themeBtn) {
+          themeBtn.addEventListener("click", () => {
+            const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+            document.documentElement.setAttribute("data-theme", next);
+            try {
+              localStorage.setItem("starlight-theme", next);
+            } catch {}
+            syncThemeLabel();
+          });
+        }
+
+        // Helper for clipboard copy with polite status
+        function bindCopy(btnId, codeId, statusId) {
+          const btn = document.getElementById(btnId);
+          const codeEl = document.getElementById(codeId);
+          const statusEl = document.getElementById(statusId);
+          if (!btn || !codeEl) return;
+          btn.addEventListener("click", async () => {
+            const text = codeEl.textContent || "";
+            try {
+              await navigator.clipboard.writeText(text);
+              if (statusEl) statusEl.textContent = "Copied to clipboard.";
+            } catch {
+              if (statusEl) statusEl.textContent = "Select and copy the command above.";
+            }
+          });
+        }
+        bindCopy("copy-install-btn", "install-code", "copy-install-status");
+        bindCopy("copy-host-btn", "host-cmd-code", "copy-host-status");
+
+        // 2. Hero install method switcher (click + Left/Right arrow navigation)
+        const installTabs = Array.from(document.querySelectorAll('[id^="install-tab-"]'));
+        const installCode = document.getElementById("install-code");
+        const installStatus = document.getElementById("copy-install-status");
+        function selectInstallTab(tab, moveFocus) {
+          installTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+          if (installCode) installCode.textContent = tab.getAttribute("data-cmd") || "";
+          if (installStatus) installStatus.textContent = "";
+          if (moveFocus) tab.focus();
+        }
+        installTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => selectInstallTab(tab, false));
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : installTabs.length - 1)) % installTabs.length;
+              selectInstallTab(installTabs[nextIdx], true);
+            }
+          });
+        });
+
+        // 3. Product surface tabs (click + Left/Right arrow navigation)
+        const surfTabs = Array.from(document.querySelectorAll('[id^="surf-tab-"]'));
+        function selectSurfTab(tab, moveFocus) {
+          surfTabs.forEach((t) => {
+            const active = t === tab;
+            t.setAttribute("aria-selected", active ? "true" : "false");
+            const panelId = t.getAttribute("aria-controls");
+            const panel = panelId ? document.getElementById(panelId) : null;
+            if (panel) panel.hidden = !active;
+          });
+          if (moveFocus) tab.focus();
+        }
+        surfTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => selectSurfTab(tab, false));
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : surfTabs.length - 1)) % surfTabs.length;
+              selectSurfTab(surfTabs[nextIdx], true);
+            }
+          });
+        });
+
+        // 4. Connector category + live search filter
+        const filterBtns = Array.from(document.querySelectorAll(".conn-filter"));
+        const searchInput = document.getElementById("connector-search");
+        const connCells = Array.from(document.querySelectorAll("#connector-grid .conn-cell"));
+        const connEmpty = document.getElementById("connector-empty");
+        let activeCat = "all";
+
+        function applyConnectorFilter() {
+          const q = (searchInput && "value" in searchInput ? searchInput.value : "").trim().toLowerCase();
+          let visibleCount = 0;
+          connCells.forEach((cell) => {
+            const cat = cell.getAttribute("data-category") || "";
+            const hay = cell.getAttribute("data-search") || "";
+            const catOk = activeCat === "all" || cat === activeCat;
+            const qOk = !q || hay.includes(q);
+            const show = catOk && qOk;
+            cell.hidden = !show;
+            if (show) visibleCount += 1;
+          });
+          if (connEmpty) connEmpty.hidden = visibleCount > 0;
+        }
+
+        filterBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeCat = btn.getAttribute("data-cat") || "all";
+            filterBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
+            applyConnectorFilter();
+          });
+        });
+        if (searchInput) {
+          searchInput.addEventListener("input", applyConnectorFilter);
+        }
+
+        // 5. Cloud host selector
+        const hostBtns = Array.from(document.querySelectorAll(".host-btn"));
+        const hostCmd = document.getElementById("host-cmd-code");
+        const hostCost = document.getElementById("host-cost-label");
+        const hostStorage = document.getElementById("host-storage-label");
+        const hostStatus = document.getElementById("copy-host-status");
+        function selectHost(btn, moveFocus) {
+          hostBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
+          if (hostCmd) hostCmd.textContent = btn.getAttribute("data-cmd") || "";
+          if (hostCost) hostCost.textContent = btn.getAttribute("data-cost") || "";
+          if (hostStorage) hostStorage.textContent = btn.getAttribute("data-storage") || "";
+          if (hostStatus) hostStatus.textContent = "";
+          if (moveFocus) btn.focus();
+        }
+        hostBtns.forEach((btn, idx) => {
+          btn.addEventListener("click", () => selectHost(btn, false));
+          btn.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowDown" ? 1 : hostBtns.length - 1)) % hostBtns.length;
+              selectHost(hostBtns[nextIdx], true);
+            }
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="LiftOff by TNT Growth: 24/7 Cloud AI Agents on Subscriptions or Open-Source Models" width="1200" height="480" fetchpriority="high" />
+  <img src="docs/assets/banner.svg" alt="LiftOff by TNT Growth: 24/7 Cloud AI Agents on Subscriptions or Open-Source Models" width="1200" height="420" fetchpriority="high" />
 </p>
 
 <h1 align="center">LiftOff</h1>
@@ -72,7 +72,7 @@ Cloud coding sessions (Codex Cloud, Claude Code on the web) and scheduled chat p
 ## True Team Multiplayer vs. Sharing Claude Artifacts
 
 <p align="center">
-  <img src="docs/assets/dashboard-preview.svg" alt="LiftOff Shared Multiplayer Team Workspace Preview" width="1200" height="520" />
+  <img src="docs/assets/dashboard-preview.svg" alt="LiftOff Shared Multiplayer Team Workspace Preview" width="1200" height="460" />
 </p>
 
 When you share a **Claude Artifact** and a teammate clicks **"Remix / Edit"**, Claude forks a disconnected private copy into their personal chat. Within days, four people hold four links with different numbers.
@@ -92,7 +92,7 @@ LiftOff hosts **one live workspace** (`/team`, documented in [`docs/MULTIPLAYER.
 ## Local AI MCP Bridge: Query Your Cloud Agent's SQLite Brain Instantly
 
 <p align="center">
-  <img src="docs/assets/shared-brain-banner.svg" alt="LiftOff Shared SQLite Brain: Analyze Once in the Cloud, Query Locally via MCP" width="1200" height="380" />
+  <img src="docs/assets/shared-brain-banner.svg" alt="LiftOff Shared SQLite Brain: Analyze Once in the Cloud, Query Locally via MCP" width="1200" height="320" />
 </p>
 
 Without LiftOff, asking your local AI *"What is blocked today?"* forces it to re-query raw issue trackers, chat channels, and CRMs from scratch, burning context tokens and missing items teammates already resolved.
@@ -169,7 +169,7 @@ Turn an existing **Claude Artifact**, GitHub Gist, or web prototype into an auth
 ## Multi-Agent Teams (`AGENT_MODE=team`) vs. Desktop Chat Threads
 
 <p align="center">
-  <img src="docs/assets/multi-agent-banner.svg" alt="LiftOff Multi-Agent Team Topology: Orchestrator, Specialists, and Independent QA Reviewer" width="1200" height="380" />
+  <img src="docs/assets/multi-agent-banner.svg" alt="LiftOff Multi-Agent Team Topology: Orchestrator, Specialists, and Independent QA Reviewer" width="1200" height="320" />
 </p>
 
 Parallel threads in Codex Desktop or Claude Desktop require you at the keyboard. LiftOff's `Orchestrator -> Implementers -> QA Reviewer` topology ([`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md)) runs unattended:
@@ -211,7 +211,7 @@ cd ~/CloudAgents/my-cloud-agent && npm run setup
 Opens **`http://127.0.0.1:8080/setup`** (with Light and Dark themes) for readiness checks, Artifact URL replication, local Claude/Codex connector sync, plain-English scheduling, multi-account bounce-back, and local practice runs:
 
 <p align="center">
-  <img src="docs/assets/setup-wizard-preview.svg" alt="LiftOff Optional Local Setup Studio at http://127.0.0.1:8080/setup" width="1200" height="640" />
+  <img src="docs/assets/setup-wizard-preview.svg" alt="LiftOff Optional Local Setup Studio at http://127.0.0.1:8080/setup" width="1200" height="560" />
 </p>
 
 ---
@@ -237,7 +237,7 @@ LiftOff uses **zero cloud SDKs** and **zero runtime npm dependencies**. Your age
 ## Multi-Account Bounce-Back, Usage Alerts & Mid-Task Continuation
 
 <p align="center">
-  <img src="docs/assets/fleet-and-failover-preview.svg" alt="LiftOff Agents, Cost, and Multi-Account Failover View (/agents)" width="1200" height="600" />
+  <img src="docs/assets/fleet-and-failover-preview.svg" alt="LiftOff Agents, Cost, and Multi-Account Failover View (/agents)" width="1200" height="540" />
 </p>
 
 When an unattended agent hits a 5-hour or weekly usage cap mid-run, LiftOff saves in-flight progress outside the CLI's proprietary chat session so work continues on another seat of the **same model** or **another model entirely** ([`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).

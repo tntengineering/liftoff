@@ -1,0 +1,210 @@
+@import "@fontsource/ibm-plex-sans/300.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/commit-mono/400.css";
+@import "@fontsource/commit-mono/700.css";
+
+:root {
+  --sl-font: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --sl-font-mono: "Commit Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  --sl-line-height: 1.65;
+  --sl-line-height-headings: 1.12;
+  --sl-content-width: 50rem;
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: none;
+}
+
+/* Dark theme tokens (opt-in via theme switcher) */
+:root[data-theme="dark"] {
+  --sl-color-white: #F4F3F0;
+  --sl-color-gray-1: #F4F3F0;
+  --sl-color-gray-2: #E2DFD7;
+  --sl-color-gray-3: #B8B4AC;
+  --sl-color-gray-4: #8C877E;
+  --sl-color-gray-5: #2C2C2C;
+  --sl-color-gray-6: #191919;
+  --sl-color-gray-7: #141414;
+  --sl-color-black: #101010;
+
+  --sl-color-accent-low: #2B140C;
+  --sl-color-accent: #EC5327;
+  --sl-color-accent-high: #FF7A52;
+
+  --sl-color-text: #E2DFD7;
+  --sl-color-text-accent: #FF7A52;
+  --sl-color-text-invert: #0A0A0A;
+  --sl-color-bg: #101010;
+  --sl-color-bg-nav: #191919;
+  --sl-color-bg-sidebar: #101010;
+  --sl-color-bg-inline-code: #232323;
+  --sl-color-bg-accent: #EC5327;
+  --sl-color-hairline-light: #2C2C2C;
+  --sl-color-hairline: #2C2C2C;
+  --sl-color-hairline-shade: #101010;
+
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: none;
+}
+
+/* Light theme tokens (default industrial blueprint ground) */
+:root[data-theme="light"],
+:root:not([data-theme="dark"]) {
+  --sl-color-white: #101010;
+  --sl-color-gray-1: #101010;
+  --sl-color-gray-2: #242320;
+  --sl-color-gray-3: #45433E;
+  --sl-color-gray-4: #75716A;
+  --sl-color-gray-5: #DFDCD4;
+  --sl-color-gray-6: #EFECE6;
+  --sl-color-gray-7: #FFFFFF;
+  --sl-color-black: #FFFFFF;
+
+  --sl-color-accent-low: #FFEDD5;
+  --sl-color-accent: #B82B08;
+  --sl-color-accent-high: #7C1D05;
+
+  --sl-color-text: #242320;
+  --sl-color-text-accent: #B82B08;
+  --sl-color-text-invert: #FFFFFF;
+  --sl-color-bg: #F7F6F3;
+  --sl-color-bg-nav: #FFFFFF;
+  --sl-color-bg-sidebar: #F7F6F3;
+  --sl-color-bg-inline-code: #EFECE6;
+  --sl-color-bg-accent: #EC5327;
+  --sl-color-hairline-light: #DFDCD4;
+  --sl-color-hairline: #DFDCD4;
+  --sl-color-hairline-shade: #DFDCD4;
+
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: none;
+}
+
+/* E2B-inspired typographic hierarchy */
+.sl-markdown-content h1,
+h1#_top {
+  font-weight: 300;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  color: var(--sl-color-white);
+}
+
+.sl-markdown-content h2 {
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--sl-color-hairline);
+}
+
+.sl-markdown-content h3,
+.sl-markdown-content h4 {
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+/* Architectural 1px hairlines, crisp corners, zero shadows/stripes */
+header.header {
+  border-bottom: 1px solid var(--sl-color-hairline);
+  box-shadow: none;
+}
+
+.sidebar-pane {
+  border-inline-end: 1px solid var(--sl-color-hairline);
+}
+
+.right-sidebar {
+  border-inline-start: 1px solid var(--sl-color-hairline);
+}
+
+/* Active sidebar item uses TNT Vermilion with carbon ink */
+.sidebar-content a[aria-current="page"] {
+  background-color: #EC5327;
+  color: #0A0A0A;
+  font-weight: 600;
+  border-radius: 2px;
+}
+
+.sidebar-content a {
+  border-radius: 2px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+
+/* Callouts use uniform 1px hairline boxes instead of colored left stripes */
+.starlight-aside {
+  border: 1px solid var(--sl-color-hairline);
+  border-inline-start-width: 1px;
+  border-radius: 2px;
+  background-color: var(--sl-color-black);
+  color: var(--sl-color-text);
+}
+
+.starlight-aside--note,
+.starlight-aside--tip,
+.starlight-aside--caution,
+.starlight-aside--danger {
+  --sl-color-asides-text-accent: var(--sl-color-text-accent);
+  --sl-color-asides-border: var(--sl-color-hairline);
+  background-color: var(--sl-color-black);
+}
+
+/* Code blocks & tables stay crisp inside 1px borders */
+.sl-markdown-content code:not(pre code) {
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 2px;
+  padding: 0.12rem 0.35rem;
+  font-size: 0.85em;
+}
+
+.sl-markdown-content table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.sl-markdown-content th,
+.sl-markdown-content td {
+  border: 1px solid var(--sl-color-hairline);
+  padding: 0.6rem 0.85rem;
+}
+
+.sl-markdown-content th {
+  background: var(--sl-color-gray-6);
+  font-weight: 600;
+  text-align: left;
+}
+
+.sl-markdown-content img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--sl-color-hairline);
+}
+
+/* Accessible focus and cursor rules */
+a[href],
+button:not(:disabled),
+summary,
+select:not(:disabled) {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sl-color-text-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

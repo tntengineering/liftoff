@@ -2,6 +2,9 @@
 node_modules/
 dist/
 dist-test/
+website/node_modules/
+website/dist/
+website/.astro/
 
 # Local runtime state & SQLite snapshots
 .agent-data/

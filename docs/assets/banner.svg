@@ -1,109 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" width="1200" height="480" role="img" aria-labelledby="lo-title lo-desc">
-  <title id="lo-title">LiftOff by TNT Growth: 24/7 Cloud AI Agents on Subscriptions or Open-Source Models</title>
-  <desc id="lo-desc">Architectural overview of LiftOff showing subscription and open-source model engines running 24/7 on a cloud server with 90-day SQLite state, multi-account bounce-back, local MCP sync, and an optional team dashboard.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-labelledby="lo-title lo-desc">
+  <title id="lo-title">LiftOff architecture</title>
+  <desc id="lo-desc">Cloud runtime connecting subscription and open-weight models plus 16+ connectors into embedded SQLite, serving local MCP clients and a shared web app.</desc>
   <defs>
-    <marker id="arr-verm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <marker id="arr-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#EC5327" />
     </marker>
-    <marker id="arr-chalk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#BDB9B1" />
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#45433E" />
     </marker>
   </defs>
 
-  <!-- Obsidian Architectural Canvas with 3px TNT Vermilion Top Rule -->
-  <rect x="0" y="0" width="1200" height="480" rx="12" fill="#0D0D0C" />
-  <rect x="1" y="1" width="1198" height="478" rx="11" fill="none" stroke="#2E2C29" stroke-width="2" />
-  <path d="M 12 1 L 1188 1" stroke="#EC5327" stroke-width="4" />
+  <!-- Outer Blueprint Canvas -->
+  <rect x="0" y="0" width="1200" height="420" fill="#F7F6F3" />
+  <rect x="0.5" y="0.5" width="1199" height="419" fill="none" stroke="#DFDCD4" stroke-width="1" />
 
-  <!-- Structural Column Divider -->
-  <line x1="566" y1="36" x2="566" y2="444" stroke="#2E2C29" stroke-width="1" />
+  <!-- Vertical Grid Hairline -->
+  <line x1="448" y1="0" x2="448" y2="420" stroke="#DFDCD4" stroke-width="1" />
 
-  <!-- LEFT: Typographic Wordmark & Value Proposition -->
-  <g font-family="-apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'Segoe UI', sans-serif">
-    <text x="48" y="56" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" letter-spacing="1.2">TNT GROWTH OPEN-SOURCE INFRASTRUCTURE</text>
+  <!-- LEFT COLUMN (x: 40..416, max width 376px) -->
+  <g font-family="'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <text x="40" y="52" fill="#B82B08" font-family="'Commit Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">TNT Growth / Open Source</text>
+    <text x="40" y="114" fill="#101010" font-size="52" font-weight="300" letter-spacing="-1.2">LiftOff</text>
+    <text x="40" y="152" fill="#101010" font-size="17" font-weight="500">Agents that run while your laptop</text>
+    <text x="40" y="176" fill="#101010" font-size="17" font-weight="500">is closed.</text>
 
-    <text x="46" y="138" fill="#F4F3F0" font-family="Oswald, 'Arial Narrow', 'Helvetica Neue', sans-serif" font-size="78" font-weight="800" letter-spacing="-1">LIFTOFF</text>
-    <rect x="332" y="118" width="14" height="14" fill="#EC5327" />
+    <line x1="40" y1="208" x2="408" y2="208" stroke="#DFDCD4" stroke-width="1" />
 
-    <text x="48" y="182" fill="#F4F3F0" font-size="22" font-weight="700">Close your laptop. Your AI agents keep working.</text>
-    <text x="48" y="214" fill="#BDB9B1" font-size="14.5">Run Claude, ChatGPT Codex, Gemini, or open-source models (Ollama, vLLM, OpenCode)</text>
-    <text x="48" y="236" fill="#BDB9B1" font-size="14.5">24/7 in the cloud with persistent SQLite memory and $0.00 per-token API bills.</text>
+    <text x="40" y="238" fill="#101010" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">$0.00 token billing (API keys stripped)</text>
+    <line x1="40" y1="256" x2="408" y2="256" stroke="#DFDCD4" stroke-width="1" />
 
-    <!-- Architectural Spec Table (Varied Hierarchy, Not Pill Badges) -->
-    <g transform="translate(48, 268)">
-      <line x1="0" y1="0" x2="486" y2="0" stroke="#2E2C29" stroke-width="1" />
+    <text x="40" y="286" fill="#101010" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">2 to 4+ account bounce-back chains</text>
+    <line x1="40" y1="304" x2="408" y2="304" stroke="#DFDCD4" stroke-width="1" />
 
-      <text x="0" y="26" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">01 / BILLING</text>
-      <text x="148" y="26" fill="#F4F3F0" font-size="13" font-weight="600">Flat-rate subscriptions or self-hosted open weights (API keys stripped)</text>
-      <line x1="0" y1="40" x2="486" y2="40" stroke="#2E2C29" stroke-width="1" />
+    <text x="40" y="334" fill="#101010" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">90-day node:sqlite + local MCP sync</text>
+    <line x1="40" y1="352" x2="408" y2="352" stroke="#DFDCD4" stroke-width="1" />
 
-      <text x="0" y="66" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">02 / CONTINUITY</text>
-      <text x="148" y="66" fill="#F4F3F0" font-size="13" font-weight="600">2 to 4+ account bounce-back chains with mid-task SQLite checkpoints</text>
-      <line x1="0" y1="80" x2="486" y2="80" stroke="#2E2C29" stroke-width="1" />
-
-      <text x="0" y="106" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">03 / MEMORY</text>
-      <text x="148" y="106" fill="#F4F3F0" font-size="13" font-weight="600">90-day embedded node:sqlite database synced to local Claude &amp; Codex MCP</text>
-      <line x1="0" y1="120" x2="486" y2="120" stroke="#2E2C29" stroke-width="1" />
-
-      <text x="0" y="146" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">04 / PORTABILITY</text>
-      <text x="148" y="146" fill="#F4F3F0" font-size="13" font-weight="600">GCP, DigitalOcean, Cloudflare, Fly.io, Lightsail, Hetzner, or Docker</text>
-      <line x1="0" y1="160" x2="486" y2="160" stroke="#2E2C29" stroke-width="1" />
-    </g>
+    <text x="40" y="382" fill="#45433E" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">GCP / DO / Cloudflare / Fly / VPS</text>
   </g>
 
-  <!-- RIGHT: Real Runtime Topology Diagram -->
-  <g font-family="-apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'Segoe UI', sans-serif">
-    <text x="598" y="56" fill="#BDB9B1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">RUNTIME ARCHITECTURE (ZERO NPM DEPENDENCIES)</text>
+  <!-- RIGHT ARCHITECTURE GRID (x: 488..1160) -->
+  <g font-family="'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <!-- Top Row Left: Engines (488..808, w=320, h=104) -->
+    <rect x="488" y="36" width="320" height="104" fill="#FFFFFF" stroke="#DFDCD4" stroke-width="1" />
+    <text x="508" y="70" fill="#101010" font-size="15" font-weight="600">Model engines</text>
+    <text x="508" y="96" fill="#101010" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">claude, codex, gemini</text>
+    <text x="508" y="118" fill="#45433E" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">ollama / vllm / opencode</text>
 
-    <!-- Box A: Engines & Bounce-Back -->
-    <g transform="translate(598, 76)">
-      <rect x="0" y="0" width="262" height="148" rx="8" fill="#191818" stroke="#2E2C29" stroke-width="1.5" />
-      <text x="16" y="26" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">MODEL ENGINES</text>
-      <text x="16" y="48" fill="#F4F3F0" font-size="14" font-weight="700">Subscription &amp; Open Weights</text>
-      <text x="16" y="72" fill="#BDB9B1" font-size="12">claude / codex / gemini</text>
-      <text x="16" y="92" fill="#BDB9B1" font-size="12">ollama / openai-compat / opencode</text>
-      <rect x="16" y="108" width="230" height="26" rx="4" fill="#0D0D0C" stroke="#2E2C29" stroke-width="1" />
-      <text x="26" y="125" fill="#F4F3F0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">seat1 -&gt; seat2 -&gt; claude</text>
-    </g>
+    <!-- Top Row Right: Sources (840..1160, w=320, h=104) -->
+    <rect x="840" y="36" width="320" height="104" fill="#FFFFFF" stroke="#DFDCD4" stroke-width="1" />
+    <text x="860" y="70" fill="#101010" font-size="15" font-weight="600">Inbound &amp; webhooks</text>
+    <text x="860" y="96" fill="#101010" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">Slack, HubSpot, Clay, Jira</text>
+    <text x="860" y="118" fill="#45433E" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">Linear / GitHub / Read-only SQL</text>
 
-    <!-- Box B: Zero-Code Connectors -->
-    <g transform="translate(892, 76)">
-      <rect x="0" y="0" width="260" height="148" rx="8" fill="#191818" stroke="#2E2C29" stroke-width="1.5" />
-      <text x="16" y="26" fill="#FF7A52" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">INBOUND &amp; ALERTS</text>
-      <text x="16" y="48" fill="#F4F3F0" font-size="14" font-weight="700">16+ Built-In Connectors</text>
-      <text x="16" y="72" fill="#BDB9B1" font-size="12">Slack, Teams, HubSpot, Clay</text>
-      <text x="16" y="92" fill="#BDB9B1" font-size="12">Jira, Linear, GitHub, Zendesk</text>
-      <rect x="16" y="108" width="228" height="26" rx="4" fill="#0D0D0C" stroke="#2E2C29" stroke-width="1" />
-      <text x="26" y="125" fill="#F4F3F0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">Read-only SQL + Signed Webhooks</text>
-    </g>
+    <!-- Down Arrows to Core Runner -->
+    <line x1="648" y1="140" x2="648" y2="172" stroke="#EC5327" stroke-width="1.5" marker-end="url(#arr-primary)" />
+    <line x1="1000" y1="140" x2="1000" y2="172" stroke="#45433E" stroke-width="1.5" marker-end="url(#arr-ink)" />
 
-    <!-- Connectors Down to Core SQLite Runner -->
-    <line x1="729" y1="224" x2="729" y2="254" stroke="#EC5327" stroke-width="2" marker-end="url(#arr-verm)" />
-    <line x1="1022" y1="224" x2="1022" y2="254" stroke="#BDB9B1" stroke-width="1.8" marker-end="url(#arr-chalk)" />
+    <!-- Middle Core: Cloud Runner + SQLite (488..1160, w=672, h=96) -->
+    <rect x="488" y="178" width="672" height="96" fill="#FFFFFF" stroke="#101010" stroke-width="1.5" />
+    <text x="512" y="208" fill="#101010" font-size="15" font-weight="600">Cloud runner &amp; embedded SQLite (agent.db)</text>
+    <text x="512" y="233" fill="#B82B08" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="13">sync -&gt; collect -&gt; evaluate (SHA-256) -&gt; secret scan -&gt; publish</text>
+    <text x="512" y="255" fill="#45433E" font-size="12.5">RAM tmpfs secrets (/run/agent) • Checkpoints in GCS, S3/R2, or local disk</text>
 
-    <!-- Focal Centerpiece: Cloud Runner + Embedded SQLite -->
-    <g transform="translate(598, 260)">
-      <rect x="0" y="0" width="554" height="92" rx="8" fill="#F4F3F0" stroke="#EC5327" stroke-width="2" />
-      <text x="20" y="27" fill="#B83511" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">24/7 CLOUD RUNNER + EMBEDDED SQLITE (agent.db)</text>
-      <text x="20" y="50" fill="#191818" font-size="15" font-weight="800">sync -&gt; collect -&gt; evaluate (SHA-256 cache) -&gt; secret scan -&gt; publish</text>
-      <text x="20" y="72" fill="#4A4742" font-size="12.5">Secrets mounted in RAM tmpfs (/run/agent) • Backed up to GCS, S3/R2, or local disk</text>
-    </g>
+    <!-- Down Arrows to Outputs -->
+    <line x1="648" y1="274" x2="648" y2="306" stroke="#EC5327" stroke-width="1.5" marker-end="url(#arr-primary)" />
+    <line x1="1000" y1="274" x2="1000" y2="306" stroke="#45433E" stroke-width="1.5" marker-end="url(#arr-ink)" />
 
-    <!-- Connectors Down to Consumers -->
-    <line x1="729" y1="352" x2="729" y2="380" stroke="#EC5327" stroke-width="2" marker-end="url(#arr-verm)" />
-    <line x1="1022" y1="352" x2="1022" y2="380" stroke="#BDB9B1" stroke-width="1.8" marker-end="url(#arr-chalk)" />
+    <!-- Bottom Row Left: Local MCP (488..808, w=320, h=78) -->
+    <rect x="488" y="312" width="320" height="78" fill="#FFFFFF" stroke="#DFDCD4" stroke-width="1" />
+    <text x="508" y="340" fill="#101010" font-size="14" font-weight="600">Local AI MCP Bridge</text>
+    <text x="508" y="364" fill="#45433E" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">Claude Desktop, Claude Code, Codex</text>
 
-    <!-- Bottom Consumers: Local MCP + Team Web App -->
-    <g transform="translate(598, 386)">
-      <rect x="0" y="0" width="262" height="58" rx="6" fill="#191818" stroke="#2E2C29" stroke-width="1.5" />
-      <text x="16" y="24" fill="#F4F3F0" font-size="13" font-weight="700">Local Claude &amp; Codex MCP</text>
-      <text x="16" y="43" fill="#BDB9B1" font-size="11.5">Reads pre-analyzed SQLite instantly</text>
-    </g>
-
-    <g transform="translate(892, 386)">
-      <rect x="0" y="0" width="260" height="58" rx="6" fill="#191818" stroke="#2E2C29" stroke-width="1.5" />
-      <text x="16" y="24" fill="#F4F3F0" font-size="13" font-weight="700">Optional Team Web App</text>
-      <text x="16" y="43" fill="#BDB9B1" font-size="11.5">Shared Playbook, Artifacts &amp; Cost</text>
-    </g>
+    <!-- Bottom Row Right: Team Web App (840..1160, w=320, h=78) -->
+    <rect x="840" y="312" width="320" height="78" fill="#FFFFFF" stroke="#DFDCD4" stroke-width="1" />
+    <text x="860" y="340" fill="#101010" font-size="14" font-weight="600">Shared Team Workspace</text>
+    <text x="860" y="364" fill="#45433E" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">Playbook, Artifacts, Cost (/agents)</text>
   </g>
 </svg>
