@@ -55,6 +55,7 @@ import {
   type AnnotationRecord,
   type PipelineStatus,
   type PipelineTriggerRequest,
+  type StagedActionRecord,
 } from "../storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { renderHostedArtifactPage } from "./artifact-host.ts";
@@ -879,11 +880,8 @@ export async function startUiServer(opts: {
             const rawObj = await storage.getObject(key);
             if (!rawObj) continue;
             try {
-              const parsed = JSON.parse(rawObj.data.toString("utf8")) as { id?: string } & Record<
-                string,
-                unknown
-              >;
-              if (parsed.id) byId.set(parsed.id, parsed as never);
+              const parsed = JSON.parse(rawObj.data.toString("utf8")) as StagedActionRecord;
+              if (parsed.id) byId.set(parsed.id, parsed);
             } catch {
               // ignore
             }
@@ -1765,7 +1763,7 @@ export async function startUiServer(opts: {
               const rawObj = await storage.getObject(key);
               if (!rawObj) continue;
               try {
-                const parsed = JSON.parse(rawObj.data.toString("utf8")) as { id: string } & never;
+                const parsed = JSON.parse(rawObj.data.toString("utf8")) as StagedActionRecord;
                 if (parsed.id) byId.set(parsed.id, parsed);
               } catch {
                 // ignore
