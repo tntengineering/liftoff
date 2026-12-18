@@ -198,7 +198,7 @@ function pageShell(opts: {
       gap: 12px;
     }
     @media (min-width: 640px) { header.console-topbar { padding: 10px 32px; } }
-    .topbar-left { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px; max-width: 480px; }
+    .topbar-left { display: flex; align-items: center; gap: 10px; flex: 1 1 180px; min-width: 0; max-width: 480px; }
     .mobile-menu-btn {
       min-height: 44px; padding: 0 12px; border: 1px solid var(--outline-strong);
       border-radius: 2px; background: var(--bg-surface); color: var(--text-primary);

@@ -379,8 +379,8 @@ export function renderSetupWizardPage(opts: {
       display: flex;
       align-items: center;
       gap: 10px;
-      flex: 1;
-      min-width: 220px;
+      flex: 1 1 180px;
+      min-width: 0;
       max-width: 520px;
     }
     .mobile-menu-btn {
@@ -503,6 +503,7 @@ export function renderSetupWizardPage(opts: {
     }
     .readiness-left {
       padding: 24px 20px;
+      min-width: 0;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -516,10 +517,17 @@ export function renderSetupWizardPage(opts: {
     .readiness-right {
       background: var(--bg-canvas);
       padding: 20px;
+      min-width: 0;
       display: flex;
       align-items: center;
       justify-content: center;
       border-top: 1px solid var(--outline);
+    }
+    .readiness-right svg {
+      display: block;
+      width: 100%;
+      max-width: 320px;
+      height: auto;
     }
     @media (min-width: 860px) {
       .readiness-right {
@@ -688,6 +696,8 @@ export function renderSetupWizardPage(opts: {
       background: var(--bg-canvas);
       color: var(--text-primary);
       width: 100%;
+      max-width: 100%;
+      min-width: 0;
     }
     textarea { min-height: 128px; resize: vertical; }
     input:hover, select:hover, textarea:hover { border-color: var(--text-primary); }
@@ -843,6 +853,7 @@ export function renderSetupWizardPage(opts: {
     .deploy-box {
       background: var(--bg-canvas);
       padding: 16px;
+      min-width: 0;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -850,6 +861,7 @@ export function renderSetupWizardPage(opts: {
     }
     .deploy-box-head {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
