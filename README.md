@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="LiftOff — Autonomous Cloud Agents on Your Existing AI Subscription" width="100%" />
+  <img src="docs/assets/banner.svg" alt="LiftOff — Run 24/7 AI Agents on Any Subscription or Open-Source Model with SQLite Memory, Local MCP Sync, and Team Multiplayer" width="100%" />
 </p>
 
 <h1 align="center">LiftOff</h1>
