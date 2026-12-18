@@ -68,6 +68,10 @@ Imagine a **Growth Manager** running daily Meta/Google ad-fatigue checks, HubSpo
 <a id="multiplayer"></a>
 ## 👥 True Team Multiplayer vs. Sharing Claude Artifacts
 
+<p align="center">
+  <img src="docs/assets/dashboard-preview.svg" alt="LiftOff Shared Multiplayer Team Workspace Preview" width="100%" />
+</p>
+
 When you share a **Claude Artifact** and a teammate clicks **"Remix / Edit"**, Claude **forks a disconnected private copy** into their personal chat. Within two days, 4 people have 4 different links with stale numbers, and nobody sees anyone else's work.
 
 LiftOff gives non-technical teams a **single live multiplayer workspace** (`/team` — full guide in [`docs/MULTIPLAYER.md`](docs/MULTIPLAYER.md)):
@@ -83,6 +87,10 @@ LiftOff gives non-technical teams a **single live multiplayer workspace** (`/tea
 
 <a id="local-mcp-brain"></a>
 ## 🧠 Stop Re-Scraping Slack & ClickUp: Your Local AI Reads Your Cloud Agent's Brain
+
+<p align="center">
+  <img src="docs/assets/shared-brain-banner.svg" alt="LiftOff Shared 90-Day SQLite Brain — Analyze Once in the Cloud, Share Across Web and Local AI" width="100%" />
+</p>
 
 Without LiftOff, every time you or a teammate ask local Claude *"What's late or blocked today?"*, Claude has to call raw Slack and ClickUp MCPs from scratch—burning 60 seconds, stuffing raw noise into your context window, and missing what teammates already marked handled.
 

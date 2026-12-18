@@ -1,5 +1,9 @@
 # True Team Multiplayer (`Team & Playbook` at `/team`)
 
+<p align="center">
+  <img src="assets/dashboard-preview.svg" alt="LiftOff Shared Multiplayer Team Workspace Preview" width="100%" />
+</p>
+
 When someone shares a **Claude Artifact** and a teammate clicks **"Remix / Edit"**, Claude forks a **disconnected personal copy** in their private chat—within days, 4 teammates have 4 out-of-sync links with stale numbers, and nobody sees anyone else's work.
 
 LiftOff is built for **True 3-Way Multiplayer (Teammate A + Teammate B + Always-On AI Agent)**—100% inside the web browser with **zero code, zero terminal, and zero extra AI seats required for viewers**.
