@@ -202,11 +202,11 @@ jobs:
               if (!emptyVisible) throw new Error("Connector empty state did not display");
               await page.fill("#connector-search", "");
 
-              // Cloud host selector updates command
-              await page.click('.host-btn[data-cmd="./deploy/provision-cloudflare.sh"]');
+              // Cloud host selector & hero cloud provider logo jump-and-select
+              await page.click('.hero-cloud-btn[data-target-cmd="./deploy/provision-cloudflare.sh"]');
               const cfCmd = await page.textContent("#host-cmd-code");
               if (!cfCmd || !cfCmd.includes("provision-cloudflare.sh")) {
-                throw new Error("Cloud host selector failed");
+                throw new Error("Hero cloud provider logo jump-and-select failed");
               }
 
               // Responsive horizontal overflow check across 375px, 768px, and 1280px
@@ -218,10 +218,16 @@ jobs:
                 if (overflow) throw new Error(`Horizontal overflow detected at ${width}px on landing page`);
               }
 
-              // Navigate into branded Starlight docs & verify zero horizontal overflow at 375px
+              // Navigate into branded Starlight docs, verify h2 has zero inline top-border bug, & verify 375px
               await page.setViewportSize({ width: 1280, height: 860 });
-              await page.click('a.btn-primary[href="/liftoff/overview/"]');
-              await page.waitForURL("**/liftoff/overview/");
+              await page.goto("http://127.0.0.1:4321/liftoff/getting-started/", { waitUntil: "networkidle" });
+              const inlineH2Border = await page.$eval(
+                ".sl-heading-wrapper.level-h2 > h2",
+                (el) => getComputedStyle(el).borderTopWidth,
+              );
+              if (inlineH2Border !== "0px") {
+                throw new Error(`Expected 0px border-top on inline Starlight h2, got ${inlineH2Border}`);
+              }
               await page.setViewportSize({ width: 375, height: 860 });
               const docsOverflow = await page.evaluate(
                 () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,

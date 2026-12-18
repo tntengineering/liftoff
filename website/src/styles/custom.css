@@ -95,9 +95,18 @@ h1#_top {
 .sl-markdown-content h2 {
   font-weight: 300;
   letter-spacing: -0.022em;
-  line-height: 1.16;
+  line-height: 1.18;
+}
+
+.sl-markdown-content .sl-heading-wrapper.level-h2,
+.sl-markdown-content > h2 {
   padding-top: 1.25rem;
   border-top: 1px solid var(--sl-color-hairline);
+}
+
+.sl-markdown-content .sl-heading-wrapper.level-h2 > h2 {
+  padding-top: 0;
+  border-top: none;
 }
 
 .sl-markdown-content h3,
