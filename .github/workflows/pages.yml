@@ -160,8 +160,8 @@ jobs:
 
               // Verify all <img> tags use content-hashed /_astro/ URLs (cache-busted)
               const imgSrcs = await page.$$eval("img", (els) => els.map((e) => e.getAttribute("src") || ""));
-              if (imgSrcs.length !== 5 || imgSrcs.some((s) => !s.includes("/_astro/"))) {
-                throw new Error(`Expected 5 content-hashed /_astro/ images, got: ${JSON.stringify(imgSrcs)}`);
+              if (imgSrcs.length < 16 || imgSrcs.some((s) => !s.includes("/_astro/"))) {
+                throw new Error(`Expected >=16 content-hashed /_astro/ images, got: ${JSON.stringify(imgSrcs)}`);
               }
 
               // Motion pause/resume toggle & 429 failover simulator

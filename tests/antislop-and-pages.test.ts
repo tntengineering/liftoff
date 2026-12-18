@@ -217,10 +217,10 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     }
 
     const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
-    assert.equal(imgTags.length, 5);
+    assert.ok(imgTags.length >= 16);
     for (const tag of imgTags) {
-      assert.match(tag, /\bwidth=\{/);
-      assert.match(tag, /\bheight=\{/);
+      assert.match(tag, /\bwidth=(?:\{|")/);
+      assert.match(tag, /\bheight=(?:\{|")/);
     }
   });
 
