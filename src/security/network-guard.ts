@@ -4,6 +4,11 @@
  * lateral movement, and local daemon control-plane ports (Ollama 11434, Docker 2375).
  */
 
+import {
+  isHostAllowedByEgressPolicy,
+  parseAllowedEgressHosts,
+} from "./defense-layers.ts";
+
 const CLOUD_METADATA_HOSTS = new Set([
   "169.254.169.254",
   "169.254.170.2",
@@ -51,6 +56,7 @@ function isLoopbackHost(host: string): boolean {
 export interface SafeUrlOptions {
   allowPrivateNetworks?: boolean;
   blockLoopback?: boolean;
+  allowedEgressHosts?: readonly string[];
 }
 
 export function assertSafeExternalUrl(rawUrl: string, options?: SafeUrlOptions): URL {
@@ -110,6 +116,14 @@ export function assertSafeExternalUrl(rawUrl: string, options?: SafeUrlOptions):
         `Blocked SSRF request to protected local daemon port (${host}:${effectivePort}).`,
       );
     }
+  }
+
+  const egressAllowlist =
+    options?.allowedEgressHosts ?? parseAllowedEgressHosts(process.env.AGENT_ALLOWED_EGRESS_HOSTS);
+  if (egressAllowlist.length > 0 && !isHostAllowedByEgressPolicy(host, egressAllowlist)) {
+    throw new Error(
+      `Blocked outbound connection to unapproved egress host "${host}" (not in AGENT_ALLOWED_EGRESS_HOSTS).`,
+    );
   }
 
   return parsed;

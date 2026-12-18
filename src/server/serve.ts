@@ -69,6 +69,10 @@ import {
   type PipelineTriggerRequest,
   type StagedActionRecord,
 } from "../storage/db.ts";
+import {
+  AuthFailureRateLimiter,
+  buildHardenedSecurityHeaders,
+} from "../security/defense-layers.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { renderHostedArtifactPage } from "./artifact-host.ts";
 import { authenticateRequest, type TeamMemberRole } from "./auth.ts";
@@ -126,11 +130,16 @@ function readRequestBody(req: http.IncomingMessage): Promise<string> {
   });
 }
 
-function sendHtml(res: http.ServerResponse, status: number, html: string): void {
+function sendHtml(
+  res: http.ServerResponse,
+  status: number,
+  html: string,
+  allowFraming = false,
+): void {
   res.writeHead(status, {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
+    ...buildHardenedSecurityHeaders({ allowFraming }),
   });
   res.end(html);
 }
@@ -144,7 +153,7 @@ function sendJson(
   const headers: Record<string, string> = {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
+    ...buildHardenedSecurityHeaders(),
   };
   if (corsOrigin) {
     headers["Access-Control-Allow-Origin"] = corsOrigin;
@@ -233,6 +242,8 @@ export async function startUiServer(opts: {
       return null;
     }
   };
+
+  const authRateLimiter = new AuthFailureRateLimiter({ maxFailures: 12, windowMs: 60_000 });
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -790,12 +801,36 @@ export async function startUiServer(opts: {
         return;
       }
 
+      const clientIp =
+        (typeof req.headers["x-forwarded-for"] === "string"
+          ? req.headers["x-forwarded-for"].split(",")[0]?.trim()
+          : undefined) ||
+        req.socket.remoteAddress ||
+        "local";
+      const rateStatus = authRateLimiter.isRateLimited(clientIp);
+      if (rateStatus.limited) {
+        res.writeHead(429, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Retry-After": String(rateStatus.retryAfterSecs),
+          ...buildHardenedSecurityHeaders(),
+        });
+        res.end(
+          JSON.stringify({
+            error: "Too many failed authentication attempts. Please retry shortly.",
+            retryAfterSeconds: rateStatus.retryAfterSecs,
+          }),
+        );
+        return;
+      }
+
       const baseViewer = authenticateRequest(req, config.ui);
       if (!baseViewer) {
+        authRateLimiter.recordFailure(clientIp);
         if (config.ui.authMode === "token") {
           res.writeHead(401, {
             "WWW-Authenticate": 'Basic realm="Agent UI", charset="UTF-8"',
             "Content-Type": "application/json; charset=utf-8",
+            ...buildHardenedSecurityHeaders(),
           });
           res.end(JSON.stringify({ error: "Unauthorized — valid UI_AUTH_TOKEN required" }));
           return;
@@ -808,6 +843,7 @@ export async function startUiServer(opts: {
         );
         return;
       }
+      authRateLimiter.clear(clientIp);
       const teamState = await loadTeamMultiplayerState(storage, config);
       const viewer = resolveViewerWithMultiplayerRole(baseViewer, teamState);
 
@@ -1669,6 +1705,7 @@ export async function startUiServer(opts: {
                 pipelineStatus,
                 chromeless,
               }),
+              chromeless,
             );
             return;
           }
@@ -1713,6 +1750,7 @@ export async function startUiServer(opts: {
                 pipelineStatus,
                 chromeless,
               }),
+              chromeless,
             );
             return;
           }

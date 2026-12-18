@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { type JsonSchema, validateJsonSchema } from "../cli-runner/schema-validator.ts";
 import type { SubscriptionCliExecutor } from "../cli-runner/executor.ts";
 import type { AgentConfig } from "../config.ts";
+import { assertNotInEmergencyLockdown } from "../security/defense-layers.ts";
 import { assertSafeExternalUrl } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import {
@@ -174,6 +175,8 @@ export async function decideAndExecuteStagedAction(opts: {
     await persistActionRecord(opts.dbPath, opts.storage, dismissed);
     return dismissed;
   }
+
+  assertNotInEmergencyLockdown(`staged action "${action.id}" (${action.kind})`);
 
   const effectiveTarget =
     opts.overrideTarget !== undefined ? opts.overrideTarget.trim() : resolveDefaultActionUrl(action);

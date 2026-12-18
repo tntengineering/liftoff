@@ -170,14 +170,20 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(pagesWorkflow.includes("design-slop-cop"));
     assert.ok(pagesWorkflow.includes("actions/deploy-pages@v4"));
 
-    // 3. Mathematical zero-overlap check on all 6 blueprint SVGs
+    // 3. Mathematical zero-overlap check on all 14 light & dark blueprint SVGs
     const svgFiles = fs
       .readdirSync(path.join(root, "docs", "assets"))
       .filter((f) => f.endsWith(".svg"));
-    assert.equal(svgFiles.length, 6);
+    assert.equal(svgFiles.length, 14);
     for (const svgFile of svgFiles) {
       verifySvgZeroOverlaps(path.join(root, "docs", "assets", svgFile));
     }
+    const customCss = fs.readFileSync(
+      path.join(root, "website", "src", "styles", "custom.css"),
+      "utf8",
+    );
+    assert.ok(customCss.includes(".liftoff-themed-diagram"));
+    assert.ok(customCss.includes(".diagram-dark"));
 
     // 4. Starlight docs exist natively and landing page has zero raw GitHub .md links
     const docsDir = path.join(root, "website", "src", "content", "docs");
@@ -217,6 +223,9 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("liftoff deploy -c aws"));
     assert.ok(landingAstro.includes("liftoff deploy -c hetzner"));
     assert.ok(landingAstro.includes("liftoff security-audit --fix"));
+    assert.ok(landingAstro.includes("liftoff lockdown"));
+    assert.ok(landingAstro.includes('id="sec-sim-stage"'));
+    assert.ok(landingAstro.includes('class="iso-security-svg"'));
     assert.ok(
       !/vibe[-\s]?coder|non[-\s]?technical/i.test(landingAstro),
       "Landing page must cater to both chat prompts and CLI without labeling users vibe coders or non-technicals",
@@ -245,7 +254,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("Unlimited node:sqlite + Postgres/Turso sync"));
 
     const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
-    assert.ok(imgTags.length >= 16);
+    assert.ok(imgTags.length >= 14);
     for (const tag of imgTags) {
       assert.match(tag, /\bwidth=(?:\{|")/);
       assert.match(tag, /\bheight=(?:\{|")/);

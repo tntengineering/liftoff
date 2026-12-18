@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" width="1200" height="460" role="img" aria-labelledby="dp-title dp-desc">
+  <title id="dp-title">LiftOff shared team console (/team)</title>
+  <desc id="dp-desc">Dark-theme sidebar console view of the shared team workspace showing left navigation rail, top filter bar, evaluated items sig-101, sig-102, and sig-103, and Shared Playbook controls.</desc>
+
+  <rect x="0" y="0" width="1200" height="460" fill="#0E0E0E" />
+  <rect x="0.5" y="0.5" width="1199" height="459" fill="none" stroke="#282828" stroke-width="1" />
+
+  <g font-family="'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <rect x="24" y="20" width="1152" height="420" fill="#161616" stroke="#282828" stroke-width="1" />
+
+    <!-- Left Console Navigation Rail -->
+    <rect x="24" y="20" width="204" height="420" fill="#202020" stroke="#282828" stroke-width="1" />
+    <text x="42" y="50" fill="#F5F5F3" font-size="14" font-weight="600">LiftOff Console</text>
+    <line x1="38" y1="68" x2="214" y2="68" stroke="#282828" stroke-width="1" />
+
+    <text x="42" y="92" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="10">WORKSPACES</text>
+    <text x="42" y="118" fill="#B8B8B2" font-size="12">Overview</text>
+    <text x="42" y="144" fill="#B8B8B2" font-size="12">Items Explorer</text>
+    <text x="42" y="170" fill="#B8B8B2" font-size="12">Action Queue</text>
+
+    <text x="42" y="206" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="10">COLLABORATION</text>
+    <rect x="36" y="216" width="180" height="28" rx="2" fill="#E32A01" />
+    <text x="48" y="234" fill="#FFFFFF" font-size="12" font-weight="600">Team &amp; Playbook</text>
+    <text x="42" y="268" fill="#B8B8B2" font-size="12">Memory &amp; Rules</text>
+
+    <text x="42" y="306" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="10">INFRASTRUCTURE</text>
+    <text x="42" y="332" fill="#B8B8B2" font-size="12">Agents &amp; Cost</text>
+    <text x="42" y="358" fill="#B8B8B2" font-size="12">Security Audit</text>
+
+    <!-- Sticky Console Top Search & Utility Bar -->
+    <rect x="228" y="20" width="948" height="48" fill="#0E0E0E" stroke="#282828" stroke-width="1" />
+    <rect x="246" y="30" width="490" height="28" rx="2" fill="#161616" stroke="#282828" stroke-width="1" />
+    <text x="260" y="48" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">Filter items, @owners, citations, or rules...</text>
+    <text x="756" y="48" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">SQLite + Postgres</text>
+    <rect x="1052" y="30" width="104" height="28" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <text x="1104" y="48" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="600">Run now</text>
+
+    <!-- Vertical Split Between Queue & Playbook -->
+    <line x1="864" y1="68" x2="864" y2="440" stroke="#282828" stroke-width="1" />
+
+    <!-- Center Action Queue (248..844) -->
+    <text x="248" y="100" fill="#F5F5F3" font-size="15" font-weight="600">Action queue (agent.db)</text>
+    <text x="696" y="100" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">Unlimited history</text>
+
+    <!-- Row 1 -->
+    <line x1="248" y1="116" x2="844" y2="116" stroke="#282828" stroke-width="1" />
+    <rect x="248" y="132" width="76" height="24" rx="2" fill="#2B1212" stroke="#EF4444" stroke-width="1" />
+    <text x="286" y="148" text-anchor="middle" fill="#FCA5A5" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="600">Critical</text>
+    <text x="338" y="148" fill="#F5F5F3" font-size="13" font-weight="600">sig-101: Checkout webhook retries spiking</text>
+    <text x="338" y="170" fill="#B8B8B2" font-size="11.5">5xx rate hit 8.4% on /webhooks/stripe; PR drafted.</text>
+    <text x="338" y="190" fill="#FF784F" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11">[ev-101a, ev-101b]  owner: @maya</text>
+    <rect x="736" y="136" width="108" height="30" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <text x="790" y="155" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="600">Claim @maya</text>
+
+    <!-- Row 2 -->
+    <line x1="248" y1="210" x2="844" y2="210" stroke="#282828" stroke-width="1" />
+    <rect x="248" y="226" width="76" height="24" rx="2" fill="#291811" stroke="#EA580C" stroke-width="1" />
+    <text x="286" y="242" text-anchor="middle" fill="#FDBA74" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="600">High</text>
+    <text x="338" y="242" fill="#F5F5F3" font-size="13" font-weight="600">sig-102: Q1 billing CSV column regression</text>
+    <text x="338" y="264" fill="#B8B8B2" font-size="11.5">Staging QA flagged swapped headers; PR #418 open.</text>
+    <text x="338" y="284" fill="#FF784F" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11">[ev-102a, ev-102b]  owner: @alex</text>
+    <rect x="736" y="230" width="108" height="30" rx="2" fill="#202020" stroke="#52524E" stroke-width="1" />
+    <text x="790" y="249" text-anchor="middle" fill="#F5F5F3" font-size="11.5" font-weight="500">Override</text>
+
+    <!-- Row 3 -->
+    <line x1="248" y1="304" x2="844" y2="304" stroke="#282828" stroke-width="1" />
+    <rect x="248" y="320" width="76" height="24" rx="2" fill="#14261C" stroke="#22C55E" stroke-width="1" />
+    <text x="286" y="336" text-anchor="middle" fill="#86EFAC" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="600">Low</text>
+    <text x="338" y="336" fill="#F5F5F3" font-size="13" font-weight="600">sig-103: Weekly dependency maintenance batch</text>
+    <text x="338" y="358" fill="#B8B8B2" font-size="11.5">Minor devDependency bump; CI green, cached SHA-256.</text>
+    <text x="338" y="378" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11">[ev-103a]  0 tokens spent</text>
+
+    <!-- Right Playbook & Database Panel (884..1156) -->
+    <text x="884" y="100" fill="#F5F5F3" font-size="14.5" font-weight="600">Shared Playbook (/team)</text>
+
+    <line x1="884" y1="116" x2="1156" y2="116" stroke="#282828" stroke-width="1" />
+    <text x="884" y="142" fill="#F5F5F3" font-size="12.5" font-weight="600">Editor &amp; Viewer roles</text>
+    <text x="884" y="164" fill="#B8B8B2" font-size="11.5">Zero extra AI seats for Viewers.</text>
+
+    <line x1="884" y1="186" x2="1156" y2="186" stroke="#282828" stroke-width="1" />
+    <text x="884" y="212" fill="#F5F5F3" font-size="12.5" font-weight="600">Override rule learning</text>
+    <text x="884" y="234" fill="#B8B8B2" font-size="11.5">Edits train tomorrow's scheduled run.</text>
+
+    <line x1="884" y1="256" x2="1156" y2="256" stroke="#282828" stroke-width="1" />
+    <text x="884" y="282" fill="#F5F5F3" font-size="12.5" font-weight="600">Database &amp; storage</text>
+    <text x="884" y="304" fill="#B8B8B2" font-size="11.5">Unlimited SQLite + Postgres/Turso.</text>
+
+    <rect x="884" y="344" width="272" height="36" rx="2" fill="#282828" stroke="#52524E" stroke-width="1" />
+    <text x="1020" y="367" text-anchor="middle" fill="#F5F5F3" font-size="12" font-weight="500">View version history</text>
+  </g>
+</svg>

@@ -192,6 +192,24 @@ header.header {
   border: 1px solid var(--sl-color-hairline);
 }
 
+/* Theme-reactive UI & architecture diagrams synced with Starlight data-theme */
+.liftoff-themed-diagram {
+  margin: 1.25rem 0;
+}
+.liftoff-themed-diagram img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--sl-color-hairline);
+}
+:root[data-theme="dark"] .liftoff-themed-diagram .diagram-light {
+  display: none !important;
+}
+:root:not([data-theme="dark"]) .liftoff-themed-diagram .diagram-dark {
+  display: none !important;
+}
+
 a[href],
 button:not(:disabled),
 summary,

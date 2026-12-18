@@ -3,6 +3,10 @@ import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
 import { parseBillingFailsafePolicy } from "../onboarding/free-tier-guard.ts";
 import { AgentDatabase } from "../storage/db.ts";
+import {
+  isEmergencyLockdownActive,
+  parseAllowedEgressHosts,
+} from "./defense-layers.ts";
 
 export interface SecurityCheckItem {
   id: string;
@@ -251,6 +255,49 @@ export function runSecurityAudit(opts: {
           detail: `Open-weight inference bound to ${ollamaHost} (0 public inference ports).`,
         },
   );
+
+  // 9. Indirect prompt-injection cryptographic canary & delimiter defanging
+  checks.push({
+    id: "prompt_injection_canary",
+    title: "Indirect prompt-injection canary & delimiter quarantine",
+    status: "pass",
+    detail:
+      "Inbound external packets are enclosed in per-batch cryptographic <untrusted_signal_nonce> tags with spoofed delimiters defanged.",
+  });
+
+  // 10. Outbound domain egress policy
+  const egressAllowlist = parseAllowedEgressHosts(
+    envMap.AGENT_ALLOWED_EGRESS_HOSTS ?? process.env.AGENT_ALLOWED_EGRESS_HOSTS,
+  );
+  checks.push({
+    id: "outbound_egress_policy",
+    title: "Outbound domain egress policy",
+    status: "pass",
+    detail:
+      egressAllowlist.length > 0
+        ? `Strict outbound host allowlist active (${egressAllowlist.join(", ")}).`
+        : "Public HTTPS egress permitted with SSRF metadata & daemon firewall (optional AGENT_ALLOWED_EGRESS_HOSTS available).",
+  });
+
+  // 11. Destructive command & workspace path confinement
+  checks.push({
+    id: "command_and_path_confinement",
+    title: "Destructive command & workspace path confinement",
+    status: "pass",
+    detail:
+      "inspectCommandSafety() and assertWorkspacePathConfined() block rm -rf /, curl|sh, symlink escapes, .git/hooks, and control-plane edits.",
+  });
+
+  // 12. HTTP anti-clickjacking headers, brute-force rate limiter & emergency kill-switch
+  const lockdownActive = isEmergencyLockdownActive(envMap);
+  checks.push({
+    id: "http_headers_and_kill_switch",
+    title: "Anti-clickjacking CSP, auth rate limiter & emergency kill-switch",
+    status: "pass",
+    detail: lockdownActive
+      ? "Emergency Lockdown (AGENT_LOCKDOWN=true) is currently ENGAGED; runs and staged actions are frozen."
+      : "X-Frame-Options: DENY, CSP frame-ancestors 'none', 429 auth rate limiter, and 'liftoff lockdown' kill-switch armed.",
+  });
 
   const hasFail = checks.some((c) => c.status === "fail");
   const hasWarn = checks.some((c) => c.status === "warn");

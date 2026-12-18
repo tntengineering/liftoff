@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="ma-title ma-desc">
+  <title id="ma-title">LiftOff multi-agent team topology</title>
+  <desc id="ma-desc">Dark-theme AGENT_MODE=team pipeline showing Signals entering a read-only Orchestrator, fanning out to isolated Researcher and Implementer sandboxes, and passing through a cross-model QA Reviewer.</desc>
+  <defs>
+    <marker id="ma-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#E32A01" />
+    </marker>
+    <marker id="ma-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#B8B8B2" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="320" fill="#0E0E0E" />
+  <rect x="0.5" y="0.5" width="1199" height="319" fill="none" stroke="#282828" stroke-width="1" />
+
+  <g font-family="'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <rect x="36" y="48" width="208" height="196" fill="#161616" stroke="#282828" stroke-width="1" />
+    <text x="56" y="84" fill="#F5F5F3" font-size="15" font-weight="600">Signals &amp; playbook</text>
+    <text x="56" y="118" fill="#B8B8B2" font-size="12.5">Scrubbed API packets</text>
+    <text x="56" y="144" fill="#B8B8B2" font-size="12.5">Compacted memory</text>
+    <text x="56" y="170" fill="#B8B8B2" font-size="12.5">Active learned rules</text>
+
+    <line x1="244" y1="146" x2="286" y2="146" stroke="#B8B8B2" stroke-width="1.5" marker-end="url(#ma-ink)" />
+
+    <rect x="294" y="48" width="240" height="196" fill="#161616" stroke="#282828" stroke-width="1" />
+    <text x="314" y="84" fill="#F5F5F3" font-size="15" font-weight="600">Orchestrator</text>
+    <text x="314" y="118" fill="#B8B8B2" font-size="12.5">Splits signal batch into</text>
+    <text x="314" y="138" fill="#B8B8B2" font-size="12.5">role-scoped tasks.</text>
+    <text x="314" y="196" fill="#FF784F" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">sandbox: read-only</text>
+
+    <line x1="534" y1="98" x2="582" y2="98" stroke="#E32A01" stroke-width="1.5" marker-end="url(#ma-primary)" />
+    <line x1="534" y1="194" x2="582" y2="194" stroke="#E32A01" stroke-width="1.5" marker-end="url(#ma-primary)" />
+
+    <rect x="590" y="48" width="268" height="90" fill="#161616" stroke="#282828" stroke-width="1" />
+    <text x="610" y="78" fill="#F5F5F3" font-size="14" font-weight="600">Researcher</text>
+    <text x="610" y="102" fill="#FF784F" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">claude / gemini / ollama</text>
+    <text x="610" y="122" fill="#B8B8B2" font-size="12">Isolated task directory</text>
+
+    <rect x="590" y="154" width="268" height="90" fill="#161616" stroke="#282828" stroke-width="1" />
+    <text x="610" y="184" fill="#F5F5F3" font-size="14" font-weight="600">Implementer</text>
+    <text x="610" y="208" fill="#FF784F" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">codex / opencode / custom</text>
+    <text x="610" y="228" fill="#B8B8B2" font-size="12">SQLite stage checkpoint</text>
+
+    <line x1="858" y1="98" x2="906" y2="98" stroke="#B8B8B2" stroke-width="1.5" marker-end="url(#ma-ink)" />
+    <line x1="858" y1="194" x2="906" y2="194" stroke="#B8B8B2" stroke-width="1.5" marker-end="url(#ma-ink)" />
+
+    <rect x="914" y="48" width="250" height="196" fill="#161616" stroke="#F5F5F3" stroke-width="1.5" />
+    <text x="934" y="84" fill="#F5F5F3" font-size="15" font-weight="600">Cross-model QA gate</text>
+    <text x="934" y="118" fill="#B8B8B2" font-size="12.5">Verifies citations and</text>
+    <text x="934" y="138" fill="#B8B8B2" font-size="12.5">playbook rules (read-only).</text>
+    <text x="934" y="190" fill="#86EFAC" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">Pass -&gt; Secret scan</text>
+    <text x="934" y="214" fill="#FDBA74" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">Reject -&gt; 1-pass revision</text>
+
+    <path d="M 1039 244 L 1039 278 L 724 278 L 724 248" fill="none" stroke="#E32A01" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#ma-primary)" />
+    <text x="882" y="298" text-anchor="middle" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">1-pass targeted revision on rejected drafts</text>
+  </g>
+</svg>

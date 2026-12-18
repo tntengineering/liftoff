@@ -48,20 +48,23 @@ Prefer configuring settings in a browser window? Start the local-only Setup Stud
 cd ~/CloudAgents/my-cloud-agent && npm run setup
 ```
 
-![LiftOff local Setup Studio at http://127.0.0.1:8080/setup](../../assets/setup-wizard-preview.svg)
+<div class="liftoff-themed-diagram">
+  <img class="diagram-light" src="/liftoff/assets/setup-wizard-preview.svg" alt="LiftOff local Setup Studio Console at http://127.0.0.1:8080/setup" width="1200" height="560" />
+  <img class="diagram-dark" src="/liftoff/assets/setup-wizard-preview-dark.svg" alt="LiftOff local Setup Studio Console at http://127.0.0.1:8080/setup" width="1200" height="560" />
+</div>
 
 Every control in `/setup` writes to the same `agent.config.env`, `agent/RUBRIC.md`, and `agent/connectors.json` files managed by `liftoff_configure_agent` in chat.
 
 ## Deploy to any cloud host
 
-| Platform | Provisioning command |
+| Platform | Unified CLI command (`$0/mo` Free-Tier Guard armed) |
 |---|---|
-| **Google Cloud Platform (GCP)** | `./deploy/provision-gcp.sh` |
-| **AWS (Lightsail + S3)** | `./deploy/provision-lightsail.sh` |
-| **Microsoft Azure** | `./deploy/provision-azure.sh` |
-| **DigitalOcean** | `./deploy/provision-digitalocean.sh` |
-| **Cloudflare (R2 + Containers)** | `./deploy/provision-cloudflare.sh` |
-| **Linode (Akamai Cloud)** | `./deploy/provision-linode.sh` |
-| **Fly.io (Machines + Tigris S3)** | `./deploy/provision-fly.sh` |
-| **Hetzner / Any SSH VPS** | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
-| **Docker Compose** | `docker compose up -d --build` |
+| **Google Cloud Platform (GCP)** | `liftoff deploy -c gcp` |
+| **Cloudflare (R2 + Zero Trust Access)** | `liftoff deploy -c cloudflare` |
+| **AWS (Lightsail + S3)** | `liftoff deploy -c aws` |
+| **Microsoft Azure** | `liftoff deploy -c azure` |
+| **DigitalOcean** | `liftoff deploy -c digitalocean --allow-paid` |
+| **Linode (Akamai Cloud)** | `liftoff deploy -c linode --allow-paid` |
+| **Fly.io (Machines + Tigris S3)** | `liftoff deploy -c fly --allow-paid` |
+| **Hetzner Cloud / Any SSH VPS** | `liftoff deploy -c hetzner --allow-paid` |
+| **Docker Compose** | `liftoff deploy -c docker` |

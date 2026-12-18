@@ -3,7 +3,10 @@ title: Multi-agent teams
 description: Run unattended Orchestrator, Specialist, and Independent QA Reviewer workflows across subscription and open-weight models.
 ---
 
-![LiftOff multi-agent team topology](../../assets/multi-agent-banner.svg)
+<div class="liftoff-themed-diagram">
+  <img class="diagram-light" src="/liftoff/assets/multi-agent-banner.svg" alt="LiftOff multi-agent team topology" width="1200" height="320" />
+  <img class="diagram-dark" src="/liftoff/assets/multi-agent-banner-dark.svg" alt="LiftOff multi-agent team topology" width="1200" height="320" />
+</div>
 
 Setting `AGENT_MODE="team"` activates LiftOff's multi-agent orchestration engine (`src/agent/team.ts`), configured via `agent/team.json` and Markdown role prompts in `agent/roles/`.
 

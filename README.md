@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="LiftOff: 24/7 Cloud AI Agents on Subscriptions or Open-Source Models" width="1200" height="420" fetchpriority="high" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg" />
+    <img src="docs/assets/banner.svg" alt="LiftOff: Run AI Agents 24/7 on Any Cloud With Zero Token Bills" width="1200" height="420" fetchpriority="high" />
+  </picture>
 </p>
 
 <h1 align="center">LiftOff</h1>
@@ -72,7 +75,10 @@ Cloud coding sessions (Codex Cloud, Claude Code on the web) and scheduled chat p
 ## True Team Multiplayer vs. Sharing Claude Artifacts
 
 <p align="center">
-  <img src="docs/assets/dashboard-preview.svg" alt="LiftOff Shared Multiplayer Team Workspace Preview" width="1200" height="460" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-preview-dark.svg" />
+    <img src="docs/assets/dashboard-preview.svg" alt="LiftOff Shared Multiplayer Team Console (/team)" width="1200" height="460" />
+  </picture>
 </p>
 
 When you share a **Claude Artifact** and a teammate clicks **"Remix / Edit"**, Claude forks a disconnected private copy into their personal chat. Within days, four people hold four links with different numbers.
@@ -92,7 +98,10 @@ LiftOff hosts **one live workspace** (`/team`, documented in [`docs/MULTIPLAYER.
 ## Local AI MCP Bridge: Query Your Cloud Agent's SQLite Brain Instantly
 
 <p align="center">
-  <img src="docs/assets/shared-brain-banner.svg" alt="LiftOff Shared SQLite Brain: Analyze Once in the Cloud, Query Locally via MCP" width="1200" height="320" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/shared-brain-banner-dark.svg" />
+    <img src="docs/assets/shared-brain-banner.svg" alt="LiftOff Shared SQLite Brain: Analyze Once in the Cloud, Query Locally via MCP" width="1200" height="320" />
+  </picture>
 </p>
 
 Without LiftOff, asking your local AI *"What is blocked today?"* forces it to re-query raw issue trackers, chat channels, and CRMs from scratch, burning context tokens and missing items teammates already resolved.
@@ -169,7 +178,10 @@ Turn an existing **Claude Artifact**, GitHub Gist, or web prototype into an auth
 ## Multi-Agent Teams (`AGENT_MODE=team`) vs. Desktop Chat Threads
 
 <p align="center">
-  <img src="docs/assets/multi-agent-banner.svg" alt="LiftOff Multi-Agent Team Topology: Orchestrator, Specialists, and Independent QA Reviewer" width="1200" height="320" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/multi-agent-banner-dark.svg" />
+    <img src="docs/assets/multi-agent-banner.svg" alt="LiftOff Multi-Agent Team Topology: Orchestrator, Specialists, and Independent QA Reviewer" width="1200" height="320" />
+  </picture>
 </p>
 
 Parallel threads in Codex Desktop or Claude Desktop require you at the keyboard. LiftOff's `Orchestrator -> Implementers -> QA Reviewer` topology ([`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md)) runs unattended:
@@ -211,7 +223,10 @@ cd ~/CloudAgents/my-cloud-agent && npm run setup
 Opens **`http://127.0.0.1:8080/setup`** (with Light and Dark themes) for readiness checks, Artifact URL replication, local Claude/Codex connector sync, plain-English scheduling, multi-account bounce-back, and local practice runs:
 
 <p align="center">
-  <img src="docs/assets/setup-wizard-preview.svg" alt="LiftOff Optional Local Setup Studio at http://127.0.0.1:8080/setup" width="1200" height="560" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/setup-wizard-preview-dark.svg" />
+    <img src="docs/assets/setup-wizard-preview.svg" alt="LiftOff Optional Local Setup Studio Console at http://127.0.0.1:8080/setup" width="1200" height="560" />
+  </picture>
 </p>
 
 ---
@@ -240,7 +255,10 @@ LiftOff uses **zero cloud SDKs** and **zero runtime npm dependencies**. Deploy f
 ## Multi-Account Bounce-Back, Usage Alerts & Mid-Task Continuation
 
 <p align="center">
-  <img src="docs/assets/fleet-and-failover-preview.svg" alt="LiftOff Agents, Cost, and Multi-Account Failover View (/agents)" width="1200" height="540" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/fleet-and-failover-preview-dark.svg" />
+    <img src="docs/assets/fleet-and-failover-preview.svg" alt="LiftOff Agents, Cost, and Multi-Account Failover Console (/agents)" width="1200" height="540" />
+  </picture>
 </p>
 
 When an unattended agent hits a 5-hour or weekly usage cap mid-run, LiftOff saves in-flight progress outside the CLI's proprietary chat session so work continues on another seat of the **same model** or **another model entirely** ([`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
@@ -350,7 +368,18 @@ Inspired by production operations at **TNT Growth**:
 - **Optional Human-in-the-Loop Action Queue (`ACTION_QUEUE_ENABLED=true`):** Keeps unattended runs read-only while staging outbound actions (`slack_message`, `teams_message`, `webhook_post`, `http_request`) in SQLite for 1-click **Approve & Execute** in `/actions` or `liftoff_approve_action` MCP.
 - **Heartbeat & Token-Expiry Watchdog (`liftoff watchdog` / `/api/watchdog`):** Detects expired subscription OAuth tokens, connector `401`/`403` errors, usage exhaustion, or missed schedule windows (`WATCHDOG_MAX_STALE_HOURS`), sending deduplicated Slack/Teams/Webhook alerts and optional dead-man's-switch pings (`HEARTBEAT_PING_URL`).
 - <a id="memory-and-self-improvement"></a>**Context Compaction & Override Learning (`src/agent/memory.ts`):** Maintains bounded cross-run memory synced to `agent/workspace/.memory/MEMORY.md` and learns from human overrides (`propose` or `autonomous` on `/memory`).
-- <a id="crash-proof-recovery"></a>**Zero-Persistence Secrets, SSRF Firewall & Tamper-Evident Audit Chain (`liftoff security-audit`):** Cloud runs mount Secret Manager tokens exclusively into mode-`0600` RAM `tmpfs` (`/run/<slug>`) and wipe them on exit; `assertSafeExternalUrl()` blocks SSRF to `169.254.169.254` / `metadata.google.internal` / RFC1918 LANs; `db.scanForSecrets()` enforces a `HOLD.md` outbound publication kill-switch; and `security_audit_log` records a verifiable SHA-256 hash chain.
+- <a id="crash-proof-recovery"></a>**12-Layer Defense-in-Depth Security & Emergency Kill-Switch (`liftoff security-audit` & `liftoff lockdown`):**
+  1. **Prompt-Injection Canary & Read-Only Sandbox:** Wraps untrusted inbound packets in randomized `<untrusted_signal_nonce>` tags with spoofed delimiters defanged (`quarantineUntrustedSignal()`), evaluated inside `AGENT_SANDBOX=read-only` and single-statement `SELECT` SQL guards.
+  2. **Outbound Domain Egress Allowlist & SSRF Firewall:** Restricts outbound domains via `AGENT_ALLOWED_EGRESS_HOSTS` while unconditionally blocking `169.254.169.254`, `metadata.google.internal`, RFC1918 LANs, and loopback daemon ports (`11434` Ollama).
+  3. **Command Firewall, Symlink Jail, `/actions` Queue & Anti-Clickjacking CSP:** `inspectCommandSafety()` blocks `rm -rf /`, `curl | sh`, and `chmod 777`; `assertWorkspacePathConfined()` blocks `..` traversal, symlinks, and `.git/hooks`; HTTP responses enforce `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`, and `HTTP 429` brute-force auth rate limiting.
+  4. **RAM `tmpfs` Vault, `HOLD.md` Gate, SHA-256 Audit Chain & `liftoff lockdown`:** Cloud runs materialize secrets exclusively into mode-`0600` `/run/<slug>` RAM `tmpfs` (wiped on exit), scan outbound SQLite/Postgres data for leaked keys, chain security events with SHA-256 hashes, and provide a 1-command `liftoff lockdown` brake.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/security-defense-banner-dark.svg" />
+    <img src="docs/assets/security-defense-banner.svg" alt="LiftOff 12-Layer Defense-in-Depth Security Architecture" width="1200" height="340" />
+  </picture>
+</p>
 - <a id="optional-team-dashboard"></a>**Optional Stateless UI:** Deploy on Cloud Run behind IAP, Cloudflare, DigitalOcean, Fly.io, Render, Railway, or Docker, or disable the HTTP UI with `UI_ENABLED=false`.
 
 ```mermaid
@@ -360,7 +389,7 @@ flowchart LR
   SUB["Subscriptions & Open Models (+ Bounce-Back Chain)"] --> VM
   SEC["Secret Manager -> RAM tmpfs (/run/agent)"] --> VM
   VM -->|"WAL + VACUUM INTO + Secret Scan"| DB["Embedded SQLite (agent.db)"]
-  DB <-->|"Optimistic Sync + 90d Backups + Notes"| OBJ["Object Storage (GCS / S3 / R2 / Local)"]
+  DB <-->|"Optimistic Sync + Backups + Postgres/Turso Mirror"| OBJ["Object Storage (GCS / S3 / R2 / Local)"]
   OBJ <-->|"Stateless Read + Append-Only Events"| UI["Optional Web App & Local AI MCP"]
 ```
 

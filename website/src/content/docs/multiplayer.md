@@ -3,7 +3,10 @@ title: Team multiplayer & playbook
 description: Collaborate in one live workspace with Editor and Viewer roles, @teammate assignments, a shared Playbook, and 1-click version rollback.
 ---
 
-![LiftOff shared team workspace](../../assets/dashboard-preview.svg)
+<div class="liftoff-themed-diagram">
+  <img class="diagram-light" src="/liftoff/assets/dashboard-preview.svg" alt="LiftOff shared team console (/team)" width="1200" height="460" />
+  <img class="diagram-dark" src="/liftoff/assets/dashboard-preview-dark.svg" alt="LiftOff shared team console (/team)" width="1200" height="460" />
+</div>
 
 Sharing a consumer chat **Artifact** and clicking **Remix / Edit** forks a disconnected personal copy into one person's chat. LiftOff hosts a single shared workspace (`/team`) where human decisions write back to `agent.db` and train tomorrow's scheduled run.
 

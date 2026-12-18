@@ -3,7 +3,10 @@ title: Local AI MCP bridge
 description: Query your cloud agent's persistent SQLite database and configure agents directly from Claude Desktop, Claude Code, Codex, and Gemini CLI.
 ---
 
-![LiftOff local AI SQLite MCP bridge](../../assets/shared-brain-banner.svg)
+<div class="liftoff-themed-diagram">
+  <img class="diagram-light" src="/liftoff/assets/shared-brain-banner.svg" alt="LiftOff local AI SQLite MCP bridge" width="1200" height="320" />
+  <img class="diagram-dark" src="/liftoff/assets/shared-brain-banner-dark.svg" alt="LiftOff local AI SQLite MCP bridge" width="1200" height="320" />
+</div>
 
 Without LiftOff, asking your local AI *"What is urgent today?"* forces it to re-poll Slack, Jira, HubSpot, and GitHub from scratch, burning context window tokens and missing items teammates already resolved.
 

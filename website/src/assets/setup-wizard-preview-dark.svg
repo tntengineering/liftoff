@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="sw-title sw-desc">
+  <title id="sw-title">LiftOff local Setup Studio Console at http://127.0.0.1:8080/setup</title>
+  <desc id="sw-desc">Dark-theme sidebar console view of http://127.0.0.1:8080/setup showing Setup Studio navigation rail, readiness checks, Free-Tier Guard banner, Postgres/SQLite mirror, multi-account bounce-back, and multi-cloud deploy.</desc>
+
+  <rect x="0" y="0" width="1200" height="560" fill="#0E0E0E" />
+  <rect x="0.5" y="0.5" width="1199" height="559" fill="none" stroke="#282828" stroke-width="1" />
+
+  <g font-family="'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <rect x="24" y="20" width="1152" height="520" fill="#161616" stroke="#282828" stroke-width="1" />
+
+    <!-- Left Setup Studio Navigation Rail -->
+    <rect x="24" y="20" width="216" height="520" fill="#202020" stroke="#282828" stroke-width="1" />
+    <text x="42" y="52" fill="#F5F5F3" font-size="14" font-weight="600">Setup Studio</text>
+    <line x1="38" y1="70" x2="226" y2="70" stroke="#282828" stroke-width="1" />
+
+    <text x="42" y="96" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="10">CONFIGURATION</text>
+    <rect x="36" y="108" width="192" height="28" rx="2" fill="#E32A01" />
+    <text x="48" y="126" fill="#FFFFFF" font-size="12" font-weight="600">AI &amp; Bounce-Back</text>
+    <text x="42" y="160" fill="#B8B8B2" font-size="12">Cloud &amp; Failsafe</text>
+    <text x="42" y="188" fill="#B8B8B2" font-size="12">Connectors &amp; DB</text>
+    <text x="42" y="216" fill="#B8B8B2" font-size="12">Artifact Host</text>
+
+    <line x1="38" y1="242" x2="226" y2="242" stroke="#282828" stroke-width="1" />
+    <text x="42" y="268" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="10">READINESS</text>
+    <text x="42" y="294" fill="#86EFAC" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">claude: signed in</text>
+    <text x="42" y="318" fill="#86EFAC" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">codex: signed in</text>
+    <text x="42" y="342" fill="#86EFAC" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">gemini: signed in</text>
+    <text x="42" y="366" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">Free-Tier: $0.00</text>
+    <text x="42" y="390" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">12/12 Sec Checks</text>
+
+    <rect x="36" y="476" width="192" height="36" rx="2" fill="#282828" stroke="#52524E" stroke-width="1" />
+    <text x="132" y="499" text-anchor="middle" fill="#F5F5F3" font-size="12" font-weight="500">Sync local MCPs</text>
+
+    <!-- Sticky Console Top Bar -->
+    <rect x="240" y="20" width="936" height="50" fill="#0E0E0E" stroke="#282828" stroke-width="1" />
+    <rect x="260" y="31" width="440" height="28" rx="2" fill="#161616" stroke="#282828" stroke-width="1" />
+    <text x="274" y="49" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11">http://127.0.0.1:8080/setup  (local bind only)</text>
+    <rect x="1032" y="31" width="124" height="28" rx="2" fill="#202020" stroke="#52524E" stroke-width="1" />
+    <text x="1094" y="49" text-anchor="middle" fill="#F5F5F3" font-size="11.5" font-weight="500">Switch theme</text>
+
+    <!-- Readiness & Database Banner -->
+    <rect x="268" y="90" width="880" height="50" rx="2" fill="#14261C" stroke="#22C55E" stroke-width="1" />
+    <text x="288" y="120" fill="#86EFAC" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5" font-weight="600">Free-Tier Guard: $0.00/mo armed  |  DB: Unlimited SQLite + Postgres  |  API tokens: $0.00</text>
+
+    <!-- Main Configuration Workspace (268..1148) -->
+    <text x="268" y="176" fill="#F5F5F3" font-size="16" font-weight="600">Schedule, model &amp; multi-account bounce-back</text>
+
+    <!-- Row 1 -->
+    <text x="268" y="206" fill="#B8B8B2" font-size="12" font-weight="500">Agent name</text>
+    <rect x="268" y="216" width="424" height="36" rx="2" fill="#202020" stroke="#52524E" stroke-width="1" />
+    <text x="282" y="239" fill="#F5F5F3" font-size="12.5">Inbound Lead &amp; SLA Triage</text>
+
+    <text x="716" y="206" fill="#B8B8B2" font-size="12" font-weight="500">Primary engine</text>
+    <rect x="716" y="216" width="432" height="36" rx="2" fill="#202020" stroke="#52524E" stroke-width="1" />
+    <text x="730" y="239" fill="#F5F5F3" font-size="12.5">ChatGPT Codex Subscription</text>
+
+    <!-- Row 2 -->
+    <text x="268" y="278" fill="#B8B8B2" font-size="12" font-weight="500">Schedule</text>
+    <rect x="268" y="288" width="424" height="36" rx="2" fill="#202020" stroke="#52524E" stroke-width="1" />
+    <text x="282" y="311" fill="#F5F5F3" font-size="12.5">Weekdays at 7:30am</text>
+
+    <text x="716" y="278" fill="#B8B8B2" font-size="12" font-weight="500">External DB mirror</text>
+    <rect x="716" y="288" width="432" height="36" rx="2" fill="#202020" stroke="#52524E" stroke-width="1" />
+    <text x="730" y="311" fill="#F5F5F3" font-size="12.5">PostgreSQL (Neon / Supabase) + SQLite</text>
+
+    <!-- Row 3 -->
+    <text x="268" y="350" fill="#B8B8B2" font-size="12" font-weight="500">Backup account chain</text>
+    <rect x="268" y="360" width="676" height="36" rx="2" fill="#202020" stroke="#52524E" stroke-width="1" />
+    <text x="282" y="383" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">codex:seat2, codex:seat3, claude, ollama</text>
+
+    <rect x="964" y="360" width="184" height="36" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <text x="1056" y="383" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="600">Save settings</text>
+
+    <line x1="268" y1="418" x2="1148" y2="418" stroke="#282828" stroke-width="1" />
+
+    <!-- Multi-Cloud Deploy & Practice Run -->
+    <text x="268" y="448" fill="#F5F5F3" font-size="14.5" font-weight="600">Multi-cloud deploy &amp; practice test</text>
+    <rect x="268" y="464" width="480" height="38" rx="2" fill="#202020" stroke="#52524E" stroke-width="1" />
+    <text x="282" y="488" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">liftoff deploy -c cloudflare --model qwen3:0.6b</text>
+
+    <rect x="768" y="464" width="184" height="38" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <text x="860" y="488" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="600">Run practice test</text>
+
+    <rect x="968" y="464" width="180" height="38" rx="2" fill="#202020" stroke="#52524E" stroke-width="1" />
+    <text x="1058" y="488" text-anchor="middle" fill="#F5F5F3" font-size="12" font-weight="500">12-pt Security</text>
+  </g>
+</svg>

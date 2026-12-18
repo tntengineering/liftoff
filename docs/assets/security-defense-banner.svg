@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="sd-title sd-desc">
+  <title id="sd-title">LiftOff 12-layer defense-in-depth security architecture</title>
+  <desc id="sd-desc">Four sequential security gates protecting cloud agents: Gate 1 Prompt Canary and Read-Only Sandbox, Gate 2 Domain Egress Allowlist and SSRF Firewall, Gate 3 Command Firewall and Human Approvals, and Gate 4 RAM tmpfs Vault, SHA-256 Audit Chain, and Emergency Lockdown.</desc>
+  <defs>
+    <marker id="sd-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#E32A01" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="340" fill="#F8F8F6" />
+  <rect x="0.5" y="0.5" width="1199" height="339" fill="none" stroke="#E2E1DC" stroke-width="1" />
+
+  <g font-family="'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <!-- Gate 1 (32..292, w=260, h=256) -->
+    <rect x="32" y="42" width="260" height="256" fill="#FFFFFF" stroke="#E2E1DC" stroke-width="1" />
+    <rect x="48" y="58" width="228" height="28" rx="2" fill="#E32A01" />
+    <text x="162" y="76" text-anchor="middle" fill="#FFFFFF" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5" font-weight="700">GATE 1: PROMPT CANARY</text>
+    <text x="48" y="118" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">&lt;untrusted_signal_nonce&gt;</text>
+    <text x="48" y="148" fill="#444440" font-size="12">Defangs spoofed tags</text>
+    <text x="48" y="178" fill="#444440" font-size="12">AGENT_SANDBOX=read-only</text>
+    <text x="48" y="208" fill="#444440" font-size="12">Single-stmt SELECT SQL</text>
+    <text x="48" y="268" fill="#14532D" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11">Blocks override hijacks</text>
+
+    <line x1="292" y1="170" x2="318" y2="170" stroke="#E32A01" stroke-width="1.5" marker-end="url(#sd-primary)" />
+
+    <!-- Gate 2 (324..584, w=260, h=256) -->
+    <rect x="324" y="42" width="260" height="256" fill="#FFFFFF" stroke="#E2E1DC" stroke-width="1" />
+    <rect x="340" y="58" width="228" height="28" rx="2" fill="#111110" />
+    <text x="454" y="76" text-anchor="middle" fill="#F4F3F0" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5" font-weight="700">GATE 2: EGRESS &amp; SSRF</text>
+    <text x="340" y="118" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">ALLOWED_EGRESS_HOSTS</text>
+    <text x="340" y="148" fill="#444440" font-size="12">169.254.169.254 blocked</text>
+    <text x="340" y="178" fill="#444440" font-size="12">RFC1918 LANs blocked</text>
+    <text x="340" y="208" fill="#444440" font-size="12">127.0.0.1:11434 loopback</text>
+    <text x="340" y="268" fill="#14532D" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11">Blocks data exfiltration</text>
+
+    <line x1="584" y1="170" x2="610" y2="170" stroke="#E32A01" stroke-width="1.5" marker-end="url(#sd-primary)" />
+
+    <!-- Gate 3 (616..876, w=260, h=256) -->
+    <rect x="616" y="42" width="260" height="256" fill="#FFFFFF" stroke="#E2E1DC" stroke-width="1" />
+    <rect x="632" y="58" width="228" height="28" rx="2" fill="#111110" />
+    <text x="746" y="76" text-anchor="middle" fill="#F4F3F0" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5" font-weight="700">GATE 3: EXEC &amp; HTTP</text>
+    <text x="632" y="118" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">inspectCommandSafety()</text>
+    <text x="632" y="148" fill="#444440" font-size="12">Symlink &amp; .git/hooks jail</text>
+    <text x="632" y="178" fill="#444440" font-size="12">/actions human approval</text>
+    <text x="632" y="208" fill="#444440" font-size="12">X-Frame: DENY + 429 limit</text>
+    <text x="632" y="268" fill="#14532D" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11">Blocks rogue mutations</text>
+
+    <line x1="876" y1="170" x2="902" y2="170" stroke="#E32A01" stroke-width="1.5" marker-end="url(#sd-primary)" />
+
+    <!-- Gate 4 (908..1168, w=260, h=256) -->
+    <rect x="908" y="42" width="260" height="256" fill="#FFFFFF" stroke="#111110" stroke-width="1.5" />
+    <rect x="924" y="58" width="228" height="28" rx="2" fill="#E32A01" />
+    <text x="1038" y="76" text-anchor="middle" fill="#FFFFFF" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5" font-weight="700">GATE 4: VAULT &amp; BRAKE</text>
+    <text x="924" y="118" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">/run/&lt;slug&gt; RAM tmpfs</text>
+    <text x="924" y="148" fill="#444440" font-size="12">Wiped via trap on exit</text>
+    <text x="924" y="178" fill="#444440" font-size="12">HOLD.md secret scanner</text>
+    <text x="924" y="208" fill="#444440" font-size="12">SHA-256 audit log chain</text>
+    <text x="924" y="268" fill="#C22500" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11">liftoff lockdown armed</text>
+  </g>
+</svg>

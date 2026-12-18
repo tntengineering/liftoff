@@ -73,6 +73,7 @@ import {
   formatSecurityAuditText,
   runSecurityAudit,
 } from "./security/audit.ts";
+import { setEmergencyLockdownState } from "./security/defense-layers.ts";
 import { estimateFleetInfraCost, formatFleetCostText } from "./onboarding/cost.ts";
 import {
   addFleetAgent,
@@ -114,7 +115,8 @@ Easy Onboarding & Day-2 Commands:
                         Starts on $0.00/mo free infra; pauses & alerts before any paid host unless --allow-paid is passed.
                         Pass --model <tag> (e.g. qwen3:0.6b) to auto-install open-weight Ollama models on the VM.
   models <subcommand>   Manage open-weight VM models (list | install <model> [--ssh user@ip | --gcp] [--dry-run])
-  security-audit        Run 8-point security, SSRF firewall, secret hygiene & SHA-256 audit-chain verification (--fix, --json)
+  security-audit        Run 12-point defense-in-depth security, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
+  lockdown / unlock     Engage or clear the 1-command Emergency Kill-Switch (freezes runs & outbound staged actions)
   install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)
   create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
@@ -571,6 +573,7 @@ async function main(): Promise<void> {
       "allow-paid": { type: "boolean", default: false },
       engine: { type: "string" },
       limit: { type: "string" },
+      reason: { type: "string" },
       "auth-env": { type: "string" },
       "interval-secs": { type: "string" },
       "dry-run": { type: "boolean", default: false },
@@ -1461,6 +1464,26 @@ async function main(): Promise<void> {
       throw new Error(
         `Unknown agents subcommand "${sub}". Expected: list | add | pause | resume | remove | add-role | pause-role | resume-role | remove-role`,
       );
+    }
+    case "lockdown":
+    case "unlock": {
+      const engaged = command === "lockdown";
+      const res = setEmergencyLockdownState({
+        repoDir: process.cwd(),
+        engaged,
+        actor: process.env.USER ?? "cli",
+        reason: values.reason,
+      });
+      if (values.json) {
+        console.log(JSON.stringify(res, null, 2));
+      } else {
+        console.log(
+          engaged
+            ? `[LOCKDOWN ENGAGED] Scheduled runs and outbound staged actions are frozen (${res.configPath}). Run 'liftoff unlock' to resume.`
+            : `[UNLOCKED] Cleared AGENT_LOCKDOWN in ${res.configPath}. Run 'liftoff resume' when ready to restart scheduled runs.`,
+        );
+      }
+      break;
     }
     case "db-sync": {
       if (values.engine) {

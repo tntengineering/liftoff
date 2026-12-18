@@ -243,11 +243,26 @@ jobs:
                 }
               }
 
-              // Security audit tab switcher (Prompt -> CLI)
+              // Security audit tab switcher (Prompt -> CLI -> Lockdown) + Interactive Isometric Threat Simulator
               await page.click("#sec-tab-cli");
               const secCmdTxt = await page.textContent("#sec-cmd-code");
               if (!secCmdTxt || !secCmdTxt.includes("liftoff security-audit")) {
                 throw new Error(`Security CLI tab failed, got: ${secCmdTxt}`);
+              }
+              await page.click("#sec-tab-lockdown");
+              const lockCmdTxt = await page.textContent("#sec-cmd-code");
+              if (!lockCmdTxt || !lockCmdTxt.includes("liftoff lockdown")) {
+                throw new Error(`Security Lockdown tab failed, got: ${lockCmdTxt}`);
+              }
+              for (const threatId of ["ssrf", "shell", "lockdown", "injection"]) {
+                await page.click(`#sec-sim-btn-${threatId}`);
+                if ((await page.getAttribute("#sec-sim-stage", "data-threat")) !== threatId) {
+                  throw new Error(`Security threat simulator did not switch to ${threatId}`);
+                }
+              }
+              await page.click('.sec-iso-gate[data-sec-gate="ssrf"]');
+              if ((await page.getAttribute("#sec-sim-stage", "data-threat")) !== "ssrf") {
+                throw new Error("Clicking isometric security gate did not select ssrf threat");
               }
 
               // Isometric 3D layer focus + scroll parallax + footer disclaimer check
@@ -278,6 +293,25 @@ jobs:
               }
               await page.goto("http://127.0.0.1:4321/liftoff/security/", { waitUntil: "networkidle" });
               await page.goto("http://127.0.0.1:4321/liftoff/getting-started/", { waitUntil: "networkidle" });
+
+              // Verify UI & architecture images automatically switch between Light and Dark SVGs on theme toggle
+              await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+              const lightImgVisible = await page.isVisible(".liftoff-themed-diagram .diagram-light");
+              const darkImgHiddenInLight = await page.isHidden(".liftoff-themed-diagram .diagram-dark");
+              if (!lightImgVisible || !darkImgHiddenInLight) {
+                throw new Error("Expected .diagram-light visible and .diagram-dark hidden in Light theme");
+              }
+              await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+              const darkImgVisible = await page.isVisible(".liftoff-themed-diagram .diagram-dark");
+              const lightImgHiddenInDark = await page.isHidden(".liftoff-themed-diagram .diagram-light");
+              const darkLoadedOk = await page.$eval(
+                ".liftoff-themed-diagram .diagram-dark",
+                (img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0,
+              );
+              if (!darkImgVisible || !lightImgHiddenInDark || !darkLoadedOk) {
+                throw new Error("Expected .diagram-dark visible and loaded when Starlight is in Dark theme");
+              }
+              await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
               const inlineH2Border = await page.$eval(
                 ".sl-heading-wrapper.level-h2 > h2",
                 (el) => getComputedStyle(el).borderTopWidth,

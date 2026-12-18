@@ -13,6 +13,7 @@ import {
   type SubscriptionCliExecutor,
 } from "../cli-runner/index.ts";
 import type { AgentConfig } from "../config.ts";
+import { assertNotInEmergencyLockdown } from "../security/defense-layers.ts";
 import { scanForLeakedSecrets } from "../security/redact.ts";
 import {
   AgentDatabase,
@@ -137,6 +138,7 @@ export async function runAgentPipeline(opts: {
   runId?: string;
 }): Promise<PipelineRunResult> {
   const { config, dryRun = false, force = false } = opts;
+  assertNotInEmergencyLockdown("autonomous pipeline run");
   const baseExecutor = opts.executor ?? new ProcessSubscriptionCliExecutor();
   const effectiveFallbacks = config.quotaPolicy === "automatic" ? config.fallbackTargets : [];
   const failoverExec =
