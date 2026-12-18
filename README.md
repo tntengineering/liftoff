@@ -12,6 +12,7 @@
 <p align="center">
   <a href="#why-liftoff">⚡ Why Not Just Claude Sessions?</a> •
   <a href="#multiplayer">👥 Team Multiplayer</a> •
+  <a href="#local-mcp-brain">🧠 Local AI MCP Bridge</a> •
   <a href="#zero-github-quickstart">🚀 Quickstart (No GitHub)</a> •
   <a href="#zero-code-connectors">🔌 Zero-Code Connectors</a> •
   <a href="#claude-artifacts">🎨 Move a Claude Artifact</a> •
@@ -28,6 +29,7 @@
 
 - 🚀 [**Plain-English, Zero-GitHub Onboarding**](#zero-github-quickstart) — Pre-install on your Claude Org / Codex fleet or click through the local browser wizard (`npm run setup`) with zero coding or `git` required.
 - 👥 [**True Team Multiplayer (Not Forked Chat Copies)**](#multiplayer) — Invite **Editors** & read-only **Viewers** right in the browser (`/team`), assign `@teammate` owners, edit your **Shared Playbook**, and customize your **Shared View** in plain English with 1-click version rollback.
+- 🧠 [**1-Click Local AI Brain (`liftoff mcp`)**](#local-mcp-brain) — Your local Claude Desktop, Claude Code, Codex, and Gemini sessions read your cloud agent's **already-analyzed SQLite database & team notes** in milliseconds instead of re-scraping Slack and ClickUp from scratch.
 - 💸 [**$0 Extra API Billing & Instant Account Switching**](#subscription-only-billing) — Runs on your existing flat-rate Claude, ChatGPT Codex, or Google Gemini subscription while actively blocking pay-per-token API keys (`/switch-account` swaps seats or providers in one step).
 - 🔌 [**Zero-Code Connectors & Slack/Webhook Alerts**](#zero-code-connectors) — Connect Slack, ClickUp, HubSpot, Linear, GitHub, Notion, REST JSON feeds, and outbound Slack/webhook digests via `/connect` or dropdowns with zero code changes.
 - 🎨 [**Drop-In Daily Claude Artifact Hosting**](#claude-artifacts) — Drop any `.html` or React `.jsx`/`.tsx` Claude Artifact into `agent/artifact/` to turn it into a permanent, authenticated team app with live SQLite data, 90-day history, and two-way saved edits.
@@ -76,6 +78,21 @@ LiftOff gives non-technical teams a **single live multiplayer workspace** (`/tea
 | **3-Way Human + AI Collaboration** | Artifact `window.storage` forms stay siloed inside the UI — **never go to Claude Memory** and **Scheduled Tasks cannot read/write them**. | **Unites UI forms + Scheduled AI:** Submissions via `window.storage` or `saveNote` feed directly into tomorrow's 7:00 AM AI run & self-improvement loop! |
 | **Plain-English Playbook & View Studio** | Requires re-prompting in one person's chat and re-sharing a new link. | Any **Editor** updates the plain-English **Shared Playbook** or customizes the **Shared Kanban / Scorecard View** right in Chrome. |
 | **Sharing with Execs & Clients** | Requires paid seats or exposes raw forkable prompts. | **1-click Browser Invites (`Editor` vs. `Viewer`):** Give execs or clients clean read-only access with **zero extra AI subscription seats**. |
+
+---
+
+<a id="local-mcp-brain"></a>
+## 🧠 Stop Re-Scraping Slack & ClickUp: Your Local AI Reads Your Cloud Agent's Brain
+
+Without LiftOff, every time you or a teammate ask local Claude *"What's late or blocked today?"*, Claude has to call raw Slack and ClickUp MCPs from scratch—burning 60 seconds, stuffing raw noise into your context window, and missing what teammates already marked handled.
+
+LiftOff flips that completely with a **built-in zero-dependency MCP server** (wired automatically during `/launch` or in **1 click** via the *Connect My Local Claude / Codex / Gemini* button in Setup—zero JSON editing!):
+
+1. **Cloud Agent Analyzes Once on Schedule:** Wakes up at 7:00 AM, paginates Slack + ClickUp + HubSpot, scores what is late vs. completed against your Shared Playbook, merges teammate overrides, and publishes `agent.db`.
+2. **Local Claude Desktop, Claude Code, Codex & Gemini Read `agent.db` First (<200ms):**
+   - Ask *"What's late today, and did Alex handle the Stripe ticket?"* from **any** window -> local Claude syncs the pre-computed SQLite findings (`liftoff_get_briefing` / `liftoff_query_items`) and answers immediately.
+   - Ask *"Which ClickUp list had the most slipped tasks over the last 6 weeks?"* -> local Claude runs read-only longitudinal SQL (`liftoff_sql_query`) across 90 days of snapshots.
+   - Say *"Mark Task #402 handled—shipped in PR #88"* -> `liftoff_save_update` writes straight back to the shared cloud dashboard so your whole team sees it!
 
 ---
 
@@ -320,6 +337,7 @@ npm run agent:serve
 | `npm run setup` | Opens the local point-and-click Setup Wizard (`http://127.0.0.1:8080/setup`). |
 | `npm run agent:fleet -- <cmd>` | Fleet & sub-agent manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`, `pause-role`). |
 | `npm run agent:cost` | Cross-platform monthly & month-to-date infra cost report (`--fleet`, `--live`, `--json`). |
+| `npm run agent:mcp-install` | 1-click connects Claude Desktop, Claude Code, Codex & Gemini to your pre-analyzed SQLite brain. |
 | `npm run agent:connect -- <p>` | Adds a zero-code connector, Slack/webhook digest, or MCP server (`agent/connectors.json` / `.mcp.json`). |
 | `npm run agent:artifact -- <f>` | Hosts an existing `.html` or `.jsx`/`.tsx` Claude Artifact live at `/` with SQLite data & saved notes. |
 | `npm run agent:import -- <dir>` | Copies an existing local agent folder into `agent/workspace/` (skipping `.env`/keys). |

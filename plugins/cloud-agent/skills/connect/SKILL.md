@@ -51,3 +51,13 @@ If the user has an HTML or React Claude Artifact that they want LiftOff to host 
    - `data.items` / `data.run` automatically display the latest daily SQLite evaluations!
    - `liftoff.saveNote({ targetId: item.itemId, priority: "high", note: "..." })` saves persistent team overrides straight back to cloud storage for tomorrow's run!
 3. Let them preview locally (`npm run agent:serve`) or push live (`npm run agent:cloud -- deploy`).
+
+---
+
+## C. Connecting the User's Local Claude / Codex / Gemini to LiftOff's Pre-Analyzed SQLite Brain
+
+If the user wants their local Claude Desktop, Claude Code, Codex, or Gemini chats to know what their cloud agent already analyzed (e.g. what's late, blocked, or completed in Slack & ClickUp without re-pulling raw messages!), run quietly:
+```bash
+npm run --silent agent:mcp-install
+```
+and let them know they can now ask *"What's late or urgent on my desk today?"* from any chat window!

@@ -173,3 +173,20 @@ export default function DailyOpsArtifact({ data, liftoff }) {
 - **`GET /?chromeless=1`** — Renders your custom Artifact full-bleed with zero LiftOff top bar (ideal for wallboard TVs or Notion/iframe embeds).
 - **`GET /?native=1`** — Views LiftOff's built-in standard dashboard anytime without deleting your Artifact.
 - **`GET /api/data?run=<optional-run-id>`** — Returns `{ agentName, viewer, run, runs, items, annotations, pipelineStatus }` as JSON.
+
+---
+
+## 3. Built-In LiftOff MCP Server (Let Your Local Claude / Codex / Gemini Read Your Cloud SQLite Brain!)
+
+Once your cloud agent analyzes Slack, ClickUp, HubSpot, Linear, or GitHub on a schedule, **your local AI sessions shouldn't waste 60 seconds and thousands of tokens re-pulling raw messages from scratch**.
+
+Click **`Connect My Local Claude / Codex / Gemini`** in `npm run setup` (or ask `/connect`, or run `npm run agent:mcp-install`) to auto-wire LiftOff's built-in MCP server across **Claude Desktop**, **Claude Code**, **OpenAI Codex**, and **Google Gemini**:
+
+| MCP Tool | What Local Claude / Codex / Gemini Gets Instantly |
+|---|---|
+| `liftoff_list_agents` | Discovers all autonomous agents in your fleet (`Engineering Desk`, `Client Retention`, `Churn Radar`). |
+| `liftoff_get_briefing` | Syncs the latest cloud `agent.db` + human dashboard overrides in milliseconds and returns what is late, blocked, urgent, and completed. |
+| `liftoff_query_items` | Filters pre-analyzed items by `priority`, `action_only`, `owner`, `source`, or search text. |
+| `liftoff_sql_query` | Runs read-only SQLite `SELECT` queries across 90 days of runs, items, annotations, and learned rules. |
+| `liftoff_save_update` | Saves `@owner` assignments, handled statuses, or notes from local chat straight back to the shared cloud dashboard! |
+| `liftoff_trigger_run` | Queues an immediate cloud run right from local chat. |

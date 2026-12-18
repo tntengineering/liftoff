@@ -6,6 +6,8 @@ export * from "./agent/report.ts";
 export * from "./agent/team.ts";
 export * from "./cli-runner/index.ts";
 export * from "./config.ts";
+export * from "./mcp/install.ts";
+export * from "./mcp/server.ts";
 export * from "./onboarding/cloud-ops.ts";
 export * from "./onboarding/cost.ts";
 export * from "./onboarding/fleet.ts";

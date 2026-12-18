@@ -356,13 +356,17 @@ export function renderSetupWizardPage(opts: {
     </section>
 
     <section class="card">
-      <h2>5. Test Locally &amp; Launch to the Cloud</h2>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:18px;">
+      <h2>5. Test Locally, Connect Your Local AI Apps &amp; Launch to the Cloud</h2>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
         <form method="POST" action="/setup/test-run" style="margin:0;">
           <button type="submit" class="btn btn-dark">Run a Practice Test Now</button>
         </form>
+        <form method="POST" action="/setup/install-mcp" style="margin:0;">
+          <button type="submit" class="btn btn-outline">Connect My Local Claude / Codex / Gemini</button>
+        </form>
         <a href="/" class="btn btn-outline">Open Dashboard Preview</a>
       </div>
+      <p style="margin:0 0 16px;font-size:13px;color:#475569;"><strong>Tip:</strong> Clicking <em>Connect My Local Claude / Codex / Gemini</em> lets your everyday desktop &amp; terminal chats read your cloud agent's already-analyzed SQLite findings (what's late, blocked, or completed) in milliseconds—instead of re-pulling Slack &amp; ClickUp from scratch!</p>
       <p style="margin:0;font-size:14px;color:#334155;"><strong>Ready to put it in the cloud?</strong> Open <code>claude</code> or <code>codex</code> in this folder and type:</p>
       <pre class="prompt-box">/launch</pre>
       <p style="margin:8px 0 0;font-size:13px;color:#64748b;">(Or paste: <em>"Read ONBOARDING.md and deploy my saved settings to Google Cloud step by step."</em>)</p>

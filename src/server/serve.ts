@@ -18,6 +18,7 @@ import {
 } from "../agent/team.ts";
 import { ProcessSubscriptionCliExecutor } from "../cli-runner/executor.ts";
 import { type AgentConfig, type CliProvider, loadConfig } from "../config.ts";
+import { installLiftoffMcpToLocalClients } from "../mcp/install.ts";
 import {
   runOnboardingPreflight,
   saveWizardSettings,
@@ -399,6 +400,22 @@ export async function startUiServer(opts: {
               res,
               `/setup?flash=${encodeURIComponent(
                 `Saved settings (${saved.scheduleSummary}). Click "Run a Practice Test Now" below to try it!`,
+              )}`,
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
+          }
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/install-mcp") {
+          try {
+            const installed = installLiftoffMcpToLocalClients({ agentRepoDir: config.repoDir });
+            redirect(
+              res,
+              `/setup?flash=${encodeURIComponent(
+                `Connected your local Claude Desktop, Claude Code, Codex & Gemini (${installed.length} apps) to this agent's SQLite brain!`,
               )}`,
             );
           } catch (err) {

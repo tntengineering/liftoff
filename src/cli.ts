@@ -46,6 +46,8 @@ import {
   removeFleetAgent,
   setAgentPausedState,
 } from "./onboarding/fleet.ts";
+import { installLiftoffMcpToLocalClients } from "./mcp/install.ts";
+import { startLiftoffMcpStdioServer } from "./mcp/server.ts";
 import { importLocalAgentFolder } from "./onboarding/importer.ts";
 import { installGlobalSkills, scaffoldAgentProject } from "./onboarding/scaffolder.ts";
 import { parseHumanSchedule } from "./onboarding/schedule.ts";
@@ -85,6 +87,8 @@ Easy Onboarding & Day-2 Commands:
   pause [slug]          Shorthand for \`liftoff agents pause [slug]\`
   resume [slug]         Shorthand for \`liftoff agents resume [slug]\`
   cost                  Platform-agnostic monthly & MTD infra cost report (--fleet, --live, --json)
+  install-mcp           1-click connect your local Claude Desktop, Claude Code, Codex & Gemini to your SQLite brain
+  mcp                   Stdio MCP server (auto-started by Claude/Codex/Gemini to read pre-analyzed SQLite data)
   import <folder>       Copy an existing local Claude/Codex agent folder into agent/workspace/
   cloud <subcommand>    Zero-console cloud helpers:
                           preflight              Check laptop logins & list GCP projects (JSON)
@@ -419,6 +423,25 @@ async function main(): Promise<void> {
   switch (command) {
     case "init": {
       await cmdInit(process.cwd());
+      break;
+    }
+    case "mcp": {
+      await startLiftoffMcpStdioServer({ cwd: process.cwd() });
+      break;
+    }
+    case "install-mcp": {
+      const installed = installLiftoffMcpToLocalClients({ agentRepoDir: process.cwd() });
+      if (values.json) {
+        console.log(JSON.stringify({ installed }, null, 2));
+      } else {
+        console.log("Connected your local AI apps to LiftOff's pre-analyzed SQLite brain:");
+        for (const item of installed) {
+          console.log(`  - ${item.client}: ${item.configPath}`);
+        }
+        console.log(
+          "\nRestart Claude Desktop (or open a new Claude Code / Codex / Gemini session) and ask: 'What is late or urgent today?'",
+        );
+      }
       break;
     }
     case "install-skills": {

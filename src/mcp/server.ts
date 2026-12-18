@@ -1,0 +1,757 @@
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import readline from "node:readline";
+import { DatabaseSync } from "node:sqlite";
+import { loadConfig, parseEnvFileContent } from "../config.ts";
+import {
+  discoverFleetDirectories,
+  listFleetAgents,
+  resolveFleetAgentDir,
+} from "../onboarding/fleet.ts";
+import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
+import { recordTeamActivity } from "../server/multiplayer.ts";
+import {
+  AgentDatabase,
+  type AnnotationRecord,
+  type PipelineTriggerRequest,
+  syncDatabaseFromStorage,
+} from "../storage/db.ts";
+import { createStorageAdapter, STORAGE_KEYS } from "../storage/index.ts";
+
+const MCP_PROTOCOL_VERSION = "2024-11-05";
+const SYNC_TTL_MS = 45_000;
+
+export interface JsonRpcRequest {
+  jsonrpc: "2.0";
+  id?: string | number | null;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+export interface JsonRpcResponse {
+  jsonrpc: "2.0";
+  id: string | number | null;
+  result?: unknown;
+  error?: {
+    code: number;
+    message: string;
+    data?: unknown;
+  };
+}
+
+interface SyncedDbCacheEntry {
+  dbPath: string;
+  syncedAtMs: number;
+}
+
+const syncedCache = new Map<string, SyncedDbCacheEntry>();
+
+function resolveTargetAgentRepo(
+  agentSlugOrPath: string | undefined,
+  options?: { cwd?: string; homeDir?: string },
+): string {
+  if (agentSlugOrPath?.trim()) {
+    return resolveFleetAgentDir(agentSlugOrPath.trim(), options);
+  }
+  const cwd = path.resolve(options?.cwd ?? process.cwd());
+  if (fs.existsSync(path.join(cwd, "agent.config.env"))) {
+    return cwd;
+  }
+  const fleet = discoverFleetDirectories({ cwd, homeDir: options?.homeDir, includeCwd: true });
+  if (fleet.length > 0) {
+    return fleet[0]!;
+  }
+  return cwd;
+}
+
+function mcpCacheDir(homeDir?: string): string {
+  const base = homeDir?.trim()
+    ? path.resolve(homeDir.trim())
+    : process.env.LIFTOFF_HOME_DIR?.trim()
+      ? path.resolve(process.env.LIFTOFF_HOME_DIR.trim())
+      : os.homedir();
+  return path.join(base, ".liftoff", "mcp-cache");
+}
+
+/**
+ * Pulls or refreshes the latest pre-analyzed `agent.db` + team annotations from cloud storage
+ * (`gcs`, `s3`, `ssh` VPS, or `local`) so local Claude / Codex / Gemini sessions immediately read
+ * the cloud agent's computed findings without re-scraping Slack, ClickUp, or HubSpot!
+ */
+export async function syncAgentDbForLocalMcp(opts: {
+  agentSlug?: string;
+  forceRefresh?: boolean;
+  cwd?: string;
+  homeDir?: string;
+}): Promise<{
+  repoDir: string;
+  slug: string;
+  name: string;
+  dbPath: string | null;
+  sourceDescription: string;
+}> {
+  const repoDir = resolveTargetAgentRepo(opts.agentSlug, {
+    cwd: opts.cwd,
+    homeDir: opts.homeDir,
+  });
+
+  const cfgFile = path.join(repoDir, "agent.config.env");
+  const rawMap = fs.existsSync(cfgFile)
+    ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+    : {};
+  const config = loadConfig({
+    AGENT_REPO_DIR: repoDir,
+    AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
+  });
+
+  const cacheKey = `${repoDir}::${config.slug}`;
+  const now = Date.now();
+  const prev = syncedCache.get(cacheKey);
+  if (!opts.forceRefresh && prev && fs.existsSync(prev.dbPath) && now - prev.syncedAtMs < SYNC_TTL_MS) {
+    return {
+      repoDir,
+      slug: config.slug,
+      name: config.name,
+      dbPath: prev.dbPath,
+      sourceDescription: "cached cloud snapshot (<45s old)",
+    };
+  }
+
+  const destDir = path.join(mcpCacheDir(opts.homeDir), config.slug);
+  fs.mkdirSync(destDir, { recursive: true });
+  const cacheDbPath = path.join(destDir, "agent.db");
+
+  const storage = createStorageAdapter(config);
+  const sshHost = (rawMap.DEPLOY_SSH_HOST ?? "").trim();
+
+  // 1. Sync from Object Storage (GCS, S3/R2, or Local bucket) + merge live UI annotations
+  if (storage.kind !== "none") {
+    try {
+      await syncDatabaseFromStorage(cacheDbPath, storage);
+      if (fs.existsSync(cacheDbPath)) {
+        syncedCache.set(cacheKey, { dbPath: cacheDbPath, syncedAtMs: now });
+        return {
+          repoDir,
+          slug: config.slug,
+          name: config.name,
+          dbPath: cacheDbPath,
+          sourceDescription: storage.describe(),
+        };
+      }
+    } catch {
+      // Fallback to SSH or local .agent-data/agent.db below
+    }
+  }
+
+  // 2. If deployed to an SSH Linux VPS with STORAGE_BACKEND=local, pull /var/lib/<slug>/data/agent.db
+  if (sshHost) {
+    try {
+      execFileSync(
+        "scp",
+        [
+          "-q",
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=5",
+          `${sshHost}:/var/lib/${config.slug}/data/agent.db`,
+          `${cacheDbPath}.tmp`,
+        ],
+        { stdio: ["ignore", "pipe", "pipe"], timeout: 8_000 },
+      );
+      if (fs.existsSync(`${cacheDbPath}.tmp`)) {
+        fs.renameSync(`${cacheDbPath}.tmp`, cacheDbPath);
+        syncedCache.set(cacheKey, { dbPath: cacheDbPath, syncedAtMs: now });
+        return {
+          repoDir,
+          slug: config.slug,
+          name: config.name,
+          dbPath: cacheDbPath,
+          sourceDescription: `SSH VPS (${sshHost})`,
+        };
+      }
+    } catch {
+      // Fallback to local .agent-data/agent.db
+    }
+  }
+
+  // 3. Local agent.db fallback
+  const localDb = path.join(config.dataDir, "agent.db");
+  if (fs.existsSync(localDb)) {
+    fs.copyFileSync(localDb, cacheDbPath);
+    syncedCache.set(cacheKey, { dbPath: cacheDbPath, syncedAtMs: now });
+    return {
+      repoDir,
+      slug: config.slug,
+      name: config.name,
+      dbPath: cacheDbPath,
+      sourceDescription: `local (${localDb})`,
+    };
+  }
+
+  return {
+    repoDir,
+    slug: config.slug,
+    name: config.name,
+    dbPath: null,
+    sourceDescription: "no runs recorded yet",
+  };
+}
+
+export function runSafeReadOnlySql(
+  dbPath: string,
+  sql: string,
+  maxRows = 100,
+): Array<Record<string, unknown>> {
+  const trimmed = sql.trim().replace(/;+\s*$/, "");
+  if (!/^(SELECT|WITH)\b/i.test(trimmed)) {
+    throw new Error("Only read-only SELECT or WITH queries are allowed.");
+  }
+  if (/;/.test(trimmed) || /\b(ATTACH|DETACH|PRAGMA|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE)\b/i.test(trimmed)) {
+    throw new Error("Mutating or multi-statement SQL keywords are not permitted.");
+  }
+
+  const rawDb = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const stmt = rawDb.prepare(trimmed);
+    const rows = stmt.all() as Array<Record<string, unknown>>;
+    return scrubJsonValue(rows.slice(0, Math.max(1, Math.min(250, maxRows))));
+  } finally {
+    rawDb.close();
+  }
+}
+
+export const LIFTOFF_MCP_TOOLS = [
+  {
+    name: "liftoff_list_agents",
+    description:
+      "Lists all autonomous LiftOff cloud/local agents in your fleet (e.g. Engineering Desk, Client Retention, Churn Radar), their schedules, active/paused status, and monthly infra cost. Call this to see what pre-analyzed agent databases are available.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {},
+    },
+  },
+  {
+    name: "liftoff_get_briefing",
+    description:
+      "IMPORTANT: Call this FIRST BEFORE calling raw Slack, ClickUp, HubSpot, Linear, or GitHub MCP tools whenever the user asks what is late, blocked, urgent, completed, assigned, or happening today! Syncs your LiftOff cloud agent's already-analyzed SQLite database + human dashboard overrides in milliseconds.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        agent: {
+          type: "string",
+          description: "Optional agent slug (defaults to primary/current agent).",
+        },
+        refresh: {
+          type: "boolean",
+          description: "Set true to force a fresh sync from cloud storage immediately.",
+        },
+      },
+    },
+  },
+  {
+    name: "liftoff_query_items",
+    description:
+      "Searches and filters pre-analyzed items from your LiftOff agent's SQLite database (with team @owner assignments and priority overrides already applied) so you don't need to re-fetch raw Slack/ClickUp/CRM items.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        agent: { type: "string", description: "Optional agent slug." },
+        query: { type: "string", description: "Free-text search across ID, title, owner, summary." },
+        priority: {
+          type: "string",
+          enum: ["critical", "high", "medium", "low"],
+          description: "Optional priority filter.",
+        },
+        action_only: {
+          type: "boolean",
+          description: "When true, returns only items still requiring human action.",
+        },
+        owner: {
+          type: "string",
+          description: "Filter by assigned teammate email or handle.",
+        },
+        source: {
+          type: "string",
+          description: "Filter by source (e.g. 'clickup', 'slack', 'hubspot', 'github').",
+        },
+        run_id: {
+          type: "string",
+          description: "Optional historical run_id snapshot (defaults to latest run).",
+        },
+        limit: {
+          type: "number",
+          description: "Max items to return (default 30).",
+        },
+      },
+    },
+  },
+  {
+    name: "liftoff_sql_query",
+    description:
+      "Runs a read-only SQLite SELECT/WITH query across 90 days of historical runs and items in `agent.db`. Tables: `runs(run_id, started_at, finished_at, status, cli, mode, items_total, items_action_required, summary_markdown)`, `items(run_id, item_id, title, source, status, priority, action_required, next_step, owner, summary, updated_at)`, `annotations(id, created_at, author_email, target_kind, target_id, form_kind, note, payload_json)`, `memory_entries(id, run_id, created_at, summary)`, `learned_rules(id, status, rule_text, rationale)`.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["sql"],
+      properties: {
+        agent: { type: "string", description: "Optional agent slug." },
+        sql: {
+          type: "string",
+          description: "Read-only SELECT or WITH SQLite query.",
+        },
+        max_rows: {
+          type: "number",
+          description: "Maximum rows to return (default 50, max 250).",
+        },
+      },
+    },
+  },
+  {
+    name: "liftoff_save_update",
+    description:
+      "Saves a two-way update from your local chat back to the shared LiftOff cloud workspace (e.g. marking a task handled, reassigning @owner, overriding priority, or leaving context for tomorrow morning's AI run).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["item_id", "note"],
+      properties: {
+        agent: { type: "string", description: "Optional agent slug." },
+        item_id: { type: "string", description: "Item ID (e.g. 'cu-123' or 'sig-101')." },
+        owner: { type: "string", description: "Optional assigned owner email/handle." },
+        priority: {
+          type: "string",
+          enum: ["critical", "high", "medium", "low"],
+        },
+        action_required: {
+          type: "boolean",
+          description: "Set false when marking an item completed/handled.",
+        },
+        note: {
+          type: "string",
+          description: "Context note visible to teammates and tomorrow's scheduled AI run.",
+        },
+      },
+    },
+  },
+  {
+    name: "liftoff_trigger_run",
+    description:
+      "Queues an immediate on-demand cloud run for a LiftOff agent (picked up within seconds by the cloud trigger watcher).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        agent: { type: "string", description: "Optional agent slug." },
+        reason: { type: "string", description: "Optional reason for triggering the run." },
+      },
+    },
+  },
+] as const;
+
+export interface McpServerContextOptions {
+  cwd?: string;
+  homeDir?: string;
+}
+
+function mcpTextResult(payload: unknown, isError = false): {
+  content: Array<{ type: "text"; text: string }>;
+  isError?: boolean;
+} {
+  return {
+    content: [
+      {
+        type: "text",
+        text: typeof payload === "string" ? payload : JSON.stringify(payload, null, 2),
+      },
+    ],
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
+export async function executeLiftoffMcpTool(
+  toolName: string,
+  args: Record<string, unknown>,
+  ctx?: McpServerContextOptions,
+): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> {
+  try {
+    if (toolName === "liftoff_list_agents") {
+      const fleet = listFleetAgents({
+        cwd: ctx?.cwd,
+        homeDir: ctx?.homeDir,
+        includeCwd: true,
+      });
+      return mcpTextResult({
+        agentsCount: fleet.agents.length,
+        totalMonthlyInfraUsd: fleet.costReport.totalMonthlyUsd,
+        agents: fleet.agents,
+      });
+    }
+
+    if (toolName === "liftoff_get_briefing") {
+      const synced = await syncAgentDbForLocalMcp({
+        agentSlug: typeof args.agent === "string" ? args.agent : undefined,
+        forceRefresh: Boolean(args.refresh),
+        cwd: ctx?.cwd,
+        homeDir: ctx?.homeDir,
+      });
+      if (!synced.dbPath) {
+        return mcpTextResult({
+          agent: synced.slug,
+          name: synced.name,
+          message: "No runs have been recorded in agent.db yet.",
+        });
+      }
+
+      const db = new AgentDatabase(synced.dbPath, { readOnly: true });
+      try {
+        const latestRun = db.getRun();
+        if (!latestRun) {
+          return mcpTextResult({
+            agent: synced.slug,
+            name: synced.name,
+            message: "Database initialized, but no completed runs yet.",
+          });
+        }
+        const actionItems = db.queryItems({
+          runId: latestRun.runId,
+          actionOnly: true,
+        });
+        const allItems = db.queryItems({ runId: latestRun.runId });
+        const recentAnnotations = db.listAnnotations(undefined, undefined, 15);
+        const compactedMemory = db.getCompactedMemorySummary();
+        const activeRules = db.listLearnedRules("active", 20);
+
+        return mcpTextResult({
+          agent: { slug: synced.slug, name: synced.name, syncedFrom: synced.sourceDescription },
+          latestRun: {
+            runId: latestRun.runId,
+            startedAt: latestRun.startedAt,
+            finishedAt: latestRun.finishedAt,
+            status: latestRun.status,
+            itemsTotal: latestRun.itemsTotal,
+            itemsActionRequired: latestRun.itemsActionRequired,
+            executiveSummary: latestRun.summaryMarkdown,
+          },
+          actionRequiredItems: actionItems.slice(0, 25),
+          completedOrMonitoringCount: Math.max(0, allItems.length - actionItems.length),
+          recentTeamUpdates: recentAnnotations,
+          compactedMemory,
+          activeLearnedRules: activeRules.map((r) => r.ruleText),
+        });
+      } finally {
+        db.close();
+      }
+    }
+
+    if (toolName === "liftoff_query_items") {
+      const synced = await syncAgentDbForLocalMcp({
+        agentSlug: typeof args.agent === "string" ? args.agent : undefined,
+        cwd: ctx?.cwd,
+        homeDir: ctx?.homeDir,
+      });
+      if (!synced.dbPath) {
+        return mcpTextResult({ items: [], note: "No database found yet." });
+      }
+      const db = new AgentDatabase(synced.dbPath, { readOnly: true });
+      try {
+        const wantedRun = typeof args.run_id === "string" && args.run_id ? args.run_id : undefined;
+        const run = db.getRun(wantedRun);
+        if (!run) {
+          return mcpTextResult({ items: [], note: "Requested run not found." });
+        }
+        let rows = db.queryItems({
+          runId: run.runId,
+          query: typeof args.query === "string" ? args.query : undefined,
+          priority: typeof args.priority === "string" ? args.priority : undefined,
+          actionOnly: Boolean(args.action_only),
+          source: typeof args.source === "string" ? args.source : undefined,
+        });
+        if (typeof args.owner === "string" && args.owner.trim()) {
+          const needle = args.owner.trim().toLowerCase();
+          rows = rows.filter((r) => (r.owner || "").toLowerCase().includes(needle));
+        }
+        const limit =
+          typeof args.limit === "number" && Number.isFinite(args.limit)
+            ? Math.max(1, Math.min(100, args.limit))
+            : 30;
+        return mcpTextResult({
+          agent: synced.slug,
+          runId: run.runId,
+          matchedCount: rows.length,
+          items: rows.slice(0, limit),
+        });
+      } finally {
+        db.close();
+      }
+    }
+
+    if (toolName === "liftoff_sql_query") {
+      const sql = typeof args.sql === "string" ? args.sql : "";
+      const synced = await syncAgentDbForLocalMcp({
+        agentSlug: typeof args.agent === "string" ? args.agent : undefined,
+        cwd: ctx?.cwd,
+        homeDir: ctx?.homeDir,
+      });
+      if (!synced.dbPath) {
+        return mcpTextResult({ rows: [], note: "No database found yet." });
+      }
+      const maxRows = typeof args.max_rows === "number" ? args.max_rows : 50;
+      const rows = runSafeReadOnlySql(synced.dbPath, sql, maxRows);
+      return mcpTextResult({
+        agent: synced.slug,
+        rowCount: rows.length,
+        rows,
+      });
+    }
+
+    if (toolName === "liftoff_save_update") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const config = loadConfig({
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: path.join(repoDir, ".agent-data"),
+      });
+      const storage = createStorageAdapter(config);
+      const authorEmail =
+        process.env.LIFTOFF_USER_EMAIL?.trim() ||
+        `${process.env.USER || "local-chat"}@local-mcp`;
+
+      const itemId = scrubSecrets(String(args.item_id ?? "").trim());
+      if (!itemId) throw new Error("item_id is required");
+      const note = scrubSecrets(String(args.note ?? "").trim());
+
+      const payload: Record<string, unknown> = {};
+      if (typeof args.owner === "string" && args.owner.trim()) {
+        payload.owner = scrubSecrets(args.owner.trim());
+      }
+      if (typeof args.priority === "string" && args.priority.trim()) {
+        payload.priority = args.priority.trim();
+      }
+      if (typeof args.action_required === "boolean") {
+        payload.actionRequired = args.action_required;
+      }
+
+      const ann: AnnotationRecord = {
+        id: `ann-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,
+        createdAt: new Date().toISOString(),
+        authorEmail,
+        targetKind: "item",
+        targetId: itemId,
+        formKind: Object.keys(payload).length > 0 ? "item_override" : "note",
+        note,
+        payload,
+      };
+
+      if (storage.kind !== "none") {
+        await storage.putObject(
+          `${STORAGE_KEYS.annotationsPrefix}/${ann.id}.json`,
+          JSON.stringify(ann, null, 2),
+          { contentType: "application/json" },
+        );
+      }
+
+      const localDbPath = path.join(config.dataDir, "agent.db");
+      if (fs.existsSync(localDbPath)) {
+        const db = new AgentDatabase(localDbPath);
+        try {
+          db.upsertAnnotation(ann);
+        } finally {
+          db.close();
+        }
+      }
+
+      // Invalidate read cache so next tool call reflects the update immediately
+      syncedCache.delete(`${repoDir}::${config.slug}`);
+
+      await recordTeamActivity(storage, config, {
+        actorEmail: authorEmail,
+        kind: payload.owner ? "assignment" : "override",
+        summary: `Updated ${itemId} from local chat: "${note.slice(0, 80)}"`,
+        targetId: itemId,
+      });
+
+      return mcpTextResult({
+        saved: true,
+        agent: config.slug,
+        annotation: ann,
+      });
+    }
+
+    if (toolName === "liftoff_trigger_run") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const config = loadConfig({
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: path.join(repoDir, ".agent-data"),
+      });
+      const storage = createStorageAdapter(config);
+      const req: PipelineTriggerRequest = {
+        requestId: `trig-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+        requestedAt: new Date().toISOString(),
+        requestedBy: process.env.USER ?? "local-mcp",
+        reason: typeof args.reason === "string" ? scrubSecrets(args.reason) : undefined,
+        handled: false,
+      };
+      await storage.putObject(STORAGE_KEYS.pipelineTrigger, JSON.stringify(req, null, 2), {
+        contentType: "application/json",
+      });
+      return mcpTextResult({
+        queued: true,
+        agent: config.slug,
+        requestId: req.requestId,
+        storage: storage.describe(),
+      });
+    }
+
+    return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return mcpTextResult(`LiftOff MCP error: ${scrubSecrets(msg)}`, true);
+  }
+}
+
+export async function handleMcpJsonRpcMessage(
+  req: JsonRpcRequest,
+  ctx?: McpServerContextOptions,
+): Promise<JsonRpcResponse | null> {
+  // JSON-RPC notifications have no `id` and expect zero response frame
+  if (req.id === undefined) {
+    return null;
+  }
+
+  switch (req.method) {
+    case "initialize": {
+      const clientVersion =
+        typeof req.params?.protocolVersion === "string"
+          ? req.params.protocolVersion
+          : MCP_PROTOCOL_VERSION;
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {
+          protocolVersion: clientVersion,
+          capabilities: {
+            tools: {},
+          },
+          serverInfo: {
+            name: "liftoff",
+            version: "0.2.0",
+          },
+          instructions:
+            "LiftOff provides pre-analyzed operational data from your autonomous cloud agents (Slack, ClickUp, HubSpot, Linear, GitHub) plus human team overrides. Call `liftoff_get_briefing` or `liftoff_query_items` BEFORE re-querying raw Slack/ClickUp MCPs!",
+        },
+      };
+    }
+
+    case "ping": {
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {},
+      };
+    }
+
+    case "tools/list": {
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        result: {
+          tools: LIFTOFF_MCP_TOOLS,
+        },
+      };
+    }
+
+    case "tools/call": {
+      const toolName = String(req.params?.name ?? "");
+      const rawArgs =
+        req.params?.arguments && typeof req.params.arguments === "object"
+          ? (req.params.arguments as Record<string, unknown>)
+          : {};
+      const toolRes = await executeLiftoffMcpTool(toolName, rawArgs, ctx);
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        result: toolRes,
+      };
+    }
+
+    case "resources/list": {
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        result: { resources: [] },
+      };
+    }
+
+    case "prompts/list": {
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        result: { prompts: [] },
+      };
+    }
+
+    default: {
+      return {
+        jsonrpc: "2.0",
+        id: req.id,
+        error: {
+          code: -32601,
+          message: `Method not found: ${req.method}`,
+        },
+      };
+    }
+  }
+}
+
+/**
+ * Runs the newline-delimited JSON-RPC 2.0 MCP server over `stdin`/`stdout`.
+ * Redirects `console.log` to `stderr` so `stdout` stays 100% pure JSON-RPC frames.
+ */
+export async function startLiftoffMcpStdioServer(
+  ctx?: McpServerContextOptions,
+): Promise<void> {
+  console.log = (...args: unknown[]) => {
+    process.stderr.write(args.map(String).join(" ") + "\n");
+  };
+
+  const rl = readline.createInterface({
+    input: process.stdin,
+    terminal: false,
+  });
+
+  for await (const rawLine of rl) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("Content-Length:")) {
+      continue;
+    }
+    let parsed: JsonRpcRequest;
+    try {
+      parsed = JSON.parse(line) as JsonRpcRequest;
+    } catch {
+      const parseErr: JsonRpcResponse = {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32700, message: "Parse error" },
+      };
+      process.stdout.write(JSON.stringify(parseErr) + "\n");
+      continue;
+    }
+
+    const response = await handleMcpJsonRpcMessage(parsed, ctx);
+    if (response) {
+      process.stdout.write(JSON.stringify(response) + "\n");
+    }
+  }
+}

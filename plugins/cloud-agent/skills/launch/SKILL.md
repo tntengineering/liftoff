@@ -68,7 +68,8 @@ Then ask one friendly question at a time:
    - **Option C — Google Cloud (`./deploy/provision-gcp.sh`):**
      Explain upfront: *"Runs on Google Cloud's micro server (~$0–$7/month, often covered by free tier) and uses your existing subscription with zero per-token AI bills."*
      Check `gcloud` from preflight (offer `brew install --cask google-cloud-sdk` and `gcloud auth login` if needed), let them pick a project from `gcpProjects`, save `GCP_PROJECT_ID`, run `./deploy/provision-gcp.sh`, and run `./deploy/connect-subscription.sh`.
-2. Trigger their first live cloud run (`npm run agent:cloud -- run-now` on GCP, or `ssh <host> "sudo systemctl start <slug>-run.service"` on SSH servers) and celebrate by sharing:
+2. Quietly run `npm run --silent agent:mcp-install` so their local **Claude Desktop, Claude Code, Codex, and Gemini** apps can immediately read their cloud agent's pre-analyzed SQLite findings (without re-scraping Slack or ClickUp!).
+3. Trigger their first live cloud run (`npm run agent:cloud -- run-now` on GCP, or `ssh <host> "sudo systemctl start <slug>-run.service"` on SSH servers) and celebrate by sharing:
    - Their clickable **Web Dashboard URL** (if enabled)
    - Their active schedule in plain English
    - How to manage it anytime in plain English (`/status`, `/run-now`, `/agents`, `/pause`, `/cost`, `/connect`, `/learn`, `/switch-account`, `/share`, `/secrets`)!
