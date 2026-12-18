@@ -55,7 +55,7 @@ export function describeDatabaseRetention(config: AgentConfig): {
 } {
   const backupRetention =
     config.storage.backupRetentionDays === 0
-      ? "Unlimited (BACKUP_RETENTION_DAYS=0, never auto-deleted)"
+      ? "No auto-expiration (BACKUP_RETENTION_DAYS=0, keeps backup snapshots until deleted)"
       : `${config.storage.backupRetentionDays} days point-in-time archive (BACKUP_RETENTION_DAYS=${config.storage.backupRetentionDays})`;
 
   let externalMirror = "None (embedded node:sqlite only)";
@@ -69,7 +69,7 @@ export function describeDatabaseRetention(config: AgentConfig): {
 
   return {
     primaryEngine: "Embedded SQLite (node:sqlite WAL + VACUUM INTO)",
-    rowRetention: "Unlimited (agent.db never expires historical runs, items, or rules)",
+    rowRetention: "Persistent (agent.db keeps past runs, items, and rules with no forced expiration)",
     backupRetention,
     externalMirror,
   };

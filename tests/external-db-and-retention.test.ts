@@ -12,8 +12,8 @@ import {
   syncSnapshotToExternalDb,
 } from "../src/storage/external-db.ts";
 
-describe("Unlimited SQLite retention, configurable backup archives, and Postgres / Turso / MySQL sync", () => {
-  it("retains older-than-90-day rows indefinitely in SQLite and supports BACKUP_RETENTION_DAYS=0 (unlimited)", () => {
+describe("Persistent SQLite memory, configurable backup archives, and Postgres / Turso / MySQL sync", () => {
+  it("retains older-than-90-day rows in SQLite with no forced cutoff and supports BACKUP_RETENTION_DAYS=0", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-retention-"));
     try {
       const db = new AgentDatabase(path.join(tmpDir, "agent.db"));
@@ -60,8 +60,8 @@ describe("Unlimited SQLite retention, configurable backup archives, and Postgres
       assert.equal(unlimitedCfg.database.externalEngine, "postgres");
 
       const summary = describeDatabaseRetention(unlimitedCfg);
-      assert.match(summary.rowRetention, /Unlimited/);
-      assert.match(summary.backupRetention, /Unlimited/);
+      assert.match(summary.rowRetention, /Persistent/);
+      assert.match(summary.backupRetention, /No auto-expiration/);
       assert.match(summary.externalMirror, /PostgreSQL/);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });

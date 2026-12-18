@@ -87,10 +87,10 @@ const connectors = [
     name: "SQLite (Built-in)",
     category: "sql",
     icon: "sqlite",
-    mode: "unlimited rows",
+    mode: "persistent local DB",
     prompt: "Connect my local AI to my cloud agent's SQLite database via MCP.",
     cmd: "liftoff mcp",
-    search: "node sqlite built in unlimited memory",
+    search: "node sqlite built in persistent memory",
   },
   {
     name: "Slack",
@@ -240,7 +240,7 @@ try {
     <title>LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills</title>
     <meta
       name="description"
-      content="Open-source Node, Python, Go, and Rust runtime, unlimited SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
+      content="Open-source Node, Python, Go, and Rust runtime, persistent SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
     />
     <link rel="canonical" href="https://tntengineering.github.io/liftoff/" />
     <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
@@ -251,7 +251,7 @@ try {
     <meta property="og:title" content="LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills" />
     <meta
       property="og:description"
-      content="Open-source Node, Python, Go, and Rust runtime, unlimited SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
+      content="Open-source Node, Python, Go, and Rust runtime, persistent SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
     />
     <meta property="og:url" content="https://tntengineering.github.io/liftoff/" />
     <meta property="og:image" content="https://tntengineering.github.io/liftoff/og-preview.png?v=2" />
@@ -264,7 +264,7 @@ try {
     <meta name="twitter:title" content="LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills" />
     <meta
       name="twitter:description"
-      content="Open-source Node, Python, Go, and Rust runtime, unlimited SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
+      content="Open-source Node, Python, Go, and Rust runtime, persistent SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
     />
     <meta name="twitter:image" content="https://tntengineering.github.io/liftoff/og-preview.png?v=2" />
     <script is:inline>
@@ -3003,7 +3003,7 @@ try {
           <div class="hero-parallax-copy">
             <h1>Run your AI agents 24/7 on any cloud. Zero API token bills.</h1>
             <p class="hero-summary">
-              Move Claude, Codex, Gemini, or open-weight agents off your laptop onto $0 free-tier VMs, backed by unlimited SQLite or Postgres memory, multi-account failover, and a shared team console.
+              Move Claude, Codex, Gemini, or open-weight agents off your laptop onto $0 free-tier VMs, backed by persistent SQLite or Postgres memory, multi-account failover, and a shared team console.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <span class="engine-chip">
@@ -3317,7 +3317,7 @@ try {
                   <div class="wt-topbar">
                     <div class="wt-search-mock">Filter 22 evaluated items, @owners, citations, or rules...</div>
                     <div class="wt-topbar-meta">
-                      <span class="wt-pill">Unlimited SQLite + Postgres</span>
+                      <span class="wt-pill">Persistent SQLite + Postgres</span>
                       <span class="wt-pill wt-pill-ok">IAP Signed-In</span>
                     </div>
                   </div>
@@ -3516,7 +3516,7 @@ try {
 
                     <div class="wt-swap">
                       <div class="wt-outcome-box wt-before">
-                        Ready to query unlimited historical runs, items, annotations, and learned rules via SELECT / WITH.
+                        Ready to query past runs, items, team notes, and learned rules via SELECT / WITH.
                       </div>
                       <div class="wt-outcome-box wt-outcome-active wt-after">
                         Briefing: sig-101 claimed by @maya (2m ago) &middot; 1 remaining action: review billing CSV PR #418 (@alex).
@@ -3538,7 +3538,7 @@ try {
             </div>
           </div>
           <div class="surface-footer">
-            <span>12 stdio MCP tools let local Claude Desktop, Claude Code, Codex, and Gemini query unlimited SQLite history directly.</span>
+            <span>16 stdio MCP tools let local Claude Desktop, Claude Code, Codex, and Gemini query your agent's saved history directly.</span>
             <a class="inline-doc-link" href={`${base}/local-mcp/`}>Read local MCP docs</a>
           </div>
         </div>
@@ -3609,7 +3609,7 @@ try {
                     <div class="wt-row">
                       <div class="wt-row-info">
                         <div class="wt-row-title">Database &amp; Retention</div>
-                        <div class="wt-row-sub">Unlimited node:sqlite row history + optional Supabase / Neon / Turso sync</div>
+                        <div class="wt-row-sub">Built-in SQLite memory (no forced cutoff) + optional Supabase / Neon / Turso sync</div>
                       </div>
                       <div class="wt-row-actions">
                         <span class="wt-pill">BACKUP_RETENTION_DAYS=0</span>
@@ -3657,7 +3657,7 @@ try {
                 <td>Memory &amp; database choice</td>
                 <td>window.storage trapped in browser UI</td>
                 <td>Ad-hoc local files</td>
-                <td>Unlimited node:sqlite + Postgres/Turso sync + SHA-256 step_cache</td>
+                <td>Persistent node:sqlite + Postgres/Turso sync + SHA-256 step_cache</td>
               </tr>
               <tr>
                 <td>Human overrides</td>

@@ -31,7 +31,7 @@
     <text x="40" y="286" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">2 to 4+ account bounce-back chains</text>
     <line x1="40" y1="304" x2="408" y2="304" stroke="#E2E1DC" stroke-width="1" />
 
-    <text x="40" y="334" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">Unlimited SQLite + Postgres / Turso</text>
+    <text x="40" y="334" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">Persistent SQLite + Postgres/Turso</text>
     <line x1="40" y1="352" x2="408" y2="352" stroke="#E2E1DC" stroke-width="1" />
 
     <text x="40" y="382" fill="#444440" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">AWS / Azure / GCP / DO / Cloudflare</text>

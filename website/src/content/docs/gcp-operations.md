@@ -10,7 +10,7 @@ description: Provisioning, IAM isolation, RAM tmpfs secrets, subscription OAuth 
 | Resource | Identifier | Purpose |
 |---|---|---|
 | **Compute Engine VM** | `<slug>-runner` (`e2-micro`, Debian 12, 20 GB disk + 4 GB swapfile) | Runs `<slug>-run.timer` and `<slug>-trigger-watcher.service`. |
-| **Cloud Storage bucket** | `gs://<project>-<slug>` (uniform access, public access blocked) | Stores `db/agent.db` (unlimited history), `db/backups/agent-*.db` (`BACKUP_RETENTION_DAYS`, `365` default or `0` unlimited), `annotations/*.json`, and `status/*.json`. |
+| **Cloud Storage bucket** | `gs://<project>-<slug>` (uniform access, public access blocked) | Stores `db/agent.db` (persistent run history), `db/backups/agent-*.db` (`BACKUP_RETENTION_DAYS`, `365` default or `0` to disable auto-delete), `annotations/*.json`, and `status/*.json`. |
 | **Artifact Registry** | `<region>-docker.pkg.dev/<project>/<slug>/agent` | Holds immutable container builds (`:$GITHUB_SHA`, `:latest`). |
 | **Secret Manager** | `<slug>-claude-oauth-token`, `<slug>-gemini-oauth-creds`, runtime secrets | Mounted into `/run/<slug>` (`tmpfs`, `0600`) only during active runs. |
 | **Cloud Run (`UI_ENABLED=true`)** | `<slug>-ui` (`256Mi`, scales to zero, `--iap`) | Stateless dashboard and JSON API with zero Secret Manager access. |

@@ -9,7 +9,7 @@
 
 <p align="center">
   <strong>Run your AI agents 24/7 on any cloud. Zero API token bills.</strong><br/>
-  Move working <strong>Claude</strong>, <strong>ChatGPT Codex</strong>, <strong>Gemini</strong>, or open-weight (<strong>Ollama</strong>, <strong>Llama</strong>, <strong>Qwen</strong>, <strong>DeepSeek</strong>, <strong>vLLM</strong>, <strong>OpenCode</strong>) agents off your laptop onto $0 free-tier VMs, backed by unlimited SQLite or Postgres/Turso memory, multi-account failover, and a shared team console.
+  Move working <strong>Claude</strong>, <strong>ChatGPT Codex</strong>, <strong>Gemini</strong>, or open-weight (<strong>Ollama</strong>, <strong>Llama</strong>, <strong>Qwen</strong>, <strong>DeepSeek</strong>, <strong>vLLM</strong>, <strong>OpenCode</strong>) agents off your laptop onto $0 free-tier VMs, backed by persistent SQLite or Postgres/Turso memory, multi-account failover, and a shared team console.
 </p>
 
 <p align="center">
@@ -38,7 +38,7 @@
 - [**Subscriptions or Open-Source Models ($0 Token Bills)**](#subscription-only-billing): Run on flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** browser sign-ins (with per-token API keys stripped at runtime), or run self-hosted models via **Ollama**, **vLLM**, **LM Studio**, **llama.cpp**, or **OpenCode**.
 - [**Multi-Account Bounce-Back, Usage Alerts & Mid-Task Resume**](#multi-account-failover): Chain 2, 3, or 4+ backup accounts across the same model (`codex:seat1 -> codex:seat2 -> codex:seat3`) or across models (`-> claude -> gemini -> ollama`) with rescued mid-task checkpoints, Slack/Teams alerts, and selectable **Automatic Cascade** or **Pause & Advise** policies.
 - [**Universal Connectors, Browser OAuth & Local MCP Sync**](#zero-code-connectors): Connect any **MCP server**, **REST or GraphQL API**, **signed webhook**, **read-only Postgres/MySQL/SQLite database**, **public web URL** (`web-diff` zero-API watcher), or **Browser OAuth** workspace (**Slack**, **Microsoft Teams**, **Gmail**, **Outlook**, **GitHub**, **Linear**, **HubSpot**, **Jira**, **Zendesk**, **ServiceNow**), with API tokens available as a developer fallback.
-- [**URL-First Artifact Replication**](#claude-artifacts): Paste a link to a `.html` or React `.jsx`/`.tsx` Artifact, Gist, or web prototype to host it behind Google Sign-In or Cloudflare Access with live SQLite state and unlimited snapshot history.
+- [**URL-First Artifact Replication**](#claude-artifacts): Paste a link to a `.html` or React `.jsx`/`.tsx` Artifact, Gist, or web prototype to host it behind Google Sign-In or Cloudflare Access with live SQLite state and saved snapshot history.
 - [**Deploy Anywhere**](#deploy-anywhere): 1-command provisioning for **Google Cloud**, **AWS Lightsail (+ S3)**, **Microsoft Azure**, **DigitalOcean**, **Cloudflare (R2 + Containers)**, **Linode (Akamai)**, **Fly.io**, **Hetzner / any SSH Linux VPS**, or **Docker Compose**.
 - [**Fleet Control & Live Infra Cost (`/cost`)**](#fleet-and-cost): Co-host additional agents on an existing server for **$0.00/mo extra compute**, check VM RAM headroom and exact next-tier price deltas, link cross-cloud peers over HTTPS, and stop idle GCP VMs to **$0.00/mo**.
 - [**Multi-Agent Teams (`Orchestrator -> Implementers -> QA`)**](#multi-agent-teams): Mix subscription and open-source models across isolated role sandboxes with an independent QA Reviewer and 1-pass targeted revisions.
@@ -53,7 +53,7 @@
 
 Cloud coding sessions (Codex Cloud, Claude Code on the web) and scheduled chat prompts run **one-off, single-user tasks in temporary containers**. Four operational limits show up as soon as you need a permanent workflow for a team:
 
-1. **Unlimited SQLite + Optional Postgres/Turso vs. Ephemeral Chat Containers:** Cloud chat sessions spin up a temporary sandbox that expires when a task ends. LiftOff wakes up on schedule while your laptop is closed, polls live APIs, skips unchanged items via SHA-256 caching, and writes unlimited queryable history to **SQLite (`agent.db`)**, with optional zero-dependency sync to **PostgreSQL (`Supabase`, `Neon`, `RDS`, `Cloud SQL`)**, **Turso (`libSQL`)**, or **MySQL** (`liftoff db-sync`).
+1. **Persistent Memory (Built-in SQLite or Postgres/Turso) vs. Temporary Chat Sandboxes:** Cloud chat sessions spin up a temporary sandbox that disappears when a task ends. LiftOff wakes up on schedule while your laptop is closed, polls live APIs, skips unchanged items via SHA-256 caching, and saves searchable run history to **built-in SQLite (`agent.db`)** with no forced expiration, plus optional sync to **PostgreSQL (`Supabase`, `Neon`, `RDS`, `Cloud SQL`)**, **Turso (`libSQL`)**, or **MySQL** (`liftoff db-sync`).
 2. **Decisions Today Change Tomorrow's Run:** Corrections buried in a chat thread disappear tomorrow. Updating the **Shared Playbook** or overriding an item in LiftOff writes directly to persistent memory and learned rules.
 3. **No Single-Account Bottleneck:** Scheduled chat prompts live inside one employee's login. LiftOff serves one permanent URL where teammates view results, claim items, pause schedules, or rotate accounts in one click.
 4. **Subscriptions or Open Weights ($0 Per-Token API Bills):** Use the flat-rate **Claude**, **ChatGPT**, or **Gemini** plan you already pay for, or run open-weight models (**Llama**, **Qwen**, **DeepSeek**, **Gemma**, **Mistral**) via **Ollama**, **vLLM**, **LM Studio**, or **OpenCode**.
@@ -62,7 +62,7 @@ Cloud coding sessions (Codex Cloud, Claude Code on the web) and scheduled chat p
 |---|---|---|---|
 | **Runs when your laptop is closed** | Inside a consumer chat sandbox | **No**: stops when your laptop sleeps or drops Wi-Fi | **Yes**: runs 24/7 on a $0 to $7/mo cloud runner |
 | **Connects private APIs, SQL & MCPs** | Consumer connectors only; unsafe to paste tokens in prompts | `.env` files on one person's laptop | **Scripts, SQL pollers & MCPs** with keys mounted in RAM `tmpfs` |
-| **Persistent memory & DB choice** | Artifact `window.storage` stays trapped in browser UI (wiped if unpublished) | Local files on one hard drive | **Unlimited SQLite + Postgres/Turso/MySQL sync** + SHA-256 cache + `window.storage` bridge |
+| **Persistent memory & DB choice** | Artifact `window.storage` stays trapped in browser UI (wiped if unpublished) | Local files on one hard drive | **Persistent SQLite + Postgres/Turso/MySQL sync** + SHA-256 cache + `window.storage` bridge |
 | **Learns from human corrections** | Forgets overrides in tomorrow's scheduled thread | Static prompts unless hand-edited | **Override learning** (`propose` 1-click approval or `autonomous` mode) |
 | **Survives crashes & VM replacements** | N/A | Crashes or sleep kill the run | **Mid-run checkpoint resume** + encrypted OAuth backups in Secret Manager |
 | **Shared team web app** | Single-player; edits fork disconnected copies | Localhost only | **Google Sign-In / Cloudflare Access UI** with filters, CSV export, and notes |
@@ -111,7 +111,7 @@ LiftOff registers a built-in zero-dependency stdio MCP server across **Claude De
 1. **Cloud Runner Analyzes Once on Schedule:** Polls configured sources, scores changes against your Shared Playbook, merges teammate overrides, and publishes `agent.db`.
 2. **Local AI Queries `agent.db` First:**
    - Ask *"What is urgent today, and did Alex resolve sig-101?"* to pull pre-computed SQLite state (`liftoff_get_briefing` / `liftoff_query_items`).
-   - Ask *"Which queue had the most critical items over the past 6 months?"* to run read-only SQL (`liftoff_sql_query`) across unlimited historical snapshots.
+   - Ask *"Which queue had the most critical items over the past 6 months?"* to run read-only SQL (`liftoff_sql_query`) across your saved run history.
    - Say *"Mark sig-101 handled, rollback PR merged"* to write back via `liftoff_save_update` so the whole team sees it.
 
 ---
@@ -142,7 +142,7 @@ Adding data sources, signed webhooks, or MCP tools requires zero code edits, and
 | **Outbound Digests (`notifications`)** | **Microsoft Teams**, **Slack**, **Generic Webhook** (Zapier, Make, n8n, PagerDuty) | Dispatches action-required summaries when scheduled or on-demand runs finish. |
 | **Workspace MCP Presets (`--mcp`)** | **PostgreSQL**, **GitHub**, **Slack**, **Linear**, **Notion**, **Google Drive**, **Stripe**, **HubSpot**, **ClickUp**, or any custom MCP | Pre-wires `agent/workspace/.mcp.json` with credentials loaded into RAM `tmpfs` via `/secrets`. |
 
-> **`@Claude` in Slack vs. LiftOff:** Tagging `@Claude` in Slack answers one reactive question inside a thread. LiftOff runs **unattended on a schedule or webhook**, joins signals across your APIs, MCPs, SQL databases, email, and issue trackers into **unlimited SQLite or Postgres memory**, follows your **Shared Playbook**, and updates a permanent team workspace.
+> **`@Claude` in Slack vs. LiftOff:** Tagging `@Claude` in Slack answers one reactive question inside a thread. LiftOff runs **unattended on a schedule or webhook**, joins signals across your APIs, MCPs, SQL databases, email, and issue trackers into **persistent SQLite or Postgres memory**, follows your **Shared Playbook**, and updates a permanent team workspace.
 
 <details>
 <summary><strong>Multi-runtime CLI reference (Node, Python, Go, Rust)</strong></summary>

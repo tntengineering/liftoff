@@ -38,7 +38,7 @@
     <text x="456" y="156" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">annotations &amp; @owner edits</text>
     <text x="456" y="184" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">memory_entries &amp; learned_rules</text>
     <text x="456" y="212" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">staged_actions &amp; checkpoints</text>
-    <text x="456" y="260" fill="#444440" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">Unlimited SQLite + Postgres / Turso</text>
+    <text x="456" y="260" fill="#444440" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">Persistent SQLite + Postgres/Turso</text>
 
     <!-- Arrows 2 -> 3A & 3B -->
     <line x1="766" y1="96" x2="828" y2="96" stroke="#E32A01" stroke-width="1.5" marker-end="url(#sb-primary)" />

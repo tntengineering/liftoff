@@ -176,7 +176,7 @@ Easy Onboarding & Day-2 Commands:
 Core Runtime Commands:
   init                  Create local agent.config.env and .env from example templates
   doctor                Verify Node SQLite, retention, external DB mirror, subscription CLI auth, and storage
-  db-sync               Mirror unlimited SQLite history to PostgreSQL (Supabase/Neon), Turso (libSQL), or MySQL (--dry-run, --json)
+  db-sync               Mirror persistent SQLite history to PostgreSQL (Supabase/Neon), Turso (libSQL), or MySQL (--dry-run, --json)
   run                   Execute the autonomous pipeline once (sync -> collect -> evaluate -> publish)
   compact               Compact cross-run memory in SQLite and sync to cloud storage
   learn                 Teach a new rule (--rule "...") or synthesize learned rules from overrides

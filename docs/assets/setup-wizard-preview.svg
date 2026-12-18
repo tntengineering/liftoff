@@ -41,7 +41,7 @@
 
     <!-- Readiness & Database Banner -->
     <rect x="268" y="90" width="880" height="50" rx="2" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
-    <text x="288" y="120" fill="#14532D" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5" font-weight="600">Free-Tier Guard: $0.00/mo armed  |  DB: Unlimited SQLite + Postgres  |  API tokens: $0.00</text>
+    <text x="288" y="120" fill="#14532D" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5" font-weight="600">Free-Tier Guard: $0.00/mo armed  |  DB: Persistent SQLite + Postgres  |  API tokens: $0.00</text>
 
     <!-- Main Configuration Workspace (268..1148) -->
     <text x="268" y="176" fill="#111110" font-size="16" font-weight="600">Schedule, model &amp; multi-account bounce-back</text>

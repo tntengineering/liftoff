@@ -41,7 +41,7 @@
 
     <!-- Center Action Queue (248..844) -->
     <text x="248" y="100" fill="#111110" font-size="15" font-weight="600">Action queue (agent.db)</text>
-    <text x="696" y="100" fill="#444440" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">Unlimited history</text>
+    <text x="696" y="100" fill="#444440" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">Saved run history</text>
 
     <!-- Row 1 -->
     <line x1="248" y1="116" x2="844" y2="116" stroke="#E2E1DC" stroke-width="1" />
@@ -84,7 +84,7 @@
 
     <line x1="884" y1="256" x2="1156" y2="256" stroke="#E2E1DC" stroke-width="1" />
     <text x="884" y="282" fill="#111110" font-size="12.5" font-weight="600">Database &amp; storage</text>
-    <text x="884" y="304" fill="#444440" font-size="11.5">Unlimited SQLite + Postgres/Turso.</text>
+    <text x="884" y="304" fill="#444440" font-size="11.5">Persistent SQLite + Postgres sync.</text>
 
     <rect x="884" y="344" width="272" height="36" rx="2" fill="#111110" />
     <text x="1020" y="367" text-anchor="middle" fill="#F4F3F0" font-size="12" font-weight="500">View version history</text>

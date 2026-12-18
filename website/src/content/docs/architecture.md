@@ -1,6 +1,6 @@
 ---
 title: Security, SQLite & External DBs
-description: Zero-dependency Node.js internals, unlimited SQLite history, optional PostgreSQL / Turso / MySQL sync, prompt-injection sandboxing, and secret gates.
+description: Zero-dependency Node.js internals, persistent SQLite memory, optional PostgreSQL / Turso / MySQL sync, prompt-injection sandboxing, and secret gates.
 ---
 
 LiftOff is implemented strictly with Node.js `>= 22.13` built-in modules (`node:sqlite`, `node:http`, `node:crypto`, `node:child_process`, `fetch`), avoiding native C++ addons and third-party runtime dependencies.
@@ -22,15 +22,15 @@ LiftOff is implemented strictly with Node.js `>= 22.13` built-in modules (`node:
 1. **Runner (`flock` single writer):**
    - Checks remote `db/agent.db` generation (`generation` on GCS, `ETag` on S3/R2) and downloads when newer.
    - Merges append-only `annotations/*.json` objects (`INSERT ... ON CONFLICT(id) DO NOTHING`).
-   - Runs evaluations in WAL mode, caches deterministic digests in `step_cache`, executes secret/size gates, compacts via `VACUUM INTO`, and uploads with `ifVersionMatch` optimistic locking (`HTTP 412` guard) plus a point-in-time `db/backups/agent-<runId>.db` snapshot (`BACKUP_RETENTION_DAYS`, default `365` days or `0` for unlimited).
+   - Runs evaluations in WAL mode, caches deterministic digests in `step_cache`, executes secret/size gates, compacts via `VACUUM INTO`, and uploads with `ifVersionMatch` optimistic locking (`HTTP 412` guard) plus a point-in-time `db/backups/agent-<runId>.db` snapshot (`BACKUP_RETENTION_DAYS`, default `365` days or `0` to keep backups without auto-deletion).
 2. **UI server (stateless reader):**
    - Polls `statObject("db/agent.db")` at most once per 60s (or immediately on `?refresh=1`) and opens read-only SQLite connections.
    - Writes operator actions (`POST /annotations`, `POST /trigger`) as append-only objects so human edits never race an active VM run.
 
-## Unlimited retention & external database mirrors (PostgreSQL, Turso, MySQL)
+## Persistent memory & external database mirrors (PostgreSQL, Turso, MySQL)
 
-- **No 90-day cutoff in `agent.db`:** Primary SQLite (`node:sqlite` in WAL mode) never auto-deletes historical `runs`, `items`, `annotations`, or `learned_rules`. A single file scales comfortably to tens of gigabytes and millions of evaluated items with sub-millisecond local reads.
-- **Configurable backup retention:** Only the cloud object-storage point-in-time archive (`db/backups/agent-<runId>.db`) applies a retention lifecycle (`BACKUP_RETENTION_DAYS="365"` by default). Set `BACKUP_RETENTION_DAYS="0"` (or `"unlimited"`) to keep every historical snapshot forever.
+- **No forced 90-day cutoff in `agent.db`:** Built-in SQLite (`node:sqlite` in WAL mode) keeps past `runs`, `items`, `annotations`, and `learned_rules` for as long as your server disk has space.
+- **Configurable backup retention:** Only the cloud object-storage point-in-time archive (`db/backups/agent-<runId>.db`) applies a cleanup schedule (`BACKUP_RETENTION_DAYS="365"` by default). Set `BACKUP_RETENTION_DAYS="0"` to keep backup snapshots without auto-deletion.
 - **Optional external database mirror (`src/storage/external-db.ts`):** When you want BI dashboards (Metabase, Superset, Grafana) or multi-region relational queries across a large fleet, set `EXTERNAL_DB_ENGINE` in `agent.config.env`:
 
 ```bash
