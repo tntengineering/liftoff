@@ -36,6 +36,7 @@ jobs:
           cp docs/assets/*.svg website/src/assets/
           cp docs/assets/*.svg website/public/assets/
           cp llms.txt website/public/llms.txt
+          cp install.sh website/public/install.sh
           cd website
           npm install --no-audit --no-fund
           npm run build
@@ -341,7 +342,19 @@ jobs:
               const disclaimerVisible = await page.isVisible("#trademark-disclaimer");
               if (!disclaimerVisible) throw new Error("Footer trademark disclaimer missing");
 
-              // Responsive horizontal overflow check across 375px, 768px, and 1280px
+              // Responsive horizontal overflow + animated mobile burger menu check across 375px, 768px, and 1280px
+              await page.setViewportSize({ width: 375, height: 860 });
+              if (!(await page.isVisible("#mobile-nav-toggle")) || (await page.isVisible("nav.primary-nav"))) {
+                throw new Error("Expected mobile burger button visible and desktop nav hidden at 375px");
+              }
+              await page.click("#mobile-nav-toggle");
+              if ((await page.getAttribute("#mobile-nav-toggle", "aria-expanded")) !== "true" || (await page.getAttribute("#site-topbar", "data-menu-open")) !== "true") {
+                throw new Error("Mobile burger menu did not open on click");
+              }
+              await page.keyboard.press("Escape");
+              if ((await page.getAttribute("#mobile-nav-toggle", "aria-expanded")) !== "false") {
+                throw new Error("Mobile burger menu did not close on Escape");
+              }
               for (const width of [375, 768, 1280]) {
                 await page.setViewportSize({ width, height: 860 });
                 const overflow = await page.evaluate(

@@ -137,7 +137,7 @@ fn main() {
     }
 
     match args[0].as_str() {
-        "bootstrap" | "create" => {
+        "init" | "bootstrap" | "create" => {
             let mut name = "My Cloud Agent".to_string();
             let mut dir_opt: Option<String> = None;
             let mut i = 1;

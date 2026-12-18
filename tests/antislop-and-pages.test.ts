@@ -244,6 +244,10 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(fs.existsSync(path.join(root, "website", "public", "favicon-32x32.png")));
     assert.ok(fs.existsSync(path.join(root, "website", "public", "apple-touch-icon.png")));
     assert.ok(fs.existsSync(path.join(root, "website", "public", "og-preview.png")));
+    assert.ok(landingAstro.includes('id="mobile-nav-toggle"'));
+    assert.ok(landingAstro.includes('id="mobile-nav-drawer"'));
+    assert.ok(!landingAstro.includes('class="trace-feed"'));
+    assert.ok(!landingAstro.includes('class="spec-strip"'));
     assert.ok(landingAstro.includes('id="hero-prompt-code"'));
     assert.ok(landingAstro.includes('id="copy-prompt-btn"'));
     assert.ok(landingAstro.includes('id="install-tab-npx"'));

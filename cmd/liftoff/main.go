@@ -177,7 +177,7 @@ func main() {
 
 	cmd := os.Args[1]
 	switch cmd {
-	case "bootstrap", "create":
+	case "init", "bootstrap", "create":
 		fs := flag.NewFlagSet("bootstrap", flag.ExitOnError)
 		dirFlag := fs.String("dir", "", "Target directory")
 		name := "My Cloud Agent"

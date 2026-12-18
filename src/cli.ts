@@ -697,6 +697,7 @@ async function main(): Promise<void> {
       );
       break;
     }
+    case "init":
     case "bootstrap": {
       const nameRaw = positionals.slice(1).join(" ").trim() || "My Cloud Agent";
       const slug = slugifyAgentName(nameRaw);

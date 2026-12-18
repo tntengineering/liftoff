@@ -326,7 +326,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     cmd = args[0]
-    if cmd in {"bootstrap", "create"}:
+    if cmd in {"init", "bootstrap", "create"}:
         parser = argparse.ArgumentParser(prog="liftoff bootstrap")
         parser.add_argument("name", nargs="?", default="My Cloud Agent")
         parser.add_argument("--dir", dest="directory", default=None)

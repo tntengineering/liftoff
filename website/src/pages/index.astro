@@ -390,7 +390,6 @@ const docsLinks = [
         padding: 8px 16px;
         border-inline: 1px solid var(--outline);
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
@@ -428,11 +427,21 @@ const docsLinks = [
         align-items: center;
       }
 
-      nav.primary-nav {
+      .topbar-right {
         display: flex;
-        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      nav.primary-nav {
+        display: none;
         align-items: center;
         gap: 6px;
+      }
+      @media (min-width: 860px) {
+        nav.primary-nav {
+          display: flex;
+        }
       }
       nav.primary-nav a {
         min-height: 44px;
@@ -449,6 +458,139 @@ const docsLinks = [
       nav.primary-nav a:hover {
         background: var(--surface-low);
         color: var(--accent-text);
+      }
+
+      /* Animated Mobile Burger Button & Collapsible Drawer (< 860px) */
+      .burger-btn {
+        min-height: 44px;
+        padding: 0 12px;
+        border-radius: 2px;
+        border: 1px solid var(--outline-strong);
+        background: var(--surface-cell);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        transition: background-color 200ms var(--ease-gleasing), border-color 200ms var(--ease-gleasing);
+      }
+      .burger-btn:hover {
+        background: var(--surface-low);
+        border-color: var(--ink);
+      }
+      @media (min-width: 860px) {
+        .burger-btn {
+          display: none;
+        }
+      }
+      .burger-bars {
+        width: 16px;
+        height: 12px;
+        position: relative;
+        display: inline-block;
+        flex-shrink: 0;
+      }
+      .burger-bar {
+        position: absolute;
+        left: 0;
+        width: 16px;
+        height: 1.8px;
+        background: currentColor;
+        border-radius: 1px;
+        transform-origin: 50% 50%;
+        transition:
+          transform 260ms var(--ease-ui-out),
+          opacity 180ms var(--ease-gleasing);
+      }
+      .burger-bar.b-top {
+        top: 0;
+      }
+      .burger-bar.b-mid {
+        top: 5.1px;
+      }
+      .burger-bar.b-bot {
+        top: 10.2px;
+      }
+      header.topbar[data-menu-open="true"] .burger-bar.b-top {
+        transform: translate3d(0, 5.1px, 0) rotate(45deg);
+      }
+      header.topbar[data-menu-open="true"] .burger-bar.b-mid {
+        opacity: 0;
+        transform: scaleX(0.2);
+      }
+      header.topbar[data-menu-open="true"] .burger-bar.b-bot {
+        transform: translate3d(0, -5.1px, 0) rotate(-45deg);
+      }
+
+      .mobile-nav-drawer {
+        max-width: var(--max-w);
+        margin: 0 auto;
+        border-inline: 1px solid var(--outline);
+        background: var(--surface-cell);
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        visibility: hidden;
+        transition:
+          grid-template-rows 280ms var(--ease-ui-out),
+          opacity 200ms var(--ease-gleasing),
+          visibility 0s linear 280ms;
+      }
+      header.topbar[data-menu-open="true"] .mobile-nav-drawer {
+        grid-template-rows: 1fr;
+        opacity: 1;
+        visibility: visible;
+        border-top: 1px solid var(--outline);
+        transition:
+          grid-template-rows 280ms var(--ease-ui-out),
+          opacity 220ms var(--ease-gleasing),
+          visibility 0s linear 0s;
+      }
+      @media (min-width: 860px) {
+        .mobile-nav-drawer {
+          display: none;
+        }
+      }
+      .mobile-drawer-inner {
+        overflow: hidden;
+      }
+      .mobile-nav-list {
+        display: grid;
+        background: var(--outline);
+        gap: 1px;
+      }
+      .mobile-nav-list a {
+        min-height: 48px;
+        padding: 12px 20px;
+        background: var(--surface-cell);
+        color: var(--ink);
+        text-decoration: none;
+        font-size: 0.94rem;
+        font-weight: 500;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        transform: translate3d(0, -8px, 0);
+        opacity: 0;
+        transition:
+          transform 260ms var(--ease-ui-out) calc(var(--m-idx, 0) * 28ms),
+          opacity 220ms var(--ease-gleasing) calc(var(--m-idx, 0) * 28ms),
+          background-color 180ms var(--ease-gleasing);
+      }
+      header.topbar[data-menu-open="true"] .mobile-nav-list a {
+        transform: translate3d(0, 0, 0);
+        opacity: 1;
+      }
+      .mobile-nav-list a:hover {
+        background: var(--surface);
+        color: var(--accent-text);
+      }
+      .mobile-nav-meta {
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--ink-muted);
       }
 
       .theme-toggle {
@@ -671,7 +813,7 @@ const docsLinks = [
         border-top: 1px solid var(--outline);
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
+        justify-content: center;
         min-width: 0;
         background: var(--surface);
       }
@@ -686,17 +828,21 @@ const docsLinks = [
         flex-direction: column;
       }
       .install-box {
-        padding: 24px 20px 18px;
+        padding: 32px 20px;
         display: flex;
         flex-direction: column;
       }
       .install-box-cli {
         border-top: 1px solid var(--outline);
-        background: var(--surface-cell);
       }
       @media (min-width: 640px) {
         .install-box {
-          padding: 28px 36px 20px;
+          padding: 40px 44px;
+        }
+      }
+      @media (min-width: 1024px) {
+        .install-box {
+          padding: 46px 48px;
         }
       }
       .launch-track-head {
@@ -705,13 +851,62 @@ const docsLinks = [
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        margin-bottom: 12px;
+        margin-bottom: 14px;
       }
       .launch-track-title {
         font-size: 0.92rem;
         font-weight: 600;
         letter-spacing: -0.01em;
         color: var(--ink);
+      }
+
+      .cli-bar-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .cli-tablist {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+      }
+      .cli-tab {
+        position: relative;
+        min-height: 44px;
+        padding: 0 11px;
+        border: none;
+        background: transparent;
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-size: 0.8rem;
+        font-weight: 500;
+        transition: color 180ms var(--ease-gleasing);
+      }
+      .cli-tab:hover {
+        color: var(--ink);
+      }
+      .cli-tab::after {
+        content: "";
+        position: absolute;
+        left: 11px;
+        right: 11px;
+        bottom: 6px;
+        height: 2px;
+        background: var(--primary);
+        transform: scaleX(0);
+        transform-origin: 0 50%;
+        transition: transform 220ms var(--ease-ui-out);
+      }
+      .cli-tab[aria-selected="true"] {
+        color: var(--ink);
+        font-weight: 700;
+      }
+      .cli-tab[aria-selected="true"]::after {
+        transform: scaleX(1);
       }
 
       .tab-strip {
@@ -799,95 +994,28 @@ const docsLinks = [
 
       .cmd-surface {
         margin: 0;
-        padding: 16px;
-        background: var(--surface-low);
+        padding: 18px 20px;
+        background: var(--surface-cell);
         color: var(--ink);
         border: 1px solid var(--outline);
-        border-radius: 4px;
+        border-radius: 3px;
         font-family: var(--font-mono);
         font-size: 0.82rem;
-        line-height: 1.55;
+        line-height: 1.6;
         overflow-x: auto;
         white-space: pre-wrap;
         word-break: break-word;
       }
 
       .copy-status {
-        min-height: 1.2em;
-        margin-top: 6px;
+        min-height: 0;
+        margin-top: 0;
         font-family: var(--font-mono);
         font-size: 0.75rem;
         color: var(--accent-text);
       }
-
-      /* E2B-style Choreographed Live Execution Trace (uc-line-0..3) */
-      .trace-feed {
-        border-top: 1px solid var(--outline);
-        padding: 14px 16px;
-        background: var(--surface-cell);
-        font-family: var(--font-mono);
-        font-size: 0.74rem;
-        display: grid;
-        gap: 6px;
-      }
-      @media (min-width: 640px) {
-        .trace-feed {
-          padding: 14px 32px;
-        }
-      }
-      .trace-line {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        color: var(--ink-muted);
-        transition: color 180ms linear, transform 180ms var(--ease-ui-out);
-      }
-      .trace-pip {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: var(--outline-strong);
-        flex-shrink: 0;
-      }
-
-      @keyframes trace-0 { 0%, 22% { color: var(--accent-text); transform: translate3d(3px, 0, 0); } 25%, 100% { color: var(--ink-muted); transform: translate3d(0, 0, 0); } }
-      @keyframes trace-1 { 0%, 24% { color: var(--ink-muted); } 25%, 47% { color: var(--accent-text); transform: translate3d(3px, 0, 0); } 50%, 100% { color: var(--ink-muted); transform: translate3d(0, 0, 0); } }
-      @keyframes trace-2 { 0%, 49% { color: var(--ink-muted); } 50%, 72% { color: var(--accent-text); transform: translate3d(3px, 0, 0); } 75%, 100% { color: var(--ink-muted); transform: translate3d(0, 0, 0); } }
-      @keyframes trace-3 { 0%, 74% { color: var(--ink-muted); } 75%, 97% { color: var(--accent-text); transform: translate3d(3px, 0, 0); } 100% { color: var(--ink-muted); transform: translate3d(0, 0, 0); } }
-      @keyframes pip-0 { 0%, 22% { background: var(--primary); transform: scale(1.35); } 25%, 100% { background: var(--outline-strong); transform: scale(1); } }
-      @keyframes pip-1 { 0%, 24% { background: var(--outline-strong); } 25%, 47% { background: var(--primary); transform: scale(1.35); } 50%, 100% { background: var(--outline-strong); transform: scale(1); } }
-      @keyframes pip-2 { 0%, 49% { background: var(--outline-strong); } 50%, 72% { background: var(--primary); transform: scale(1.35); } 75%, 100% { background: var(--outline-strong); transform: scale(1); } }
-      @keyframes pip-3 { 0%, 74% { background: var(--outline-strong); } 75%, 97% { background: var(--primary); transform: scale(1.35); } 100% { background: var(--outline-strong); transform: scale(1); } }
-
-      @media (prefers-reduced-motion: no-preference) {
-        [data-motion="running"] .tl-0 { animation: trace-0 7.2s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .tl-1 { animation: trace-1 7.2s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .tl-2 { animation: trace-2 7.2s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .tl-3 { animation: trace-3 7.2s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .tl-0 .trace-pip { animation: pip-0 7.2s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .tl-1 .trace-pip { animation: pip-1 7.2s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .tl-2 .trace-pip { animation: pip-2 7.2s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .tl-3 .trace-pip { animation: pip-3 7.2s var(--ease-ui-out) infinite; }
-      }
-
-      .spec-strip {
-        border-top: 1px solid var(--outline);
-        display: grid;
-        grid-template-columns: 1fr;
-        background: var(--outline);
-        gap: 1px;
-      }
-      @media (min-width: 600px) {
-        .spec-strip {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-      }
-      .spec-cell {
-        background: var(--surface-cell);
-        padding: 12px 16px;
-        font-family: var(--font-mono);
-        font-size: 0.76rem;
-        color: var(--ink);
+      .copy-status:not(:empty) {
+        margin-top: 8px;
       }
 
       /* Official Model & Cloud Provider Full-Color Brand Marks */
@@ -2716,19 +2844,21 @@ const docsLinks = [
     <div class="scroll-beam" aria-hidden="true"></div>
     <a class="skip-link" href="#main-content">Skip to main content</a>
 
-    <header class="topbar">
+    <header class="topbar" id="site-topbar" data-menu-open="false">
       <div class="topbar-inner">
         <div class="brand-group">
           <span class="brand-mark" aria-hidden="true"></span>
           <a class="brand-title" href={`${base}/`} translate="no">LiftOff</a>
         </div>
-        <nav class="primary-nav" aria-label="Primary">
-          <a href={`${base}/overview/`}>Docs</a>
-          <a href={`${base}/getting-started/`}>Quickstart</a>
-          <a href={`${base}/deploy/`}>Deploy</a>
-          <a href={`${base}/security/`}>Security</a>
-          <a href={`${base}/connectors-and-artifacts/`}>Connectors</a>
-          <a href="https://github.com/tntengineering/liftoff">GitHub</a>
+        <div class="topbar-right">
+          <nav class="primary-nav" aria-label="Primary">
+            <a href={`${base}/overview/`}>Docs</a>
+            <a href={`${base}/getting-started/`}>Quickstart</a>
+            <a href={`${base}/deploy/`}>Deploy</a>
+            <a href={`${base}/security/`}>Security</a>
+            <a href={`${base}/connectors-and-artifacts/`}>Connectors</a>
+            <a href="https://github.com/tntengineering/liftoff">GitHub</a>
+          </nav>
           <button
             type="button"
             class="theme-toggle"
@@ -2756,7 +2886,34 @@ const docsLinks = [
               </svg>
             </span>
           </button>
-        </nav>
+          <button
+            type="button"
+            class="burger-btn"
+            id="mobile-nav-toggle"
+            aria-expanded="false"
+            aria-controls="mobile-nav-drawer"
+          >
+            <span class="burger-bars" aria-hidden="true">
+              <span class="burger-bar b-top"></span>
+              <span class="burger-bar b-mid"></span>
+              <span class="burger-bar b-bot"></span>
+            </span>
+            <span id="mobile-nav-label">Menu</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mobile-nav-drawer" id="mobile-nav-drawer">
+        <div class="mobile-drawer-inner">
+          <nav class="mobile-nav-list" aria-label="Mobile primary">
+            <a href={`${base}/overview/`} style="--m-idx:0"><span>Docs</span><span class="mobile-nav-meta">/overview</span></a>
+            <a href={`${base}/getting-started/`} style="--m-idx:1"><span>Quickstart</span><span class="mobile-nav-meta">/getting-started</span></a>
+            <a href={`${base}/deploy/`} style="--m-idx:2"><span>Deploy</span><span class="mobile-nav-meta">/deploy</span></a>
+            <a href={`${base}/security/`} style="--m-idx:3"><span>Security</span><span class="mobile-nav-meta">/security</span></a>
+            <a href={`${base}/connectors-and-artifacts/`} style="--m-idx:4"><span>Connectors</span><span class="mobile-nav-meta">/connectors</span></a>
+            <a href="https://github.com/tntengineering/liftoff" style="--m-idx:5"><span>GitHub</span><span class="mobile-nav-meta">MIT</span></a>
+          </nav>
+        </div>
       </div>
     </header>
 
@@ -2806,97 +2963,69 @@ const docsLinks = [
             </div>
 
             <div class="install-box install-box-cli">
-              <div class="launch-track-head">
-                <span class="launch-track-title">Or install from your terminal</span>
-                <button type="button" class="copy-btn" id="copy-install-btn">Copy</button>
-              </div>
-              <div class="tab-strip">
-                <div class="tablist-inline" role="tablist" aria-label="CLI runtime">
+              <div class="cli-bar-head">
+                <div class="cli-tablist" role="tablist" aria-label="CLI runtime">
                   <button
                     type="button"
-                    class="tab-btn"
+                    class="cli-tab"
                     role="tab"
                     id="install-tab-npx"
                     aria-selected="true"
                     aria-controls="install-code"
-                    data-cmd={`npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"`}
+                    data-cmd="npx --yes github:tntengineering/liftoff init"
                   >
                     npx
                   </button>
                   <button
                     type="button"
-                    class="tab-btn"
+                    class="cli-tab"
                     role="tab"
                     id="install-tab-uvx"
                     aria-selected="false"
                     aria-controls="install-code"
-                    data-cmd={`uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"`}
+                    data-cmd="uvx --from git+https://github.com/tntengineering/liftoff liftoff init"
                   >
                     Python
                   </button>
                   <button
                     type="button"
-                    class="tab-btn"
+                    class="cli-tab"
                     role="tab"
                     id="install-tab-go"
                     aria-selected="false"
                     aria-controls="install-code"
-                    data-cmd={`go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff bootstrap "My Cloud Agent"`}
+                    data-cmd="go install github.com/tntengineering/liftoff/cmd/liftoff@latest"
                   >
                     Go
                   </button>
                   <button
                     type="button"
-                    class="tab-btn"
+                    class="cli-tab"
                     role="tab"
                     id="install-tab-cargo"
                     aria-selected="false"
                     aria-controls="install-code"
-                    data-cmd={`cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"`}
+                    data-cmd="cargo install --git https://github.com/tntengineering/liftoff"
                   >
                     Rust
                   </button>
                   <button
                     type="button"
-                    class="tab-btn"
+                    class="cli-tab"
                     role="tab"
                     id="install-tab-curl"
                     aria-selected="false"
                     aria-controls="install-code"
-                    data-cmd={`curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"`}
+                    data-cmd="curl -fsSL https://tntengineering.github.io/liftoff/install.sh | bash"
                   >
                     curl
                   </button>
                 </div>
+                <button type="button" class="copy-btn" id="copy-install-btn">Copy</button>
               </div>
-              <pre class="cmd-surface" id="install-code">npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"</pre>
+              <pre class="cmd-surface" id="install-code">npx --yes github:tntengineering/liftoff init</pre>
               <div class="copy-status" id="copy-install-status" aria-live="polite"></div>
             </div>
-          </div>
-
-          <div class="trace-feed" aria-label="Live runtime trace">
-            <div class="trace-line tl-0">
-              <span class="trace-pip" aria-hidden="true"></span>
-              <span>07:30:00  flock acquired -&gt; synced db/agent.db</span>
-            </div>
-            <div class="trace-line tl-1">
-              <span class="trace-pip" aria-hidden="true"></span>
-              <span>07:30:02  step_cache reused 19/22 items (SHA-256)</span>
-            </div>
-            <div class="trace-line tl-2">
-              <span class="trace-pip" aria-hidden="true"></span>
-              <span>07:30:04  codex:seat1 429 -&gt; resumed codex:seat2</span>
-            </div>
-            <div class="trace-line tl-3">
-              <span class="trace-pip" aria-hidden="true"></span>
-              <span>07:30:06  secret scan 0 leaks -&gt; published</span>
-            </div>
-          </div>
-
-          <div class="spec-strip">
-            <div class="spec-cell">$0.00 token billing</div>
-            <div class="spec-cell">Node, Python, Go &amp; Rust</div>
-            <div class="spec-cell">0 third-party deps</div>
           </div>
         </div>
 
@@ -4331,7 +4460,41 @@ const docsLinks = [
           });
         }
 
-        // 2. 120fps rAF Scroll-Linked Parallax + Isometric 3D Explode + Pointer Depth Tilt
+        // 1b. Animated mobile burger menu & drawer
+        const siteTopbar = document.getElementById("site-topbar");
+        const mobileNavToggle = document.getElementById("mobile-nav-toggle");
+        const mobileNavLabel = document.getElementById("mobile-nav-label");
+        const mobileNavLinks = Array.from(document.querySelectorAll("#mobile-nav-drawer a"));
+        function setMobileMenuOpen(open) {
+          if (!siteTopbar || !mobileNavToggle) return;
+          siteTopbar.setAttribute("data-menu-open", open ? "true" : "false");
+          mobileNavToggle.setAttribute("aria-expanded", open ? "true" : "false");
+          if (mobileNavLabel) mobileNavLabel.textContent = open ? "Close" : "Menu";
+        }
+        if (mobileNavToggle) {
+          mobileNavToggle.addEventListener("click", () => {
+            const isOpen = siteTopbar?.getAttribute("data-menu-open") === "true";
+            setMobileMenuOpen(!isOpen);
+          });
+        }
+        mobileNavLinks.forEach((lnk) => {
+          lnk.addEventListener("click", () => setMobileMenuOpen(false));
+        });
+        document.addEventListener("keydown", (ev) => {
+          if (ev.key === "Escape" && siteTopbar?.getAttribute("data-menu-open") === "true") {
+            setMobileMenuOpen(false);
+            if (mobileNavToggle) mobileNavToggle.focus();
+          }
+        });
+        window.addEventListener(
+          "resize",
+          () => {
+            if (window.innerWidth >= 860 && siteTopbar?.getAttribute("data-menu-open") === "true") {
+              setMobileMenuOpen(false);
+            }
+          },
+          { passive: true },
+        );
         const rootEl = document.documentElement;
         const isoStage = document.getElementById("iso-stage");
         const isoViewport = document.getElementById("iso-viewport");
