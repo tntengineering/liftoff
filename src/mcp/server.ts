@@ -6,6 +6,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
+import { executeInboundReply } from "../agent/reply-router.ts";
 import {
   enableMcpPreset,
   loadConnectorsConfig,
@@ -33,6 +34,11 @@ import {
   MissingPrerequisiteGuidedError,
   runGuidedSetupAction,
 } from "../onboarding/auto-setup.ts";
+import {
+  applyStarterRecipe,
+  runPracticePreview,
+  STARTER_RECIPES,
+} from "../onboarding/recipes.ts";
 import { OPEN_MODEL_CATALOG } from "../onboarding/open-models.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { runSecurityAudit } from "../security/audit.ts";
@@ -524,7 +530,7 @@ export const LIFTOFF_MCP_TOOLS = [
         connector_kind: {
           type: "string",
           description:
-            "For `add_connector`: clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
+            "For `add_connector`: web-diff | clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
         },
         connector_target: {
           type: "string",
@@ -626,6 +632,73 @@ export const LIFTOFF_MCP_TOOLS = [
           dry_run: {
             type: "boolean",
             description: "Preview without executing installer or browser launch.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_starter_recipes",
+      description:
+        "Browse or apply 1-click plain-English Starter Recipes (`inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, `pr-incident-triage`) and run a 100% read-only Practice Preview Card (`preview`) so users see what their agent found, what tomorrow's digest looks like, and the exact $0.00/mo cost before turning on the 24/7 schedule.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["list", "apply", "preview"],
+            description: "Default 'list'. Use 'apply' to apply a recipe + return its Practice Preview Card, or 'preview' to run a read-only preview anytime.",
+          },
+          recipe_id: {
+            type: "string",
+            description:
+              "Recipe ID for 'apply' or 'preview': inbox-vip | lead-router | sla-watchdog | web-competitor | revenue-health | pr-incident-triage.",
+          },
+          agent_name: {
+            type: "string",
+            description: "Optional custom agent display name when applying a recipe.",
+          },
+          timezone: {
+            type: "string",
+            description: "Optional IANA timezone (default America/New_York).",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_handle_reply",
+      description:
+        "Two-way plain-English Reply-to-Approve, Assign & Train handler. Accepts natural-language replies ('Approve [act-id]', 'Dismiss [act-id]', 'Assign <item-id> to @name', 'Resolve <item-id>', or 'Learn: <new rule>') and updates SQLite + shared multiplayer memory immediately.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["reply_text"],
+        properties: {
+          reply_text: {
+            type: "string",
+            description:
+              "Natural-language reply text, e.g. 'Approve act-123', 'Assign sig-101 to @maya', or 'Learn: Always ignore staging alerts'.",
+          },
+          actor: {
+            type: "string",
+            description: "Optional sender email or handle.",
+          },
+          channel: {
+            type: "string",
+            enum: ["slack", "teams", "email", "chat"],
+            description: "Originating reply channel (default 'chat').",
+          },
+          target: {
+            type: "string",
+            description: "Optional action webhook URL override when approving a staged action.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
           },
         },
       },
@@ -1233,6 +1306,17 @@ export async function executeLiftoffMcpTool(
             type: "clickup",
             listIds: target.split(",").map((s) => s.trim()).filter(Boolean),
           });
+        } else if (kind === "web-diff" || kind === "web-watcher") {
+          const urls = target
+            ? target.split(",").map((s) => s.trim()).filter(Boolean)
+            : ["https://example.com"];
+          connCfg.sources.push({
+            id,
+            type: "web-diff",
+            urls,
+            onlyWhenChanged: true,
+            emitOnFirstRun: true,
+          });
         } else if (kind === "http-json") {
           connCfg.sources.push({ id, type: "http-json", url: target });
         } else {
@@ -1331,6 +1415,102 @@ export async function executeLiftoffMcpTool(
         dryRun: Boolean(args.dry_run),
       });
       return mcpTextResult(result);
+    }
+
+    if (toolName === "liftoff_starter_recipes") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const act = typeof args.action === "string" ? args.action : "list";
+      if (act === "list") {
+        return mcpTextResult({
+          count: STARTER_RECIPES.length,
+          recipes: STARTER_RECIPES.map((r) => ({
+            id: r.id,
+            title: r.title,
+            tagline: r.tagline,
+            plainEnglishWhatItDoes: r.plainEnglishWhatItDoes,
+            scheduleInput: r.scheduleInput,
+            mode: r.mode,
+            uiEnabled: r.uiEnabled,
+            actionQueueEnabled: r.actionQueueEnabled,
+          })),
+        });
+      }
+      if (act === "apply") {
+        const recipeId = String(args.recipe_id ?? "").trim();
+        if (!recipeId) {
+          throw new Error("Provide `recipe_id` when calling liftoff_starter_recipes with action: 'apply'.");
+        }
+        const applied = applyStarterRecipe(repoDir, recipeId, {
+          customAgentName: typeof args.agent_name === "string" ? args.agent_name : undefined,
+          timezone: typeof args.timezone === "string" ? args.timezone : undefined,
+        });
+        const preview = await runPracticePreview({
+          repoDir,
+          recipeId: applied.recipe.id,
+        });
+        return mcpTextResult({
+          status: "recipe_applied",
+          recipe: {
+            id: applied.recipe.id,
+            title: applied.recipe.title,
+            plainEnglishWhatItDoes: applied.recipe.plainEnglishWhatItDoes,
+          },
+          scheduleSummary: applied.scheduleSummary,
+          practicePreview: preview,
+        });
+      }
+      const preview = await runPracticePreview({
+        repoDir,
+        recipeId: typeof args.recipe_id === "string" ? args.recipe_id : undefined,
+      });
+      return mcpTextResult(preview);
+    }
+
+    if (toolName === "liftoff_handle_reply") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const config = loadConfig({
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: path.join(repoDir, ".agent-data"),
+      });
+      const storage = createStorageAdapter(config);
+      const synced = await syncAgentDbForLocalMcp({
+        agentSlug: config.slug,
+        forceRefresh: true,
+        cwd: ctx?.cwd,
+        homeDir: ctx?.homeDir,
+      });
+      const dbPath =
+        synced.dbPath ??
+        (() => {
+          fs.mkdirSync(config.dataDir, { recursive: true });
+          return path.join(config.dataDir, "agent.db");
+        })();
+      const replyText = String(args.reply_text ?? "").trim();
+      const channelRaw = typeof args.channel === "string" ? args.channel : "chat";
+      const channel =
+        channelRaw === "slack" || channelRaw === "teams" || channelRaw === "email"
+          ? channelRaw
+          : "chat";
+      const out = await executeInboundReply({
+        config,
+        dbPath,
+        storage,
+        replyText,
+        actor:
+          typeof args.actor === "string" && args.actor.trim()
+            ? args.actor.trim()
+            : `${process.env.USER || "local-chat"}@local-mcp`,
+        channel,
+        overrideActionTarget: typeof args.target === "string" ? args.target : undefined,
+      });
+      syncedCache.delete(`${repoDir}::${config.slug}`);
+      return mcpTextResult(out, !out.ok);
     }
 
     if (toolName === "liftoff_security_audit") {

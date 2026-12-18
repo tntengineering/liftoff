@@ -7,7 +7,7 @@ import type { StorageAdapter } from "../storage/index.ts";
 
 export interface WebhookVerificationResult {
   valid: boolean;
-  scheme: "hmac-sha256" | "slack-v0" | "stripe-v1" | "shared-secret" | "unverified";
+  scheme: "hmac-sha256" | "slack-v0" | "teams-hmac" | "stripe-v1" | "shared-secret" | "unverified";
   reason?: string;
 }
 
@@ -118,8 +118,24 @@ export function verifyInboundWebhookSignature(opts: {
       : { valid: false, scheme: "hmac-sha256", reason: "HMAC-SHA256 signature mismatch." };
   }
 
-  // 4. Constant-time shared webhook token (`X-Webhook-Secret`, `X-Clay-Webhook-Secret`, or `Authorization: Bearer <secret>`)
+  // 4. Microsoft Teams Outgoing Webhook (`Authorization: HMAC <base64>`) or shared token (`Bearer <secret>` / `X-Webhook-Secret`)
   const authHeader = getHeader(opts.headers, "authorization");
+  if (authHeader.toLowerCase().startsWith("hmac ")) {
+    const providedB64 = authHeader.slice(5).trim();
+    const computedUtf8 = crypto.createHmac("sha256", secret).update(opts.rawBody, "utf8").digest("base64");
+    const decodedKey = Buffer.from(secret, "base64");
+    const computedB64Key =
+      decodedKey.byteLength > 0
+        ? crypto.createHmac("sha256", decodedKey).update(opts.rawBody, "utf8").digest("base64")
+        : "";
+    if (
+      timingSafeMatchHexOrString(computedUtf8, providedB64) ||
+      (computedB64Key && timingSafeMatchHexOrString(computedB64Key, providedB64))
+    ) {
+      return { valid: true, scheme: "teams-hmac" };
+    }
+    return { valid: false, scheme: "teams-hmac", reason: "Microsoft Teams HMAC-SHA256 mismatch." };
+  }
   const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
     ? authHeader.slice(7).trim()
     : "";

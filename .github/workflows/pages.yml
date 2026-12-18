@@ -141,6 +141,7 @@ jobs:
               "http://127.0.0.1:4321/liftoff/security/",
               "http://127.0.0.1:4321/liftoff/getting-started/",
               "http://127.0.0.1:8788/setup",
+              "http://127.0.0.1:8788/setup?preview=1&recipe=inbox-vip",
               "http://127.0.0.1:8788/",
             ];
             for (const url of urls) {
@@ -435,6 +436,14 @@ jobs:
               const studioCmd = await page.textContent("#studio-cmd-code");
               if (!studioCmd || !studioCmd.includes("liftoff deploy -c cloudflare")) {
                 throw new Error(`/setup cloud tab did not update CLI command, got: ${studioCmd}`);
+              }
+              await Promise.all([
+                page.waitForNavigation({ waitUntil: "networkidle" }),
+                page.click('form[action="/setup/apply-recipe"] button[type="submit"]'),
+              ]);
+              const previewText = await page.textContent("#practice-preview-card");
+              if (!previewText || !previewText.includes("Practice Preview Card")) {
+                throw new Error(`/setup recipe button did not populate #practice-preview-card, got: ${previewText}`);
               }
               await page.setViewportSize({ width: 375, height: 860 });
               const setupOverflow = await page.evaluate(

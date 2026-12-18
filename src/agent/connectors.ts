@@ -10,6 +10,7 @@ import type { AgentDatabase, AgentItemRecord, RunRecord } from "../storage/db.ts
 import { createStorageAdapter } from "../storage/index.ts";
 import type { RawSignalItem } from "./collector.ts";
 import { fetchPeerAgentState, resolveMeshSecret } from "./peer-mesh.ts";
+import { collectWebDiffSignals, type WebDiffSourceSpec } from "./web-watcher.ts";
 
 export type ConnectorSourceSpec =
   | {
@@ -147,7 +148,8 @@ export type ConnectorSourceSpec =
       idField?: string;
       titleField?: string;
       textField?: string;
-    };
+    }
+  | WebDiffSourceSpec;
 
 export type NotificationSinkSpec =
   | {
@@ -1350,6 +1352,10 @@ async function fetchFromSource(
           });
         });
     }
+
+    case "web-diff": {
+      return collectWebDiffSignals(src, db);
+    }
   }
 }
 
@@ -1397,12 +1403,20 @@ export async function dispatchConfiguredNotifications(opts: {
   if (sinks.length === 0) return 0;
 
   const urgentItems = items.filter((i) => i.actionRequired);
+  const replyReady = Boolean(
+    (process.env.REPLY_WEBHOOK_SECRET ?? process.env.INBOUND_WEBHOOK_SECRET ?? "").trim(),
+  );
   const textLines = [
-    `*${config.name}* — Run \`${run.runId}\` (${run.itemsActionRequired}/${run.itemsTotal} action required)`,
+    `*${config.name}* | Run \`${run.runId}\` (${run.itemsActionRequired}/${run.itemsTotal} action required)`,
     run.summaryMarkdown.split(/\r?\n/)[0] ?? "",
     ...urgentItems
       .slice(0, 5)
-      .map((i) => `• *[${i.priority.toUpperCase()}]* ${i.title} — _${i.nextStep}_ (${i.owner})`),
+      .map((i) => `• *[${i.priority.toUpperCase()}]* ${i.title}: _${i.nextStep}_ (${i.owner})`),
+    ...(urgentItems.length > 0 && replyReady
+      ? [
+          "_Reply 'Approve', 'Assign <id> to @owner', or 'Learn: <new rule>' directly to update LiftOff._",
+        ]
+      : []),
   ].filter(Boolean);
   const messageText = scrubSecrets(textLines.join("\n"));
 

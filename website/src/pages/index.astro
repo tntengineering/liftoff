@@ -96,19 +96,19 @@ const connectors = [
     name: "Slack",
     category: "inbound",
     icon: "slack",
-    mode: "events + digests",
-    prompt: "Watch Slack channel C01234567 and post action-required digests.",
+    mode: "digests + reply-to-approve",
+    prompt: "Watch Slack channel C01234567 and let us reply 'Approve' or 'Learn:' in thread.",
     cmd: 'liftoff connect slack --target "C01234567"',
-    search: "slack channel events digest inbound",
+    search: "slack channel events digest inbound reply approve",
   },
   {
     name: "Microsoft Teams",
     category: "outbound",
     icon: "teams",
-    mode: "Adaptive Card",
-    prompt: "Send morning triage digests to our Microsoft Teams channel.",
+    mode: "Adaptive Card + reply",
+    prompt: "Send morning triage digests to Microsoft Teams with two-way reply approval.",
     cmd: "liftoff connect teams-digest",
-    search: "microsoft teams messagecard outbound",
+    search: "microsoft teams messagecard outbound reply approve",
   },
   {
     name: "Clay",
@@ -174,13 +174,13 @@ const connectors = [
     search: "zendesk servicenow support tickets sla",
   },
   {
-    name: "REST API & Webhooks",
-    category: "outbound",
+    name: "Web Page Watcher & Hooks",
+    category: "inbound",
     icon: "stripe",
-    mode: "JSON / Zapier / n8n",
-    prompt: "Connect a custom REST JSON feed or signed outbound webhook.",
-    cmd: "liftoff connect http-json",
-    search: "stripe notion clickup custom rest json webhook zapier n8n make",
+    mode: "zero-API SHA-256 diff",
+    prompt: "Watch https://competitor.com/pricing every morning with zero API keys and alert me only when text changes.",
+    cmd: 'liftoff connect web-diff --target "https://competitor.com/pricing"',
+    search: "web-diff website page watcher pricing changelog stripe notion clickup custom rest json webhook zapier n8n make",
   },
 ];
 
@@ -3877,7 +3877,7 @@ try {
       <section class="band section-pad reveal-band" id="stack-section" aria-labelledby="connectors-heading">
         <h2 id="connectors-heading">Connect your tools, databases, and webhooks without glue code</h2>
         <p class="section-lead">
-          Import existing MCP servers from Claude or Codex in one command, poll CRMs and SQL warehouses read-only, or mirror SQLite state to Postgres and Turso.
+          Import existing MCP servers from Claude or Codex in one command, watch any public web URL with zero API keys, poll CRMs and SQL warehouses read-only, or reply in Slack, Teams, and Email to approve actions.
         </p>
 
         <div class="ledger-board">

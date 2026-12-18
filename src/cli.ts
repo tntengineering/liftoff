@@ -6,6 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { decideAndExecuteStagedAction } from "./agent/action-queue.ts";
+import { executeInboundReply } from "./agent/reply-router.ts";
 import {
   enableMcpPreset,
   loadConnectorsConfig,
@@ -67,6 +68,11 @@ import {
   runGuidedSetupAction,
 } from "./onboarding/auto-setup.ts";
 import {
+  applyStarterRecipe,
+  runPracticePreview,
+  STARTER_RECIPES,
+} from "./onboarding/recipes.ts";
+import {
   evaluateFreeTierFailsafe,
   formatFreeTierFailsafeMessage,
 } from "./onboarding/free-tier-guard.ts";
@@ -123,6 +129,10 @@ Easy Onboarding & Day-2 Commands:
   security-audit        Run 12-point defense-in-depth security, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
   lockdown / unlock     Engage or clear the 1-command Emergency Kill-Switch (freezes runs & outbound staged actions)
   install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)
+  prepare [target]      Zero-jargon computer readiness check, helper installer & browser sign-in (--install, --login)
+  recipes [apply <id>]  Browse or apply 1-click plain-English Starter Recipes (inbox-vip, lead-router, web-competitor, ...)
+  preview               Run a 100% read-only Practice Preview Card on 3 sample or live items before turning on 24/7 schedule
+  reply "<message>"     Two-way reply handler: Approve [act-id], Dismiss [act-id], Assign <id> to @owner, or Learn: <rule>
   create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
   connect <provider>    Add a zero-code connector, Slack/webhook alert, or MCP server (--target ..., --mcp)
@@ -604,6 +614,9 @@ async function main(): Promise<void> {
       "interval-secs": { type: "string" },
       install: { type: "boolean", default: false },
       login: { type: "boolean", default: false },
+      recipe: { type: "string" },
+      from: { type: "string" },
+      name: { type: "string" },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -687,6 +700,90 @@ async function main(): Promise<void> {
         console.log(JSON.stringify(res, null, 2));
       } else {
         console.log(res.plainEnglishMessage);
+      }
+      break;
+    }
+    case "recipes": {
+      const arg1 = (positionals[1] ?? "list").trim().toLowerCase();
+      if (arg1 === "list") {
+        if (values.json) {
+          console.log(JSON.stringify({ recipes: STARTER_RECIPES }, null, 2));
+        } else {
+          console.log("1-Click Starter Recipes (pick one to prefill schedule, rubric & connectors):\n");
+          for (const r of STARTER_RECIPES) {
+            console.log(`  - ${r.id.padEnd(20)} ${r.title}`);
+            console.log(`    ${"".padEnd(20)} ${r.plainEnglishWhatItDoes}\n`);
+          }
+          console.log("Apply a recipe & see a Practice Preview Card: liftoff recipes apply <recipe-id>");
+        }
+        break;
+      }
+      const recipeId = arg1 === "apply" ? (positionals[2] ?? "").trim() : arg1;
+      if (!recipeId) {
+        throw new Error("Usage: liftoff recipes [list | apply <recipe-id>] [--name <agent-name>] [--json]");
+      }
+      const applied = applyStarterRecipe(process.cwd(), recipeId, {
+        customAgentName: values.name,
+        timezone: values.timezone,
+      });
+      const preview = await runPracticePreview({
+        repoDir: process.cwd(),
+        recipeId: applied.recipe.id,
+      });
+      if (values.json) {
+        console.log(JSON.stringify({ applied, preview }, null, 2));
+      } else {
+        console.log(`Applied Starter Recipe "${applied.recipe.title}" (${applied.scheduleSummary})\n`);
+        console.log("=== Practice Preview Card ===");
+        console.log(preview.plainEnglishSummary);
+        console.log(`\nSample Tomorrow Digest:\n${preview.digestPreviewText}`);
+      }
+      break;
+    }
+    case "preview": {
+      const preview = await runPracticePreview({
+        repoDir: process.cwd(),
+        recipeId: values.recipe ?? positionals[1],
+      });
+      if (values.json) {
+        console.log(JSON.stringify(preview, null, 2));
+      } else {
+        console.log("=== Practice Preview Card (100% Read-Only) ===");
+        console.log(preview.plainEnglishSummary);
+        console.log(`\nSample Tomorrow Digest:\n${preview.digestPreviewText}`);
+      }
+      break;
+    }
+    case "reply": {
+      const replyText = positionals.slice(1).join(" ").trim();
+      if (!replyText) {
+        throw new Error(
+          'Usage: liftoff reply "<Approve [act-id] | Dismiss [act-id] | Assign <id> to @owner | Learn: <rule>>" [--from <actor>]',
+        );
+      }
+      const cfg = loadConfig(overrides);
+      const storage = createStorageAdapter(cfg);
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      if (storage.kind !== "none") {
+        await syncDatabaseFromStorage(dbPath, storage);
+      }
+      const out = await executeInboundReply({
+        config: cfg,
+        dbPath,
+        storage,
+        replyText,
+        actor: values.from ?? `${process.env.USER || "operator"}@cli`,
+        channel: "chat",
+        overrideActionTarget: values.target,
+      });
+      if (values.json) {
+        console.log(JSON.stringify(out, null, 2));
+      } else {
+        console.log(out.replyMessage);
+      }
+      if (!out.ok) {
+        process.exitCode = 2;
       }
       break;
     }
@@ -1048,6 +1145,17 @@ async function main(): Promise<void> {
             targetVal ||
             "SELECT id, title, summary, status, updated_at FROM signals ORDER BY updated_at DESC LIMIT 25",
         });
+      } else if (provider === "web-diff" || provider === "web-watcher") {
+        const urls = targetVal
+          ? targetVal.split(",").map((s) => s.trim()).filter(Boolean)
+          : ["https://example.com"];
+        connCfg.sources.push({
+          id: `web-diff-${connCfg.sources.length + 1}`,
+          type: "web-diff",
+          urls,
+          onlyWhenChanged: true,
+          emitOnFirstRun: true,
+        });
       } else if (provider === "http-json") {
         if (!targetVal) {
           throw new Error("liftoff connect http-json requires --target <https://...>");
@@ -1059,7 +1167,7 @@ async function main(): Promise<void> {
         });
       } else {
         throw new Error(
-          `Unknown connector "${provider}". Supported: sync-local, clay, gmail, outlook, zendesk, servicenow, sql-postgres, sql-mysql, sql-sqlite, inbound-webhook, slack, teams-digest, jira, linear, github, clickup, hubspot, notion, http-json, slack-digest, webhook`,
+          `Unknown connector "${provider}". Supported: sync-local, web-diff, clay, gmail, outlook, zendesk, servicenow, sql-postgres, sql-mysql, sql-sqlite, inbound-webhook, slack, teams-digest, jira, linear, github, clickup, hubspot, notion, http-json, slack-digest, webhook`,
         );
       }
 

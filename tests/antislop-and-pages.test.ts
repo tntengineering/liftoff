@@ -342,6 +342,9 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
         assert.ok(html.includes('for="source-dir-input"'), "/setup fields must have explicit <label for> (R-39)");
         assert.ok(html.includes('for="artifact-url-input"'));
         assert.ok(html.includes('for="connector-kind-select"'));
+        assert.ok(html.includes('id="step-recipes"'), "/setup must render Starter Recipes gallery");
+        assert.ok(html.includes('id="practice-preview-card"'), "/setup must render Practice Preview Card");
+        assert.ok(html.includes('value="web-diff"'), "/setup must include zero-API web-diff watcher option");
 
         const appRes = await fetch(`http://127.0.0.1:${ui.port}/`);
         assert.equal(appRes.status, 200);

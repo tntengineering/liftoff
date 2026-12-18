@@ -5,6 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
 import {
+  executeInboundReply,
+  extractInboundReplyEnvelope,
+} from "../agent/reply-router.ts";
+import {
   enableMcpPreset,
   loadConnectorsConfig,
   saveConnectorsConfig,
@@ -42,6 +46,10 @@ import {
 import { installLiftoffMcpToLocalClients } from "../mcp/install.ts";
 import { syncLocalMcpsToWorkspace } from "../mcp/sync-local.ts";
 import { runGuidedSetupAction } from "../onboarding/auto-setup.ts";
+import {
+  applyStarterRecipe,
+  runPracticePreview,
+} from "../onboarding/recipes.ts";
 import {
   runOnboardingPreflight,
   saveWizardSettings,
@@ -452,19 +460,135 @@ export async function startUiServer(opts: {
         return;
       }
 
+      // Signed Two-Way Reply Webhook (Slack Events/Slash commands, Microsoft Teams Outgoing Webhooks, Inbound Email JSON)
+      if (req.method === "POST" && pathname === "/api/webhooks/reply") {
+        const rawBody = await readRequestBody(req);
+        const replySecret = (
+          process.env.REPLY_WEBHOOK_SECRET ??
+          process.env.INBOUND_WEBHOOK_SECRET_REPLY ??
+          process.env.INBOUND_WEBHOOK_SECRET ??
+          ""
+        ).trim();
+
+        const verification = verifyInboundWebhookSignature({
+          rawBody,
+          headers: req.headers,
+          secret: replySecret,
+        });
+        if (!verification.valid) {
+          sendJson(
+            res,
+            401,
+            {
+              error: "Reply webhook signature verification failed",
+              scheme: verification.scheme,
+              reason: verification.reason,
+            },
+            corsOrigin,
+          );
+          return;
+        }
+
+        const contentType = String(req.headers["content-type"] ?? "").toLowerCase();
+        let parsedObj: Record<string, unknown> = {};
+        if (contentType.includes("application/x-www-form-urlencoded")) {
+          const params = new URLSearchParams(rawBody);
+          params.forEach((v, k) => {
+            parsedObj[k] = v;
+          });
+        } else {
+          try {
+            const candidate = rawBody.trim() ? JSON.parse(rawBody) : {};
+            parsedObj =
+              candidate && typeof candidate === "object"
+                ? (candidate as Record<string, unknown>)
+                : { text: rawBody };
+          } catch {
+            parsedObj = { text: rawBody };
+          }
+        }
+
+        const envelope = extractInboundReplyEnvelope(parsedObj);
+        if (envelope.slackChallenge !== undefined) {
+          sendJson(res, 200, { challenge: envelope.slackChallenge }, corsOrigin);
+          return;
+        }
+
+        await ensureSyncedDb(true);
+        fs.mkdirSync(path.dirname(serveDbPath), { recursive: true });
+        const outcome = await executeInboundReply({
+          config,
+          dbPath: serveDbPath,
+          storage,
+          replyText: envelope.text,
+          actor: envelope.actor,
+          channel: envelope.channel,
+        });
+        lastCheckedMs = 0;
+
+        sendJson(
+          res,
+          outcome.ok ? 200 : 400,
+          {
+            ...outcome,
+            verifiedScheme: verification.scheme,
+            // Slack Slash Commands and Microsoft Teams Outgoing Webhooks render top-level `text` inline.
+            text: outcome.replyMessage,
+          },
+          corsOrigin,
+        );
+        return;
+      }
+
       // Local-only Point-and-Click Setup Wizard (strictly disabled unless launched via `npm run setup`)
       if (enableLocalSetupWizard && (pathname === "/setup" || pathname.startsWith("/setup/"))) {
         if (req.method === "GET" && pathname === "/setup") {
           const preflight = await runOnboardingPreflight();
+          const previewCard =
+            reqUrl.searchParams.get("preview") === "1"
+              ? await runPracticePreview({
+                  repoDir: config.repoDir,
+                  recipeId: reqUrl.searchParams.get("recipe") ?? undefined,
+                })
+              : undefined;
           sendHtml(
             res,
             200,
             renderSetupWizardPage({
               repoDir: config.repoDir,
               preflight,
+              previewCard,
               flashMessage: reqUrl.searchParams.get("flash") ?? undefined,
               errorMessage: reqUrl.searchParams.get("error") ?? undefined,
             }),
+          );
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/apply-recipe") {
+          const params = new URLSearchParams(await readRequestBody(req));
+          const recipeId = (params.get("recipe_id") ?? "").trim();
+          try {
+            const applied = applyStarterRecipe(config.repoDir, recipeId);
+            redirect(
+              res,
+              `/setup?preview=1&recipe=${encodeURIComponent(applied.recipe.id)}&flash=${encodeURIComponent(
+                `Applied "${applied.recipe.title}" (${applied.scheduleSummary}) and generated your Practice Preview Card below.`,
+              )}#step-recipes`,
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
+          }
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/practice-preview") {
+          redirect(
+            res,
+            `/setup?preview=1&flash=${encodeURIComponent(
+              "Generated safe read-only Practice Preview Card below (0 messages sent).",
+            )}#step-recipes`,
           );
           return;
         }
@@ -661,6 +785,17 @@ export async function startUiServer(opts: {
                 query:
                   target ||
                   "SELECT id, title, summary, status, updated_at FROM signals ORDER BY updated_at DESC LIMIT 25",
+              });
+            } else if (kind === "web-diff") {
+              const urls = target
+                ? target.split(",").map((s) => s.trim()).filter(Boolean)
+                : ["https://example.com"];
+              connCfg.sources.push({
+                id,
+                type: "web-diff",
+                urls,
+                onlyWhenChanged: true,
+                emitOnFirstRun: true,
               });
             } else if (kind === "http-json") {
               connCfg.sources.push({ id, type: "http-json", url: target });

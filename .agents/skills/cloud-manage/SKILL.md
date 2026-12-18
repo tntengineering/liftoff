@@ -30,9 +30,11 @@ description: >-
   - Pause / resume an agent: `npm run --silent agent:fleet -- pause [slug]` or `resume [slug]`
   - Remove an agent (ask simple confirmation first!): `npm run --silent agent:fleet -- remove <slug> --cloud`
   - Manage specialist sub-agents in Team mode: `npm run --silent agent:fleet -- add-role | pause-role | resume-role | remove-role <role>`
-- **"Connect Slack / ClickUp / HubSpot / Linear / Notion" or "Move my Claude Artifact" (`/connect`):**
-  - Connectors & Slack digests: `npm run --silent agent:connect -- <slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|webhook> [--target <id/url>] [--mcp]`
-  - Host a `.html` or `.jsx` Claude Artifact live at `/`: `npm run --silent agent:artifact -- "<path>"`
+- **"Connect Slack / ClickUp / HubSpot / Linear / Notion / Watch a Website" or "Move my Claude Artifact" (`/connect`):**
+  - Connectors, zero-API web page watchers (`web-diff`), & Slack/Teams digests: `npm run --silent agent:connect -- <web-diff|slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|teams-digest|webhook> [--target <id/url>] [--mcp]`
+  - Host a `.html` or `.jsx` Claude Artifact live at `/`: `npm run --silent agent:artifact -- "<path-or-url>"`
+- **"Approve that Slack draft", "Assign sig-101 to @maya", or "Learn: Always ignore staging alerts":**
+  Call the `liftoff_handle_reply` MCP tool (or run `node ./bin/liftoff.mjs reply "<message>"`) to approve/dismiss staged actions, claim/assign items, or teach Playbook rules in one step.
 - **Teach a new permanent rule or review self-improvement:**
   `node --experimental-strip-types src/cli.ts learn --rule "<rule>"`
 - **Switch subscription account, set up 2–4+ backup accounts for usage limits, or resume a paused run (`/switch-account`):**

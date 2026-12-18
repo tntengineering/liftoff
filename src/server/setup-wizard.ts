@@ -5,6 +5,7 @@ import { escapeHtml } from "../agent/report.ts";
 import { parseEnvFileContent } from "../config.ts";
 import type { PreflightReport } from "../onboarding/cloud-ops.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
+import { type PracticePreviewCard, STARTER_RECIPES } from "../onboarding/recipes.ts";
 import { parseHumanSchedule, SCHEDULE_PRESETS } from "../onboarding/schedule.ts";
 import { detectCustomArtifact } from "./artifact-host.ts";
 
@@ -29,10 +30,11 @@ function statusBadge(ok: boolean, yesLabel: string, noLabel: string): string {
 export function renderSetupWizardPage(opts: {
   repoDir: string;
   preflight: PreflightReport;
+  previewCard?: PracticePreviewCard;
   flashMessage?: string;
   errorMessage?: string;
 }): string {
-  const { repoDir, preflight, flashMessage, errorMessage } = opts;
+  const { repoDir, preflight, previewCard, flashMessage, errorMessage } = opts;
 
   const configPath = path.join(repoDir, "agent.config.env");
   const templatePath = path.join(repoDir, "agent.config.env.example");
@@ -79,6 +81,7 @@ export function renderSetupWizardPage(opts: {
     cfg.GCP_PROJECT_ID && cfg.GCP_PROJECT_ID !== "your-gcp-project-id"
       ? cfg.GCP_PROJECT_ID
       : preflight.gcpProjects[0]?.projectId ?? "";
+  const activeRecipeId = (cfg.ACTIVE_RECIPE_ID ?? "").trim();
 
   let schedulePreview = "";
   try {
@@ -833,6 +836,94 @@ export function renderSetupWizardPage(opts: {
       color: var(--text-primary);
     }
 
+    /* Starter Recipes Ledger + Safe Practice Preview Card */
+    .recipe-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      background: var(--outline);
+      border: 1px solid var(--outline);
+      gap: 1px;
+      margin-bottom: 22px;
+    }
+    @media (min-width: 620px) {
+      .recipe-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (min-width: 980px) {
+      .recipe-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    .recipe-cell {
+      background: var(--bg-canvas);
+      padding: 18px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      min-width: 0;
+    }
+    .recipe-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+    }
+    .recipe-title {
+      margin: 6px 0 6px;
+      font-size: 1rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      line-height: 1.3;
+    }
+    .recipe-desc {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      line-height: 1.48;
+    }
+    .preview-card {
+      border: 1px solid var(--outline-strong);
+      background: var(--bg-canvas);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .preview-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--outline);
+    }
+    .preview-findings {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 1px;
+      background: var(--outline);
+      border: 1px solid var(--outline);
+    }
+    .preview-finding-row {
+      background: var(--bg-surface);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.85rem;
+    }
+
     /* Deploy Cloud Tabs inside Setup Studio */
     .cloud-tabs {
       display: flex;
@@ -841,7 +932,7 @@ export function renderSetupWizardPage(opts: {
       margin-bottom: 16px;
     }
     .cloud-tab {
-      min-height: 40px;
+      min-height: 44px;
       padding: 0 12px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--outline-strong);
@@ -936,6 +1027,7 @@ export function renderSetupWizardPage(opts: {
           <div class="nav-group-label">Setup Studio</div>
           <ul class="nav-list">
             <li><a class="nav-link studio-nav-link" href="#step-readiness" aria-current="true">Readiness &amp; cost</a></li>
+            <li><a class="nav-link studio-nav-link" href="#step-recipes">Starter recipes &amp; preview</a></li>
             <li><a class="nav-link studio-nav-link" href="#step-settings">Model &amp; failover</a></li>
             <li><a class="nav-link studio-nav-link" href="#step-import">Import &amp; Artifacts</a></li>
             <li><a class="nav-link studio-nav-link" href="#step-connectors">Connectors &amp; MCP</a></li>
@@ -1117,6 +1209,10 @@ export function renderSetupWizardPage(opts: {
             <form method="POST" action="/setup/sync-local-mcps" style="margin:0;" data-busy-label="Importing local MCP connectors...">
               <button type="submit" class="btn btn-outline">Import Claude &amp; Codex MCPs</button>
             </form>
+            <form method="POST" action="/setup/practice-preview" style="margin:0;" data-busy-label="Building practice preview...">
+              <button type="submit" class="btn btn-outline">Practice preview card</button>
+            </form>
+            <a class="btn btn-outline" href="#step-recipes">Starter recipes</a>
             <a class="btn btn-outline" href="#step-connectors">Add connector</a>
             <a class="btn btn-outline" href="#step-launch">Multi-cloud deploy CLI</a>
             <a class="btn btn-outline" href="/agents">Manage fleet &amp; cost</a>
@@ -1125,8 +1221,73 @@ export function renderSetupWizardPage(opts: {
         </div>
 
         <div class="empty-note" id="studio-filter-empty" hidden>
-          No studio sections match that filter. <button type="button" class="btn btn-outline" id="clear-studio-filter" style="min-height:34px;padding:4px 10px;margin-left:8px;">Clear filter</button>
+          No studio sections match that filter. <button type="button" class="btn btn-outline" id="clear-studio-filter" style="min-height:44px;padding:6px 12px;margin-left:8px;">Clear filter</button>
         </div>
+
+        <section class="studio-panel" id="step-recipes" data-filter-text="starter recipes template inbox vip clay lead router sla zendesk website competitor pricing watcher revenue postgres pr triage practice preview card" aria-labelledby="heading-recipes">
+          <h2 id="heading-recipes">1-click starter recipes &amp; safe practice preview</h2>
+
+          <div class="recipe-grid">
+            ${STARTER_RECIPES.map(
+              (r) => `<div class="recipe-cell">
+              <div>
+                <div class="recipe-head">
+                  <span>${escapeHtml(r.scheduleInput)}</span>
+                  ${
+                    activeRecipeId === r.id
+                      ? `<span class="badge badge-ok">Selected</span>`
+                      : `<span>${r.uiEnabled ? "Team board" : "Chat digest"}</span>`
+                  }
+                </div>
+                <h3 class="recipe-title">${escapeHtml(r.title)}</h3>
+                <p class="recipe-desc">${escapeHtml(r.plainEnglishWhatItDoes)}</p>
+              </div>
+              <form method="POST" action="/setup/apply-recipe" style="margin:0;" data-busy-label="Applying ${escapeHtml(r.title)}...">
+                <input type="hidden" name="recipe_id" value="${escapeHtml(r.id)}" />
+                <button type="submit" class="btn ${activeRecipeId === r.id ? "btn-primary" : "btn-outline"}" style="width:100%;">Use recipe &amp; preview</button>
+              </form>
+            </div>`,
+            ).join("")}
+          </div>
+
+          <div class="preview-card" id="practice-preview-card">
+            ${
+              previewCard
+                ? `<div class="preview-card-head">
+                <div>
+                  <strong>Practice Preview Card: ${escapeHtml(previewCard.agentName)}</strong>
+                  <div class="field-meta">${escapeHtml(previewCard.plainEnglishSummary)}</div>
+                </div>
+                <form method="POST" action="/setup/practice-preview" style="margin:0;" data-busy-label="Refreshing preview...">
+                  <button type="submit" class="btn btn-outline">Refresh preview</button>
+                </form>
+              </div>
+              <ul class="preview-findings">
+                ${previewCard.findings
+                  .map(
+                    (f) => `<li class="preview-finding-row">
+                  <span><strong>${escapeHtml(f.title)}</strong> <span class="field-meta">(${escapeHtml(f.owner)})</span></span>
+                  <span class="badge ${f.actionRequired ? "badge-warn" : "badge-ok"}">${f.actionRequired ? "Needs reply" : "Routine"}</span>
+                </li>`,
+                  )
+                  .join("")}
+              </ul>
+              <div>
+                <div class="field-meta" style="margin-bottom:6px;">Sample digest sent to Slack, Microsoft Teams, or Email (reply 'Approve' or 'Learn: ...' inline):</div>
+                <pre class="code-block">${escapeHtml(previewCard.digestPreviewText)}</pre>
+              </div>`
+                : `<div class="preview-card-head" style="border-bottom:none;padding-bottom:0;">
+                <div>
+                  <strong>Safe read-only practice preview</strong>
+                  <div class="field-meta">Checks up to 3 items in a temporary sandbox without sending messages or changing live data, showing tomorrow's digest and your $0.00/mo cost.</div>
+                </div>
+                <form method="POST" action="/setup/practice-preview" style="margin:0;" data-busy-label="Running safe practice preview...">
+                  <button type="submit" class="btn btn-accent" id="run-practice-preview-btn">Run safe practice preview</button>
+                </form>
+              </div>`
+            }
+          </div>
+        </section>
 
         <section class="studio-panel" id="step-settings" data-filter-text="schedule model engine claude codex gemini ollama failover chain quota timezone rubric playbook admin email" aria-labelledby="heading-settings">
           <h2 id="heading-settings">Schedule, model &amp; multi-account failover</h2>
@@ -1301,6 +1462,7 @@ export function renderSetupWizardPage(opts: {
                 <label for="connector-kind-select">Source, alert sink, or MCP preset</label>
                 <select id="connector-kind-select" name="connector_kind">
                   <optgroup label="Inbound Data Sources">
+                    <option value="web-diff">Web page change watcher (zero API keys)</option>
                     <option value="clay">Clay enriched webhook (INBOUND_WEBHOOK_SECRET)</option>
                     <option value="gmail">Gmail unread threads (GMAIL_ACCESS_TOKEN)</option>
                     <option value="outlook">Outlook unread mail (MS_GRAPH_ACCESS_TOKEN)</option>
@@ -1367,14 +1529,14 @@ export function renderSetupWizardPage(opts: {
             <div class="deploy-box">
               <div class="deploy-box-head">
                 <span>Ask in Claude, Codex, or Gemini</span>
-                <button type="button" class="btn btn-outline" id="copy-studio-prompt" style="min-height:36px;padding:4px 12px;">Copy prompt</button>
+                <button type="button" class="btn btn-outline" id="copy-studio-prompt" style="min-height:44px;padding:6px 12px;">Copy prompt</button>
               </div>
               <pre class="code-block" id="studio-prompt-code">Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade.</pre>
             </div>
             <div class="deploy-box">
               <div class="deploy-box-head">
                 <span>Terminal CLI (+ Security Audit)</span>
-                <button type="button" class="btn btn-outline" id="copy-studio-cmd" style="min-height:36px;padding:4px 12px;">Copy command</button>
+                <button type="button" class="btn btn-outline" id="copy-studio-cmd" style="min-height:44px;padding:6px 12px;">Copy command</button>
               </div>
               <pre class="code-block" id="studio-cmd-code">liftoff deploy -c gcp &amp;&amp; liftoff security-audit</pre>
             </div>

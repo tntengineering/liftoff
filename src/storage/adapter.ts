@@ -53,6 +53,7 @@ export const STORAGE_KEYS = {
   watchdogStatus: "status/watchdog.json",
   continuationCheckpoint: "status/continuation.json",
   actionDecisionsPrefix: "actions/decisions",
+  learnedRulesPrefix: "memory/rules",
   latestHtml: "latest/report.html",
   latestData: "latest/data.json",
 } as const;

@@ -1,0 +1,714 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  collectConfiguredConnectorSignals,
+  type ConnectorsConfigFile,
+  loadConnectorsConfig,
+  saveConnectorsConfig,
+} from "../agent/connectors.ts";
+import type { RawSignalItem } from "../agent/collector.ts";
+import { loadConfig, parseEnvFileContent } from "../config.ts";
+import { scrubSecrets } from "../security/redact.ts";
+import { AgentDatabase } from "../storage/db.ts";
+import { estimateAgentInfraCost } from "./cost.ts";
+import { saveWizardSettings } from "./cloud-ops.ts";
+
+export type StarterRecipeId =
+  | "inbox-vip"
+  | "lead-router"
+  | "sla-watchdog"
+  | "web-competitor"
+  | "revenue-health"
+  | "pr-incident-triage";
+
+export interface StarterRecipe {
+  id: StarterRecipeId;
+  title: string;
+  tagline: string;
+  plainEnglishWhatItDoes: string;
+  defaultAgentName: string;
+  scheduleInput: string;
+  mode: "hybrid" | "team";
+  uiEnabled: boolean;
+  actionQueueEnabled: boolean;
+  rubricMarkdown: string;
+  connectors: ConnectorsConfigFile;
+  sampleSignals: RawSignalItem[];
+}
+
+export interface PracticePreviewFinding {
+  itemId: string;
+  title: string;
+  priority: "high" | "medium" | "low";
+  actionRequired: boolean;
+  owner: string;
+  nextStep: string;
+}
+
+export interface PracticePreviewCard {
+  agentName: string;
+  recipeId?: StarterRecipeId;
+  dataSource: "live_connectors" | "sample_preview";
+  scheduleSummary: string;
+  monthlyInfraUsd: number;
+  monthlyAiTokenUsd: 0;
+  itemsChecked: number;
+  urgentCount: number;
+  findings: PracticePreviewFinding[];
+  digestPreviewText: string;
+  plainEnglishSummary: string;
+}
+
+export const STARTER_RECIPES: readonly StarterRecipe[] = [
+  {
+    id: "inbox-vip",
+    title: "Morning Inbox & VIP Follow-Up",
+    tagline: "Checks unread Gmail or Outlook threads each morning and sends a 5-bullet Slack or Teams brief.",
+    plainEnglishWhatItDoes:
+      "Wakes up every weekday at 8:00 AM, reads unread emails, skips newsletters, and sends you only the customer or teammate threads that need a reply.",
+    defaultAgentName: "Morning VIP Inbox Brief",
+    scheduleInput: "weekdays at 8:00am",
+    mode: "hybrid",
+    uiEnabled: false,
+    actionQueueEnabled: true,
+    rubricMarkdown: [
+      "# Morning VIP Inbox Rubric",
+      "",
+      "- Flag customer blockers, contract renewals, billing issues, and executive replies as `high` priority (`action_required = true`).",
+      "- Summarize routine status updates as `low` priority (`action_required = false`).",
+      "- Ignore marketing newsletters, cold outreach, and automated calendar receipts.",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "vip-gmail",
+          type: "gmail",
+          enabled: false,
+          query: "is:unread -category:promotions",
+          limit: 25,
+        },
+      ],
+      notifications: [
+        {
+          id: "morning-slack-brief",
+          type: "slack-webhook",
+          enabled: true,
+          webhookEnvVar: "SLACK_WEBHOOK_URL",
+          onlyWhenActionRequired: false,
+        },
+      ],
+    },
+    sampleSignals: [
+      {
+        id: "mail-vip-101",
+        title: "Renewal contract redlines from Northstar Ops (closes Friday)",
+        source: "gmail",
+        status: "unread",
+        updatedAt: "2026-12-18T12:15:00Z",
+        ownerHint: "@account-lead",
+        evidence: [
+          {
+            id: "ev-mail-101",
+            timestamp: "2026-12-18T12:15:00Z",
+            author: "vp-ops@northstar.example",
+            text: "Attached our final MSA redlines on section 4. Can we sign before Friday 5pm EST?",
+          },
+        ],
+      },
+      {
+        id: "mail-vip-102",
+        title: "Webhook retry spike reported by Acme integration engineer",
+        source: "gmail",
+        status: "unread",
+        updatedAt: "2026-12-18T12:40:00Z",
+        ownerHint: "@oncall",
+        evidence: [
+          {
+            id: "ev-mail-102",
+            timestamp: "2026-12-18T12:40:00Z",
+            author: "dev@acme.example",
+            text: "Seeing urgent 502 timeouts on /api/events since 7am UTC, blocking our morning sync.",
+          },
+        ],
+      },
+      {
+        id: "mail-vip-103",
+        title: "Monthly SaaS industry digest newsletter",
+        source: "gmail",
+        status: "unread",
+        updatedAt: "2026-12-18T11:00:00Z",
+        evidence: [
+          {
+            id: "ev-mail-103",
+            timestamp: "2026-12-18T11:00:00Z",
+            author: "digest@newsletter.example",
+            text: "Top 10 product stories from this month. No reply needed.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "lead-router",
+    title: "Inbound Lead & Clay Router",
+    tagline: "Scores enriched Clay and HubSpot leads every 30 minutes, assigns owners, and stages Slack outreach.",
+    plainEnglishWhatItDoes:
+      "Catches new enriched leads from Clay or HubSpot, spots high-fit buyers, assigns a rep on your shared board, and drafts a Slack heads-up you can approve by replying.",
+    defaultAgentName: "Inbound Lead & Clay Router",
+    scheduleInput: "every 30 minutes",
+    mode: "hybrid",
+    uiEnabled: true,
+    actionQueueEnabled: true,
+    rubricMarkdown: [
+      "# Inbound Lead & Clay Routing Rubric",
+      "",
+      "- Mark leads at companies with 50+ employees or active pricing-page intent as `high` priority (`action_required = true`).",
+      "- Assign enterprise accounts to `@ae-enterprise` and mid-market accounts to `@ae-growth`.",
+      "- Ignore personal Gmail/Yahoo test signups and student domains.",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "clay-inbound",
+          type: "clay",
+          enabled: true,
+          webhookSourceId: "clay",
+        },
+        {
+          id: "hubspot-deals",
+          type: "hubspot",
+          enabled: false,
+          objectType: "deals",
+          limit: 25,
+        },
+      ],
+      notifications: [
+        {
+          id: "lead-slack-alert",
+          type: "slack-webhook",
+          enabled: true,
+          webhookEnvVar: "SLACK_WEBHOOK_URL",
+          onlyWhenActionRequired: true,
+        },
+      ],
+    },
+    sampleSignals: [
+      {
+        id: "clay-lead-201",
+        title: "Vanguard Logistics (420 employees) requested multi-seat demo",
+        source: "clay",
+        status: "enriched",
+        updatedAt: "2026-12-18T13:10:00Z",
+        ownerHint: "@ae-enterprise",
+        evidence: [
+          {
+            id: "ev-clay-201",
+            timestamp: "2026-12-18T13:10:00Z",
+            author: "clay-enrichment",
+            text: "Urgent demo request from Head of RevOps. Hiring 4 ops analysts; uses HubSpot + Snowflake.",
+          },
+        ],
+      },
+      {
+        id: "clay-lead-202",
+        title: "Harbor Dental Studio (85 employees) visited pricing page 3x",
+        source: "clay",
+        status: "enriched",
+        updatedAt: "2026-12-18T13:22:00Z",
+        ownerHint: "@ae-growth",
+        evidence: [
+          {
+            id: "ev-clay-202",
+            timestamp: "2026-12-18T13:22:00Z",
+            author: "clay-enrichment",
+            text: "Operations Director downloaded security whitepaper and compared Team tier.",
+          },
+        ],
+      },
+      {
+        id: "clay-lead-203",
+        title: "test-user-99@example.org sandbox signup",
+        source: "clay",
+        status: "enriched",
+        updatedAt: "2026-12-18T13:25:00Z",
+        evidence: [
+          {
+            id: "ev-clay-203",
+            timestamp: "2026-12-18T13:25:00Z",
+            author: "clay-enrichment",
+            text: "Disposable test email with 0 company match.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "sla-watchdog",
+    title: "Support Ticket SLA Watchdog",
+    tagline: "Polls Zendesk or ServiceNow every 15 minutes and alerts Slack or Teams before SLAs breach.",
+    plainEnglishWhatItDoes:
+      "Checks open customer tickets every 15 minutes around the clock and pings your support channel when a ticket is waiting too long.",
+    defaultAgentName: "Support SLA Watchdog",
+    scheduleInput: "every 15 minutes",
+    mode: "hybrid",
+    uiEnabled: true,
+    actionQueueEnabled: false,
+    rubricMarkdown: [
+      "# Support SLA Watchdog Rubric",
+      "",
+      "- Flag any unanswered customer ticket older than 45 minutes or mentioning outage/billing failure as `high` priority (`action_required = true`).",
+      "- Keep resolved or waiting-on-customer threads at `low` priority (`action_required = false`).",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "zendesk-open",
+          type: "zendesk",
+          enabled: false,
+          query: "type:ticket status<solved",
+          limit: 30,
+        },
+      ],
+      notifications: [
+        {
+          id: "sla-teams-alert",
+          type: "teams-webhook",
+          enabled: true,
+          webhookEnvVar: "TEAMS_WEBHOOK_URL",
+          onlyWhenActionRequired: true,
+        },
+      ],
+    },
+    sampleSignals: [
+      {
+        id: "zd-301",
+        title: "Ticket #4821: SSO login loop blocking 35 seats (52m waiting)",
+        source: "zendesk",
+        status: "open",
+        updatedAt: "2026-12-18T14:00:00Z",
+        ownerHint: "@support-tier2",
+        evidence: [
+          {
+            id: "ev-zd-301",
+            timestamp: "2026-12-18T14:00:00Z",
+            author: "it-admin@meridian.example",
+            text: "Urgent: SAML callback returns 403 for all new team members; 60-minute SLA breaches in 8 minutes.",
+          },
+        ],
+      },
+      {
+        id: "zd-302",
+        title: "Ticket #4824: Question about exporting CSV history",
+        source: "zendesk",
+        status: "pending",
+        updatedAt: "2026-12-18T13:50:00Z",
+        ownerHint: "@support-tier1",
+        evidence: [
+          {
+            id: "ev-zd-302",
+            timestamp: "2026-12-18T13:50:00Z",
+            author: "analyst@brightwave.example",
+            text: "Already sent documentation link; waiting on customer confirmation.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "web-competitor",
+    title: "Website & Competitor Change Monitor",
+    tagline: "Zero-API web page watcher that hashes public URLs and alerts you only when pricing or copy changes.",
+    plainEnglishWhatItDoes:
+      "Visits any public web pages you list (competitor pricing, changelogs, vendor status pages, job boards) every morning with zero API keys needed and tells you what changed.",
+    defaultAgentName: "Website & Pricing Watcher",
+    scheduleInput: "every day at 7:30am",
+    mode: "hybrid",
+    uiEnabled: false,
+    actionQueueEnabled: false,
+    rubricMarkdown: [
+      "# Website & Competitor Change Rubric",
+      "",
+      "- Flag pricing tier changes, new enterprise features, security advisories, or outage notices as `high` priority (`action_required = true`).",
+      "- Treat minor footer copyright or typo edits as `low` priority (`action_required = false`).",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "watched-pages",
+          type: "web-diff",
+          enabled: true,
+          urls: ["https://example.com"],
+          onlyWhenChanged: true,
+          emitOnFirstRun: true,
+        },
+      ],
+      notifications: [
+        {
+          id: "web-diff-slack",
+          type: "slack-webhook",
+          enabled: true,
+          webhookEnvVar: "SLACK_WEBHOOK_URL",
+          onlyWhenActionRequired: true,
+        },
+      ],
+    },
+    sampleSignals: [
+      {
+        id: "web-pricing-401",
+        title: "Page changed: Competitor Cloud Pricing",
+        source: "web-diff:watched-pages",
+        status: "changed",
+        updatedAt: "2026-12-18T12:00:00Z",
+        ownerHint: "@pmm",
+        evidence: [
+          {
+            id: "ev-web-401",
+            timestamp: "2026-12-18T12:00:00Z",
+            author: "competitor.example",
+            text: "Urgent pricing update detected: Added (+ Team plan $49/seat with SOC2) | Removed (- Team plan $39/seat).",
+          },
+        ],
+      },
+      {
+        id: "web-changelog-402",
+        title: "[Baseline] Watching Vendor Status Page",
+        source: "web-diff:watched-pages",
+        status: "baseline",
+        updatedAt: "2026-12-18T12:00:00Z",
+        evidence: [
+          {
+            id: "ev-web-402",
+            timestamp: "2026-12-18T12:00:00Z",
+            author: "status.example",
+            text: "All systems operational. Initial snapshot recorded.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "revenue-health",
+    title: "Weekly Revenue & Account Risk Radar",
+    tagline: "Joins read-only Postgres usage metrics with HubSpot renewals on one shared team board.",
+    plainEnglishWhatItDoes:
+      "Reads account activity from your database without write access, flags accounts whose usage dropped before renewal, and gives your team one shared page to add notes.",
+    defaultAgentName: "Account Retention & Revenue Radar",
+    scheduleInput: "weekdays at 7:30am",
+    mode: "hybrid",
+    uiEnabled: true,
+    actionQueueEnabled: true,
+    rubricMarkdown: [
+      "# Account Retention & Revenue Health Rubric",
+      "",
+      "- Flag accounts renewing within 45 days whose weekly active usage dropped >25% as `high` priority (`action_required = true`).",
+      "- Incorporate CSM context notes saved in the shared `/team` workspace before escalating.",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "warehouse-accounts",
+          type: "sql-poll",
+          enabled: false,
+          engine: "postgres",
+          connectionEnvVar: "POSTGRES_READONLY_URL",
+          query: "SELECT id, title, summary, owner FROM account_health_view LIMIT 50",
+        },
+      ],
+      notifications: [],
+    },
+    sampleSignals: [
+      {
+        id: "acct-501",
+        title: "Cobalt Health ($72k ARR, renews in 28d): active seats down 42%",
+        source: "sql:postgres:warehouse-accounts",
+        status: "at-risk",
+        updatedAt: "2026-12-18T11:30:00Z",
+        ownerHint: "@csm-maya",
+        evidence: [
+          {
+            id: "ev-acct-501",
+            timestamp: "2026-12-18T11:30:00Z",
+            author: "sql:postgres",
+            text: "Urgent renewal risk: weekly active seats dropped from 38 to 22 after champion changed roles.",
+          },
+        ],
+      },
+      {
+        id: "acct-502",
+        title: "Summit Freight ($48k ARR, renews in 90d): seat utilization at 96%",
+        source: "sql:postgres:warehouse-accounts",
+        status: "healthy",
+        updatedAt: "2026-12-18T11:30:00Z",
+        ownerHint: "@csm-alex",
+        evidence: [
+          {
+            id: "ev-acct-502",
+            timestamp: "2026-12-18T11:30:00Z",
+            author: "sql:postgres",
+            text: "Healthy usage growth (+14% WoW); expansion candidate next quarter.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "pr-incident-triage",
+    title: "Engineering PR & Incident Triage",
+    tagline: "Multi-agent Orchestrator + Reviewer checking GitHub PRs and Linear/Jira blockers each morning.",
+    plainEnglishWhatItDoes:
+      "Reviews open pull requests and issue queues every weekday morning, separates blocked releases from routine PRs, and updates a shared engineering triage desk.",
+    defaultAgentName: "Engineering PR & Incident Desk",
+    scheduleInput: "weekdays at 8:30am",
+    mode: "team",
+    uiEnabled: true,
+    actionQueueEnabled: false,
+    rubricMarkdown: [
+      "# Engineering PR & Incident Triage Rubric",
+      "",
+      "- Flag failing release PRs, regressions, and unowned P0/P1 issues waiting >24h as `high` priority (`action_required = true`).",
+      "- Keep draft PRs and green dependency bumps at `low` priority (`action_required = false`).",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "github-prs",
+          type: "github",
+          enabled: false,
+          repo: "owner/repo",
+          state: "open",
+          limit: 25,
+        },
+      ],
+      notifications: [],
+    },
+    sampleSignals: [
+      {
+        id: "pr-601",
+        title: "PR #418: Fix Stripe webhook idempotency lock (waiting 31h on review)",
+        source: "github",
+        status: "open",
+        updatedAt: "2026-12-18T10:00:00Z",
+        ownerHint: "@alex",
+        evidence: [
+          {
+            id: "ev-pr-601",
+            timestamp: "2026-12-18T10:00:00Z",
+            author: "github",
+            text: "Urgent hotfix for duplicate retry handling; CI checks green, needs 1 reviewer before deploy.",
+          },
+        ],
+      },
+      {
+        id: "pr-602",
+        title: "PR #421: Bump docs devDependencies",
+        source: "github",
+        status: "open",
+        updatedAt: "2026-12-18T09:15:00Z",
+        evidence: [
+          {
+            id: "ev-pr-602",
+            timestamp: "2026-12-18T09:15:00Z",
+            author: "dependabot",
+            text: "Routine patch version bump; all checks passing.",
+          },
+        ],
+      },
+    ],
+  },
+];
+
+export function getStarterRecipe(idRaw: string): StarterRecipe {
+  const clean = idRaw.trim().toLowerCase();
+  const found = STARTER_RECIPES.find((r) => r.id === clean);
+  if (!found) {
+    throw new Error(
+      `Unknown starter recipe "${idRaw}". Available recipes: ${STARTER_RECIPES.map((r) => r.id).join(", ")}.`,
+    );
+  }
+  return found;
+}
+
+export function applyStarterRecipe(
+  repoDir: string,
+  recipeIdRaw: string,
+  opts?: { customAgentName?: string; timezone?: string },
+): {
+  recipe: StarterRecipe;
+  configPath: string;
+  connectorsPath: string;
+  sampleSignalsPath: string;
+  scheduleSummary: string;
+} {
+  const recipe = getStarterRecipe(recipeIdRaw);
+  const cfgPath = path.join(repoDir, "agent.config.env");
+  const existing = fs.existsSync(cfgPath)
+    ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
+    : {};
+
+  const saved = saveWizardSettings(repoDir, {
+    agentName: opts?.customAgentName?.trim() || recipe.defaultAgentName,
+    cli: (existing.AGENT_CLI as "claude" | "codex" | "gemini" | "ollama" | "mock") || "claude",
+    fallbackChain: existing.AGENT_FALLBACK_CLIS ?? "",
+    quotaPolicy: existing.AGENT_QUOTA_POLICY === "pause" ? "pause" : "automatic",
+    mode: recipe.mode,
+    selfImproveMode:
+      (existing.AGENT_SELF_IMPROVE_MODE as "off" | "propose" | "autonomous") || "propose",
+    scheduleInput: recipe.scheduleInput,
+    timezone: opts?.timezone ?? existing.AGENT_TIMEZONE ?? "America/New_York",
+    uiEnabled: recipe.uiEnabled,
+    adminEmails: existing.UI_ADMIN_EMAILS ?? "",
+    gcpProjectId: existing.GCP_PROJECT_ID,
+    rubricContent: recipe.rubricMarkdown,
+  });
+
+  // Persist ACTION_QUEUE_ENABLED and ACTIVE_RECIPE_ID cleanly in agent.config.env
+  const rawAfter = fs.readFileSync(saved.configPath, "utf8");
+  const extraLines: Record<string, string> = {
+    ACTION_QUEUE_ENABLED: recipe.actionQueueEnabled ? "true" : "false",
+    ACTIVE_RECIPE_ID: recipe.id,
+  };
+  let updatedCfg = rawAfter;
+  for (const [k, v] of Object.entries(extraLines)) {
+    const re = new RegExp(`^#?\\s*${k}=.*$`, "m");
+    updatedCfg = re.test(updatedCfg)
+      ? updatedCfg.replace(re, `${k}="${v}"`)
+      : `${updatedCfg.trimEnd()}\n${k}="${v}"\n`;
+  }
+  fs.writeFileSync(saved.configPath, updatedCfg, "utf8");
+
+  const connectorsPath = saveConnectorsConfig(repoDir, structuredClone(recipe.connectors));
+  const agentDir = path.join(repoDir, "agent");
+  fs.mkdirSync(agentDir, { recursive: true });
+  const sampleSignalsPath = path.join(agentDir, "sample-signals.json");
+  fs.writeFileSync(sampleSignalsPath, JSON.stringify(recipe.sampleSignals, null, 2) + "\n", "utf8");
+
+  return {
+    recipe,
+    configPath: saved.configPath,
+    connectorsPath,
+    sampleSignalsPath,
+    scheduleSummary: saved.scheduleSummary,
+  };
+}
+
+function scorePreviewItemHeuristically(item: RawSignalItem): PracticePreviewFinding {
+  const combined = `${item.title} ${item.status} ${item.evidence.map((e) => e.text).join(" ")}`;
+  const isUrgent =
+    /\b(urgent|blocker|blocking|spike|breach|timeout|502|403|redline|closes\s+friday|at-risk|dropped|hotfix|pricing\s+update|changed)\b/i.test(
+      combined,
+    ) && !/\b(newsletter|disposable|test-user|routine|dependabot|baseline)\b/i.test(combined);
+
+  return {
+    itemId: item.id,
+    title: scrubSecrets(item.title),
+    priority: isUrgent ? "high" : "low",
+    actionRequired: isUrgent,
+    owner: item.ownerHint || (isUrgent ? "@oncall" : "none"),
+    nextStep: isUrgent
+      ? "Review evidence and reply 'Approve' or assign an owner."
+      : "No action needed; logged in SQLite history.",
+  };
+}
+
+/**
+ * Runs a 100% read-only, side-effect-free Practice Preview on up to 3 items (using live read-only
+ * connectors when configured and reachable, or falling back cleanly to `agent/sample-signals.json`)
+ * so users see exactly what their agent will produce before turning on the 24/7 schedule.
+ */
+export async function runPracticePreview(opts: {
+  repoDir: string;
+  recipeId?: string;
+  maxItems?: number;
+  skipLiveFetch?: boolean;
+}): Promise<PracticePreviewCard> {
+  const maxItems = Math.max(1, Math.min(5, opts.maxItems ?? 3));
+  const cfgPath = path.join(opts.repoDir, "agent.config.env");
+  const rawEnv = fs.existsSync(cfgPath)
+    ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
+    : {};
+
+  const activeRecipeId = (opts.recipeId ?? rawEnv.ACTIVE_RECIPE_ID ?? "").trim() as StarterRecipeId | "";
+  const recipe = STARTER_RECIPES.find((r) => r.id === activeRecipeId);
+
+  const config = loadConfig({
+    AGENT_REPO_DIR: opts.repoDir,
+    AGENT_DATA_DIR: path.join(opts.repoDir, ".agent-data"),
+  });
+
+  let dataSource: "live_connectors" | "sample_preview" = "sample_preview";
+  let rawItems: RawSignalItem[] = [];
+
+  const connCfg = loadConnectorsConfig(opts.repoDir);
+  const enabledSources = connCfg.sources.filter((s) => s.enabled !== false);
+  const onlyPlaceholderWebUrl =
+    enabledSources.length === 1 &&
+    enabledSources[0]?.type === "web-diff" &&
+    enabledSources[0].urls.every((u) => /^https?:\/\/example\.com\/?$/i.test(u.trim()));
+
+  // Run read-only live connectors in an ephemeral temp DB when real sources are configured.
+  if (!opts.skipLiveFetch && enabledSources.length > 0 && !onlyPlaceholderWebUrl) {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-preview-"));
+    try {
+      const tempDb = new AgentDatabase(path.join(tmpDir, "preview.db"));
+      try {
+        const live = await collectConfiguredConnectorSignals(config, tempDb);
+        if (live.activeSourcesCount > 0 && live.items.length > 0) {
+          rawItems = live.items.slice(0, maxItems);
+          dataSource = "live_connectors";
+        }
+      } catch {
+        // Unreachable or unauthenticated connector falls back to sample preview.
+      } finally {
+        tempDb.close();
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  if (rawItems.length === 0) {
+    const sampleFile = path.join(opts.repoDir, "agent", "sample-signals.json");
+    if (recipe) {
+      rawItems = recipe.sampleSignals.slice(0, maxItems);
+    } else if (fs.existsSync(sampleFile)) {
+      const parsed = JSON.parse(fs.readFileSync(sampleFile, "utf8")) as RawSignalItem[];
+      rawItems = parsed.slice(0, maxItems);
+    }
+  }
+
+  const findings = rawItems.map(scorePreviewItemHeuristically);
+  const urgent = findings.filter((f) => f.actionRequired);
+  const cost = estimateAgentInfraCost(opts.repoDir);
+  const agentName = recipe?.defaultAgentName ?? config.name;
+  const scheduleSummary = rawEnv.AGENT_SCHEDULE || recipe?.scheduleInput || "weekdays at 8:00am";
+
+  const digestLines = [
+    `${agentName} (${urgent.length}/${findings.length} need attention)`,
+    ...urgent.map((u) => `- [URGENT] ${u.title} -> ${u.nextStep} (${u.owner})`),
+    ...(urgent.length === 0 ? ["- Everything looks quiet today. 0 urgent items."] : []),
+    "Tip: Reply 'Approve', 'Assign <id> to @name', or 'Learn: <new rule>' directly in Slack, Teams, or Email.",
+  ];
+
+  const plainEnglishSummary = `Practice check complete (${dataSource === "live_connectors" ? "live read-only data" : "sample preview"}): checked ${findings.length} item(s), flagged ${urgent.length} urgent item(s) and ${findings.length - urgent.length} routine item(s). Runs ${scheduleSummary} at $${cost.standaloneMonthlyUsd.toFixed(2)}/mo server cost and $0.00/mo AI token bills.`;
+
+  return {
+    agentName,
+    recipeId: recipe?.id,
+    dataSource,
+    scheduleSummary,
+    monthlyInfraUsd: cost.standaloneMonthlyUsd,
+    monthlyAiTokenUsd: 0,
+    itemsChecked: findings.length,
+    urgentCount: urgent.length,
+    findings,
+    digestPreviewText: digestLines.join("\n"),
+    plainEnglishSummary,
+  };
+}

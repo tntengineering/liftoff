@@ -1086,6 +1086,29 @@ export async function syncDatabaseFromStorage(
     }
   }
 
+  // Merge append-only Playbook rules taught via stateless chat/webhook replies
+  const ruleKeys = await storage.listObjects(`${STORAGE_KEYS.learnedRulesPrefix}/`);
+  if (ruleKeys.length > 0) {
+    const db = new AgentDatabase(dbPath);
+    try {
+      for (const key of ruleKeys) {
+        if (!key.endsWith(".json")) continue;
+        const rawObj = await storage.getObject(key);
+        if (!rawObj) continue;
+        try {
+          const parsed = JSON.parse(rawObj.data.toString("utf8")) as LearnedRuleRecord;
+          if (parsed.id && parsed.ruleText && parsed.status) {
+            db.upsertLearnedRule(parsed);
+          }
+        } catch {
+          // Ignore malformed rule record
+        }
+      }
+    } finally {
+      db.close();
+    }
+  }
+
   return { pulledRemoteDb, remoteVersion, mergedAnnotations };
 }
 

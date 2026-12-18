@@ -11,6 +11,9 @@ LiftOff collects signals, verifies inbound webhooks, queries read-only SQL datab
 # Sync MCP servers already configured in local Claude Desktop, Claude Code, Codex, Gemini, or Cursor:
 npm run agent:connect -- sync-local
 
+# Zero-API web page change watcher (competitor pricing, changelogs, status pages):
+liftoff connect web-diff --target "https://competitor.com/pricing,https://vendor.com/changelog"
+
 # Inbound APIs & read-only SQL pollers:
 npm run agent:connect -- clay
 npm run agent:connect -- slack --target "C01234567"
@@ -37,6 +40,7 @@ npm run agent:connect -- hubspot --mcp
 
 | Connector | Secret variable(s) | Execution behavior |
 |---|---|---|
+| `web-diff` | None (`0` API keys required) | Strips HTML/scripts, hashes readable text with SHA-256 in SQLite state, and emits `+ added` / `- removed` diffs only when text changes (`assertSafeExternalUrl` SSRF-guarded). |
 | `slack` | `SLACK_READ_TOKEN` | Incremental `conversations.history` poller with secret scrubbing. |
 | `clickup` | `CLICKUP_API_TOKEN` | Polls open tasks across ClickUp `listIds`. |
 | `hubspot` | `HUBSPOT_ACCESS_TOKEN` | Polls CRM `tickets`, `deals`, or `contacts` via HubSpot v3. |
@@ -67,3 +71,13 @@ npm run agent:artifact -- https://gist.github.com/org/daily-retention-board.jsx
 - **Live SQLite injection:** Injects `window.__LIFTOFF_DATA__` and `window.liftoff.saveNote(...)` at `/`.
 - **Durable `window.storage` bridge:** Existing Artifacts calling `await window.storage.get(key, shared)` and `window.storage.set(key, value, shared)` persist to GCS or S3/R2 (`/api/artifact-storage`) and feed shared entries into scheduled AI runs.
 - **Display modes:** `/` adds a historical run selector bar; `/?chromeless=1` renders full-bleed for embeds; `/?native=1` renders LiftOff's built-in console view.
+
+## Two-way Reply-to-Approve, Assign & Train (`POST /api/webhooks/reply`)
+
+Teammates never have to open a browser dashboard to act on a morning digest. Point a Slack Slash Command / Events subscription, Microsoft Teams Outgoing Webhook, or inbound email parser (Postmark, SendGrid, Mailgun) at `POST /api/webhooks/reply` signed with `REPLY_WEBHOOK_SECRET`:
+
+- **Approve or dismiss staged actions:** `"Approve act-104"` or `"Dismiss act-104"`
+- **Claim, assign, or resolve items:** `"Assign sig-201 to @maya"` or `"Resolve sig-201"`
+- **Teach new Playbook rules:** `"Learn: Always ignore automated staging alerts"`
+
+Every reply verifies `X-Slack-Signature` (`v0=`), Microsoft Teams `Authorization: HMAC <base64>`, `X-Webhook-Signature` (`HMAC-SHA256`), or `X-Webhook-Secret`, scrubs secrets, and syncs across SQLite and object storage.

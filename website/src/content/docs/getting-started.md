@@ -38,17 +38,33 @@ curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install
 
 Once installed, manage everything conversationally or with slash commands:
 
-| Goal | What to say in chat | Slash command |
+| Goal | What to say in chat | Slash / CLI command |
 |---|---|---|
+| Pick a ready-made Starter Recipe | *"Start from the Morning VIP Inbox or Website Competitor Watcher recipe."* | `liftoff recipes` |
+| Run a safe read-only Practice Preview | *"Show me a practice preview card before turning on my daily schedule."* | `liftoff preview` |
 | Create or deploy an agent | *"Create a cloud agent that checks Zendesk and Jira every weekday at 8am."* | `/launch` |
 | Configure schedule or rules | *"Change my schedule to every hour and disable the web dashboard."* | `liftoff_configure_agent` (MCP) |
+| Reply to approve, assign, or teach | *"Approve act-104"* or *"Learn: Always ignore staging alerts"* | `liftoff reply "Approve"` |
 | Set up backup accounts | *"When Seat 1 hits its limit, cascade to Seat 2, then Seat 3, then Claude."* | `/switch-account` |
 | Add a co-hosted agent (`$0` extra) | *"Add Churn Signal Radar on my existing server running every hour."* | `/agents` |
 | Check monthly server spend | *"How much are my agents costing me right now?"* | `/cost` |
 | Pause or resume an agent | *"Pause my Morning Triage agent while I am out next week."* | `/pause` |
-| Connect data sources or URLs | *"Sync my local MCP connectors and add Clay + Slack alerts."* | `/connect` |
+| Connect data sources or URLs | *"Watch https://competitor.com/pricing every morning with zero API keys."* | `/connect` |
 | Share with teammates | *"Give alex@company.com Editor access and leadership Viewer access."* | `/share` |
 | Trigger an immediate run | *"Run my cloud agent right now."* | `/run-now` |
+
+## 1-click Starter Recipes & Practice Preview Card
+
+Not sure what rubric or connectors to start with? Pick one of six built-in plain-English Starter Recipes (`inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, or `pr-incident-triage`) and inspect a 100% read-only **Practice Preview Card** before turning on a 24/7 schedule:
+
+```bash
+# Browse all 6 plain-English Starter Recipes:
+liftoff recipes
+
+# Apply a recipe and inspect tomorrow's sample digest + $0.00/mo cost preview:
+liftoff recipes apply web-competitor
+liftoff preview
+```
 
 ## Optional local Setup Studio (`http://127.0.0.1:8080/setup`)
 
