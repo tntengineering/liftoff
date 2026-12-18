@@ -32,58 +32,348 @@ function pageShell(opts: {
   bodyHtml: string;
 }): string {
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(opts.title)} — ${escapeHtml(opts.agentName)}</title>
+  <title>${escapeHtml(opts.title)} | ${escapeHtml(opts.agentName)}</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("liftoff-theme") || localStorage.getItem("starlight-theme");
+        if (saved === "dark" || saved === "light") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <style>
-    :root { color-scheme: light; }
-    * { box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; line-height: 1.5; }
-    .topbar { background: #0f172a; color: #f8fafc; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-    .topbar a { color: #cbd5e1; text-decoration: none; font-size: 14px; margin-right: 16px; font-weight: 500; }
-    .topbar a.active, .topbar a:hover { color: #fff; }
-    .container { max-width: 1160px; margin: 0 auto; padding: 24px; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0 22px; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; }
-    .card-label { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
-    .card-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
-    .panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; margin-bottom: 20px; }
-    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
-    th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid #f1f5f9; vertical-align: top; font-size: 14px; }
-    th { background: #f1f5f9; font-size: 12px; text-transform: uppercase; color: #475569; letter-spacing: 0.04em; }
-    a.link { color: #2563eb; text-decoration: none; font-weight: 500; }
-    a.link:hover { text-decoration: underline; }
-    .btn { display: inline-block; background: #0f172a; color: #fff; border: none; border-radius: 6px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; }
-    .btn-secondary { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; }
-    input, select, textarea { font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #0f172a; }
-    .banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; }
-    .status-bar { padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    :root {
+      --bg-canvas: #F8F8F6;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #EFEFEC;
+      --bg-inverse: #111110;
+      --text-primary: #111110;
+      --text-secondary: #444440;
+      --text-inverse: #F5F5F3;
+      --accent: #E32A01;
+      --accent-hover: #BF2400;
+      --accent-text: #C22500;
+      --on-accent: #FFFFFF;
+      --outline: #E2E1DC;
+      --outline-strong: #73726D;
+      --ok-bg: #DCFCE7;
+      --ok-fg: #14532D;
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "Commit Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+    }
+    [data-theme="dark"] {
+      --bg-canvas: #0E0E0E;
+      --bg-surface: #161616;
+      --bg-subtle: #202020;
+      --bg-inverse: #F5F5F3;
+      --text-primary: #F5F5F3;
+      --text-secondary: #B8B8B2;
+      --text-inverse: #0E0E0E;
+      --accent: #E32A01;
+      --accent-hover: #FF471A;
+      --accent-text: #FF784F;
+      --on-accent: #FFFFFF;
+      --outline: #282828;
+      --outline-strong: #8A8A84;
+      --ok-bg: #14261C;
+      --ok-fg: #86EFAC;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      margin: 0;
+      line-height: 1.55;
+      font-size: 0.94rem;
+    }
+    a[href], button:not(:disabled), select:not(:disabled), input[type="checkbox"]:not(:disabled), label {
+      cursor: pointer;
+    }
+    :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+    code, pre { font-family: var(--font-mono); }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+    .skip-link {
+      position: absolute; left: -9999px; top: 8px; z-index: 120;
+      background: var(--accent); color: var(--on-accent); padding: 10px 16px;
+      border-radius: 2px; font-weight: 600; text-decoration: none;
+    }
+    .skip-link:focus { left: 12px; }
+
+    .console-layout {
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+    @media (min-width: 980px) {
+      .console-layout { grid-template-columns: 248px minmax(0, 1fr); }
+    }
+    aside.console-sidebar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--outline);
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 0;
+    }
+    aside.console-sidebar.is-open { display: flex; }
+    @media (min-width: 980px) {
+      aside.console-sidebar {
+        display: flex;
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        overflow-y: auto;
+        border-bottom: none;
+        border-right: 1px solid var(--outline);
+      }
+    }
+    .sidebar-brand {
+      padding: 4px 20px 18px;
+      border-bottom: 1px solid var(--outline);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-square { width: 10px; height: 10px; background: var(--accent); flex-shrink: 0; }
+    .brand-name { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.02em; color: var(--text-primary); text-decoration: none; }
+    .nav-group { padding: 18px 12px 6px; }
+    .nav-group-label {
+      padding: 0 10px 8px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+    .nav-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+    .nav-link {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 2px;
+      display: flex;
+      align-items: center;
+      color: var(--text-primary);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+    .nav-link:hover { background: var(--bg-subtle); }
+    .nav-link.active {
+      background: var(--accent);
+      color: var(--on-accent);
+      font-weight: 600;
+    }
+    .sidebar-foot {
+      padding: 16px 20px 4px;
+      border-top: 1px solid var(--outline);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      display: grid;
+      gap: 4px;
+    }
+
+    .console-body { min-width: 0; display: flex; flex-direction: column; }
+    header.console-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--outline);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    @media (min-width: 640px) { header.console-topbar { padding: 10px 32px; } }
+    .topbar-left { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px; max-width: 480px; }
+    .mobile-menu-btn {
+      min-height: 44px; padding: 0 12px; border: 1px solid var(--outline-strong);
+      border-radius: 2px; background: var(--bg-surface); color: var(--text-primary);
+      font-family: var(--font-mono); font-size: 0.8rem;
+    }
+    @media (min-width: 980px) { .mobile-menu-btn { display: none; } }
+    .topbar-search-form { flex: 1; margin: 0; }
+    .topbar-search {
+      width: 100%; min-height: 42px; padding: 8px 12px;
+      border: 1px solid var(--outline); border-radius: 2px;
+      background: var(--bg-canvas); color: var(--text-primary); font: inherit; font-size: 0.86rem;
+    }
+    .topbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--text-secondary); }
+    .theme-btn {
+      min-height: 40px; padding: 0 12px; border-radius: 2px;
+      border: 1px solid var(--outline-strong); background: var(--bg-surface);
+      color: var(--text-primary); font-family: var(--font-mono); font-size: 0.78rem;
+    }
+    .theme-btn:hover { background: var(--bg-subtle); }
+
+    .container { width: 100%; max-width: 1140px; margin: 0 auto; padding: 32px 16px 64px; }
+    @media (min-width: 640px) { .container { padding: 40px 36px 72px; } }
+
+    h1, h2 { font-weight: 400; letter-spacing: -0.02em; color: var(--text-primary); }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      background: var(--outline);
+      border: 1px solid var(--outline);
+      gap: 1px;
+      margin: 18px 0 26px;
+    }
+    .card { background: var(--bg-surface); padding: 18px 20px; border-radius: 0; border: none; }
+    .card-label { font-family: var(--font-mono); font-size: 0.73rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
+    .card-val { font-size: 1.55rem; font-weight: 500; margin-top: 6px; color: var(--text-primary); letter-spacing: -0.02em; }
+    .panel { background: var(--bg-surface); border: 1px solid var(--outline); border-radius: 2px; padding: 24px; margin-bottom: 24px; }
+    table { width: 100%; border-collapse: collapse; background: var(--bg-surface); border: 1px solid var(--outline); border-radius: 2px; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--outline); vertical-align: top; font-size: 0.88rem; color: var(--text-primary); }
+    th { background: var(--bg-subtle); font-family: var(--font-mono); font-size: 0.74rem; text-transform: uppercase; color: var(--text-secondary); letter-spacing: 0.04em; }
+    a.link { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 40px; background: var(--accent); color: var(--on-accent);
+      border: 1px solid var(--accent); border-radius: 2px; padding: 8px 16px;
+      font-family: var(--font-mono); font-size: 0.8rem; font-weight: 500; text-decoration: none;
+    }
+    .btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--outline-strong);
+    }
+    .btn-secondary:hover { background: var(--bg-subtle); border-color: var(--text-primary); }
+    input, select, textarea {
+      font: inherit; font-size: 0.9rem; min-height: 42px; padding: 8px 12px;
+      border: 1px solid var(--outline-strong); border-radius: 2px;
+      background: var(--bg-canvas); color: var(--text-primary);
+    }
+    .banner {
+      padding: 12px 16px; border-radius: 2px; margin-bottom: 20px; font-size: 0.88rem;
+      background: var(--ok-bg); border: 1px solid var(--outline); color: var(--ok-fg);
+    }
+    .status-bar {
+      padding: 12px 16px; border-radius: 2px; margin-bottom: 18px; font-size: 0.84rem;
+      background: var(--bg-surface) !important; border: 1px solid var(--outline) !important;
+      color: var(--text-primary) !important; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    [data-theme="dark"] [style*="color:#0f172a"],
+    [data-theme="dark"] [style*="color:#1e293b"],
+    [data-theme="dark"] [style*="color:#334155"] { color: var(--text-primary) !important; }
+    [data-theme="dark"] [style*="color:#475569"],
+    [data-theme="dark"] [style*="color:#64748b"] { color: var(--text-secondary) !important; }
+    [data-theme="dark"] [style*="background:#fff"],
+    [data-theme="dark"] [style*="background:#f8fafc"],
+    [data-theme="dark"] [style*="background:#eff6ff"] {
+      background: var(--bg-subtle) !important;
+      border-color: var(--outline) !important;
+    }
   </style>
 </head>
 <body>
-  <nav class="topbar">
-    <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
-      <strong style="font-size:16px;color:#fff;">${escapeHtml(opts.agentName)}</strong>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="console-layout">
+    <aside class="console-sidebar" id="app-sidebar" aria-label="Primary navigation">
       <div>
-        <a href="/" class="${opts.activeNav === "overview" ? "active" : ""}">Overview</a>
-        <a href="/items" class="${opts.activeNav === "items" ? "active" : ""}">Items Explorer</a>
-        <a href="/actions" class="${opts.activeNav === "actions" ? "active" : ""}">Actions</a>
-        <a href="/team" class="${opts.activeNav === "team" ? "active" : ""}">Team &amp; Playbook</a>
-        <a href="/memory" class="${opts.activeNav === "memory" ? "active" : ""}">Memory &amp; Learning</a>
-        <a href="/agents" class="${opts.activeNav === "agents" ? "active" : ""}">Agents &amp; Cost</a>
+        <div class="sidebar-brand">
+          <span class="brand-square" aria-hidden="true"></span>
+          <a class="brand-name" href="/">${escapeHtml(opts.agentName)}</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Workspace</div>
+          <ul class="nav-list">
+            <li><a href="/" class="nav-link ${opts.activeNav === "overview" ? "active" : ""}" ${opts.activeNav === "overview" ? 'aria-current="page"' : ""}>Overview</a></li>
+            <li><a href="/items" class="nav-link ${opts.activeNav === "items" ? "active" : ""}" ${opts.activeNav === "items" ? 'aria-current="page"' : ""}>Items Explorer</a></li>
+          </ul>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Governance</div>
+          <ul class="nav-list">
+            <li><a href="/actions" class="nav-link ${opts.activeNav === "actions" ? "active" : ""}" ${opts.activeNav === "actions" ? 'aria-current="page"' : ""}>Actions</a></li>
+            <li><a href="/team" class="nav-link ${opts.activeNav === "team" ? "active" : ""}" ${opts.activeNav === "team" ? 'aria-current="page"' : ""}>Team &amp; Playbook</a></li>
+            <li><a href="/memory" class="nav-link ${opts.activeNav === "memory" ? "active" : ""}" ${opts.activeNav === "memory" ? 'aria-current="page"' : ""}>Memory &amp; Learning</a></li>
+          </ul>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Infrastructure</div>
+          <ul class="nav-list">
+            <li><a href="/agents" class="nav-link ${opts.activeNav === "agents" ? "active" : ""}" ${opts.activeNav === "agents" ? 'aria-current="page"' : ""}>Agents &amp; Cost</a></li>
+          </ul>
+        </div>
       </div>
+      <div class="sidebar-foot">
+        <span>${escapeHtml(opts.viewer.email)}</span>
+        <span>Role: ${escapeHtml(opts.viewer.role)}</span>
+      </div>
+    </aside>
+
+    <div class="console-body">
+      <header class="console-topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="app-menu-btn" aria-expanded="false" aria-controls="app-sidebar">Menu</button>
+          <form class="topbar-search-form" method="GET" action="/items">
+            <label for="global-item-search" class="sr-only">Search evaluated items</label>
+            <input id="global-item-search" class="topbar-search" type="search" name="q" placeholder="Search items, owners, or sources..." />
+          </form>
+        </div>
+        <div class="topbar-right">
+          <a class="btn btn-secondary" href="/?refresh=1">Sync Latest</a>
+          <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false">Dark theme</button>
+        </div>
+      </header>
+      <main id="main-content" class="container">
+        ${opts.flashMessage ? `<div class="banner" role="status">${escapeHtml(opts.flashMessage)}</div>` : ""}
+        ${opts.bodyHtml}
+      </main>
     </div>
-    <div style="font-size:12px;color:#94a3b8;">
-      Signed in as <strong style="color:#e2e8f0;">${escapeHtml(opts.viewer.email)}</strong> (${escapeHtml(opts.viewer.role)})
-      &nbsp;|&nbsp; <a href="/?refresh=1" style="margin:0;color:#93c5fd;">Sync Latest</a>
-    </div>
-  </nav>
-  <main class="container">
-    ${opts.flashMessage ? `<div class="banner">${escapeHtml(opts.flashMessage)}</div>` : ""}
-    ${opts.bodyHtml}
-  </main>
+  </div>
+  <script>
+    (function () {
+      var btn = document.getElementById("theme-toggle");
+      function syncTheme() {
+        var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        if (btn) {
+          btn.setAttribute("aria-pressed", isDark ? "true" : "false");
+          btn.textContent = isDark ? "Light theme" : "Dark theme";
+        }
+      }
+      syncTheme();
+      if (btn) {
+        btn.addEventListener("click", function () {
+          var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          try {
+            localStorage.setItem("liftoff-theme", next);
+            localStorage.setItem("starlight-theme", next);
+          } catch (e) {}
+          syncTheme();
+        });
+      }
+      var mb = document.getElementById("app-menu-btn");
+      var sb = document.getElementById("app-sidebar");
+      if (mb && sb) {
+        mb.addEventListener("click", function () {
+          var open = sb.classList.toggle("is-open");
+          mb.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+        document.addEventListener("keydown", function (ev) {
+          if (ev.key === "Escape" && sb.classList.contains("is-open")) {
+            sb.classList.remove("is-open");
+            mb.setAttribute("aria-expanded", "false");
+            mb.focus();
+          }
+        });
+      }
+    })();
+  </script>
 </body>
 </html>`;
 }

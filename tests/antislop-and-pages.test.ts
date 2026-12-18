@@ -201,9 +201,11 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       }
     }
 
-    // 5. R-40 & R-39: Content-hashed Astro SVG imports + inline animated telemetry SVG with motion toggle
+    // 5. Isometric architecture + isometric failover ring + isometric multi-agent pipeline (no pause-motion button)
     assert.ok(landingAstro.includes('class="iso-svg live-arch-svg"'));
-    assert.ok(landingAstro.includes('id="motion-toggle"'));
+    assert.ok(landingAstro.includes('class="iso-relay-svg"'));
+    assert.ok(landingAstro.includes('class="iso-team-svg"'));
+    assert.ok(!landingAstro.includes('id="motion-toggle"'));
     assert.ok(landingAstro.includes('id="simulate-hop-btn"'));
     assert.ok(landingAstro.includes('id="trademark-disclaimer"'));
     assert.ok(landingAstro.includes('id="security-section"'));
@@ -227,7 +229,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     const svgImports = [...landingAstro.matchAll(/from\s+"\.\.\/assets\/([a-z0-9-]+\.svg)"/g)].map(
       (m) => m[1]!,
     );
-    assert.equal(svgImports.length, 5);
+    assert.equal(svgImports.length, 4);
     for (const svgName of svgImports) {
       assert.ok(
         fs.existsSync(path.join(root, "website", "src", "assets", svgName)),
@@ -275,10 +277,20 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
         assert.ok(html.includes("IBM Plex Sans"), "/setup must use IBM Plex Sans typography");
         assert.ok(html.includes("Commit Mono"), "/setup must use Commit Mono typography");
         assert.ok(html.includes('id="theme-toggle"'), "/setup must ship a working theme toggle (R-21)");
+        assert.ok(html.includes('class="console-sidebar"'), "/setup must render structured console sidebar");
+        assert.ok(html.includes('id="studio-filter-input"'), "/setup must include live studio filter");
+        assert.ok(html.includes("liftoff deploy -c cloudflare"), "/setup must include unified cloud deploy CLI");
         assert.ok(html.includes('<main id="main-content"'), "/setup must include <main> landmark (R-39)");
         assert.ok(html.includes('for="source-dir-input"'), "/setup fields must have explicit <label for> (R-39)");
         assert.ok(html.includes('for="artifact-url-input"'));
         assert.ok(html.includes('for="connector-kind-select"'));
+
+        const appRes = await fetch(`http://127.0.0.1:${ui.port}/`);
+        assert.equal(appRes.status, 200);
+        const appHtml = await appRes.text();
+        assert.ok(appHtml.includes('id="app-sidebar"'), "App UI must share console sidebar shell");
+        assert.ok(appHtml.includes("IBM Plex Sans"), "App UI must match landing page IBM Plex Sans");
+        assert.ok(appHtml.includes("Commit Mono"), "App UI must match landing page Commit Mono");
       } finally {
         await ui.close();
       }

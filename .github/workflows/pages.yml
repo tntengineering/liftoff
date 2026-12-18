@@ -136,6 +136,7 @@ jobs:
               "http://127.0.0.1:4321/liftoff/security/",
               "http://127.0.0.1:4321/liftoff/getting-started/",
               "http://127.0.0.1:8788/setup",
+              "http://127.0.0.1:8788/",
             ];
             for (const url of urls) {
               const { stdout: raw } = await execFileAsync(
@@ -166,16 +167,23 @@ jobs:
                 throw new Error(`Expected >=16 content-hashed /_astro/ images, got: ${JSON.stringify(imgSrcs)}`);
               }
 
-              // Motion pause/resume toggle & 429 failover simulator
-              await page.click("#motion-toggle");
-              if ((await page.getAttribute("html", "data-motion")) !== "paused") {
-                throw new Error("Motion toggle did not pause animations");
+              // Verify pause motion button is absent and test isometric failover ring + isometric multi-agent stage
+              if (await page.$("#motion-toggle")) {
+                throw new Error("Pause motion button should be removed");
               }
-              await page.click("#motion-toggle");
               await page.click("#simulate-hop-btn");
               const relayText = await page.textContent("#relay-log");
               if (!relayText || !relayText.includes("CONTINUATION.md")) {
                 throw new Error("Failover simulator did not advance hop");
+              }
+              await page.click('#relay-nodes .iso-seat-pod[data-seat="claude:team"]');
+              const podRelayText = await page.textContent("#relay-log");
+              if (!podRelayText || !podRelayText.includes("claude:team")) {
+                throw new Error("Clicking isometric failover pod did not activate seat");
+              }
+              await page.click('.team-stage-btn[data-stage="qa"]');
+              if ((await page.getAttribute("#team-iso-box", "data-stage")) !== "qa") {
+                throw new Error("Isometric multi-agent stage filter did not activate");
               }
 
               // Theme toggle switches cleanly between light and dark
@@ -267,6 +275,25 @@ jobs:
                 () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
               );
               if (docsOverflow) throw new Error("Horizontal overflow detected at 375px on Starlight docs");
+
+              // Verify redesigned localhost /setup Studio console shell (filter, cloud tabs, dark theme, 375px mobile)
+              await page.setViewportSize({ width: 1280, height: 860 });
+              await page.goto("http://127.0.0.1:8788/setup", { waitUntil: "networkidle" });
+              await page.fill("#studio-filter-input", "zzzz-no-match-xyz");
+              if (!(await page.isVisible("#studio-filter-empty"))) {
+                throw new Error("/setup filter empty state did not display");
+              }
+              await page.click("#clear-studio-filter");
+              await page.click('.cloud-tab[data-cmd="liftoff deploy -c cloudflare"]');
+              const studioCmd = await page.textContent("#studio-cmd-code");
+              if (!studioCmd || !studioCmd.includes("liftoff deploy -c cloudflare")) {
+                throw new Error(`/setup cloud tab did not update CLI command, got: ${studioCmd}`);
+              }
+              await page.setViewportSize({ width: 375, height: 860 });
+              const setupOverflow = await page.evaluate(
+                () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+              );
+              if (setupOverflow) throw new Error("Horizontal overflow detected at 375px on /setup");
               console.log("Interactive Playwright click-through & responsive audit PASSED.");
             } finally {
               await browser.close();

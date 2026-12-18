@@ -22,7 +22,7 @@ const COMMON_TIMEZONES = [
 
 function statusBadge(ok: boolean, yesLabel: string, noLabel: string): string {
   const cls = ok ? "badge badge-ok" : "badge badge-warn";
-  const prefix = ok ? "Ready: " : "Action needed: ";
+  const prefix = ok ? "Ready: " : "Check: ";
   return `<span class="${cls}">${escapeHtml(prefix + (ok ? yesLabel : noLabel))}</span>`;
 }
 
@@ -101,11 +101,11 @@ export function renderSetupWizardPage(opts: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>LiftOff Setup Studio</title>
+  <title>LiftOff Setup Studio | 127.0.0.1</title>
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("liftoff-theme");
+        var saved = localStorage.getItem("liftoff-theme") || localStorage.getItem("starlight-theme");
         if (saved === "dark" || saved === "light") {
           document.documentElement.setAttribute("data-theme", saved);
         }
@@ -177,7 +177,7 @@ export function renderSetupWizardPage(opts: {
       background: var(--bg-canvas);
       color: var(--text-primary);
       line-height: 1.55;
-      font-size: 0.96rem;
+      font-size: 0.95rem;
     }
 
     a[href], button:not(:disabled), summary, select:not(:disabled), input[type="checkbox"]:not(:disabled), label[for] {
@@ -186,6 +186,9 @@ export function renderSetupWizardPage(opts: {
     button:disabled, input:disabled, select:disabled, textarea:disabled {
       cursor: not-allowed;
       opacity: 0.6;
+    }
+    input[type="search"], input[type="text"], input[type="url"], input[type="email"], textarea {
+      cursor: text;
     }
 
     :focus-visible {
@@ -197,11 +200,23 @@ export function renderSetupWizardPage(opts: {
       font-family: var(--font-mono);
     }
 
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
     .skip-link {
       position: absolute;
       left: -9999px;
       top: 8px;
-      z-index: 100;
+      z-index: 120;
       background: var(--accent);
       color: var(--on-accent);
       padding: 10px 16px;
@@ -211,13 +226,142 @@ export function renderSetupWizardPage(opts: {
     }
     .skip-link:focus { left: 12px; }
 
-    header.site-header {
+    /* Console App Shell (Sidebar Rail + Top Utility Bar + Spacious Workspace) */
+    .console-layout {
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+    @media (min-width: 980px) {
+      .console-layout {
+        grid-template-columns: 248px minmax(0, 1fr);
+      }
+    }
+
+    aside.console-sidebar {
       background: var(--bg-surface);
       border-bottom: 1px solid var(--outline);
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 0;
     }
-    .header-inner {
-      max-width: 1240px;
-      margin: 0 auto;
+    aside.console-sidebar.is-open {
+      display: flex;
+    }
+    @media (min-width: 980px) {
+      aside.console-sidebar {
+        display: flex;
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        overflow-y: auto;
+        border-bottom: none;
+        border-right: 1px solid var(--outline);
+      }
+    }
+
+    .sidebar-brand {
+      padding: 4px 20px 18px;
+      border-bottom: 1px solid var(--outline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand-lockup {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text-primary);
+      min-height: 44px;
+    }
+    .brand-square {
+      width: 10px;
+      height: 10px;
+      background: var(--accent);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .brand-word {
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+    }
+    .brand-chip {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      padding: 2px 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--outline);
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+    }
+
+    .nav-group {
+      padding: 18px 12px 6px;
+    }
+    .nav-group-label {
+      padding: 0 10px 8px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+    .nav-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 2px;
+    }
+    .nav-link {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--text-primary);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 500;
+      transition: background-color 180ms cubic-bezier(0.4, 0, 0, 1), color 180ms cubic-bezier(0.4, 0, 0, 1);
+    }
+    .nav-link:hover {
+      background: var(--bg-subtle);
+    }
+    .nav-link[aria-current="true"] {
+      background: var(--accent);
+      color: var(--on-accent);
+      font-weight: 600;
+    }
+
+    .sidebar-foot {
+      padding: 16px 20px 4px;
+      border-top: 1px solid var(--outline);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      display: grid;
+      gap: 4px;
+    }
+
+    .console-body {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Sticky Top Utility Bar */
+    header.console-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--outline);
       padding: 10px 16px;
       display: flex;
       flex-wrap: wrap;
@@ -226,184 +370,208 @@ export function renderSetupWizardPage(opts: {
       gap: 12px;
     }
     @media (min-width: 640px) {
-      .header-inner { padding: 10px 24px; }
+      header.console-topbar {
+        padding: 10px 32px;
+      }
     }
-    .brand {
+
+    .topbar-left {
       display: flex;
-      align-items: baseline;
-      gap: 12px;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 220px;
+      max-width: 520px;
     }
-    .brand-mark {
-      font-size: 1.15rem;
-      font-weight: 600;
-      letter-spacing: -0.02em;
+    .mobile-menu-btn {
+      min-height: 44px;
+      padding: 0 12px;
+      border: 1px solid var(--outline-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface);
       color: var(--text-primary);
-    }
-    .brand-path {
       font-family: var(--font-mono);
       font-size: 0.8rem;
-      color: var(--text-secondary);
     }
-    .header-actions {
+    @media (min-width: 980px) {
+      .mobile-menu-btn {
+        display: none;
+      }
+    }
+
+    .topbar-search {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 14px;
+      border: 1px solid var(--outline);
+      border-radius: var(--radius-sm);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.88rem;
+    }
+    .topbar-search:hover {
+      border-color: var(--outline-strong);
+    }
+
+    .topbar-right {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
     }
-    .header-link {
-      color: var(--text-primary);
-      text-decoration: underline;
-      text-underline-offset: 3px;
-      font-size: 0.88rem;
-      font-weight: 500;
+    .env-chip {
       min-height: 44px;
+      padding: 0 12px;
       display: inline-flex;
       align-items: center;
-      padding: 0 10px;
+      gap: 8px;
+      border: 1px solid var(--outline);
+      border-radius: var(--radius-sm);
+      background: var(--bg-canvas);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--text-secondary);
     }
-    .header-link:hover { color: var(--accent-text); }
+    .env-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
 
     .theme-btn {
       min-height: 44px;
-      padding: 8px 14px;
+      padding: 0 14px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--outline-strong);
       background: var(--bg-surface);
       color: var(--text-primary);
-      font: inherit;
-      font-size: 0.85rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
       font-weight: 500;
     }
     .theme-btn:hover { background: var(--bg-subtle); border-color: var(--text-primary); }
-    .theme-btn:active { transform: translateY(1px); }
 
-    nav.section-nav {
-      background: var(--bg-canvas);
-      border-bottom: 1px solid var(--outline);
-    }
-    .section-nav-inner {
-      max-width: 1240px;
+    /* Spacious Centered Console Workspace */
+    main.console-main {
+      width: 100%;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 4px 16px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    @media (min-width: 640px) {
-      .section-nav-inner { padding: 4px 24px; }
-    }
-    .section-nav a {
-      min-height: 44px;
-      padding: 8px 10px;
-      display: inline-flex;
-      align-items: center;
-      color: var(--text-secondary);
-      text-decoration: none;
-      font-size: 0.86rem;
-      font-weight: 500;
-      border-radius: var(--radius-sm);
-    }
-    .section-nav a:hover { color: var(--text-primary); background: var(--bg-subtle); }
-
-    .shell {
-      max-width: 1240px;
-      margin: 0 auto;
-      border-left: 1px solid var(--outline);
-      border-right: 1px solid var(--outline);
-      display: grid;
-      grid-template-columns: 1fr;
-    }
-    @media (min-width: 980px) {
-      .shell {
-        grid-template-columns: 320px minmax(0, 1fr);
-        align-items: stretch;
-      }
-      .rail {
-        border-right: 1px solid var(--outline);
-      }
-    }
-
-    .rail {
-      background: var(--bg-surface);
-      border-bottom: 1px solid var(--outline);
-      padding: 24px 16px;
-      min-width: 0;
-    }
-    @media (min-width: 640px) {
-      .rail { padding: 28px 24px; }
-    }
-
-    .workspace-col {
-      min-width: 0;
+      padding: 28px 16px 64px;
       display: flex;
       flex-direction: column;
-    }
-
-    .hero-cell {
-      background: var(--bg-surface);
-      border-bottom: 1px solid var(--outline);
-      padding: 24px 16px;
+      gap: 26px;
     }
     @media (min-width: 640px) {
-      .hero-cell { padding: 32px 28px; }
+      main.console-main {
+        padding: 40px 36px 72px;
+        gap: 32px;
+      }
     }
 
-    h1 {
-      font-size: clamp(1.7rem, 3vw, 2.35rem);
+    .studio-intro h1 {
+      font-size: clamp(1.9rem, 3.2vw, 2.55rem);
       font-weight: 300;
-      line-height: 1.1;
-      letter-spacing: -0.025em;
+      line-height: 1.08;
+      letter-spacing: -0.026em;
       margin: 0;
       color: var(--text-primary);
     }
-    .hero-note {
+    .studio-intro p {
       margin: 10px 0 0;
-      font-size: 0.9rem;
+      font-size: 0.96rem;
       color: var(--text-secondary);
+      max-width: 66ch;
     }
 
-    .grid-section {
+    /* Featured Isometric Readiness & Cost Banner */
+    .readiness-hero {
+      border: 1px solid var(--outline);
       background: var(--bg-surface);
-      border-bottom: 1px solid var(--outline);
-      padding: 24px 16px;
-      min-width: 0;
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+    @media (min-width: 860px) {
+      .readiness-hero {
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+      }
+      .readiness-left {
+        border-right: 1px solid var(--outline);
+      }
+    }
+    .readiness-left {
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
     }
     @media (min-width: 640px) {
-      .grid-section { padding: 28px; }
+      .readiness-left {
+        padding: 30px 32px;
+      }
+    }
+    .readiness-right {
+      background: var(--bg-canvas);
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-top: 1px solid var(--outline);
+    }
+    @media (min-width: 860px) {
+      .readiness-right {
+        border-top: none;
+      }
     }
 
-    h2 {
-      margin: 0 0 18px;
-      font-size: 1.15rem;
-      font-weight: 500;
-      letter-spacing: -0.015em;
-      line-height: 1.25;
-      color: var(--text-primary);
+    @keyframes studio-pulse {
+      0%, 100% { fill-opacity: 0.22; }
+      50% { fill-opacity: 0.85; }
+    }
+    @keyframes studio-flow {
+      from { stroke-dashoffset: 36; }
+      to { stroke-dashoffset: 0; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .studio-iso-pulse { animation: studio-pulse 2.8s ease-in-out infinite; }
+      .studio-iso-flow { stroke-dasharray: 5 9; animation: studio-flow 1.3s linear infinite; }
     }
 
     .check-list {
       list-style: none;
       padding: 0;
       margin: 0;
+      display: grid;
+      grid-template-columns: 1fr;
+      background: var(--outline);
+      border: 1px solid var(--outline);
+      gap: 1px;
+    }
+    @media (min-width: 560px) {
+      .check-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
     .check-row {
+      background: var(--bg-surface);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      padding: 10px 0;
-      border-bottom: 1px solid var(--outline);
-      font-size: 0.88rem;
+      padding: 10px 12px;
+      font-size: 0.84rem;
     }
-    .check-row:last-child { border-bottom: none; }
 
     .badge {
       display: inline-block;
-      padding: 3px 8px;
+      padding: 2px 7px;
       border-radius: var(--radius-sm);
       font-family: var(--font-mono);
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       font-weight: 600;
       border: 1px solid transparent;
     }
@@ -419,16 +587,69 @@ export function renderSetupWizardPage(opts: {
     }
 
     .cost-strip {
-      margin-top: 16px;
-      padding-top: 14px;
-      border-top: 1px solid var(--outline);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
       font-family: var(--font-mono);
       font-size: 0.8rem;
       color: var(--text-secondary);
-      display: grid;
-      gap: 6px;
     }
     .cost-strip strong { color: var(--text-primary); font-weight: 600; }
+
+    /* Quick Actions Bar */
+    .quick-actions-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .quick-actions-label {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+    .quick-actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* Studio Panels */
+    .studio-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--outline);
+      padding: 24px 20px;
+      min-width: 0;
+    }
+    @media (min-width: 640px) {
+      .studio-panel {
+        padding: 32px 34px;
+      }
+    }
+    .studio-panel[hidden] {
+      display: none;
+    }
+
+    .dual-panel-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 26px;
+    }
+    @media (min-width: 960px) {
+      .dual-panel-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    h2 {
+      margin: 0 0 20px;
+      font-size: 1.25rem;
+      font-weight: 400;
+      letter-spacing: -0.018em;
+      line-height: 1.2;
+      color: var(--text-primary);
+    }
 
     .grid-2 {
       display: grid;
@@ -447,13 +668,13 @@ export function renderSetupWizardPage(opts: {
       min-width: 0;
     }
     .field label {
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       font-weight: 500;
       color: var(--text-primary);
     }
     .field-meta {
       font-family: var(--font-mono);
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       color: var(--text-secondary);
     }
 
@@ -480,9 +701,6 @@ export function renderSetupWizardPage(opts: {
     @media (min-width: 640px) {
       .inline-form { grid-template-columns: minmax(0, 1fr) auto; }
     }
-    @media (min-width: 900px) {
-      .inline-form-3 { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; }
-    }
     .inline-form .field { margin-bottom: 0; }
 
     .btn {
@@ -492,9 +710,9 @@ export function renderSetupWizardPage(opts: {
       min-height: 44px;
       padding: 10px 18px;
       border-radius: var(--radius-sm);
-      font: inherit;
-      font-size: 0.88rem;
-      font-weight: 600;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 500;
       text-decoration: none;
       border: 1px solid transparent;
       white-space: nowrap;
@@ -514,7 +732,7 @@ export function renderSetupWizardPage(opts: {
       border-color: var(--bg-inverse);
     }
     .btn-primary:hover { opacity: 0.88; }
-    .btn-primary:active { transform: translateY(1px); }
+    .btn-primary:active { transform: scale(0.97); }
 
     .btn-outline {
       background: var(--bg-surface);
@@ -522,7 +740,7 @@ export function renderSetupWizardPage(opts: {
       border-color: var(--outline-strong);
     }
     .btn-outline:hover { background: var(--bg-subtle); border-color: var(--text-primary); }
-    .btn-outline:active { transform: translateY(1px); }
+    .btn-outline:active { transform: scale(0.97); }
 
     .checkbox-row {
       display: flex;
@@ -543,85 +761,123 @@ export function renderSetupWizardPage(opts: {
     }
 
     .status-banner {
-      padding: 14px 20px;
-      border-bottom: 1px solid var(--outline);
+      padding: 14px 18px;
+      border: 1px solid var(--outline);
+      border-radius: var(--radius-sm);
       font-size: 0.9rem;
       font-weight: 500;
     }
     .status-ok {
       background: var(--ok-bg);
       color: var(--ok-fg);
+      border-color: var(--ok-border);
     }
     .status-err {
       background: var(--err-bg);
       color: var(--err-fg);
+      border-color: var(--err-border);
     }
     .status-ok a { color: inherit; font-weight: 600; margin-left: 8px; }
 
     .empty-note, .active-list {
-      padding: 10px 14px;
+      padding: 12px 14px;
       border-radius: var(--radius-sm);
       background: var(--bg-canvas);
       border: 1px solid var(--outline);
       font-family: var(--font-mono);
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       color: var(--text-secondary);
       margin-bottom: 16px;
     }
     .active-list strong { color: var(--text-primary); }
 
     details.fallback-box {
-      margin-top: 12px;
+      margin-top: 14px;
       border-top: 1px solid var(--outline);
-      padding-top: 8px;
+      padding-top: 10px;
     }
     details.fallback-box summary {
       min-height: 44px;
       display: inline-flex;
       align-items: center;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       font-weight: 500;
       color: var(--text-primary);
     }
 
-    pre.code-block {
-      background: #101010;
-      color: #F4F3F0;
-      border: 1px solid #2C2C2C;
-      padding: 12px 16px;
-      border-radius: var(--radius-md);
-      font-family: var(--font-mono);
-      font-size: 0.84rem;
-      overflow-x: auto;
-      margin: 12px 0 0;
-    }
-
-    .action-bar {
+    /* Deploy Cloud Tabs inside Setup Studio */
+    .cloud-tabs {
       display: flex;
       flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+    .cloud-tab {
+      min-height: 40px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--outline-strong);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+    }
+    .cloud-tab[aria-selected="true"] {
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+    .deploy-split {
+      display: grid;
+      grid-template-columns: 1fr;
+      background: var(--outline);
+      border: 1px solid var(--outline);
+      gap: 1px;
+    }
+    @media (min-width: 720px) {
+      .deploy-split {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .deploy-box {
+      background: var(--bg-canvas);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
       gap: 10px;
+    }
+    .deploy-box-head {
+      display: flex;
       align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    pre.code-block {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      border: 1px solid var(--outline);
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
     }
 
     .live-region {
-      margin-top: 10px;
+      margin-top: 8px;
       font-family: var(--font-mono);
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       color: var(--accent-text);
-      min-height: 1.4em;
-    }
-
-    footer.site-footer {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 18px 24px 32px;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-secondary);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 10px;
+      min-height: 1.3em;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -635,333 +891,429 @@ export function renderSetupWizardPage(opts: {
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
-  <header class="site-header">
-    <div class="header-inner">
-      <div class="brand">
-        <span class="brand-mark">LiftOff</span>
-        <span class="brand-path">127.0.0.1 / setup</span>
-      </div>
-      <div class="header-actions">
-        <a class="header-link" href="/">Dashboard</a>
-        <a class="header-link" href="/agents">Agents &amp; cost</a>
-        <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false">Dark theme</button>
-      </div>
-    </div>
-  </header>
+  <div class="console-layout">
+    <aside class="console-sidebar" id="console-sidebar" aria-label="Studio navigation">
+      <div>
+        <div class="sidebar-brand">
+          <a class="brand-lockup" href="/setup">
+            <span class="brand-square" aria-hidden="true"></span>
+            <span class="brand-word">LiftOff</span>
+          </a>
+          <span class="brand-chip">STUDIO</span>
+        </div>
 
-  <nav class="section-nav" aria-label="Setup sections">
-    <div class="section-nav-inner">
-      <a href="#step-readiness">Readiness</a>
-      <a href="#step-settings">Schedule &amp; failover</a>
-      <a href="#step-import">Import or replicate</a>
-      <a href="#step-connectors">Connectors</a>
-      <a href="#step-launch">Test &amp; deploy</a>
-    </div>
-  </nav>
+        <div class="nav-group">
+          <div class="nav-group-label">Setup Studio</div>
+          <ul class="nav-list">
+            <li><a class="nav-link studio-nav-link" href="#step-readiness" aria-current="true">Readiness &amp; cost</a></li>
+            <li><a class="nav-link studio-nav-link" href="#step-settings">Model &amp; failover</a></li>
+            <li><a class="nav-link studio-nav-link" href="#step-import">Import &amp; Artifacts</a></li>
+            <li><a class="nav-link studio-nav-link" href="#step-connectors">Connectors &amp; MCP</a></li>
+            <li><a class="nav-link studio-nav-link" href="#step-launch">Deploy &amp; security</a></li>
+          </ul>
+        </div>
 
-  <main id="main-content" class="shell">
-    <aside class="rail" id="step-readiness" aria-labelledby="heading-readiness">
-      <h2 id="heading-readiness">Readiness</h2>
-      <ul class="check-list">
-        <li class="check-row">
-          <span><strong>Claude</strong> (<code>claude</code>)</span>
-          ${statusBadge(preflight.claudeAuthenticated, "Signed in", "Not signed in")}
-        </li>
-        <li class="check-row">
-          <span><strong>Codex</strong> (<code>codex</code>)</span>
-          ${statusBadge(preflight.codexAuthenticated, "Signed in", "Not signed in")}
-        </li>
-        <li class="check-row">
-          <span><strong>Gemini</strong> (<code>gemini</code>)</span>
-          ${statusBadge(preflight.geminiAuthenticated, "Signed in", "Not signed in")}
-        </li>
-        <li class="check-row">
-          <span><strong>GitHub CLI</strong> (<code>gh</code>)</span>
-          ${statusBadge(
-            preflight.ghAuthenticated,
-            preflight.ghAccount ?? "Connected",
-            preflight.ghInstalled ? "Run gh auth login" : "Optional",
-          )}
-        </li>
-        <li class="check-row">
-          <span><strong>Google Cloud</strong> (<code>gcloud</code>)</span>
-          ${statusBadge(
-            preflight.gcloudAuthenticated,
-            preflight.gcloudAccount ?? "Connected",
-            preflight.gcloudInstalled ? "Run gcloud auth login" : "Optional",
-          )}
-        </li>
-      </ul>
-      <div class="cost-strip">
-        <div><strong>Host (${escapeHtml(costPreview.platformLabel)}):</strong> $${costPreview.standaloneMonthlyUsd.toFixed(2)}/mo</div>
-        <div><strong>Token billing:</strong> $0.00/mo</div>
+        <div class="nav-group">
+          <div class="nav-group-label">Live Workspace</div>
+          <ul class="nav-list">
+            <li><a class="nav-link" href="/">Overview</a></li>
+            <li><a class="nav-link" href="/items">Items explorer</a></li>
+            <li><a class="nav-link" href="/actions">Action queue</a></li>
+            <li><a class="nav-link" href="/team">Team &amp; playbook</a></li>
+            <li><a class="nav-link" href="/memory">Memory &amp; rules</a></li>
+            <li><a class="nav-link" href="/agents">Agents &amp; cost</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-foot">
+        <span>Local-only studio (127.0.0.1)</span>
+        <span>node:sqlite &middot; 0 runtime deps</span>
       </div>
     </aside>
 
-    <div class="workspace-col">
-      <div class="hero-cell">
-        <h1>Move Your Agent to the Cloud</h1>
-        <p class="hero-note">Optional browser studio. Every setting here can also be configured directly in Claude Desktop, Claude Code, or Codex.</p>
-      </div>
-
-      ${
-        flashMessage
-          ? `<div class="status-banner status-ok" role="status">${escapeHtml(flashMessage)} <a href="/">Open dashboard</a></div>`
-          : ""
-      }
-      ${
-        errorMessage
-          ? `<div class="status-banner status-err" role="alert">${escapeHtml(errorMessage)}</div>`
-          : ""
-      }
-
-      <section class="grid-section" id="step-settings" aria-labelledby="heading-settings">
-        <h2 id="heading-settings">Schedule, model &amp; multi-account failover</h2>
-
-        <form method="POST" action="/setup/save" data-busy-label="Saving agent settings...">
-          <div class="grid-2">
-            <div class="field">
-              <label for="agent-name-input">Agent name</label>
-              <input id="agent-name-input" type="text" name="agent_name" value="${escapeHtml(currentName)}" required />
-            </div>
-
-            <div class="field">
-              <label for="cli-select">Primary engine</label>
-              <select id="cli-select" name="cli">
-                <option value="claude" ${currentCli === "claude" ? "selected" : ""}>Claude subscription (Pro / Max / Team)</option>
-                <option value="codex" ${currentCli === "codex" ? "selected" : ""}>ChatGPT Codex subscription (Plus / Pro / Team)</option>
-                <option value="gemini" ${currentCli === "gemini" ? "selected" : ""}>Google Gemini subscription (Workspace / AI Pro)</option>
-                <option value="ollama" ${currentCli === "ollama" ? "selected" : ""}>Ollama open-source (Llama, Qwen, DeepSeek, Mistral)</option>
-                <option value="openai-compat" ${currentCli === "openai-compat" ? "selected" : ""}>OpenAI-compatible server (vLLM, LM Studio, llama.cpp)</option>
-                <option value="opencode" ${currentCli === "opencode" ? "selected" : ""}>OpenCode CLI</option>
-                <option value="mock" ${currentCli === "mock" ? "selected" : ""}>Offline practice mock</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div class="field">
-              <label for="schedule-preset-select">Schedule preset</label>
-              <select id="schedule-preset-select" onchange="if(this.value) document.getElementById('schedule-input').value = this.value;">
-                <option value="">Select preset (optional)</option>
-                ${SCHEDULE_PRESETS.map(
-                  (p) => `<option value="${escapeHtml(p.expression)}">${escapeHtml(p.label)}</option>`,
-                ).join("")}
-              </select>
-            </div>
-
-            <div class="field">
-              <label for="schedule-input">Run schedule <span class="field-meta">(${escapeHtml(schedulePreview)})</span></label>
-              <input id="schedule-input" type="text" name="schedule" value="${escapeHtml(currentSchedule)}" placeholder="Weekdays at 8:30am, Every hour" required />
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div class="field">
-              <label for="mode-select">Execution mode</label>
-              <select id="mode-select" name="mode">
-                <option value="hybrid" ${currentMode === "hybrid" ? "selected" : ""}>Hybrid: item scoring + executive briefing</option>
-                <option value="team" ${currentMode === "team" ? "selected" : ""}>Multi-agent team: orchestrator, implementers, QA</option>
-                <option value="workspace" ${currentMode === "workspace" ? "selected" : ""}>Workspace folder: run agent/workspace/ directly</option>
-                <option value="pipeline" ${currentMode === "pipeline" ? "selected" : ""}>Pipeline: structured JSON evaluation only</option>
-              </select>
-            </div>
-
-            <div class="field">
-              <label for="timezone-select">Timezone</label>
-              <select id="timezone-select" name="timezone">
-                ${COMMON_TIMEZONES.map(
-                  (tz) => `<option value="${tz}" ${tz === currentTimezone ? "selected" : ""}>${tz}</option>`,
-                ).join("")}
-              </select>
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div class="field">
-              <label for="quota-policy-select">Quota exhaustion policy</label>
-              <select id="quota-policy-select" name="quota_policy">
-                <option value="automatic" ${currentQuotaPolicy === "automatic" ? "selected" : ""}>Automatic cascade through backup chain + alert</option>
-                <option value="pause" ${currentQuotaPolicy === "pause" ? "selected" : ""}>Pause &amp; advise (save checkpoint and alert first)</option>
-              </select>
-            </div>
-
-            <div class="field">
-              <label for="fallback-chain-input">Backup chain (optional)</label>
-              <input id="fallback-chain-input" type="text" name="fallback_chain" value="${escapeHtml(currentFallbackChain)}" placeholder="codex:seat2, codex:seat3, claude, ollama" />
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div class="field">
-              <label for="gcp-project-field">GCP project ID (GCP deployments only)</label>
-              ${
-                preflight.gcpProjects.length > 0
-                  ? `<select id="gcp-project-field" name="gcp_project_id">${projectOptions}</select>`
-                  : `<input id="gcp-project-field" type="text" name="gcp_project_id" value="${escapeHtml(currentProject)}" placeholder="your-gcp-project-id" />`
-              }
-            </div>
-
-            <div class="field">
-              <label for="admin-emails-input">Dashboard admin emails</label>
-              <input id="admin-emails-input" type="text" name="admin_emails" value="${escapeHtml(currentEmails)}" placeholder="name@company.com" />
-            </div>
-          </div>
-
-          <div class="field">
-            <label for="self-improve-select">Override learning</label>
-            <select id="self-improve-select" name="self_improve_mode">
-              <option value="propose" ${currentSelfImprove === "propose" ? "selected" : ""}>Propose rules for 1-click approval</option>
-              <option value="autonomous" ${currentSelfImprove === "autonomous" ? "selected" : ""}>Activate validated learned rules automatically</option>
-              <option value="off" ${currentSelfImprove === "off" ? "selected" : ""}>Compact run history without proposing rules</option>
-            </select>
-          </div>
-
-          <label class="checkbox-row" for="ui-enabled-checkbox">
-            <input id="ui-enabled-checkbox" type="checkbox" name="ui_enabled" value="true" ${currentUiEnabled ? "checked" : ""} />
-            <span>Enable authenticated team web dashboard (uncheck for headless runner)</span>
-          </label>
-
-          <div class="field">
-            <label for="rubric-textarea">Playbook &amp; prioritization rules (<code>agent/RUBRIC.md</code>)</label>
-            <textarea id="rubric-textarea" name="rubric_content" rows="7">${escapeHtml(rubricText)}</textarea>
-          </div>
-
-          <div class="action-bar">
-            <button type="submit" class="btn btn-accent">Save settings</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="grid-section" id="step-import" aria-labelledby="heading-import">
-        <h2 id="heading-import">Import folder or replicate Artifact URL${
-          customArtifact ? ` (${escapeHtml(path.basename(customArtifact.filePath))})` : ""
-        }</h2>
-
-        <form method="POST" action="/setup/import" class="inline-form" style="margin-bottom:16px;" data-busy-label="Importing local folder...">
-          <div class="field">
-            <label for="source-dir-input">Local agent folder path</label>
-            <input id="source-dir-input" type="text" name="source_dir" placeholder="~/Desktop/my-local-agent" required />
-          </div>
-          <button type="submit" class="btn btn-outline">Import folder</button>
-        </form>
-
-        <form method="POST" action="/setup/save-artifact" data-busy-label="Replicating Artifact...">
-          <div class="inline-form">
-            <div class="field">
-              <label for="artifact-url-input">Artifact, GitHub Gist, or prototype URL</label>
-              <input id="artifact-url-input" type="url" name="artifact_url" placeholder="https://gist.github.com/..." />
-            </div>
-            <button type="submit" class="btn btn-primary">Replicate URL</button>
-          </div>
-
-          <details class="fallback-box">
-            <summary>URL behind sign-in? Paste Artifact source code</summary>
-            <div class="field" style="margin-top:10px;max-width:320px;">
-              <label for="artifact-kind-select">Artifact format</label>
-              <select id="artifact-kind-select" name="artifact_kind">
-                <option value="react" ${customArtifact?.kind === "react" ? "selected" : ""}>React component (.jsx / .tsx)</option>
-                <option value="html" ${customArtifact?.kind === "html" ? "selected" : ""}>HTML document (.html)</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="artifact-code-textarea">Source code</label>
-              <textarea id="artifact-code-textarea" name="artifact_code" rows="4" placeholder="Paste HTML or React source code...">${escapeHtml(
-                customArtifact?.sourceCode ?? "",
-              )}</textarea>
-            </div>
-            <button type="submit" class="btn btn-outline">Save pasted Artifact</button>
-          </details>
-        </form>
-      </section>
-
-      <section class="grid-section" id="step-connectors" aria-labelledby="heading-connectors">
-        <h2 id="heading-connectors">Connectors &amp; local MCP sync</h2>
-
-        ${
-          activeConnectorBadges.length > 0
-            ? `<div class="active-list"><strong>Active (${activeConnectorBadges.length}):</strong> ${escapeHtml(activeConnectorBadges.join(", "))}</div>`
-            : `<div class="empty-note">No external connectors configured yet. Import local MCPs or add a source below.</div>`
-        }
-
-        <form method="POST" action="/setup/sync-local-mcps" style="margin-bottom:16px;" data-busy-label="Syncing local MCP configs...">
-          <button type="submit" class="btn btn-primary">Import Claude &amp; Codex MCPs</button>
-        </form>
-
-        <form method="POST" action="/setup/add-connector" class="inline-form inline-form-3" data-busy-label="Adding connector...">
-          <div class="field">
-            <label for="connector-kind-select">Source, alert sink, or MCP preset</label>
-            <select id="connector-kind-select" name="connector_kind">
-              <optgroup label="Inbound Data Sources">
-                <option value="clay">Clay enriched webhook (INBOUND_WEBHOOK_SECRET)</option>
-                <option value="gmail">Gmail unread threads (GMAIL_ACCESS_TOKEN)</option>
-                <option value="outlook">Outlook unread mail (MS_GRAPH_ACCESS_TOKEN)</option>
-                <option value="zendesk">Zendesk tickets (ZENDESK_API_TOKEN)</option>
-                <option value="servicenow">ServiceNow incidents (SERVICENOW_TOKEN)</option>
-                <option value="github">GitHub issues &amp; PRs (GITHUB_TOKEN)</option>
-                <option value="jira">Jira issues via JQL (JIRA_API_TOKEN)</option>
-                <option value="linear">Linear active issues (LINEAR_API_KEY)</option>
-                <option value="slack">Slack channel reader (SLACK_READ_TOKEN)</option>
-                <option value="clickup">ClickUp list tasks (CLICKUP_API_TOKEN)</option>
-                <option value="hubspot">HubSpot CRM tickets/deals (HUBSPOT_ACCESS_TOKEN)</option>
-                <option value="sql-postgres">Read-only PostgreSQL poller (POSTGRES_READONLY_URL)</option>
-                <option value="sql-mysql">Read-only MySQL poller (MYSQL_READONLY_URL)</option>
-                <option value="sql-sqlite">Read-only SQLite poller (SQLITE_READONLY_PATH)</option>
-                <option value="inbound-webhook">Signed inbound webhook (HMAC-SHA256)</option>
-                <option value="http-json">REST JSON feed URL</option>
-              </optgroup>
-              <optgroup label="Outbound Alerts &amp; Digests">
-                <option value="slack-digest">Slack digest webhook (SLACK_WEBHOOK_URL)</option>
-                <option value="teams-digest">Microsoft Teams digest (TEAMS_WEBHOOK_URL)</option>
-                <option value="webhook-out">Outbound webhook URL</option>
-              </optgroup>
-              <optgroup label="Workspace MCP Presets">
-                <option value="mcp:clay">Clay MCP</option>
-                <option value="mcp:postgres">PostgreSQL read-only MCP</option>
-                <option value="mcp:gdrive">Google Drive MCP</option>
-                <option value="mcp:stripe">Stripe MCP</option>
-                <option value="mcp:slack">Slack MCP</option>
-                <option value="mcp:clickup">ClickUp MCP</option>
-                <option value="mcp:hubspot">HubSpot MCP</option>
-                <option value="mcp:linear">Linear MCP</option>
-                <option value="mcp:github">GitHub MCP</option>
-                <option value="mcp:notion">Notion MCP</option>
-              </optgroup>
-            </select>
-          </div>
-          <div class="field">
-            <label for="connector-target-input">Channel ID, JQL, repo, or URL</label>
-            <input id="connector-target-input" type="text" name="connector_target" placeholder="owner/repo, C012345, SELECT ..." />
-          </div>
-          <button type="submit" class="btn btn-outline">Add connector</button>
-        </form>
-      </section>
-
-      <section class="grid-section" id="step-launch" aria-labelledby="heading-launch">
-        <h2 id="heading-launch">Practice test &amp; cloud deploy</h2>
-
-        <div class="action-bar">
-          <form method="POST" action="/setup/test-run" style="margin:0;" data-busy-label="Running local practice evaluation...">
-            <button type="submit" class="btn btn-accent">Run practice test</button>
-          </form>
-          <form method="POST" action="/setup/install-mcp" style="margin:0;" data-busy-label="Connecting Claude Desktop, Codex &amp; Gemini...">
-            <button type="submit" class="btn btn-primary">Connect local AI (MCP)</button>
-          </form>
-          <a href="/" class="btn btn-outline">Open dashboard</a>
+    <div class="console-body">
+      <header class="console-topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="sidebar-toggle" aria-expanded="false" aria-controls="console-sidebar">
+            Menu
+          </button>
+          <label for="studio-filter-input" class="sr-only">Filter studio sections and settings</label>
+          <input
+            id="studio-filter-input"
+            class="topbar-search"
+            type="search"
+            placeholder="Filter studio sections, connectors, or cloud commands..."
+          />
         </div>
 
-        <div id="form-live-status" class="live-region" aria-live="polite"></div>
+        <div class="topbar-right">
+          <form method="POST" action="/setup/test-run" style="margin:0;" data-busy-label="Running practice test...">
+            <button type="submit" class="btn btn-accent">Run practice test</button>
+          </form>
+          <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false">Dark theme</button>
+          <span class="env-chip">
+            <span class="env-dot" aria-hidden="true"></span>
+            <span>127.0.0.1 / setup</span>
+          </span>
+        </div>
+      </header>
 
-        <pre class="code-block"># Provision GCP, DigitalOcean, Cloudflare, Fly.io, Lightsail, or SSH VPS:
-/launch</pre>
-      </section>
+      <main id="main-content" class="console-main">
+        <div class="studio-intro">
+          <h1>Move Your Agent to the Cloud</h1>
+          <p>
+            Configure schedules, account failover, connectors, and free-tier cloud deployment locally, or run the same actions in plain English from Claude, Codex, or Gemini.
+          </p>
+        </div>
+
+        ${
+          flashMessage
+            ? `<div class="status-banner status-ok" role="status">${escapeHtml(flashMessage)} <a href="/">Open dashboard</a></div>`
+            : ""
+        }
+        ${
+          errorMessage
+            ? `<div class="status-banner status-err" role="alert">${escapeHtml(errorMessage)}</div>`
+            : ""
+        }
+
+        <section class="readiness-hero" id="step-readiness" data-filter-text="readiness auth claude codex gemini gcloud github cost free tier tmpfs secrets" aria-labelledby="heading-readiness">
+          <div class="readiness-left">
+            <div>
+              <h2 id="heading-readiness" style="margin-bottom:14px;">Environment readiness &amp; free-tier failsafe</h2>
+              <ul class="check-list">
+                <li class="check-row">
+                  <span><strong>Claude</strong> (<code>claude</code>)</span>
+                  ${statusBadge(preflight.claudeAuthenticated, "Signed in", "Optional")}
+                </li>
+                <li class="check-row">
+                  <span><strong>Codex</strong> (<code>codex</code>)</span>
+                  ${statusBadge(preflight.codexAuthenticated, "Signed in", "Optional")}
+                </li>
+                <li class="check-row">
+                  <span><strong>Gemini</strong> (<code>gemini</code>)</span>
+                  ${statusBadge(preflight.geminiAuthenticated, "Signed in", "Optional")}
+                </li>
+                <li class="check-row">
+                  <span><strong>Google Cloud</strong> (<code>gcloud</code>)</span>
+                  ${statusBadge(
+                    preflight.gcloudAuthenticated,
+                    preflight.gcloudAccount ?? "Connected",
+                    preflight.gcloudInstalled ? "Run gcloud auth login" : "Optional",
+                  )}
+                </li>
+              </ul>
+            </div>
+
+            <div class="cost-strip">
+              <div><strong>Host (${escapeHtml(costPreview.platformLabel)}):</strong> $${costPreview.standaloneMonthlyUsd.toFixed(2)}/mo</div>
+              <div><strong>AI token billing:</strong> $0.00/mo</div>
+              <div><strong>Billing failsafe:</strong> Alerts before paid resize</div>
+            </div>
+          </div>
+
+          <div class="readiness-right" aria-hidden="true">
+            <svg viewBox="0 0 320 184" width="320" height="184">
+              <g stroke="var(--outline-strong)" stroke-width="1" stroke-dasharray="3 4">
+                <line x1="100" y1="48" x2="100" y2="142" />
+                <line x1="160" y1="38" x2="160" y2="132" />
+                <line x1="220" y1="48" x2="220" y2="142" />
+              </g>
+              <!-- Bottom Chassis -->
+              <polygon points="54,136 160,168 160,178 54,146" fill="var(--bg-subtle)" stroke="var(--text-primary)" stroke-width="1" />
+              <polygon points="266,136 160,168 160,178 266,146" fill="var(--bg-surface)" stroke="var(--text-primary)" stroke-width="1" />
+              <polygon points="160,104 266,136 160,168 54,136" fill="var(--bg-surface)" stroke="var(--text-primary)" stroke-width="1.1" />
+              <!-- Middle Isolation Wafer -->
+              <polygon points="64,90 160,120 160,128 64,98" fill="var(--bg-subtle)" stroke="var(--accent)" stroke-width="1.1" />
+              <polygon points="256,90 160,120 160,128 256,98" fill="var(--bg-surface)" stroke="var(--accent)" stroke-width="1.1" />
+              <polygon points="160,60 256,90 160,120 64,90" fill="var(--bg-surface)" stroke="var(--accent)" stroke-width="1.4" />
+              <polygon class="studio-iso-pulse" points="160,72 204,86 160,100 116,86" fill="var(--accent)" />
+              <polyline class="studio-iso-flow" points="86,90 160,113 234,90" fill="none" stroke="var(--accent)" stroke-width="1.8" />
+              <!-- Top Model Deck -->
+              <polygon points="76,44 160,70 160,77 76,51" fill="var(--bg-subtle)" stroke="var(--text-primary)" stroke-width="1" />
+              <polygon points="244,44 160,70 160,77 244,51" fill="var(--bg-surface)" stroke="var(--text-primary)" stroke-width="1" />
+              <polygon points="160,18 244,44 160,70 76,44" fill="var(--bg-surface)" stroke="var(--text-primary)" stroke-width="1.1" />
+              <circle cx="160" cy="44" r="3.5" fill="var(--accent)" />
+            </svg>
+          </div>
+        </section>
+
+        <div class="quick-actions-wrap">
+          <span class="quick-actions-label">Quick actions</span>
+          <div class="quick-actions-row">
+            <form method="POST" action="/setup/install-mcp" style="margin:0;" data-busy-label="Connecting Claude, Codex &amp; Gemini MCP...">
+              <button type="submit" class="btn btn-primary">Connect local AI (MCP)</button>
+            </form>
+            <form method="POST" action="/setup/sync-local-mcps" style="margin:0;" data-busy-label="Importing local MCP connectors...">
+              <button type="submit" class="btn btn-outline">Import Claude &amp; Codex MCPs</button>
+            </form>
+            <a class="btn btn-outline" href="#step-connectors">Add connector</a>
+            <a class="btn btn-outline" href="#step-launch">Multi-cloud deploy CLI</a>
+            <a class="btn btn-outline" href="/agents">Manage fleet &amp; cost</a>
+          </div>
+          <div id="form-live-status" class="live-region" aria-live="polite"></div>
+        </div>
+
+        <div class="empty-note" id="studio-filter-empty" hidden>
+          No studio sections match that filter. <button type="button" class="btn btn-outline" id="clear-studio-filter" style="min-height:34px;padding:4px 10px;margin-left:8px;">Clear filter</button>
+        </div>
+
+        <section class="studio-panel" id="step-settings" data-filter-text="schedule model engine claude codex gemini ollama failover chain quota timezone rubric playbook admin email" aria-labelledby="heading-settings">
+          <h2 id="heading-settings">Schedule, model &amp; multi-account failover</h2>
+
+          <form method="POST" action="/setup/save" data-busy-label="Saving agent settings...">
+            <div class="grid-2">
+              <div class="field">
+                <label for="agent-name-input">Agent name</label>
+                <input id="agent-name-input" type="text" name="agent_name" value="${escapeHtml(currentName)}" required />
+              </div>
+
+              <div class="field">
+                <label for="cli-select">Primary engine</label>
+                <select id="cli-select" name="cli">
+                  <option value="claude" ${currentCli === "claude" ? "selected" : ""}>Claude subscription (Pro / Max / Team)</option>
+                  <option value="codex" ${currentCli === "codex" ? "selected" : ""}>ChatGPT Codex subscription (Plus / Pro / Team)</option>
+                  <option value="gemini" ${currentCli === "gemini" ? "selected" : ""}>Google Gemini subscription (Workspace / AI Pro)</option>
+                  <option value="ollama" ${currentCli === "ollama" ? "selected" : ""}>Ollama open-weight VM model (qwen3, gemma3, llama3)</option>
+                  <option value="openai-compat" ${currentCli === "openai-compat" ? "selected" : ""}>OpenAI-compatible server (vLLM, LM Studio, llama.cpp)</option>
+                  <option value="opencode" ${currentCli === "opencode" ? "selected" : ""}>OpenCode CLI</option>
+                  <option value="mock" ${currentCli === "mock" ? "selected" : ""}>Offline practice mock</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="schedule-preset-select">Schedule preset</label>
+                <select id="schedule-preset-select" onchange="if(this.value) document.getElementById('schedule-input').value = this.value;">
+                  <option value="">Select preset (optional)</option>
+                  ${SCHEDULE_PRESETS.map(
+                    (p) => `<option value="${escapeHtml(p.expression)}">${escapeHtml(p.label)}</option>`,
+                  ).join("")}
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="schedule-input">Run schedule <span class="field-meta">(${escapeHtml(schedulePreview)})</span></label>
+                <input id="schedule-input" type="text" name="schedule" value="${escapeHtml(currentSchedule)}" placeholder="Weekdays at 8:30am, Every hour" required />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="mode-select">Execution mode</label>
+                <select id="mode-select" name="mode">
+                  <option value="hybrid" ${currentMode === "hybrid" ? "selected" : ""}>Hybrid: item scoring + executive briefing</option>
+                  <option value="team" ${currentMode === "team" ? "selected" : ""}>Multi-agent team: orchestrator, specialists, QA</option>
+                  <option value="workspace" ${currentMode === "workspace" ? "selected" : ""}>Workspace folder: run agent/workspace/ directly</option>
+                  <option value="pipeline" ${currentMode === "pipeline" ? "selected" : ""}>Pipeline: structured JSON evaluation only</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="timezone-select">Timezone</label>
+                <select id="timezone-select" name="timezone">
+                  ${COMMON_TIMEZONES.map(
+                    (tz) => `<option value="${tz}" ${tz === currentTimezone ? "selected" : ""}>${tz}</option>`,
+                  ).join("")}
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="quota-policy-select">Quota exhaustion policy</label>
+                <select id="quota-policy-select" name="quota_policy">
+                  <option value="automatic" ${currentQuotaPolicy === "automatic" ? "selected" : ""}>Automatic cascade through backup chain + alert</option>
+                  <option value="pause" ${currentQuotaPolicy === "pause" ? "selected" : ""}>Pause &amp; advise (save checkpoint and alert first)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="fallback-chain-input">Backup chain (optional)</label>
+                <input id="fallback-chain-input" type="text" name="fallback_chain" value="${escapeHtml(currentFallbackChain)}" placeholder="codex:seat2, codex:seat3, claude, ollama" />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="gcp-project-field">GCP project ID (when deploying to Google Cloud)</label>
+                ${
+                  preflight.gcpProjects.length > 0
+                    ? `<select id="gcp-project-field" name="gcp_project_id">${projectOptions}</select>`
+                    : `<input id="gcp-project-field" type="text" name="gcp_project_id" value="${escapeHtml(currentProject)}" placeholder="your-gcp-project-id" />`
+                }
+              </div>
+
+              <div class="field">
+                <label for="admin-emails-input">Dashboard admin emails</label>
+                <input id="admin-emails-input" type="text" name="admin_emails" value="${escapeHtml(currentEmails)}" placeholder="name@company.com" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="self-improve-select">Override learning</label>
+              <select id="self-improve-select" name="self_improve_mode">
+                <option value="propose" ${currentSelfImprove === "propose" ? "selected" : ""}>Propose rules for 1-click approval</option>
+                <option value="autonomous" ${currentSelfImprove === "autonomous" ? "selected" : ""}>Activate validated learned rules automatically</option>
+                <option value="off" ${currentSelfImprove === "off" ? "selected" : ""}>Compact run history without proposing rules</option>
+              </select>
+            </div>
+
+            <label class="checkbox-row" for="ui-enabled-checkbox">
+              <input id="ui-enabled-checkbox" type="checkbox" name="ui_enabled" value="true" ${currentUiEnabled ? "checked" : ""} />
+              <span>Enable authenticated team web dashboard (uncheck for headless runner)</span>
+            </label>
+
+            <div class="field">
+              <label for="rubric-textarea">Playbook &amp; prioritization rules (<code>agent/RUBRIC.md</code>)</label>
+              <textarea id="rubric-textarea" name="rubric_content" rows="6">${escapeHtml(rubricText)}</textarea>
+            </div>
+
+            <button type="submit" class="btn btn-accent">Save settings</button>
+          </form>
+        </section>
+
+        <div class="dual-panel-grid">
+          <section class="studio-panel" id="step-import" data-filter-text="import folder artifact url gist react html replicate" aria-labelledby="heading-import">
+            <h2 id="heading-import">Import folder or replicate Artifact URL${
+              customArtifact ? ` (${escapeHtml(path.basename(customArtifact.filePath))})` : ""
+            }</h2>
+
+            <form method="POST" action="/setup/import" class="inline-form" style="margin-bottom:18px;" data-busy-label="Importing local folder...">
+              <div class="field">
+                <label for="source-dir-input">Local agent folder path</label>
+                <input id="source-dir-input" type="text" name="source_dir" placeholder="~/Desktop/my-local-agent" required />
+              </div>
+              <button type="submit" class="btn btn-outline">Import folder</button>
+            </form>
+
+            <form method="POST" action="/setup/save-artifact" data-busy-label="Replicating Artifact...">
+              <div class="inline-form">
+                <div class="field">
+                  <label for="artifact-url-input">Artifact, GitHub Gist, or prototype URL</label>
+                  <input id="artifact-url-input" type="url" name="artifact_url" placeholder="https://gist.github.com/..." />
+                </div>
+                <button type="submit" class="btn btn-primary">Replicate URL</button>
+              </div>
+
+              <details class="fallback-box">
+                <summary>URL behind sign-in? Paste Artifact source code</summary>
+                <div class="field" style="margin-top:10px;">
+                  <label for="artifact-kind-select">Artifact format</label>
+                  <select id="artifact-kind-select" name="artifact_kind">
+                    <option value="react" ${customArtifact?.kind === "react" ? "selected" : ""}>React component (.jsx / .tsx)</option>
+                    <option value="html" ${customArtifact?.kind === "html" ? "selected" : ""}>HTML document (.html)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="artifact-code-textarea">Source code</label>
+                  <textarea id="artifact-code-textarea" name="artifact_code" rows="4" placeholder="Paste HTML or React source code...">${escapeHtml(
+                    customArtifact?.sourceCode ?? "",
+                  )}</textarea>
+                </div>
+                <button type="submit" class="btn btn-outline">Save pasted Artifact</button>
+              </details>
+            </form>
+          </section>
+
+          <section class="studio-panel" id="step-connectors" data-filter-text="connectors slack clay hubspot jira linear github postgres mysql sqlite webhook teams mcp" aria-labelledby="heading-connectors">
+            <h2 id="heading-connectors">Connectors &amp; local MCP sync</h2>
+
+            ${
+              activeConnectorBadges.length > 0
+                ? `<div class="active-list"><strong>Active (${activeConnectorBadges.length}):</strong> ${escapeHtml(activeConnectorBadges.join(", "))}</div>`
+                : `<div class="empty-note">No external connectors configured yet. Import local MCPs or add a source below.</div>`
+            }
+
+            <form method="POST" action="/setup/add-connector" data-busy-label="Adding connector...">
+              <div class="field">
+                <label for="connector-kind-select">Source, alert sink, or MCP preset</label>
+                <select id="connector-kind-select" name="connector_kind">
+                  <optgroup label="Inbound Data Sources">
+                    <option value="clay">Clay enriched webhook (INBOUND_WEBHOOK_SECRET)</option>
+                    <option value="gmail">Gmail unread threads (GMAIL_ACCESS_TOKEN)</option>
+                    <option value="outlook">Outlook unread mail (MS_GRAPH_ACCESS_TOKEN)</option>
+                    <option value="zendesk">Zendesk tickets (ZENDESK_API_TOKEN)</option>
+                    <option value="servicenow">ServiceNow incidents (SERVICENOW_TOKEN)</option>
+                    <option value="github">GitHub issues &amp; PRs (GITHUB_TOKEN)</option>
+                    <option value="jira">Jira issues via JQL (JIRA_API_TOKEN)</option>
+                    <option value="linear">Linear active issues (LINEAR_API_KEY)</option>
+                    <option value="slack">Slack channel reader (SLACK_READ_TOKEN)</option>
+                    <option value="clickup">ClickUp list tasks (CLICKUP_API_TOKEN)</option>
+                    <option value="hubspot">HubSpot CRM tickets/deals (HUBSPOT_ACCESS_TOKEN)</option>
+                    <option value="sql-postgres">Read-only PostgreSQL poller (POSTGRES_READONLY_URL)</option>
+                    <option value="sql-mysql">Read-only MySQL poller (MYSQL_READONLY_URL)</option>
+                    <option value="sql-sqlite">Read-only SQLite poller (SQLITE_READONLY_PATH)</option>
+                    <option value="inbound-webhook">Signed inbound webhook (HMAC-SHA256)</option>
+                    <option value="http-json">REST JSON feed URL</option>
+                  </optgroup>
+                  <optgroup label="Outbound Alerts &amp; Digests">
+                    <option value="slack-digest">Slack digest webhook (SLACK_WEBHOOK_URL)</option>
+                    <option value="teams-digest">Microsoft Teams digest (TEAMS_WEBHOOK_URL)</option>
+                    <option value="webhook-out">Outbound webhook URL</option>
+                  </optgroup>
+                  <optgroup label="Workspace MCP Presets">
+                    <option value="mcp:clay">Clay MCP</option>
+                    <option value="mcp:postgres">PostgreSQL read-only MCP</option>
+                    <option value="mcp:gdrive">Google Drive MCP</option>
+                    <option value="mcp:stripe">Stripe MCP</option>
+                    <option value="mcp:slack">Slack MCP</option>
+                    <option value="mcp:clickup">ClickUp MCP</option>
+                    <option value="mcp:hubspot">HubSpot MCP</option>
+                    <option value="mcp:linear">Linear MCP</option>
+                    <option value="mcp:github">GitHub MCP</option>
+                    <option value="mcp:notion">Notion MCP</option>
+                  </optgroup>
+                </select>
+              </div>
+              <div class="inline-form">
+                <div class="field">
+                  <label for="connector-target-input">Channel ID, JQL, repo, or URL</label>
+                  <input id="connector-target-input" type="text" name="connector_target" placeholder="owner/repo, C012345, SELECT ..." />
+                </div>
+                <button type="submit" class="btn btn-outline">Add connector</button>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <section class="studio-panel" id="step-launch" data-filter-text="deploy cloudflare gcp aws azure digitalocean linode hetzner fly docker ollama security audit failsafe" aria-labelledby="heading-launch">
+          <h2 id="heading-launch">Multi-cloud deploy &amp; security audit</h2>
+
+          <div class="cloud-tabs" role="tablist" aria-label="Target cloud provider">
+            <button type="button" class="cloud-tab" role="tab" aria-selected="true" data-prompt="Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade." data-cmd="liftoff deploy -c gcp">Google Cloud ($0)</button>
+            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent state and Zero-Trust UI to Cloudflare on the $0 free tier." data-cmd="liftoff deploy -c cloudflare">Cloudflare ($0)</button>
+            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to AWS Lightsail on the free micro tier." data-cmd="liftoff deploy -c aws">AWS ($0 90d)</button>
+            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to Microsoft Azure on the free Standard_B1s tier." data-cmd="liftoff deploy -c azure">Azure ($0 12m)</button>
+            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to DigitalOcean and confirm the monthly cost first." data-cmd="liftoff deploy -c digitalocean --allow-paid">DigitalOcean</button>
+            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to Linode and confirm the monthly cost first." data-cmd="liftoff deploy -c linode --allow-paid">Linode</button>
+            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to Hetzner with gemma3:4b installed on the VM." data-cmd="liftoff deploy -c hetzner --model gemma3:4b --allow-paid">Hetzner + Open Model</button>
+            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to Fly.io and confirm the monthly cost first." data-cmd="liftoff deploy -c fly --allow-paid">Fly.io</button>
+            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Start my agent in Docker Compose on this host." data-cmd="liftoff deploy -c docker">Docker</button>
+          </div>
+
+          <div class="deploy-split">
+            <div class="deploy-box">
+              <div class="deploy-box-head">
+                <span>Ask in Claude, Codex, or Gemini</span>
+                <button type="button" class="btn btn-outline" id="copy-studio-prompt" style="min-height:36px;padding:4px 12px;">Copy prompt</button>
+              </div>
+              <pre class="code-block" id="studio-prompt-code">Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade.</pre>
+            </div>
+            <div class="deploy-box">
+              <div class="deploy-box-head">
+                <span>Terminal CLI (+ Security Audit)</span>
+                <button type="button" class="btn btn-outline" id="copy-studio-cmd" style="min-height:36px;padding:4px 12px;">Copy command</button>
+              </div>
+              <pre class="code-block" id="studio-cmd-code">liftoff deploy -c gcp &amp;&amp; liftoff security-audit</pre>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
-  </main>
-
-  <footer class="site-footer">
-    <span>LiftOff Setup Studio / Local-only server on 127.0.0.1</span>
-    <span>Node.js &gt;= 22.13 (node:sqlite) / Zero runtime npm dependencies</span>
-  </footer>
+  </div>
 
   <script>
     (function () {
@@ -978,10 +1330,98 @@ export function renderSetupWizardPage(opts: {
         btn.addEventListener("click", function () {
           var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
           document.documentElement.setAttribute("data-theme", next);
-          try { localStorage.setItem("liftoff-theme", next); } catch (e) {}
+          try {
+            localStorage.setItem("liftoff-theme", next);
+            localStorage.setItem("starlight-theme", next);
+          } catch (e) {}
           syncThemeButton();
         });
       }
+
+      var sideBtn = document.getElementById("sidebar-toggle");
+      var sideEl = document.getElementById("console-sidebar");
+      if (sideBtn && sideEl) {
+        sideBtn.addEventListener("click", function () {
+          var open = sideEl.classList.toggle("is-open");
+          sideBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+        document.addEventListener("keydown", function (ev) {
+          if (ev.key === "Escape" && sideEl.classList.contains("is-open")) {
+            sideEl.classList.remove("is-open");
+            sideBtn.setAttribute("aria-expanded", "false");
+            sideBtn.focus();
+          }
+        });
+      }
+
+      var navLinks = document.querySelectorAll(".studio-nav-link");
+      for (var n = 0; n < navLinks.length; n++) {
+        navLinks[n].addEventListener("click", function (ev) {
+          for (var k = 0; k < navLinks.length; k++) navLinks[k].removeAttribute("aria-current");
+          ev.currentTarget.setAttribute("aria-current", "true");
+          if (sideEl && sideEl.classList.contains("is-open")) {
+            sideEl.classList.remove("is-open");
+            if (sideBtn) sideBtn.setAttribute("aria-expanded", "false");
+          }
+        });
+      }
+
+      // Live Studio Filter
+      var filterInput = document.getElementById("studio-filter-input");
+      var clearFilterBtn = document.getElementById("clear-studio-filter");
+      var emptyNote = document.getElementById("studio-filter-empty");
+      var filterable = document.querySelectorAll("[data-filter-text]");
+      function applyStudioFilter() {
+        var q = filterInput ? filterInput.value.trim().toLowerCase() : "";
+        var shown = 0;
+        for (var i = 0; i < filterable.length; i++) {
+          var hay = (filterable[i].getAttribute("data-filter-text") || "") + " " + (filterable[i].textContent || "").toLowerCase();
+          var match = !q || hay.indexOf(q) !== -1;
+          filterable[i].hidden = !match;
+          if (match) shown++;
+        }
+        if (emptyNote) emptyNote.hidden = shown > 0;
+      }
+      if (filterInput) filterInput.addEventListener("input", applyStudioFilter);
+      if (clearFilterBtn && filterInput) {
+        clearFilterBtn.addEventListener("click", function () {
+          filterInput.value = "";
+          applyStudioFilter();
+          filterInput.focus();
+        });
+      }
+
+      // Cloud Deploy Tab Switcher
+      var cloudTabs = document.querySelectorAll(".cloud-tab");
+      var promptEl = document.getElementById("studio-prompt-code");
+      var cmdEl = document.getElementById("studio-cmd-code");
+      for (var c = 0; c < cloudTabs.length; c++) {
+        cloudTabs[c].addEventListener("click", function (ev) {
+          var t = ev.currentTarget;
+          for (var j = 0; j < cloudTabs.length; j++) {
+            cloudTabs[j].setAttribute("aria-selected", cloudTabs[j] === t ? "true" : "false");
+          }
+          if (promptEl) promptEl.textContent = t.getAttribute("data-prompt") || "";
+          if (cmdEl) cmdEl.textContent = (t.getAttribute("data-cmd") || "") + " && liftoff security-audit";
+        });
+      }
+
+      function bindCopyBtn(btnId, srcId) {
+        var b = document.getElementById(btnId);
+        var s = document.getElementById(srcId);
+        if (!b || !s) return;
+        var orig = b.textContent;
+        b.addEventListener("click", function () {
+          if (navigator.clipboard) {
+            navigator.clipboard.writeText(s.textContent || "").then(function () {
+              b.textContent = "Copied";
+              setTimeout(function () { b.textContent = orig; }, 1300);
+            });
+          }
+        });
+      }
+      bindCopyBtn("copy-studio-prompt", "studio-prompt-code");
+      bindCopyBtn("copy-studio-cmd", "studio-cmd-code");
 
       var live = document.getElementById("form-live-status");
       var forms = document.querySelectorAll("form[data-busy-label]");

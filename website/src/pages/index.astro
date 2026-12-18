@@ -10,7 +10,6 @@ import dashboardSvg from "../assets/dashboard-preview.svg";
 import failoverSvg from "../assets/fleet-and-failover-preview.svg";
 import sharedBrainSvg from "../assets/shared-brain-banner.svg";
 import setupWizardSvg from "../assets/setup-wizard-preview.svg";
-import multiAgentSvg from "../assets/multi-agent-banner.svg";
 
 import gcpLogo from "../assets/logos/google-cloud.svg";
 import awsLogo from "../assets/logos/aws.svg";
@@ -125,7 +124,7 @@ const docsLinks = [
         --font-mono: "Commit Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
         --ease-ui-out: cubic-bezier(0.23, 1, 0.32, 1);
         --ease-gleasing: cubic-bezier(0.4, 0, 0, 1);
-        --max-w: 1240px;
+        --max-w: 1320px;
         --page-scroll: 0;
         --hero-p: 0;
         --iso-explode: 0.35;
@@ -418,16 +417,21 @@ const docsLinks = [
       }
 
       .hero-left {
-        padding: 36px 16px;
+        padding: 44px 20px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 28px;
+        gap: 36px;
         min-width: 0;
       }
       @media (min-width: 640px) {
         .hero-left {
-          padding: 56px 40px;
+          padding: 64px 44px;
+        }
+      }
+      @media (min-width: 1024px) {
+        .hero-left {
+          padding: 76px 56px;
         }
       }
 
@@ -511,13 +515,13 @@ const docsLinks = [
       }
 
       .install-box {
-        padding: 24px 16px 16px;
+        padding: 28px 20px 20px;
         display: flex;
         flex-direction: column;
       }
       @media (min-width: 640px) {
         .install-box {
-          padding: 32px 32px 18px;
+          padding: 40px 40px 24px;
         }
       }
 
@@ -744,76 +748,94 @@ const docsLinks = [
         grid-column: 1 / -1;
         border-top: 1px solid var(--outline);
         background: var(--surface-cell);
-        display: grid;
-        grid-template-columns: 1fr;
+        padding: 48px 20px 56px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      @media (min-width: 640px) {
+        .hero-cloud-rail {
+          padding: 56px 44px 68px;
+        }
       }
       @media (min-width: 1024px) {
         .hero-cloud-rail {
-          grid-template-columns: 204px minmax(0, 1fr);
+          padding: 64px 64px 76px;
         }
       }
       .hero-cloud-label {
-        padding: 12px 16px;
+        margin-bottom: 42px;
         font-family: var(--font-mono);
-        font-size: 0.75rem;
+        font-size: 0.74rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
         color: var(--ink-muted);
-        display: flex;
-        align-items: center;
-        border-bottom: 1px solid var(--outline);
-        background: var(--surface);
-      }
-      @media (min-width: 640px) {
-        .hero-cloud-label {
-          padding: 12px 24px;
-        }
-      }
-      @media (min-width: 1024px) {
-        .hero-cloud-label {
-          border-bottom: none;
-          border-right: 1px solid var(--outline);
-        }
+        text-align: center;
       }
       .hero-cloud-grid {
+        width: 100%;
+        max-width: 1120px;
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        background: var(--outline);
-        gap: 1px;
+        row-gap: 36px;
+        column-gap: 24px;
       }
-      @media (min-width: 600px) {
+      @media (min-width: 720px) {
         .hero-cloud-grid {
           grid-template-columns: repeat(5, minmax(0, 1fr));
-        }
-      }
-      @media (min-width: 1180px) {
-        .hero-cloud-grid {
-          grid-template-columns: repeat(10, minmax(0, 1fr));
+          row-gap: 48px;
+          column-gap: 36px;
         }
       }
       .hero-cloud-btn {
-        min-height: 52px;
-        padding: 8px 8px;
+        min-height: 58px;
+        padding: 10px 12px;
         border: none;
-        background: var(--surface-cell);
+        border-radius: 4px;
+        background: transparent;
         color: var(--ink);
         font-family: var(--font-sans);
-        font-size: 0.8rem;
+        font-size: 0.95rem;
         font-weight: 500;
+        letter-spacing: -0.01em;
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        transform: translateZ(0);
+        transition:
+          color 200ms var(--ease-gleasing),
+          transform 240ms var(--ease-ui-out);
+      }
+      .hero-cloud-lockup {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 7px;
-        transform: translateZ(0);
-        transition:
-          background-color 200ms var(--ease-gleasing),
-          color 200ms var(--ease-gleasing),
-          transform 220ms var(--ease-ui-out);
+        gap: 10px;
+      }
+      .hero-cloud-btn .brand-logo-img {
+        width: 26px;
+        height: 26px;
+      }
+      .hero-cloud-pip {
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: var(--primary);
+        opacity: 0.55;
+        transition: transform 240ms var(--ease-ui-out), opacity 200ms var(--ease-gleasing);
       }
       .hero-cloud-btn:hover {
-        background: var(--surface-low);
         color: var(--accent-text);
+        transform: translate3d(0, -3px, 0);
       }
       .hero-cloud-btn:hover .brand-logo-img {
-        transform: translate3d(0, -2.5px, 0) scale(1.1);
+        transform: scale(1.08);
+      }
+      .hero-cloud-btn:hover .hero-cloud-pip {
+        opacity: 1;
+        transform: scale(1.6);
       }
       .hero-cloud-btn:active {
         transform: scale(0.97);
@@ -1042,11 +1064,16 @@ const docsLinks = [
 
       /* Section headings */
       .section-pad {
-        padding: 32px 16px;
+        padding: 40px 20px;
       }
       @media (min-width: 640px) {
         .section-pad {
-          padding: 48px 36px;
+          padding: 56px 44px;
+        }
+      }
+      @media (min-width: 1024px) {
+        .section-pad {
+          padding: 72px 52px;
         }
       }
 
@@ -1162,23 +1189,24 @@ const docsLinks = [
       }
       .split-cell {
         background: var(--surface-cell);
-        padding: 32px 16px;
+        padding: 40px 20px;
         min-width: 0;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 18px;
+        gap: 22px;
       }
       @media (min-width: 640px) {
         .split-cell {
-          padding: 44px 36px;
+          padding: 56px 44px;
         }
       }
 
-      .relay-box {
+      .relay-box,
+      .team-iso-box {
         border: 1px solid var(--outline);
         background: var(--surface);
-        padding: 16px;
+        padding: 18px;
       }
       .relay-header {
         display: flex;
@@ -1188,52 +1216,77 @@ const docsLinks = [
         gap: 10px;
         margin-bottom: 12px;
       }
-      .relay-nodes {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-      }
-      @media (min-width: 560px) {
-        .relay-nodes {
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-        }
-      }
-      .relay-node {
-        padding: 10px 10px;
-        border: 1px solid var(--outline);
-        background: var(--surface-cell);
-        border-radius: 2px;
-        font-family: var(--font-mono);
-        font-size: 0.76rem;
-        transform: translateZ(0);
-        transition:
-          transform 260ms var(--ease-ui-out),
-          background-color 240ms var(--ease-gleasing),
-          border-color 240ms var(--ease-gleasing),
-          color 240ms var(--ease-gleasing);
-      }
-      .relay-node-state {
+      .iso-relay-svg,
+      .iso-team-svg {
         display: block;
-        margin-top: 4px;
-        font-size: 0.7rem;
-        color: var(--ink-muted);
+        width: 100%;
+        height: auto;
+        overflow: visible;
       }
-      .relay-node[data-state="active"] {
-        background: var(--primary);
-        border-color: var(--primary);
-        color: var(--on-primary);
-        transform: translate3d(0, -3px, 0);
+      .iso-seat-pod {
+        cursor: pointer;
+        transform: translate3d(0, 0, 0);
+        transition: transform 320ms var(--ease-ui-out), opacity 240ms var(--ease-gleasing);
       }
-      .relay-node[data-state="active"] .relay-node-state {
-        color: var(--on-primary);
+      .iso-seat-pod:hover {
+        transform: translate3d(0, -5px, 0);
       }
-      .relay-node[data-state="exhausted"] {
-        background: var(--warn-bg);
-        border-color: var(--outline-strong);
-        color: var(--warn-fg);
+      .iso-seat-pod[data-state="active"] {
+        transform: translate3d(0, -11px, 0);
       }
-      .relay-node[data-state="exhausted"] .relay-node-state {
-        color: var(--warn-fg);
+      .iso-seat-pod[data-state="exhausted"] {
+        transform: translate3d(0, 3px, 0);
+        opacity: 0.72;
+      }
+      .iso-seat-pod .pod-top {
+        fill: var(--surface-cell);
+        stroke: var(--ink);
+        transition: fill 240ms var(--ease-gleasing), stroke 240ms var(--ease-gleasing);
+      }
+      .iso-seat-pod .pod-left {
+        fill: var(--surface-low);
+        stroke: var(--ink);
+      }
+      .iso-seat-pod .pod-right {
+        fill: var(--surface-cell);
+        stroke: var(--ink);
+      }
+      .iso-seat-pod .pod-title {
+        fill: var(--ink);
+      }
+      .iso-seat-pod .pod-state {
+        fill: var(--ink-muted);
+      }
+      .iso-seat-pod[data-state="active"] .pod-top {
+        fill: var(--primary);
+        stroke: var(--primary);
+      }
+      .iso-seat-pod[data-state="active"] .pod-left,
+      .iso-seat-pod[data-state="active"] .pod-right {
+        stroke: var(--primary);
+      }
+      .iso-seat-pod[data-state="active"] .pod-title,
+      .iso-seat-pod[data-state="active"] .pod-state {
+        fill: var(--on-primary);
+      }
+      .iso-seat-pod[data-state="exhausted"] .pod-top {
+        fill: var(--warn-bg);
+        stroke: var(--outline-strong);
+      }
+      .iso-seat-pod[data-state="exhausted"] .pod-title,
+      .iso-seat-pod[data-state="exhausted"] .pod-state {
+        fill: var(--warn-fg);
+      }
+      .relay-trace-line {
+        stroke: var(--outline-strong);
+        stroke-width: 1.3;
+        stroke-dasharray: 4 6;
+        opacity: 0.45;
+      }
+      .relay-trace-line.is-active {
+        stroke: var(--primary);
+        stroke-width: 2.2;
+        opacity: 1;
       }
       .relay-log {
         margin-top: 10px;
@@ -1241,6 +1294,91 @@ const docsLinks = [
         font-size: 0.76rem;
         color: var(--ink-muted);
         min-height: 1.4em;
+      }
+
+      /* Isometric Multi-Agent Pipeline Stage */
+      @keyframes iso-hover-float {
+        0%, 100% { transform: translate3d(0, 0, 0); }
+        50% { transform: translate3d(0, -6px, 0); }
+      }
+      @keyframes team-pkt-upper {
+        0% { transform: translate3d(0, 0, 0); opacity: 0; }
+        15% { opacity: 1; }
+        85% { opacity: 1; }
+        100% { transform: translate3d(132px, -36px, 0); opacity: 0; }
+      }
+      @keyframes team-pkt-lower {
+        0% { transform: translate3d(0, 0, 0); opacity: 0; }
+        15% { opacity: 1; }
+        85% { opacity: 1; }
+        100% { transform: translate3d(132px, 34px, 0); opacity: 0; }
+      }
+      @keyframes team-pkt-qa {
+        0% { transform: translate3d(0, 0, 0); opacity: 0; }
+        20% { opacity: 1; }
+        85% { opacity: 1; }
+        100% { transform: translate3d(114px, 34px, 0); opacity: 0; }
+      }
+      @keyframes team-pkt-qa-low {
+        0% { transform: translate3d(0, 0, 0); opacity: 0; }
+        20% { opacity: 1; }
+        85% { opacity: 1; }
+        100% { transform: translate3d(114px, -36px, 0); opacity: 0; }
+      }
+      @keyframes rev-dash {
+        from { stroke-dashoffset: 36; }
+        to { stroke-dashoffset: 0; }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        [data-motion="running"] .relay-trace-line.is-active {
+          stroke-dasharray: 6 10;
+          animation: bus-flow 1.1s linear infinite;
+        }
+        [data-motion="running"] .relay-vault-core {
+          animation: iso-hover-float 3.4s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .team-wafer-orch {
+          animation: iso-hover-float 3.8s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .team-wafer-res {
+          animation: iso-hover-float 3.8s var(--ease-ui-out) 0.6s infinite;
+        }
+        [data-motion="running"] .team-wafer-imp {
+          animation: iso-hover-float 3.8s var(--ease-ui-out) 1.2s infinite;
+        }
+        [data-motion="running"] .team-wafer-qa {
+          animation: iso-hover-float 3.8s var(--ease-ui-out) 1.8s infinite;
+        }
+        [data-motion="running"] .team-pkt-1 {
+          animation: team-pkt-upper 2.2s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .team-pkt-2 {
+          animation: team-pkt-lower 2.2s var(--ease-ui-out) 0.55s infinite;
+        }
+        [data-motion="running"] .team-pkt-3 {
+          animation: team-pkt-qa 2.2s var(--ease-ui-out) 1.05s infinite;
+        }
+        [data-motion="running"] .team-pkt-4 {
+          animation: team-pkt-qa-low 2.2s var(--ease-ui-out) 1.45s infinite;
+        }
+        [data-motion="running"] .rev-loop-arc {
+          stroke-dasharray: 5 7;
+          animation: rev-dash 1.3s linear infinite;
+        }
+      }
+      .team-iso-box[data-stage="orch"] .team-wafer-res,
+      .team-iso-box[data-stage="orch"] .team-wafer-imp,
+      .team-iso-box[data-stage="orch"] .team-wafer-qa { opacity: 0.34; }
+      .team-iso-box[data-stage="spec"] .team-wafer-orch,
+      .team-iso-box[data-stage="spec"] .team-wafer-qa { opacity: 0.34; }
+      .team-iso-box[data-stage="qa"] .team-wafer-orch,
+      .team-iso-box[data-stage="qa"] .team-wafer-res,
+      .team-iso-box[data-stage="qa"] .team-wafer-imp { opacity: 0.34; }
+      .team-wafer-orch,
+      .team-wafer-res,
+      .team-wafer-imp,
+      .team-wafer-qa {
+        transition: opacity 240ms var(--ease-gleasing);
       }
 
       .policy-grid {
@@ -1792,7 +1930,9 @@ const docsLinks = [
         </div>
 
         <div class="hero-cloud-rail" role="group" aria-label="Supported cloud providers">
-          <div class="hero-cloud-label">Run inside your cloud</div>
+          <div class="hero-cloud-label">
+            Run inside your cloud &nbsp;&middot;&nbsp; Start at $0.00/mo on free tiers &nbsp;&middot;&nbsp; Select any provider to inspect chat &amp; CLI deploy
+          </div>
           <div class="hero-cloud-grid">
             {
               heroCloudButtons.map((c) => (
@@ -1802,14 +1942,17 @@ const docsLinks = [
                   data-target-cloud={c.cloudId}
                   aria-label={`View ${c.label} deploy options`}
                 >
-                  <img
-                    class:list={["brand-logo-img", { "logo-chip-light": c.lightChip }]}
-                    src={c.logo.src}
-                    alt=""
-                    width="22"
-                    height="22"
-                  />
-                  <span>{c.label}</span>
+                  <span class="hero-cloud-lockup">
+                    <img
+                      class:list={["brand-logo-img", { "logo-chip-light": c.lightChip }]}
+                      src={c.logo.src}
+                      alt=""
+                      width="26"
+                      height="26"
+                    />
+                    <span>{c.label}</span>
+                  </span>
+                  <span class="hero-cloud-pip" aria-hidden="true"></span>
                 </button>
               ))
             }
@@ -1837,10 +1980,6 @@ const docsLinks = [
               </button>
             </div>
           </div>
-
-          <button type="button" class="copy-btn" id="motion-toggle" aria-pressed="false" style="width:100%;">
-            Pause motion
-          </button>
         </div>
 
         <div class="iso-viewport" id="iso-viewport">
@@ -2092,39 +2231,84 @@ const docsLinks = [
         </div>
       </section>
 
-      <!-- Band 5: 2-Column Interactive Failover Relay & Multi-Agent Split -->
+      <!-- Band 5: Dual Isometric 3D Failover Ring & Multi-Agent Pipeline Split -->
       <section class="band split-grid reveal-band parallax-band" aria-label="Failover and multi-agent teams">
         <div class="split-cell">
           <div>
             <h2>2 to 4+ account bounce-back with mid-task continuation</h2>
 
-            <div class="relay-box">
+            <div class="relay-box" id="relay-iso-box">
               <div class="relay-header">
                 <span style="font-family:var(--font-mono);font-size:0.78rem;color:var(--ink);">
-                  Active bounce-back ring
+                  Isometric bounce-back ring (click pod or simulate 429)
                 </span>
                 <button type="button" class="btn btn-primary" id="simulate-hop-btn" style="min-height:38px;padding:6px 14px;font-size:0.78rem;">
                   Simulate 429 hop
                 </button>
               </div>
-              <div class="relay-nodes" id="relay-nodes">
-                <div class="relay-node" data-seat="codex:seat1" data-state="active">
-                  <strong>codex:seat1</strong>
-                  <span class="relay-node-state">Running</span>
-                </div>
-                <div class="relay-node" data-seat="codex:seat2" data-state="standby">
-                  <strong>codex:seat2</strong>
-                  <span class="relay-node-state">Standby</span>
-                </div>
-                <div class="relay-node" data-seat="claude:team" data-state="standby">
-                  <strong>claude:team</strong>
-                  <span class="relay-node-state">Standby</span>
-                </div>
-                <div class="relay-node" data-seat="ollama" data-state="standby">
-                  <strong>ollama</strong>
-                  <span class="relay-node-state">Standby</span>
-                </div>
-              </div>
+
+              <svg
+                class="iso-relay-svg"
+                id="relay-nodes"
+                viewBox="0 0 540 250"
+                width="540"
+                height="250"
+                role="img"
+                aria-label="Isometric 4-seat failover ring connected to central SQLite continuation checkpoint"
+              >
+                <!-- Isometric Signal Traces to Central SQLite Checkpoint Vault -->
+                <line class="relay-trace-line is-active" data-trace="0" x1="128" y1="68" x2="270" y2="124" />
+                <line class="relay-trace-line" data-trace="1" x1="412" y1="68" x2="270" y2="124" />
+                <line class="relay-trace-line" data-trace="2" x1="412" y1="186" x2="270" y2="124" />
+                <line class="relay-trace-line" data-trace="3" x1="128" y1="186" x2="270" y2="124" />
+
+                <!-- Pod 0: Top-Left (codex:seat1) -->
+                <g class="iso-seat-pod relay-node" data-seat="codex:seat1" data-state="active" tabindex="0" role="button" aria-label="codex:seat1">
+                  <polygon class="pod-left" points="38,68 128,98 128,112 38,82" stroke-width="1" />
+                  <polygon class="pod-right" points="218,68 128,98 128,112 218,82" stroke-width="1" />
+                  <polygon class="pod-top" points="128,38 218,68 128,98 38,68" stroke-width="1.3" />
+                  <text class="pod-title" x="128" y="66" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">codex:seat1</text>
+                  <text class="pod-state relay-node-state" x="128" y="81" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Running</text>
+                </g>
+
+                <!-- Pod 1: Top-Right (codex:seat2) -->
+                <g class="iso-seat-pod relay-node" data-seat="codex:seat2" data-state="standby" tabindex="0" role="button" aria-label="codex:seat2">
+                  <polygon class="pod-left" points="322,68 412,98 412,112 322,82" stroke-width="1" />
+                  <polygon class="pod-right" points="502,68 412,98 412,112 502,82" stroke-width="1" />
+                  <polygon class="pod-top" points="412,38 502,68 412,98 322,68" stroke-width="1.3" />
+                  <text class="pod-title" x="412" y="66" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">codex:seat2</text>
+                  <text class="pod-state relay-node-state" x="412" y="81" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Standby</text>
+                </g>
+
+                <!-- Central Isometric SQLite Checkpoint Wafer -->
+                <g class="relay-vault-core">
+                  <polygon points="196,124 270,150 270,164 196,138" fill="var(--surface-low)" stroke="var(--primary)" stroke-width="1.2" />
+                  <polygon points="344,124 270,150 270,164 344,138" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.2" />
+                  <polygon points="270,98 344,124 270,150 196,124" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.6" />
+                  <polygon class="cache-cell-1" points="270,107 316,124 270,141 224,124" fill="var(--primary)" />
+                  <text x="270" y="122" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">CONTINUATION.md</text>
+                  <text x="270" y="135" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">SQLite step_cache</text>
+                </g>
+
+                <!-- Pod 2: Bottom-Right (claude:team) -->
+                <g class="iso-seat-pod relay-node" data-seat="claude:team" data-state="standby" tabindex="0" role="button" aria-label="claude:team">
+                  <polygon class="pod-left" points="322,186 412,216 412,230 322,200" stroke-width="1" />
+                  <polygon class="pod-right" points="502,186 412,216 412,230 502,200" stroke-width="1" />
+                  <polygon class="pod-top" points="412,156 502,186 412,216 322,186" stroke-width="1.3" />
+                  <text class="pod-title" x="412" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">claude:team</text>
+                  <text class="pod-state relay-node-state" x="412" y="199" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Standby</text>
+                </g>
+
+                <!-- Pod 3: Bottom-Left (ollama) -->
+                <g class="iso-seat-pod relay-node" data-seat="ollama" data-state="standby" tabindex="0" role="button" aria-label="ollama">
+                  <polygon class="pod-left" points="38,186 128,216 128,230 38,200" stroke-width="1" />
+                  <polygon class="pod-right" points="218,186 128,216 128,230 218,200" stroke-width="1" />
+                  <polygon class="pod-top" points="128,156 218,186 128,216 38,186" stroke-width="1.3" />
+                  <text class="pod-title" x="128" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">ollama</text>
+                  <text class="pod-state relay-node-state" x="128" y="199" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Standby</text>
+                </g>
+              </svg>
+
               <div class="relay-log" id="relay-log" aria-live="polite">
                 Primary codex:seat1 evaluating batch (step_cache synced).
               </div>
@@ -2145,14 +2329,96 @@ const docsLinks = [
         </div>
 
         <div class="split-cell">
-          <div class="parallax-surface">
+          <div>
             <h2>Unattended multi-agent teams</h2>
-            <img
-              src={multiAgentSvg.src}
-              alt="Orchestrator fanning out to isolated Researcher and Implementer sandboxes followed by an independent Cross-model QA gate"
-              width={multiAgentSvg.width}
-              height={multiAgentSvg.height}
-            />
+
+            <div class="team-iso-box" id="team-iso-box" data-stage="all">
+              <div class="relay-header">
+                <span style="font-family:var(--font-mono);font-size:0.78rem;color:var(--ink);">
+                  Isometric pipeline wafers
+                </span>
+                <div class="tablist-inline" role="group" aria-label="Highlight multi-agent stage">
+                  <button type="button" class="tab-btn team-stage-btn" data-stage="all" aria-selected="true" style="min-height:34px;padding:0 10px;font-size:0.74rem;">All</button>
+                  <button type="button" class="tab-btn team-stage-btn" data-stage="orch" aria-selected="false" style="min-height:34px;padding:0 10px;font-size:0.74rem;">Orchestrator</button>
+                  <button type="button" class="tab-btn team-stage-btn" data-stage="spec" aria-selected="false" style="min-height:34px;padding:0 10px;font-size:0.74rem;">Specialists</button>
+                  <button type="button" class="tab-btn team-stage-btn" data-stage="qa" aria-selected="false" style="min-height:34px;padding:0 10px;font-size:0.74rem;">QA gate</button>
+                </div>
+              </div>
+
+              <svg
+                class="iso-team-svg"
+                viewBox="0 0 540 250"
+                width="540"
+                height="250"
+                role="img"
+                aria-label="Isometric multi-agent team pipeline showing Orchestrator fanning out to Researcher and Implementer sandboxes and converging into Cross-model QA gate"
+              >
+                <!-- Fan-Out & Convergence Isometric Bus Lines -->
+                <g stroke="var(--outline-strong)" stroke-width="1.3">
+                  <line x1="126" y1="124" x2="258" y2="88" />
+                  <line x1="126" y1="124" x2="258" y2="158" />
+                  <line x1="308" y1="88" x2="422" y2="122" />
+                  <line x1="308" y1="158" x2="422" y2="122" />
+                </g>
+
+                <!-- Animated 1-Pass Revision Feedback Arc -->
+                <path
+                  class="rev-loop-arc"
+                  d="M 432 150 C 402 222, 316 226, 282 184"
+                  fill="none"
+                  stroke="var(--primary)"
+                  stroke-width="1.5"
+                />
+                <text x="358" y="228" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9">
+                  1-pass revision on rejected drafts
+                </text>
+
+                <!-- Streaming Isometric Packets -->
+                <g fill="var(--primary)">
+                  <circle class="team-pkt-1" cx="126" cy="124" r="3.8" />
+                  <circle class="team-pkt-2" cx="126" cy="124" r="3.8" />
+                  <circle class="team-pkt-3" cx="308" cy="88" r="3.8" />
+                  <circle class="team-pkt-4" cx="308" cy="158" r="3.8" />
+                </g>
+
+                <!-- Stage 1: Isometric Orchestrator Wafer (read-only) -->
+                <g class="team-wafer-orch">
+                  <polygon points="18,124 98,152 98,166 18,138" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="178,124 98,152 98,166 178,138" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="98,96 178,124 98,152 18,124" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.3" />
+                  <text x="98" y="122" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10.5" font-weight="700">ORCHESTRATOR</text>
+                  <text x="98" y="136" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">read-only split</text>
+                </g>
+
+                <!-- Stage 2A: Upper Specialist Sandbox (Researcher) -->
+                <g class="team-wafer-res">
+                  <polygon points="204,76 282,102 282,115 204,89" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="360,76 282,102 282,115 360,89" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="282,50 360,76 282,102 204,76" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.3" />
+                  <text x="282" y="74" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">RESEARCHER</text>
+                  <text x="282" y="87" text-anchor="middle" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="8.5">claude / gemini</text>
+                </g>
+
+                <!-- Stage 2B: Lower Specialist Sandbox (Implementer) -->
+                <g class="team-wafer-imp">
+                  <polygon points="204,160 282,186 282,199 204,173" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="360,160 282,186 282,199 360,173" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="282,134 360,160 282,186 204,160" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.3" />
+                  <text x="282" y="158" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">IMPLEMENTER</text>
+                  <text x="282" y="171" text-anchor="middle" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="8.5">codex / ollama</text>
+                </g>
+
+                <!-- Stage 3: Elevated Cross-Model QA Gate Wafer -->
+                <g class="team-wafer-qa">
+                  <polygon points="368,122 448,150 448,166 368,138" fill="var(--surface-low)" stroke="var(--primary)" stroke-width="1.2" />
+                  <polygon points="528,122 448,150 448,166 528,138" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.2" />
+                  <polygon points="448,94 528,122 448,150 368,122" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.6" />
+                  <polygon class="cache-cell-2" points="448,103 502,122 448,141 394,122" fill="var(--primary)" />
+                  <text x="448" y="120" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">QA &amp; SECRET GATE</text>
+                  <text x="448" y="134" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">verify -&gt; agent.db</text>
+                </g>
+              </svg>
+            </div>
           </div>
           <div class="policy-grid">
             <div class="policy-cell">
@@ -2616,25 +2882,7 @@ const docsLinks = [
           });
         }
 
-        // 2. Motion pause/resume toggle (R-39 compliant)
-        const motionBtn = document.getElementById("motion-toggle");
-        function syncMotionLabel() {
-          const paused = document.documentElement.getAttribute("data-motion") === "paused";
-          if (motionBtn) {
-            motionBtn.setAttribute("aria-pressed", paused ? "true" : "false");
-            motionBtn.textContent = paused ? "Resume motion" : "Pause motion";
-          }
-        }
-        syncMotionLabel();
-        if (motionBtn) {
-          motionBtn.addEventListener("click", () => {
-            const next = document.documentElement.getAttribute("data-motion") === "paused" ? "running" : "paused";
-            document.documentElement.setAttribute("data-motion", next);
-            syncMotionLabel();
-          });
-        }
-
-        // 3. 120fps rAF Scroll-Linked Parallax + Isometric 3D Explode + Pointer Depth Tilt
+        // 2. 120fps rAF Scroll-Linked Parallax + Isometric 3D Explode + Pointer Depth Tilt
         const rootEl = document.documentElement;
         const isoStage = document.getElementById("iso-stage");
         const isoViewport = document.getElementById("iso-viewport");
@@ -2834,42 +3082,71 @@ const docsLinks = [
           });
         });
 
-        // 8. Interactive Multi-Account Failover Relay Simulator
+        // 8. Interactive Isometric Multi-Account Failover Ring & Multi-Agent Stage Controls
         const hopBtn = document.getElementById("simulate-hop-btn");
         const relayNodes = Array.from(document.querySelectorAll("#relay-nodes .relay-node"));
+        const relayTraces = Array.from(document.querySelectorAll("#relay-nodes .relay-trace-line"));
         const relayLog = document.getElementById("relay-log");
         let activeIdx = 0;
-        if (hopBtn && relayNodes.length > 0) {
-          hopBtn.addEventListener("click", () => {
-            const prevIdx = activeIdx;
-            activeIdx = (activeIdx + 1) % relayNodes.length;
-            relayNodes.forEach((node, idx) => {
-              const stateLabel = node.querySelector(".relay-node-state");
-              if (activeIdx === 0 && idx > 0) {
-                node.setAttribute("data-state", "standby");
-                if (stateLabel) stateLabel.textContent = "Standby";
-              } else if (idx < activeIdx) {
-                node.setAttribute("data-state", "exhausted");
-                if (stateLabel) stateLabel.textContent = "429 cap";
-              } else if (idx === activeIdx) {
-                node.setAttribute("data-state", "active");
-                if (stateLabel) stateLabel.textContent = "Resumed";
-              } else {
-                node.setAttribute("data-state", "standby");
-                if (stateLabel) stateLabel.textContent = "Standby";
-              }
-            });
-            const prevSeat = relayNodes[prevIdx]?.getAttribute("data-seat") || "";
-            const nextSeat = relayNodes[activeIdx]?.getAttribute("data-seat") || "";
-            if (relayLog) {
-              relayLog.textContent =
-                activeIdx === 0
-                  ? `Ring reset: ${nextSeat} active (step_cache warm).`
-                  : `429 on ${prevSeat} -> saved CONTINUATION.md -> resumed on ${nextSeat}.`;
-              replayAnimation(relayLog, "cmd-animate");
+
+        function setRelayActiveIndex(nextIndex, prevIndex) {
+          activeIdx = nextIndex;
+          relayNodes.forEach((node, idx) => {
+            const stateLabel = node.querySelector(".relay-node-state");
+            if (activeIdx === 0 && idx > 0) {
+              node.setAttribute("data-state", "standby");
+              if (stateLabel) stateLabel.textContent = "Standby";
+            } else if (idx < activeIdx) {
+              node.setAttribute("data-state", "exhausted");
+              if (stateLabel) stateLabel.textContent = "429 cap";
+            } else if (idx === activeIdx) {
+              node.setAttribute("data-state", "active");
+              if (stateLabel) stateLabel.textContent = activeIdx === 0 ? "Running" : "Resumed";
+            } else {
+              node.setAttribute("data-state", "standby");
+              if (stateLabel) stateLabel.textContent = "Standby";
             }
           });
+          relayTraces.forEach((line, idx) => {
+            line.classList.toggle("is-active", idx === activeIdx);
+          });
+          const prevSeat = relayNodes[prevIndex]?.getAttribute("data-seat") || "";
+          const nextSeat = relayNodes[activeIdx]?.getAttribute("data-seat") || "";
+          if (relayLog) {
+            relayLog.textContent =
+              activeIdx === 0
+                ? `Ring reset: ${nextSeat} active (step_cache warm).`
+                : `429 on ${prevSeat} -> saved CONTINUATION.md -> resumed on ${nextSeat}.`;
+            replayAnimation(relayLog, "cmd-animate");
+          }
         }
+
+        if (hopBtn && relayNodes.length > 0) {
+          hopBtn.addEventListener("click", () => {
+            setRelayActiveIndex((activeIdx + 1) % relayNodes.length, activeIdx);
+          });
+        }
+        relayNodes.forEach((node, idx) => {
+          node.addEventListener("click", () => {
+            if (idx !== activeIdx) setRelayActiveIndex(idx, activeIdx);
+          });
+          node.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setRelayActiveIndex(idx, activeIdx);
+            }
+          });
+        });
+
+        const teamBox = document.getElementById("team-iso-box");
+        const teamBtns = Array.from(document.querySelectorAll(".team-stage-btn"));
+        teamBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const stg = btn.getAttribute("data-stage") || "all";
+            teamBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
+            if (teamBox) teamBox.setAttribute("data-stage", stg);
+          });
+        });
 
         // 9. Connector category + live search filter
         const filterBtns = Array.from(document.querySelectorAll(".conn-filter"));

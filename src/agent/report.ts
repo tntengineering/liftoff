@@ -14,10 +14,10 @@ export function renderPriorityBadge(priority: string): string {
     critical: "background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;",
     high: "background:#ffedd5;color:#9a3412;border:1px solid #fdba74;",
     medium: "background:#e0f2fe;color:#075985;border:1px solid #7dd3fc;",
-    low: "background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;",
+    low: "background:#efefec;color:#333330;border:1px solid #d4d3ce;",
   };
   const style = colors[priority] ?? colors.medium!;
-  return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;text-transform:uppercase;${style}">${escapeHtml(priority)}</span>`;
+  return `<span style="display:inline-block;padding:2px 7px;border-radius:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:700;text-transform:uppercase;${style}">${escapeHtml(priority)}</span>`;
 }
 
 /**
