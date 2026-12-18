@@ -14,6 +14,12 @@ import {
   runPracticePreview,
   STARTER_RECIPES,
 } from "../src/onboarding/recipes.ts";
+import {
+  buildOAuthAuthorizationUrl,
+  completeOAuthCallbackExchange,
+  inspectOAuthProviderStatus,
+  saveDeveloperTokenFallback,
+} from "../src/onboarding/oauth-connect.ts";
 import { startUiServer } from "../src/server/serve.ts";
 import { AgentDatabase, syncDatabaseFromStorage } from "../src/storage/db.ts";
 import { createStorageAdapter } from "../src/storage/index.ts";
@@ -402,6 +408,79 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
       if (prevSecret === undefined) delete process.env.REPLY_WEBHOOK_SECRET;
       else process.env.REPLY_WEBHOOK_SECRET = prevSecret;
       await new Promise<void>((resolve) => sinkServer.close(() => resolve()));
+      fs.rmSync(tmpRepo, { recursive: true, force: true });
+    }
+  });
+
+  it("runs Browser OAuth 2.0 + PKCE exchange first and supports developer token/webhook fallback", async () => {
+    const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-oauth-test-"));
+    try {
+      const initial = inspectOAuthProviderStatus(tmpRepo, "slack");
+      assert.equal(initial.connected, false);
+
+      // 1. Build PKCE authorization URL with one-time workspace Client ID
+      const built = buildOAuthAuthorizationUrl({
+        repoDir: tmpRepo,
+        provider: "gmail",
+        redirectUri: "http://127.0.0.1:8080/setup/oauth/callback",
+        clientIdOverride: "google-client-id-123.apps.googleusercontent.com",
+      });
+      assert.ok(built.authorizeUrl.startsWith("https://accounts.google.com/o/oauth2/v2/auth?"));
+      assert.ok(built.authorizeUrl.includes("code_challenge_method=S256"));
+      assert.ok(built.authorizeUrl.includes("access_type=offline"));
+
+      // 2. Complete OAuth callback exchange with PKCE code_verifier -> writes 0600 .secrets.env + enables gmail
+      const exchanged = await completeOAuthCallbackExchange({
+        repoDir: tmpRepo,
+        state: built.session.state,
+        code: "auth-code-xyz",
+        customTokenFetcher: async (_url, params) => {
+          assert.equal(params.get("code"), "auth-code-xyz");
+          assert.equal(params.get("code_verifier"), built.session.codeVerifier);
+          return {
+            access_token: "ya29.mock-access-token",
+            refresh_token: "1//mock-refresh-token",
+          };
+        },
+      });
+      assert.equal(exchanged.provider, "gmail");
+      assert.ok(exchanged.savedEnvKeys.includes("GMAIL_ACCESS_TOKEN"));
+      assert.ok(exchanged.savedEnvKeys.includes("GMAIL_REFRESH_TOKEN"));
+
+      const afterOAuth = inspectOAuthProviderStatus(tmpRepo, "gmail");
+      assert.equal(afterOAuth.connected, true);
+      assert.equal(afterOAuth.authMode, "oauth_refresh");
+
+      // 3. Developer fallback saves token or webhook URL cleanly
+      const fallback = saveDeveloperTokenFallback({
+        repoDir: tmpRepo,
+        providerRaw: "teams",
+        tokenOrWebhook: "https://company.webhook.office.com/webhookb2/abc",
+      });
+      assert.equal(fallback.savedEnvKey, "TEAMS_WEBHOOK_URL");
+      const teamsStatus = inspectOAuthProviderStatus(tmpRepo, "teams");
+      assert.equal(teamsStatus.connected, true);
+      assert.equal(teamsStatus.authMode, "webhook_fallback");
+
+      // 4. MCP tool liftoff_oauth_connect reports OAuth-first status
+      const mcpOauth = await handleMcpJsonRpcMessage(
+        {
+          jsonrpc: "2.0",
+          id: 31,
+          method: "tools/call",
+          params: {
+            name: "liftoff_oauth_connect",
+            arguments: { action: "status" },
+          },
+        },
+        { cwd: tmpRepo, homeDir: tmpRepo },
+      );
+      const oauthRes = JSON.parse(
+        ((mcpOauth?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
+      ) as { recommendedFlow: string; providers: Array<{ provider: string; connected: boolean }> };
+      assert.equal(oauthRes.recommendedFlow, "browser_oauth_pkce_first_with_token_fallback_for_devs");
+      assert.ok(oauthRes.providers.some((p) => p.provider === "gmail" && p.connected));
+    } finally {
       fs.rmSync(tmpRepo, { recursive: true, force: true });
     }
   });

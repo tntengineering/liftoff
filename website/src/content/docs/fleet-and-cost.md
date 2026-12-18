@@ -3,23 +3,23 @@ title: Fleet, capacity & cost
 description: Co-host multiple agents on one server for $0.00/mo extra compute, monitor VM RAM headroom, link cross-cloud peers, and inspect live monthly spend.
 ---
 
-Manage multiple agents from the **Agents & Cost** tab (`/agents`), in chat (`/agents`, `/pause`, `/cost`), or via `npm run agent:fleet`.
+Manage multiple agents from the **Agents & Cost** tab (`/agents`), in chat (`/agents`, `/pause`, `/cost`), or via the `liftoff` CLI across Node, Python, Go, and Rust.
 
 ## Fleet lifecycle commands
 
 ```bash
 # List agents, schedules, status, and monthly infrastructure cost:
-npm run agent:fleet -- list
+liftoff agents list
 
 # Add a co-hosted agent on your existing server ($0.00/mo extra compute):
-npm run agent:fleet -- add "Churn Signal Radar" --cli claude --schedule "Every hour" --share-host
+liftoff agents add "Churn Signal Radar" --cli claude --schedule "Every hour" --share-host
 
 # Pause or resume an agent (preserves full SQLite & external DB history):
-npm run agent:fleet -- pause churn-signal-radar
-npm run agent:fleet -- resume churn-signal-radar
+liftoff pause churn-signal-radar
+liftoff resume churn-signal-radar
 
 # Decommission cloud timers/VM and remove from fleet:
-npm run agent:fleet -- remove churn-signal-radar --cloud
+liftoff agents remove churn-signal-radar --cloud
 ```
 
 ## Co-hosting, RAM safety & cross-cloud peer mesh
@@ -32,7 +32,7 @@ npm run agent:fleet -- remove churn-signal-radar --cloud
 ## Cross-platform cost engine (`/cost`)
 
 ```bash
-npm run agent:cost -- --fleet --live
+liftoff cost --fleet --live
 ```
 
 | Platform | Detection method | Typical monthly host cost |

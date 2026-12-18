@@ -130,6 +130,10 @@ fn main() {
         println!("LiftOff Rust Native Runtime (zero external crates, pure std)");
         println!("Commands:");
         println!("  liftoff bootstrap [name] [--dir <path>]     Create a standalone cloud agent workspace");
+        println!("  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)");
+        println!("  liftoff connect <source> [--target <v>]     Add any API, web-diff URL, webhook, SQL DB, or MCP");
+        println!("  liftoff import-artifact <file>              Copy an HTML or React (.jsx/.tsx) Artifact into agent/artifact/");
+        println!("  liftoff recipes                             List ready-made plain-English Starter Recipes");
         println!("  liftoff doctor                              Verify Rust runtime, subscription env & SSRF guard");
         println!("  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe");
         println!("  liftoff lockdown / unlock                   Engage or clear emergency kill-switch");
@@ -249,6 +253,164 @@ fn main() {
                 args[0].to_ascii_uppercase(),
                 cfg_path.display()
             );
+        }
+        "connect" => {
+            if args.len() < 2 {
+                eprintln!("Usage: liftoff connect <source> [--target <id/url/query>] [--mcp]");
+                process::exit(1);
+            }
+            let provider = args[1].trim().to_ascii_lowercase();
+            let mut target = String::new();
+            let mut use_mcp = false;
+            let mut i = 2;
+            while i < args.len() {
+                if args[i] == "--target" && i + 1 < args.len() {
+                    target = args[i + 1].trim().to_string();
+                    i += 2;
+                } else if args[i] == "--mcp" {
+                    use_mcp = true;
+                    i += 1;
+                } else {
+                    i += 1;
+                }
+            }
+            if provider == "sync-local" || use_mcp {
+                let ws_dir = Path::new("agent").join("workspace");
+                let _ = fs::create_dir_all(&ws_dir);
+                let mcp_path = ws_dir.join(".mcp.json");
+                let content = if provider == "sync-local" {
+                    "{\n  \"mcpServers\": {}\n}\n".to_string()
+                } else {
+                    format!(
+                        "{{\n  \"mcpServers\": {{\n    \"{provider}\": {{\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"@modelcontextprotocol/server-{provider}\"]\n    }}\n  }}\n}}\n"
+                    )
+                };
+                let _ = fs::write(&mcp_path, content);
+                println!("Updated MCP config in: {}", mcp_path.display());
+                return;
+            }
+            if (provider == "web-diff" || provider == "http-json") && !target.is_empty() {
+                if let Err(err) = is_safe_external_url(&target) {
+                    eprintln!("{err}");
+                    process::exit(1);
+                }
+            }
+            let agent_dir = Path::new("agent");
+            let _ = fs::create_dir_all(agent_dir);
+            let conn_path = agent_dir.join("connectors.json");
+            let safe_target = target.replace('\\', "\\\\").replace('"', "\\\"");
+            let entry = match provider.as_str() {
+                "web-diff" | "web-watcher" => {
+                    let url = if safe_target.is_empty() { "https://example.com" } else { &safe_target };
+                    format!("{{\"id\":\"web-diff-1\",\"type\":\"web-diff\",\"urls\":[\"{url}\"],\"onlyWhenChanged\":true,\"emitOnFirstRun\":true}}")
+                }
+                "http-json" => {
+                    let url = if safe_target.is_empty() { "https://example.com/api/events" } else { &safe_target };
+                    format!("{{\"id\":\"http-1\",\"type\":\"http-json\",\"url\":\"{url}\"}}")
+                }
+                "inbound-webhook" | "clay" => {
+                    let id = if safe_target.is_empty() { "events" } else { &safe_target };
+                    format!("{{\"id\":\"{id}\",\"type\":\"{provider}\",\"webhookSourceId\":\"{id}\"}}")
+                }
+                "sql-postgres" | "sql-mysql" | "sql-sqlite" => {
+                    let engine = provider.trim_start_matches("sql-");
+                    let q = if safe_target.is_empty() {
+                        "SELECT id, title, summary, status, updated_at FROM signals LIMIT 25"
+                    } else {
+                        &safe_target
+                    };
+                    format!("{{\"id\":\"{provider}-1\",\"type\":\"sql-poll\",\"engine\":\"{engine}\",\"query\":\"{q}\"}}")
+                }
+                _ => format!("{{\"id\":\"{provider}-1\",\"type\":\"{provider}\",\"target\":\"{safe_target}\"}}"),
+            };
+            let doc = format!(
+                "{{\n  \"useSampleSignalsWhenEmpty\": true,\n  \"sources\": [\n    {entry}\n  ],\n  \"notifications\": []\n}}\n"
+            );
+            let _ = fs::write(&conn_path, doc);
+            println!("Updated connectors in: {}", conn_path.display());
+        }
+        "auth" | "oauth" => {
+            let mut provider = "list".to_string();
+            let mut token = String::new();
+            let mut status_only = false;
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--token" && i + 1 < args.len() {
+                    token = args[i + 1].trim().to_string();
+                    i += 2;
+                } else if args[i] == "--status" {
+                    status_only = true;
+                    i += 1;
+                } else if !args[i].starts_with('-') && provider == "list" {
+                    provider = args[i].trim().to_ascii_lowercase();
+                    i += 1;
+                } else {
+                    i += 1;
+                }
+            }
+            let secrets_path = Path::new(".secrets.env");
+            let existing = fs::read_to_string(secrets_path).unwrap_or_default();
+            if provider == "list" || status_only {
+                let slack_ok = existing.contains("SLACK_READ_TOKEN=") || existing.contains("SLACK_WEBHOOK_URL=");
+                let gmail_ok = existing.contains("GMAIL_ACCESS_TOKEN=");
+                let m365_ok = existing.contains("MS_GRAPH_ACCESS_TOKEN=") || existing.contains("TEAMS_WEBHOOK_URL=");
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"slack\": \"{}\",\n  \"gmail\": \"{}\",\n  \"teams_outlook\": \"{}\"\n}}",
+                    if slack_ok { "connected" } else { "not_connected" },
+                    if gmail_ok { "connected" } else { "not_connected" },
+                    if m365_ok { "connected" } else { "not_connected" },
+                );
+                return;
+            }
+            let env_key = match provider.as_str() {
+                "slack" if token.starts_with("http") => "SLACK_WEBHOOK_URL",
+                "slack" => "SLACK_READ_TOKEN",
+                "teams" if token.starts_with("http") => "TEAMS_WEBHOOK_URL",
+                "teams" | "outlook" => "MS_GRAPH_ACCESS_TOKEN",
+                "gmail" => "GMAIL_ACCESS_TOKEN",
+                "hubspot" => "HUBSPOT_ACCESS_TOKEN",
+                "linear" => "LINEAR_API_KEY",
+                "github" => "GITHUB_TOKEN",
+                _ => {
+                    eprintln!("Unsupported OAuth provider '{provider}'");
+                    process::exit(1);
+                }
+            };
+            if !token.is_empty() {
+                let clean = token.replace('"', "");
+                let updated = format!("{}\n{env_key}=\"{clean}\"\n", existing.trim());
+                let _ = fs::write(secrets_path, updated.trim_start());
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(secrets_path, fs::Permissions::from_mode(0o600));
+                }
+                println!("Saved developer fallback ({env_key}) to {}", secrets_path.display());
+                return;
+            }
+            println!(
+                "Browser OAuth ready for {provider} (set {}_CLIENT_ID or pass --token <fallback>).",
+                provider.to_ascii_uppercase()
+            );
+        }
+        "import-artifact" | "replicate" => {
+            if args.len() < 2 {
+                eprintln!("Usage: liftoff import-artifact <path-to-artifact>");
+                process::exit(1);
+            }
+            let src = Path::new(&args[1]);
+            let art_dir = Path::new("agent").join("artifact");
+            let _ = fs::create_dir_all(&art_dir);
+            let file_name = src.file_name().and_then(|n| n.to_str()).unwrap_or("App.jsx");
+            let dest = art_dir.join(file_name);
+            if let Err(e) = fs::copy(src, &dest) {
+                eprintln!("Failed to copy artifact: {e}");
+                process::exit(1);
+            }
+            println!("{{\n  \"status\": \"ok\",\n  \"artifactPath\": \"{}\"\n}}", dest.display());
+        }
+        "recipes" => {
+            println!("{{\n  \"runtime\": \"rust\",\n  \"recipes\": [\"inbox-vip\", \"lead-router\", \"sla-watchdog\", \"web-competitor\", \"revenue-health\", \"pr-incident-triage\"]\n}}");
         }
         _ => {
             let ts_cli = Path::new("src").join("cli.ts");

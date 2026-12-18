@@ -1,72 +1,142 @@
 ---
-title: Connectors, SQL & Artifacts
-description: Connect 16+ inbound APIs, signed webhooks, read-only SQL databases, local MCP configs, and HTML/React Claude Artifacts with zero code changes.
+title: Connectors, OAuth, SQL & Artifacts
+description: Connect Slack, Microsoft Teams, Gmail, Outlook via Browser OAuth (with developer token fallback), plus any MCP server, REST/GraphQL API, signed webhook, read-only SQL database, public web URL, or Artifact across Node, Python, Go, and Rust.
 ---
 
-LiftOff collects signals, verifies inbound webhooks, queries read-only SQL databases, syncs existing local MCP servers, and hosts `.html` or `.jsx`/`.tsx` Artifacts without requiring custom TypeScript or a frontend build pipeline.
+LiftOff is completely tool-agnostic and runtime-agnostic: connect any platform that exposes **Browser OAuth**, an **MCP server**, a **REST or GraphQL API**, a **signed webhook**, a **read-only SQL database**, or a **public web page**, using plain-English chat or your preferred runtime (**Node.js**, **Python**, **Go**, or **Rust**).
 
-## Add connectors via chat, `/setup`, or CLI
+## Browser OAuth first (with token fallback for developers)
 
-```bash
-# Sync MCP servers already configured in local Claude Desktop, Claude Code, Codex, Gemini, or Cursor:
-npm run agent:connect -- sync-local
+When connecting **Slack**, **Microsoft Teams**, **Google Gmail**, **Microsoft 365 Outlook**, **HubSpot**, **Linear**, or **GitHub**, LiftOff prompts you to sign in via **Browser OAuth 2.0 + PKCE** first (or reuses an existing signed-in MCP from Claude Desktop or Codex via `sync-local`). Refresh tokens save automatically to mode-`0600` `.secrets.env` and mount in RAM-only `tmpfs` on cloud runners.
 
-# Zero-API web page change watcher (competitor pricing, changelogs, status pages):
+If you are a developer working in CI or prefer service credentials, pass `--token` (or expand **Developer fallback** in `/setup`) to supply a bot token or webhook URL directly.
+
+<div class="runtime-tabs" data-runtime-tabs>
+  <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
+    <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
+  </div>
+  <div class="rt-panel" data-rt="cli"><pre><code># 1-click Browser OAuth 2.0 + PKCE sign-in (recommended):
+liftoff auth slack
+liftoff auth teams
+liftoff auth gmail
+liftoff auth outlook
+# Optional developer fallback (bot token or Incoming Webhook URL):
+liftoff auth slack --token "xoxb-your-bot-token"</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Connect my Slack workspace and Gmail via Browser OAuth, and send urgent digests to Microsoft Teams."</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff auth slack
+uvx --from git+https://github.com/tntengineering/liftoff liftoff auth gmail
+# Optional developer fallback:
+uvx --from git+https://github.com/tntengineering/liftoff liftoff auth slack --token "xoxb-your-bot-token"</code></pre></div>
+  <div class="rt-panel" data-rt="go" hidden><pre><code># Install ~4 MB Go binary once: go install github.com/tntengineering/liftoff/cmd/liftoff@latest
+liftoff auth slack
+liftoff auth outlook
+liftoff auth slack --token "xoxb-your-bot-token"</code></pre></div>
+  <div class="rt-panel" data-rt="rust" hidden><pre><code># Install native Rust binary once: cargo install --git https://github.com/tntengineering/liftoff
+liftoff auth slack
+liftoff auth teams
+liftoff auth slack --token "xoxb-your-bot-token"</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes github:tntengineering/liftoff auth slack
+npx --yes github:tntengineering/liftoff auth gmail
+npx --yes github:tntengineering/liftoff auth teams</code></pre></div>
+</div>
+
+## Connect any MCP, API, webhook, SQL database, or web URL
+
+Every runtime writes to the same declarative `agent/connectors.json` and `agent/workspace/.mcp.json` files:
+
+<div class="runtime-tabs" data-runtime-tabs>
+  <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
+    <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
+  </div>
+  <div class="rt-panel" data-rt="cli"><pre><code># Reuse MCP servers already configured in Claude Desktop, Claude Code, Codex, Gemini, or Cursor:
+liftoff connect sync-local
+# Watch any public web page for pricing or changelog diffs (zero API keys):
 liftoff connect web-diff --target "https://competitor.com/pricing,https://vendor.com/changelog"
+# Connect any REST/GraphQL JSON endpoint, signed inbound webhook, or read-only SQL database:
+liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
+liftoff connect inbound-webhook --target "events"
+liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts WHERE arr &gt; 50000"
+# Built-in issue trackers, support queues, CRMs, and workspace MCP presets:
+liftoff connect github --target "owner/repo"
+liftoff connect jira --target "project = ENG AND statusCategory != Done"
+liftoff connect linear --target "ENG"
+liftoff connect zendesk
+liftoff connect postgres --mcp</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Sync my local Claude and Codex MCP servers, watch https://competitor.com/pricing every morning, and query our read-only Postgres accounts view."</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff connect sync-local
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect web-diff --target "https://competitor.com/pricing"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts LIMIT 25"</code></pre></div>
+  <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff connect sync-local
+liftoff connect web-diff --target "https://competitor.com/pricing"
+liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
+liftoff connect inbound-webhook --target "events"
+liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts LIMIT 25"</code></pre></div>
+  <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff connect sync-local
+liftoff connect web-diff --target "https://competitor.com/pricing"
+liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
+liftoff connect inbound-webhook --target "events"
+liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts LIMIT 25"</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes github:tntengineering/liftoff connect sync-local
+npx --yes github:tntengineering/liftoff connect web-diff --target "https://competitor.com/pricing"
+npx --yes github:tntengineering/liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
+npx --yes github:tntengineering/liftoff connect inbound-webhook --target "events"</code></pre></div>
+</div>
 
-# Inbound APIs & read-only SQL pollers:
-npm run agent:connect -- clay
-npm run agent:connect -- slack --target "C01234567"
-npm run agent:connect -- hubspot --target "deals"
-npm run agent:connect -- jira --target "project = ENG AND statusCategory != Done"
-npm run agent:connect -- linear --target "ENG"
-npm run agent:connect -- github --target "owner/repo"
-npm run agent:connect -- gmail --target "is:unread label:vip"
-npm run agent:connect -- outlook
-npm run agent:connect -- zendesk
-npm run agent:connect -- servicenow
-npm run agent:connect -- sql-postgres --target "SELECT id, title, summary FROM accounts WHERE arr > 50000"
+## Universal connector reference
 
-# Outbound digests:
-npm run agent:connect -- slack-digest
-npm run agent:connect -- teams-digest
-
-# Official workspace MCP presets:
-npm run agent:connect -- clay --mcp
-npm run agent:connect -- hubspot --mcp
-```
-
-## Connector reference
-
-| Connector | Secret variable(s) | Execution behavior |
+| Connector | Auth (OAuth first, token fallback) | Execution behavior |
 |---|---|---|
 | `web-diff` | None (`0` API keys required) | Strips HTML/scripts, hashes readable text with SHA-256 in SQLite state, and emits `+ added` / `- removed` diffs only when text changes (`assertSafeExternalUrl` SSRF-guarded). |
-| `slack` | `SLACK_READ_TOKEN` | Incremental `conversations.history` poller with secret scrubbing. |
-| `clickup` | `CLICKUP_API_TOKEN` | Polls open tasks across ClickUp `listIds`. |
-| `hubspot` | `HUBSPOT_ACCESS_TOKEN` | Polls CRM `tickets`, `deals`, or `contacts` via HubSpot v3. |
-| `linear` | `LINEAR_API_KEY` | Queries active issues via Linear GraphQL. |
-| `github` | `GITHUB_TOKEN` | Polls repository issues and pull requests. |
+| `http-json` | Optional custom `authEnvVar` | Polls any REST or GraphQL JSON endpoint and maps nested arrays via `itemsPath`. |
+| `inbound-webhook` | `INBOUND_WEBHOOK_SECRET` | Verifies `HMAC-SHA256`, Slack `v0=`, Microsoft Teams `HMAC`, or Stripe `t=,v1=` signatures at `POST /api/webhooks/inbound/:id` (`?trigger=1` wakes runner). |
+| `sql-poll` | `POSTGRES_READONLY_URL` / `MYSQL_READONLY_URL` / `SQLITE_READONLY_PATH` | Enforces read-only `SELECT` / `WITH` queries (`default_transaction_read_only=on`). |
+| `slack` | Browser OAuth (`liftoff auth slack`) or `SLACK_READ_TOKEN` | Incremental `conversations.history` poller with automatic OAuth token refresh and secret scrubbing. |
+| `gmail` | Browser OAuth (`liftoff auth gmail`) or `GMAIL_ACCESS_TOKEN` | Queries unread Gmail threads via REST v1 with automatic PKCE `refresh_token` rotation. |
+| `outlook` | Browser OAuth (`liftoff auth outlook`) or `MS_GRAPH_ACCESS_TOKEN` | Queries Microsoft 365 messages via Graph v1.0 with delegated `refresh_token` or client credentials. |
+| `github` | Browser OAuth (`liftoff auth github`) or `GITHUB_TOKEN` | Polls repository issues and pull requests. |
+| `linear` | Browser OAuth (`liftoff auth linear`) or `LINEAR_API_KEY` | Queries active issues via Linear GraphQL. |
+| `hubspot` | Browser OAuth (`liftoff auth hubspot`) or `HUBSPOT_ACCESS_TOKEN` | Polls CRM `tickets`, `deals`, or `contacts` via HubSpot v3. |
 | `jira` | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` | Queries issues via JQL (`/rest/api/3/search`). |
-| `gmail` | `GMAIL_ACCESS_TOKEN` (or OAuth refresh vars) | Queries unread Gmail threads via REST v1. |
-| `outlook` | `MS_GRAPH_ACCESS_TOKEN` (or client credentials) | Queries Microsoft 365 messages via Graph v1.0. |
 | `zendesk` | `ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, `ZENDESK_API_TOKEN` | Searches active Zendesk tickets (`status<solved`). |
 | `servicenow` | `SERVICENOW_INSTANCE_URL`, `SERVICENOW_TOKEN` | Polls ServiceNow `incident` or custom tables. |
-| `sql-poll` | `POSTGRES_READONLY_URL` / `MYSQL_READONLY_URL` / `SQLITE_READONLY_PATH` | Enforces read-only `SELECT` / `WITH` queries (`default_transaction_read_only=on`). |
-| `clay` / `inbound-webhook` | `INBOUND_WEBHOOK_SECRET` | Verifies `HMAC-SHA256`, Slack `v0=`, or Stripe `t=,v1=` signatures at `POST /api/webhooks/inbound/:id` (`?trigger=1` wakes runner). |
-| `http-json` | Custom `authEnvVar` | Polls any JSON REST endpoint and maps nested arrays via `itemsPath`. |
-| `slack-webhook` / `teams-webhook` / `webhook` | `SLACK_WEBHOOK_URL` / `TEAMS_WEBHOOK_URL` / `OUTBOUND_WEBHOOK_URL` | Dispatches post-run summaries when action is required. |
+| `clickup` | `CLICKUP_API_TOKEN` | Polls open tasks across ClickUp `listIds`. |
+| `slack-webhook` / `teams-webhook` / `webhook` | Browser OAuth incoming webhook or `SLACK_WEBHOOK_URL` / `TEAMS_WEBHOOK_URL` / `OUTBOUND_WEBHOOK_URL` | Dispatches post-run summaries when action is required. |
 
 ## Local MCP connector sync (`sync-local`)
 
-Running `npm run agent:connect -- sync-local` (or clicking **Import Claude & Codex MCPs** in `/setup`) copies portable MCP servers (`npx`, `uvx`, HTTP/SSE) from your local AI clients into `agent/workspace/.mcp.json`, replaces inline tokens with `${ENV_VAR}` references, and writes secret values into gitignored `.secrets.env` (`0600`).
+Running `liftoff connect sync-local` (or clicking **Import Claude & Codex MCPs** in `/setup`) copies portable MCP servers (`npx`, `uvx`, HTTP/SSE) from your local AI clients into `agent/workspace/.mcp.json`, replaces inline tokens with `${ENV_VAR}` references, and writes secret values into gitignored `.secrets.env` (`0600`).
 
 ## Replicate a Claude Artifact or prototype from a URL
 
-Turn an existing `.html` or React `.jsx`/`.tsx` Artifact, GitHub Gist, or prototype into a hosted team app:
+Turn an existing `.html` or React `.jsx`/`.tsx` Artifact, GitHub Gist, or prototype into a hosted team app from any runtime:
 
-```bash
-npm run agent:artifact -- https://gist.github.com/org/daily-retention-board.jsx
-```
+<div class="runtime-tabs" data-runtime-tabs>
+  <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
+    <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
+  </div>
+  <div class="rt-panel" data-rt="cli"><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Replicate this Artifact URL into my live cloud team app: https://gist.github.com/org/daily-retention-board.jsx"</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
+  <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
+  <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff import-artifact ./daily-retention-board.jsx</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes github:tntengineering/liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
+</div>
 
 - **Live SQLite injection:** Injects `window.__LIFTOFF_DATA__` and `window.liftoff.saveNote(...)` at `/`.
 - **Durable `window.storage` bridge:** Existing Artifacts calling `await window.storage.get(key, shared)` and `window.storage.set(key, value, shared)` persist to GCS or S3/R2 (`/api/artifact-storage`) and feed shared entries into scheduled AI runs.

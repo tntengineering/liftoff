@@ -42,7 +42,7 @@
 
     <rect x="840" y="36" width="320" height="104" fill="#161616" stroke="#282828" stroke-width="1" />
     <text x="860" y="70" fill="#F5F5F3" font-size="15" font-weight="600">Inbound &amp; webhooks</text>
-    <text x="860" y="96" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">Slack, HubSpot, Clay, Jira</text>
+    <text x="860" y="96" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">MCPs, REST APIs, SQL, Slack</text>
     <text x="860" y="118" fill="#B8B8B2" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">Linear / GitHub / Read-only SQL</text>
 
     <line x1="648" y1="140" x2="648" y2="172" stroke="#E32A01" stroke-width="1.5" marker-end="url(#arr-primary)" />

@@ -48,7 +48,7 @@
     <!-- Top Row Right: Sources (840..1160, w=320, h=104) -->
     <rect x="840" y="36" width="320" height="104" fill="#FFFFFF" stroke="#E2E1DC" stroke-width="1" />
     <text x="860" y="70" fill="#111110" font-size="15" font-weight="600">Inbound &amp; webhooks</text>
-    <text x="860" y="96" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">Slack, HubSpot, Clay, Jira</text>
+    <text x="860" y="96" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">MCPs, REST APIs, SQL, Slack</text>
     <text x="860" y="118" fill="#444440" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">Linear / GitHub / Read-only SQL</text>
 
     <!-- Down Arrows to Core Runner -->

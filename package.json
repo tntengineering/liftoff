@@ -45,7 +45,6 @@
     ".dockerignore",
     ".gitignore",
     ".editorconfig",
-    "cloudbuild.yaml",
     "agent.config.env.example",
     ".env.example",
     "install.sh",

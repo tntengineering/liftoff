@@ -10,5 +10,60 @@
     } catch {
       document.documentElement.dataset.theme = "light";
     }
+
+    function applyRuntimeTab(rtKey) {
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem("liftoff-runtime", rtKey);
+        }
+      } catch {}
+      const groups = document.querySelectorAll("[data-runtime-tabs]");
+      groups.forEach((group) => {
+        const tabs = group.querySelectorAll(".rt-tab");
+        const panels = group.querySelectorAll(".rt-panel");
+        let matched = false;
+        tabs.forEach((t) => {
+          if (t.getAttribute("data-rt") === rtKey) matched = true;
+        });
+        if (!matched) return;
+        tabs.forEach((t) => {
+          const active = t.getAttribute("data-rt") === rtKey;
+          t.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        panels.forEach((p) => {
+          p.hidden = p.getAttribute("data-rt") !== rtKey;
+        });
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      let savedRt = "cli";
+      try {
+        savedRt = (typeof localStorage !== "undefined" && localStorage.getItem("liftoff-runtime")) || "cli";
+      } catch {}
+      applyRuntimeTab(savedRt);
+
+      document.querySelectorAll("[data-runtime-tabs]").forEach((group) => {
+        const tabs = Array.from(group.querySelectorAll(".rt-tab"));
+        tabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => {
+            const rt = tab.getAttribute("data-rt");
+            if (rt) applyRuntimeTab(rt);
+          });
+          tab.addEventListener("keydown", (ev) => {
+            if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+              ev.preventDefault();
+              const nextIdx = ev.key === "ArrowRight" ? (idx + 1) % tabs.length : (idx - 1 + tabs.length) % tabs.length;
+              const nextTab = tabs[nextIdx];
+              if (nextTab) {
+                nextTab.focus();
+                const rt = nextTab.getAttribute("data-rt");
+                if (rt) applyRuntimeTab(rt);
+              }
+            }
+          });
+        });
+      });
+    });
   })();
 </script>

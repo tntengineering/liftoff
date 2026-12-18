@@ -31,7 +31,7 @@ Assuming `AGENT_SLUG="my-agent"` and `GCP_PROJECT_ID="my-gcp-project"` in `agent
    - Runs TypeScript typechecking (`npm run typecheck`), automated unit & integration tests (`npm test`), shell syntax validation (`bash -n deploy/*.sh`), and a Docker build check.
 2. **Merge to `main` (`.github/workflows/deploy.yml`):**
    - Authenticates keylessly to GCP via Workload Identity Federation once you set repository variables (`GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`, `GCP_REGION`, `AGENT_SLUG`, `UI_ENABLED`).
-   - Submits [`cloudbuild.yaml`](../cloudbuild.yaml) to Cloud Build to push `agent:$GITHUB_SHA` and `agent:latest`.
+   - Submits [`deploy/cloudbuild.gcp.yaml`](../deploy/cloudbuild.gcp.yaml) to Cloud Build to push `agent:$GITHUB_SHA` and `agent:latest`.
    - Automatically updates Cloud Run (`${AGENT_SLUG}-ui`) when `UI_ENABLED != 'false'`.
    - On its next scheduled or triggered run, `${AGENT_SLUG}-runner` pulls `agent:latest` and fast-forwards `origin/main` (`agent/RUBRIC.md` & `agent/workspace/`) automatically.
 

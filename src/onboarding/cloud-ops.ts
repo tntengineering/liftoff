@@ -468,7 +468,7 @@ export function deployDirectToGcp(repoDir: string): string {
       "submit",
       `--project=${projectId}`,
       `--region=${region}`,
-      "--config=cloudbuild.yaml",
+      "--config=deploy/cloudbuild.gcp.yaml",
       `--substitutions=_REGION=${region},_REPO=${slug},_IMAGE=agent,_UI_SERVICE=${uiService},_TAG=${tag},_DEPLOY_CLOUD_RUN=false`,
       "--suppress-logs",
       ".",

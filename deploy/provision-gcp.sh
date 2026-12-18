@@ -272,7 +272,7 @@ echo "==> Building and pushing initial container image via Cloud Build..."
 run_cmd gcloud builds submit \
   --project="${PROJECT_ID}" \
   --region="${REGION}" \
-  --config=cloudbuild.yaml \
+  --config=deploy/cloudbuild.gcp.yaml \
   --substitutions="_REGION=${REGION},_REPO=${AGENT_SLUG},_IMAGE=agent,_UI_SERVICE=${UI_SERVICE},_TAG=bootstrap,_DEPLOY_CLOUD_RUN=false" \
   .
 

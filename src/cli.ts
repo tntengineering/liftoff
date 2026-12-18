@@ -73,6 +73,12 @@ import {
   STARTER_RECIPES,
 } from "./onboarding/recipes.ts";
 import {
+  inspectAllOAuthProviders,
+  inspectOAuthProviderStatus,
+  runLoopbackOAuthBrowserFlow,
+  saveDeveloperTokenFallback,
+} from "./onboarding/oauth-connect.ts";
+import {
   evaluateFreeTierFailsafe,
   formatFreeTierFailsafeMessage,
 } from "./onboarding/free-tier-guard.ts";
@@ -130,6 +136,7 @@ Easy Onboarding & Day-2 Commands:
   lockdown / unlock     Engage or clear the 1-command Emergency Kill-Switch (freezes runs & outbound staged actions)
   install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)
   prepare [target]      Zero-jargon computer readiness check, helper installer & browser sign-in (--install, --login)
+  auth [provider]       1-click Browser OAuth sign-in for slack, teams, gmail, outlook, hubspot, linear, github (--token dev fallback)
   recipes [apply <id>]  Browse or apply 1-click plain-English Starter Recipes (inbox-vip, lead-router, web-competitor, ...)
   preview               Run a 100% read-only Practice Preview Card on 3 sample or live items before turning on 24/7 schedule
   reply "<message>"     Two-way reply handler: Approve [act-id], Dismiss [act-id], Assign <id> to @owner, or Learn: <rule>
@@ -617,6 +624,9 @@ async function main(): Promise<void> {
       recipe: { type: "string" },
       from: { type: "string" },
       name: { type: "string" },
+      token: { type: "string" },
+      "client-id": { type: "string" },
+      status: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -785,6 +795,43 @@ async function main(): Promise<void> {
       if (!out.ok) {
         process.exitCode = 2;
       }
+      break;
+    }
+    case "auth":
+    case "oauth": {
+      const providerArg = (positionals[1] ?? "").trim();
+      if (!providerArg || providerArg === "list" || values.status) {
+        const list = providerArg && providerArg !== "list"
+          ? [inspectOAuthProviderStatus(process.cwd(), providerArg)]
+          : inspectAllOAuthProviders(process.cwd());
+        if (values.json) {
+          console.log(JSON.stringify({ providers: list }, null, 2));
+        } else {
+          console.log("Browser OAuth Status (OAuth 2.0 + PKCE recommended; --token available as developer fallback):\n");
+          for (const st of list) {
+            const tag = st.connected ? `[CONNECTED: ${st.authMode}]` : "[NOT CONNECTED]";
+            console.log(`  ${st.provider.padEnd(10)} ${tag.padEnd(28)} ${st.label}`);
+          }
+          console.log("\nConnect in browser: liftoff auth <slack|teams|gmail|outlook|hubspot|linear|github> [--client-id <id>]");
+          console.log("Developer fallback: liftoff auth <provider> --token <token-or-webhook-url>");
+        }
+        break;
+      }
+      if (values.token) {
+        const saved = saveDeveloperTokenFallback({
+          repoDir: process.cwd(),
+          providerRaw: providerArg,
+          tokenOrWebhook: values.token,
+        });
+        console.log(values.json ? JSON.stringify(saved, null, 2) : saved.plainEnglishMessage);
+        break;
+      }
+      const connected = await runLoopbackOAuthBrowserFlow({
+        repoDir: process.cwd(),
+        providerRaw: providerArg,
+        clientIdOverride: values["client-id"],
+      });
+      console.log(values.json ? JSON.stringify(connected, null, 2) : connected.plainEnglishMessage);
       break;
     }
     case "models": {

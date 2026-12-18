@@ -167,6 +167,10 @@ func main() {
 		fmt.Println("LiftOff Go Runtime (~4 MB static binary, zero external Go deps)")
 		fmt.Println("Commands:")
 		fmt.Println("  liftoff bootstrap [name] [--dir <path>]     Create a standalone cloud agent workspace")
+		fmt.Println("  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)")
+		fmt.Println("  liftoff connect <source> [--target <v>]     Add any API, web-diff URL, webhook, SQL DB, or MCP")
+		fmt.Println("  liftoff import-artifact <url-or-file>       Replicate an HTML or React (.jsx/.tsx) Artifact")
+		fmt.Println("  liftoff recipes                             List ready-made plain-English Starter Recipes")
 		fmt.Println("  liftoff doctor                              Verify Go runtime, subscription CLIs & SSRF guard")
 		fmt.Println("  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe")
 		fmt.Println("  liftoff watch-trigger [--interval 10s]      Low-RAM (<10 MB) VM trigger watcher daemon")
@@ -305,6 +309,206 @@ func main() {
 		}
 		_ = os.WriteFile(cfgPath, []byte(strings.TrimLeft(txt, "\n")), 0o644)
 		fmt.Printf("[%s] AGENT_LOCKDOWN=%s (%s)\n", strings.ToUpper(cmd), val, cfgPath)
+
+	case "connect":
+		if len(os.Args) < 3 {
+			fmt.Fprintln(os.Stderr, "Usage: liftoff connect <source> [--target <id/url/query>] [--mcp]")
+			os.Exit(1)
+		}
+		provider := strings.ToLower(strings.TrimSpace(os.Args[2]))
+		fs := flag.NewFlagSet("connect", flag.ExitOnError)
+		target := fs.String("target", "", "Connector target")
+		useMcp := fs.Bool("mcp", false, "Configure workspace MCP server")
+		_ = fs.Parse(os.Args[3:])
+		cwd, _ := os.Getwd()
+		if provider == "sync-local" || *useMcp {
+			wsDir := filepath.Join(cwd, "agent", "workspace")
+			_ = os.MkdirAll(wsDir, 0o755)
+			mcpPath := filepath.Join(wsDir, ".mcp.json")
+			doc := map[string]any{"mcpServers": map[string]any{}}
+			if raw, err := os.ReadFile(mcpPath); err == nil {
+				_ = json.Unmarshal(raw, &doc)
+			}
+			servers, _ := doc["mcpServers"].(map[string]any)
+			if servers == nil {
+				servers = map[string]any{}
+			}
+			if provider != "sync-local" {
+				servers[provider] = map[string]any{
+					"command": "npx",
+					"args":    []string{"-y", "@modelcontextprotocol/server-" + provider},
+				}
+			}
+			doc["mcpServers"] = servers
+			enc, _ := json.MarshalIndent(doc, "", "  ")
+			_ = os.WriteFile(mcpPath, append(enc, '\n'), 0o644)
+			fmt.Printf("Updated MCP config in: %s\n", mcpPath)
+			return
+		}
+		agentDir := filepath.Join(cwd, "agent")
+		_ = os.MkdirAll(agentDir, 0o755)
+		connPath := filepath.Join(agentDir, "connectors.json")
+		doc := map[string]any{
+			"useSampleSignalsWhenEmpty": true,
+			"sources":                   []any{},
+			"notifications":             []any{},
+		}
+		if raw, err := os.ReadFile(connPath); err == nil {
+			_ = json.Unmarshal(raw, &doc)
+		}
+		sources, _ := doc["sources"].([]any)
+		notes, _ := doc["notifications"].([]any)
+		idx := len(sources) + 1
+		t := strings.TrimSpace(*target)
+
+		switch provider {
+		case "slack-digest":
+			notes = append(notes, map[string]any{"id": fmt.Sprintf("slack-digest-%d", len(notes)+1), "type": "slack-webhook", "webhookEnvVar": "SLACK_WEBHOOK_URL"})
+		case "teams-digest", "teams":
+			notes = append(notes, map[string]any{"id": fmt.Sprintf("teams-digest-%d", len(notes)+1), "type": "teams-webhook", "webhookEnvVar": "TEAMS_WEBHOOK_URL"})
+		case "web-diff", "web-watcher":
+			u := t
+			if u == "" {
+				u = "https://example.com"
+			}
+			if _, err := assertSafeExternalURL(u); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			sources = append(sources, map[string]any{"id": fmt.Sprintf("web-diff-%d", idx), "type": "web-diff", "urls": []string{u}, "onlyWhenChanged": true, "emitOnFirstRun": true})
+		case "http-json":
+			u := t
+			if u == "" {
+				u = "https://example.com/api/events"
+			}
+			if _, err := assertSafeExternalURL(u); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			sources = append(sources, map[string]any{"id": fmt.Sprintf("http-%d", idx), "type": "http-json", "url": u})
+		case "inbound-webhook", "clay":
+			id := t
+			if id == "" {
+				id = "events"
+			}
+			sources = append(sources, map[string]any{"id": id, "type": provider, "webhookSourceId": id})
+		case "sql-postgres", "sql-mysql", "sql-sqlite":
+			engine := strings.TrimPrefix(provider, "sql-")
+			q := t
+			if q == "" {
+				q = "SELECT id, title, summary, status, updated_at FROM signals LIMIT 25"
+			}
+			sources = append(sources, map[string]any{"id": fmt.Sprintf("%s-%d", provider, idx), "type": "sql-poll", "engine": engine, "query": q})
+		default:
+			sources = append(sources, map[string]any{"id": fmt.Sprintf("%s-%d", provider, idx), "type": provider, "target": t})
+		}
+		doc["sources"] = sources
+		doc["notifications"] = notes
+		enc, _ := json.MarshalIndent(doc, "", "  ")
+		_ = os.WriteFile(connPath, append(enc, '\n'), 0o644)
+		fmt.Printf("Updated connectors in: %s\n", connPath)
+
+	case "auth", "oauth":
+		provider := "list"
+		rest := os.Args[2:]
+		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+			provider = strings.ToLower(strings.TrimSpace(rest[0]))
+			rest = rest[1:]
+		}
+		fs := flag.NewFlagSet("auth", flag.ExitOnError)
+		tokenFlag := fs.String("token", "", "Developer fallback token or webhook URL")
+		statusFlag := fs.Bool("status", false, "Show OAuth status")
+		_ = fs.Parse(rest)
+		cwd, _ := os.Getwd()
+		secretsPath := filepath.Join(cwd, ".secrets.env")
+		rawBytes, _ := os.ReadFile(secretsPath)
+		secretsTxt := string(rawBytes)
+		envKeyMap := map[string]string{
+			"slack":   "SLACK_READ_TOKEN",
+			"teams":   "MS_GRAPH_ACCESS_TOKEN",
+			"gmail":   "GMAIL_ACCESS_TOKEN",
+			"outlook": "MS_GRAPH_ACCESS_TOKEN",
+			"hubspot": "HUBSPOT_ACCESS_TOKEN",
+			"linear":  "LINEAR_API_KEY",
+			"github":  "GITHUB_TOKEN",
+		}
+		if provider == "list" || *statusFlag {
+			statusMap := map[string]string{}
+			for p, k := range envKeyMap {
+				if strings.Contains(secretsTxt, k+"=") || os.Getenv(k) != "" {
+					statusMap[p] = "connected"
+				} else {
+					statusMap[p] = "not_connected"
+				}
+			}
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "oauth": statusMap}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		envKey, ok := envKeyMap[provider]
+		if !ok {
+			fmt.Fprintf(os.Stderr, "Unsupported OAuth provider %q\n", provider)
+			os.Exit(1)
+		}
+		if *tokenFlag != "" {
+			clean := strings.ReplaceAll(strings.TrimSpace(*tokenFlag), "\"", "")
+			if provider == "slack" && strings.HasPrefix(clean, "http") {
+				envKey = "SLACK_WEBHOOK_URL"
+			} else if provider == "teams" && strings.HasPrefix(clean, "http") {
+				envKey = "TEAMS_WEBHOOK_URL"
+			}
+			line := fmt.Sprintf("%s=%q\n", envKey, clean)
+			_ = os.WriteFile(secretsPath, []byte(strings.TrimSpace(secretsTxt)+"\n"+line), 0o600)
+			fmt.Printf("Saved developer fallback (%s) to %s\n", envKey, secretsPath)
+			return
+		}
+		fmt.Printf("Browser OAuth ready for %s (set %s_CLIENT_ID or pass --token <fallback>).\n", provider, strings.ToUpper(provider))
+
+	case "import-artifact", "replicate":
+		if len(os.Args) < 3 {
+			fmt.Fprintln(os.Stderr, "Usage: liftoff import-artifact <url-or-file>")
+			os.Exit(1)
+		}
+		srcArg := strings.TrimSpace(os.Args[2])
+		cwd, _ := os.Getwd()
+		artDir := filepath.Join(cwd, "agent", "artifact")
+		_ = os.MkdirAll(artDir, 0o755)
+		var destPath string
+		if strings.HasPrefix(srcArg, "http://") || strings.HasPrefix(srcArg, "https://") {
+			u, err := assertSafeExternalURL(srcArg)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			resp, err := http.Get(u.String())
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			defer resp.Body.Close()
+			body, _ := io.ReadAll(resp.Body)
+			ext := ".html"
+			if strings.HasSuffix(u.Path, ".jsx") || strings.HasSuffix(u.Path, ".tsx") {
+				ext = ".jsx"
+			}
+			destPath = filepath.Join(artDir, "App"+ext)
+			_ = os.WriteFile(destPath, body, 0o644)
+		} else {
+			data, err := os.ReadFile(srcArg)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			destPath = filepath.Join(artDir, filepath.Base(srcArg))
+			_ = os.WriteFile(destPath, data, 0o644)
+		}
+		enc, _ := json.MarshalIndent(map[string]string{"status": "ok", "artifactPath": destPath}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "recipes":
+		recipes := []string{"inbox-vip", "lead-router", "sla-watchdog", "web-competitor", "revenue-health", "pr-incident-triage"}
+		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "recipes": recipes}, "", "  ")
+		fmt.Println(string(enc))
 
 	default:
 		if nodePath, err := exec.LookPath("node"); err == nil {

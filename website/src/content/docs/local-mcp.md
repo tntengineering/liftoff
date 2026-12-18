@@ -10,9 +10,9 @@ description: Query your cloud agent's persistent SQLite database and configure a
 
 Without LiftOff, asking your local AI *"What is urgent today?"* forces it to re-poll Slack, Jira, HubSpot, and GitHub from scratch, burning context window tokens and missing items teammates already resolved.
 
-LiftOff includes a zero-dependency stdio MCP server (`src/mcp/server.ts`) wired automatically into **Claude Desktop**, **Claude Code**, **OpenAI Codex**, and **Gemini CLI** during `bootstrap` or `npm run agent:mcp-install`.
+LiftOff includes a zero-dependency stdio MCP server (`src/mcp/server.ts`) wired automatically into **Claude Desktop**, **Claude Code**, **OpenAI Codex**, and **Gemini CLI** during `liftoff bootstrap` or `liftoff install-mcp`.
 
-## Built-in MCP tools (`12` tools)
+## Built-in MCP tools (`16` tools)
 
 | MCP tool | Purpose |
 |---|---|
@@ -27,12 +27,16 @@ LiftOff includes a zero-dependency stdio MCP server (`src/mcp/server.ts`) wired 
 | `liftoff_import_folder` | Safely imports an existing local agent folder (skipping `.env` and private keys). |
 | `liftoff_replicate_artifact` | Replicates an HTML or React Artifact URL (or source snippet) into `agent/artifact/` and synthesizes `RUBRIC.md`. |
 | `liftoff_deploy_cloud` | Runs `liftoff deploy -c <cloud>` with the `$0.00/mo` Free-Tier Billing Failsafe and optional Ollama VM auto-install. |
-| `liftoff_security_audit` | Runs the 8-point runtime security, SSRF firewall, secret hygiene, and SHA-256 audit-chain verification check. |
+| `liftoff_security_audit` | Runs the 12-point runtime security, SSRF firewall, secret hygiene, and SHA-256 audit-chain verification check. |
+| `liftoff_prepare_computer` | Checks AI logins and cloud helpers, installs missing CLIs automatically, and launches browser sign-in. |
+| `liftoff_starter_recipes` | Lists/applies ready-made Starter Recipes and renders a 100% read-only Practice Preview Card. |
+| `liftoff_handle_reply` | Processes two-way plain-English replies (`Approve`, `Assign <id> to @owner`, `Learn: <rule>`). |
+| `liftoff_oauth_connect` | Connects Slack, Teams, Gmail, Outlook, HubSpot, Linear, or GitHub via Browser OAuth first (`save_token_fallback` for devs). |
 
 ## Manual registration
 
-`liftoff bootstrap` and `npm run agent:mcp-install` wire these configs automatically. To register manually:
+`liftoff bootstrap` wires these configs automatically. To register manually:
 
 ```bash
-npm run agent:mcp-install
+liftoff install-mcp
 ```

@@ -96,28 +96,28 @@ const connectors = [
     name: "Slack",
     category: "inbound",
     icon: "slack",
-    mode: "digests + reply-to-approve",
-    prompt: "Watch Slack channel C01234567 and let us reply 'Approve' or 'Learn:' in thread.",
-    cmd: 'liftoff connect slack --target "C01234567"',
-    search: "slack channel events digest inbound reply approve",
+    mode: "OAuth + reply-to-approve",
+    prompt: "Connect Slack via Browser OAuth and let us reply 'Approve' or 'Learn:' in thread.",
+    cmd: "liftoff auth slack",
+    search: "slack oauth channel events digest inbound reply approve",
   },
   {
     name: "Microsoft Teams",
     category: "outbound",
     icon: "teams",
-    mode: "Adaptive Card + reply",
-    prompt: "Send morning triage digests to Microsoft Teams with two-way reply approval.",
-    cmd: "liftoff connect teams-digest",
-    search: "microsoft teams messagecard outbound reply approve",
+    mode: "OAuth + Adaptive Card",
+    prompt: "Connect Microsoft Teams via Browser OAuth with two-way reply approval.",
+    cmd: "liftoff auth teams",
+    search: "microsoft teams oauth messagecard outbound reply approve",
   },
   {
-    name: "Clay",
+    name: "Any REST, GraphQL & Webhook",
     category: "inbound",
     icon: "clay",
-    mode: "HMAC webhook",
-    prompt: "Add a signed Clay enrichment webhook to my cloud agent.",
-    cmd: "liftoff connect clay",
-    search: "clay enrichment signed webhook gtm",
+    mode: "JSON / HMAC / Events",
+    prompt: "Connect any REST API, GraphQL endpoint, or signed HMAC webhook to my cloud agent.",
+    cmd: 'liftoff connect inbound-webhook --target "events"',
+    search: "rest graphql api signed webhook stripe shopify zapier n8n make clay custom",
   },
   {
     name: "HubSpot",
@@ -159,10 +159,10 @@ const connectors = [
     name: "Gmail & Outlook",
     category: "inbound",
     icon: "mail",
-    mode: "unread threads",
-    prompt: "Check unread VIP threads in Gmail and Outlook every 15 minutes.",
-    cmd: 'liftoff connect gmail --target "is:unread"',
-    search: "gmail outlook microsoft 365 email",
+    mode: "Browser OAuth threads",
+    prompt: "Connect Gmail or Microsoft 365 Outlook via Browser OAuth and check unread VIP threads.",
+    cmd: "liftoff auth gmail",
+    search: "gmail outlook microsoft 365 email oauth",
   },
   {
     name: "Zendesk & ServiceNow",
@@ -3891,7 +3891,7 @@ try {
             </div>
             <div class="search-group">
               <label for="connector-search">Filter connectors</label>
-              <input id="connector-search" type="search" placeholder="Filter (Clay, Postgres, Slack...)" />
+              <input id="connector-search" type="search" placeholder="Filter (MCP, Postgres, Slack, REST...)" />
             </div>
           </div>
 

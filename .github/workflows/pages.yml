@@ -140,6 +140,7 @@ jobs:
               "http://127.0.0.1:4321/liftoff/deploy/",
               "http://127.0.0.1:4321/liftoff/security/",
               "http://127.0.0.1:4321/liftoff/getting-started/",
+              "http://127.0.0.1:4321/liftoff/connectors-and-artifacts/",
               "http://127.0.0.1:8788/setup",
               "http://127.0.0.1:8788/setup?preview=1&recipe=inbox-vip",
               "http://127.0.0.1:8788/",
@@ -415,6 +416,29 @@ jobs:
                 () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
               );
               if (docsOverflow) throw new Error("Horizontal overflow detected at 375px on Starlight docs");
+
+              // Verify synchronized multi-runtime CLI tabs (Chat, Python, Go, Rust, Node) on /liftoff/connectors-and-artifacts/
+              await page.setViewportSize({ width: 1280, height: 860 });
+              await page.goto("http://127.0.0.1:4321/liftoff/connectors-and-artifacts/", { waitUntil: "networkidle" });
+              for (const [rtKey, expectedSnippet] of [
+                ["python", "uvx --from git+https://github.com/tntengineering/liftoff"],
+                ["go", "liftoff auth slack"],
+                ["rust", "liftoff auth slack"],
+                ["node", "npx --yes github:tntengineering/liftoff"],
+                ["chat", "Browser OAuth"],
+                ["cli", "liftoff auth slack"],
+              ]) {
+                await page.click(`.runtime-tabs .rt-tab[data-rt="${rtKey}"]`);
+                const visiblePanelText = await page.textContent(`.runtime-tabs .rt-panel[data-rt="${rtKey}"]`);
+                if (!visiblePanelText || !visiblePanelText.includes(expectedSnippet)) {
+                  throw new Error(`Runtime tab ${rtKey} failed on connectors-and-artifacts, got: ${visiblePanelText}`);
+                }
+              }
+              await page.setViewportSize({ width: 375, height: 860 });
+              const connOverflow = await page.evaluate(
+                () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+              );
+              if (connOverflow) throw new Error("Horizontal overflow detected at 375px on connectors-and-artifacts");
 
               // Verify redesigned localhost /setup Studio console shell (filter, cloud tabs, dark theme, 375px mobile)
               await page.setViewportSize({ width: 1280, height: 860 });

@@ -47,6 +47,12 @@ import { installLiftoffMcpToLocalClients } from "../mcp/install.ts";
 import { syncLocalMcpsToWorkspace } from "../mcp/sync-local.ts";
 import { runGuidedSetupAction } from "../onboarding/auto-setup.ts";
 import {
+  buildOAuthAuthorizationUrl,
+  completeOAuthCallbackExchange,
+  normalizeOAuthProvider,
+  saveDeveloperTokenFallback,
+} from "../onboarding/oauth-connect.ts";
+import {
   applyStarterRecipe,
   runPracticePreview,
 } from "../onboarding/recipes.ts";
@@ -590,6 +596,73 @@ export async function startUiServer(opts: {
               "Generated safe read-only Practice Preview Card below (0 messages sent).",
             )}#step-recipes`,
           );
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/oauth/start") {
+          const params = new URLSearchParams(await readRequestBody(req));
+          const providerRaw = (params.get("provider") ?? "slack").trim();
+          const clientIdOverride = (params.get("client_id") ?? "").trim() || undefined;
+          try {
+            const provider = normalizeOAuthProvider(providerRaw);
+            const hostHeader = req.headers.host || `127.0.0.1:${config.ui.port}`;
+            const redirectUri = `http://${hostHeader}/setup/oauth/callback`;
+            const built = buildOAuthAuthorizationUrl({
+              repoDir: config.repoDir,
+              provider,
+              redirectUri,
+              clientIdOverride,
+            });
+            redirect(res, built.authorizeUrl);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}#step-connectors`);
+          }
+          return;
+        }
+
+        if (req.method === "GET" && pathname === "/setup/oauth/callback") {
+          try {
+            const errParam = reqUrl.searchParams.get("error");
+            if (errParam) {
+              throw new Error(`Browser OAuth canceled or denied: ${errParam}`);
+            }
+            const code = (reqUrl.searchParams.get("code") ?? "").trim();
+            const state = (reqUrl.searchParams.get("state") ?? "").trim();
+            const completed = await completeOAuthCallbackExchange({
+              repoDir: config.repoDir,
+              state,
+              code,
+            });
+            redirect(
+              res,
+              `/setup?flash=${encodeURIComponent(completed.plainEnglishMessage)}#step-connectors`,
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}#step-connectors`);
+          }
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/oauth/token-fallback") {
+          const params = new URLSearchParams(await readRequestBody(req));
+          const providerRaw = (params.get("provider") ?? "slack").trim();
+          const tokenVal = (params.get("token_or_webhook") ?? "").trim();
+          try {
+            const saved = saveDeveloperTokenFallback({
+              repoDir: config.repoDir,
+              providerRaw,
+              tokenOrWebhook: tokenVal,
+            });
+            redirect(
+              res,
+              `/setup?flash=${encodeURIComponent(saved.plainEnglishMessage)}#step-connectors`,
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}#step-connectors`);
+          }
           return;
         }
 

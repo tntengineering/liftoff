@@ -20,7 +20,7 @@
     <line x1="58" y1="98" x2="342" y2="98" stroke="#282828" stroke-width="1" />
     <text x="58" y="128" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">Slack, Teams, Gmail, Outlook</text>
     <line x1="58" y1="146" x2="342" y2="146" stroke="#282828" stroke-width="1" />
-    <text x="58" y="176" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">HubSpot, Clay, Zendesk</text>
+    <text x="58" y="176" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">REST APIs, Webhooks, MCPs</text>
     <line x1="58" y1="194" x2="342" y2="194" stroke="#282828" stroke-width="1" />
     <text x="58" y="224" fill="#F5F5F3" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">GitHub, Jira, Linear, SQL</text>
     <text x="58" y="260" fill="#86EFAC" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">SHA-256 step_cache deduplication</text>

@@ -22,6 +22,7 @@ import subprocess
 import sys
 import urllib.parse
 import urllib.request
+import webbrowser
 from typing import Dict, List, Optional, Tuple
 
 STRIPPED_API_KEYS = (
@@ -311,6 +312,104 @@ def bootstrap_workspace(agent_name: str, target_dir: Optional[str] = None) -> Di
     return {"slug": slug, "directory": str(dest), "runtime": "python"}
 
 
+OAUTH_ENV_MAP: Dict[str, Tuple[str, str, str]] = {
+    "slack": ("SLACK_CLIENT_ID", "SLACK_READ_TOKEN", "https://slack.com/oauth/v2/authorize"),
+    "teams": ("MS_CLIENT_ID", "MS_GRAPH_ACCESS_TOKEN", "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"),
+    "gmail": ("GMAIL_CLIENT_ID", "GMAIL_ACCESS_TOKEN", "https://accounts.google.com/o/oauth2/v2/auth"),
+    "outlook": ("MS_CLIENT_ID", "MS_GRAPH_ACCESS_TOKEN", "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"),
+    "hubspot": ("HUBSPOT_CLIENT_ID", "HUBSPOT_ACCESS_TOKEN", "https://app.hubspot.com/oauth/authorize"),
+    "linear": ("LINEAR_CLIENT_ID", "LINEAR_API_KEY", "https://linear.app/oauth/authorize"),
+    "github": ("GITHUB_OAUTH_CLIENT_ID", "GITHUB_TOKEN", "https://github.com/login/oauth/authorize"),
+}
+
+
+def upsert_secret_env(repo_dir: pathlib.Path, key: str, value: str) -> pathlib.Path:
+    secrets_path = repo_dir / ".secrets.env"
+    existing = secrets_path.read_text(encoding="utf-8") if secrets_path.exists() else ""
+    clean = value.replace('"', "").replace("\n", "").strip()
+    pat = re.compile(rf"^#?\s*{re.escape(key)}=.*$", flags=re.M)
+    if pat.search(existing):
+        existing = pat.sub(f'{key}="{clean}"', existing)
+    else:
+        existing = f'{existing.rstrip()}\n{key}="{clean}"\n'.lstrip()
+    secrets_path.write_text(existing, encoding="utf-8")
+    try:
+        os.chmod(secrets_path, 0o600)
+    except OSError:
+        pass
+    return secrets_path
+
+
+def configure_connector_py(repo_dir: pathlib.Path, provider: str, target: str, use_mcp: bool) -> pathlib.Path:
+    agent_dir = repo_dir / "agent"
+    agent_dir.mkdir(parents=True, exist_ok=True)
+    if provider in {"sync-local", "import-local"} or use_mcp:
+        ws_dir = agent_dir / "workspace"
+        ws_dir.mkdir(parents=True, exist_ok=True)
+        mcp_path = ws_dir / ".mcp.json"
+        mcp_doc = json.loads(mcp_path.read_text(encoding="utf-8")) if mcp_path.exists() else {"mcpServers": {}}
+        mcp_doc.setdefault("mcpServers", {})
+        if provider not in {"sync-local", "import-local"}:
+            mcp_doc["mcpServers"][provider] = {"command": "npx", "args": ["-y", f"@modelcontextprotocol/server-{provider}"]}
+        mcp_path.write_text(json.dumps(mcp_doc, indent=2) + "\n", encoding="utf-8")
+        return mcp_path
+
+    conn_path = agent_dir / "connectors.json"
+    doc = (
+        json.loads(conn_path.read_text(encoding="utf-8"))
+        if conn_path.exists()
+        else {"useSampleSignalsWhenEmpty": True, "sources": [], "notifications": []}
+    )
+    sources = doc.setdefault("sources", [])
+    notes = doc.setdefault("notifications", [])
+    idx = len(sources) + 1
+
+    if provider == "slack-digest":
+        notes.append({"id": f"slack-digest-{len(notes) + 1}", "type": "slack-webhook", "webhookEnvVar": "SLACK_WEBHOOK_URL"})
+    elif provider in {"teams-digest", "teams"}:
+        notes.append({"id": f"teams-digest-{len(notes) + 1}", "type": "teams-webhook", "webhookEnvVar": "TEAMS_WEBHOOK_URL"})
+    elif provider == "webhook":
+        notes.append({"id": f"webhook-{len(notes) + 1}", "type": "webhook", "url": target or None, "urlEnvVar": None if target else "OUTBOUND_WEBHOOK_URL"})
+    elif provider in {"web-diff", "web-watcher"}:
+        urls = [u.strip() for u in target.split(",") if u.strip()] if target else ["https://example.com"]
+        for u in urls:
+            assert_safe_external_url(u)
+        sources.append({"id": f"web-diff-{idx}", "type": "web-diff", "urls": urls, "onlyWhenChanged": True, "emitOnFirstRun": True})
+    elif provider == "http-json":
+        url = assert_safe_external_url(target or "https://example.com/api/events")
+        sources.append({"id": f"http-{idx}", "type": "http-json", "url": url})
+    elif provider in {"inbound-webhook", "clay"}:
+        src_id = target or ("events" if provider == "inbound-webhook" else "clay")
+        sources.append({"id": src_id, "type": provider, "webhookSourceId": src_id})
+    elif provider in {"sql-postgres", "sql-mysql", "sql-sqlite"}:
+        engine = provider.split("-", 1)[1]
+        q = target or "SELECT id, title, summary, status, updated_at FROM signals LIMIT 25"
+        sources.append({"id": f"{provider}-{idx}", "type": "sql-poll", "engine": engine, "query": q})
+    elif provider == "github":
+        sources.append({"id": f"github-{idx}", "type": "github", "repo": target or "owner/repo"})
+    elif provider == "jira":
+        sources.append({"id": f"jira-{idx}", "type": "jira", "jql": target or "statusCategory != Done ORDER BY updated DESC"})
+    elif provider == "linear":
+        sources.append({"id": f"linear-{idx}", "type": "linear", "teamKey": target or None})
+    elif provider == "slack":
+        chans = [c.strip() for c in target.split(",") if c.strip()] if target else ["C00000000"]
+        sources.append({"id": f"slack-{idx}", "type": "slack", "channels": chans})
+    elif provider == "gmail":
+        sources.append({"id": f"gmail-{idx}", "type": "gmail", "query": target or "is:unread newer_than:2d"})
+    elif provider in {"outlook", "m365"}:
+        sources.append({"id": f"outlook-{idx}", "type": "outlook", "filter": target or "isRead eq false"})
+    elif provider == "hubspot":
+        obj = target if target in {"deals", "contacts", "tickets"} else "tickets"
+        sources.append({"id": f"hubspot-{idx}", "type": "hubspot", "objectType": obj})
+    elif provider in {"zendesk", "servicenow", "clickup"}:
+        sources.append({"id": f"{provider}-{idx}", "type": provider, "query": target or None})
+    else:
+        raise ValueError(f"Unsupported connector '{provider}'.")
+
+    conn_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    return conn_path
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in {"-h", "--help", "help"}:
@@ -318,6 +417,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             "LiftOff Python Runtime (zero PyPI deps, built-in sqlite3)\n"
             "Commands:\n"
             "  liftoff bootstrap [name] [--dir <folder>]   Create a standalone cloud agent workspace\n"
+            "  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)\n"
+            "  liftoff connect <source> [--target <v>]     Add any API, web-diff URL, webhook, SQL DB, or MCP\n"
+            "  liftoff import-artifact <url-or-file>       Replicate an HTML or React (.jsx/.tsx) Artifact\n"
+            "  liftoff recipes                             List ready-made plain-English Starter Recipes\n"
             "  liftoff doctor                              Verify Python sqlite3, subscription CLIs & safety\n"
             "  liftoff run [--dry-run]                     Execute autonomous run & persist to agent.db\n"
             "  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe\n"
@@ -382,6 +485,77 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             return 4
         print(json.dumps({"status": "dry_run" if ns.dry_run else "ready", "cloud": ns.cloud, "monthlyUsd": usd, "tier": summary}, indent=2))
+        return 0
+
+    if cmd == "connect":
+        parser = argparse.ArgumentParser(prog="liftoff connect")
+        parser.add_argument("provider")
+        parser.add_argument("--target", default="")
+        parser.add_argument("--mcp", action="store_true")
+        ns = parser.parse_args(args[1:])
+        out_path = configure_connector_py(pathlib.Path.cwd(), ns.provider.strip().lower(), ns.target.strip(), ns.mcp)
+        print(f"Updated connectors in: {out_path}")
+        return 0
+
+    if cmd in {"auth", "oauth"}:
+        parser = argparse.ArgumentParser(prog="liftoff auth")
+        parser.add_argument("provider", nargs="?", default="list")
+        parser.add_argument("--token", default="")
+        parser.add_argument("--client-id", dest="client_id", default="")
+        parser.add_argument("--status", action="store_true")
+        ns = parser.parse_args(args[1:])
+        repo = pathlib.Path.cwd()
+        merged = {**parse_env_file(repo / ".env"), **parse_env_file(repo / ".secrets.env"), **os.environ}
+        prov = ns.provider.strip().lower()
+        if prov == "list" or ns.status:
+            rows = {}
+            for k, (_, tok_env, _) in OAUTH_ENV_MAP.items():
+                rows[k] = "connected" if merged.get(tok_env, "").strip() else "not_connected"
+            print(json.dumps({"runtime": "python", "oauth": rows}, indent=2))
+            return 0
+        if prov not in OAUTH_ENV_MAP:
+            print(f"Unsupported OAuth provider '{prov}'.", file=sys.stderr)
+            return 1
+        cid_env, tok_env, auth_url = OAUTH_ENV_MAP[prov]
+        if ns.token:
+            env_key = "SLACK_WEBHOOK_URL" if (prov == "slack" and ns.token.startswith("http")) else ("TEAMS_WEBHOOK_URL" if (prov == "teams" and ns.token.startswith("http")) else tok_env)
+            saved = upsert_secret_env(repo, env_key, ns.token)
+            print(f"Saved developer fallback ({env_key}) to {saved}")
+            return 0
+        cid = ns.client_id or merged.get(cid_env, "")
+        if not cid:
+            print(f"Set {cid_env} once for Browser OAuth, or pass --token <fallback>.", file=sys.stderr)
+            return 2
+        url = f"{auth_url}?client_id={urllib.parse.quote(cid)}&response_type=code"
+        if not os.environ.get("CI"):
+            webbrowser.open(url)
+        print(f"Open Browser OAuth sign-in: {url}")
+        return 0
+
+    if cmd in {"import-artifact", "replicate"}:
+        if len(args) < 2:
+            print("Usage: liftoff import-artifact <url-or-file>", file=sys.stderr)
+            return 1
+        src_arg = args[1].strip()
+        art_dir = pathlib.Path.cwd() / "agent" / "artifact"
+        art_dir.mkdir(parents=True, exist_ok=True)
+        if src_arg.startswith("http://") or src_arg.startswith("https://"):
+            safe = assert_safe_external_url(src_arg)
+            with urllib.request.urlopen(safe, timeout=20) as resp:
+                raw_code = resp.read().decode("utf-8", errors="replace")
+            ext = ".jsx" if (src_arg.endswith(".jsx") or src_arg.endswith(".tsx")) else ".html"
+            dest_file = art_dir / f"App{ext}"
+            dest_file.write_text(raw_code, encoding="utf-8")
+        else:
+            src_path = pathlib.Path(src_arg).expanduser().resolve()
+            dest_file = art_dir / src_path.name
+            shutil.copyfile(src_path, dest_file)
+        print(json.dumps({"status": "ok", "artifactPath": str(dest_file)}, indent=2))
+        return 0
+
+    if cmd == "recipes":
+        recipes = ["inbox-vip", "lead-router", "sla-watchdog", "web-competitor", "revenue-health", "pr-incident-triage"]
+        print(json.dumps({"runtime": "python", "recipes": recipes}, indent=2))
         return 0
 
     # Delegate extended UI / MCP studio subcommands to Node CLI when located inside a LiftOff checkout

@@ -5,6 +5,7 @@ import { escapeHtml } from "../agent/report.ts";
 import { parseEnvFileContent } from "../config.ts";
 import type { PreflightReport } from "../onboarding/cloud-ops.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
+import { inspectAllOAuthProviders } from "../onboarding/oauth-connect.ts";
 import { type PracticePreviewCard, STARTER_RECIPES } from "../onboarding/recipes.ts";
 import { parseHumanSchedule, SCHEDULE_PRESETS } from "../onboarding/schedule.ts";
 import { detectCustomArtifact } from "./artifact-host.ts";
@@ -48,6 +49,9 @@ export function renderSetupWizardPage(opts: {
   const rubricPath = path.join(repoDir, "agent", "RUBRIC.md");
   const rubricText = fs.existsSync(rubricPath) ? fs.readFileSync(rubricPath, "utf8") : "";
   const connCfg = loadConnectorsConfig(repoDir);
+  const oauthStatuses = inspectAllOAuthProviders(repoDir).filter((s) =>
+    ["slack", "teams", "gmail", "outlook"].includes(s.provider),
+  );
   const customArtifact = detectCustomArtifact(repoDir);
   const costPreview = estimateAgentInfraCost(repoDir);
   const activeConnectorBadges = [
@@ -1224,7 +1228,7 @@ export function renderSetupWizardPage(opts: {
           No studio sections match that filter. <button type="button" class="btn btn-outline" id="clear-studio-filter" style="min-height:44px;padding:6px 12px;margin-left:8px;">Clear filter</button>
         </div>
 
-        <section class="studio-panel" id="step-recipes" data-filter-text="starter recipes template inbox vip clay lead router sla zendesk website competitor pricing watcher revenue postgres pr triage practice preview card" aria-labelledby="heading-recipes">
+        <section class="studio-panel" id="step-recipes" data-filter-text="starter recipes template inbox vip webhook crm router sla zendesk website competitor pricing watcher revenue postgres pr triage practice preview card" aria-labelledby="heading-recipes">
           <h2 id="heading-recipes">1-click starter recipes &amp; safe practice preview</h2>
 
           <div class="recipe-grid">
@@ -1448,54 +1452,116 @@ export function renderSetupWizardPage(opts: {
             </form>
           </section>
 
-          <section class="studio-panel" id="step-connectors" data-filter-text="connectors slack clay hubspot jira linear github postgres mysql sqlite webhook teams mcp" aria-labelledby="heading-connectors">
-            <h2 id="heading-connectors">Connectors &amp; local MCP sync</h2>
+          <section class="studio-panel" id="step-connectors" data-filter-text="connectors oauth slack teams gmail outlook hubspot jira linear github postgres mysql sqlite webhook rest graphql mcp" aria-labelledby="heading-connectors">
+            <h2 id="heading-connectors">Browser OAuth, APIs, webhooks &amp; MCP sync</h2>
 
             ${
               activeConnectorBadges.length > 0
                 ? `<div class="active-list"><strong>Active (${activeConnectorBadges.length}):</strong> ${escapeHtml(activeConnectorBadges.join(", "))}</div>`
-                : `<div class="empty-note">No external connectors configured yet. Import local MCPs or add a source below.</div>`
+                : `<div class="empty-note">No external connectors configured yet. Sign in with Browser OAuth, sync local MCPs, or add any API/webhook below.</div>`
             }
+
+            <div class="field" id="oauth-connect-box" style="margin-bottom:18px;">
+              <span class="field-meta" style="margin-bottom:6px;">Recommended: 1-click Browser OAuth sign-in (tokens refresh automatically in 0600 .secrets.env)</span>
+              <ul class="check-list">
+                ${oauthStatuses
+                  .map(
+                    (st) => `<li class="check-row">
+                  <span><strong>${escapeHtml(st.provider === "teams" ? "Microsoft Teams" : st.provider === "outlook" ? "Outlook (M365)" : st.provider === "gmail" ? "Google Gmail" : "Slack")}</strong></span>
+                  ${
+                    st.connected
+                      ? `<span class="badge badge-ok">Connected</span>`
+                      : st.hasClientId
+                        ? `<form method="POST" action="/setup/oauth/start" style="margin:0;"><input type="hidden" name="provider" value="${escapeHtml(st.provider)}" /><button type="submit" class="btn btn-accent" style="min-height:44px;padding:4px 12px;font-size:0.75rem;">Sign in with OAuth</button></form>`
+                        : `<a class="btn btn-outline" href="#oauth-dev-fallback" style="min-height:44px;padding:4px 12px;font-size:0.75rem;">Connect OAuth / token</a>`
+                  }
+                </li>`,
+                  )
+                  .join("")}
+              </ul>
+
+              <details class="fallback-box" id="oauth-dev-fallback">
+                <summary>Set workspace OAuth Client ID or use developer token / webhook fallback</summary>
+                <form method="POST" action="/setup/oauth/start" class="inline-form" style="margin-top:10px;margin-bottom:12px;">
+                  <div class="field">
+                    <label for="oauth-provider-select">Browser OAuth app Client ID (one-time per workspace)</label>
+                    <div class="grid-2">
+                      <select id="oauth-provider-select" name="provider" aria-label="OAuth provider">
+                        <option value="slack">Slack OAuth v2</option>
+                        <option value="teams">Microsoft Teams OAuth</option>
+                        <option value="gmail">Google Gmail OAuth</option>
+                        <option value="outlook">Microsoft 365 Outlook OAuth</option>
+                        <option value="hubspot">HubSpot OAuth</option>
+                        <option value="linear">Linear OAuth</option>
+                      </select>
+                      <input id="oauth-client-id-input" type="text" name="client_id" placeholder="Paste OAuth Client ID" aria-label="OAuth Client ID" required />
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-primary">Open browser OAuth</button>
+                </form>
+
+                <form method="POST" action="/setup/oauth/token-fallback" class="inline-form" data-busy-label="Saving developer fallback credential...">
+                  <div class="field">
+                    <label for="fallback-token-input">Developer fallback: API token or Incoming Webhook URL</label>
+                    <div class="grid-2">
+                      <select id="fallback-provider-select" name="provider" aria-label="Developer fallback provider">
+                        <option value="slack">Slack (token or webhook URL)</option>
+                        <option value="teams">Microsoft Teams (token or webhook URL)</option>
+                        <option value="gmail">Gmail access token</option>
+                        <option value="outlook">Outlook Graph token</option>
+                        <option value="hubspot">HubSpot private app token</option>
+                        <option value="linear">Linear API key</option>
+                        <option value="github">GitHub token</option>
+                      </select>
+                      <input id="fallback-token-input" type="text" name="token_or_webhook" placeholder="https://hooks.slack.com/... or xoxb-..." required />
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-outline">Save fallback</button>
+                </form>
+              </details>
+            </div>
 
             <form method="POST" action="/setup/add-connector" data-busy-label="Adding connector...">
               <div class="field">
-                <label for="connector-kind-select">Source, alert sink, or MCP preset</label>
+                <label for="connector-kind-select">Any API, webhook, SQL database, or MCP preset</label>
                 <select id="connector-kind-select" name="connector_kind">
-                  <optgroup label="Inbound Data Sources">
+                  <optgroup label="Universal Web, API, Webhook &amp; SQL Sources">
                     <option value="web-diff">Web page change watcher (zero API keys)</option>
-                    <option value="clay">Clay enriched webhook (INBOUND_WEBHOOK_SECRET)</option>
-                    <option value="gmail">Gmail unread threads (GMAIL_ACCESS_TOKEN)</option>
-                    <option value="outlook">Outlook unread mail (MS_GRAPH_ACCESS_TOKEN)</option>
-                    <option value="zendesk">Zendesk tickets (ZENDESK_API_TOKEN)</option>
-                    <option value="servicenow">ServiceNow incidents (SERVICENOW_TOKEN)</option>
-                    <option value="github">GitHub issues &amp; PRs (GITHUB_TOKEN)</option>
-                    <option value="jira">Jira issues via JQL (JIRA_API_TOKEN)</option>
-                    <option value="linear">Linear active issues (LINEAR_API_KEY)</option>
-                    <option value="slack">Slack channel reader (SLACK_READ_TOKEN)</option>
-                    <option value="clickup">ClickUp list tasks (CLICKUP_API_TOKEN)</option>
-                    <option value="hubspot">HubSpot CRM tickets/deals (HUBSPOT_ACCESS_TOKEN)</option>
+                    <option value="http-json">Any REST or GraphQL JSON API URL</option>
+                    <option value="inbound-webhook">Any signed inbound webhook (HMAC-SHA256 / Stripe / Zapier / n8n)</option>
                     <option value="sql-postgres">Read-only PostgreSQL poller (POSTGRES_READONLY_URL)</option>
                     <option value="sql-mysql">Read-only MySQL poller (MYSQL_READONLY_URL)</option>
                     <option value="sql-sqlite">Read-only SQLite poller (SQLITE_READONLY_PATH)</option>
-                    <option value="inbound-webhook">Signed inbound webhook (HMAC-SHA256)</option>
-                    <option value="http-json">REST JSON feed URL</option>
                   </optgroup>
-                  <optgroup label="Outbound Alerts &amp; Digests">
-                    <option value="slack-digest">Slack digest webhook (SLACK_WEBHOOK_URL)</option>
-                    <option value="teams-digest">Microsoft Teams digest (TEAMS_WEBHOOK_URL)</option>
-                    <option value="webhook-out">Outbound webhook URL</option>
+                  <optgroup label="Team Chat, Email, Support &amp; Issue Trackers">
+                    <option value="slack">Slack channels (OAuth or token fallback)</option>
+                    <option value="gmail">Google Gmail unread threads (OAuth or token fallback)</option>
+                    <option value="outlook">Microsoft 365 Outlook mail (OAuth or token fallback)</option>
+                    <option value="github">GitHub issues &amp; PRs (OAuth or GITHUB_TOKEN)</option>
+                    <option value="linear">Linear issues (OAuth or LINEAR_API_KEY)</option>
+                    <option value="jira">Jira issues via JQL (JIRA_API_TOKEN)</option>
+                    <option value="hubspot">HubSpot CRM deals/tickets (OAuth or token)</option>
+                    <option value="zendesk">Zendesk support tickets (ZENDESK_API_TOKEN)</option>
+                    <option value="servicenow">ServiceNow incidents (SERVICENOW_TOKEN)</option>
+                    <option value="clickup">ClickUp tasks (CLICKUP_API_TOKEN)</option>
+                    <option value="clay">Enrichment webhook (Clay / Clearbit / custom)</option>
                   </optgroup>
-                  <optgroup label="Workspace MCP Presets">
-                    <option value="mcp:clay">Clay MCP</option>
+                  <optgroup label="Outbound Digests &amp; Webhooks">
+                    <option value="slack-digest">Slack digest (OAuth incoming webhook or URL)</option>
+                    <option value="teams-digest">Microsoft Teams digest (OAuth or webhook URL)</option>
+                    <option value="webhook-out">Any outbound HTTP webhook URL</option>
+                  </optgroup>
+                  <optgroup label="Workspace MCP Server Presets">
                     <option value="mcp:postgres">PostgreSQL read-only MCP</option>
-                    <option value="mcp:gdrive">Google Drive MCP</option>
-                    <option value="mcp:stripe">Stripe MCP</option>
-                    <option value="mcp:slack">Slack MCP</option>
-                    <option value="mcp:clickup">ClickUp MCP</option>
-                    <option value="mcp:hubspot">HubSpot MCP</option>
-                    <option value="mcp:linear">Linear MCP</option>
                     <option value="mcp:github">GitHub MCP</option>
+                    <option value="mcp:slack">Slack MCP</option>
+                    <option value="mcp:linear">Linear MCP</option>
                     <option value="mcp:notion">Notion MCP</option>
+                    <option value="mcp:gdrive">Google Drive MCP</option>
+                    <option value="mcp:hubspot">HubSpot MCP</option>
+                    <option value="mcp:stripe">Stripe MCP</option>
+                    <option value="mcp:clickup">ClickUp MCP</option>
+                    <option value="mcp:clay">Enrichment / Clay MCP</option>
                   </optgroup>
                 </select>
               </div>

@@ -355,50 +355,91 @@ export function assertReadOnlySqlQuery(rawQuery: string): string {
 
 async function resolveGmailAccessToken(tokenEnvVar?: string): Promise<string> {
   const direct = (process.env[tokenEnvVar ?? "GMAIL_ACCESS_TOKEN"] ?? "").trim();
-  if (direct) return direct;
-
-  const clientId = (process.env.GMAIL_CLIENT_ID ?? "").trim();
-  const clientSecret = (process.env.GMAIL_CLIENT_SECRET ?? "").trim();
   const refreshToken = (process.env.GMAIL_REFRESH_TOKEN ?? "").trim();
-  if (!clientId || !clientSecret || !refreshToken) {
-    throw new Error(
-      `Gmail connector requires ${tokenEnvVar ?? "GMAIL_ACCESS_TOKEN"} (or GMAIL_CLIENT_ID + GMAIL_CLIENT_SECRET + GMAIL_REFRESH_TOKEN).`,
-    );
-  }
-  const tokenUrl = (
-    process.env.GOOGLE_OAUTH_TOKEN_URL ?? "https://oauth2.googleapis.com/token"
+  const clientId = (
+    process.env.GMAIL_CLIENT_ID ??
+    process.env.GOOGLE_OAUTH_CLIENT_ID ??
+    process.env.LIFTOFF_GOOGLE_CLIENT_ID ??
+    ""
   ).trim();
-  const resp = await fetch(tokenUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
+  const clientSecret = (process.env.GMAIL_CLIENT_SECRET ?? "").trim();
+
+  if (refreshToken && clientId) {
+    const tokenUrl = (
+      process.env.GOOGLE_OAUTH_TOKEN_URL ?? "https://oauth2.googleapis.com/token"
+    ).trim();
+    const params = new URLSearchParams({
       client_id: clientId,
-      client_secret: clientSecret,
       refresh_token: refreshToken,
       grant_type: "refresh_token",
-    }).toString(),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!resp.ok) {
-    throw new Error(`Gmail OAuth refresh failed with HTTP ${resp.status}`);
+    });
+    if (clientSecret) {
+      params.set("client_secret", clientSecret);
+    }
+    const resp = await fetch(tokenUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params.toString(),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (resp.ok) {
+      const json = (await resp.json()) as { access_token?: string };
+      if (json.access_token) {
+        return json.access_token;
+      }
+    } else if (!direct) {
+      throw new Error(`Gmail OAuth refresh failed with HTTP ${resp.status}`);
+    }
   }
-  const json = (await resp.json()) as { access_token?: string };
-  if (!json.access_token) {
-    throw new Error("Gmail OAuth token response did not contain access_token");
-  }
-  return json.access_token;
+
+  if (direct) return direct;
+  throw new Error(
+    `Gmail connector needs Browser OAuth ('liftoff auth gmail') or developer fallback ${tokenEnvVar ?? "GMAIL_ACCESS_TOKEN"}.`,
+  );
 }
 
 async function resolveMsGraphAccessToken(tokenEnvVar?: string): Promise<string> {
   const direct = (process.env[tokenEnvVar ?? "MS_GRAPH_ACCESS_TOKEN"] ?? "").trim();
+  const tenantId = (process.env.MS_TENANT_ID ?? "common").trim() || "common";
+  const clientId = (process.env.MS_CLIENT_ID ?? process.env.LIFTOFF_MS_CLIENT_ID ?? "").trim();
+  const clientSecret = (process.env.MS_CLIENT_SECRET ?? "").trim();
+  const refreshToken = (process.env.MS_GRAPH_REFRESH_TOKEN ?? "").trim();
+
+  // Prefer Browser OAuth delegated refresh_token when available
+  if (refreshToken && clientId) {
+    const tokenUrl = (
+      process.env.MS_OAUTH_TOKEN_URL ??
+      `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`
+    ).trim();
+    const params = new URLSearchParams({
+      client_id: clientId,
+      refresh_token: refreshToken,
+      grant_type: "refresh_token",
+    });
+    if (clientSecret) {
+      params.set("client_secret", clientSecret);
+    }
+    const resp = await fetch(tokenUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params.toString(),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (resp.ok) {
+      const json = (await resp.json()) as { access_token?: string };
+      if (json.access_token) {
+        return json.access_token;
+      }
+    } else if (!direct) {
+      throw new Error(`Microsoft 365 OAuth refresh failed with HTTP ${resp.status}`);
+    }
+  }
+
   if (direct) return direct;
 
-  const tenantId = (process.env.MS_TENANT_ID ?? "").trim();
-  const clientId = (process.env.MS_CLIENT_ID ?? "").trim();
-  const clientSecret = (process.env.MS_CLIENT_SECRET ?? "").trim();
-  if (!tenantId || !clientId || !clientSecret) {
+  if (!clientId || !clientSecret || tenantId === "common") {
     throw new Error(
-      `Microsoft 365 Outlook connector requires ${tokenEnvVar ?? "MS_GRAPH_ACCESS_TOKEN"} (or MS_TENANT_ID + MS_CLIENT_ID + MS_CLIENT_SECRET).`,
+      `Microsoft 365 / Teams connector needs Browser OAuth ('liftoff auth outlook' / 'liftoff auth teams') or developer fallback ${tokenEnvVar ?? "MS_GRAPH_ACCESS_TOKEN"}.`,
     );
   }
   const tokenUrl = (
@@ -424,6 +465,42 @@ async function resolveMsGraphAccessToken(tokenEnvVar?: string): Promise<string> 
     throw new Error("Microsoft Graph OAuth response did not contain access_token");
   }
   return json.access_token;
+}
+
+async function resolveSlackAccessToken(tokenEnvVar?: string): Promise<string> {
+  const refreshToken = (process.env.SLACK_REFRESH_TOKEN ?? "").trim();
+  const clientId = (process.env.SLACK_CLIENT_ID ?? process.env.LIFTOFF_SLACK_CLIENT_ID ?? "").trim();
+  const clientSecret = (process.env.SLACK_CLIENT_SECRET ?? "").trim();
+  const direct = (
+    process.env[tokenEnvVar ?? "SLACK_READ_TOKEN"] ??
+    process.env.SLACK_BOT_TOKEN ??
+    ""
+  ).trim();
+
+  if (refreshToken && clientId && clientSecret) {
+    const resp = await fetch("https://slack.com/api/oauth.v2.access", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+      }).toString(),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (resp.ok) {
+      const json = (await resp.json()) as { ok?: boolean; access_token?: string };
+      if (json.ok && json.access_token) {
+        return json.access_token;
+      }
+    }
+  }
+
+  if (direct) return direct;
+  throw new Error(
+    `Slack connector needs Browser OAuth ('liftoff auth slack') or developer fallback ${tokenEnvVar ?? "SLACK_READ_TOKEN"}.`,
+  );
 }
 
 export function connectorsConfigPath(repoDir: string): string {
@@ -529,11 +606,7 @@ async function fetchFromSource(
 
   switch (src.type) {
     case "slack": {
-      const tokenEnv = src.tokenEnvVar ?? "SLACK_READ_TOKEN";
-      const token = (process.env[tokenEnv] ?? process.env.SLACK_BOT_TOKEN ?? "").trim();
-      if (!token) {
-        throw new Error(`Connector "${src.id}" (slack) requires ${tokenEnv} to be set.`);
-      }
+      const token = await resolveSlackAccessToken(src.tokenEnvVar);
       const items: RawSignalItem[] = [];
       const limit = Math.min(50, src.limit ?? 15);
       for (const channel of src.channels) {

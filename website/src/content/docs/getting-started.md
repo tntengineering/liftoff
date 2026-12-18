@@ -49,7 +49,7 @@ Once installed, manage everything conversationally or with slash commands:
 | Add a co-hosted agent (`$0` extra) | *"Add Churn Signal Radar on my existing server running every hour."* | `/agents` |
 | Check monthly server spend | *"How much are my agents costing me right now?"* | `/cost` |
 | Pause or resume an agent | *"Pause my Morning Triage agent while I am out next week."* | `/pause` |
-| Connect data sources or URLs | *"Watch https://competitor.com/pricing every morning with zero API keys."* | `/connect` |
+| Connect Browser OAuth, APIs, or URLs | *"Connect Slack and Gmail via Browser OAuth, and watch https://competitor.com/pricing."* | `liftoff auth slack` / `/connect` |
 | Share with teammates | *"Give alex@company.com Editor access and leadership Viewer access."* | `/share` |
 | Trigger an immediate run | *"Run my cloud agent right now."* | `/run-now` |
 
@@ -71,7 +71,7 @@ liftoff preview
 Prefer configuring settings in a browser window? Start the local-only Setup Studio (`127.0.0.1`, disabled in production):
 
 ```bash
-cd ~/CloudAgents/my-cloud-agent && npm run setup
+cd ~/CloudAgents/my-cloud-agent && liftoff setup
 ```
 
 <div class="liftoff-themed-diagram">

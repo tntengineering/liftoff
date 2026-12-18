@@ -37,7 +37,7 @@
 - [**Local AI SQLite Bridge (`liftoff mcp`)**](#local-mcp-brain): Local Claude Desktop, Claude Code, Codex, and Gemini sessions query your cloud agent's pre-analyzed SQLite database and team notes in milliseconds instead of re-polling external APIs.
 - [**Subscriptions or Open-Source Models ($0 Token Bills)**](#subscription-only-billing): Run on flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** browser sign-ins (with per-token API keys stripped at runtime), or run self-hosted models via **Ollama**, **vLLM**, **LM Studio**, **llama.cpp**, or **OpenCode**.
 - [**Multi-Account Bounce-Back, Usage Alerts & Mid-Task Resume**](#multi-account-failover): Chain 2, 3, or 4+ backup accounts across the same model (`codex:seat1 -> codex:seat2 -> codex:seat3`) or across models (`-> claude -> gemini -> ollama`) with rescued mid-task checkpoints, Slack/Teams alerts, and selectable **Automatic Cascade** or **Pause & Advise** policies.
-- [**16+ Zero-Code Connectors, Web Page Watcher & Local MCP Sync**](#zero-code-connectors): Watch any public web page for pricing or changelog diffs with zero API keys (`web-diff`), or connect **Clay**, **Gmail**, **Outlook**, **Zendesk**, **ServiceNow**, **GitHub**, **Jira**, **Linear**, **Notion**, **Slack**, **Microsoft Teams**, **ClickUp**, **HubSpot**, read-only **Postgres/MySQL/SQLite**, and signed webhooks.
+- [**Universal Connectors, Browser OAuth & Local MCP Sync**](#zero-code-connectors): Connect any **MCP server**, **REST or GraphQL API**, **signed webhook**, **read-only Postgres/MySQL/SQLite database**, **public web URL** (`web-diff` zero-API watcher), or **Browser OAuth** workspace (**Slack**, **Microsoft Teams**, **Gmail**, **Outlook**, **GitHub**, **Linear**, **HubSpot**, **Jira**, **Zendesk**, **ServiceNow**), with API tokens available as a developer fallback.
 - [**URL-First Artifact Replication**](#claude-artifacts): Paste a link to a `.html` or React `.jsx`/`.tsx` Artifact, Gist, or web prototype to host it behind Google Sign-In or Cloudflare Access with live SQLite state and unlimited snapshot history.
 - [**Deploy Anywhere**](#deploy-anywhere): 1-command provisioning for **Google Cloud**, **AWS Lightsail (+ S3)**, **Microsoft Azure**, **DigitalOcean**, **Cloudflare (R2 + Containers)**, **Linode (Akamai)**, **Fly.io**, **Hetzner / any SSH Linux VPS**, or **Docker Compose**.
 - [**Fleet Control & Live Infra Cost (`/cost`)**](#fleet-and-cost): Co-host additional agents on an existing server for **$0.00/mo extra compute**, check VM RAM headroom and exact next-tier price deltas, link cross-cloud peers over HTTPS, and stop idle GCP VMs to **$0.00/mo**.
@@ -134,26 +134,30 @@ Adding data sources, signed webhooks, or MCP tools requires zero code edits, and
 
 | Integration Mode | Built-In Providers | How It Works |
 |---|---|---|
-| **Local MCP Sync (`sync-local`)** | MCP servers in **Claude Desktop**, **Claude Code**, **Codex**, **Gemini CLI**, or **Cursor** | Copies local MCPs into `agent/workspace/.mcp.json`, scrubs inline tokens into `${ENV_VAR}` + gitignored `.secrets.env`, and skips circular self-links. |
-| **Inbound Data Pollers (`sources`)** | **Clay**, **Gmail**, **Outlook**, **Zendesk**, **ServiceNow**, **GitHub**, **Jira** (JQL), **Linear**, **Slack**, **ClickUp**, **HubSpot**, **REST JSON URLs** | Polled incrementally with SQLite cursors, scrubbed for secrets, and cached by canonical SHA-256. |
+| **Browser OAuth 2.0 + PKCE (`liftoff auth`)** | **Slack**, **Microsoft Teams**, **Gmail**, **Outlook (M365)**, **HubSpot**, **Linear**, **GitHub** | Opens official browser sign-in, stores refresh tokens in `0600` `.secrets.env` (auto-refreshed before runs), and offers `--token` / webhook URLs as a developer fallback. |
+| **Local MCP Sync (`sync-local`)** | Any MCP server in **Claude Desktop**, **Claude Code**, **Codex**, **Gemini CLI**, or **Cursor** | Copies local MCPs into `agent/workspace/.mcp.json`, scrubs inline tokens into `${ENV_VAR}` + gitignored `.secrets.env`, and skips circular self-links. |
+| **Inbound APIs & Web Watcher (`sources`)** | **Any REST/GraphQL JSON URL**, **Web Page Watcher (`web-diff`)**, **Gmail**, **Outlook**, **Zendesk**, **ServiceNow**, **GitHub**, **Jira**, **Linear**, **Slack**, **ClickUp**, **HubSpot** | Polled incrementally with SQLite cursors, scrubbed for secrets, and cached by canonical SHA-256. |
 | **Read-Only Databases (`sql-poll`)** | **PostgreSQL**, **MySQL**, **SQLite** | Enforces a read-only `SELECT` / `WITH` guard (`default_transaction_read_only=on`) so agents answer warehouse questions without write access. |
-| **Signed Inbound Webhooks (`/api/webhooks/inbound/:id`)** | **Clay**, **GitHub**, **Slack Events** (`v0=`), **Stripe** (`t=,v1=`), **HMAC-SHA256** | Verifies signatures (`timingSafeEqual` + replay window), stores scrubbed payloads, and supports `?trigger=1` immediate runs. |
+| **Signed Webhooks & Replies (`/api/webhooks/*`)** | **Any HMAC-SHA256 source**, **GitHub**, **Slack Events** (`v0=`), **Teams** (`HMAC`), **Stripe** (`t=,v1=`), **Zapier / n8n / Make** | Verifies cryptographic signatures (`timingSafeEqual` + replay window), stores scrubbed payloads, and handles two-way replies at `/api/webhooks/reply`. |
 | **Outbound Digests (`notifications`)** | **Microsoft Teams**, **Slack**, **Generic Webhook** (Zapier, Make, n8n, PagerDuty) | Dispatches action-required summaries when scheduled or on-demand runs finish. |
-| **Workspace MCP Presets (`--mcp`)** | **Clay**, **PostgreSQL**, **Google Drive**, **Stripe**, **GitHub**, **Linear**, **Notion**, **Slack**, **HubSpot**, **ClickUp** | Pre-wires `agent/workspace/.mcp.json` with credentials loaded into RAM `tmpfs` via `/secrets`. |
+| **Workspace MCP Presets (`--mcp`)** | **PostgreSQL**, **GitHub**, **Slack**, **Linear**, **Notion**, **Google Drive**, **Stripe**, **HubSpot**, **ClickUp**, or any custom MCP | Pre-wires `agent/workspace/.mcp.json` with credentials loaded into RAM `tmpfs` via `/secrets`. |
 
-> **`@Claude` in Slack vs. LiftOff:** Tagging `@Claude` in Slack answers one reactive question inside a thread. LiftOff runs **unattended on a schedule or webhook**, joins signals across Clay, SQL, CRMs, and issue trackers into **unlimited SQLite or Postgres memory**, follows your **Shared Playbook**, and updates a permanent team workspace.
+> **`@Claude` in Slack vs. LiftOff:** Tagging `@Claude` in Slack answers one reactive question inside a thread. LiftOff runs **unattended on a schedule or webhook**, joins signals across your APIs, MCPs, SQL databases, email, and issue trackers into **unlimited SQLite or Postgres memory**, follows your **Shared Playbook**, and updates a permanent team workspace.
 
 <details>
-<summary><strong>CLI reference</strong></summary>
+<summary><strong>Multi-runtime CLI reference (Node, Python, Go, Rust)</strong></summary>
 
 ```bash
-npm run agent:connect -- sync-local
-npm run agent:connect -- clay
-npm run agent:connect -- gmail --target "is:unread label:vip"
-npm run agent:connect -- sql-postgres --target "SELECT id, title, summary FROM accounts WHERE arr > 50000"
-npm run agent:connect -- jira --target "project = ENG AND statusCategory != Done"
-npm run agent:connect -- teams-digest
-npm run agent:connect -- clay --mcp
+# Any installed liftoff runtime (Node / npx, Python / uvx, Go, or Rust):
+liftoff auth slack
+liftoff auth gmail
+liftoff connect sync-local
+liftoff connect web-diff --target "https://competitor.com/pricing"
+liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
+liftoff connect inbound-webhook --target "events"
+liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts WHERE arr > 50000"
+liftoff connect jira --target "project = ENG AND statusCategory != Done"
+liftoff connect teams-digest
 ```
 </details>
 
@@ -362,7 +366,7 @@ Manage cloud and local agents from Claude Desktop, Claude Code, Codex, or Gemini
 | **`/agents`** | Adds co-hosted agents ($0 extra on the same server), lists fleet status, removes agents, or edits team roles. |
 | **`/pause`** | Pauses or resumes schedules (stopping unshared GCP VMs to $0.00/mo compute). |
 | **`/cost`** | Calculates monthly and month-to-date server spend across clouds. |
-| **`/connect`** | Wires Slack, Teams, Clay, HubSpot, Jira, Linear, GitHub, SQL, webhooks, local MCPs, or Artifact URLs. |
+| **`/connect`** | Wires Browser OAuth (Slack, Teams, Gmail, Outlook), REST/GraphQL APIs, SQL, webhooks, local MCPs, or Artifact URLs. |
 | **`/learn <rule>`** | Adds a permanent learned rule, reviews override proposals, or compacts memory. |
 | **`/switch-account`** | Switches accounts or models, configures 2 to 4+ backup bounce-back chains, or resumes paused usage checkpoints. |
 | **`/share user@company.com`** | Grants or revokes Google Sign-In access to your web dashboard. |
@@ -410,41 +414,47 @@ flowchart LR
 ## Shipped Milestones
 
 - [x] **Automated Cloud Provisioners:** 1-command provisioning for GCP ([`deploy/provision-gcp.sh`](deploy/provision-gcp.sh)), DigitalOcean ([`deploy/provision-digitalocean.sh`](deploy/provision-digitalocean.sh)), Cloudflare R2 + Containers ([`deploy/provision-cloudflare.sh`](deploy/provision-cloudflare.sh)), Fly.io + Tigris S3 ([`deploy/provision-fly.sh`](deploy/provision-fly.sh)), and AWS Lightsail ([`deploy/provision-lightsail.sh`](deploy/provision-lightsail.sh)).
-- [x] **Enterprise & GTM Connectors, Read-Only SQL, Signed Webhooks & Local MCP Sync:** Native Clay, Gmail, Outlook, Zendesk, ServiceNow, read-only Postgres/MySQL/SQLite pollers, HMAC-SHA256 / Slack / Stripe webhook verification, and 1-click local MCP import.
+- [x] **Universal Connectors, Browser OAuth, Read-Only SQL, Signed Webhooks & Local MCP Sync:** Browser OAuth PKCE (`slack`, `teams`, `gmail`, `outlook`, `hubspot`, `linear`, `github` with developer token fallback), zero-API `web-diff` page watcher, read-only Postgres/MySQL/SQLite pollers, HMAC-SHA256 / Slack / Teams / Stripe webhook verification, and 1-click local MCP import.
 - [x] **Multi-Account Bounce-Back Chains, Action Queue, Peer Mesh & Watchdog:** 2 to 4+ account failover (`automatic` and `pause` policies) with mid-task continuation checkpoints, human-approved staged actions, cross-cloud peer mesh, and VM RAM headroom checks.
 
 ---
 
 <a id="developer-cli"></a>
-## Developer CLI Quickstart
+## Developer CLI Quickstart (Node, Python, Go, or Rust)
 
-> **Prerequisite:** Node.js **`>= 22.13.0`** (Node 24 LTS recommended; uses built-in `node:sqlite`).
+LiftOff ships zero-dependency CLIs across **Node.js (`>= 22.13`)**, **Python (`>= 3.10`)**, **Go (`>= 1.22`)**, and **Rust**:
 
 ```bash
-npm run agent:init
-npm run agent:doctor
-AGENT_CLI=mock npm run agent:run
-npm run agent:serve
-# Optional local Setup Studio:
-npm run setup
+# Node.js (full UI + MCP studio + built-in node:sqlite):
+npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
+
+# Python (built-in sqlite3, zero PyPI deps):
+uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"
+
+# Go (~4 MB static binary + low-RAM VM trigger watcher):
+go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff bootstrap "My Cloud Agent"
+
+# Rust (zero external crates, pure std binary):
+cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"
 ```
 
 | Command | Description |
 |---|---|
 | `liftoff deploy -c <cloud>` | Unified multi-cloud provisioner (`gcp`, `cloudflare`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `ssh`, `docker`) with `$0` Free-Tier Failsafe and `--model <tag>` VM auto-install. |
+| `liftoff auth <provider>` | 1-click Browser OAuth 2.0 + PKCE sign-in for `slack`, `teams`, `gmail`, `outlook`, `hubspot`, `linear`, and `github` (or `--token` fallback for devs). |
+| `liftoff connect <source>` | Configures any REST/GraphQL API (`http-json`), web page watcher (`web-diff`), signed webhook (`inbound-webhook`), SQL DB (`sql-postgres`), local MCP sync (`sync-local`), or MCP preset (`--mcp`). |
+| `liftoff recipes` / `liftoff preview` | Applies ready-made Starter Recipes and runs a 100% read-only Practice Preview Card before scheduling. |
+| `liftoff reply "<message>"` | Two-way command & webhook router: `Approve [act-id]`, `Assign <id> to @owner`, or `Learn: <rule>`. |
+| `liftoff import-artifact <url/file>` | Replicates an Artifact URL or local `.html`/`.jsx` file into `agent/artifact/`. |
+| `liftoff agents <cmd>` | Fleet and role manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`). |
+| `liftoff cost` | Monthly and month-to-date infrastructure cost report (`--fleet`, `--live`, `--json`). |
 | `liftoff models <list\|install>` | Lists open-weight VM models and installs loopback Ollama (`127.0.0.1:11434`) locally or on `--gcp` / `--ssh` VMs. |
-| `liftoff security-audit` | Runs 8-point security, SSRF firewall, secret hygiene (`--fix`), outbound SQLite scan, and SHA-256 `security_audit_log` verification. |
-| `npm run setup` | Starts the optional local Setup Studio (`http://127.0.0.1:8080/setup`). |
-| `npm run agent:fleet -- <cmd>` | Fleet and role manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`). |
-| `npm run agent:cost` | Monthly and month-to-date infrastructure cost report (`--fleet`, `--live`, `--json`). |
-| `npm run agent:mcp-install` | Registers LiftOff's stdio MCP server in Claude Desktop, Claude Code, Codex, and Gemini CLI. |
-| `npm run agent:connect -- <p>` | Configures a connector, digest webhook, local MCP sync, or MCP preset. |
-| `npm run agent:artifact -- <u/f>` | Replicates an Artifact URL or local `.html`/`.jsx` file into `agent/artifact/`. |
-| `npm run agent:import -- <dir>` | Imports an existing local agent folder into `agent/workspace/` (skipping `.env` and keys). |
-| `npm run agent:cloud -- <cmd>` | Cloud operations (`preflight`, `deploy`, `switch-account`, `status`, `run-now`, `logs`, `share`, `add-secret`). |
-| `npm run agent:doctor` | Checks `node:sqlite`, subscription auth, API-key stripping, and storage access. |
-| `npm run agent:run` | Executes `sync -> collect -> evaluate -> workspace -> gates -> publish`. |
-| `npm run agent:serve` | Starts the stateless HTTP dashboard and JSON API server. |
+| `liftoff security-audit` | Runs 12-point security, SSRF firewall, secret hygiene (`--fix`), outbound SQLite scan, and SHA-256 `security_audit_log` verification. |
+| `liftoff install-mcp` | Registers LiftOff's stdio MCP server in Claude Desktop, Claude Code, Codex, and Gemini CLI. |
+| `liftoff import <dir>` | Imports an existing local agent folder into `agent/workspace/` (skipping `.env` and keys). |
+| `liftoff setup` | Starts the optional local Setup Studio (`http://127.0.0.1:8080/setup`). |
+| `liftoff doctor` | Checks SQLite, subscription auth, API-key stripping, and storage access. |
+| `liftoff run` / `liftoff serve` | Executes an autonomous evaluation pass (`run`) or starts the stateless HTTP dashboard (`serve`). |
 
 ---
 

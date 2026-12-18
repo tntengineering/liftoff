@@ -41,7 +41,7 @@ jobs:
           gcloud builds submit \
             --project="${{ vars.GCP_PROJECT_ID }}" \
             --region="${REGION}" \
-            --config=cloudbuild.yaml \
+            --config=deploy/cloudbuild.gcp.yaml \
             --substitutions="_REGION=${REGION},_REPO=${SLUG},_IMAGE=agent,_UI_SERVICE=${SLUG}-ui,_TAG=${GITHUB_SHA},_DEPLOY_CLOUD_RUN=false" \
             --suppress-logs \
             .

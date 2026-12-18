@@ -39,6 +39,14 @@ import {
   runPracticePreview,
   STARTER_RECIPES,
 } from "../onboarding/recipes.ts";
+import {
+  buildOAuthAuthorizationUrl,
+  inspectAllOAuthProviders,
+  inspectOAuthProviderStatus,
+  normalizeOAuthProvider,
+  runLoopbackOAuthBrowserFlow,
+  saveDeveloperTokenFallback,
+} from "../onboarding/oauth-connect.ts";
 import { OPEN_MODEL_CATALOG } from "../onboarding/open-models.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { runSecurityAudit } from "../security/audit.ts";
@@ -695,6 +703,38 @@ export const LIFTOFF_MCP_TOOLS = [
           target: {
             type: "string",
             description: "Optional action webhook URL override when approving a staged action.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_oauth_connect",
+      description:
+        "OAuth-first connection concierge for Slack, Microsoft Teams, Google Gmail, Microsoft 365 Outlook, HubSpot, Linear, and GitHub! Always prefer Browser OAuth (`start_browser_oauth`, or `sync_local_connectors` if already signed into local Claude/Codex MCP) so users click Allow in their browser without touching tokens; offer `save_token_fallback` only as an optional developer fallback.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["status", "preview_url", "start_browser_oauth", "save_token_fallback"],
+            description: "Default 'status'. Use 'start_browser_oauth' to open browser OAuth sign-in, or 'save_token_fallback' if a developer provides a token/webhook URL.",
+          },
+          provider: {
+            type: "string",
+            description: "Provider: slack | teams | gmail | outlook | hubspot | linear | github.",
+          },
+          client_id: {
+            type: "string",
+            description: "Optional workspace OAuth Client ID if not yet stored.",
+          },
+          token_fallback: {
+            type: "string",
+            description: "Developer fallback API token or webhook URL when action is 'save_token_fallback'.",
           },
           agent: {
             type: "string",
@@ -1517,6 +1557,59 @@ export async function executeLiftoffMcpTool(
       });
       syncedCache.delete(`${repoDir}::${config.slug}`);
       return mcpTextResult(out, !out.ok);
+    }
+
+    if (toolName === "liftoff_oauth_connect") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const act = typeof args.action === "string" ? args.action : "status";
+      const providerRaw = typeof args.provider === "string" ? args.provider.trim() : "";
+
+      if (act === "status") {
+        const statuses = providerRaw
+          ? [inspectOAuthProviderStatus(repoDir, providerRaw)]
+          : inspectAllOAuthProviders(repoDir);
+        return mcpTextResult({
+          recommendedFlow: "browser_oauth_pkce_first_with_token_fallback_for_devs",
+          providers: statuses,
+        });
+      }
+
+      if (!providerRaw) {
+        throw new Error("Provide `provider` (slack | teams | gmail | outlook | hubspot | linear | github).");
+      }
+
+      if (act === "save_token_fallback") {
+        const saved = saveDeveloperTokenFallback({
+          repoDir,
+          providerRaw,
+          tokenOrWebhook: String(args.token_fallback ?? ""),
+        });
+        return mcpTextResult(saved);
+      }
+
+      if (act === "preview_url") {
+        const provider = normalizeOAuthProvider(providerRaw);
+        const built = buildOAuthAuthorizationUrl({
+          repoDir,
+          provider,
+          redirectUri: "http://127.0.0.1:8080/setup/oauth/callback",
+          clientIdOverride: typeof args.client_id === "string" ? args.client_id : undefined,
+        });
+        return mcpTextResult({
+          provider,
+          authorizeUrl: built.authorizeUrl,
+        });
+      }
+
+      const connected = await runLoopbackOAuthBrowserFlow({
+        repoDir,
+        providerRaw,
+        clientIdOverride: typeof args.client_id === "string" ? args.client_id : undefined,
+      });
+      return mcpTextResult(connected);
     }
 
     if (toolName === "liftoff_security_audit") {

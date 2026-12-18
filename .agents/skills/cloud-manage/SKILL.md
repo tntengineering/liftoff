@@ -30,9 +30,10 @@ description: >-
   - Pause / resume an agent: `npm run --silent agent:fleet -- pause [slug]` or `resume [slug]`
   - Remove an agent (ask simple confirmation first!): `npm run --silent agent:fleet -- remove <slug> --cloud`
   - Manage specialist sub-agents in Team mode: `npm run --silent agent:fleet -- add-role | pause-role | resume-role | remove-role <role>`
-- **"Connect Slack / ClickUp / HubSpot / Linear / Notion / Watch a Website" or "Move my Claude Artifact" (`/connect`):**
-  - Connectors, zero-API web page watchers (`web-diff`), & Slack/Teams digests: `npm run --silent agent:connect -- <web-diff|slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|teams-digest|webhook> [--target <id/url>] [--mcp]`
-  - Host a `.html` or `.jsx` Claude Artifact live at `/`: `npm run --silent agent:artifact -- "<path-or-url>"`
+- **"Connect Slack / Teams / Gmail / Outlook / Any API, Webhook, SQL DB, or MCP" or "Move my Claude Artifact" (`/connect`):**
+  - **Always offer Browser OAuth first** for Slack, Microsoft Teams, Google Gmail, Microsoft 365 Outlook, HubSpot, Linear, and GitHub via `liftoff_oauth_connect` (`liftoff auth <provider>`), or reuse existing local MCP sign-ins via `liftoff connect sync-local`. Offer `--token` / webhook URLs only as an optional fallback for developers!
+  - Universal connectors, zero-API web page watchers (`web-diff`), REST/GraphQL APIs (`http-json`), signed webhooks (`inbound-webhook`), & SQL pollers (`sql-postgres`): `liftoff connect <web-diff|http-json|inbound-webhook|sql-postgres|slack|github|jira|linear|hubspot|zendesk|servicenow|slack-digest|teams-digest|webhook> [--target <id/url>] [--mcp]`
+  - Host a `.html` or `.jsx` Claude Artifact live at `/`: `liftoff import-artifact "<path-or-url>"`
 - **"Approve that Slack draft", "Assign sig-101 to @maya", or "Learn: Always ignore staging alerts":**
   Call the `liftoff_handle_reply` MCP tool (or run `node ./bin/liftoff.mjs reply "<message>"`) to approve/dismiss staged actions, claim/assign items, or teach Playbook rules in one step.
 - **Teach a new permanent rule or review self-improvement:**

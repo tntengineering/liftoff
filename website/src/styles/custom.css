@@ -210,6 +210,68 @@ header.header {
   display: none !important;
 }
 
+/* Synchronized multi-runtime command tabs across Starlight docs */
+.runtime-tabs {
+  margin: 1.25rem 0;
+  border: 1px solid var(--sl-color-hairline);
+  background: var(--sl-color-black);
+}
+.runtime-tabs .rt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+  border-bottom: 1px solid var(--sl-color-hairline);
+  background: var(--sl-color-gray-6);
+}
+.runtime-tabs .rt-tab {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--sl-color-gray-2);
+  font-family: var(--sl-font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  margin: 0;
+}
+.runtime-tabs .rt-tab:hover {
+  border-color: var(--sl-color-gray-4);
+  color: var(--sl-color-white);
+}
+.runtime-tabs .rt-tab[aria-selected="true"] {
+  background: #E32A01;
+  border-color: #E32A01;
+  color: #FFFFFF;
+  font-weight: 700;
+}
+.runtime-tabs .rt-panel {
+  margin: 0;
+  padding: 0;
+}
+.runtime-tabs .rt-panel[hidden] {
+  display: none !important;
+}
+.runtime-tabs .rt-panel pre {
+  margin: 0 !important;
+  padding: 0.95rem 1.1rem !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: var(--sl-color-black) !important;
+  color: var(--sl-color-text) !important;
+  font-family: var(--sl-font-mono);
+  font-size: 0.82rem;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+.runtime-tabs .rt-panel pre code {
+  border: none !important;
+  padding: 0 !important;
+  background: transparent !important;
+  font-size: inherit;
+}
+
 a[href],
 button:not(:disabled),
 summary,
