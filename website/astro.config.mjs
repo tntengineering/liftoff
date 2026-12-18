@@ -53,10 +53,12 @@ export default defineConfig({
         {
           label: "Operations & architecture",
           items: [
+            { label: "Multi-cloud deploy & failsafe", slug: "deploy" },
+            { label: "Security & secret isolation", slug: "security" },
             { label: "Migrating a local agent", slug: "migrating" },
             { label: "Google Cloud operations", slug: "gcp-operations" },
             { label: "Portable UI & multi-cloud", slug: "ui-deployment" },
-            { label: "Security & SQLite architecture", slug: "architecture" },
+            { label: "SQLite runtime architecture", slug: "architecture" },
             { label: "Design system", slug: "design-system" },
           ],
         },

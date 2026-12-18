@@ -5,6 +5,7 @@ import type { SubscriptionCliExecutor } from "../cli-runner/executor.ts";
 import type { CliFailoverEvent } from "../cli-runner/failover.ts";
 import type { AgentConfig, CliProvider } from "../config.ts";
 import { scrubSecrets } from "../security/redact.ts";
+import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
 import { AgentDatabase } from "../storage/db.ts";
 import { loadConnectorsConfig } from "./connectors.ts";
@@ -14,6 +15,7 @@ export type WatchdogIssueKind =
   | "connector_auth_failed"
   | "quota_exhausted"
   | "quota_paused_advisory"
+  | "free_tier_upgrade_needed"
   | "stale_heartbeat"
   | "pipeline_exception";
 
@@ -442,10 +444,26 @@ export async function runWatchdogHealthCheck(opts: {
           severity: "critical",
           summary: `Silent schedule miss detected: last run (${lastRunId ?? "unknown"}) finished ${hoursSinceLastRun}h ago (threshold: ${config.watchdog.maxStaleHours}h).`,
           remediation:
-            "Check runner VM status with '/status' or restart the timer via 'npm run agent:cloud -- run-now'.",
+            "Check runner VM status with '/status' or restart the timer via 'liftoff cloud run-now'.",
         });
       }
     }
+  }
+
+  // Alert (without silently auto-scaling into paid compute) when a $0.00/mo free container/VM hits memory ceiling.
+  try {
+    const costRep = estimateAgentInfraCost(config.repoDir);
+    if (costRep.capacity.freeTierUpgradeRequired && costRep.capacity.recommendedUpgrade) {
+      const up = costRep.capacity.recommendedUpgrade;
+      issues.push({
+        kind: "free_tier_upgrade_needed",
+        severity: costRep.capacity.status === "upgrade_recommended" ? "critical" : "warning",
+        summary: `Free-tier host (${costRep.hostSummary}, $0.00/mo) reached ${costRep.capacity.utilizationPercent}% estimated RAM (${costRep.capacity.estimatedPeakRamMb} MB / ${costRep.capacity.totalRamMb} MB). Paid auto-resize is blocked until you approve.`,
+        remediation: `Approve resize to ${up.nextTierLabel} (+$${up.monthlyDeltaUsd.toFixed(2)}/mo): liftoff deploy -c ${costRep.platform === "lightsail" ? "aws" : costRep.platform} --machine ${up.nextTierId} --allow-paid`,
+      });
+    }
+  } catch {
+    // Capacity probe is advisory during watchdog run
   }
 
   const lastAlertSentAt = await dispatchWatchdogAlert({

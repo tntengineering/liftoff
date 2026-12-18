@@ -47,8 +47,13 @@ description: >-
     4. If already deployed to the cloud, push the updated setting quietly via `npm run agent:cloud -- deploy`.
   - **For a standard cloud browser sign-in swap (e.g. personal -> work):**
     `npm run agent:cloud -- switch-account [claude|codex|gemini]`
-- **Push updated rules, connectors, or schedule to the cloud (zero GitHub needed):**
-  `npm run agent:cloud -- deploy` (or `./deploy/deploy-ssh-vm.sh` for SSH servers)
+- **Push updated rules, connectors, open-source models, or deploy to any cloud (zero GitHub needed):**
+  - Unified multi-cloud deploy (starts on `$0.00/mo` free infra and pauses before any paid container/VM unless `--allow-paid` is approved):
+    `node ./bin/liftoff.mjs deploy -c <gcp|cloudflare|aws|azure|digitalocean|linode|fly|hetzner|ssh|docker> [--model qwen3:0.6b]` (or call `liftoff_deploy_cloud`).
+  - Install or switch open-weight models on an existing VM (bound strictly to loopback `127.0.0.1:11434`):
+    `node ./bin/liftoff.mjs models install <qwen3:0.6b|gemma3:4b|qwen3:8b> [--gcp | --ssh user@ip]`
+- **Run a security & secret-isolation check ("Is my agent secure?" / "How are secrets handled?"):**
+  Run `node ./bin/liftoff.mjs security-audit` (or call `liftoff_security_audit`) and summarize RAM-only `/run/<slug>` `tmpfs` secrets, SSRF `169.254.169.254` metadata firewall, read-only prompt-injection sandboxing, and the SHA-256 hash-chained `security_audit_log`.
 - **Check health, live URL, logs, or trigger an immediate run:**
   `npm run agent:cloud -- status` | `logs` | `run-now`
 - **Share or revoke Google Sign-In dashboard access:**

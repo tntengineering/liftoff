@@ -17,6 +17,8 @@
 - [Connectors, SQL & Artifacts](https://tntengineering.github.io/liftoff/connectors-and-artifacts/)
 - [Multi-Agent Teams](https://tntengineering.github.io/liftoff/multi-agent-teams/)
 - [Fleet, Capacity & Cost](https://tntengineering.github.io/liftoff/fleet-and-cost/)
+- [Multi-Cloud Deploy & Free-Tier Failsafe](https://tntengineering.github.io/liftoff/deploy/)
+- [Security & Secret Isolation](https://tntengineering.github.io/liftoff/security/)
 - [Migrating a Local Agent](https://tntengineering.github.io/liftoff/migrating/)
 - [Google Cloud Operations](https://tntengineering.github.io/liftoff/gcp-operations/)
 - [Portable UI & Multi-Cloud](https://tntengineering.github.io/liftoff/ui-deployment/)

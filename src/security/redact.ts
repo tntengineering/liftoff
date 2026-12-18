@@ -48,6 +48,14 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; regex: RegExp }> = [
     regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
   },
   {
+    name: "Azure Storage AccountKey",
+    regex: /\bAccountKey=[A-Za-z0-9+/]{40,}={0,2}/gi,
+  },
+  {
+    name: "DigitalOcean / HubSpot / Stripe API token",
+    regex: /\b(?:dop_v1_[a-f0-9]{64}|doo_v1_[a-f0-9]{64}|pat-(?:na1|eu1)-[0-9a-f-]{32,}|rk_(?:live|test)_[A-Za-z0-9]{20,})\b/g,
+  },
+  {
     name: "Google OAuth / API key",
     regex: /\b(?:ya29\.[A-Za-z0-9_-]{24,}|AIza[0-9A-Za-z_-]{35})\b/g,
   },

@@ -24,7 +24,13 @@ import { type CliProvider, loadConfig, parseEnvFileContent } from "../config.ts"
 import { syncLocalMcpsToWorkspace } from "./sync-local.ts";
 import { replicateArtifactToCloudAgent } from "../onboarding/artifact-replicator.ts";
 import { runOnboardingPreflight, saveWizardSettings } from "../onboarding/cloud-ops.ts";
+import {
+  BillingFailsafeBlockedError,
+  runUnifiedCloudDeploy,
+} from "../onboarding/deployer.ts";
+import { OPEN_MODEL_CATALOG } from "../onboarding/open-models.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
+import { runSecurityAudit } from "../security/audit.ts";
 import {
   addFleetAgent,
   discoverFleetDirectories,
@@ -519,14 +525,73 @@ export const LIFTOFF_MCP_TOOLS = [
           type: "string",
           description: "Optional channel ID, JQL, repo, or webhook/API URL for `add_connector`.",
         },
-        share_host: {
-          type: "boolean",
-          description:
-            "For `create_agent`: default true so the new agent shares your existing server at $0/mo extra infra cost.",
+          share_host: {
+            type: "boolean",
+            description:
+              "For `create_agent`: default true so the new agent shares your existing server at $0/mo extra infra cost.",
+          },
         },
       },
     },
-  },
+    {
+      name: "liftoff_deploy_cloud",
+      description:
+        "Deploys a LiftOff agent to any cloud provider (`gcp`, `cloudflare`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `ssh`, `docker`) using Free-Tier-First defaults ($0.00/mo). Automatically installs open-weight Ollama models on the VM when `model` is set, and pauses with an exact +$X.XX/mo Billing Failsafe advisory before creating any paid container/VM unless `allow_paid: true` is explicitly approved by the user.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["cloud"],
+        properties: {
+          agent: { type: "string", description: "Optional agent slug." },
+          cloud: {
+            type: "string",
+            description:
+              "Cloud provider: gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker.",
+          },
+          model: {
+            type: "string",
+            description:
+              "Optional open-weight Ollama model to auto-install on the VM (e.g. 'qwen3:0.6b' for 1 GB free VMs, or 'gemma3:4b' / 'qwen3:8b' for 4-8 GB VMs).",
+          },
+          machine: {
+            type: "string",
+            description: "Optional VM/container tier override (e.g. 'e2-micro', 'Standard_B1s', 'cx22').",
+          },
+          region: { type: "string", description: "Optional cloud region override." },
+          ssh_target: {
+            type: "string",
+            description: "SSH user@ip when `cloud` is 'ssh'.",
+          },
+          no_ui: { type: "boolean", description: "Deploy headless runner only without web UI." },
+          allow_paid: {
+            type: "boolean",
+            description:
+              "Set true ONLY after the user explicitly approves leaving the $0.00/mo free tier.",
+          },
+          dry_run: {
+            type: "boolean",
+            description:
+              "Set true to preview the Free-Tier Failsafe assessment, open-model RAM footprint, and provisioning command before running.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_security_audit",
+      description:
+        "Runs LiftOff's 8-point security & secret isolation audit: verifies API-key billing strip, read-only prompt-injection sandbox, secret file permissions & tmpfs isolation, SSRF 169.254.169.254 cloud metadata firewall, Free-Tier Billing Failsafe, outbound SQLite secret scan, SHA-256 hash-chained `security_audit_log` integrity, and loopback-only open-weight model binding.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          agent: { type: "string", description: "Optional agent slug." },
+          fix_permissions: {
+            type: "boolean",
+            description: "When true, tightens .env / .secrets.env permissions to 0600.",
+          },
+        },
+      },
+    },
 ] as const;
 
 export interface McpServerContextOptions {
@@ -1162,6 +1227,53 @@ export async function executeLiftoffMcpTool(
       }
 
       throw new Error(`Unsupported action "${act}" for liftoff_configure_agent.`);
+    }
+
+    if (toolName === "liftoff_deploy_cloud") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      try {
+        const res = runUnifiedCloudDeploy({
+          repoDir,
+          cloudRaw: typeof args.cloud === "string" ? args.cloud : "gcp",
+          model: typeof args.model === "string" ? args.model : undefined,
+          machine: typeof args.machine === "string" ? args.machine : undefined,
+          region: typeof args.region === "string" ? args.region : undefined,
+          sshTarget: typeof args.ssh_target === "string" ? args.ssh_target : undefined,
+          noUi: Boolean(args.no_ui),
+          allowPaid: Boolean(args.allow_paid),
+          dryRun: Boolean(args.dry_run),
+        });
+        return mcpTextResult({
+          ...res,
+          availableOpenModels: OPEN_MODEL_CATALOG,
+        });
+      } catch (err) {
+        if (err instanceof BillingFailsafeBlockedError) {
+          return mcpTextResult({
+            status: "billing_failsafe_confirmation_required",
+            failsafe: err.evaluation,
+            advisoryMessage: err.message,
+            instructionForAssistant:
+              "Explain the monthly cost difference and the $0.00/mo free-tier options to the user in plain English, and ask for explicit approval before calling liftoff_deploy_cloud with allow_paid: true.",
+          });
+        }
+        throw err;
+      }
+    }
+
+    if (toolName === "liftoff_security_audit") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const report = runSecurityAudit({
+        repoDir,
+        fixPermissions: Boolean(args.fix_permissions),
+      });
+      return mcpTextResult(report, report.overallStatus === "fail");
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

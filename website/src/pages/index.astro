@@ -30,16 +30,16 @@ import ollamaLogo from "../assets/logos/ollama.svg";
 const base = "/liftoff";
 
 const heroCloudButtons = [
-  { label: "Google Cloud", logo: gcpLogo, hostCmd: "./deploy/provision-gcp.sh", lightChip: false },
-  { label: "AWS", logo: awsLogo, hostCmd: "./deploy/provision-lightsail.sh", lightChip: true },
-  { label: "Azure", logo: azureLogo, hostCmd: "./deploy/provision-azure.sh", lightChip: false },
-  { label: "DigitalOcean", logo: doLogo, hostCmd: "./deploy/provision-digitalocean.sh", lightChip: false },
-  { label: "Cloudflare", logo: cfLogo, hostCmd: "./deploy/provision-cloudflare.sh", lightChip: false },
-  { label: "Linode", logo: linodeLogo, hostCmd: "./deploy/provision-linode.sh", lightChip: false },
-  { label: "Fly.io", logo: flyLogo, hostCmd: "./deploy/provision-fly.sh", lightChip: false },
-  { label: "Hetzner", logo: hetznerLogo, hostCmd: "./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP", lightChip: false },
-  { label: "Railway", logo: railwayLogo, hostCmd: "docker compose up -d --build", lightChip: true },
-  { label: "Docker", logo: dockerLogo, hostCmd: "docker compose up -d --build", lightChip: false },
+  { label: "Google Cloud", logo: gcpLogo, cloudId: "gcp", lightChip: false },
+  { label: "AWS", logo: awsLogo, cloudId: "aws", lightChip: true },
+  { label: "Azure", logo: azureLogo, cloudId: "azure", lightChip: false },
+  { label: "DigitalOcean", logo: doLogo, cloudId: "digitalocean", lightChip: false },
+  { label: "Cloudflare", logo: cfLogo, cloudId: "cloudflare", lightChip: false },
+  { label: "Linode", logo: linodeLogo, cloudId: "linode", lightChip: false },
+  { label: "Fly.io", logo: flyLogo, cloudId: "fly", lightChip: false },
+  { label: "Hetzner", logo: hetznerLogo, cloudId: "hetzner", lightChip: false },
+  { label: "Railway", logo: railwayLogo, cloudId: "docker", lightChip: true },
+  { label: "Docker", logo: dockerLogo, cloudId: "docker", lightChip: false },
 ];
 
 const connectors = [
@@ -71,9 +71,10 @@ const docsLinks = [
   { title: "Connectors, SQL & Artifacts", href: `${base}/connectors-and-artifacts/`, path: "/connectors-and-artifacts/" },
   { title: "Multi-agent teams", href: `${base}/multi-agent-teams/`, path: "/multi-agent-teams/" },
   { title: "Fleet, capacity & cost", href: `${base}/fleet-and-cost/`, path: "/fleet-and-cost/" },
+  { title: "Multi-cloud deploy & failsafe", href: `${base}/deploy/`, path: "/deploy/" },
+  { title: "Security & secret isolation", href: `${base}/security/`, path: "/security/" },
   { title: "Migrating a local agent", href: `${base}/migrating/`, path: "/migrating/" },
-  { title: "Google Cloud operations", href: `${base}/gcp-operations/`, path: "/gcp-operations/" },
-  { title: "Security & SQLite architecture", href: `${base}/architecture/`, path: "/architecture/" },
+  { title: "SQLite runtime architecture", href: `${base}/architecture/`, path: "/architecture/" },
 ];
 ---
 
@@ -1438,6 +1439,120 @@ const docsLinks = [
         color: var(--ink);
       }
 
+      .deploy-dual-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 740px) {
+        .deploy-dual-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .deploy-pane {
+        background: var(--surface);
+        padding: 16px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .deploy-pane-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .deploy-pane-label {
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: var(--ink);
+      }
+      .deploy-pane .cmd-surface {
+        background: var(--surface-cell);
+        min-height: 74px;
+      }
+
+      /* Band 8: Security & Secret Isolation */
+      .security-layout {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 960px) {
+        .security-layout {
+          grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+        }
+      }
+      .security-audit-col {
+        background: var(--surface);
+        padding: 22px 16px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      @media (min-width: 640px) {
+        .security-audit-col {
+          padding: 26px 26px;
+        }
+      }
+      .sec-posture-list {
+        display: grid;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+      }
+      .sec-posture-row {
+        background: var(--surface-cell);
+        padding: 9px 12px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--ink);
+      }
+      .sec-pass-tag {
+        padding: 2px 6px;
+        border-radius: 2px;
+        background: var(--ok-bg);
+        color: var(--ok-fg);
+        font-weight: 700;
+        font-size: 0.7rem;
+        flex-shrink: 0;
+      }
+      .security-matrix {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 640px) {
+        .security-matrix {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .security-cell {
+        background: var(--surface-cell);
+        padding: 20px 18px;
+        min-width: 0;
+      }
+      .security-cell p {
+        margin: 0;
+        font-size: 0.88rem;
+        color: var(--ink-muted);
+        line-height: 1.55;
+      }
+
       /* Band 8: Hosted Starlight Documentation Grid */
       .docs-grid {
         display: grid;
@@ -1561,9 +1676,9 @@ const docsLinks = [
         <nav class="primary-nav" aria-label="Primary">
           <a href={`${base}/overview/`}>Docs</a>
           <a href={`${base}/getting-started/`}>Quickstart</a>
-          <a href={`${base}/subscriptions-and-failover/`}>Failover</a>
+          <a href={`${base}/deploy/`}>Deploy</a>
+          <a href={`${base}/security/`}>Security</a>
           <a href={`${base}/connectors-and-artifacts/`}>Connectors</a>
-          <a href="#deploy-section">Clouds</a>
           <a href="https://github.com/tntengineering/liftoff">GitHub</a>
           <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
             Dark theme
@@ -1684,8 +1799,8 @@ const docsLinks = [
                 <button
                   type="button"
                   class="hero-cloud-btn"
-                  data-target-cmd={c.hostCmd}
-                  aria-label={`View ${c.label} deploy command`}
+                  data-target-cloud={c.cloudId}
+                  aria-label={`View ${c.label} deploy options`}
                 >
                   <img
                     class:list={["brand-logo-img", { "logo-chip-light": c.lightChip }]}
@@ -2092,9 +2207,9 @@ const docsLinks = [
         </div>
       </section>
 
-      <!-- Band 7: Interactive Cloud Host Selector (All 9 Clouds with Official Logos) -->
+      <!-- Band 7: Interactive Cloud Host Selector (Chat Prompt + liftoff deploy -c <cloud> + Free-Tier Failsafe) -->
       <section class="band section-pad reveal-band" id="deploy-section" aria-labelledby="deploy-heading">
-        <h2 id="deploy-heading">Our scripts, inside your cloud</h2>
+        <h2 id="deploy-heading">Deploy to any cloud from chat or CLI</h2>
 
         <div class="host-layout">
           <div class="host-list" role="tablist" aria-label="Cloud providers">
@@ -2103,9 +2218,13 @@ const docsLinks = [
               class="host-btn"
               role="tab"
               aria-selected="true"
-              data-cmd="./deploy/provision-gcp.sh"
-              data-cost="$0.00/mo (US Always-Free e2-micro) or ~$6.91/mo standard"
-              data-storage="GCS + Secret Manager tmpfs + optional Cloud Run IAP"
+              data-cloud="gcp"
+              data-prompt="Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade."
+              data-cmd="liftoff deploy -c gcp"
+              data-model-cmd="liftoff deploy -c gcp --model qwen3:0.6b"
+              data-cost="$0.00/mo Always-Free e2-micro (us-east1) • alerts before paid resize"
+              data-storage="GCS + RAM tmpfs Secret Manager + optional Cloud Run IAP"
+              data-failsafe="Starts at $0.00/mo; pauses for --allow-paid before any paid VM tier"
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -2113,67 +2232,20 @@ const docsLinks = [
                 </span>
                 <span>Google Cloud</span>
               </span>
-              <code>gcp</code>
+              <code>-c gcp</code>
             </button>
             <button
               type="button"
               class="host-btn"
               role="tab"
               aria-selected="false"
-              data-cmd="./deploy/provision-lightsail.sh"
-              data-cost="$3.50 to $5.00/mo AWS Lightsail (+ optional S3 & SSM)"
-              data-storage="Ubuntu 24.04 + S3 state sync + SSM SecureString"
-            >
-              <span class="host-btn-label">
-                <span class="brand-logo-badge logo-chip-light">
-                  <img class="brand-logo-sm" src={awsLogo.src} alt="" width="18" height="18" />
-                </span>
-                <span>AWS (Lightsail / S3)</span>
-              </span>
-              <code>aws</code>
-            </button>
-            <button
-              type="button"
-              class="host-btn"
-              role="tab"
-              aria-selected="false"
-              data-cmd="./deploy/provision-azure.sh"
-              data-cost="$0.00/mo (12-mo free tier) or ~$7.59/mo Standard_B1s"
-              data-storage="Azure Ubuntu 24.04 LTS VM + NSG + systemd timers"
-            >
-              <span class="host-btn-label">
-                <span class="brand-logo-badge">
-                  <img class="brand-logo-sm" src={azureLogo.src} alt="" width="18" height="18" />
-                </span>
-                <span>Microsoft Azure</span>
-              </span>
-              <code>azure</code>
-            </button>
-            <button
-              type="button"
-              class="host-btn"
-              role="tab"
-              aria-selected="false"
-              data-cmd="./deploy/provision-digitalocean.sh"
-              data-cost="$4.00 to $6.00/mo Droplet (shared across co-hosted agents)"
-              data-storage="Ubuntu 24.04 systemd + Spaces S3 or local SQLite"
-            >
-              <span class="host-btn-label">
-                <span class="brand-logo-badge">
-                  <img class="brand-logo-sm" src={doLogo.src} alt="" width="18" height="18" />
-                </span>
-                <span>DigitalOcean</span>
-              </span>
-              <code>do</code>
-            </button>
-            <button
-              type="button"
-              class="host-btn"
-              role="tab"
-              aria-selected="false"
-              data-cmd="./deploy/provision-cloudflare.sh"
-              data-cost="$0.00 to $5.00/mo (R2 <10 GB & Access <=50 users free tiers)"
-              data-storage="Zero-egress R2 + Containers + Cloudflare Access"
+              data-cloud="cloudflare"
+              data-prompt="Deploy my agent state and Zero-Trust UI to Cloudflare on the $0 free tier."
+              data-cmd="liftoff deploy -c cloudflare"
+              data-model-cmd="liftoff deploy -c gcp --model qwen3:0.6b"
+              data-cost="$0.00/mo Free Tier (R2 <10 GB + Access <=50 seats) • alerts before paid plan"
+              data-storage="Zero-egress R2 + Containers + Cloudflare Zero Trust Access"
+              data-failsafe="Starts at $0.00/mo; blocks Workers Paid ($5/mo) unless approved"
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -2181,16 +2253,83 @@ const docsLinks = [
                 </span>
                 <span>Cloudflare</span>
               </span>
-              <code>cf</code>
+              <code>-c cf</code>
             </button>
             <button
               type="button"
               class="host-btn"
               role="tab"
               aria-selected="false"
-              data-cmd="./deploy/provision-linode.sh"
-              data-cost="$5.00/mo Nanode 1 GB (shared across co-hosted agents)"
+              data-cloud="aws"
+              data-prompt="Deploy my agent to AWS Lightsail on the free micro tier and alert me before any paid resize."
+              data-cmd="liftoff deploy -c aws"
+              data-model-cmd="liftoff deploy -c aws --model qwen3:0.6b"
+              data-cost="$0.00/mo first 90 days (micro_3_0 1 GB; $5.00/mo standard after)"
+              data-storage="Ubuntu 24.04 + S3 state sync + SSM SecureString"
+              data-failsafe="Defaults to free micro_3_0; pauses before paid Lightsail bundles"
+            >
+              <span class="host-btn-label">
+                <span class="brand-logo-badge logo-chip-light">
+                  <img class="brand-logo-sm" src={awsLogo.src} alt="" width="18" height="18" />
+                </span>
+                <span>AWS (Lightsail / S3)</span>
+              </span>
+              <code>-c aws</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cloud="azure"
+              data-prompt="Deploy my agent to Microsoft Azure on the free Standard_B1s tier and alert me before paid upgrades."
+              data-cmd="liftoff deploy -c azure"
+              data-model-cmd="liftoff deploy -c azure --model qwen3:0.6b"
+              data-cost="$0.00/mo 12-mo free tier (Standard_B1s 1 GB; $7.59/mo standard after)"
+              data-storage="Azure Ubuntu 24.04 LTS VM + NSG + systemd timers"
+              data-failsafe="Defaults to free Standard_B1s; pauses before paid B1ms/B2s sizes"
+            >
+              <span class="host-btn-label">
+                <span class="brand-logo-badge">
+                  <img class="brand-logo-sm" src={azureLogo.src} alt="" width="18" height="18" />
+                </span>
+                <span>Microsoft Azure</span>
+              </span>
+              <code>-c azure</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cloud="digitalocean"
+              data-prompt="Deploy my agent to DigitalOcean and confirm the monthly Droplet price with me before creating it."
+              data-cmd="liftoff deploy -c digitalocean --allow-paid"
+              data-model-cmd="liftoff deploy -c digitalocean --model qwen3:0.6b --allow-paid"
+              data-cost="$6.00/mo 1 GB Droplet ($0.00/mo extra per co-hosted agent)"
+              data-storage="Ubuntu 24.04 systemd + Cloudflare R2 ($0) or local SQLite"
+              data-failsafe="Paid host: failsafe quotes $6.00/mo + $0 free options before creating"
+            >
+              <span class="host-btn-label">
+                <span class="brand-logo-badge">
+                  <img class="brand-logo-sm" src={doLogo.src} alt="" width="18" height="18" />
+                </span>
+                <span>DigitalOcean</span>
+              </span>
+              <code>-c do</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cloud="linode"
+              data-prompt="Deploy my agent to Linode and confirm the $5/mo Nanode cost before creating the server."
+              data-cmd="liftoff deploy -c linode --allow-paid"
+              data-model-cmd="liftoff deploy -c linode --model qwen3:0.6b --allow-paid"
+              data-cost="$5.00/mo Nanode 1 GB ($0.00/mo extra per co-hosted agent)"
               data-storage="Akamai / Linode Ubuntu 24.04 + Object Storage S3"
+              data-failsafe="Paid host: failsafe quotes $5.00/mo + $0 free options before creating"
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -2198,16 +2337,20 @@ const docsLinks = [
                 </span>
                 <span>Linode (Akamai)</span>
               </span>
-              <code>linode</code>
+              <code>-c linode</code>
             </button>
             <button
               type="button"
               class="host-btn"
               role="tab"
               aria-selected="false"
-              data-cmd="./deploy/provision-fly.sh"
-              data-cost="$1.94 to $5.70/mo Fly Machine"
+              data-cloud="fly"
+              data-prompt="Deploy my agent to Fly.io and confirm the monthly Machine cost before launching."
+              data-cmd="liftoff deploy -c fly --allow-paid"
+              data-model-cmd="liftoff deploy -c fly --model qwen3:0.6b --allow-paid"
+              data-cost="~$3.19/mo Fly Machine (512 MB to 1 GB RAM)"
               data-storage="Fly Machines + Tigris S3 + token or Access auth"
+              data-failsafe="Paid host: failsafe quotes $3.19/mo + $0 free options before creating"
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -2215,16 +2358,20 @@ const docsLinks = [
                 </span>
                 <span>Fly.io</span>
               </span>
-              <code>fly</code>
+              <code>-c fly</code>
             </button>
             <button
               type="button"
               class="host-btn"
               role="tab"
               aria-selected="false"
-              data-cmd="./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP"
-              data-cost="~$4.50/mo Hetzner / Vultr ($0 extra per co-hosted agent)"
-              data-storage="Any Debian/Ubuntu SSH host + systemd timers"
+              data-cloud="hetzner"
+              data-prompt="Deploy my agent to Hetzner Cloud with gemma3:4b installed on the VM and confirm the monthly cost."
+              data-cmd="liftoff deploy -c hetzner --allow-paid"
+              data-model-cmd="liftoff deploy -c hetzner --model gemma3:4b --allow-paid"
+              data-cost="~$4.50/mo CX22 (4 GB RAM, fits 3B-4B open-weight models)"
+              data-storage="Hetzner Ubuntu 24.04 + loopback Ollama + systemd timers"
+              data-failsafe="Paid host: failsafe quotes $4.50/mo + $0 free options before creating"
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -2232,16 +2379,20 @@ const docsLinks = [
                 </span>
                 <span>Hetzner / SSH VPS</span>
               </span>
-              <code>ssh</code>
+              <code>-c hetzner</code>
             </button>
             <button
               type="button"
               class="host-btn"
               role="tab"
               aria-selected="false"
-              data-cmd="docker compose up -d --build"
+              data-cloud="docker"
+              data-prompt="Start my agent in Docker Compose on this host with $0 extra cloud cost."
+              data-cmd="liftoff deploy -c docker"
+              data-model-cmd="liftoff deploy -c docker --model qwen3:1.7b"
               data-cost="$0.00/mo on existing Docker / Railway / Render / Coolify host"
               data-storage="Local volume or any S3-compatible bucket"
+              data-failsafe="$0.00/mo on your existing container host"
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -2249,30 +2400,156 @@ const docsLinks = [
                 </span>
                 <span>Docker / Railway / Render</span>
               </span>
-              <code>docker</code>
+              <code>-c docker</code>
             </button>
           </div>
 
           <div class="host-detail" id="host-detail-panel" role="tabpanel" aria-live="polite">
-            <div>
-              <div class="tab-strip">
-                <span id="host-cost-label" style="font-family:var(--font-mono);font-size:0.82rem;color:var(--ink);">
-                  $0.00/mo (US Always-Free e2-micro) or ~$6.91/mo standard
-                </span>
-                <button type="button" class="copy-btn" id="copy-host-btn">Copy command</button>
+            <div class="tab-strip" style="margin-bottom:0;">
+              <span id="host-cost-label" style="font-family:var(--font-mono);font-size:0.82rem;color:var(--ink);font-weight:700;">
+                $0.00/mo Always-Free e2-micro (us-east1) • alerts before paid resize
+              </span>
+            </div>
+
+            <div class="deploy-dual-grid">
+              <div class="deploy-pane">
+                <div class="deploy-pane-head">
+                  <span class="deploy-pane-label">Ask in Claude, Codex, or Gemini</span>
+                  <button type="button" class="copy-btn" id="copy-host-prompt-btn">Copy prompt</button>
+                </div>
+                <pre class="cmd-surface" id="host-prompt-code">Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade.</pre>
+                <div class="copy-status" id="copy-host-prompt-status" aria-live="polite"></div>
               </div>
-              <pre class="cmd-surface" id="host-cmd-code">./deploy/provision-gcp.sh</pre>
-              <div class="copy-status" id="copy-host-status" aria-live="polite"></div>
+
+              <div class="deploy-pane">
+                <div class="deploy-pane-head">
+                  <span class="deploy-pane-label">Terminal CLI</span>
+                  <button type="button" class="copy-btn" id="copy-host-btn">Copy command</button>
+                </div>
+                <pre class="cmd-surface" id="host-cmd-code">liftoff deploy -c gcp</pre>
+                <div class="copy-status" id="copy-host-status" aria-live="polite"></div>
+              </div>
             </div>
 
             <div class="host-specs">
-              <div><strong>Storage &amp; auth:</strong> <span id="host-storage-label">GCS + Secret Manager tmpfs + optional Cloud Run IAP</span></div>
+              <div><strong>Billing failsafe:</strong> <span id="host-failsafe-label">Starts at $0.00/mo; pauses for --allow-paid before any paid VM tier</span></div>
+              <div><strong>Auto-install open model:</strong> <code id="host-model-label">liftoff deploy -c gcp --model qwen3:0.6b</code></div>
+              <div><strong>Storage &amp; auth:</strong> <span id="host-storage-label">GCS + RAM tmpfs Secret Manager + optional Cloud Run IAP</span></div>
               <div><strong>AI token billing:</strong> $0.00/mo (API keys stripped by default)</div>
             </div>
 
             <div class="cta-row">
-              <a class="inline-doc-link" href={`${base}/gcp-operations/`}>GCP operations runbook</a>
-              <a class="inline-doc-link" href={`${base}/ui-deployment/`}>Multi-cloud &amp; UI guide</a>
+              <a class="inline-doc-link" href={`${base}/deploy/`}>Multi-cloud deploy &amp; failsafe guide</a>
+              <a class="inline-doc-link" href={`${base}/security/`}>Security &amp; secret isolation</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 8: Security & Secret Isolation Architecture -->
+      <section class="band section-pad reveal-band" id="security-section" aria-labelledby="security-heading">
+        <h2 id="security-heading">Zero-persistence secrets and runtime isolation</h2>
+
+        <div class="security-layout">
+          <div class="security-audit-col">
+            <div>
+              <div class="tab-strip">
+                <div class="tablist-inline" role="tablist" aria-label="Security verification method">
+                  <button
+                    type="button"
+                    class="tab-btn"
+                    role="tab"
+                    id="sec-tab-prompt"
+                    aria-selected="true"
+                    aria-controls="sec-cmd-code"
+                    data-cmd="Run a security audit on my cloud agent and verify zero leaked secrets."
+                  >
+                    Prompt
+                  </button>
+                  <button
+                    type="button"
+                    class="tab-btn"
+                    role="tab"
+                    id="sec-tab-cli"
+                    aria-selected="false"
+                    aria-controls="sec-cmd-code"
+                    data-cmd="liftoff security-audit --fix"
+                  >
+                    CLI
+                  </button>
+                </div>
+                <button type="button" class="copy-btn" id="copy-sec-btn">Copy</button>
+              </div>
+              <pre class="cmd-surface" id="sec-cmd-code">Run a security audit on my cloud agent and verify zero leaked secrets.</pre>
+              <div class="copy-status" id="copy-sec-status" aria-live="polite"></div>
+            </div>
+
+            <div class="sec-posture-list" aria-label="Automated security checks">
+              <div class="sec-posture-row">
+                <span class="sec-pass-tag">PASS</span>
+                <span>/run/&lt;slug&gt; RAM tmpfs secrets (chmod 0600, wiped on exit)</span>
+              </div>
+              <div class="sec-posture-row">
+                <span class="sec-pass-tag">PASS</span>
+                <span>SSRF &amp; 169.254.169.254 cloud metadata firewall active</span>
+              </div>
+              <div class="sec-posture-row">
+                <span class="sec-pass-tag">PASS</span>
+                <span>AGENT_SANDBOX=read-only prompt-injection boundary</span>
+              </div>
+              <div class="sec-posture-row">
+                <span class="sec-pass-tag">PASS</span>
+                <span>Outbound SQLite scanForSecrets() + HOLD.md kill-switch</span>
+              </div>
+              <div class="sec-posture-row">
+                <span class="sec-pass-tag">PASS</span>
+                <span>SHA-256 hash-chained security_audit_log verified</span>
+              </div>
+              <div class="sec-posture-row">
+                <span class="sec-pass-tag">PASS</span>
+                <span>Open-weight Ollama bound to 127.0.0.1:11434 (0 public ports)</span>
+              </div>
+            </div>
+
+            <a class="inline-doc-link" href={`${base}/security/`}>Read security &amp; secret isolation docs</a>
+          </div>
+
+          <div class="security-matrix">
+            <div class="security-cell">
+              <h3>RAM-only tmpfs secret vault</h3>
+              <p>
+                Cloud runs materialize Secret Manager tokens into <code>/run/&lt;slug&gt;/agent.env</code> in RAM with <code>chmod 0600</code> and wipe them on exit. Zero API keys sit on persistent disks or Docker layers.
+              </p>
+            </div>
+            <div class="security-cell">
+              <h3>SSRF &amp; cloud metadata firewall</h3>
+              <p>
+                <code>assertSafeExternalUrl()</code> blocks <code>169.254.169.254</code>, <code>metadata.google.internal</code>, <code>fd00:ec2::254</code>, RFC1918 private LANs, and local daemon ports across connectors, webhooks, and HTTP redirects.
+              </p>
+            </div>
+            <div class="security-cell">
+              <h3>Read-only prompt sandboxes</h3>
+              <p>
+                Untrusted emails, tickets, and webhooks evaluate inside <code>AGENT_SANDBOX=read-only</code> subprocesses and single-statement <code>SELECT</code> / <code>WITH</code> SQL guards with <code>default_transaction_read_only=on</code>.
+              </p>
+            </div>
+            <div class="security-cell">
+              <h3>Inbound scrub &amp; HOLD.md gate</h3>
+              <p>
+                <code>scrubSecrets()</code> redacts cloud keys, OAuth tokens, and URL query credentials on ingest. Before any cloud upload, <code>db.scanForSecrets()</code> inspects all SQLite tables and aborts with <code>HOLD.md</code> on any match.
+              </p>
+            </div>
+            <div class="security-cell">
+              <h3>Credential-free web UI</h3>
+              <p>
+                The optional dashboard reads <code>db/agent.db</code> in read-only mode behind Google IAP, Cloudflare Access, or Bearer auth. The UI container holds zero LLM sessions and zero Slack, CRM, or database keys.
+              </p>
+            </div>
+            <div class="security-cell">
+              <h3>Hash-chained audit &amp; approvals</h3>
+              <p>
+                Publication blocks, billing failsafe checks, and human-approved staged actions (<code>ACTION_QUEUE_ENABLED=true</code>) append to a tamper-evident SHA-256 chain in <code>security_audit_log</code>.
+              </p>
             </div>
           </div>
         </div>
@@ -2479,7 +2756,9 @@ const docsLinks = [
           });
         }
         bindCopy("copy-install-btn", "install-code", "copy-install-status");
+        bindCopy("copy-host-prompt-btn", "host-prompt-code", "copy-host-prompt-status");
         bindCopy("copy-host-btn", "host-cmd-code", "copy-host-status");
+        bindCopy("copy-sec-btn", "sec-cmd-code", "copy-sec-status");
 
         // 6. Hero install method switcher
         const installTabs = Array.from(document.querySelectorAll('[id^="install-tab-"]'));
@@ -2501,6 +2780,30 @@ const docsLinks = [
               e.preventDefault();
               const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : installTabs.length - 1)) % installTabs.length;
               selectInstallTab(installTabs[nextIdx], true);
+            }
+          });
+        });
+
+        // 6b. Security audit method switcher (Prompt vs CLI)
+        const secTabs = Array.from(document.querySelectorAll('[id^="sec-tab-"]'));
+        const secCode = document.getElementById("sec-cmd-code");
+        const secStatus = document.getElementById("copy-sec-status");
+        function selectSecTab(tab, moveFocus) {
+          secTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+          if (secCode) {
+            secCode.textContent = tab.getAttribute("data-cmd") || "";
+            replayAnimation(secCode, "cmd-animate");
+          }
+          if (secStatus) secStatus.textContent = "";
+          if (moveFocus) tab.focus();
+        }
+        secTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => selectSecTab(tab, false));
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : secTabs.length - 1)) % secTabs.length;
+              selectSecTab(secTabs[nextIdx], true);
             }
           });
         });
@@ -2601,18 +2904,26 @@ const docsLinks = [
           searchInput.addEventListener("input", applyConnectorFilter);
         }
 
-        // 10. Cloud host selector with smooth detail transition
+        // 10. Cloud host selector with smooth detail transition (Prompt + CLI + Failsafe + Open Model)
         const hostBtns = Array.from(document.querySelectorAll(".host-btn"));
+        const hostPrompt = document.getElementById("host-prompt-code");
         const hostCmd = document.getElementById("host-cmd-code");
+        const hostModel = document.getElementById("host-model-label");
         const hostCost = document.getElementById("host-cost-label");
         const hostStorage = document.getElementById("host-storage-label");
+        const hostFailsafe = document.getElementById("host-failsafe-label");
+        const hostPromptStatus = document.getElementById("copy-host-prompt-status");
         const hostStatus = document.getElementById("copy-host-status");
         const hostPanel = document.getElementById("host-detail-panel");
         function selectHost(btn, moveFocus) {
           hostBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
+          if (hostPrompt) hostPrompt.textContent = btn.getAttribute("data-prompt") || "";
           if (hostCmd) hostCmd.textContent = btn.getAttribute("data-cmd") || "";
+          if (hostModel) hostModel.textContent = btn.getAttribute("data-model-cmd") || "";
           if (hostCost) hostCost.textContent = btn.getAttribute("data-cost") || "";
           if (hostStorage) hostStorage.textContent = btn.getAttribute("data-storage") || "";
+          if (hostFailsafe) hostFailsafe.textContent = btn.getAttribute("data-failsafe") || "";
+          if (hostPromptStatus) hostPromptStatus.textContent = "";
           if (hostStatus) hostStatus.textContent = "";
           replayAnimation(hostPanel, "cmd-animate");
           if (moveFocus) btn.focus();
@@ -2633,8 +2944,8 @@ const docsLinks = [
         const deploySection = document.getElementById("deploy-section");
         heroCloudBtns.forEach((btn) => {
           btn.addEventListener("click", () => {
-            const cmd = btn.getAttribute("data-target-cmd") || "";
-            const match = hostBtns.find((hb) => hb.getAttribute("data-cmd") === cmd);
+            const cloudId = btn.getAttribute("data-target-cloud") || "";
+            const match = hostBtns.find((hb) => hb.getAttribute("data-cloud") === cloudId);
             if (match) selectHost(match, false);
             if (deploySection) {
               const reduced = document.documentElement.getAttribute("data-motion") === "paused";

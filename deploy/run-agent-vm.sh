@@ -164,6 +164,10 @@ elif [[ "${AGENT_CLI}" == "gemini" ]]; then
     echo "ERROR: Google Gemini subscription auth is not active. Run './deploy/connect-subscription.sh --cli gemini' from your computer." >&2
     exit 2
   fi
+elif [[ "${AGENT_CLI}" == "ollama" ]]; then
+  if ! curl -fsSL "http://127.0.0.1:11434/api/tags" >/dev/null 2>&1 && [[ -f "${APP_DIR}/deploy/install-open-model.sh" ]]; then
+    bash "${APP_DIR}/deploy/install-open-model.sh" "${AGENT_MODEL:-qwen3:0.6b}"
+  fi
 fi
 
 # 5. Execute pipeline under single-writer flock

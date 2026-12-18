@@ -132,6 +132,8 @@ jobs:
           try {
             const urls = [
               "http://127.0.0.1:4321/liftoff/",
+              "http://127.0.0.1:4321/liftoff/deploy/",
+              "http://127.0.0.1:4321/liftoff/security/",
               "http://127.0.0.1:4321/liftoff/getting-started/",
               "http://127.0.0.1:8788/setup",
             ];
@@ -202,18 +204,27 @@ jobs:
               if (!emptyVisible) throw new Error("Connector empty state did not display");
               await page.fill("#connector-search", "");
 
-              // Cloud host selector & hero cloud provider logo jump-and-select (AWS, Azure, Linode, Cloudflare)
-              for (const expectedCmd of [
-                "./deploy/provision-lightsail.sh",
-                "./deploy/provision-azure.sh",
-                "./deploy/provision-linode.sh",
-                "./deploy/provision-cloudflare.sh",
+              // Cloud host selector & hero cloud provider logo jump-and-select (AWS, Azure, Linode, Cloudflare, Hetzner)
+              for (const [cloudId, expectedCmd] of [
+                ["aws", "liftoff deploy -c aws"],
+                ["azure", "liftoff deploy -c azure"],
+                ["linode", "liftoff deploy -c linode"],
+                ["cloudflare", "liftoff deploy -c cloudflare"],
+                ["hetzner", "liftoff deploy -c hetzner"],
               ]) {
-                await page.click(`.hero-cloud-btn[data-target-cmd="${expectedCmd}"]`);
+                await page.click(`.hero-cloud-btn[data-target-cloud="${cloudId}"]`);
                 const cmdTxt = await page.textContent("#host-cmd-code");
-                if (!cmdTxt || !cmdTxt.includes(expectedCmd)) {
-                  throw new Error(`Hero cloud logo failed for ${expectedCmd}, got ${cmdTxt}`);
+                const promptTxt = await page.textContent("#host-prompt-code");
+                if (!cmdTxt || !cmdTxt.includes(expectedCmd) || !promptTxt || promptTxt.length < 20) {
+                  throw new Error(`Hero cloud logo failed for ${cloudId}: cmd=${cmdTxt}, prompt=${promptTxt}`);
                 }
+              }
+
+              // Security audit tab switcher (Prompt -> CLI)
+              await page.click("#sec-tab-cli");
+              const secCmdTxt = await page.textContent("#sec-cmd-code");
+              if (!secCmdTxt || !secCmdTxt.includes("liftoff security-audit")) {
+                throw new Error(`Security CLI tab failed, got: ${secCmdTxt}`);
               }
 
               // Isometric 3D layer focus + scroll parallax + footer disclaimer check
@@ -235,8 +246,14 @@ jobs:
                 if (overflow) throw new Error(`Horizontal overflow detected at ${width}px on landing page`);
               }
 
-              // Navigate into branded Starlight docs, verify h2 has zero inline top-border bug, & verify 375px
+              // Navigate via topbar Deploy link -> verify cloud-agnostic /liftoff/deploy/ & /liftoff/security/
               await page.setViewportSize({ width: 1280, height: 860 });
+              await page.click('nav.primary-nav a[href="/liftoff/deploy/"]');
+              await page.waitForLoadState("networkidle");
+              if (!page.url().endsWith("/liftoff/deploy/")) {
+                throw new Error(`Topbar Deploy link did not open /liftoff/deploy/, got ${page.url()}`);
+              }
+              await page.goto("http://127.0.0.1:4321/liftoff/security/", { waitUntil: "networkidle" });
               await page.goto("http://127.0.0.1:4321/liftoff/getting-started/", { waitUntil: "networkidle" });
               const inlineH2Border = await page.$eval(
                 ".sl-heading-wrapper.level-h2 > h2",

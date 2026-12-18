@@ -141,9 +141,11 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         ctx,
       );
       const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools;
-      assert.equal(tools.length, 10);
+      assert.equal(tools.length, 12);
       assert.ok(tools.some((t) => t.name === "liftoff_manage_accounts"));
       assert.ok(tools.some((t) => t.name === "liftoff_configure_agent"));
+      assert.ok(tools.some((t) => t.name === "liftoff_deploy_cloud"));
+      assert.ok(tools.some((t) => t.name === "liftoff_security_audit"));
 
       // 3. liftoff_get_briefing (auto-discovers eng-desk from Home dir & syncs bucket SQLite!)
       const briefRes = await handleMcpJsonRpcMessage(

@@ -98,6 +98,17 @@ if ! command -v gemini >/dev/null 2>&1; then
   npm install -g @google/gemini-cli@latest
 fi
 
+# Auto-install open-weight Ollama model on loopback (127.0.0.1:11434) when configured
+if [[ "${AGENT_CLI}" == "ollama" || "${AGENT_FALLBACK_CLIS:-}" == *"ollama"* ]]; then
+  TARGET_OPEN_MODEL="${AGENT_MODEL:-qwen3:0.6b}"
+  for installer in "${APP_DIR}/deploy/install-open-model.sh" "${BASE_DIR}/repo/deploy/install-open-model.sh" "$(dirname "$0")/install-open-model.sh"; do
+    if [[ -f "${installer}" ]]; then
+      bash "${installer}" "${TARGET_OPEN_MODEL}"
+      break
+    fi
+  done
+fi
+
 # 4. Extract prebuilt `/app` from Artifact Registry image (no compilation on e2-micro)
 if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
   gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet >/dev/null 2>&1 || true

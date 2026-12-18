@@ -57,6 +57,22 @@ import {
   shareCloudUiAccess,
   storeCloudRuntimeSecret,
 } from "./onboarding/cloud-ops.ts";
+import {
+  BillingFailsafeBlockedError,
+  runUnifiedCloudDeploy,
+} from "./onboarding/deployer.ts";
+import {
+  evaluateFreeTierFailsafe,
+  formatFreeTierFailsafeMessage,
+} from "./onboarding/free-tier-guard.ts";
+import {
+  installOpenModelOnTarget,
+  OPEN_MODEL_CATALOG,
+} from "./onboarding/open-models.ts";
+import {
+  formatSecurityAuditText,
+  runSecurityAudit,
+} from "./security/audit.ts";
 import { estimateFleetInfraCost, formatFleetCostText } from "./onboarding/cost.ts";
 import {
   addFleetAgent,
@@ -89,6 +105,11 @@ Usage:
   liftoff <command> [options]
 
 Easy Onboarding & Day-2 Commands:
+  deploy -c <cloud>     Unified multi-cloud deploy (gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker)
+                        Starts on $0.00/mo free infra; pauses & alerts before any paid host unless --allow-paid is passed.
+                        Pass --model <tag> (e.g. qwen3:0.6b) to auto-install open-weight Ollama models on the VM.
+  models <subcommand>   Manage open-weight VM models (list | install <model> [--ssh user@ip | --gcp] [--dry-run])
+  security-audit        Run 8-point security, SSRF firewall, secret hygiene & SHA-256 audit-chain verification (--fix, --json)
   install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)
   create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
@@ -400,7 +421,111 @@ async function cmdCloud(
   }
 }
 
+async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: rawArgv,
+    allowPositionals: true,
+    options: {
+      cloud: { type: "string", short: "c" },
+      provider: { type: "string" },
+      model: { type: "string", short: "m" },
+      machine: { type: "string" },
+      region: { type: "string" },
+      target: { type: "string" },
+      "no-ui": { type: "boolean", default: false },
+      "storage-only": { type: "boolean", default: false },
+      "allow-paid": { type: "boolean", default: false },
+      "strict-free": { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "Usage: liftoff deploy -c <cloud> [options]",
+        "",
+        "Clouds (-c / --cloud):",
+        "  gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker",
+        "",
+        "Options:",
+        "  -c, --cloud <name>    Cloud provider target (default: gcp)",
+        "  -m, --model <tag>     Auto-install open-weight Ollama model on VM (e.g. qwen3:0.6b, gemma3:4b)",
+        "      --machine <size>  Optional VM/container tier override (e.g. e2-small, Standard_B1ms, cx32)",
+        "      --region <region> Optional region/location override",
+        "      --target <host>   SSH target user@ip when deploying with -c ssh",
+        "      --no-ui           Deploy headless runner only without web UI",
+        "      --storage-only    Configure R2/bucket state only (for -c cloudflare)",
+        "      --allow-paid      Confirm and approve leaving the $0.00/mo free tier",
+        "      --strict-free     Hard-block any deployment above $0.00/mo",
+        "      --dry-run         Validate Free-Tier Failsafe & print commands without provisioning",
+        "      --json            Emit structured JSON result",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const cloudRaw = values.cloud ?? values.provider ?? positionals[1] ?? "gcp";
+  try {
+    const res = runUnifiedCloudDeploy({
+      repoDir: process.cwd(),
+      cloudRaw,
+      model: values.model,
+      machine: values.machine,
+      region: values.region,
+      sshTarget: values.target,
+      noUi: values["no-ui"],
+      storageOnly: values["storage-only"],
+      allowPaid: values["allow-paid"],
+      strictFree: values["strict-free"],
+      dryRun: values["dry-run"],
+    });
+    if (values.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `[${res.status === "dry_run" ? "DRY RUN" : "DEPLOYED"}] ${res.failsafe.tierSummary} ($${res.failsafe.estimatedMonthlyUsd.toFixed(2)}/mo)`,
+      );
+      if (res.openModelInstalled) {
+        console.log(
+          `Open-weight VM model: ${res.openModelInstalled} (loopback 127.0.0.1:11434, 0 public ports)`,
+        );
+      }
+      console.log(`Provisioner: ${res.command}`);
+    }
+  } catch (err) {
+    if (err instanceof BillingFailsafeBlockedError) {
+      if (values.json) {
+        console.log(
+          JSON.stringify(
+            {
+              status: "blocked_by_billing_failsafe",
+              failsafe: err.evaluation,
+              message: err.message,
+            },
+            null,
+            2,
+          ),
+        );
+      } else {
+        console.error(err.message);
+      }
+      process.exitCode = 4;
+      return;
+    }
+    throw err;
+  }
+}
+
 async function main(): Promise<void> {
+  const firstArg = process.argv[2];
+  if (firstArg === "deploy" || firstArg === "deply") {
+    await handleUnifiedDeployCli(process.argv.slice(2));
+    return;
+  }
+
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -429,6 +554,10 @@ async function main(): Promise<void> {
       "purge-local": { type: "boolean", default: false },
       system: { type: "boolean", default: false },
       platform: { type: "string" },
+      ssh: { type: "string" },
+      gcp: { type: "boolean", default: false },
+      fix: { type: "boolean", default: false },
+      "allow-paid": { type: "boolean", default: false },
       "auth-env": { type: "string" },
       "interval-secs": { type: "string" },
       "dry-run": { type: "boolean", default: false },
@@ -450,6 +579,70 @@ async function main(): Promise<void> {
   switch (command) {
     case "init": {
       await cmdInit(process.cwd());
+      break;
+    }
+    case "models": {
+      const subMod = (positionals[1] ?? "list").toLowerCase();
+      if (subMod === "list") {
+        if (values.json) {
+          console.log(JSON.stringify({ models: OPEN_MODEL_CATALOG }, null, 2));
+        } else {
+          console.log("Open-Weight VM Models (auto-installed via loopback Ollama 127.0.0.1:11434):\n");
+          for (const m of OPEN_MODEL_CATALOG) {
+            const tierNote = m.fitsFreeOneGbVmWithSwap
+              ? "$0.00/mo 1 GB free VM eligible"
+              : `${m.recommendedHostRamMb / 1024} GB+ VM recommended`;
+            console.log(`  - ${m.id.padEnd(18)} ${m.label.padEnd(32)} (~${m.weightsRamMb} MB) [${tierNote}]`);
+          }
+          console.log("\nInstall on VM during deploy: liftoff deploy -c gcp --model qwen3:0.6b");
+          console.log("Install onto existing VM:    liftoff models install <model> [--ssh user@ip | --gcp]");
+        }
+        break;
+      }
+      if (subMod === "install") {
+        const modelArg = positionals[2];
+        if (!modelArg) {
+          throw new Error("Usage: liftoff models install <model:tag> [--ssh user@ip | --gcp] [--allow-paid] [--dry-run]");
+        }
+        if (values.gcp) {
+          const check = evaluateFreeTierFailsafe({
+            repoDir: process.cwd(),
+            cloud: "gcp",
+            requestedModel: modelArg,
+            allowPaidFlag: values["allow-paid"],
+          });
+          if (!check.allowedToProceed) {
+            console.error(formatFreeTierFailsafeMessage(check));
+            process.exitCode = 4;
+            break;
+          }
+        }
+        const installed = installOpenModelOnTarget({
+          repoDir: process.cwd(),
+          model: modelArg,
+          sshTarget: values.ssh ?? values.target,
+          gcpVm: values.gcp ?? false,
+          dryRun: values["dry-run"] ?? false,
+        });
+        console.log(JSON.stringify(installed, null, 2));
+        break;
+      }
+      throw new Error("Usage: liftoff models <list|install> [model:tag] [--ssh user@ip | --gcp] [--dry-run]");
+    }
+    case "security-audit":
+    case "security": {
+      const audit = runSecurityAudit({
+        repoDir: process.cwd(),
+        fixPermissions: values.fix ?? false,
+      });
+      if (values.json) {
+        console.log(JSON.stringify(audit, null, 2));
+      } else {
+        console.log(formatSecurityAuditText(audit));
+      }
+      if (audit.overallStatus === "fail") {
+        process.exitCode = 2;
+      }
       break;
     }
     case "mcp": {

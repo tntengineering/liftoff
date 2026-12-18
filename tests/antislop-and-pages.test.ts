@@ -206,11 +206,23 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="motion-toggle"'));
     assert.ok(landingAstro.includes('id="simulate-hop-btn"'));
     assert.ok(landingAstro.includes('id="trademark-disclaimer"'));
-    assert.ok(landingAstro.includes("./deploy/provision-azure.sh"));
-    assert.ok(landingAstro.includes("./deploy/provision-linode.sh"));
-    assert.ok(landingAstro.includes("./deploy/provision-lightsail.sh"));
+    assert.ok(landingAstro.includes('id="security-section"'));
+    assert.ok(landingAstro.includes('href={`${base}/deploy/`}>Deploy</a>'));
+    assert.ok(landingAstro.includes('href={`${base}/security/`}>Security</a>'));
+    assert.ok(landingAstro.includes("liftoff deploy -c cloudflare"));
+    assert.ok(landingAstro.includes("liftoff deploy -c azure"));
+    assert.ok(landingAstro.includes("liftoff deploy -c linode"));
+    assert.ok(landingAstro.includes("liftoff deploy -c aws"));
+    assert.ok(landingAstro.includes("liftoff deploy -c hetzner"));
+    assert.ok(landingAstro.includes("liftoff security-audit --fix"));
+    assert.ok(
+      !/vibe[-\s]?coder|non[-\s]?technical/i.test(landingAstro),
+      "Landing page must cater to both chat prompts and CLI without labeling users vibe coders or non-technicals",
+    );
     assert.ok(fs.existsSync(path.join(root, "deploy", "provision-azure.sh")));
     assert.ok(fs.existsSync(path.join(root, "deploy", "provision-linode.sh")));
+    assert.ok(fs.existsSync(path.join(root, "deploy", "provision-hetzner.sh")));
+    assert.ok(fs.existsSync(path.join(root, "deploy", "install-open-model.sh")));
 
     const svgImports = [...landingAstro.matchAll(/from\s+"\.\.\/assets\/([a-z0-9-]+\.svg)"/g)].map(
       (m) => m[1]!,

@@ -7,18 +7,19 @@ The LiftOff runner and web UI communicate strictly through object storage (`db/a
 
 ## Provisioning scripts by host
 
-| Host | Command | Storage & auth |
+| Host | Unified CLI command | Storage & auth |
 |---|---|---|
-| **Headless (no UI)** | `UI_ENABLED=false ./deploy/provision-gcp.sh --no-ui` | Runner + Slack/Teams/webhook alerts only |
-| **Google Cloud** | `./deploy/provision-gcp.sh` | GCS + Cloud Run + Google Cloud IAP |
-| **AWS Lightsail** | `./deploy/provision-lightsail.sh` | Ubuntu 24.04 instance + optional S3 & SSM |
-| **Microsoft Azure** | `./deploy/provision-azure.sh` | Ubuntu 24.04 LTS VM (`Standard_B1s`) + Azure NSG |
-| **DigitalOcean** | `./deploy/provision-digitalocean.sh` | Ubuntu 24.04 Droplet + Spaces S3 or local SQLite |
-| **Cloudflare** | `./deploy/provision-cloudflare.sh` | Zero-egress R2 + Containers + Cloudflare Access |
-| **Linode (Akamai)** | `./deploy/provision-linode.sh` | Nanode 1 GB Ubuntu 24.04 + Object Storage S3 |
-| **Fly.io** | `./deploy/provision-fly.sh` | Fly Machines + Tigris S3 + Token or Access auth |
-| **Any SSH Linux VPS** | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` | Hetzner, Vultr, or bare metal (`systemd`) |
-| **Docker Compose** | `docker compose up -d --build` | Coolify, Portainer, Railway, Render, or home lab |
+| **Headless (no UI)** | `liftoff deploy -c gcp --no-ui` | Runner + Slack/Teams/webhook alerts only |
+| **Google Cloud** | `liftoff deploy -c gcp` | `$0.00/mo` free `e2-micro` + GCS + Cloud Run IAP |
+| **Cloudflare** | `liftoff deploy -c cloudflare` | `$0.00/mo` zero-egress R2 + Containers + Cloudflare Access |
+| **AWS Lightsail** | `liftoff deploy -c aws` | `$0.00/mo` 90-day free `micro_3_0` Ubuntu 24.04 + S3/SSM |
+| **Microsoft Azure** | `liftoff deploy -c azure` | `$0.00/mo` 12-mo free `Standard_B1s` Ubuntu 24.04 + NSG |
+| **DigitalOcean** | `liftoff deploy -c digitalocean --allow-paid` | `$6.00/mo` Ubuntu 24.04 Droplet + Spaces S3 or local SQLite |
+| **Linode (Akamai)** | `liftoff deploy -c linode --allow-paid` | `$5.00/mo` Nanode 1 GB Ubuntu 24.04 + Object Storage S3 |
+| **Hetzner Cloud** | `liftoff deploy -c hetzner --allow-paid` | `~$4.50/mo` CX22 4 GB Ubuntu 24.04 + local/S3 SQLite |
+| **Fly.io** | `liftoff deploy -c fly --allow-paid` | `~$3.19/mo` Fly Machines + Tigris S3 + Token or Access auth |
+| **Any SSH Linux VPS** | `liftoff deploy -c ssh --target root@YOUR_SERVER_IP` | Existing Ubuntu/Debian server (`systemd`) |
+| **Docker Compose** | `liftoff deploy -c docker` | Coolify, Portainer, Railway, Render, or home lab |
 
 ## Zero-SDK S3 / R2 configuration
 

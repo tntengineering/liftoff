@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { AgentConfig } from "../config.ts";
+import { assertSafeExternalUrl } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import { readInboundWebhookEvents } from "../security/webhook-verify.ts";
 import type { AgentDatabase, AgentItemRecord, RunRecord } from "../storage/db.ts";
@@ -1303,6 +1304,7 @@ async function fetchFromSource(
     }
 
     case "http-json": {
+      const safeSourceUrl = assertSafeExternalUrl(src.url);
       const headers: Record<string, string> = { Accept: "application/json" };
       if (src.authEnvVar) {
         const tok = (process.env[src.authEnvVar] ?? "").trim();
@@ -1311,7 +1313,7 @@ async function fetchFromSource(
         }
         headers.Authorization = tok.toLowerCase().startsWith("bearer ") ? tok : `Bearer ${tok}`;
       }
-      const resp = await fetch(src.url, { headers, signal: AbortSignal.timeout(25_000) });
+      const resp = await fetch(safeSourceUrl.toString(), { headers, signal: AbortSignal.timeout(25_000) });
       if (!resp.ok) {
         throw new Error(`HTTP JSON connector "${src.id}" returned HTTP ${resp.status}`);
       }
@@ -1413,7 +1415,8 @@ export async function dispatchConfiguredNotifications(opts: {
     if (sink.type === "slack-webhook") {
       const url = (process.env[sink.webhookEnvVar ?? "SLACK_WEBHOOK_URL"] ?? "").trim();
       if (!url) continue;
-      const resp = await fetch(url, {
+      const safeUrl = assertSafeExternalUrl(url);
+      const resp = await fetch(safeUrl.toString(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: messageText }),
@@ -1436,7 +1439,8 @@ export async function dispatchConfiguredNotifications(opts: {
     } else if (sink.type === "teams-webhook") {
       const url = (process.env[sink.webhookEnvVar ?? "TEAMS_WEBHOOK_URL"] ?? "").trim();
       if (!url) continue;
-      const resp = await fetch(url, {
+      const safeUrl = assertSafeExternalUrl(url);
+      const resp = await fetch(safeUrl.toString(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1455,11 +1459,12 @@ export async function dispatchConfiguredNotifications(opts: {
         sink.url ?? (sink.urlEnvVar ? process.env[sink.urlEnvVar] : "") ?? ""
       ).trim();
       if (!targetUrl) continue;
+      const safeTargetUrl = assertSafeExternalUrl(targetUrl);
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (sink.authHeaderEnvVar && process.env[sink.authHeaderEnvVar]?.trim()) {
         headers.Authorization = process.env[sink.authHeaderEnvVar]!.trim();
       }
-      const resp = await fetch(targetUrl, {
+      const resp = await fetch(safeTargetUrl.toString(), {
         method: "POST",
         headers,
         body: JSON.stringify({

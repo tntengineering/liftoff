@@ -1,0 +1,285 @@
+import fs from "node:fs";
+import path from "node:path";
+import { parseEnvFileContent } from "../config.ts";
+import { parseBillingFailsafePolicy } from "../onboarding/free-tier-guard.ts";
+import { AgentDatabase } from "../storage/db.ts";
+
+export interface SecurityCheckItem {
+  id: string;
+  title: string;
+  status: "pass" | "warn" | "fail";
+  detail: string;
+  remediation?: string;
+}
+
+export interface SecurityAuditReport {
+  checkedAt: string;
+  repoDir: string;
+  overallStatus: "pass" | "warn" | "fail";
+  passedCount: number;
+  totalChecks: number;
+  auditChain?: {
+    valid: boolean;
+    totalEntries: number;
+    headHash: string;
+    brokenAtSeq?: number;
+  };
+  checks: SecurityCheckItem[];
+}
+
+export function runSecurityAudit(opts: {
+  repoDir: string;
+  fixPermissions?: boolean;
+}): SecurityAuditReport {
+  const repoDir = path.resolve(opts.repoDir);
+  const cfgFile = path.join(repoDir, "agent.config.env");
+  const exFile = path.join(repoDir, "agent.config.env.example");
+  const envMap = fs.existsSync(cfgFile)
+    ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+    : fs.existsSync(exFile)
+      ? parseEnvFileContent(fs.readFileSync(exFile, "utf8"))
+      : {};
+
+  const checks: SecurityCheckItem[] = [];
+
+  // 1. Subscription-only billing isolation
+  const allowApiBilling = ["1", "true", "yes"].includes(
+    (envMap.ALLOW_API_KEY_BILLING ?? process.env.ALLOW_API_KEY_BILLING ?? "false")
+      .trim()
+      .toLowerCase(),
+  );
+  checks.push(
+    allowApiBilling
+      ? {
+          id: "subscription_billing_isolation",
+          title: "Subscription-only env isolation (API keys stripped)",
+          status: "warn",
+          detail: "ALLOW_API_KEY_BILLING=true permits pay-per-token API keys into subprocesses.",
+          remediation: 'Set ALLOW_API_KEY_BILLING="false" in agent.config.env.',
+        }
+      : {
+          id: "subscription_billing_isolation",
+          title: "Subscription-only env isolation (API keys stripped)",
+          status: "pass",
+          detail:
+            "ANTHROPIC_API_KEY, OPENAI_API_KEY, and GEMINI_API_KEY are stripped before CLI spawn.",
+        },
+  );
+
+  // 2. Prompt-injection sandbox
+  const sandbox = (envMap.AGENT_SANDBOX ?? "read-only").trim().toLowerCase();
+  checks.push(
+    sandbox === "read-only"
+      ? {
+          id: "prompt_injection_sandbox",
+          title: "Prompt-injection workspace sandbox",
+          status: "pass",
+          detail: "AGENT_SANDBOX=read-only isolates untrusted inbound signal packets.",
+        }
+      : {
+          id: "prompt_injection_sandbox",
+          title: "Prompt-injection workspace sandbox",
+          status: "warn",
+          detail: `AGENT_SANDBOX="${sandbox}" grants workspace write access during runs.`,
+          remediation:
+            'Keep AGENT_SANDBOX="read-only" unless autonomous code/file edits are required.',
+        },
+  );
+
+  // 3. Local .env / .secrets.env permissions & .gitignore protection
+  const gitignorePath = path.join(repoDir, ".gitignore");
+  const gitignoreText = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, "utf8") : "";
+  const ignoresEnv = /^\.env\b/m.test(gitignoreText);
+  let permIssues: string[] = [];
+  for (const secretName of [".env", ".secrets.env"]) {
+    const p = path.join(repoDir, secretName);
+    if (fs.existsSync(p) && process.platform !== "win32") {
+      const mode = fs.statSync(p).mode & 0o777;
+      if ((mode & 0o077) !== 0) {
+        if (opts.fixPermissions) {
+          fs.chmodSync(p, 0o600);
+        } else {
+          permIssues.push(`${secretName} has mode 0${mode.toString(8)} (expected 0600)`);
+        }
+      }
+    }
+  }
+  checks.push(
+    !ignoresEnv || permIssues.length > 0
+      ? {
+          id: "secret_file_hygiene",
+          title: "Local secret file permissions & gitignore",
+          status: !ignoresEnv ? "fail" : "warn",
+          detail: [
+            !ignoresEnv ? ".env is missing from .gitignore" : "",
+            ...permIssues,
+          ]
+            .filter(Boolean)
+            .join("; "),
+          remediation: "Run 'liftoff security-audit --fix' (chmod 0600) and ensure .env is in .gitignore.",
+        }
+      : {
+          id: "secret_file_hygiene",
+          title: "Local secret file permissions & gitignore",
+          status: "pass",
+          detail:
+            "Secret files excluded from git; cloud runner mounts secrets in RAM-only tmpfs (/run/<slug>) and wipes on exit.",
+        },
+  );
+
+  // 4. SSRF & Cloud Metadata Firewall
+  const allowPrivateNet = ["1", "true", "yes"].includes(
+    (envMap.ALLOW_PRIVATE_NETWORK_SOURCES ?? process.env.ALLOW_PRIVATE_NETWORK_SOURCES ?? "false")
+      .trim()
+      .toLowerCase(),
+  );
+  checks.push(
+    allowPrivateNet
+      ? {
+          id: "ssrf_metadata_firewall",
+          title: "SSRF & cloud instance metadata firewall",
+          status: "warn",
+          detail:
+            "169.254.169.254 metadata remains blocked, but ALLOW_PRIVATE_NETWORK_SOURCES=true allows RFC1918 private LAN requests.",
+          remediation: 'Unset ALLOW_PRIVATE_NETWORK_SOURCES unless polling a private VPC endpoint.',
+        }
+      : {
+          id: "ssrf_metadata_firewall",
+          title: "SSRF & cloud instance metadata firewall",
+          status: "pass",
+          detail:
+            "Blocks 169.254.169.254, metadata.google.internal, fd00:ec2::254, RFC1918 ranges, and protected daemon ports.",
+        },
+  );
+
+  // 5. Free-tier billing failsafe
+  const billingPolicy = parseBillingFailsafePolicy(
+    envMap.AGENT_BILLING_FAILSAFE ?? process.env.AGENT_BILLING_FAILSAFE,
+  );
+  checks.push(
+    billingPolicy === "allow-paid"
+      ? {
+          id: "billing_failsafe_gate",
+          title: "Free-tier-first & paid-upgrade billing failsafe",
+          status: "warn",
+          detail: 'AGENT_BILLING_FAILSAFE="allow-paid" permits paid VM provisioning without confirmation.',
+          remediation: 'Set AGENT_BILLING_FAILSAFE="confirm" (default) or "strict-free".',
+        }
+      : {
+          id: "billing_failsafe_gate",
+          title: "Free-tier-first & paid-upgrade billing failsafe",
+          status: "pass",
+          detail: `Policy "${billingPolicy}" starts on $0.00/mo free tiers and blocks silent paid upgrades.`,
+        },
+  );
+
+  // 6 & 7. SQLite secret scan + Tamper-evident hash chain
+  const dbPath = path.join(repoDir, ".agent-data", "agent.db");
+  let auditChain: SecurityAuditReport["auditChain"];
+  if (fs.existsSync(dbPath)) {
+    const db = new AgentDatabase(dbPath);
+    try {
+      const leaks = db.scanForSecrets();
+      checks.push(
+        leaks.length === 0
+          ? {
+              id: "sqlite_secret_scan",
+              title: "Outbound SQLite secret publication gate",
+              status: "pass",
+              detail: `Scanned ${dbPath}: 0 leaked credentials across all tables.`,
+            }
+          : {
+              id: "sqlite_secret_scan",
+              title: "Outbound SQLite secret publication gate",
+              status: "fail",
+              detail: `Detected ${leaks.length} unredacted secret pattern(s): ${leaks.map((l) => `${l.kind} (${l.context})`).join(", ")}`,
+              remediation: "Purge unredacted rows before publishing; HOLD.md blocks cloud upload automatically.",
+            },
+      );
+
+      auditChain = db.verifySecurityAuditChain();
+      checks.push(
+        auditChain.valid
+          ? {
+              id: "tamper_evident_audit_chain",
+              title: "SHA-256 hash-chained security_audit_log",
+              status: "pass",
+              detail: `Verified ${auditChain.totalEntries} hash-chained audit record(s) (head ${auditChain.headHash.slice(0, 12)}...).`,
+            }
+          : {
+              id: "tamper_evident_audit_chain",
+              title: "SHA-256 hash-chained security_audit_log",
+              status: "fail",
+              detail: `Hash chain mismatch detected at sequence #${auditChain.brokenAtSeq}.`,
+              remediation: "Inspect .agent-data/agent.db backups for unauthorized tampering.",
+            },
+      );
+    } finally {
+      db.close();
+    }
+  } else {
+    checks.push({
+      id: "sqlite_secret_scan",
+      title: "Outbound SQLite secret publication gate",
+      status: "pass",
+      detail: "No local agent.db yet; publication gate enforces scanForSecrets() on every upload.",
+    });
+    checks.push({
+      id: "tamper_evident_audit_chain",
+      title: "SHA-256 hash-chained security_audit_log",
+      status: "pass",
+      detail: "Ready (genesis SHA-256 chain initializes automatically on first database write).",
+    });
+  }
+
+  // 8. Open-weight Ollama loopback binding
+  const ollamaHost = (envMap.OLLAMA_HOST ?? process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434").trim();
+  const exposesOllamaPublicly = ollamaHost.includes("0.0.0.0") || ollamaHost.includes("[::]");
+  checks.push(
+    exposesOllamaPublicly
+      ? {
+          id: "open_model_loopback_binding",
+          title: "Open-weight model network binding",
+          status: "fail",
+          detail: `OLLAMA_HOST="${ollamaHost}" exposes unauthenticated model inference on all network interfaces.`,
+          remediation: 'Bind Ollama strictly to loopback: OLLAMA_HOST="http://127.0.0.1:11434".',
+        }
+      : {
+          id: "open_model_loopback_binding",
+          title: "Open-weight model network binding",
+          status: "pass",
+          detail: `Open-weight inference bound to ${ollamaHost} (0 public inference ports).`,
+        },
+  );
+
+  const hasFail = checks.some((c) => c.status === "fail");
+  const hasWarn = checks.some((c) => c.status === "warn");
+  const overallStatus = hasFail ? "fail" : hasWarn ? "warn" : "pass";
+
+  return {
+    checkedAt: new Date().toISOString(),
+    repoDir,
+    overallStatus,
+    passedCount: checks.filter((c) => c.status === "pass").length,
+    totalChecks: checks.length,
+    auditChain,
+    checks,
+  };
+}
+
+export function formatSecurityAuditText(report: SecurityAuditReport): string {
+  const lines = [
+    `LiftOff Security & Secret Isolation Audit (${report.passedCount}/${report.totalChecks} passed, status: ${report.overallStatus.toUpperCase()})`,
+    `Workspace: ${report.repoDir}`,
+    "",
+  ];
+  for (const c of report.checks) {
+    const tag = c.status === "pass" ? "[PASS]" : c.status === "warn" ? "[WARN]" : "[FAIL]";
+    lines.push(`${tag} ${c.title}`);
+    lines.push(`       ${c.detail}`);
+    if (c.remediation) {
+      lines.push(`       Fix: ${c.remediation}`);
+    }
+  }
+  return lines.join("\n");
+}

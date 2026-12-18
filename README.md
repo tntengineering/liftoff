@@ -217,21 +217,22 @@ Opens **`http://127.0.0.1:8080/setup`** (with Light and Dark themes) for readine
 ---
 
 <a id="deploy-anywhere"></a>
-## Deploy Anywhere: Zero Cloud or Vendor Lock-In
+## Deploy Anywhere: Free-Tier-First & Zero Vendor Lock-In
 
-LiftOff uses **zero cloud SDKs** and **zero runtime npm dependencies**. Your agent, SQLite database, storage adapter (`local`, `gcs`, or S3-compatible `s3`), and optional UI deploy cleanly across providers:
+LiftOff uses **zero cloud SDKs** and **zero runtime npm dependencies**. Deploy from chat in Claude, Codex, or Gemini, or run `liftoff deploy -c <cloud>`. LiftOff starts on `$0.00/mo` free tiers wherever supported and enforces a **Billing Failsafe** (`AGENT_BILLING_FAILSAFE="confirm"`) that pauses and alerts you with the exact `+$X.XX/mo` price difference before creating or resizing into paid compute. Pass `--model <tag>` (for example `liftoff deploy -c gcp --model qwen3:0.6b`) to install Ollama bound strictly to loopback `127.0.0.1:11434` and pull open-weight models onto the VM automatically.
 
-| Platform / Host | Provisioning & Storage | One-Line Deploy |
+| Platform / Host | Plain-English Chat Prompt | Terminal CLI |
 |---|---|---|
-| **Google Cloud Platform (GCP)** | Always-Free eligible `e2-micro` VM + GCS backups + optional Cloud Run Google Sign-In (IAP) UI | `./deploy/provision-gcp.sh` |
-| **AWS (Lightsail + S3 & SSM)** | Provisions $3.50 to $5/mo Lightsail Ubuntu 24.04 instance + optional S3 & SSM SecureString | `./deploy/provision-lightsail.sh` |
-| **Microsoft Azure** | Provisions Ubuntu 24.04 LTS VM (`Standard_B1s` / `Standard_B1ms`) + NSG + scheduled runner | `./deploy/provision-azure.sh` |
-| **DigitalOcean** | Provisions Ubuntu 24.04 Droplet via `doctl` or `DIGITALOCEAN_ACCESS_TOKEN` REST API + systemd & UI | `./deploy/provision-digitalocean.sh` |
-| **Cloudflare (R2 + Containers)** | Creates zero-egress R2 bucket + deploys `wrangler.containers.toml` behind Cloudflare Access | `./deploy/provision-cloudflare.sh` |
-| **Linode (Akamai Cloud)** | Provisions $5/mo Nanode 1 GB Ubuntu 24.04 instance via Linode REST API v4 + systemd & UI | `./deploy/provision-linode.sh` |
-| **Fly.io (Machines + Tigris S3)** | Creates Fly App, provisions Tigris S3 (or Volume), imports secrets, and deploys `fly.toml` | `./deploy/provision-fly.sh` |
-| **Hetzner / Any SSH VPS** | Installs scheduled runner + trigger watcher + optional UI onto any Ubuntu/Debian host | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
-| **Docker / Coolify / Portainer / Railway** | Container + Compose stack running the dashboard and trigger watcher anywhere Docker runs | `docker compose up -d --build` |
+| **Google Cloud (`$0/mo` free tier)** | `"Deploy my agent to Google Cloud on the $0 free tier"` | `liftoff deploy -c gcp` |
+| **Cloudflare (`$0/mo` R2 + Access)** | `"Deploy my agent state and Zero-Trust UI to Cloudflare"` | `liftoff deploy -c cloudflare` |
+| **AWS Lightsail (`$0/mo` 90d free)** | `"Deploy my agent to AWS Lightsail on the free micro tier"` | `liftoff deploy -c aws` |
+| **Microsoft Azure (`$0/mo` 12m free)** | `"Deploy my agent to Azure on the free Standard_B1s tier"` | `liftoff deploy -c azure` |
+| **DigitalOcean (`$6/mo` Droplet)** | `"Deploy my agent to DigitalOcean and confirm the monthly cost"` | `liftoff deploy -c digitalocean --allow-paid` |
+| **Linode / Akamai (`$5/mo` Nanode)** | `"Deploy my agent to Linode and confirm the monthly cost"` | `liftoff deploy -c linode --allow-paid` |
+| **Hetzner (`~$4.50/mo` 4 GB CX22)** | `"Deploy my agent to Hetzner with gemma3:4b on the VM"` | `liftoff deploy -c hetzner --model gemma3:4b --allow-paid` |
+| **Fly.io (`~$3.19/mo` Machine)** | `"Deploy my agent to Fly.io and confirm the monthly cost"` | `liftoff deploy -c fly --allow-paid` |
+| **Any SSH Linux VPS** | `"Deploy my agent over SSH to root@YOUR_SERVER_IP"` | `liftoff deploy -c ssh --target root@YOUR_SERVER_IP` |
+| **Docker / Coolify / Railway** | `"Start my agent in Docker Compose on this host"` | `liftoff deploy -c docker` |
 
 ---
 
@@ -349,7 +350,7 @@ Inspired by production operations at **TNT Growth**:
 - **Optional Human-in-the-Loop Action Queue (`ACTION_QUEUE_ENABLED=true`):** Keeps unattended runs read-only while staging outbound actions (`slack_message`, `teams_message`, `webhook_post`, `http_request`) in SQLite for 1-click **Approve & Execute** in `/actions` or `liftoff_approve_action` MCP.
 - **Heartbeat & Token-Expiry Watchdog (`liftoff watchdog` / `/api/watchdog`):** Detects expired subscription OAuth tokens, connector `401`/`403` errors, usage exhaustion, or missed schedule windows (`WATCHDOG_MAX_STALE_HOURS`), sending deduplicated Slack/Teams/Webhook alerts and optional dead-man's-switch pings (`HEARTBEAT_PING_URL`).
 - <a id="memory-and-self-improvement"></a>**Context Compaction & Override Learning (`src/agent/memory.ts`):** Maintains bounded cross-run memory synced to `agent/workspace/.memory/MEMORY.md` and learns from human overrides (`propose` or `autonomous` on `/memory`).
-- <a id="crash-proof-recovery"></a>**Crash-Safe Checkpoints & RAM Secret Mounting:** SQLite `step_cache` checkpoints survive reboots (`Restart=on-failure`), and OAuth sessions plus API secrets mount only into mode-`0600` RAM `tmpfs` (`/run/agent`) during execution.
+- <a id="crash-proof-recovery"></a>**Zero-Persistence Secrets, SSRF Firewall & Tamper-Evident Audit Chain (`liftoff security-audit`):** Cloud runs mount Secret Manager tokens exclusively into mode-`0600` RAM `tmpfs` (`/run/<slug>`) and wipe them on exit; `assertSafeExternalUrl()` blocks SSRF to `169.254.169.254` / `metadata.google.internal` / RFC1918 LANs; `db.scanForSecrets()` enforces a `HOLD.md` outbound publication kill-switch; and `security_audit_log` records a verifiable SHA-256 hash chain.
 - <a id="optional-team-dashboard"></a>**Optional Stateless UI:** Deploy on Cloud Run behind IAP, Cloudflare, DigitalOcean, Fly.io, Render, Railway, or Docker, or disable the HTTP UI with `UI_ENABLED=false`.
 
 ```mermaid
@@ -390,6 +391,9 @@ npm run setup
 
 | Command | Description |
 |---|---|
+| `liftoff deploy -c <cloud>` | Unified multi-cloud provisioner (`gcp`, `cloudflare`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `ssh`, `docker`) with `$0` Free-Tier Failsafe and `--model <tag>` VM auto-install. |
+| `liftoff models <list\|install>` | Lists open-weight VM models and installs loopback Ollama (`127.0.0.1:11434`) locally or on `--gcp` / `--ssh` VMs. |
+| `liftoff security-audit` | Runs 8-point security, SSRF firewall, secret hygiene (`--fix`), outbound SQLite scan, and SHA-256 `security_audit_log` verification. |
 | `npm run setup` | Starts the optional local Setup Studio (`http://127.0.0.1:8080/setup`). |
 | `npm run agent:fleet -- <cmd>` | Fleet and role manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`). |
 | `npm run agent:cost` | Monthly and month-to-date infrastructure cost report (`--fleet`, `--live`, `--json`). |

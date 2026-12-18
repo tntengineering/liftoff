@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
 import type { InfraPlatform } from "./cost.ts";
+import { resolveOpenModelSpec } from "./open-models.ts";
 
 export interface VmTierSpec {
   id: string;
@@ -35,6 +36,7 @@ export interface HostCapacityAssessment {
   utilizationPercent: number;
   liveAvailableRamMb?: number;
   status: "healthy" | "warning" | "upgrade_recommended";
+  freeTierUpgradeRequired?: boolean;
   summary: string;
   reasons: string[];
   recommendedUpgrade?: UpgradeRecommendation;
@@ -228,7 +230,7 @@ function readAgentWorkloadFootprint(repoDir: string): {
     ramMb += teamConcurrency * 200;
   }
   if (usesLocalOllama) {
-    ramMb += 4500; // Typical 7B/8B quantized open-source model weights in RAM
+    ramMb += resolveOpenModelSpec(rawCfg.AGENT_MODEL).weightsRamMb;
   }
 
   return {
@@ -288,9 +290,12 @@ export function assessHostCapacityAndUpgrade(opts: {
     const ollamaHost = (mergedFirstCfg.OLLAMA_HOST ?? "http://127.0.0.1:11434").trim().toLowerCase();
     const usesLocalOllama =
       cli === "ollama" && (ollamaHost.includes("127.0.0.1") || ollamaHost.includes("localhost"));
+    const modelRam = usesLocalOllama
+      ? resolveOpenModelSpec(mergedFirstCfg.AGENT_MODEL).weightsRamMb
+      : 0;
     footprints[0] = {
       paused,
-      ramMb: paused ? 0 : 210 + (mode === "team" ? 400 : 0) + (usesLocalOllama ? 4500 : 0),
+      ramMb: paused ? 0 : 210 + (mode === "team" ? 400 : 0) + modelRam,
       usesLocalOllama,
       isTeamMode: mode === "team",
       teamConcurrency: 2,
@@ -316,9 +321,17 @@ export function assessHostCapacityAndUpgrade(opts: {
   const utilizationPercent = Math.round((estimatedPeakRamMb / Math.max(256, totalRamMb)) * 100);
   const reasons: string[] = [];
 
-  if (activeFootprints.some((f) => f.usesLocalOllama) && totalRamMb < 8192) {
+  const maxRecommendedModelRam = activeFootprints.some((f) => f.usesLocalOllama)
+    ? Math.max(
+        ...activeFootprints
+          .filter((f) => f.usesLocalOllama)
+          .map((f) => resolveOpenModelSpec(f.rawCfg.AGENT_MODEL).recommendedHostRamMb),
+      )
+    : 0;
+
+  if (maxRecommendedModelRam > totalRamMb) {
     reasons.push(
-      `Local Ollama open-source models require ~4.5–8 GB RAM; current host has ${(totalRamMb / 1024).toFixed(1)} GB RAM.`,
+      `Configured open-weight Ollama model recommends ${(maxRecommendedModelRam / 1024).toFixed(1)} GB RAM; current host has ${(totalRamMb / 1024).toFixed(1)} GB RAM.`,
     );
   }
   if (activeFootprints.some((f) => f.isTeamMode && f.teamConcurrency >= 3) && totalRamMb <= 1024) {
@@ -338,12 +351,13 @@ export function assessHostCapacityAndUpgrade(opts: {
   }
 
   const status: HostCapacityAssessment["status"] =
-    utilizationPercent >= 90 ||
-    (activeFootprints.some((f) => f.usesLocalOllama) && totalRamMb < 8192)
+    utilizationPercent >= 90 || maxRecommendedModelRam > totalRamMb
       ? "upgrade_recommended"
       : utilizationPercent >= 75
         ? "warning"
         : "healthy";
+  const freeTierUpgradeRequired =
+    status !== "healthy" && opts.currentMonthlyUsd === 0 && opts.platform !== "local";
 
   let recommendedUpgrade: UpgradeRecommendation | undefined;
   const ladder = TIER_LADDERS[opts.platform] ?? TIER_LADDERS.vps!;
@@ -390,6 +404,7 @@ export function assessHostCapacityAndUpgrade(opts: {
     estimatedPeakRamMb,
     utilizationPercent,
     status,
+    freeTierUpgradeRequired,
     summary,
     reasons,
     recommendedUpgrade,

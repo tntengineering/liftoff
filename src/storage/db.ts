@@ -90,6 +90,18 @@ export interface StagedActionRecord {
   executionResult?: string;
 }
 
+export interface SecurityAuditRecord {
+  seq: number;
+  eventId: string;
+  createdAt: string;
+  eventType: string;
+  actor: string;
+  summary: string;
+  metadata: Record<string, unknown>;
+  prevHash: string;
+  entryHash: string;
+}
+
 export interface PipelineStatus {
   state: "idle" | "running" | "completed" | "held" | "failed";
   stage: string;
@@ -207,6 +219,19 @@ CREATE TABLE IF NOT EXISTS staged_actions (
   execution_result TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_staged_actions_status ON staged_actions(status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS security_audit_log (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  actor TEXT NOT NULL DEFAULT 'runtime',
+  summary TEXT NOT NULL,
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  prev_hash TEXT NOT NULL,
+  entry_hash TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_security_audit_seq ON security_audit_log(seq DESC);
 `;
 
 /**
@@ -801,6 +826,101 @@ export class AgentDatabase {
     };
   }
 
+  appendSecurityAuditEvent(input: {
+    eventType: string;
+    actor?: string;
+    summary: string;
+    metadata?: Record<string, unknown>;
+    createdAt?: string;
+  }): SecurityAuditRecord {
+    const createdAt = input.createdAt ?? new Date().toISOString();
+    const eventId = `sec-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+    const actor = scrubSecrets((input.actor ?? "runtime").trim() || "runtime");
+    const eventType = input.eventType.trim() || "security_event";
+    const summary = scrubSecrets(input.summary);
+    const metadata = scrubJsonValue(input.metadata ?? {});
+    const metadataJson = canonicalJson(metadata);
+
+    const lastRow = this.db
+      .prepare("SELECT entry_hash FROM security_audit_log ORDER BY seq DESC LIMIT 1")
+      .get() as { entry_hash?: string } | undefined;
+    const prevHash = lastRow?.entry_hash ?? "0".repeat(64);
+    const entryHash = sha256Hex(
+      `${prevHash}|${eventId}|${createdAt}|${eventType}|${actor}|${summary}|${metadataJson}`,
+    );
+
+    const res = this.db
+      .prepare(
+        `INSERT INTO security_audit_log (
+           event_id, created_at, event_type, actor, summary, metadata_json, prev_hash, entry_hash
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(eventId, createdAt, eventType, actor, summary, metadataJson, prevHash, entryHash);
+
+    return {
+      seq: Number(res.lastInsertRowid),
+      eventId,
+      createdAt,
+      eventType,
+      actor,
+      summary,
+      metadata,
+      prevHash,
+      entryHash,
+    };
+  }
+
+  listSecurityAuditEvents(limit = 50): SecurityAuditRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM security_audit_log ORDER BY seq DESC LIMIT ?")
+      .all(Math.max(1, Math.min(500, limit))) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      seq: Number(r.seq),
+      eventId: String(r.event_id),
+      createdAt: String(r.created_at),
+      eventType: String(r.event_type),
+      actor: String(r.actor),
+      summary: String(r.summary),
+      metadata: JSON.parse(String(r.metadata_json || "{}")) as Record<string, unknown>,
+      prevHash: String(r.prev_hash),
+      entryHash: String(r.entry_hash),
+    }));
+  }
+
+  verifySecurityAuditChain(): {
+    valid: boolean;
+    totalEntries: number;
+    headHash: string;
+    brokenAtSeq?: number;
+  } {
+    const rows = this.db
+      .prepare("SELECT * FROM security_audit_log ORDER BY seq ASC")
+      .all() as Array<Record<string, unknown>>;
+    let expectedPrev = "0".repeat(64);
+    for (const r of rows) {
+      const seq = Number(r.seq);
+      const prevHash = String(r.prev_hash);
+      const entryHash = String(r.entry_hash);
+      const recomputed = sha256Hex(
+        `${expectedPrev}|${String(r.event_id)}|${String(r.created_at)}|${String(r.event_type)}|${String(r.actor)}|${String(r.summary)}|${String(r.metadata_json)}`,
+      );
+      if (prevHash !== expectedPrev || entryHash !== recomputed) {
+        return {
+          valid: false,
+          totalEntries: rows.length,
+          headHash: entryHash,
+          brokenAtSeq: seq,
+        };
+      }
+      expectedPrev = entryHash;
+    }
+    return {
+      valid: true,
+      totalEntries: rows.length,
+      headHash: expectedPrev,
+    };
+  }
+
   // --- Publication Gate Scanner & VACUUM INTO Compaction ---
 
   scanForSecrets(): SecretFinding[] {
@@ -814,6 +934,7 @@ export class AgentDatabase {
       { label: "memory_entries", sql: "SELECT summary, key_changes_json FROM memory_entries" },
       { label: "learned_rules", sql: "SELECT rule_text, rationale FROM learned_rules" },
       { label: "staged_actions", sql: "SELECT title, rationale, target, payload_json, execution_result FROM staged_actions" },
+      { label: "security_audit_log", sql: "SELECT summary, metadata_json FROM security_audit_log" },
     ];
     for (const check of checks) {
       const rows = this.db.prepare(check.sql).all() as Array<Record<string, unknown>>;
@@ -984,6 +1105,12 @@ export async function publishDatabaseToStorage(
     const findings = db.scanForSecrets();
     if (findings.length > 0) {
       const detail = findings.map((f) => `${f.kind} in ${f.context}`).join("; ");
+      db.appendSecurityAuditEvent({
+        eventType: "publication_gate_blocked",
+        actor: "publication-gate",
+        summary: `Blocked cloud SQLite upload on run ${runId} due to ${findings.length} secret finding(s)`,
+        metadata: { runId, findings },
+      });
       throw new Error(`Publication gate blocked database upload — leaked secret detected: ${detail}`);
     }
     db.compactSnapshot(snapshotPath);

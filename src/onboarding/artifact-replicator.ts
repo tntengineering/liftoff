@@ -7,6 +7,7 @@ import {
   saveConnectorsConfig,
 } from "../agent/connectors.ts";
 import { saveCustomArtifact } from "../server/artifact-host.ts";
+import { assertSafeExternalUrl } from "../security/network-guard.ts";
 import { slugifyAgentName } from "./cloud-ops.ts";
 
 export type ArtifactAccessStatus = "ok" | "auth_required" | "challenge_gated" | "unreachable";
@@ -291,11 +292,15 @@ export async function fetchArtifactFromUrl(
 
   let resp: Response;
   try {
-    resp = await fetch(url, {
+    const safeInitial = assertSafeExternalUrl(url);
+    resp = await fetch(safeInitial.toString(), {
       headers,
       redirect: "follow",
       signal: AbortSignal.timeout(15_000),
     });
+    if (resp.url) {
+      assertSafeExternalUrl(resp.url);
+    }
   } catch (err) {
     return {
       status: "unreachable",

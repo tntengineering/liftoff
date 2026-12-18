@@ -540,14 +540,17 @@ export function deployDirectToGcp(repoDir: string): string {
 
 export type CloudProvisionerTarget =
   | "gcp"
+  | "azure"
   | "digitalocean"
   | "cloudflare"
+  | "linode"
+  | "hetzner"
   | "fly"
   | "lightsail";
 
 /**
- * Unified 1-command cloud provisioner dispatcher across GCP, DigitalOcean, Cloudflare,
- * Fly.io, and AWS Lightsail.
+ * Unified 1-command cloud provisioner dispatcher across GCP, Azure, DigitalOcean, Cloudflare,
+ * Linode, Hetzner, Fly.io, and AWS Lightsail.
  */
 export function deployToCloudProvider(
   repoDir: string,
@@ -560,10 +563,15 @@ export function deployToCloudProvider(
   }
 
   const scriptByTarget: Record<string, string> = {
+    azure: "provision-azure.sh",
+    az: "provision-azure.sh",
     digitalocean: "provision-digitalocean.sh",
     do: "provision-digitalocean.sh",
     cloudflare: "provision-cloudflare.sh",
     cf: "provision-cloudflare.sh",
+    linode: "provision-linode.sh",
+    akamai: "provision-linode.sh",
+    hetzner: "provision-hetzner.sh",
     fly: "provision-fly.sh",
     "fly.io": "provision-fly.sh",
     lightsail: "provision-lightsail.sh",
@@ -573,7 +581,7 @@ export function deployToCloudProvider(
   const scriptName = scriptByTarget[normalized];
   if (!scriptName) {
     throw new Error(
-      `Unknown cloud provider "${targetRaw}". Supported targets: gcp, digitalocean, cloudflare, fly, lightsail.`,
+      `Unknown cloud provider "${targetRaw}". Supported targets: gcp, cloudflare, aws, azure, digitalocean, linode, hetzner, fly.`,
     );
   }
 

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { type JsonSchema, validateJsonSchema } from "../cli-runner/schema-validator.ts";
 import type { SubscriptionCliExecutor } from "../cli-runner/executor.ts";
 import type { AgentConfig } from "../config.ts";
+import { assertSafeExternalUrl } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import {
   AgentDatabase,
@@ -38,28 +39,8 @@ export const STAGED_ACTIONS_PROPOSAL_SCHEMA: JsonSchema = {
   },
 };
 
-const BLOCKED_METADATA_HOSTS = new Set([
-  "169.254.169.254",
-  "metadata.google.internal",
-  "metadata",
-  "100.100.100.200",
-]);
-
 export function assertSafeActionTargetUrl(rawUrl: string): URL {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl.trim());
-  } catch {
-    throw new Error(`Invalid action target URL: "${rawUrl}"`);
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    throw new Error(`Unsupported URL protocol "${parsed.protocol}" (only https:// or http:// allowed).`);
-  }
-  const host = parsed.hostname.toLowerCase();
-  if (BLOCKED_METADATA_HOSTS.has(host) || host.startsWith("169.254.")) {
-    throw new Error("Blocked cloud instance metadata address in action target URL.");
-  }
-  return parsed;
+  return assertSafeExternalUrl(rawUrl);
 }
 
 /**
@@ -278,6 +259,12 @@ async function persistActionRecord(
   const db = new AgentDatabase(dbPath);
   try {
     db.upsertStagedAction(record);
+    db.appendSecurityAuditEvent({
+      eventType: `staged_action_${record.status}`,
+      actor: record.decidedBy ?? "operator",
+      summary: `Staged action ${record.id} (${record.kind}) marked ${record.status}`,
+      metadata: { actionId: record.id, kind: record.kind, status: record.status },
+    });
   } finally {
     db.close();
   }
