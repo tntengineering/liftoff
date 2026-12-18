@@ -14,7 +14,10 @@ export DEBIAN_FRONTEND=noninteractive
 
 # Load GCE instance metadata `agent-config` if available
 META_CONFIG="$(curl -fsSL -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/attributes/agent-config 2>/dev/null || true)"
-if [[ -n "${META_CONFIG}" ]]; then
+if [[ -n "${AGENT_CONFIG_PATH:-}" && -f "${AGENT_CONFIG_PATH}" ]]; then
+  # shellcheck disable=SC1090
+  set -a && source "${AGENT_CONFIG_PATH}" && set +a
+elif [[ -n "${META_CONFIG}" ]]; then
   install -d -m 0755 /etc/agent-starter
   printf '%s\n' "${META_CONFIG}" > /etc/agent-starter/agent.config.env
   # shellcheck disable=SC1091
@@ -156,6 +159,7 @@ GCP_GITHUB_SSH_SECRET=${GCP_GITHUB_SSH_SECRET:-}
 GCP_RUNTIME_SECRETS="${GCP_RUNTIME_SECRETS:-}"
 AGENT_DATA_DIR=${BASE_DIR}/data
 AGENT_REPO_DIR=${APP_DIR}
+PORT=${PORT:-8080}
 EOF
 
 cat >"/etc/systemd/system/${AGENT_SLUG}-run.service" <<EOF

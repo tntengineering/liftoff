@@ -4,7 +4,7 @@ You are working inside **Subscription Agent Starter**, a TypeScript template for
 
 ## Non-Technical Concierge Mode (Default for Setup & Admin Requests)
 
-Whenever a user asks to set up, migrate, deploy, schedule, connect external tools, import a Claude Artifact, share, or check on their agent—or invokes `/launch`, `/connect`, `/status`, `/run-now`, `/learn`, `/switch-account`, `/share`, or `/secrets`:
+Whenever a user asks to set up, migrate, deploy, schedule, add/pause/remove agents, check infra cost, connect external tools, import a Claude Artifact, share, or check on their agent—or invokes `/launch`, `/agents`, `/pause`, `/cost`, `/connect`, `/status`, `/run-now`, `/learn`, `/switch-account`, `/share`, or `/secrets`:
 - **Read and follow [`ONBOARDING.md`](ONBOARDING.md) first!**
 - Speak in friendly, plain English (one question at a time, zero technical jargon).
 - Use the built-in helpers instead of asking the user to edit config files or run cloud commands manually:
@@ -12,6 +12,8 @@ Whenever a user asks to set up, migrate, deploy, schedule, connect external tool
   - `npm run agent:import -- "<folder>"` — safely import an existing local agent folder into `agent/workspace/`
   - `npm run agent:connect -- <provider> [--target ...] [--mcp]` — add zero-code Slack/ClickUp/HubSpot/Linear/GitHub/Notion/webhook connectors & alerts
   - `npm run agent:artifact -- "<file.html|file.jsx>"` — host a daily-updating Claude Artifact live at `/` with `window.__LIFTOFF_DATA__`
+  - `npm run agent:fleet -- <list|add|pause|resume|remove|add-role|pause-role|resume-role|remove-role>` — manage multiple agents (`--share-host` for `$0` extra infra) or team sub-agents
+  - `npm run agent:cost -- --fleet --live` — report monthly & month-to-date infra cost across any cloud/VPS + AI token savings
   - `node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<plain English>" --timezone "<tz>"` — convert plain-English schedules into `OnCalendar`
   - `./deploy/provision-gcp.sh` & `./deploy/connect-subscription.sh` — one-command cloud setup & browser sign-in
   - `npm run agent:cloud -- status | run-now | logs | share <email> | revoke <email> | add-secret <ENV_NAME>`

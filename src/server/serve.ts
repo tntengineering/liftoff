@@ -11,6 +11,8 @@ import {
 import { runAgentPipeline } from "../agent/pipeline.ts";
 import { type AgentConfig, loadConfig } from "../config.ts";
 import { runOnboardingPreflight, saveWizardSettings } from "../onboarding/cloud-ops.ts";
+import { estimateAgentInfraCost, estimateFleetInfraCost } from "../onboarding/cost.ts";
+import { discoverFleetDirectories, setAgentPausedState } from "../onboarding/fleet.ts";
 import { importLocalAgentFolder } from "../onboarding/importer.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import {
@@ -452,6 +454,22 @@ export async function startUiServer(opts: {
         return;
       }
 
+      if (req.method === "GET" && pathname === "/api/cost") {
+        const currentCost = estimateAgentInfraCost(config.repoDir);
+        const fleetDirs = discoverFleetDirectories({ cwd: config.repoDir, includeCwd: true });
+        const fleetCost = estimateFleetInfraCost(fleetDirs);
+        sendJson(
+          res,
+          200,
+          {
+            agent: currentCost,
+            fleet: fleetCost,
+          },
+          corsOrigin,
+        );
+        return;
+      }
+
       if (req.method === "GET" && pathname === "/api/data") {
         const hasDb = await ensureSyncedDb(forceRefresh);
         const pipelineStatus = await readPipelineStatus();
@@ -594,6 +612,34 @@ export async function startUiServer(opts: {
         return;
       }
 
+      if (req.method === "POST" && pathname === "/pause") {
+        if (!viewer.isAdmin) {
+          sendJson(res, 403, { error: "Forbidden — operator admin email required" }, corsOrigin);
+          return;
+        }
+        const rawBody = await readRequestBody(req);
+        const params = new URLSearchParams(rawBody);
+        const desiredPaused = params.get("paused") !== "false";
+        const updated = setAgentPausedState(config.repoDir, desiredPaused, {
+          cwd: config.repoDir,
+          applyCloud: false,
+        });
+        config.paused = updated.paused;
+        if (req.headers.accept?.includes("application/json")) {
+          sendJson(res, 200, updated, corsOrigin);
+        } else {
+          redirect(
+            res,
+            `/?flash=${encodeURIComponent(
+              updated.paused
+                ? `Paused ${config.name} (scheduled runs skipped until resumed).`
+                : `Resumed ${config.name}.`,
+            )}`,
+          );
+        }
+        return;
+      }
+
       if (req.method === "POST" && pathname === "/annotations") {
         if (!viewer.isAdmin) {
           sendJson(res, 403, { error: "Forbidden — operator admin email required" }, corsOrigin);
@@ -708,6 +754,8 @@ export async function startUiServer(opts: {
               runs: [],
               items: [],
               annotations: [],
+              paused: config.paused,
+              costSummary: estimateAgentInfraCost(config.repoDir),
               pipelineStatus,
               flashMessage,
             }),
@@ -752,6 +800,8 @@ export async function startUiServer(opts: {
               activeRun,
               items,
               annotations,
+              paused: config.paused,
+              costSummary: estimateAgentInfraCost(config.repoDir),
               proposedRulesCount,
               pipelineStatus,
               flashMessage,

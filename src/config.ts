@@ -12,6 +12,7 @@ export type UiAuthMode = "auto" | "iap" | "cloudflare-access" | "token";
 export interface AgentConfig {
   slug: string;
   name: string;
+  paused: boolean;
   timezone: string;
   cli: CliProvider;
   model?: string;
@@ -85,6 +86,7 @@ export function parseEnvFileContent(content: string): Record<string, string> {
 const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_SLUG",
   "AGENT_NAME",
+  "AGENT_PAUSED",
   "AGENT_TIMEZONE",
   "AGENT_CLI",
   "AGENT_MODEL",
@@ -124,6 +126,11 @@ const NON_SECRET_ENV_KEYS = new Set([
   "GCP_ENABLE_IAP",
   "GCP_RUNTIME_SECRETS",
   "GCP_GITHUB_SSH_SECRET",
+  "DEPLOY_TARGET",
+  "DEPLOY_SSH_HOST",
+  "VPS_PROVIDER",
+  "VPS_RAM_MB",
+  "INFRA_MONTHLY_COST_USD",
 ]);
 
 function loadEnvFileIfPresent(
@@ -324,6 +331,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   return {
     slug,
     name,
+    paused: parseBool(env.AGENT_PAUSED, false),
     timezone,
     cli,
     model,

@@ -69,4 +69,4 @@ Then ask one friendly question at a time:
 2. Trigger their first live cloud run (`npm run agent:cloud -- run-now` on GCP, or `ssh <host> "sudo systemctl start <slug>-run.service"` on SSH servers) and celebrate by sharing:
    - Their clickable **Web Dashboard URL** (if enabled)
    - Their active schedule in plain English
-   - How to manage it anytime in plain English (`/status`, `/run-now`, `/connect`, `/learn`, `/switch-account`, `/share`, `/secrets`)!
+   - How to manage it anytime in plain English (`/status`, `/run-now`, `/agents`, `/pause`, `/cost`, `/connect`, `/learn`, `/switch-account`, `/share`, `/secrets`)!

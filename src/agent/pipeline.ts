@@ -67,7 +67,7 @@ export interface PublicationGateResult {
 export interface PipelineRunResult {
   runId: string;
   runDir: string;
-  status: "completed" | "held";
+  status: "completed" | "held" | "paused";
   itemsTotal: number;
   itemsActionRequired: number;
   cacheHits: number;
@@ -109,9 +109,10 @@ export async function runAgentPipeline(opts: {
   executor?: SubscriptionCliExecutor;
   storage?: StorageAdapter;
   dryRun?: boolean;
+  force?: boolean;
   runId?: string;
 }): Promise<PipelineRunResult> {
-  const { config, dryRun = false } = opts;
+  const { config, dryRun = false, force = false } = opts;
   const executor = opts.executor ?? new ProcessSubscriptionCliExecutor();
   const storage = opts.storage ?? createStorageAdapter(config);
 
@@ -137,6 +138,29 @@ export async function runAgentPipeline(opts: {
       finishedAt: finished ? new Date().toISOString() : "",
     });
   };
+
+  if (config.paused && !force && !dryRun) {
+    await updateStage(
+      "idle",
+      "Paused (AGENT_PAUSED=true) — scheduled execution skipped until resumed",
+      true,
+    );
+    return {
+      runId,
+      runDir,
+      status: "paused",
+      itemsTotal: 0,
+      itemsActionRequired: 0,
+      cacheHits: 0,
+      evaluatedCount: 0,
+      retriedCount: 0,
+      gates: {
+        passed: false,
+        checks: { agentNotPaused: false },
+        reasons: ["Agent is currently paused (AGENT_PAUSED=true). Run `liftoff resume` or pass `--force`."],
+      },
+    };
+  }
 
   try {
     await updateStage("running", "Syncing state database and operator annotations");

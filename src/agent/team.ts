@@ -15,6 +15,7 @@ import { writeWorkspaceMemorySnapshot } from "./memory.ts";
 export type RoleCliSetting = CliProvider | "inherit";
 
 export interface TeamRoleSpec {
+  enabled?: boolean;
   cli: RoleCliSetting;
   model?: string;
   sandbox?: SandboxMode;
@@ -191,12 +192,114 @@ export function resolveRoleCli(roleSpec: TeamRoleSpec, defaultCli: CliProvider):
   return roleSpec.cli;
 }
 
+export function getActiveImplementers(spec: TeamConfigSpec): Record<string, TeamRoleSpec> {
+  const active: Record<string, TeamRoleSpec> = {};
+  for (const [role, roleSpec] of Object.entries(spec.implementers)) {
+    if (roleSpec.enabled !== false) {
+      active[role] = roleSpec;
+    }
+  }
+  return active;
+}
+
+export function saveTeamSpec(repoDir: string, spec: TeamConfigSpec): string {
+  const filePath = process.env.AGENT_TEAM_FILE
+    ? path.resolve(process.env.AGENT_TEAM_FILE)
+    : path.join(repoDir, "agent", "team.json");
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(spec, null, 2) + "\n", "utf8");
+  return filePath;
+}
+
+export function addTeamRole(
+  repoDir: string,
+  input: {
+    roleName: string;
+    cli?: RoleCliSetting;
+    sandbox?: SandboxMode;
+    instructions?: string;
+  },
+): {
+  roleName: string;
+  teamFilePath: string;
+  instructionsFilePath: string;
+} {
+  const cleanRole = input.roleName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (!cleanRole || cleanRole === "orchestrator" || cleanRole === "reviewer") {
+    throw new Error(
+      `Invalid specialist role name "${input.roleName}". Choose a name like "security-auditor", "copywriter", or "data-analyst".`,
+    );
+  }
+
+  const relInstructions = `agent/roles/${cleanRole}.md`;
+  const absInstructions = path.join(repoDir, relInstructions);
+  fs.mkdirSync(path.dirname(absInstructions), { recursive: true });
+  if (input.instructions?.trim() || !fs.existsSync(absInstructions)) {
+    const body =
+      input.instructions?.trim() ||
+      `# Role: ${cleanRole}\n\nExecute assigned tasks thoroughly, cite concrete [ev-...] evidence IDs, and return actionable recommendations.`;
+    fs.writeFileSync(absInstructions, body + "\n", "utf8");
+  }
+
+  const spec = loadTeamSpec(repoDir);
+  spec.implementers[cleanRole] = {
+    enabled: true,
+    cli: input.cli ?? "inherit",
+    sandbox: input.sandbox ?? "read-only",
+    instructionsPath: relInstructions,
+  };
+  const teamFilePath = saveTeamSpec(repoDir, spec);
+  return {
+    roleName: cleanRole,
+    teamFilePath,
+    instructionsFilePath: absInstructions,
+  };
+}
+
+export function setTeamRolePaused(
+  repoDir: string,
+  roleName: string,
+  paused: boolean,
+): TeamConfigSpec {
+  const cleanRole = roleName.trim().toLowerCase();
+  const spec = loadTeamSpec(repoDir);
+  const target = spec.implementers[cleanRole];
+  if (!target) {
+    throw new Error(
+      `Role "${cleanRole}" not found in agent/team.json. Existing roles: ${Object.keys(spec.implementers).join(", ")}`,
+    );
+  }
+  target.enabled = !paused;
+  saveTeamSpec(repoDir, spec);
+  return spec;
+}
+
+export function removeTeamRole(repoDir: string, roleName: string): TeamConfigSpec {
+  const cleanRole = roleName.trim().toLowerCase();
+  const spec = loadTeamSpec(repoDir);
+  if (!spec.implementers[cleanRole]) {
+    throw new Error(
+      `Role "${cleanRole}" not found in agent/team.json. Existing roles: ${Object.keys(spec.implementers).join(", ")}`,
+    );
+  }
+  if (Object.keys(spec.implementers).length <= 1) {
+    throw new Error("Cannot remove the last remaining specialist role in agent/team.json.");
+  }
+  delete spec.implementers[cleanRole];
+  saveTeamSpec(repoDir, spec);
+  return spec;
+}
+
 export function getUniqueTeamClis(config: AgentConfig, spec: TeamConfigSpec): CliProvider[] {
   const clis = new Set<CliProvider>([
     resolveRoleCli(spec.orchestrator, config.cli),
     resolveRoleCli(spec.reviewer, config.cli),
   ]);
-  for (const worker of Object.values(spec.implementers)) {
+  for (const worker of Object.values(getActiveImplementers(spec))) {
     clis.add(resolveRoleCli(worker, config.cli));
   }
   return [...clis];
@@ -309,7 +412,13 @@ export async function runMultiAgentTeam(opts: {
 
   const orchestratorCli = resolveRoleCli(teamSpec.orchestrator, config.cli);
   const reviewerCli = resolveRoleCli(teamSpec.reviewer, config.cli);
-  const availableRoles = Object.keys(teamSpec.implementers);
+  const activeImplementers = getActiveImplementers(teamSpec);
+  const availableRoles = Object.keys(activeImplementers);
+  if (availableRoles.length === 0) {
+    throw new Error(
+      "All specialist roles in agent/team.json are currently paused (`enabled: false`). Resume at least one role with `liftoff agents resume-role <role>`.",
+    );
+  }
 
   const orchestratorInstructions = loadRoleInstructions(
     config.repoDir,

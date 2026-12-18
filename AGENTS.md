@@ -11,11 +11,11 @@ If the user wants to set up, migrate, deploy, schedule, share, or manage their a
 | File / Directory | Responsibility |
 |---|---|
 | `ONBOARDING.md` | Conversational non-technical setup & cloud deployment playbook. |
-| `.claude/` & `plugins/cloud-agent/` | Claude Code slash commands (`/launch`, `/connect`, `/status`, `/run-now`, `/learn`, `/switch-account`, `/share`, `/secrets`) & installable plugin. |
+| `.claude/` & `plugins/cloud-agent/` | Claude Code slash commands (`/launch`, `/agents`, `/pause`, `/cost`, `/connect`, `/status`, `/run-now`, `/learn`, `/switch-account`, `/share`, `/secrets`) & installable plugin. |
 | `.agents/skills/` | Auto-discovered Codex & Antigravity skills (`cloud-launch`, `cloud-manage`). |
 | `agent/connectors.json` & `src/agent/connectors.ts` | Zero-code inbound sources (`slack`, `clickup`, `hubspot`, `linear`, `github`, `http-json`), outbound Slack/webhook digests, and 1-click `.mcp.json` presets. |
 | `agent/artifact/` & `src/server/artifact-host.ts` | Zero-build drop-in hosting for `.html` and React `.jsx`/`.tsx` Claude Artifacts with `window.__LIFTOFF_DATA__` and persistent team notes. |
-| `src/onboarding/` & `src/server/setup-wizard.ts` | Plain-English schedule parser, safe folder importer, cloud CLI helpers, and `npm run setup` browser wizard. |
+| `src/onboarding/` & `src/server/setup-wizard.ts` | Plain-English schedule parser, safe folder importer, multi-agent fleet & role manager (`fleet.ts`), cross-platform infra cost engine (`cost.ts`), cloud CLI helpers, and `npm run setup` browser wizard. |
 | `agent.config.env.example` | Master configuration template (`AGENT_CLI`, `AGENT_MODE`, `AGENT_SCHEDULE`, `STORAGE_BACKEND`, `UI_ENABLED`). |
 | `src/agent/collector.ts` | Inbound data collection & incremental cursors (`db.getState` / `db.setState`). Scrubs inbound secrets immediately. |
 | `agent/RUBRIC.md` | Domain judging instructions hashed into SQLite's SHA-256 `step_cache`. |

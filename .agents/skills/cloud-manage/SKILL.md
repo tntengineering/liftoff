@@ -10,6 +10,10 @@ description: >-
 
 Use the built-in CLI helpers in `src/cli.ts` so the user never needs cloud consoles or GitHub:
 
+- **Check current monthly & month-to-date infrastructure cost (any cloud/VPS platform) + AI token savings:**
+  `npm run agent:cost -- --fleet --live`
+- **Manage multiple agents (`add`, `list`, `pause`, `resume`, `remove`) or team specialist sub-agents (`add-role`, `pause-role`, `resume-role`, `remove-role`):**
+  `npm run agent:fleet -- <list|add|pause|resume|remove|add-role|pause-role|resume-role|remove-role> ...` (use `--share-host` on `add` to pack onto an existing VPS/VM for `$0.00/mo` extra infra!)
 - **Add a zero-code connector, Slack/webhook digest, or official MCP server:**
   `npm run agent:connect -- <slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|webhook> [--target <id/url>] [--mcp]`
 - **Import or host a daily-updating Claude Artifact (`.html` or `.jsx`/`.tsx`):**

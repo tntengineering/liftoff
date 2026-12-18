@@ -15,6 +15,7 @@
   <a href="#zero-code-connectors">🔌 Zero-Code Connectors</a> •
   <a href="#claude-artifacts">🎨 Move a Claude Artifact</a> •
   <a href="#deploy-anywhere">🌍 Deploy Anywhere (No Lock-In)</a> •
+  <a href="#fleet-and-cost">💰 Fleet &amp; Infra Cost</a> •
   <a href="#why-liftoff">⚡ vs. Scheduled Tasks &amp; Artifacts</a> •
   <a href="#use-cases">🎯 Use Cases</a> •
   <a href="#multi-agent-teams">🤝 Multi-Agent Teams</a> •
@@ -35,6 +36,7 @@
 - 🔌 [**Zero-Code Connectors & Slack/Webhook Alerts**](#zero-code-connectors) — Connect Slack, ClickUp, HubSpot, Linear, GitHub, Notion, REST JSON feeds, and outbound Slack/webhook digests via `/connect` or dropdowns with zero code changes.
 - 🎨 [**Drop-In Daily Claude Artifact Hosting**](#claude-artifacts) — Drop any `.html` or React `.jsx`/`.tsx` Claude Artifact into `agent/artifact/` to turn it into a permanent, authenticated team app with live SQLite data, 90-day history, and two-way saved edits.
 - 🌍 [**Deploy Anywhere — Zero Platform Lock-In**](#deploy-anywhere) — 1-command deploy to Google Cloud (`provision-gcp.sh`), *any* DigitalOcean / Hetzner / Lightsail / Linux server (`deploy-ssh-vm.sh`), or Docker Compose (`docker-compose.yml`), backed by pluggable Local, GCS, or S3/R2 storage.
+- 💰 [**Multi-Agent Fleet Control (`add` / `pause` / `remove`) & Live Infra Cost (`/cost`)**](#fleet-and-cost) — Spin up additional agents on your existing server at **$0/mo extra infra**, pause/resume schedules (auto-stopping idle GCP VMs to **$0/mo**), and check exact infra cost across *any* cloud.
 - 🤝 [**Autonomous Multi-Agent Teams (`Orchestrator -> Implementers -> QA`)**](#multi-agent-teams) — Mix Claude, Codex, and Gemini across specialist roles in isolated sandboxes with automatic QA revision loops.
 - 🧠 [**Persistent Cross-Run Memory & Safe Self-Improvement**](#memory-and-self-improvement) — Bounded SQLite memory with auto-compaction plus a self-improvement loop that learns from human dashboard overrides (`propose` 1-click approval or `autonomous` mode).
 - 🛡️ [**Crash-Proof Cloud Recovery & Zero Re-Login**](#crash-proof-recovery) — Mid-run SQLite checkpoints resume right where an interrupted run stopped, and subscription sessions survive reboots.
@@ -175,6 +177,27 @@ LiftOff uses **zero cloud-specific SDKs** and **zero runtime npm dependencies**.
 
 ---
 
+<a id="fleet-and-cost"></a>
+## 💰 Manage Multiple Agents (`add` / `pause` / `remove`) & Know Your Infra Cost (`/cost`)
+
+Running 2, 5, or 10 agents shouldn't multiply your server bill—or leave you guessing what your cloud infrastructure costs (full guide in [`docs/FLEET_AND_COST.md`](docs/FLEET_AND_COST.md)):
+
+### 1. Add, Pause, Resume, or Remove Agents Anytime (`/agents` & `/pause`)
+- **Pack Additional Agents onto One Server for `$0.00/mo` Extra (`--share-host`):** Each agent runs in an isolated `/opt/<slug>` directory and `systemd` timer. Adding a 2nd or 3rd agent onto your existing DigitalOcean / Hetzner VPS or GCP VM adds **$0/mo** in compute cost:
+  ```bash
+  npm run agent:fleet -- add "Churn Signal Radar" --cli claude --schedule "Every hour" --share-host
+  ```
+- **Pause & Resume Without Losing Memory (`/pause`):** Going on holiday or pausing a seasonal workflow? `npm run agent:fleet -- pause <slug>` disables timers on SSH VPS—and on Google Cloud, automatically stops an unshared GCE VM (`TERMINATED`) so **compute drops to `$0.00/mo`** while keeping 90-day SQLite history & OAuth sessions safe.
+- **Clean Decommissioning (`remove`):** `npm run agent:fleet -- remove <slug> --cloud` tears down cloud timers/VMs cleanly so orphaned servers never keep billing.
+- **Specialist Sub-Agents Inside `AGENT_MODE=team`:** Add, pause, or remove specialist sub-agents in `agent/team.json` with zero JSON editing (`npm run agent:fleet -- add-role | pause-role | resume-role | remove-role <role>`).
+
+### 2. Platform-Agnostic Live Cost Meter (`/cost` & `/api/cost`)
+No matter where you deploy—**Google Cloud**, **DigitalOcean**, **Hetzner**, **AWS Lightsail**, **Linode**, **Vultr**, **Cloudflare**, **Fly.io**, **Render**, **Railway**, or **Self-Hosted Docker**—ask **`/cost`** (or run `npm run agent:cost -- --fleet --live`) to see:
+- **AI Token Billing:** Verified **`$0.00 / mo`** on your flat-rate subscription + **estimated API token savings** from this month's SQLite run history.
+- **Exact Infra Run-Rate & Month-to-Date Spend:** Detects GCP Always-Free Tier eligibility (`$0.00/mo` `e2-micro` vs `$6.11/mo` standard, `$0.00/mo` when paused), probes SSH VPS vendor & RAM over DMI/procfs (`$4.50/mo` Hetzner, `$6.00/mo` DigitalOcean, `$5.00/mo` Lightsail/Linode, `$0.00/mo` Cloudflare R2 Free Tier), and **deduplicates shared servers** across your entire fleet!
+
+---
+
 <a id="plain-english-commands"></a>
 ## 💬 Everyday Plain-English Commands
 
@@ -185,6 +208,9 @@ Once your agent is created, you never need cloud consoles or server commands—j
 | **`/launch`** | Conversational wizard to build/import, test, and deploy your agent to the cloud. |
 | **`/status`** | Checks cloud health, your schedule, recent logs, and gives you your live dashboard link. |
 | **`/run-now`** | Triggers an immediate cloud run and summarizes what your agent found. |
+| **`/agents`** | Adds another agent (`--share-host` for `$0` extra infra!), lists your fleet, removes agents, or adds/pauses team sub-agents. |
+| **`/pause` / `resume`** | Pauses or resumes an agent's schedule (auto-stops unshared GCP VMs to drop compute cost to `$0/mo`). |
+| **`/cost`** | Shows current monthly & month-to-date infra cost across *any* cloud/VPS platform + estimated AI token savings. |
 | **`/connect`** | Connects Slack, ClickUp, HubSpot, Linear, GitHub, Notion, webhooks—or imports a Claude Artifact with zero code changes. |
 | **`/learn <rule>`** | Teaches your agent a new permanent rule, reviews self-improvement proposals, or compacts memory. |
 | **`/switch-account`** | Switches from a personal account to a work/team account—or switches between **Claude**, **Codex**, and **Gemini**! |
@@ -251,6 +277,8 @@ npm run agent:serve
 | Command | Description |
 |---|---|
 | `npm run setup` | Opens the local point-and-click Setup Wizard (`http://127.0.0.1:8080/setup`). |
+| `npm run agent:fleet -- <cmd>` | Fleet & sub-agent manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`, `pause-role`). |
+| `npm run agent:cost` | Cross-platform monthly & month-to-date infra cost report (`--fleet`, `--live`, `--json`). |
 | `npm run agent:connect -- <p>` | Adds a zero-code connector, Slack/webhook digest, or MCP server (`agent/connectors.json` / `.mcp.json`). |
 | `npm run agent:artifact -- <f>` | Hosts an existing `.html` or `.jsx`/`.tsx` Claude Artifact live at `/` with SQLite data & saved notes. |
 | `npm run agent:import -- <dir>` | Copies an existing local agent folder into `agent/workspace/` (skipping `.env`/keys). |
@@ -270,6 +298,7 @@ npm run agent:serve
 | Guide | What It Covers |
 |---|---|
 | [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md) | Click-by-click guide to pre-install on your Claude Org (`claude.ai` or `managed-settings.json`), MDM, or `npx`. |
+| [`docs/FLEET_AND_COST.md`](docs/FLEET_AND_COST.md) | Adding, co-hosting (`$0` extra), pausing, & removing agents + cross-platform `/cost` tracking. |
 | [`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md) | Zero-code connectors (Slack, ClickUp, HubSpot, Linear, Notion, webhooks) & migrating daily Claude Artifacts. |
 | [`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md) | Configuring `Orchestrator -> Implementers -> Reviewer` teams and mixing Claude, Codex, and Gemini per role. |
 | [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md) | How subscription-only billing blocks API charges & how to switch accounts/providers in 1 step. |

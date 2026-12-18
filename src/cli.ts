@@ -16,8 +16,20 @@ import {
   runSelfImprovementPass,
 } from "./agent/memory.ts";
 import { runAgentPipeline } from "./agent/pipeline.ts";
+import {
+  addTeamRole,
+  loadTeamSpec,
+  removeTeamRole,
+  type RoleCliSetting,
+  setTeamRolePaused,
+} from "./agent/team.ts";
 import { ProcessSubscriptionCliExecutor } from "./cli-runner/executor.ts";
-import { type AgentExecutionMode, type CliProvider, loadConfig } from "./config.ts";
+import {
+  type AgentExecutionMode,
+  type CliProvider,
+  loadConfig,
+  type SandboxMode,
+} from "./config.ts";
 import {
   deployDirectToGcp,
   getCloudDeploymentSummary,
@@ -26,6 +38,14 @@ import {
   shareCloudUiAccess,
   storeCloudRuntimeSecret,
 } from "./onboarding/cloud-ops.ts";
+import { estimateFleetInfraCost, formatFleetCostText } from "./onboarding/cost.ts";
+import {
+  addFleetAgent,
+  discoverFleetDirectories,
+  listFleetAgents,
+  removeFleetAgent,
+  setAgentPausedState,
+} from "./onboarding/fleet.ts";
 import { importLocalAgentFolder } from "./onboarding/importer.ts";
 import { installGlobalSkills, scaffoldAgentProject } from "./onboarding/scaffolder.ts";
 import { parseHumanSchedule } from "./onboarding/schedule.ts";
@@ -51,6 +71,19 @@ Easy Onboarding & Day-2 Commands:
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
   connect <provider>    Add a zero-code connector, Slack/webhook alert, or MCP server (--target ..., --mcp)
   import-artifact <f>   Drop in an HTML or React (.jsx/.tsx) Claude Artifact to host live at /
+  agents <subcommand>   Manage multiple agents & team sub-agents:
+                          list                   List all agents, active/paused state, and monthly cost
+                          add <name>             Create an additional agent (--share-host for $0 extra infra!)
+                          pause [slug]           Pause scheduled runs (stops unshared GCP VM -> $0 compute)
+                          resume [slug]          Resume a paused agent & restart its timer/VM
+                          remove <slug>          Decommission cloud resources (--cloud) & unregister (--purge-local)
+                          add-role <role>        Add a specialist sub-agent role to agent/team.json
+                          pause-role <role>      Temporarily pause a specialist sub-agent role
+                          resume-role <role>     Resume a paused specialist sub-agent role
+                          remove-role <role>     Remove a specialist sub-agent role from agent/team.json
+  pause [slug]          Shorthand for \`liftoff agents pause [slug]\`
+  resume [slug]         Shorthand for \`liftoff agents resume [slug]\`
+  cost                  Platform-agnostic monthly & MTD infra cost report (--fleet, --live, --json)
   import <folder>       Copy an existing local Claude/Codex agent folder into agent/workspace/
   cloud <subcommand>    Zero-console cloud helpers:
                           preflight              Check laptop logins & list GCP projects (JSON)
@@ -326,7 +359,19 @@ async function main(): Promise<void> {
       timezone: { type: "string" },
       rule: { type: "string" },
       target: { type: "string" },
+      dest: { type: "string" },
+      sandbox: { type: "string" },
+      instructions: { type: "string" },
       mcp: { type: "boolean", default: false },
+      fleet: { type: "boolean", default: false },
+      live: { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      force: { type: "boolean", default: false },
+      cloud: { type: "boolean", default: false },
+      "share-host": { type: "boolean", default: false },
+      "local-only": { type: "boolean", default: false },
+      "keep-vm": { type: "boolean", default: false },
+      "purge-local": { type: "boolean", default: false },
       system: { type: "boolean", default: false },
       "interval-secs": { type: "string" },
       "dry-run": { type: "boolean", default: false },
@@ -607,11 +652,175 @@ async function main(): Promise<void> {
       }
       break;
     }
+    case "cost": {
+      const dirs = values.fleet
+        ? discoverFleetDirectories({ cwd: process.cwd(), includeCwd: true })
+        : (() => {
+            const all = discoverFleetDirectories({ cwd: process.cwd(), includeCwd: true });
+            return all.length > 1 ? all : [process.cwd()];
+          })();
+      const report = estimateFleetInfraCost(dirs, { probeLive: values.live ?? false });
+      if (values.json) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(formatFleetCostText(report));
+      }
+      break;
+    }
+    case "pause": {
+      const res = setAgentPausedState(positionals[1], true, {
+        cwd: process.cwd(),
+        applyCloud: !(values["local-only"] ?? false),
+        stopGcpVm: !(values["keep-vm"] ?? false),
+      });
+      console.log(JSON.stringify(res, null, 2));
+      break;
+    }
+    case "resume": {
+      const res = setAgentPausedState(positionals[1], false, {
+        cwd: process.cwd(),
+        applyCloud: !(values["local-only"] ?? false),
+      });
+      console.log(JSON.stringify(res, null, 2));
+      break;
+    }
+    case "remove": {
+      const slugArg = positionals[1];
+      if (!slugArg) {
+        throw new Error("Usage: liftoff remove <agent-slug> [--cloud] [--purge-local]");
+      }
+      const res = removeFleetAgent(slugArg, {
+        cwd: process.cwd(),
+        decommissionCloud: values.cloud ?? false,
+        purgeLocal: values["purge-local"] ?? false,
+      });
+      console.log(JSON.stringify(res, null, 2));
+      break;
+    }
+    case "agents": {
+      const sub = (positionals[1] ?? "list").toLowerCase();
+      if (sub === "list") {
+        const fleet = listFleetAgents({
+          cwd: process.cwd(),
+          includeCwd: true,
+          probeLive: values.live ?? false,
+        });
+        const team = loadTeamSpec(process.cwd());
+        if (values.json) {
+          console.log(JSON.stringify({ ...fleet, teamRoles: team.implementers }, null, 2));
+        } else {
+          console.log("=== LiftOff Agent Fleet ===\n");
+          for (const ag of fleet.agents) {
+            const state = ag.paused ? "PAUSED" : "ACTIVE";
+            console.log(
+              `• [${state}] ${ag.name} (${ag.slug}) — ${ag.cli}/${ag.mode} • ${ag.schedule} • $${ag.effectiveMonthlyUsd.toFixed(2)}/mo (${ag.hostSummary})`,
+            );
+          }
+          console.log(
+            `\nTotal Fleet Infra Run-Rate: $${fleet.costReport.totalMonthlyUsd.toFixed(2)}/mo ($0.00 AI token bills)`,
+          );
+          console.log("\nSpecialist Team Sub-Agents (in current agent/team.json):");
+          for (const [role, rSpec] of Object.entries(team.implementers)) {
+            console.log(
+              `  - [${rSpec.enabled === false ? "PAUSED" : "ACTIVE"}] ${role} (cli=${rSpec.cli}, sandbox=${rSpec.sandbox ?? "read-only"})`,
+            );
+          }
+        }
+        break;
+      }
+      if (sub === "add") {
+        const nameArg = positionals.slice(2).join(" ").trim();
+        if (!nameArg) {
+          throw new Error(
+            'Usage: liftoff agents add "<Agent Name>" [--cli claude|codex|gemini] [--schedule "..."] [--share-host]',
+          );
+        }
+        const added = addFleetAgent({
+          name: nameArg,
+          destDir: values.dest,
+          cli: values.cli as CliProvider | undefined,
+          mode: values.mode as AgentExecutionMode | undefined,
+          schedule: values.schedule,
+          timezone: values.timezone,
+          shareHostFromDir: values["share-host"] ? process.cwd() : undefined,
+        });
+        console.log(JSON.stringify(added, null, 2));
+        break;
+      }
+      if (sub === "pause" || sub === "resume") {
+        const res = setAgentPausedState(positionals[2], sub === "pause", {
+          cwd: process.cwd(),
+          applyCloud: !(values["local-only"] ?? false),
+          stopGcpVm: !(values["keep-vm"] ?? false),
+        });
+        console.log(JSON.stringify(res, null, 2));
+        break;
+      }
+      if (sub === "remove") {
+        const targetSlug = positionals[2];
+        if (!targetSlug) {
+          throw new Error("Usage: liftoff agents remove <agent-slug> [--cloud] [--purge-local]");
+        }
+        const res = removeFleetAgent(targetSlug, {
+          cwd: process.cwd(),
+          decommissionCloud: values.cloud ?? false,
+          purgeLocal: values["purge-local"] ?? false,
+        });
+        console.log(JSON.stringify(res, null, 2));
+        break;
+      }
+      if (sub === "add-role") {
+        const roleName = positionals[2];
+        if (!roleName) {
+          throw new Error(
+            "Usage: liftoff agents add-role <role-name> [--cli claude|codex|gemini|inherit] [--sandbox read-only|workspace-write] [--instructions '...']",
+          );
+        }
+        const res = addTeamRole(process.cwd(), {
+          roleName,
+          cli: (values.cli as RoleCliSetting | undefined) ?? "inherit",
+          sandbox: (values.sandbox as SandboxMode | undefined) ?? "read-only",
+          instructions: values.instructions,
+        });
+        console.log(JSON.stringify(res, null, 2));
+        break;
+      }
+      if (sub === "pause-role" || sub === "resume-role") {
+        const roleName = positionals[2];
+        if (!roleName) {
+          throw new Error(`Usage: liftoff agents ${sub} <role-name>`);
+        }
+        const updatedSpec = setTeamRolePaused(process.cwd(), roleName, sub === "pause-role");
+        console.log(
+          JSON.stringify(
+            { role: roleName, enabled: updatedSpec.implementers[roleName.toLowerCase()]?.enabled },
+            null,
+            2,
+          ),
+        );
+        break;
+      }
+      if (sub === "remove-role") {
+        const roleName = positionals[2];
+        if (!roleName) {
+          throw new Error("Usage: liftoff agents remove-role <role-name>");
+        }
+        const updatedSpec = removeTeamRole(process.cwd(), roleName);
+        console.log(
+          JSON.stringify({ removed: roleName, remainingRoles: Object.keys(updatedSpec.implementers) }, null, 2),
+        );
+        break;
+      }
+      throw new Error(
+        `Unknown agents subcommand "${sub}". Expected: list | add | pause | resume | remove | add-role | pause-role | resume-role | remove-role`,
+      );
+    }
     case "run": {
       const config = loadConfig(overrides);
       const res = await runAgentPipeline({
         config,
         dryRun: values["dry-run"] ?? false,
+        force: values.force ?? false,
       });
       console.log(
         JSON.stringify(

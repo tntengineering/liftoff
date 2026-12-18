@@ -71,4 +71,4 @@ Ask where they prefer to host their agent (**Google Cloud**, **any DigitalOcean 
   1. Mention upfront: *"This runs on Google Cloud's smallest micro server (~$0–$7/month, often covered by free tier) and uses your existing subscription so there are zero per-token AI charges."*
   2. If `gcloud` isn't installed/logged in, guide `gcloud auth login`, let them pick from `gcpProjects` found in Step 1, and save `GCP_PROJECT_ID` in `agent.config.env`.
   3. Run `./deploy/provision-gcp.sh` (or `--no-ui`), connect secrets if needed (`npm run agent:cloud -- add-secret`), run `./deploy/connect-subscription.sh`, and verify their first cloud run (`npm run agent:cloud -- run-now`).
-- **Hand Off:** Give them their clickable Dashboard URL (if enabled), their plain-English schedule, and their everyday commands (`/status`, `/run-now`, `/connect`, `/learn`, `/switch-account`, `/share`, `/secrets`)!
+- **Hand Off:** Give them their clickable Dashboard URL (if enabled), their plain-English schedule, and their everyday commands (`/status`, `/run-now`, `/agents`, `/pause`, `/cost`, `/connect`, `/learn`, `/switch-account`, `/share`, `/secrets`)!

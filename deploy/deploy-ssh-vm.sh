@@ -120,15 +120,16 @@ ENABLE_UI="$3"
 APP_DIR="/opt/${SLUG}"
 
 install -d -m 0755 /etc/agent-starter "${APP_DIR}"
-mv "/tmp/${SLUG}.config.env" /etc/agent-starter/agent.config.env
-sed -i "s/^STORAGE_BACKEND=.*/STORAGE_BACKEND=\"${EFF_STORAGE}\"/" /etc/agent-starter/agent.config.env || true
+mv "/tmp/${SLUG}.config.env" "/etc/agent-starter/${SLUG}.config.env"
+sed -i "s/^STORAGE_BACKEND=.*/STORAGE_BACKEND=\"${EFF_STORAGE}\"/" "/etc/agent-starter/${SLUG}.config.env" || true
+cp "/etc/agent-starter/${SLUG}.config.env" /etc/agent-starter/agent.config.env
 
 rm -rf "${APP_DIR}.new" && mkdir -p "${APP_DIR}.new"
 tar -xzf "/tmp/${SLUG}-bundle.tar.gz" -C "${APP_DIR}.new"
 rm -f "/tmp/${SLUG}-bundle.tar.gz"
 rm -rf "${APP_DIR}" && mv "${APP_DIR}.new" "${APP_DIR}"
 
-bash "${APP_DIR}/deploy/setup-runner-vm.sh"
+AGENT_CONFIG_PATH="/etc/agent-starter/${SLUG}.config.env" bash "${APP_DIR}/deploy/setup-runner-vm.sh"
 
 # Build TypeScript dist on the server if dist/cli.js wasn't prebuilt
 if [[ ! -f "${APP_DIR}/dist/cli.js" ]]; then

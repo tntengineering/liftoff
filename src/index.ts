@@ -7,6 +7,8 @@ export * from "./agent/team.ts";
 export * from "./cli-runner/index.ts";
 export * from "./config.ts";
 export * from "./onboarding/cloud-ops.ts";
+export * from "./onboarding/cost.ts";
+export * from "./onboarding/fleet.ts";
 export * from "./onboarding/importer.ts";
 export * from "./onboarding/scaffolder.ts";
 export * from "./onboarding/schedule.ts";

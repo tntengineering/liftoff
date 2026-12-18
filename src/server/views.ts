@@ -1,5 +1,6 @@
 import { escapeHtml, renderPriorityBadge } from "../agent/report.ts";
 import type { TeamExecutionTrace } from "../agent/team.ts";
+import type { AgentInfraCostReport } from "../onboarding/cost.ts";
 import type {
   AgentItemRecord,
   AnnotationRecord,
@@ -57,6 +58,7 @@ function pageShell(opts: {
         <a href="/" class="${opts.activeNav === "overview" ? "active" : ""}">Overview</a>
         <a href="/items" class="${opts.activeNav === "items" ? "active" : ""}">Items Explorer</a>
         <a href="/memory" class="${opts.activeNav === "memory" ? "active" : ""}">Memory &amp; Learning</a>
+        <a href="/api/cost">Infra Cost JSON</a>
         <a href="/api/status">JSON API</a>
       </div>
     </div>
@@ -80,6 +82,8 @@ export function renderOverviewPage(opts: {
   activeRun?: RunRecord;
   items: AgentItemRecord[];
   annotations: AnnotationRecord[];
+  paused?: boolean;
+  costSummary?: AgentInfraCostReport;
   proposedRulesCount?: number;
   pipelineStatus?: PipelineStatus | null;
   flashMessage?: string;
@@ -91,10 +95,33 @@ export function renderOverviewPage(opts: {
     activeRun,
     items,
     annotations,
+    paused = false,
+    costSummary,
     proposedRulesCount = 0,
     pipelineStatus,
     flashMessage,
   } = opts;
+
+  const costAndStateBarHtml = costSummary
+    ? `<div class="status-bar" style="background:#f8fafc;border-color:#e2e8f0;color:#334155;align-items:center;">
+        <span>
+          <strong>Platform &amp; Cost:</strong> ${escapeHtml(costSummary.hostSummary)} &nbsp;•&nbsp;
+          <strong>$${costSummary.standaloneMonthlyUsd.toFixed(2)}/mo infra</strong> ($${costSummary.monthToDateUsd.toFixed(2)} MTD) &nbsp;•&nbsp;
+          <strong style="color:#15803d;">$0.00 AI token billing</strong>
+          ${paused ? ' &nbsp;•&nbsp; <strong style="color:#b45309;">[SCHEDULE PAUSED]</strong>' : ""}
+        </span>
+        ${
+          viewer.isAdmin
+            ? `<form method="POST" action="/pause" style="margin:0;">
+                <input type="hidden" name="paused" value="${paused ? "false" : "true"}" />
+                <button type="submit" class="btn btn-secondary" style="padding:4px 10px;font-size:12px;">${
+                  paused ? "Resume Agent" : "Pause Agent"
+                }</button>
+              </form>`
+            : ""
+        }
+      </div>`
+    : "";
 
   const proposedBannerHtml =
     proposedRulesCount > 0
@@ -125,6 +152,7 @@ export function renderOverviewPage(opts: {
       activeNav: "overview",
       flashMessage,
       bodyHtml: `
+        ${costAndStateBarHtml}
         ${statusHtml}
         <div class="panel" style="text-align:center;padding:36px 20px;">
           <h2 style="margin:0 0 8px;">No Runs Recorded Yet</h2>
@@ -193,6 +221,7 @@ export function renderOverviewPage(opts: {
     activeNav: "overview",
     flashMessage,
     bodyHtml: `
+      ${costAndStateBarHtml}
       ${statusHtml}
       ${proposedBannerHtml}
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
