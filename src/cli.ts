@@ -34,6 +34,13 @@ import {
 } from "./agent/team.ts";
 import { ProcessSubscriptionCliExecutor } from "./cli-runner/executor.ts";
 import {
+  formatAccountTarget,
+  listSavedAccountProfiles,
+  resolveAccountProfileDir,
+  switchConfiguredAgentAccount,
+} from "./cli-runner/accounts.ts";
+import { loadContinuationCheckpoint } from "./agent/continuation.ts";
+import {
   type AgentExecutionMode,
   type CliProvider,
   loadConfig,
@@ -408,6 +415,7 @@ async function main(): Promise<void> {
       live: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       force: { type: "boolean", default: false },
+      resume: { type: "boolean", default: false },
       cloud: { type: "boolean", default: false },
       "share-host": { type: "boolean", default: false },
       "local-only": { type: "boolean", default: false },
@@ -757,6 +765,79 @@ async function main(): Promise<void> {
     }
     case "doctor": {
       await cmdDoctor(overrides);
+      break;
+    }
+    case "accounts": {
+      const subAcc = (positionals[1] ?? "list").toLowerCase();
+      if (subAcc === "list") {
+        const cfg = loadConfig(overrides);
+        const profiles = listSavedAccountProfiles();
+        const storage = createStorageAdapter(cfg);
+        const activeCheckpoint = await loadContinuationCheckpoint({ storage });
+        console.log(
+          JSON.stringify(
+            {
+              active: formatAccountTarget({ cli: cfg.cli, accountProfile: cfg.accountProfile }),
+              fallbackChain: cfg.fallbackTargets.map((t) => formatAccountTarget(t)),
+              savedProfiles: profiles,
+              unfinishedContinuationCheckpoint: activeCheckpoint,
+            },
+            null,
+            2,
+          ),
+        );
+        break;
+      }
+      if (subAcc === "add") {
+        const targetSpec = positionals[2];
+        if (!targetSpec || !targetSpec.includes(":")) {
+          throw new Error(
+            "Usage: liftoff accounts add <claude|codex|gemini>:<profile-name> (e.g. codex:seat2)",
+          );
+        }
+        const [cliName, profName] = targetSpec.split(":");
+        const dir = resolveAccountProfileDir(cliName as CliProvider, profName ?? "backup");
+        fs.mkdirSync(dir, { recursive: true });
+        console.log(
+          JSON.stringify(
+            {
+              createdProfile: targetSpec,
+              profileDir: dir,
+              loginHint:
+                cliName === "codex"
+                  ? `CODEX_HOME="${dir}" codex login --device-auth`
+                  : cliName === "gemini"
+                    ? `GEMINI_CLI_HOME="${dir}" gemini`
+                    : `CLAUDE_CONFIG_DIR="${dir}" claude auth login`,
+            },
+            null,
+            2,
+          ),
+        );
+        break;
+      }
+      throw new Error("Usage: liftoff accounts <list|add> [cli:profile]");
+    }
+    case "switch-account": {
+      const targetSpec = positionals[1];
+      if (!targetSpec) {
+        throw new Error(
+          "Usage: liftoff switch-account <codex|codex:seat2|claude|claude:work|gemini|ollama> [--resume]",
+        );
+      }
+      const switched = switchConfiguredAgentAccount(process.cwd(), targetSpec);
+      console.log(
+        `Switched active engine/account to "${formatAccountTarget(switched.target)}" in ${switched.configPath}`,
+      );
+      if (values.resume) {
+        const nextCfg = loadConfig({
+          ...overrides,
+          AGENT_CLI: switched.target.cli,
+          AGENT_ACCOUNT_PROFILE: switched.target.accountProfile ?? "",
+        });
+        const runRes = await runAgentPipeline({ config: nextCfg, force: true });
+        console.log(JSON.stringify(runRes, null, 2));
+      }
       break;
     }
     case "watchdog": {

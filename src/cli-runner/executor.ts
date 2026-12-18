@@ -3,10 +3,37 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CliProvider, SandboxMode } from "../config.ts";
+import { resolveAccountProfileDir } from "./accounts.ts";
 import type { JsonSchema } from "./schema-validator.ts";
+
+export class CliExecutionError extends Error {
+  public readonly cli: CliProvider;
+  public readonly accountProfile?: string;
+  public readonly exitCode: number;
+  public readonly partialStdout: string;
+  public readonly stderr: string;
+
+  constructor(opts: {
+    message: string;
+    cli: CliProvider;
+    accountProfile?: string;
+    exitCode: number;
+    partialStdout?: string;
+    stderr?: string;
+  }) {
+    super(opts.message);
+    this.name = "CliExecutionError";
+    this.cli = opts.cli;
+    this.accountProfile = opts.accountProfile;
+    this.exitCode = opts.exitCode;
+    this.partialStdout = opts.partialStdout ?? "";
+    this.stderr = opts.stderr ?? "";
+  }
+}
 
 export interface AuthCheckResult {
   cli: CliProvider;
+  accountProfile?: string;
   authenticated: boolean;
   detail: string;
   loginHint: string;
@@ -14,6 +41,7 @@ export interface AuthCheckResult {
 
 export interface StructuredExecutionRequest {
   cli: CliProvider;
+  accountProfile?: string;
   model?: string;
   prompt: string;
   schema: JsonSchema;
@@ -24,6 +52,7 @@ export interface StructuredExecutionRequest {
 
 export interface WorkspaceExecutionRequest {
   cli: CliProvider;
+  accountProfile?: string;
   model?: string;
   prompt: string;
   workspaceDir: string;
@@ -41,7 +70,7 @@ export interface WorkspaceExecutionResult {
 }
 
 export interface SubscriptionCliExecutor {
-  checkAuthStatus(cli: CliProvider): Promise<AuthCheckResult>;
+  checkAuthStatus(cli: CliProvider, accountProfile?: string): Promise<AuthCheckResult>;
   executeStructured(req: StructuredExecutionRequest): Promise<unknown>;
   executeWorkspaceAgent(req: WorkspaceExecutionRequest): Promise<WorkspaceExecutionResult>;
 }
@@ -70,6 +99,40 @@ export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.en
     delete env.GEMINI_API_KEY;
     delete env.GOOGLE_API_KEY;
     delete env.GOOGLE_GENAI_USE_VERTEXAI;
+  }
+  return env;
+}
+
+/**
+ * Applies isolated credential profile directories (`CODEX_HOME`, `CLAUDE_CONFIG_DIR` /
+ * `CLAUDE_CODE_OAUTH_TOKEN_<PROFILE>`, `GEMINI_CLI_HOME`) when `accountProfile` is specified,
+ * enabling seamless multi-account pools on the SAME model (e.g. `codex:work` -> `codex:personal`).
+ */
+export function buildProfileAwareEnv(
+  cli: CliProvider,
+  accountProfile?: string,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const env = buildSubscriptionSafeEnv(baseEnv);
+  const prof = accountProfile?.trim();
+  if (!prof || prof === "default") {
+    return env;
+  }
+  const profUpper = prof.toUpperCase().replace(/[^A-Z0-9_]/g, "_");
+  const profDir = resolveAccountProfileDir(cli, prof);
+  fs.mkdirSync(profDir, { recursive: true });
+
+  if (cli === "codex") {
+    env.CODEX_HOME = profDir;
+  } else if (cli === "claude") {
+    const profileToken = baseEnv[`CLAUDE_CODE_OAUTH_TOKEN_${profUpper}`]?.trim();
+    if (profileToken) {
+      env.CLAUDE_CODE_OAUTH_TOKEN = profileToken;
+    } else {
+      env.CLAUDE_CONFIG_DIR = profDir;
+    }
+  } else if (cli === "gemini") {
+    env.GEMINI_CLI_HOME = profDir;
   }
   return env;
 }
@@ -195,22 +258,26 @@ function loadLocalWorkspaceDocs(workspaceDir: string): string {
 }
 
 export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
-  async checkAuthStatus(cli: CliProvider): Promise<AuthCheckResult> {
+  async checkAuthStatus(cli: CliProvider, accountProfile?: string): Promise<AuthCheckResult> {
     if (cli === "mock") {
       return {
         cli,
+        accountProfile,
         authenticated: true,
         detail: "Mock CLI active (no external subscription required)",
         loginHint: "Set AGENT_CLI=claude, codex, or gemini for real runs.",
       };
     }
 
+    const profileEnv = buildProfileAwareEnv(cli, accountProfile);
+
     if (cli === "claude") {
-      if (process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) {
+      if (profileEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim()) {
         return {
           cli,
+          accountProfile,
           authenticated: true,
-          detail: "CLAUDE_CODE_OAUTH_TOKEN subscription token is configured",
+          detail: `CLAUDE_CODE_OAUTH_TOKEN configured${accountProfile ? ` (profile: ${accountProfile})` : ""}`,
           loginHint: "Run `./deploy/connect-subscription.sh --switch --cli claude` to switch accounts.",
         };
       }
@@ -218,6 +285,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const res = await runCommandWithStdin("claude", ["auth", "status"], {
           cwd: process.cwd(),
           timeoutMs: 15_000,
+          env: profileEnv,
         });
         const combined = `${res.stdout}\n${res.stderr}`.trim();
         let loggedIn = res.exitCode === 0;
@@ -231,6 +299,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         }
         return {
           cli,
+          accountProfile,
           authenticated: loggedIn,
           detail: combined.slice(0, 240) || (loggedIn ? "Authenticated" : "Not logged in"),
           loginHint:
@@ -239,6 +308,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       } catch (err) {
         return {
           cli,
+          accountProfile,
           authenticated: false,
           detail: err instanceof Error ? err.message : String(err),
           loginHint: "Install with `npm install -g @anthropic-ai/claude-code` and run `claude auth login`.",
@@ -251,10 +321,12 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const res = await runCommandWithStdin("codex", ["login", "status"], {
           cwd: process.cwd(),
           timeoutMs: 15_000,
+          env: profileEnv,
         });
         const combined = `${res.stdout}\n${res.stderr}`.trim();
         return {
           cli,
+          accountProfile,
           authenticated: res.exitCode === 0,
           detail: combined.slice(0, 240) || (res.exitCode === 0 ? "Authenticated" : "Not logged in"),
           loginHint:
@@ -263,6 +335,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       } catch (err) {
         return {
           cli,
+          accountProfile,
           authenticated: false,
           detail: err instanceof Error ? err.message : String(err),
           loginHint: "Install with `npm install -g @openai/codex` and run `codex login --device-auth`.",
@@ -271,7 +344,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
     }
 
     if (cli === "gemini") {
-      const geminiBaseHome = process.env.GEMINI_CLI_HOME?.trim() || os.homedir();
+      const geminiBaseHome = profileEnv.GEMINI_CLI_HOME?.trim() || os.homedir();
       const oauthCredsPath = path.join(geminiBaseHome, ".gemini", "oauth_creds.json");
       const hasOauthFile = fs.existsSync(oauthCredsPath);
       try {
@@ -447,9 +520,18 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           cwd: req.workDir,
           stdinText: req.prompt,
           timeoutMs,
+          env: buildProfileAwareEnv("codex", req.accountProfile),
         });
         if (res.exitCode !== 0) {
-          throw new Error(`codex exec failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+          const partial = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : res.stdout;
+          throw new CliExecutionError({
+            message: `codex exec failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "codex",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: partial,
+            stderr: res.stderr,
+          });
         }
         if (!fs.existsSync(outPath)) {
           throw new Error("codex exec did not write output file");
@@ -476,9 +558,17 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           cwd: req.workDir,
           stdinText: req.prompt,
           timeoutMs,
+          env: buildProfileAwareEnv("claude", req.accountProfile),
         });
         if (res.exitCode !== 0) {
-          throw new Error(`claude -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+          throw new CliExecutionError({
+            message: `claude -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "claude",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
         }
         const parsed = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
         if (
@@ -500,7 +590,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           args.push("-m", req.model);
         }
         const env = {
-          ...buildSubscriptionSafeEnv(),
+          ...buildProfileAwareEnv("gemini", req.accountProfile),
           BROWSER: "none",
           GEMINI_CLI_TRUST_WORKSPACE: "true",
         };
@@ -512,7 +602,14 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           env,
         });
         if (res.exitCode !== 0) {
-          throw new Error(`gemini -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+          throw new CliExecutionError({
+            message: `gemini -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "gemini",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
         }
         const envelope = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
         if (typeof envelope.response === "string") {
@@ -699,11 +796,18 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           cwd: req.workspaceDir,
           stdinText: req.prompt,
           timeoutMs,
+          env: buildProfileAwareEnv("codex", req.accountProfile),
         });
         if (res.exitCode !== 0) {
-          throw new Error(
-            `codex workspace exec failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
-          );
+          const partial = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : res.stdout;
+          throw new CliExecutionError({
+            message: `codex workspace exec failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "codex",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: partial,
+            stderr: res.stderr,
+          });
         }
         const rawText = fs.existsSync(outPath)
           ? fs.readFileSync(outPath, "utf8").trim()
@@ -739,11 +843,17 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           cwd: req.workspaceDir,
           stdinText: req.prompt,
           timeoutMs,
+          env: buildProfileAwareEnv("claude", req.accountProfile),
         });
         if (res.exitCode !== 0) {
-          throw new Error(
-            `claude workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
-          );
+          throw new CliExecutionError({
+            message: `claude workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "claude",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
         }
         const envelope = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
         const summaryText =
@@ -774,7 +884,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           args.push("--approval-mode", "auto_edit");
         }
         const env = {
-          ...buildSubscriptionSafeEnv(),
+          ...buildProfileAwareEnv("gemini", req.accountProfile),
           BROWSER: "none",
           GEMINI_CLI_TRUST_WORKSPACE: "true",
         };
@@ -786,9 +896,14 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           env,
         });
         if (res.exitCode !== 0) {
-          throw new Error(
-            `gemini workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
-          );
+          throw new CliExecutionError({
+            message: `gemini workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "gemini",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
         }
         const envelope = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
         const summaryText =

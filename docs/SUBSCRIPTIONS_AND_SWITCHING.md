@@ -69,3 +69,22 @@ What happens automatically:
 1. Opens your normal web browser so you can pick the new account (for Gemini, it uses an isolated temporary directory so your personal laptop `~/.gemini` login is never overwritten; for Codex, it cleanly logs out the old VM session first).
 2. Saves the new credential version in Google Secret Manager (and updates `AGENT_CLI` on the cloud VM immediately if you changed providers).
 3. Your very next scheduled or `/run-now` execution uses the new subscription!
+
+---
+
+## 4. Retaining Context & Continuing Mid-Task When an Account Runs Out of Usage
+
+What happens if an agent is working non-stop on a multi-step task and your account hits a 5-hour/weekly usage cap or runs out of credits mid-flight?
+
+1. **Vendor-Neutral Continuation Checkpoints (`agent/workspace/.memory/CONTINUATION.md` + `agent.db`):**
+   Native CLI session IDs (`claude --resume` / `codex resume`) are locked to a single account and a single vendor. LiftOff instead stores state outside the CLI's chat thread:
+   - Completed item evaluations stay in SQLite's provider-agnostic `step_cache` (`0` re-work on resume).
+   - Partial CLI stdout emitted before the usage error + modified `agent/workspace/` files are rescued into a portable **`ContinuationCheckpoint`** (`status/continuation.json` + `.memory/CONTINUATION.md`).
+2. **Switch to Another Account on the *Same* Model (`codex:seat1 -> codex:seat2`) OR Another Model Entirely (`codex -> claude / ollama`):**
+   - **Automatic Pool (`AGENT_FALLBACK_CLIS`):** Pre-authenticate a second seat on the same model (`liftoff accounts add codex:seat2`) or another model (`AGENT_FALLBACK_CLIS="codex:seat2,claude,gemini,ollama"`). When Seat 1 hits a cap mid-task, LiftOff injects the rescued continuation handoff and finishes the run immediately on Seat 2 without stopping.
+   - **Manual Switch + Instant Resume (`--resume`):** Even with no backup pre-configured, the interrupted run saves its checkpoint automatically. Switch to another GPT account or another model and pass `--resume` to pick up right where it stopped:
+     ```bash
+     liftoff switch-account codex:seat2 --resume
+     # Or switch to a completely different model and continue the same task:
+     liftoff switch-account claude --resume
+     ```

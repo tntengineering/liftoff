@@ -1,5 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
+import {
+  type AccountCandidateTarget,
+  parseAccountCandidateTarget,
+} from "./cli-runner/accounts.ts";
 import { registerRuntimeSecrets } from "./security/redact.ts";
 
 export type CliProvider =
@@ -23,7 +27,9 @@ export interface AgentConfig {
   paused: boolean;
   timezone: string;
   cli: CliProvider;
+  accountProfile?: string;
   fallbackClis: CliProvider[];
+  fallbackTargets: AccountCandidateTarget[];
   model?: string;
   mode: AgentExecutionMode;
   sandbox: SandboxMode;
@@ -109,6 +115,7 @@ const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_PAUSED",
   "AGENT_TIMEZONE",
   "AGENT_CLI",
+  "AGENT_ACCOUNT_PROFILE",
   "AGENT_FALLBACK_CLIS",
   "AGENT_MODEL",
   "AGENT_MODE",
@@ -273,14 +280,29 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     "agy",
     "mock",
   ];
-  const cli = parseEnum<CliProvider>(env.AGENT_CLI, allowedClis, "claude", "AGENT_CLI");
+  const rawPrimarySpec = nonEmpty(env.AGENT_CLI) ?? "claude";
+  const parsedPrimary = parseAccountCandidateTarget(rawPrimarySpec);
+  const cli = parseEnum<CliProvider>(parsedPrimary.cli, allowedClis, "claude", "AGENT_CLI");
+  const accountProfile =
+    nonEmpty(env.AGENT_ACCOUNT_PROFILE)?.toLowerCase().replace(/[^a-z0-9_-]/g, "") ||
+    parsedPrimary.accountProfile;
+
   const fallbackClis: CliProvider[] = [];
+  const fallbackTargets: AccountCandidateTarget[] = [];
+  const primaryKey = `${cli}:${accountProfile ?? ""}`;
+  const seenKeys = new Set<string>([primaryKey]);
+
   for (const part of (env.AGENT_FALLBACK_CLIS ?? "").split(",")) {
     const clean = part.trim().toLowerCase();
     if (!clean) continue;
-    const parsedFb = parseEnum<CliProvider>(clean, allowedClis, cli, "AGENT_FALLBACK_CLIS");
-    if (parsedFb !== cli && !fallbackClis.includes(parsedFb)) {
-      fallbackClis.push(parsedFb);
+    const target = parseAccountCandidateTarget(clean);
+    const key = `${target.cli}:${target.accountProfile ?? ""}`;
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      fallbackTargets.push(target);
+      if (target.cli !== cli && !fallbackClis.includes(target.cli)) {
+        fallbackClis.push(target.cli);
+      }
     }
   }
   const model = nonEmpty(env.AGENT_MODEL);
@@ -389,7 +411,9 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     paused: parseBool(env.AGENT_PAUSED, false),
     timezone,
     cli,
+    accountProfile,
     fallbackClis,
+    fallbackTargets,
     model,
     mode,
     sandbox,

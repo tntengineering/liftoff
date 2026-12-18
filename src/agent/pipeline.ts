@@ -2,7 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   type BatchItemInput,
+  CliExecutionError,
   FailoverSubscriptionCliExecutor,
+  formatAccountTarget,
+  isFailoverEligibleError,
   type JsonSchema,
   ProcessSubscriptionCliExecutor,
   runStructuredBatchStep,
@@ -22,6 +25,13 @@ import {
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { collectSignals, type RawSignalItem, renderSignalPacket } from "./collector.ts";
 import { stageActionsForCompletedRun } from "./action-queue.ts";
+import {
+  clearContinuationCheckpoint,
+  injectContinuationIntoPrompt,
+  loadContinuationCheckpoint,
+  saveContinuationCheckpoint,
+  snapshotWorkspaceFiles,
+} from "./continuation.ts";
 import { dispatchConfiguredNotifications } from "./connectors.ts";
 import {
   recordWatchdogRunFailure,
@@ -85,6 +95,7 @@ export interface PipelineRunResult {
   effectiveCli?: string;
   failoverCount?: number;
   stagedActionsCount?: number;
+  resumedFromCheckpoint?: boolean;
 }
 
 export function generateRunId(now = new Date()): string {
@@ -125,17 +136,19 @@ export async function runAgentPipeline(opts: {
   const { config, dryRun = false, force = false } = opts;
   const baseExecutor = opts.executor ?? new ProcessSubscriptionCliExecutor();
   const failoverExec =
-    config.fallbackClis.length > 0
+    config.fallbackTargets.length > 0 || Boolean(config.accountProfile)
       ? new FailoverSubscriptionCliExecutor({
           inner: baseExecutor,
           primaryCli: config.cli,
-          fallbackClis: config.fallbackClis,
+          primaryAccountProfile: config.accountProfile,
+          fallbackTargets: config.fallbackTargets,
         })
       : undefined;
   const executor: SubscriptionCliExecutor = failoverExec ?? baseExecutor;
   const storage = opts.storage ?? createStorageAdapter(config);
 
-  const startedAt = new Date().toISOString();
+  const startedAtMs = Date.now();
+  const startedAt = new Date(startedAtMs).toISOString();
   const runId = opts.runId ?? generateRunId(new Date(startedAt));
   const runDir = path.join(config.runsDir, runId);
   fs.mkdirSync(runDir, { recursive: true });
@@ -199,6 +212,7 @@ export async function runAgentPipeline(opts: {
     }
 
     const db = new AgentDatabase(dbPath);
+    const priorCheckpoint = await loadContinuationCheckpoint({ db, storage });
     let items: AgentItemRecord[] = [];
     let cacheHits = 0;
     let evaluatedCount = 0;
@@ -353,12 +367,13 @@ export async function runAgentPipeline(opts: {
           "",
           "Produce a concise 3-6 bullet operational briefing for operators.",
         ];
+        const wsPrompt = injectContinuationIntoPrompt(priorCheckpoint, contextLines.join("\n"));
         const wsResult = await runWorkspaceTask({
           cli: config.cli,
           model: config.model,
           workspaceDir: config.workspaceDir,
           sandbox: config.sandbox,
-          prompt: contextLines.join("\n"),
+          prompt: wsPrompt,
           executor,
         });
         summaryMarkdown = wsResult.summaryText.trim();
@@ -392,10 +407,17 @@ export async function runAgentPipeline(opts: {
         items,
       });
 
-      const effectiveCli = failoverExec?.effectiveCli ?? config.cli;
+      const effectiveCli = failoverExec?.effectiveTargetLabel ?? config.cli;
       const failoverEvents = failoverExec?.failoverEvents ?? [];
       if (failoverEvents.length > 0) {
-        summaryMarkdown = `${summaryMarkdown}\n\n*(Completed via automatic failover: ${config.cli} -> ${effectiveCli})*`.trim();
+        const primaryLabel = formatAccountTarget({
+          cli: config.cli,
+          accountProfile: config.accountProfile,
+        });
+        summaryMarkdown = `${summaryMarkdown}\n\n*(Completed via automatic failover: ${primaryLabel} -> ${effectiveCli})*`.trim();
+      }
+      if (priorCheckpoint) {
+        summaryMarkdown = `${summaryMarkdown}\n\n*(Resumed unfinished checkpoint from ${priorCheckpoint.interruptedRunId} on ${priorCheckpoint.fromCli})*`.trim();
       }
 
       const finishedAt = new Date().toISOString();
@@ -420,6 +442,7 @@ export async function runAgentPipeline(opts: {
           proposedRules: improveRes.proposedCount,
           stagedActionsProposed: stagedActions.length,
           failoverCount: failoverEvents.length,
+          resumedFromCheckpoint: Boolean(priorCheckpoint),
           memoryCompacted: compactRes.compacted,
         },
         data: {
@@ -507,6 +530,13 @@ export async function runAgentPipeline(opts: {
         };
       }
 
+      if (!dryRun) {
+        await clearContinuationCheckpoint({
+          db,
+          storage,
+          workspaceDir: config.workspaceDir,
+        });
+      }
       db.close();
 
       let publishedDbVersion: string | undefined;
@@ -567,8 +597,34 @@ export async function runAgentPipeline(opts: {
         effectiveCli,
         failoverCount: failoverEvents.length,
         stagedActionsCount: stagedActions.length,
+        resumedFromCheckpoint: Boolean(priorCheckpoint),
       };
     } catch (innerErr) {
+      if (!dryRun && isFailoverEligibleError(innerErr)) {
+        try {
+          const partialStdout =
+            innerErr instanceof CliExecutionError ? innerErr.partialStdout : "";
+          await saveContinuationCheckpoint({
+            db,
+            storage,
+            workspaceDir: config.workspaceDir,
+            checkpoint: {
+              interruptedRunId: runId,
+              interruptedAt: new Date().toISOString(),
+              fromCli: config.cli,
+              fromAccountProfile: config.accountProfile,
+              failureReason:
+                innerErr instanceof Error ? innerErr.message : String(innerErr),
+              evaluatedItemsCount: evaluatedCount + cacheHits,
+              cachedStepsCount: cacheHits + evaluatedCount,
+              modifiedWorkspaceFiles: snapshotWorkspaceFiles(config.workspaceDir, startedAtMs),
+              rescuedPartialOutput: partialStdout,
+            },
+          });
+        } catch {
+          // Best-effort checkpoint rescue before closing DB
+        }
+      }
       db.close();
       throw innerErr;
     }
@@ -576,6 +632,31 @@ export async function runAgentPipeline(opts: {
     const msg = err instanceof Error ? err.message : String(err);
     await updateStage("failed", msg.slice(0, 240), true);
     if (!dryRun) {
+      if (isFailoverEligibleError(err)) {
+        try {
+          const existingCp = await loadContinuationCheckpoint({ storage });
+          if (!existingCp || existingCp.interruptedRunId !== runId) {
+            await saveContinuationCheckpoint({
+              storage,
+              workspaceDir: config.workspaceDir,
+              checkpoint: {
+                interruptedRunId: runId,
+                interruptedAt: new Date().toISOString(),
+                fromCli: config.cli,
+                fromAccountProfile: config.accountProfile,
+                failureReason: msg,
+                evaluatedItemsCount: 0,
+                cachedStepsCount: 0,
+                modifiedWorkspaceFiles: snapshotWorkspaceFiles(config.workspaceDir, startedAtMs),
+                rescuedPartialOutput:
+                  err instanceof CliExecutionError ? err.partialStdout : "",
+              },
+            });
+          }
+        } catch {
+          // ignore
+        }
+      }
       try {
         await recordWatchdogRunFailure({ config, storage, err });
       } catch {

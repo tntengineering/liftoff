@@ -1,107 +1,152 @@
+import {
+  type ContinuationCheckpoint,
+  injectContinuationIntoPrompt,
+  snapshotWorkspaceFiles,
+} from "../agent/continuation.ts";
 import type { CliProvider } from "../config.ts";
-import type {
-  AuthCheckResult,
-  StructuredExecutionRequest,
-  SubscriptionCliExecutor,
-  WorkspaceExecutionRequest,
-  WorkspaceExecutionResult,
+import { type AccountCandidateTarget, formatAccountTarget } from "./accounts.ts";
+import {
+  type AuthCheckResult,
+  CliExecutionError,
+  type StructuredExecutionRequest,
+  type SubscriptionCliExecutor,
+  type WorkspaceExecutionRequest,
+  type WorkspaceExecutionResult,
 } from "./executor.ts";
 
 export interface CliFailoverEvent {
   fromCli: CliProvider;
+  fromAccountProfile?: string;
   toCli: CliProvider;
+  toAccountProfile?: string;
   reason: string;
+  rescuedPartialChars?: number;
   occurredAt: string;
 }
 
 const FAILOVER_ELIGIBLE_ERROR_RE =
-  /(rate[\s_-]?limit|quota|usage\s+limit|limit\s+reached|429|529|overloaded|capacity|try\s+again\s+in|billing\s+hard\s+limit|not\s+authenticated|not\s+logged\s+in|oauth|expired|timed?\s*out|econnrefused|fetch\s+failed|502|503|504)/i;
+  /(rate[\s_-]?limit|quota|usage\s+limit|limit\s+reached|out\s+of\s+credits|insufficient\s+credits|429|529|overloaded|capacity|try\s+again\s+in|billing\s+hard\s+limit|not\s+authenticated|not\s+logged\s+in|oauth|expired|timed?\s*out|econnrefused|fetch\s+failed|502|503|504)/i;
 
 /**
  * Determines whether a CLI execution failure is caused by a subscription rate-limit window,
- * provider capacity outage, or expired auth session—making it safe and desirable to fail over
- * to the user's configured backup CLI (`AGENT_FALLBACK_CLIS`).
+ * credit exhaustion, provider capacity outage, or expired auth session—making it safe to switch
+ * to another account on the same model (`codex:seat2`) or another model (`claude`, `gemini`, `ollama`).
  */
 export function isFailoverEligibleError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return FAILOVER_ELIGIBLE_ERROR_RE.test(msg);
 }
 
+function targetKey(t: AccountCandidateTarget): string {
+  return `${t.cli}:${t.accountProfile ?? ""}`;
+}
+
 /**
- * Wraps any `SubscriptionCliExecutor` with automatic, ordered subscription & open-source model
- * failover (`claude -> codex -> gemini -> ollama`, etc.).
- *
- * - Sticks to the primary CLI whenever healthy.
- * - If the primary CLI's OAuth session expired or hits a 5-hour/weekly usage cap mid-run,
- *   automatically promotes the first authenticated fallback CLI for the remainder of the run
- *   and records transparent `CliFailoverEvent` telemetry for run metrics & Watchdog alerts.
+ * Wraps any `SubscriptionCliExecutor` with automatic multi-account AND multi-model failover:
+ * - Same-model account pool: `codex:work -> codex:personal` or `claude:seat1 -> claude:seat2`
+ * - Cross-model failover: `codex -> claude -> gemini -> ollama`
+ * - Mid-task working-state preservation: rescues partial stdout + workspace files touched by the
+ *   exhausted session and injects a Continuation Handoff into the next account's prompt!
  */
 export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor {
   private readonly inner: SubscriptionCliExecutor;
-  private readonly primaryCli: CliProvider;
-  private readonly fallbackClis: CliProvider[];
-  private activeCli: CliProvider;
-  private readonly failedClis = new Set<CliProvider>();
+  private readonly primaryTarget: AccountCandidateTarget;
+  private readonly fallbackTargets: AccountCandidateTarget[];
+  private activeTarget: AccountCandidateTarget;
+  private readonly failedKeys = new Set<string>();
   private readonly events: CliFailoverEvent[] = [];
 
   constructor(opts: {
     inner: SubscriptionCliExecutor;
     primaryCli: CliProvider;
-    fallbackClis: CliProvider[];
+    primaryAccountProfile?: string;
+    fallbackClis?: CliProvider[];
+    fallbackTargets?: AccountCandidateTarget[];
   }) {
     this.inner = opts.inner;
-    this.primaryCli = opts.primaryCli;
-    this.fallbackClis = opts.fallbackClis.filter((c) => c !== opts.primaryCli);
-    this.activeCli = opts.primaryCli;
+    this.primaryTarget = {
+      cli: opts.primaryCli,
+      accountProfile: opts.primaryAccountProfile,
+    };
+    const rawFallbacks: AccountCandidateTarget[] =
+      opts.fallbackTargets && opts.fallbackTargets.length > 0
+        ? opts.fallbackTargets
+        : (opts.fallbackClis ?? []).map((c) => ({ cli: c }));
+    this.fallbackTargets = rawFallbacks.filter(
+      (t) => targetKey(t) !== targetKey(this.primaryTarget),
+    );
+    this.activeTarget = this.primaryTarget;
   }
 
   get effectiveCli(): CliProvider {
-    return this.activeCli;
+    return this.activeTarget.cli;
+  }
+
+  get effectiveTargetLabel(): string {
+    return formatAccountTarget(this.activeTarget);
   }
 
   get failoverEvents(): readonly CliFailoverEvent[] {
     return this.events;
   }
 
-  private buildCandidateChain(requestedCli: CliProvider): CliProvider[] {
-    // Only apply configured fallback chain when running the agent's primary CLI
-    if (requestedCli !== this.primaryCli) {
-      return [requestedCli];
+  private buildCandidateChain(
+    requestedCli: CliProvider,
+    requestedProfile?: string,
+  ): AccountCandidateTarget[] {
+    if (requestedCli !== this.primaryTarget.cli) {
+      return [{ cli: requestedCli, accountProfile: requestedProfile }];
     }
-    const ordered: CliProvider[] = [];
-    if (!this.failedClis.has(this.activeCli)) {
-      ordered.push(this.activeCli);
-    }
-    for (const candidate of [this.primaryCli, ...this.fallbackClis]) {
-      if (!this.failedClis.has(candidate) && !ordered.includes(candidate)) {
-        ordered.push(candidate);
+    const ordered: AccountCandidateTarget[] = [];
+    const seen = new Set<string>();
+
+    const pushIfHealthy = (t: AccountCandidateTarget) => {
+      const k = targetKey(t);
+      if (!this.failedKeys.has(k) && !seen.has(k)) {
+        seen.add(k);
+        ordered.push(t);
       }
+    };
+
+    pushIfHealthy(this.activeTarget);
+    pushIfHealthy(this.primaryTarget);
+    for (const fb of this.fallbackTargets) {
+      pushIfHealthy(fb);
     }
-    return ordered.length > 0 ? ordered : [this.activeCli];
+    return ordered.length > 0 ? ordered : [this.activeTarget];
   }
 
-  async checkAuthStatus(cli: CliProvider): Promise<AuthCheckResult> {
-    const primaryRes = await this.inner.checkAuthStatus(cli);
-    if (primaryRes.authenticated || cli !== this.primaryCli || this.fallbackClis.length === 0) {
+  async checkAuthStatus(cli: CliProvider, accountProfile?: string): Promise<AuthCheckResult> {
+    const prof =
+      accountProfile ?? (cli === this.primaryTarget.cli ? this.primaryTarget.accountProfile : undefined);
+    const primaryRes = await this.inner.checkAuthStatus(cli, prof);
+    if (
+      primaryRes.authenticated ||
+      cli !== this.primaryTarget.cli ||
+      this.fallbackTargets.length === 0
+    ) {
       return primaryRes;
     }
 
-    this.failedClis.add(cli);
+    this.failedKeys.add(targetKey({ cli, accountProfile: prof }));
 
-    for (const candidate of this.fallbackClis) {
-      const fbAuth = await this.inner.checkAuthStatus(candidate);
+    for (const candidate of this.fallbackTargets) {
+      const fbAuth = await this.inner.checkAuthStatus(candidate.cli, candidate.accountProfile);
       if (fbAuth.authenticated) {
-        this.activeCli = candidate;
+        this.activeTarget = candidate;
         this.events.push({
           fromCli: cli,
-          toCli: candidate,
-          reason: `Primary CLI "${cli}" not authenticated (${primaryRes.detail})`,
+          fromAccountProfile: prof,
+          toCli: candidate.cli,
+          toAccountProfile: candidate.accountProfile,
+          reason: `Primary "${formatAccountTarget({ cli, accountProfile: prof })}" not authenticated (${primaryRes.detail})`,
           occurredAt: new Date().toISOString(),
         });
         return {
-          cli: candidate,
+          cli: candidate.cli,
+          accountProfile: candidate.accountProfile,
           authenticated: true,
-          detail: `Failed over from ${cli} -> ${candidate} (${fbAuth.detail})`,
+          detail: `Failed over from ${formatAccountTarget({ cli, accountProfile: prof })} -> ${formatAccountTarget(candidate)} (${fbAuth.detail})`,
           loginHint: primaryRes.loginHint,
         };
       }
@@ -111,25 +156,24 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
   }
 
   async executeStructured(req: StructuredExecutionRequest): Promise<unknown> {
-    const chain = this.buildCandidateChain(req.cli);
+    const chain = this.buildCandidateChain(req.cli, req.accountProfile);
     let lastError: unknown;
 
     for (let idx = 0; idx < chain.length; idx++) {
       const candidate = chain[idx]!;
       if (idx > 0) {
-        const auth = await this.inner.checkAuthStatus(candidate);
+        const auth = await this.inner.checkAuthStatus(candidate.cli, candidate.accountProfile);
         if (!auth.authenticated) continue;
       }
       try {
         const out = await this.inner.executeStructured({
           ...req,
-          cli: candidate,
-          // Drop provider-specific model override when failing over to a different engine family
-          model: candidate === req.cli ? req.model : undefined,
+          cli: candidate.cli,
+          accountProfile: candidate.accountProfile,
+          // Preserve model name when switching to a second account on the SAME CLI (e.g. gpt-5-codex on codex:seat2)!
+          model: candidate.cli === req.cli ? req.model : undefined,
         });
-        if (candidate !== req.cli && this.activeCli !== candidate) {
-          this.activeCli = candidate;
-        }
+        this.activeTarget = candidate;
         return out;
       } catch (err) {
         lastError = err;
@@ -137,16 +181,18 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
         if (!canFailover) {
           throw err;
         }
-        this.failedClis.add(candidate);
-        const nextCli = chain[idx + 1]!;
+        this.failedKeys.add(targetKey(candidate));
+        const nextTarget = chain[idx + 1]!;
         const reason = err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200);
         this.events.push({
-          fromCli: candidate,
-          toCli: nextCli,
+          fromCli: candidate.cli,
+          fromAccountProfile: candidate.accountProfile,
+          toCli: nextTarget.cli,
+          toAccountProfile: nextTarget.accountProfile,
           reason,
           occurredAt: new Date().toISOString(),
         });
-        this.activeCli = nextCli;
+        this.activeTarget = nextTarget;
       }
     }
 
@@ -154,24 +200,27 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
   }
 
   async executeWorkspaceAgent(req: WorkspaceExecutionRequest): Promise<WorkspaceExecutionResult> {
-    const chain = this.buildCandidateChain(req.cli);
+    const chain = this.buildCandidateChain(req.cli, req.accountProfile);
     let lastError: unknown;
+    let promptForCurrentAttempt = req.prompt;
+    const startedMs = Date.now();
 
     for (let idx = 0; idx < chain.length; idx++) {
       const candidate = chain[idx]!;
       if (idx > 0) {
-        const auth = await this.inner.checkAuthStatus(candidate);
+        const auth = await this.inner.checkAuthStatus(candidate.cli, candidate.accountProfile);
         if (!auth.authenticated) continue;
       }
       try {
         const out = await this.inner.executeWorkspaceAgent({
           ...req,
-          cli: candidate,
-          model: candidate === req.cli ? req.model : undefined,
+          cli: candidate.cli,
+          accountProfile: candidate.accountProfile,
+          prompt: promptForCurrentAttempt,
+          // Keep model when switching accounts on the SAME provider; clear across different providers
+          model: candidate.cli === req.cli ? req.model : undefined,
         });
-        if (candidate !== req.cli && this.activeCli !== candidate) {
-          this.activeCli = candidate;
-        }
+        this.activeTarget = candidate;
         return out;
       } catch (err) {
         lastError = err;
@@ -179,16 +228,36 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
         if (!canFailover) {
           throw err;
         }
-        this.failedClis.add(candidate);
-        const nextCli = chain[idx + 1]!;
+        this.failedKeys.add(targetKey(candidate));
+        const nextTarget = chain[idx + 1]!;
         const reason = err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200);
+        const partialStdout = err instanceof CliExecutionError ? err.partialStdout : "";
+        const modifiedFiles = snapshotWorkspaceFiles(req.workspaceDir, startedMs);
+
+        // Build mid-task Continuation Handoff so the next account/model picks up right where this session ran out of usage!
+        const inlineCheckpoint: ContinuationCheckpoint = {
+          interruptedRunId: "in-flight-failover",
+          interruptedAt: new Date().toISOString(),
+          fromCli: candidate.cli,
+          fromAccountProfile: candidate.accountProfile,
+          failureReason: reason,
+          evaluatedItemsCount: 0,
+          cachedStepsCount: 0,
+          modifiedWorkspaceFiles: modifiedFiles,
+          rescuedPartialOutput: partialStdout,
+        };
+        promptForCurrentAttempt = injectContinuationIntoPrompt(inlineCheckpoint, req.prompt);
+
         this.events.push({
-          fromCli: candidate,
-          toCli: nextCli,
+          fromCli: candidate.cli,
+          fromAccountProfile: candidate.accountProfile,
+          toCli: nextTarget.cli,
+          toAccountProfile: nextTarget.accountProfile,
           reason,
+          rescuedPartialChars: partialStdout.length,
           occurredAt: new Date().toISOString(),
         });
-        this.activeCli = nextCli;
+        this.activeTarget = nextTarget;
       }
     }
 

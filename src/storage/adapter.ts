@@ -51,6 +51,7 @@ export const STORAGE_KEYS = {
   artifactKv: "multiplayer/artifact-kv.json",
   viewRemixRequest: "multiplayer/remix-request.json",
   watchdogStatus: "status/watchdog.json",
+  continuationCheckpoint: "status/continuation.json",
   actionDecisionsPrefix: "actions/decisions",
   latestHtml: "latest/report.html",
   latestData: "latest/data.json",
