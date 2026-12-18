@@ -41,8 +41,17 @@ npm run agent:fleet -- resume churn-signal-radar
 npm run agent:fleet -- remove churn-signal-radar --cloud
 ```
 
-### How `--share-host` Keeps Additional Agents at `$0.00/mo`
-- **On Any SSH Linux VPS (DigitalOcean, Hetzner, Lightsail, Linode):** Each agent installs into its own isolated `/opt/<slug>`, `/var/lib/<slug>`, `/etc/agent-starter/<slug>.config.env`, and `<slug>-run.timer` (with auto-incremented UI ports `8080`, `8081`, `8082`...). Packing 3–5 scheduled agents onto one `$4.50–$6.00/mo` VPS adds **$0.00/mo** in server cost.
+### How `--share-host` Keeps Additional Agents at `$0.00/mo` (Plus Safety Guardrails)
+- **On Any SSH Linux VPS (DigitalOcean, Hetzner, Lightsail, Linode):** Each agent installs into its own isolated `/opt/<slug>`, `/var/lib/<slug>`, `/etc/agent-starter/<slug>.config.env`, and `<slug>-run.timer` (with auto-incremented UI ports `8080`, `8081`, `8082`...). Packing 2–3 lightweight scheduled agents onto one `$4.50–$6.00/mo` VPS adds **$0.00/mo** in server cost.
+- **Automatic VM Upgrade Safety & Price-Delta Advisor:** LiftOff calculates estimated peak RAM across co-hosted agents, multi-agent `team` workers, self-hosted UI processes, and local `ollama` weights. Before a server runs out of RAM, `/agents` and `npm run agent:cost` flag the bottleneck and display the exact next VM tier and **monthly price difference (`+$X.XX/mo`)**.
+- **Cross-VM & Cross-Platform Peer Mesh (`link-peer` / `dispatch-peer`):** Agents running on separate VMs or completely different clouds (e.g. DigitalOcean <-> Render <-> Railway <-> Fly.io <-> GCP) communicate over HMAC-SHA256 authenticated HTTPS (`AGENT_MESH_SECRET`):
+  ```bash
+  # Subscribe this agent to pre-analyzed findings from a peer running on Render:
+  npm run agent:fleet -- link-peer render-renewals https://renewals-agent.onrender.com --platform render
+
+  # Push an immediate handoff event to a peer on DigitalOcean and trigger its run:
+  npm run agent:fleet -- dispatch-peer https://gtm-agent.ondigitalocean.app "VIP Lead Escalation" "Series B account needs immediate review" --force
+  ```
 - **On Google Cloud (GCP):** Co-hosted agents can share the same `<donor>-runner` VM while writing to isolated GCS buckets (`<project>-<slug>`). And when you **pause** an unshared GCP agent (`liftoff pause`), LiftOff automatically stops the GCE VM (`TERMINATED`) so **compute billing drops to `$0.00/mo`** while keeping your disk, 90-day SQLite backups, and OAuth secrets intact!
 
 ---

@@ -1,3 +1,4 @@
+import type { PeerAgentSpec } from "../agent/peer-mesh.ts";
 import { escapeHtml, renderPriorityBadge } from "../agent/report.ts";
 import type { TeamConfigSpec, TeamExecutionTrace } from "../agent/team.ts";
 import type { AgentInfraCostReport, FleetInfraCostReport } from "../onboarding/cost.ts";
@@ -736,9 +737,19 @@ export function renderAgentsAndCostPage(opts: {
   fleetAgents: FleetAgentSummary[];
   costReport: FleetInfraCostReport;
   teamSpec: TeamConfigSpec;
+  peers?: PeerAgentSpec[];
   flashMessage?: string;
 }): string {
-  const { agentName, currentSlug, viewer, fleetAgents, costReport, teamSpec, flashMessage } = opts;
+  const {
+    agentName,
+    currentSlug,
+    viewer,
+    fleetAgents,
+    costReport,
+    teamSpec,
+    peers = [],
+    flashMessage,
+  } = opts;
 
   const activeCount = fleetAgents.filter((a) => !a.paused).length;
   const pausedCount = fleetAgents.filter((a) => a.paused).length;
@@ -896,6 +907,94 @@ export function renderAgentsAndCostPage(opts: {
     )
     .join("");
 
+  const capacityBannerHtml = costReport.hostCapacityAssessments
+    .map((cap) => {
+      if (cap.status === "healthy") {
+        return `<div style="background:#f0fdf4;border:1px solid #86efac;color:#14532d;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;">
+          <strong>Server Capacity Check (${escapeHtml(cap.hostLabel)}):</strong> ${escapeHtml(cap.summary)}
+        </div>`;
+      }
+      const isCrit = cap.status === "upgrade_recommended";
+      const bg = isCrit ? "#fef2f2" : "#fffbeb";
+      const border = isCrit ? "#fca5a5" : "#fcd34d";
+      const fg = isCrit ? "#7f1d1d" : "#78350f";
+      const up = cap.recommendedUpgrade;
+      return `<div style="background:${bg};border:1px solid ${border};color:${fg};border-radius:10px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
+        <div style="font-weight:700;font-size:14px;margin-bottom:4px;">${
+          isCrit ? "VM Upgrade Recommended" : "Server Memory Headroom Warning"
+        } — ${escapeHtml(cap.hostLabel)}</div>
+        <div>${escapeHtml(cap.summary)}</div>
+        ${
+          cap.reasons.length > 0
+            ? `<ul style="margin:6px 0 6px;padding-left:18px;">${cap.reasons
+                .map((r) => `<li>${escapeHtml(r)}</li>`)
+                .join("")}</ul>`
+            : ""
+        }
+        ${
+          up
+            ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid ${border};">
+                <div><strong>Price Difference:</strong> ${escapeHtml(up.currentTierLabel)} ($${up.currentMonthlyUsd.toFixed(2)}/mo) &rarr; <strong>${escapeHtml(up.nextTierLabel)} ($${up.nextMonthlyUsd.toFixed(2)}/mo)</strong> = <strong>+$${up.monthlyDeltaUsd.toFixed(2)}/mo</strong></div>
+                <div style="margin-top:3px;"><strong>How to upgrade:</strong> <code>${escapeHtml(up.configHint)}</code></div>
+                <div style="margin-top:3px;"><strong>Scale-out option:</strong> ${escapeHtml(up.scaleOutHint)}</div>
+              </div>`
+            : ""
+        }
+      </div>`;
+    })
+    .join("");
+
+  const peersRowsHtml =
+    peers.length === 0
+      ? `<p style="margin:0 0 12px;font-size:13px;color:#64748b;">No remote peer VMs linked yet. Link agents running on DigitalOcean, Render, Railway, Fly.io, GCP, or Hetzner below so they share findings and dispatch handoffs over HTTPS.</p>`
+      : `<table style="margin-bottom:12px;">
+          <thead>
+            <tr>
+              <th>Peer Agent</th>
+              <th>Platform</th>
+              <th>Endpoint URL</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${peers
+              .map(
+                (p) => `<tr>
+                  <td><strong>${escapeHtml(p.name)}</strong> (<code>${escapeHtml(p.slug)}</code>)</td>
+                  <td>${escapeHtml(p.platform ?? "remote")}</td>
+                  <td><code>${escapeHtml(p.url)}</code></td>
+                  <td>${
+                    viewer.isAdmin
+                      ? `<form method="POST" action="/agents/action" style="margin:0;">
+                          <input type="hidden" name="action" value="unlink-peer" />
+                          <input type="hidden" name="peer_slug" value="${escapeHtml(p.slug)}" />
+                          <button type="submit" class="btn btn-secondary" style="padding:4px 9px;font-size:12px;color:#b91c1c;">Unlink</button>
+                        </form>`
+                      : "—"
+                  }</td>
+                </tr>`,
+              )
+              .join("")}
+          </tbody>
+        </table>`;
+
+  const linkPeerFormHtml = viewer.isAdmin
+    ? `<form method="POST" action="/agents/action" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input type="hidden" name="action" value="link-peer" />
+        <input type="text" name="peer_slug" placeholder="Peer slug (e.g. render-renewals)" required style="min-width:180px;" />
+        <select name="peer_platform">
+          <option value="digitalocean">DigitalOcean</option>
+          <option value="render">Render</option>
+          <option value="railway">Railway</option>
+          <option value="fly">Fly.io</option>
+          <option value="gcp">Google Cloud</option>
+          <option value="hetzner">Hetzner / VPS</option>
+        </select>
+        <input type="url" name="peer_url" placeholder="https://peer-agent.onrender.com" required style="flex:1;min-width:240px;" />
+        <button type="submit" class="btn btn-secondary">Link Remote Peer</button>
+      </form>`
+    : "";
+
   return pageShell({
     title: "Agents & Cost",
     agentName,
@@ -903,6 +1002,7 @@ export function renderAgentsAndCostPage(opts: {
     activeNav: "agents",
     flashMessage,
     bodyHtml: `
+      ${capacityBannerHtml}
       <div class="cards">
         <div class="card">
           <div class="card-label">AI Token / API Bills</div>
@@ -951,9 +1051,16 @@ export function renderAgentsAndCostPage(opts: {
       ${addAgentFormHtml}
 
       <section class="panel">
-        <h2 style="margin:0 0 6px;font-size:17px;">Plain-English Infrastructure Cost Breakdown</h2>
-        <p style="margin:0;font-size:13px;color:#64748b;">Automatically calculated from your server platform (Google Cloud, DigitalOcean, Hetzner, Lightsail, Cloudflare, Fly.io, or Docker) with shared servers counted once.</p>
+        <h2 style="margin:0 0 6px;font-size:17px;">Infrastructure Cost Breakdown</h2>
+        <p style="margin:0;font-size:13px;color:#64748b;">Calculated from your server platform (Google Cloud, DigitalOcean, Hetzner, Lightsail, Cloudflare, Fly.io, Render, Railway, or Docker) with shared servers counted once.</p>
         ${costBreakdownHtml}
+      </section>
+
+      <section class="panel">
+        <h2 style="margin:0 0 6px;font-size:17px;">Cross-VM &amp; Cross-Cloud Peer Mesh</h2>
+        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Connect agents living on separate VMs or different platforms (e.g. DigitalOcean &harr; Render &harr; Railway &harr; GCP) using HMAC-authenticated HTTPS (<code>AGENT_MESH_SECRET</code>).</p>
+        ${peersRowsHtml}
+        ${linkPeerFormHtml}
       </section>
 
       <section class="panel">

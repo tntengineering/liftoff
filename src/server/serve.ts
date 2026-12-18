@@ -8,6 +8,13 @@ import {
   loadConnectorsConfig,
   saveConnectorsConfig,
 } from "../agent/connectors.ts";
+import {
+  loadPeersConfig,
+  removePeerAgent,
+  resolveMeshSecret,
+  upsertPeerAgent,
+  verifyMeshRequest,
+} from "../agent/peer-mesh.ts";
 import { runAgentPipeline } from "../agent/pipeline.ts";
 import {
   addTeamRole,
@@ -230,6 +237,104 @@ export async function startUiServer(opts: {
       if (req.method === "GET" && pathname === "/healthz") {
         sendJson(res, 200, { ok: true, slug: config.slug, storage: storage.kind });
         return;
+      }
+
+      // Cross-VM / Cross-Cloud Authenticated Peer Mesh Endpoints (DigitalOcean <-> GCP <-> Render <-> Railway <-> Fly)
+      if (pathname === "/api/mesh/state" || pathname === "/api/mesh/dispatch") {
+        const rawBody = req.method === "POST" ? await readRequestBody(req) : "";
+        const meshAuth = verifyMeshRequest({
+          method: req.method ?? "GET",
+          pathname,
+          rawBody,
+          headers: req.headers,
+          secret: resolveMeshSecret(),
+        });
+        if (!meshAuth.valid) {
+          sendJson(
+            res,
+            401,
+            { error: "Mesh authentication failed", reason: meshAuth.reason },
+            corsOrigin,
+          );
+          return;
+        }
+
+        if (req.method === "GET" && pathname === "/api/mesh/state") {
+          const hasDb = await ensureSyncedDb(false);
+          const onlyAction = reqUrl.searchParams.get("action_required") === "1";
+          const limit = Math.min(100, Number.parseInt(reqUrl.searchParams.get("limit") ?? "25", 10) || 25);
+          const costInfo = estimateAgentInfraCost(config.repoDir);
+          if (!hasDb) {
+            sendJson(
+              res,
+              200,
+              {
+                agent: { slug: config.slug, name: config.name, platform: costInfo.platformLabel },
+                latestRun: null,
+                items: [],
+                exportedAt: new Date().toISOString(),
+              },
+              corsOrigin,
+            );
+            return;
+          }
+          const db = new AgentDatabase(serveDbPath, { readOnly: true });
+          try {
+            const latestRun = db.getRun() ?? null;
+            const items = latestRun
+              ? db
+                  .queryItems({ runId: latestRun.runId, actionOnly: onlyAction })
+                  .slice(0, limit)
+              : [];
+            sendJson(
+              res,
+              200,
+              {
+                agent: { slug: config.slug, name: config.name, platform: costInfo.platformLabel },
+                latestRun,
+                items,
+                exportedAt: new Date().toISOString(),
+              },
+              corsOrigin,
+            );
+          } finally {
+            db.close();
+          }
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/api/mesh/dispatch") {
+          const parsedPayload = rawBody.trim()
+            ? (JSON.parse(rawBody) as Record<string, unknown>)
+            : {};
+          const stored = await appendInboundWebhookEvent({
+            dataDir: config.dataDir,
+            storage,
+            sourceId: "mesh",
+            scheme: "hmac-sha256",
+            payload: { ...parsedPayload, fromAgent: meshAuth.fromAgent ?? "peer" },
+          });
+          let triggered = false;
+          if (reqUrl.searchParams.get("trigger") === "1" && storage.kind !== "none") {
+            const trig: PipelineTriggerRequest = {
+              requestId: `mesh-trig-${Date.now()}`,
+              requestedAt: new Date().toISOString(),
+              requestedBy: `mesh:${meshAuth.fromAgent ?? "peer"}`,
+              handled: false,
+            };
+            await storage.putObject(STORAGE_KEYS.pipelineTrigger, JSON.stringify(trig, null, 2), {
+              contentType: "application/json",
+            });
+            triggered = true;
+          }
+          sendJson(
+            res,
+            202,
+            { accepted: true, eventId: stored.eventId, triggeredRun: triggered },
+            corsOrigin,
+          );
+          return;
+        }
       }
 
       // Signed Inbound Webhook Receiver (Clay HTTP API, GitHub, Slack Events, Stripe, Zendesk, custom webhooks)
@@ -929,9 +1034,42 @@ export async function startUiServer(opts: {
               schedule,
               shareHostFromDir: shareHost ? config.repoDir : undefined,
             });
+            const updatedFleet = listFleetAgents({ cwd: config.repoDir, includeCwd: true });
+            const alertHost = updatedFleet.costReport.hostCapacityAssessments.find(
+              (h) => h.status !== "healthy",
+            );
+            const capWarning = alertHost ? ` | Safety Check: ${alertHost.summary}` : "";
             flash = `Created new agent "${added.name}" (${added.destDir})${
               added.sharedHostSummary ? ` — ${added.sharedHostSummary}` : ""
-            }!`;
+            }${capWarning}`;
+          } else if (action === "link-peer") {
+            const peerSlug = (params.get("peer_slug") ?? "").trim();
+            const peerUrl = (params.get("peer_url") ?? "").trim();
+            const peerPlatform = (params.get("peer_platform") ?? "remote").trim();
+            const peer = upsertPeerAgent(config.repoDir, {
+              slug: peerSlug || "remote-peer",
+              name: peerSlug || "Remote Peer Agent",
+              url: peerUrl,
+              platform: peerPlatform,
+            });
+            const connCfg = loadConnectorsConfig(config.repoDir);
+            if (!connCfg.sources.some((s) => s.type === "agent-peer" && s.peerUrl === peer.url)) {
+              connCfg.sources.push({
+                id: `peer-${peer.slug}`,
+                type: "agent-peer",
+                peerUrl: peer.url,
+                onlyActionRequired: false,
+              });
+              saveConnectorsConfig(config.repoDir, connCfg);
+            }
+            flash = `Linked cross-cloud peer agent "${peer.slug}" (${peer.platform} @ ${peer.url})! Share AGENT_MESH_SECRET on both instances.`;
+          } else if (action === "unlink-peer") {
+            const peerSlug = (params.get("peer_slug") ?? "").trim();
+            removePeerAgent(config.repoDir, peerSlug);
+            const connCfg = loadConnectorsConfig(config.repoDir);
+            connCfg.sources = connCfg.sources.filter((s) => s.id !== `peer-${peerSlug}`);
+            saveConnectorsConfig(config.repoDir, connCfg);
+            flash = `Unlinked peer agent "${peerSlug}".`;
           } else if (action === "pause" || action === "resume") {
             const targetSlug = (params.get("slug") ?? config.slug).trim();
             const resState = setAgentPausedState(targetSlug, action === "pause", {
@@ -1440,6 +1578,7 @@ export async function startUiServer(opts: {
       if (req.method === "GET" && pathname === "/agents") {
         const fleet = listFleetAgents({ cwd: config.repoDir, includeCwd: true });
         const teamSpec = loadTeamSpec(config.repoDir);
+        const peers = loadPeersConfig(config.repoDir).peers;
         sendHtml(
           res,
           200,
@@ -1450,6 +1589,7 @@ export async function startUiServer(opts: {
             fleetAgents: fleet.agents,
             costReport: fleet.costReport,
             teamSpec,
+            peers,
             flashMessage,
           }),
         );

@@ -254,6 +254,8 @@ Run multiple agents on the same server without adding extra VMs, and check month
   - *"Pause Morning Triage until Monday."*
   - *"Remove my old Competitor Watch agent."*
 - **Co-Hosting at `$0` Extra:** Additional agents share your existing VM or VPS using isolated directories and `systemd` timers—no duplicate compute charges or double-counted host bills.
+- **VM Capacity Safety & Upgrade Price-Delta Alerts:** Tracks estimated peak RAM across co-hosted agents, `team` concurrency, and local open-source models—warning before a box hits swap/OOM and showing the exact next-tier price difference (e.g. DigitalOcean `1 GB $6/mo -> 2 GB $12/mo` = **`+$6.00/mo`**, GCP Free `e2-micro -> e2-small` = **`+$12.23/mo`**, Render `Starter $7 -> Standard $25` = **`+$18.00/mo`**).
+- **Cross-VM & Cross-Cloud Agent Mesh:** When workloads outgrow one box—or when one agent runs on **DigitalOcean**, another on **Render / Railway**, and another on **GCP / Fly.io**—link them via HMAC-authenticated HTTPS (`liftoff agents link-peer` or the `/agents` tab) to pull peer findings (`/api/mesh/state`) and push immediate handoffs (`/api/mesh/dispatch`).
 - **Zero Compute Cost When Paused on GCP:** Pausing an unshared Google Cloud agent stops the VM (`TERMINATED`), dropping compute spend to `$0/mo` while preserving 90-day SQLite history and saved logins.
 - **Multi-Cloud Cost Tracking:** Recognizes GCP (`$0.00/mo` Always-Free `e2-micro` vs. `$6.11/mo` standard), DigitalOcean (`$4–$6/mo`), Hetzner (`~$4.50/mo`), AWS Lightsail (`$3.50–$5/mo`), Linode, Cloudflare R2 + Access (`$0.00/mo` free tier), Fly.io, Render/Railway, and Docker (`$0.00/mo`).
 

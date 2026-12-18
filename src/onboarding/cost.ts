@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
 import { AgentDatabase } from "../storage/db.ts";
+import { assessHostCapacityAndUpgrade, type HostCapacityAssessment } from "./capacity.ts";
 
 export type InfraPlatform =
   | "gcp"
@@ -51,6 +52,7 @@ export interface AgentInfraCostReport {
     estimatedApiSavingsUsd: number;
   };
   savingTips: string[];
+  capacity: HostCapacityAssessment;
 }
 
 export interface FleetInfraCostReport {
@@ -69,6 +71,7 @@ export interface FleetInfraCostReport {
     monthlyUsd: number;
     agentSlugs: string[];
   }>;
+  hostCapacityAssessments: HostCapacityAssessment[];
   totalMonthlyUsd: number;
   totalListPriceMonthlyUsd: number;
   totalMonthToDateUsd: number;
@@ -245,14 +248,14 @@ export function estimateAgentInfraCost(
   const s3Endpoint = (cfg.S3_ENDPOINT || "").toLowerCase();
   const uiEnabled = (cfg.UI_ENABLED || "true").toLowerCase() !== "false";
 
-  const rawTarget = (cfg.DEPLOY_TARGET || "").trim().toLowerCase();
+  const rawTarget = (cfg.DEPLOY_TARGET || cfg.HOST_PROVIDER || "").trim().toLowerCase();
   const sshHost = (cfg.DEPLOY_SSH_HOST || "").trim();
   const gcpProject = (cfg.GCP_PROJECT_ID || "").trim();
   const hasRealGcpProject = Boolean(gcpProject && gcpProject !== "your-gcp-project-id");
 
   let platform: InfraPlatform = "local";
   if (rawTarget === "ssh" || Boolean(sshHost)) {
-    platform = classifyVpsVendor(`${cfg.VPS_PROVIDER || ""} ${sshHost}`);
+    platform = classifyVpsVendor(`${cfg.VPS_PROVIDER || cfg.HOST_PROVIDER || ""} ${sshHost}`);
   } else if (rawTarget === "cloudflare") {
     platform = "cloudflare";
   } else if (rawTarget === "fly" || Boolean(cfg.FLY_APP_NAME)) {
@@ -569,6 +572,17 @@ export function estimateAgentInfraCost(
   );
   const monthToDateUsd = roundUsd(standaloneMonthlyUsd * monthFraction);
   const usageThisMonth = readMonthlySqliteUsage(repoDir, now);
+  const computeCurrentUsd = roundUsd(
+    lineItems.filter((i) => i.category === "compute").reduce((s, i) => s + i.monthlyUsd, 0),
+  );
+  const capacity = assessHostCapacityAndUpgrade({
+    hostKey: sharedHostKey,
+    platform,
+    hostLabel: hostSummary,
+    currentMonthlyUsd: computeCurrentUsd,
+    agentRepoDirs: [path.resolve(repoDir)],
+    envOverrides: options?.envOverrides,
+  });
 
   return {
     slug,
@@ -589,6 +603,7 @@ export function estimateAgentInfraCost(
     monthToDateUsd,
     usageThisMonth,
     savingTips,
+    capacity,
   };
 }
 
@@ -680,12 +695,45 @@ export function estimateFleetInfraCost(
     rawReports.reduce((s, r) => s + r.usageThisMonth.estimatedApiSavingsUsd, 0),
   );
 
+  const byHostKey = new Map<
+    string,
+    { platform: InfraPlatform; label: string; computeUsd: number; dirs: string[] }
+  >();
+  for (const rep of rawReports) {
+    const computeUsd = roundUsd(
+      rep.lineItems.filter((i) => i.category === "compute").reduce((s, i) => s + i.monthlyUsd, 0),
+    );
+    const prev = byHostKey.get(rep.sharedHostKey);
+    if (!prev) {
+      byHostKey.set(rep.sharedHostKey, {
+        platform: rep.platform,
+        label: rep.hostSummary,
+        computeUsd,
+        dirs: [rep.repoDir],
+      });
+    } else {
+      prev.computeUsd = Math.max(prev.computeUsd, computeUsd);
+      if (!prev.dirs.includes(rep.repoDir)) prev.dirs.push(rep.repoDir);
+    }
+  }
+  const hostCapacityAssessments = [...byHostKey.entries()].map(([hKey, hInfo]) =>
+    assessHostCapacityAndUpgrade({
+      hostKey: hKey,
+      platform: hInfo.platform,
+      hostLabel: hInfo.label,
+      currentMonthlyUsd: hInfo.computeUsd,
+      agentRepoDirs: hInfo.dirs,
+      envOverrides: options?.envOverrides,
+    }),
+  );
+
   return {
     generatedAt: now.toISOString(),
     daysElapsedInMonth: daysElapsed,
     daysInMonth,
     agents: agentsWithShare,
     sharedHosts: [...hostGroups.values()],
+    hostCapacityAssessments,
     totalMonthlyUsd,
     totalListPriceMonthlyUsd,
     totalMonthToDateUsd,
@@ -728,6 +776,27 @@ export function formatFleetCostText(report: FleetInfraCostReport): string {
       lines.push(`    * Tip: ${tip}`);
     }
     lines.push("");
+  }
+
+  if (report.hostCapacityAssessments.length > 0) {
+    lines.push("=== VM / Server Capacity & Upgrade Safety ===");
+    for (const cap of report.hostCapacityAssessments) {
+      const tag =
+        cap.status === "upgrade_recommended"
+          ? "[UPGRADE RECOMMENDED]"
+          : cap.status === "warning"
+            ? "[HEADROOM WARNING]"
+            : "[HEALTHY]";
+      lines.push(`• ${tag} ${cap.hostLabel}: ${cap.summary}`);
+      if (cap.recommendedUpgrade) {
+        const up = cap.recommendedUpgrade;
+        lines.push(
+          `    -> Upgrade: ${up.currentTierLabel} ($${up.currentMonthlyUsd.toFixed(2)}/mo) -> ${up.nextTierLabel} ($${up.nextMonthlyUsd.toFixed(2)}/mo, +$${up.monthlyDeltaUsd.toFixed(2)}/mo delta)`,
+        );
+        lines.push(`    -> Action:  ${up.configHint}`);
+        lines.push(`    -> Mesh:    ${up.scaleOutHint}`);
+      }
+    }
   }
 
   return lines.join("\n").trim();

@@ -11,6 +11,13 @@ import {
   saveConnectorsConfig,
 } from "./agent/connectors.ts";
 import {
+  dispatchToPeerAgent,
+  loadPeersConfig,
+  removePeerAgent,
+  resolveMeshSecret,
+  upsertPeerAgent,
+} from "./agent/peer-mesh.ts";
+import {
   isSafeLearnedRule,
   recordRunMemoryAndCompact,
   runSelfImprovementPass,
@@ -405,6 +412,7 @@ async function main(): Promise<void> {
       "keep-vm": { type: "boolean", default: false },
       "purge-local": { type: "boolean", default: false },
       system: { type: "boolean", default: false },
+      platform: { type: "string" },
       "auth-env": { type: "string" },
       "interval-secs": { type: "string" },
       "dry-run": { type: "boolean", default: false },
@@ -911,7 +919,87 @@ async function main(): Promise<void> {
           timezone: values.timezone,
           shareHostFromDir: values["share-host"] ? process.cwd() : undefined,
         });
-        console.log(JSON.stringify(added, null, 2));
+        const updatedFleet = listFleetAgents({ cwd: process.cwd(), includeCwd: true });
+        const capacityAlerts = updatedFleet.costReport.hostCapacityAssessments.filter(
+          (h) => h.status !== "healthy",
+        );
+        console.log(
+          JSON.stringify(
+            {
+              ...added,
+              capacitySafetyAlerts: capacityAlerts,
+            },
+            null,
+            2,
+          ),
+        );
+        break;
+      }
+      if (sub === "link-peer") {
+        const peerSlug = positionals[2];
+        const peerUrl = positionals[3] ?? values.target;
+        if (!peerSlug || !peerUrl) {
+          throw new Error(
+            "Usage: liftoff agents link-peer <peer-slug> <https://peer-host> [--platform render|railway|digitalocean|fly|gcp]",
+          );
+        }
+        const peer = upsertPeerAgent(process.cwd(), {
+          slug: peerSlug,
+          name: peerSlug,
+          url: peerUrl,
+          platform: values.platform ?? "remote",
+        });
+        const connCfg = loadConnectorsConfig(process.cwd());
+        if (!connCfg.sources.some((s) => s.type === "agent-peer" && s.peerUrl === peer.url)) {
+          connCfg.sources.push({
+            id: `peer-${peer.slug}`,
+            type: "agent-peer",
+            peerUrl: peer.url,
+          });
+          saveConnectorsConfig(process.cwd(), connCfg);
+        }
+        console.log(JSON.stringify({ linkedPeer: peer }, null, 2));
+        break;
+      }
+      if (sub === "unlink-peer") {
+        const peerSlug = positionals[2];
+        if (!peerSlug) {
+          throw new Error("Usage: liftoff agents unlink-peer <peer-slug>");
+        }
+        const removed = removePeerAgent(process.cwd(), peerSlug);
+        const connCfg = loadConnectorsConfig(process.cwd());
+        connCfg.sources = connCfg.sources.filter((s) => s.id !== `peer-${peerSlug}`);
+        saveConnectorsConfig(process.cwd(), connCfg);
+        console.log(JSON.stringify({ unlinked: peerSlug, removed }, null, 2));
+        break;
+      }
+      if (sub === "peers") {
+        console.log(JSON.stringify(loadPeersConfig(process.cwd()), null, 2));
+        break;
+      }
+      if (sub === "dispatch-peer") {
+        const peerUrl = positionals[2];
+        const subject = positionals[3] ?? "Cross-agent handoff";
+        const summary = positionals.slice(4).join(" ").trim() || subject;
+        if (!peerUrl) {
+          throw new Error(
+            'Usage: liftoff agents dispatch-peer <https://peer-host> "<Subject>" "<Summary>" [--force]',
+          );
+        }
+        const config = loadConfig(overrides);
+        const secret = resolveMeshSecret(values["auth-env"]);
+        if (!secret) {
+          throw new Error("Set AGENT_MESH_SECRET before dispatching to a remote peer.");
+        }
+        const ack = await dispatchToPeerAgent({
+          fromSlug: config.slug,
+          peerUrl,
+          secret,
+          subject,
+          summary,
+          triggerImmediateRun: values.force ?? false,
+        });
+        console.log(JSON.stringify(ack, null, 2));
         break;
       }
       if (sub === "pause" || sub === "resume") {

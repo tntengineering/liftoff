@@ -8,6 +8,7 @@ import { readInboundWebhookEvents } from "../security/webhook-verify.ts";
 import type { AgentDatabase, AgentItemRecord, RunRecord } from "../storage/db.ts";
 import { createStorageAdapter } from "../storage/index.ts";
 import type { RawSignalItem } from "./collector.ts";
+import { fetchPeerAgentState, resolveMeshSecret } from "./peer-mesh.ts";
 
 export type ConnectorSourceSpec =
   | {
@@ -124,6 +125,15 @@ export type ConnectorSourceSpec =
       titleField?: string;
       textField?: string;
       ownerField?: string;
+      limit?: number;
+    }
+  | {
+      id: string;
+      type: "agent-peer";
+      enabled?: boolean;
+      peerUrl: string;
+      secretEnvVar?: string;
+      onlyActionRequired?: boolean;
       limit?: number;
     }
   | {
@@ -1228,6 +1238,68 @@ async function fetchFromSource(
           ],
         });
       });
+    }
+
+    case "agent-peer": {
+      const secret = resolveMeshSecret(src.secretEnvVar);
+      if (!secret) {
+        throw new Error(
+          `Connector "${src.id}" (agent-peer) requires ${src.secretEnvVar ?? "AGENT_MESH_SECRET"} to authenticate cross-VM communication.`,
+        );
+      }
+      const remoteState = await fetchPeerAgentState({
+        fromSlug: config.slug,
+        peerUrl: src.peerUrl,
+        secret,
+        onlyActionRequired: src.onlyActionRequired ?? false,
+        limit: src.limit ?? 25,
+      });
+
+      const pulledItems: RawSignalItem[] = remoteState.items.map((item) => ({
+        id: `peer-${remoteState.agent.slug}-${item.itemId}`,
+        title: scrubSecrets(`[${remoteState.agent.name}] ${item.title}`),
+        source: `peer:${remoteState.agent.slug}`,
+        status: item.status,
+        updatedAt: item.updatedAt,
+        ownerHint: item.owner,
+        evidence: [
+          {
+            id: `ev-peer-${remoteState.agent.slug}-${item.itemId.replace(/[^A-Za-z0-9_-]/g, "")}`,
+            timestamp: item.updatedAt,
+            author: `peer:${remoteState.agent.slug}`,
+            text: scrubSecrets(`${item.summary} — Next step: ${item.nextStep}`.slice(0, 1400)),
+          },
+        ],
+      }));
+
+      // Also include any direct POST /api/mesh/dispatch messages sent by remote peer VMs
+      const storage = createStorageAdapter(config);
+      const dispatched = await readInboundWebhookEvents({
+        dataDir: config.dataDir,
+        storage,
+        sourceId: "mesh",
+      });
+      for (const ev of dispatched.slice(-25)) {
+        const p = ev.payload;
+        const fromSlug = String(p.fromAgent ?? "peer");
+        pulledItems.push({
+          id: `mesh-${ev.eventId}`,
+          title: scrubSecrets(String(p.title ?? `Handoff from ${fromSlug}`)),
+          source: `mesh:${fromSlug}`,
+          status: "dispatched",
+          updatedAt: ev.receivedAt,
+          evidence: [
+            {
+              id: `ev-${ev.eventId.replace(/[^A-Za-z0-9_-]/g, "")}`,
+              timestamp: ev.receivedAt,
+              author: `mesh:${fromSlug}`,
+              text: scrubSecrets(String(p.summary ?? JSON.stringify(p)).slice(0, 1400)),
+            },
+          ],
+        });
+      }
+
+      return pulledItems;
     }
 
     case "http-json": {
