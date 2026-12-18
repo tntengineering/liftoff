@@ -22,8 +22,8 @@
     <rect x="48" y="82" width="1104" height="64" rx="2" fill="#FFEDD5" stroke="#C2410C" stroke-width="1" />
     <text x="68" y="108" fill="#7C2D12" font-size="13.5" font-weight="600">Usage limit reached on codex:seat1 (checkpoint saved)</text>
     <text x="68" y="130" fill="#7C2D12" font-size="12">Preserved SQLite step_cache and modified workspace files in CONTINUATION.md.</text>
-    <rect x="812" y="96" width="320" height="36" rx="2" fill="#FF5724" stroke="#0A0A0A" stroke-width="1" />
-    <text x="972" y="119" text-anchor="middle" fill="#0A0A0A" font-size="12" font-weight="600">Switch to codex:seat2 &amp; resume</text>
+    <rect x="812" y="96" width="320" height="36" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <text x="972" y="119" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="600">Switch to codex:seat2 &amp; resume</text>
 
     <!-- VM RAM Headroom & Cost Bar -->
     <rect x="48" y="160" width="1104" height="44" fill="#F8F8F6" stroke="#E2E1DC" stroke-width="1" />
@@ -60,11 +60,11 @@
     <rect x="884" y="292" width="244" height="36" rx="2" fill="#F8F8F6" stroke="#75716A" stroke-width="1" />
     <text x="896" y="315" fill="#111110" font-size="12.5">Every hour</text>
 
-    <rect x="624" y="348" width="18" height="18" rx="2" fill="#FF5724" stroke="#0A0A0A" stroke-width="1" />
-    <path d="M 628.5 357 L 632 360.5 L 638.5 353.5" fill="none" stroke="#0A0A0A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="624" y="348" width="18" height="18" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <path d="M 628.5 357 L 632 360.5 L 638.5 353.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
     <text x="652" y="362" fill="#111110" font-size="12.5">Share existing server ($0.00/mo extra compute)</text>
 
-    <rect x="624" y="412" width="184" height="36" rx="2" fill="#FF5724" stroke="#0A0A0A" stroke-width="1" />
-    <text x="716" y="435" text-anchor="middle" fill="#0A0A0A" font-size="12.5" font-weight="600">Create agent</text>
+    <rect x="624" y="412" width="184" height="36" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <text x="716" y="435" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="600">Create agent</text>
   </g>
 </svg>

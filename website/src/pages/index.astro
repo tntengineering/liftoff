@@ -6,6 +6,12 @@ import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/commit-mono/400.css";
 import "@fontsource/commit-mono/700.css";
 
+import dashboardSvg from "../assets/dashboard-preview.svg";
+import failoverSvg from "../assets/fleet-and-failover-preview.svg";
+import sharedBrainSvg from "../assets/shared-brain-banner.svg";
+import setupWizardSvg from "../assets/setup-wizard-preview.svg";
+import multiAgentSvg from "../assets/multi-agent-banner.svg";
+
 const base = "/liftoff";
 
 const connectors = [
@@ -44,7 +50,7 @@ const docsLinks = [
 ---
 
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-motion="running">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -59,6 +65,9 @@ const docsLinks = [
           const saved = typeof localStorage !== "undefined" && localStorage.getItem("starlight-theme");
           const theme = saved === "dark" || saved === "light" ? saved : "light";
           document.documentElement.setAttribute("data-theme", theme);
+          if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            document.documentElement.setAttribute("data-motion", "paused");
+          }
         } catch {
           document.documentElement.setAttribute("data-theme", "light");
         }
@@ -71,15 +80,22 @@ const docsLinks = [
         --surface-low: #EFEFEC;
         --ink: #111110;
         --ink-muted: #444440;
-        --primary: #FF5724;
-        --on-primary: #0A0A0A;
+        --primary: #E32A01;
+        --primary-hover: #BF2400;
+        --on-primary: #FFFFFF;
         --accent-text: #C22500;
         --outline: #E2E1DC;
         --outline-strong: #73726D;
         --inverse-bg: #111110;
         --inverse-fg: #F5F5F3;
+        --ok-bg: #DCFCE7;
+        --ok-fg: #14532D;
+        --warn-bg: #FFEDD5;
+        --warn-fg: #7C2D12;
         --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         --font-mono: "Commit Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+        --ease-ui-out: cubic-bezier(0.23, 1, 0.32, 1);
+        --ease-gleasing: cubic-bezier(0.4, 0, 0, 1);
         --max-w: 1240px;
       }
 
@@ -89,13 +105,18 @@ const docsLinks = [
         --surface-low: #202020;
         --ink: #F5F5F3;
         --ink-muted: #B8B8B2;
-        --primary: #FF5724;
-        --on-primary: #0A0A0A;
+        --primary: #E32A01;
+        --primary-hover: #FF471A;
+        --on-primary: #FFFFFF;
         --accent-text: #FF784F;
         --outline: #282828;
         --outline-strong: #8A8A84;
         --inverse-bg: #F5F5F3;
         --inverse-fg: #0E0E0E;
+        --ok-bg: #14261C;
+        --ok-fg: #86EFAC;
+        --warn-bg: #291811;
+        --warn-fg: #FDBA74;
       }
 
       *,
@@ -120,7 +141,6 @@ const docsLinks = [
 
       a[href],
       button:not(:disabled),
-      input[type="search"],
       label[for] {
         cursor: pointer;
       }
@@ -188,6 +208,10 @@ const docsLinks = [
         background: var(--primary);
         display: inline-block;
         flex-shrink: 0;
+        transition: transform 240ms var(--ease-ui-out);
+      }
+      .brand-group:hover .brand-mark {
+        transform: scale(1.2) rotate(45deg);
       }
       .brand-title {
         font-size: 1.2rem;
@@ -216,9 +240,11 @@ const docsLinks = [
         color: var(--ink);
         text-decoration: none;
         border-radius: 2px;
+        transition: background-color 200ms var(--ease-gleasing), color 200ms var(--ease-gleasing);
       }
       nav.primary-nav a:hover {
         background: var(--surface-low);
+        color: var(--accent-text);
       }
 
       .theme-toggle {
@@ -231,10 +257,14 @@ const docsLinks = [
         font: inherit;
         font-size: 0.84rem;
         font-weight: 500;
+        transition: transform 200ms var(--ease-ui-out), background-color 200ms var(--ease-gleasing), border-color 200ms var(--ease-gleasing);
       }
       .theme-toggle:hover {
         background: var(--surface-low);
         border-color: var(--ink);
+      }
+      .theme-toggle:active {
+        transform: scale(0.97);
       }
 
       /* Outer continuous structural grid frame */
@@ -250,6 +280,49 @@ const docsLinks = [
       }
       .band-canvas {
         background: var(--surface);
+      }
+
+      /* Zero-lag GPU reveal on scroll (progressive enhancement) */
+      @media (prefers-reduced-motion: no-preference) {
+        .reveal-band {
+          opacity: 0;
+          transform: translate3d(0, 14px, 0);
+          will-change: transform, opacity;
+          transition: opacity 380ms var(--ease-ui-out), transform 380ms var(--ease-ui-out);
+        }
+        .reveal-band.is-visible,
+        [data-motion="paused"] .reveal-band {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+        }
+
+        @keyframes panel-glide {
+          from {
+            opacity: 0;
+            transform: translate3d(0, 8px, 0);
+          }
+          to {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
+        }
+        .panel-enter {
+          animation: panel-glide 260ms var(--ease-ui-out) both;
+        }
+
+        @keyframes cmd-swap {
+          from {
+            opacity: 0.35;
+            transform: translate3d(0, 4px, 0);
+          }
+          to {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+          }
+        }
+        .cmd-animate {
+          animation: cmd-swap 200ms var(--ease-ui-out) both;
+        }
       }
 
       /* Band 1: Asymmetric Hero */
@@ -308,23 +381,32 @@ const docsLinks = [
         min-height: 44px;
         padding: 10px 20px;
         border-radius: 2px;
-        font: inherit;
-        font-size: 0.92rem;
-        font-weight: 600;
+        font-family: var(--font-mono);
+        font-size: 0.86rem;
+        font-weight: 500;
         text-decoration: none;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         border: 1px solid transparent;
-        transition: background-color 90ms ease-out, border-color 90ms ease-out;
+        transform: translateZ(0);
+        transition:
+          transform 220ms var(--ease-ui-out),
+          background-color 220ms var(--ease-gleasing),
+          border-color 220ms var(--ease-gleasing),
+          color 220ms var(--ease-gleasing);
+      }
+      .btn:active {
+        transform: scale(0.97);
       }
       .btn-primary {
         background: var(--primary);
         color: var(--on-primary);
-        border-color: var(--on-primary);
+        border-color: var(--primary);
       }
       .btn-primary:hover {
-        filter: brightness(0.94);
+        background: var(--primary-hover);
+        border-color: var(--primary-hover);
       }
       .btn-secondary {
         background: var(--surface-cell);
@@ -385,6 +467,19 @@ const docsLinks = [
         color: var(--ink-muted);
         font-family: var(--font-mono);
         font-size: 0.8rem;
+        transform: translateZ(0);
+        transition:
+          transform 200ms var(--ease-ui-out),
+          background-color 200ms var(--ease-gleasing),
+          color 200ms var(--ease-gleasing),
+          border-color 200ms var(--ease-gleasing);
+      }
+      .tab-btn:hover {
+        border-color: var(--ink);
+        color: var(--ink);
+      }
+      .tab-btn:active {
+        transform: scale(0.97);
       }
       .tab-btn[aria-selected="true"] {
         background: var(--inverse-bg);
@@ -402,10 +497,24 @@ const docsLinks = [
         color: var(--ink);
         font-family: var(--font-mono);
         font-size: 0.78rem;
+        transform: translateZ(0);
+        transition:
+          transform 200ms var(--ease-ui-out),
+          background-color 200ms var(--ease-gleasing),
+          border-color 200ms var(--ease-gleasing),
+          color 200ms var(--ease-gleasing);
       }
       .copy-btn:hover {
         background: var(--surface-low);
         border-color: var(--ink);
+      }
+      .copy-btn:active {
+        transform: scale(0.97);
+      }
+      .copy-btn.is-copied {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
       }
 
       .cmd-surface {
@@ -451,7 +560,7 @@ const docsLinks = [
         color: var(--ink);
       }
 
-      /* Band 2: Full-bleed blueprint image */
+      /* Band 2: Live Animated SVG Telemetry Blueprint (0 lag, GPU composited) */
       .blueprint-wrap {
         padding: 16px;
         background: var(--surface);
@@ -461,7 +570,89 @@ const docsLinks = [
           padding: 24px;
         }
       }
-      .blueprint-wrap img,
+      .blueprint-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .telemetry-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        color: var(--ink-muted);
+      }
+      .telemetry-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--primary);
+        display: inline-block;
+        transform: translateZ(0);
+      }
+      .live-arch-svg {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        height: auto;
+        border: 1px solid var(--outline);
+        background: var(--surface);
+      }
+
+      @keyframes bus-flow {
+        from {
+          stroke-dashoffset: 48;
+        }
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes dot-pulse {
+        0%, 100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.35;
+          transform: scale(0.82);
+        }
+      }
+      @keyframes stage-1 { 0%, 18% { opacity: 1; } 20%, 100% { opacity: 0.28; } }
+      @keyframes stage-2 { 0%, 19% { opacity: 0.28; } 20%, 38% { opacity: 1; } 40%, 100% { opacity: 0.28; } }
+      @keyframes stage-3 { 0%, 39% { opacity: 0.28; } 40%, 58% { opacity: 1; } 60%, 100% { opacity: 0.28; } }
+      @keyframes stage-4 { 0%, 59% { opacity: 0.28; } 60%, 78% { opacity: 1; } 80%, 100% { opacity: 0.28; } }
+      @keyframes stage-5 { 0%, 79% { opacity: 0.28; } 80%, 98% { opacity: 1; } 100% { opacity: 0.28; } }
+
+      @media (prefers-reduced-motion: no-preference) {
+        [data-motion="running"] .flow-stream {
+          stroke-dasharray: 6 18;
+          animation: bus-flow 1.35s linear infinite;
+          will-change: stroke-dashoffset;
+        }
+        [data-motion="running"] .flow-stream-alt {
+          stroke-dasharray: 6 18;
+          animation: bus-flow 1.65s linear infinite;
+          will-change: stroke-dashoffset;
+        }
+        [data-motion="running"] .telemetry-dot {
+          animation: dot-pulse 2.2s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .st-1 { animation: stage-1 4.5s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .st-2 { animation: stage-2 4.5s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .st-3 { animation: stage-3 4.5s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .st-4 { animation: stage-4 4.5s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .st-5 { animation: stage-5 4.5s var(--ease-ui-out) infinite; }
+      }
+
+      [data-motion="paused"] .flow-stream,
+      [data-motion="paused"] .flow-stream-alt {
+        opacity: 0;
+      }
+
       .surface-panel img,
       .split-cell img {
         display: block;
@@ -471,7 +662,7 @@ const docsLinks = [
         border: 1px solid var(--outline);
       }
 
-      /* Section headings: light weight, sentence case, zero eyebrow fluff */
+      /* Section headings */
       .section-pad {
         padding: 32px 16px;
       }
@@ -528,6 +719,10 @@ const docsLinks = [
         min-height: 44px;
         display: inline-flex;
         align-items: center;
+        transition: color 180ms var(--ease-gleasing), transform 200ms var(--ease-ui-out);
+      }
+      .inline-doc-link:hover {
+        transform: translate3d(3px, 0, 0);
       }
 
       /* Band 4: Comparison Table */
@@ -564,6 +759,10 @@ const docsLinks = [
       .comp-table tbody td {
         background: var(--surface-cell);
         color: var(--ink-muted);
+        transition: background-color 180ms var(--ease-gleasing);
+      }
+      .comp-table tbody tr:hover td {
+        background: var(--surface);
       }
       .comp-table tbody td:first-child,
       .comp-table tbody td:last-child {
@@ -571,7 +770,7 @@ const docsLinks = [
         font-weight: 500;
       }
 
-      /* Band 5: 2-Column Failover & Multi-Agent Split */
+      /* Band 5: 2-Column Interactive Failover Relay & Multi-Agent Split */
       .split-grid {
         display: grid;
         grid-template-columns: 1fr;
@@ -596,6 +795,75 @@ const docsLinks = [
         .split-cell {
           padding: 44px 36px;
         }
+      }
+
+      /* Live Account Relay Simulator */
+      .relay-box {
+        border: 1px solid var(--outline);
+        background: var(--surface);
+        padding: 16px;
+      }
+      .relay-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .relay-nodes {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      @media (min-width: 560px) {
+        .relay-nodes {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+      .relay-node {
+        padding: 10px 10px;
+        border: 1px solid var(--outline);
+        background: var(--surface-cell);
+        border-radius: 2px;
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        transform: translateZ(0);
+        transition:
+          transform 260ms var(--ease-ui-out),
+          background-color 240ms var(--ease-gleasing),
+          border-color 240ms var(--ease-gleasing),
+          color 240ms var(--ease-gleasing);
+      }
+      .relay-node-state {
+        display: block;
+        margin-top: 4px;
+        font-size: 0.7rem;
+        color: var(--ink-muted);
+      }
+      .relay-node[data-state="active"] {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+        transform: translate3d(0, -2px, 0);
+      }
+      .relay-node[data-state="active"] .relay-node-state {
+        color: var(--on-primary);
+      }
+      .relay-node[data-state="exhausted"] {
+        background: var(--warn-bg);
+        border-color: var(--outline-strong);
+        color: var(--warn-fg);
+      }
+      .relay-node[data-state="exhausted"] .relay-node-state {
+        color: var(--warn-fg);
+      }
+      .relay-log {
+        margin-top: 10px;
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        color: var(--ink-muted);
+        min-height: 1.4em;
       }
 
       .policy-grid {
@@ -624,7 +892,7 @@ const docsLinks = [
         margin-bottom: 4px;
       }
 
-      /* Band 6: Filterable Connector Hairline Grid (3 responsive states) */
+      /* Band 6: Filterable Connector Hairline Grid */
       .filter-bar {
         display: flex;
         flex-wrap: wrap;
@@ -660,6 +928,10 @@ const docsLinks = [
         color: var(--ink);
         font: inherit;
         font-size: 0.9rem;
+        transition: border-color 180ms var(--ease-gleasing);
+      }
+      .search-group input:hover {
+        border-color: var(--ink);
       }
 
       .hairline-grid-4 {
@@ -684,6 +956,10 @@ const docsLinks = [
         background: var(--surface-cell);
         padding: 18px 16px;
         min-width: 0;
+        transition: background-color 200ms var(--ease-gleasing);
+      }
+      .conn-cell:hover {
+        background: var(--surface);
       }
       .conn-cell[hidden] {
         display: none;
@@ -738,6 +1014,13 @@ const docsLinks = [
         display: flex;
         justify-content: space-between;
         align-items: center;
+        transition:
+          background-color 200ms var(--ease-gleasing),
+          color 200ms var(--ease-gleasing),
+          padding-left 220ms var(--ease-ui-out);
+      }
+      .host-btn:hover {
+        background: var(--surface-low);
       }
       .host-btn:last-child {
         border-bottom: none;
@@ -746,6 +1029,7 @@ const docsLinks = [
         background: var(--primary);
         color: var(--on-primary);
         font-weight: 600;
+        padding-left: 20px;
       }
       .host-detail {
         background: var(--surface-cell);
@@ -778,7 +1062,7 @@ const docsLinks = [
         color: var(--ink);
       }
 
-      /* Band 8: Hosted Starlight Documentation Grid (3 responsive states) */
+      /* Band 8: Hosted Starlight Documentation Grid */
       .docs-grid {
         display: grid;
         grid-template-columns: 1fr;
@@ -806,7 +1090,7 @@ const docsLinks = [
         justify-content: space-between;
         gap: 10px;
         min-height: 84px;
-        transition: background-color 90ms ease-out;
+        transition: background-color 200ms var(--ease-gleasing);
       }
       .doc-cell:hover {
         background: var(--surface-low);
@@ -819,6 +1103,11 @@ const docsLinks = [
         font-family: var(--font-mono);
         font-size: 0.76rem;
         color: var(--accent-text);
+        display: inline-block;
+        transition: transform 220ms var(--ease-ui-out);
+      }
+      .doc-cell:hover .doc-path {
+        transform: translate3d(4px, 0, 0);
       }
 
       /* Footer */
@@ -960,19 +1249,126 @@ const docsLinks = [
         </div>
       </section>
 
-      <!-- Band 2: Full-bleed Architecture Blueprint -->
-      <section class="band band-canvas blueprint-wrap" aria-label="System architecture">
-        <img
-          src={`${base}/assets/banner.svg`}
-          alt="LiftOff architecture connecting Claude, Codex, Gemini, and open-weight engines plus 16+ connectors into embedded SQLite, local MCP clients, and a shared workspace"
+      <!-- Band 2: Live Animated Architecture Telemetry Blueprint (Inline Vector DOM, 0 stale image cache) -->
+      <section class="band band-canvas blueprint-wrap" aria-label="Live runtime architecture">
+        <div class="blueprint-bar">
+          <span class="telemetry-status">
+            <span class="telemetry-dot" aria-hidden="true"></span>
+            <span>Runtime dataflow (node:sqlite + stdio MCP)</span>
+          </span>
+          <button type="button" class="copy-btn" id="motion-toggle" aria-pressed="false">
+            Pause motion
+          </button>
+        </div>
+
+        <svg
+          class="live-arch-svg"
+          viewBox="0 0 1200 400"
           width="1200"
-          height="420"
-          fetchpriority="high"
-        />
+          height="400"
+          role="img"
+          aria-labelledby="live-arch-title live-arch-desc"
+        >
+          <title id="live-arch-title">LiftOff runtime architecture</title>
+          <desc id="live-arch-desc">Model engines and 16+ inbound connectors flow into the cloud runner and embedded SQLite database, serving local MCP clients and the shared team workspace.</desc>
+          <defs>
+            <marker id="live-arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--primary)" />
+            </marker>
+            <marker id="live-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--ink-muted)" />
+            </marker>
+          </defs>
+
+          <rect x="0" y="0" width="1200" height="400" fill="var(--surface)" />
+          <line x1="448" y1="0" x2="448" y2="400" stroke="var(--outline)" stroke-width="1" />
+
+          <!-- Left Architectural Spec Column -->
+          <g font-family="var(--font-sans)">
+            <text x="40" y="88" fill="var(--ink)" font-size="52" font-weight="300" letter-spacing="-1.4">LiftOff</text>
+            <text x="40" y="130" fill="var(--ink)" font-size="16.5" font-weight="500">Agents that run while your laptop</text>
+            <text x="40" y="154" fill="var(--ink)" font-size="16.5" font-weight="500">is closed.</text>
+
+            <line x1="40" y1="190" x2="408" y2="190" stroke="var(--outline)" stroke-width="1" />
+            <text x="40" y="220" fill="var(--ink)" font-family="var(--font-mono)" font-size="12.5">$0.00 token billing (API keys stripped)</text>
+
+            <line x1="40" y1="238" x2="408" y2="238" stroke="var(--outline)" stroke-width="1" />
+            <text x="40" y="268" fill="var(--ink)" font-family="var(--font-mono)" font-size="12.5">2 to 4+ account bounce-back chains</text>
+
+            <line x1="40" y1="286" x2="408" y2="286" stroke="var(--outline)" stroke-width="1" />
+            <text x="40" y="316" fill="var(--ink)" font-family="var(--font-mono)" font-size="12.5">90-day node:sqlite + local MCP sync</text>
+
+            <line x1="40" y1="334" x2="408" y2="334" stroke="var(--outline)" stroke-width="1" />
+            <text x="40" y="364" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="12">GCP / DO / Cloudflare / Fly / VPS</text>
+          </g>
+
+          <!-- Right Animated Telemetry Topology -->
+          <g font-family="var(--font-sans)">
+            <!-- Top Left: Model Engines -->
+            <rect x="488" y="28" width="320" height="98" fill="var(--surface-cell)" stroke="var(--outline)" stroke-width="1" />
+            <text x="508" y="60" fill="var(--ink)" font-size="15" font-weight="600">Model engines</text>
+            <text x="508" y="85" fill="var(--ink)" font-family="var(--font-mono)" font-size="12.5">claude, codex, gemini</text>
+            <text x="508" y="106" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="12">ollama / vllm / opencode</text>
+
+            <!-- Top Right: Inbound & Webhooks -->
+            <rect x="840" y="28" width="320" height="98" fill="var(--surface-cell)" stroke="var(--outline)" stroke-width="1" />
+            <text x="860" y="60" fill="var(--ink)" font-size="15" font-weight="600">Inbound &amp; webhooks</text>
+            <text x="860" y="85" fill="var(--ink)" font-family="var(--font-mono)" font-size="12.5">Slack, HubSpot, Clay, Jira</text>
+            <text x="860" y="106" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="12">Linear / GitHub / Read-only SQL</text>
+
+            <!-- Bus Lines + GPU Animated Signal Streams (Top -> Core) -->
+            <line x1="648" y1="126" x2="648" y2="162" stroke="var(--outline-strong)" stroke-width="1" marker-end="url(#live-arr-orange)" />
+            <line class="flow-stream" x1="648" y1="126" x2="648" y2="160" stroke="var(--primary)" stroke-width="2.5" />
+
+            <line x1="1000" y1="126" x2="1000" y2="162" stroke="var(--outline-strong)" stroke-width="1" marker-end="url(#live-arr-ink)" />
+            <line class="flow-stream-alt" x1="1000" y1="126" x2="1000" y2="160" stroke="var(--primary)" stroke-width="2.5" />
+
+            <!-- Middle Core: Cloud Runner + Embedded SQLite with Sequential Stage Sweep -->
+            <rect x="488" y="168" width="672" height="104" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.5" />
+            <text x="512" y="196" fill="var(--ink)" font-size="15" font-weight="600">Cloud runner &amp; embedded SQLite (agent.db)</text>
+
+            <!-- 5 Animated Pipeline Stage Pills -->
+            <g font-family="var(--font-mono)" font-size="11.5">
+              <rect class="st-1" x="512" y="210" width="96" height="24" rx="2" fill="var(--primary)" />
+              <text x="560" y="226" text-anchor="middle" fill="#FFFFFF" font-weight="700">sync</text>
+
+              <rect class="st-2" x="620" y="210" width="112" height="24" rx="2" fill="var(--primary)" />
+              <text x="676" y="226" text-anchor="middle" fill="#FFFFFF" font-weight="700">collect</text>
+
+              <rect class="st-3" x="744" y="210" width="144" height="24" rx="2" fill="var(--primary)" />
+              <text x="816" y="226" text-anchor="middle" fill="#FFFFFF" font-weight="700">evaluate (SHA)</text>
+
+              <rect class="st-4" x="900" y="210" width="124" height="24" rx="2" fill="var(--primary)" />
+              <text x="962" y="226" text-anchor="middle" fill="#FFFFFF" font-weight="700">secret scan</text>
+
+              <rect class="st-5" x="1036" y="210" width="100" height="24" rx="2" fill="var(--primary)" />
+              <text x="1086" y="226" text-anchor="middle" fill="#FFFFFF" font-weight="700">publish</text>
+            </g>
+
+            <text x="512" y="256" fill="var(--ink-muted)" font-size="12">RAM tmpfs secrets (/run/agent) • 90-day snapshots in GCS, S3/R2, or local disk</text>
+
+            <!-- Bus Lines + GPU Animated Signal Streams (Core -> Outputs) -->
+            <line x1="648" y1="272" x2="648" y2="306" stroke="var(--outline-strong)" stroke-width="1" marker-end="url(#live-arr-orange)" />
+            <line class="flow-stream" x1="648" y1="272" x2="648" y2="304" stroke="var(--primary)" stroke-width="2.5" />
+
+            <line x1="1000" y1="272" x2="1000" y2="306" stroke="var(--outline-strong)" stroke-width="1" marker-end="url(#live-arr-ink)" />
+            <line class="flow-stream-alt" x1="1000" y1="272" x2="1000" y2="304" stroke="var(--primary)" stroke-width="2.5" />
+
+            <!-- Bottom Left: Local AI MCP Bridge -->
+            <rect x="488" y="312" width="320" height="68" fill="var(--surface-cell)" stroke="var(--outline)" stroke-width="1" />
+            <text x="508" y="339" fill="var(--ink)" font-size="14" font-weight="600">Local AI MCP bridge</text>
+            <text x="508" y="361" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="12">Claude Desktop, Claude Code, Codex</text>
+
+            <!-- Bottom Right: Shared Team Workspace -->
+            <rect x="840" y="312" width="320" height="68" fill="var(--surface-cell)" stroke="var(--outline)" stroke-width="1" />
+            <text x="860" y="339" fill="var(--ink)" font-size="14" font-weight="600">Shared team workspace</text>
+            <text x="860" y="361" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="12">Playbook, Artifacts, Cost (/agents)</text>
+          </g>
+        </svg>
       </section>
 
-      <!-- Band 3: Interactive Surface Explorer -->
-      <section class="band section-pad" aria-labelledby="surfaces-heading">
+      <!-- Band 3: Interactive Surface Explorer (Content-hashed _astro/*.svg URLs) -->
+      <section class="band section-pad reveal-band" aria-labelledby="surfaces-heading">
         <h2 id="surfaces-heading">One runtime across chat, browser, and cloud</h2>
 
         <div class="surface-tabs" role="tablist" aria-label="Product views">
@@ -1020,10 +1416,10 @@ const docsLinks = [
 
         <div class="surface-panel" id="surf-panel-team" role="tabpanel" aria-labelledby="surf-tab-team">
           <img
-            src={`${base}/assets/dashboard-preview.svg`}
+            src={dashboardSvg.src}
             alt="Shared team workspace showing prioritized items, evidence citations, owner assignments, and playbook controls"
-            width="1200"
-            height="460"
+            width={dashboardSvg.width}
+            height={dashboardSvg.height}
           />
           <div class="surface-footer">
             <span>Editor &amp; Viewer roles, @owner claims, Shared Playbook, and hosted HTML/React Artifacts on one URL.</span>
@@ -1033,10 +1429,10 @@ const docsLinks = [
 
         <div class="surface-panel" id="surf-panel-failover" role="tabpanel" aria-labelledby="surf-tab-failover" hidden>
           <img
-            src={`${base}/assets/fleet-and-failover-preview.svg`}
+            src={failoverSvg.src}
             alt="Agents and cost view showing mid-task continuation checkpoint, multi-account bounce-back chain, and $0 extra server co-hosting"
-            width="1200"
-            height="540"
+            width={failoverSvg.width}
+            height={failoverSvg.height}
           />
           <div class="surface-footer">
             <span>Mid-task checkpoints in SQLite + CONTINUATION.md, 2 to 4+ account chains, and $0.00/mo co-hosting.</span>
@@ -1046,10 +1442,10 @@ const docsLinks = [
 
         <div class="surface-panel" id="surf-panel-mcp" role="tabpanel" aria-labelledby="surf-tab-mcp" hidden>
           <img
-            src={`${base}/assets/shared-brain-banner.svg`}
+            src={sharedBrainSvg.src}
             alt="Local AI MCP bridge connecting Claude Desktop, Claude Code, and Codex directly to pre-analyzed SQLite findings"
-            width="1200"
-            height="320"
+            width={sharedBrainSvg.width}
+            height={sharedBrainSvg.height}
           />
           <div class="surface-footer">
             <span>10 stdio MCP tools let local Claude Desktop, Claude Code, and Codex query 90 days of SQLite state directly.</span>
@@ -1059,10 +1455,10 @@ const docsLinks = [
 
         <div class="surface-panel" id="surf-panel-setup" role="tabpanel" aria-labelledby="surf-tab-setup" hidden>
           <img
-            src={`${base}/assets/setup-wizard-preview.svg`}
+            src={setupWizardSvg.src}
             alt="Optional local Setup Studio bound to http://127.0.0.1:8080/setup"
-            width="1200"
-            height="560"
+            width={setupWizardSvg.width}
+            height={setupWizardSvg.height}
           />
           <div class="surface-footer">
             <span>Optional local browser studio on 127.0.0.1 (every control also works directly in chat via MCP).</span>
@@ -1072,7 +1468,7 @@ const docsLinks = [
       </section>
 
       <!-- Band 4: Comparison Matrix -->
-      <section class="band section-pad" aria-labelledby="comparison-heading">
+      <section class="band section-pad reveal-band" aria-labelledby="comparison-heading">
         <h2 id="comparison-heading">Permanent infrastructure vs. ephemeral chat sessions</h2>
         <div class="table-scroll">
           <table class="comp-table">
@@ -1126,15 +1522,45 @@ const docsLinks = [
         </div>
       </section>
 
-      <!-- Band 5: 2-Column Failover & Multi-Agent Split -->
-      <section class="band split-grid" aria-label="Failover and multi-agent teams">
+      <!-- Band 5: 2-Column Interactive Failover Relay & Multi-Agent Split -->
+      <section class="band split-grid reveal-band" aria-label="Failover and multi-agent teams">
         <div class="split-cell">
           <div>
             <h2>2 to 4+ account bounce-back with mid-task continuation</h2>
-            <pre class="cmd-surface">liftoff accounts chain "codex:seat2,codex:seat3,claude:team,ollama" --policy automatic
-# Or promote next backup and resume saved checkpoint:
-liftoff switch-account --next --resume</pre>
+
+            <div class="relay-box">
+              <div class="relay-header">
+                <span style="font-family:var(--font-mono);font-size:0.78rem;color:var(--ink);">
+                  Active bounce-back ring
+                </span>
+                <button type="button" class="btn btn-primary" id="simulate-hop-btn" style="min-height:38px;padding:6px 14px;font-size:0.78rem;">
+                  Simulate 429 hop
+                </button>
+              </div>
+              <div class="relay-nodes" id="relay-nodes">
+                <div class="relay-node" data-seat="codex:seat1" data-state="active">
+                  <strong>codex:seat1</strong>
+                  <span class="relay-node-state">Running</span>
+                </div>
+                <div class="relay-node" data-seat="codex:seat2" data-state="standby">
+                  <strong>codex:seat2</strong>
+                  <span class="relay-node-state">Standby</span>
+                </div>
+                <div class="relay-node" data-seat="claude:team" data-state="standby">
+                  <strong>claude:team</strong>
+                  <span class="relay-node-state">Standby</span>
+                </div>
+                <div class="relay-node" data-seat="ollama" data-state="standby">
+                  <strong>ollama</strong>
+                  <span class="relay-node-state">Standby</span>
+                </div>
+              </div>
+              <div class="relay-log" id="relay-log" aria-live="polite">
+                Primary codex:seat1 evaluating batch (step_cache synced).
+              </div>
+            </div>
           </div>
+
           <div class="policy-grid">
             <div class="policy-cell">
               <strong>Automatic cascade</strong>
@@ -1152,10 +1578,10 @@ liftoff switch-account --next --resume</pre>
           <div>
             <h2>Unattended multi-agent teams</h2>
             <img
-              src={`${base}/assets/multi-agent-banner.svg`}
+              src={multiAgentSvg.src}
               alt="Orchestrator fanning out to isolated Researcher and Implementer sandboxes followed by an independent Cross-model QA gate"
-              width="1200"
-              height="320"
+              width={multiAgentSvg.width}
+              height={multiAgentSvg.height}
             />
           </div>
           <div class="policy-grid">
@@ -1173,7 +1599,7 @@ liftoff switch-account --next --resume</pre>
       </section>
 
       <!-- Band 6: Filterable Connectors & SQL Grid -->
-      <section class="band section-pad" aria-labelledby="connectors-heading">
+      <section class="band section-pad reveal-band" aria-labelledby="connectors-heading">
         <h2 id="connectors-heading">Connectors, webhooks, and read-only SQL</h2>
 
         <div class="filter-bar">
@@ -1211,7 +1637,7 @@ liftoff switch-account --next --resume</pre>
       </section>
 
       <!-- Band 7: Interactive Cloud Host Selector -->
-      <section class="band section-pad" aria-labelledby="deploy-heading">
+      <section class="band section-pad reveal-band" aria-labelledby="deploy-heading">
         <h2 id="deploy-heading">Our scripts, inside your cloud</h2>
 
         <div class="host-layout">
@@ -1302,7 +1728,7 @@ liftoff switch-account --next --resume</pre>
             </button>
           </div>
 
-          <div class="host-detail" role="tabpanel" aria-live="polite">
+          <div class="host-detail" id="host-detail-panel" role="tabpanel" aria-live="polite">
             <div>
               <div class="tab-strip">
                 <span id="host-cost-label" style="font-family:var(--font-mono);font-size:0.82rem;color:var(--ink);">
@@ -1328,7 +1754,7 @@ liftoff switch-account --next --resume</pre>
       </section>
 
       <!-- Band 8: Hosted Starlight Documentation Index -->
-      <section class="band section-pad" aria-labelledby="docs-heading">
+      <section class="band section-pad reveal-band" aria-labelledby="docs-heading">
         <h2 id="docs-heading">Documentation</h2>
         <div class="docs-grid">
           {
@@ -1355,6 +1781,14 @@ liftoff switch-account --next --resume</pre>
 
     <script is:inline>
       (() => {
+        // Helper to trigger GPU-only micro-transition class
+        function replayAnimation(el, cls) {
+          if (!el) return;
+          el.classList.remove(cls);
+          void el.offsetWidth;
+          el.classList.add(cls);
+        }
+
         // 1. Theme toggle synced with Starlight docs ("starlight-theme")
         const themeBtn = document.getElementById("theme-toggle");
         function syncThemeLabel() {
@@ -1376,17 +1810,61 @@ liftoff switch-account --next --resume</pre>
           });
         }
 
-        // Helper for clipboard copy with polite status
+        // 2. Motion pause/resume toggle (R-39 compliant)
+        const motionBtn = document.getElementById("motion-toggle");
+        function syncMotionLabel() {
+          const paused = document.documentElement.getAttribute("data-motion") === "paused";
+          if (motionBtn) {
+            motionBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+            motionBtn.textContent = paused ? "Resume motion" : "Pause motion";
+          }
+        }
+        syncMotionLabel();
+        if (motionBtn) {
+          motionBtn.addEventListener("click", () => {
+            const next = document.documentElement.getAttribute("data-motion") === "paused" ? "running" : "paused";
+            document.documentElement.setAttribute("data-motion", next);
+            syncMotionLabel();
+          });
+        }
+
+        // 3. One-shot IntersectionObserver for zero-lag scroll entrance
+        const revealBands = Array.from(document.querySelectorAll(".reveal-band"));
+        if ("IntersectionObserver" in window) {
+          const io = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((entry) => {
+                if (entry.isIntersecting) {
+                  entry.target.classList.add("is-visible");
+                  io.unobserve(entry.target);
+                }
+              });
+            },
+            { rootMargin: "60px 0px", threshold: 0.04 },
+          );
+          revealBands.forEach((el) => io.observe(el));
+        } else {
+          revealBands.forEach((el) => el.classList.add("is-visible"));
+        }
+
+        // 4. Clipboard copy with tactile copied flash
         function bindCopy(btnId, codeId, statusId) {
           const btn = document.getElementById(btnId);
           const codeEl = document.getElementById(codeId);
           const statusEl = document.getElementById(statusId);
           if (!btn || !codeEl) return;
+          const origLabel = btn.textContent || "Copy";
           btn.addEventListener("click", async () => {
             const text = codeEl.textContent || "";
             try {
               await navigator.clipboard.writeText(text);
+              btn.classList.add("is-copied");
+              btn.textContent = "Copied";
               if (statusEl) statusEl.textContent = "Copied to clipboard.";
+              setTimeout(() => {
+                btn.classList.remove("is-copied");
+                btn.textContent = origLabel;
+              }, 1400);
             } catch {
               if (statusEl) statusEl.textContent = "Select and copy the command above.";
             }
@@ -1395,13 +1873,16 @@ liftoff switch-account --next --resume</pre>
         bindCopy("copy-install-btn", "install-code", "copy-install-status");
         bindCopy("copy-host-btn", "host-cmd-code", "copy-host-status");
 
-        // 2. Hero install method switcher (click + Left/Right arrow navigation)
+        // 5. Hero install method switcher
         const installTabs = Array.from(document.querySelectorAll('[id^="install-tab-"]'));
         const installCode = document.getElementById("install-code");
         const installStatus = document.getElementById("copy-install-status");
         function selectInstallTab(tab, moveFocus) {
           installTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
-          if (installCode) installCode.textContent = tab.getAttribute("data-cmd") || "";
+          if (installCode) {
+            installCode.textContent = tab.getAttribute("data-cmd") || "";
+            replayAnimation(installCode, "cmd-animate");
+          }
           if (installStatus) installStatus.textContent = "";
           if (moveFocus) tab.focus();
         }
@@ -1416,7 +1897,7 @@ liftoff switch-account --next --resume</pre>
           });
         });
 
-        // 3. Product surface tabs (click + Left/Right arrow navigation)
+        // 6. Product surface tabs with smooth quintic panel entrance
         const surfTabs = Array.from(document.querySelectorAll('[id^="surf-tab-"]'));
         function selectSurfTab(tab, moveFocus) {
           surfTabs.forEach((t) => {
@@ -1424,7 +1905,10 @@ liftoff switch-account --next --resume</pre>
             t.setAttribute("aria-selected", active ? "true" : "false");
             const panelId = t.getAttribute("aria-controls");
             const panel = panelId ? document.getElementById(panelId) : null;
-            if (panel) panel.hidden = !active;
+            if (panel) {
+              panel.hidden = !active;
+              if (active) replayAnimation(panel, "panel-enter");
+            }
           });
           if (moveFocus) tab.focus();
         }
@@ -1439,7 +1923,44 @@ liftoff switch-account --next --resume</pre>
           });
         });
 
-        // 4. Connector category + live search filter
+        // 7. Interactive Multi-Account Failover Relay Simulator
+        const hopBtn = document.getElementById("simulate-hop-btn");
+        const relayNodes = Array.from(document.querySelectorAll("#relay-nodes .relay-node"));
+        const relayLog = document.getElementById("relay-log");
+        let activeIdx = 0;
+        if (hopBtn && relayNodes.length > 0) {
+          hopBtn.addEventListener("click", () => {
+            const prevIdx = activeIdx;
+            activeIdx = (activeIdx + 1) % relayNodes.length;
+            relayNodes.forEach((node, idx) => {
+              const stateLabel = node.querySelector(".relay-node-state");
+              if (activeIdx === 0 && idx > 0) {
+                node.setAttribute("data-state", "standby");
+                if (stateLabel) stateLabel.textContent = "Standby";
+              } else if (idx < activeIdx) {
+                node.setAttribute("data-state", "exhausted");
+                if (stateLabel) stateLabel.textContent = "429 cap";
+              } else if (idx === activeIdx) {
+                node.setAttribute("data-state", "active");
+                if (stateLabel) stateLabel.textContent = "Resumed";
+              } else {
+                node.setAttribute("data-state", "standby");
+                if (stateLabel) stateLabel.textContent = "Standby";
+              }
+            });
+            const prevSeat = relayNodes[prevIdx]?.getAttribute("data-seat") || "";
+            const nextSeat = relayNodes[activeIdx]?.getAttribute("data-seat") || "";
+            if (relayLog) {
+              relayLog.textContent =
+                activeIdx === 0
+                  ? `Ring reset: ${nextSeat} active (step_cache warm).`
+                  : `429 on ${prevSeat} -> saved CONTINUATION.md -> resumed on ${nextSeat}.`;
+              replayAnimation(relayLog, "cmd-animate");
+            }
+          });
+        }
+
+        // 8. Connector category + live search filter
         const filterBtns = Array.from(document.querySelectorAll(".conn-filter"));
         const searchInput = document.getElementById("connector-search");
         const connCells = Array.from(document.querySelectorAll("#connector-grid .conn-cell"));
@@ -1472,18 +1993,20 @@ liftoff switch-account --next --resume</pre>
           searchInput.addEventListener("input", applyConnectorFilter);
         }
 
-        // 5. Cloud host selector
+        // 9. Cloud host selector with smooth detail transition
         const hostBtns = Array.from(document.querySelectorAll(".host-btn"));
         const hostCmd = document.getElementById("host-cmd-code");
         const hostCost = document.getElementById("host-cost-label");
         const hostStorage = document.getElementById("host-storage-label");
         const hostStatus = document.getElementById("copy-host-status");
+        const hostPanel = document.getElementById("host-detail-panel");
         function selectHost(btn, moveFocus) {
           hostBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
           if (hostCmd) hostCmd.textContent = btn.getAttribute("data-cmd") || "";
           if (hostCost) hostCost.textContent = btn.getAttribute("data-cost") || "";
           if (hostStorage) hostStorage.textContent = btn.getAttribute("data-storage") || "";
           if (hostStatus) hostStatus.textContent = "";
+          replayAnimation(hostPanel, "cmd-animate");
           if (moveFocus) btn.focus();
         }
         hostBtns.forEach((btn, idx) => {

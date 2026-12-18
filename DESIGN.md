@@ -3,8 +3,8 @@ version: alpha
 name: LiftOff Design System
 description: Architectural hairline-grid design system for LiftOff autonomous cloud agent infrastructure.
 colors:
-  primary: "#FF5724"
-  on-primary: "#0A0A0A"
+  primary: "#E32A01"
+  on-primary: "#FFFFFF"
   secondary: "#444440"
   on-secondary: "#FFFFFF"
   tertiary: "#C22500"
@@ -89,17 +89,17 @@ spacing:
   content-max: 1240px
 motion:
   state-change:
-    duration: 90ms
-    delay: 0ms
-    timingFunction: ease-out
-  surface-enter:
     duration: 200ms
     delay: 0ms
-    timingFunction: cubic-bezier(0.2, 0, 0, 1)
-  surface-exit:
-    duration: 120ms
+    timingFunction: cubic-bezier(0.23, 1, 0.32, 1)
+  surface-enter:
+    duration: 280ms
     delay: 0ms
-    timingFunction: cubic-bezier(0.4, 0, 1, 1)
+    timingFunction: cubic-bezier(0.23, 1, 0.32, 1)
+  surface-exit:
+    duration: 160ms
+    delay: 0ms
+    timingFunction: cubic-bezier(0.4, 0, 0, 1)
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
@@ -128,15 +128,15 @@ components:
 
 ## Overview
 
-LiftOff is open-source infrastructure for running autonomous AI agents in the cloud. Its standalone visual identity combines technical blueprint drafting with E2B-inspired structural grid restraint: light-weight (`300`) `IBM Plex Sans` display typography, continuous `1px` hairline frames instead of nested cards, `Commit Mono` for runtime primitives, and Ignition Orange (`#FF5724`) reserved strictly for primary actions and active states.
+LiftOff is open-source infrastructure for running autonomous AI agents in the cloud. Its standalone visual identity combines technical blueprint drafting with E2B-inspired structural grid restraint: light-weight (`300`) `IBM Plex Sans` display typography, continuous `1px` hairline frames instead of nested cards, `Commit Mono` for runtime primitives, and Interface Orange (`#E32A01`) with crisp `#FFFFFF` text reserved strictly for primary actions and active states.
 
-Dial setting for `antislop`: `ENERGY 2 / RHYTHM 3 / MOTION 1`.
+Dial setting for `antislop`: `ENERGY 2 / RHYTHM 3 / MOTION 2`.
 
 ## Colors
 
-The palette uses neutral drafting paper surfaces, carbon ink exceeding 9:1 AAA contrast in both themes, and LiftOff Ignition Orange (`#FF5724`) at key decision points.
+The palette uses neutral drafting paper surfaces, carbon ink exceeding 9:1 AAA contrast in both themes, and LiftOff Interface Orange (`#E32A01`) at key decision points.
 
-- **Primary (`#FF5724`):** LiftOff Ignition Orange paired with carbon ink (`#0A0A0A`, `6.26:1` AA) on primary action controls.
+- **Primary (`#E32A01`):** LiftOff Interface Orange paired with pure white (`#FFFFFF`, `4.57:1` AA; hover `#BF2400` at `6.02:1` AA) on primary action controls.
 - **Secondary (`#444440`):** Graphite (`9.20:1` AAA on `#F8F8F6`, `9.78:1` on `#FFFFFF`) for supporting copy.
 - **Tertiary (`#C22500`):** Deep signal orange (`5.55:1` AA on `#F8F8F6`, `5.90:1` on `#FFFFFF`) for inline accent links in light mode; `#FF784F` (`7.40:1` AAA) in dark mode.
 - **Light Surface (`#F8F8F6` & `#FFFFFF`):** Default paper ground and flush grid cells divided by `1px` `#E2E1DC` hairlines.
@@ -164,7 +164,7 @@ Corners stay sharp (`0px` on structural grid cells, `2px` on buttons and inputs,
 
 ## Motion & Micro-interaction
 
-Motion is restricted to immediate `90ms` hover and focus state shifts (`MOTION 1`). Nothing loops or floats continuously, and `@media (prefers-reduced-motion: reduce)` disables transitions.
+Motion uses GPU-composited properties only (`transform`, `opacity`, and SVG `stroke-dashoffset`) with E2B quintic ease-out curves (`cubic-bezier(0.23, 1, 0.32, 1)` and `cubic-bezier(0.4, 0, 0, 1)`, `MOTION 2`): tactile `scale(0.97)` button presses, smooth tab panel transitions, and live telemetry flow lines in the architecture diagram with an explicit pause toggle (`R-39`) and full `@media (prefers-reduced-motion: reduce)` support.
 
 ## Voice & Content Strategy
 

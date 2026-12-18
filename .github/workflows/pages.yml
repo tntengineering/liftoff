@@ -32,7 +32,8 @@ jobs:
 
       - name: Build Astro Starlight site
         run: |
-          mkdir -p website/public/assets
+          mkdir -p website/src/assets website/public/assets
+          cp docs/assets/*.svg website/src/assets/
           cp docs/assets/*.svg website/public/assets/
           cp llms.txt website/public/llms.txt
           cd website
@@ -156,6 +157,24 @@ jobs:
             try {
               const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
               await page.goto("http://127.0.0.1:4321/liftoff/", { waitUntil: "networkidle" });
+
+              // Verify all <img> tags use content-hashed /_astro/ URLs (cache-busted)
+              const imgSrcs = await page.$$eval("img", (els) => els.map((e) => e.getAttribute("src") || ""));
+              if (imgSrcs.length !== 5 || imgSrcs.some((s) => !s.includes("/_astro/"))) {
+                throw new Error(`Expected 5 content-hashed /_astro/ images, got: ${JSON.stringify(imgSrcs)}`);
+              }
+
+              // Motion pause/resume toggle & 429 failover simulator
+              await page.click("#motion-toggle");
+              if ((await page.getAttribute("html", "data-motion")) !== "paused") {
+                throw new Error("Motion toggle did not pause animations");
+              }
+              await page.click("#motion-toggle");
+              await page.click("#simulate-hop-btn");
+              const relayText = await page.textContent("#relay-log");
+              if (!relayText || !relayText.includes("CONTINUATION.md")) {
+                throw new Error("Failover simulator did not advance hop");
+              }
 
               // Theme toggle switches cleanly between light and dark
               await page.click("#theme-toggle");

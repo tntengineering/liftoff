@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" width="1200" height="460" role="img" aria-labelledby="dp-title dp-desc">
+  <title id="dp-title">LiftOff shared team workspace</title>
+  <desc id="dp-desc">Browser view of the shared team workspace showing items sig-101, sig-102, and sig-103 from sample-signals.json with evidence citations, owner assignments, and playbook controls.</desc>
+
+  <rect x="0" y="0" width="1200" height="460" fill="#F8F8F6" />
+  <rect x="0.5" y="0.5" width="1199" height="459" fill="none" stroke="#E2E1DC" stroke-width="1" />
+
+  <g font-family="'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <rect x="24" y="20" width="1152" height="420" fill="#FFFFFF" stroke="#E2E1DC" stroke-width="1" />
+
+    <!-- Topbar -->
+    <rect x="24" y="20" width="1152" height="44" fill="#EFEFEC" stroke="#E2E1DC" stroke-width="1" />
+    <text x="48" y="47" fill="#111110" font-size="14.5" font-weight="600">LiftOff</text>
+    <text x="132" y="47" fill="#111110" font-size="12.5" font-weight="600">Overview</text>
+    <text x="208" y="47" fill="#444440" font-size="12.5">Items</text>
+    <text x="264" y="47" fill="#444440" font-size="12.5">Actions</text>
+    <text x="332" y="47" fill="#444440" font-size="12.5">Team &amp; Playbook</text>
+    <text x="460" y="47" fill="#444440" font-size="12.5">Agents &amp; Cost</text>
+    <rect x="1060" y="29" width="92" height="26" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <text x="1106" y="46" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="600">Run now</text>
+
+    <!-- Vertical Split -->
+    <line x1="808" y1="64" x2="808" y2="440" stroke="#E2E1DC" stroke-width="1" />
+
+    <!-- Left: Action Queue (48..784) -->
+    <text x="48" y="98" fill="#111110" font-size="15.5" font-weight="600">Action queue (agent.db)</text>
+    <text x="612" y="98" fill="#444440" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">90-day SQLite history</text>
+
+    <!-- Row 1 -->
+    <line x1="48" y1="114" x2="784" y2="114" stroke="#E2E1DC" stroke-width="1" />
+    <rect x="48" y="130" width="76" height="22" rx="2" fill="#FEE2E2" stroke="#B91C1C" stroke-width="1" />
+    <text x="86" y="145" text-anchor="middle" fill="#991B1B" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="600">Critical</text>
+    <text x="140" y="146" fill="#111110" font-size="13.5" font-weight="600">sig-101: Checkout webhook retries spiking in us-east1</text>
+    <text x="140" y="168" fill="#444440" font-size="12">5xx rate reached 8.4% on /webhooks/stripe; rollback PR drafted.</text>
+    <text x="140" y="188" fill="#C22500" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">[ev-101a, ev-101b]   owner: platform-oncall</text>
+    <rect x="696" y="136" width="88" height="30" rx="2" fill="#F8F8F6" stroke="#75716A" stroke-width="1" />
+    <text x="740" y="155" text-anchor="middle" fill="#111110" font-size="11.5" font-weight="500">Override</text>
+
+    <!-- Row 2 -->
+    <line x1="48" y1="206" x2="784" y2="206" stroke="#E2E1DC" stroke-width="1" />
+    <rect x="48" y="222" width="76" height="22" rx="2" fill="#FFEDD5" stroke="#C2410C" stroke-width="1" />
+    <text x="86" y="237" text-anchor="middle" fill="#7C2D12" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="600">High</text>
+    <text x="140" y="238" fill="#111110" font-size="13.5" font-weight="600">sig-102: Q1 billing export CSV column ordering regression</text>
+    <text x="140" y="260" fill="#444440" font-size="12">Staging QA flagged swapped columns; fix pushed to PR #418.</text>
+    <text x="140" y="280" fill="#C22500" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">[ev-102a, ev-102b]   owner: billing-team</text>
+    <rect x="696" y="228" width="88" height="30" rx="2" fill="#F8F8F6" stroke="#75716A" stroke-width="1" />
+    <text x="740" y="247" text-anchor="middle" fill="#111110" font-size="11.5" font-weight="500">Override</text>
+
+    <!-- Row 3 -->
+    <line x1="48" y1="298" x2="784" y2="298" stroke="#E2E1DC" stroke-width="1" />
+    <rect x="48" y="314" width="76" height="22" rx="2" fill="#DCFCE7" stroke="#15803D" stroke-width="1" />
+    <text x="86" y="329" text-anchor="middle" fill="#14532D" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11" font-weight="600">Low</text>
+    <text x="140" y="330" fill="#111110" font-size="13.5" font-weight="600">sig-103: Weekly dependency maintenance batch</text>
+    <text x="140" y="352" fill="#444440" font-size="12">Minor devDependency update; CI green, no action required.</text>
+    <text x="140" y="372" fill="#444440" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">[ev-103a]   cached via SHA-256</text>
+
+    <!-- Right: Multiplayer Controls (832..1152) -->
+    <text x="832" y="98" fill="#111110" font-size="15.5" font-weight="600">Shared workspace (/team)</text>
+
+    <line x1="832" y1="114" x2="1152" y2="114" stroke="#E2E1DC" stroke-width="1" />
+    <text x="832" y="140" fill="#111110" font-size="13" font-weight="600">Editor &amp; Viewer roles</text>
+    <text x="832" y="162" fill="#444440" font-size="12">Read-only links need zero extra AI seats.</text>
+
+    <line x1="832" y1="184" x2="1152" y2="184" stroke="#E2E1DC" stroke-width="1" />
+    <text x="832" y="210" fill="#111110" font-size="13" font-weight="600">Shared playbook &amp; rules</text>
+    <text x="832" y="232" fill="#444440" font-size="12">Overrides train tomorrow's scheduled run.</text>
+
+    <line x1="832" y1="254" x2="1152" y2="254" stroke="#E2E1DC" stroke-width="1" />
+    <text x="832" y="280" fill="#111110" font-size="13" font-weight="600">Hosted Artifact storage</text>
+    <text x="832" y="302" fill="#444440" font-size="12">window.storage persists to GCS / S3.</text>
+
+    <rect x="832" y="340" width="320" height="36" rx="2" fill="#111110" />
+    <text x="992" y="363" text-anchor="middle" fill="#F4F3F0" font-size="12" font-weight="500">View version history</text>
+  </g>
+</svg>

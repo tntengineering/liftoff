@@ -29,17 +29,17 @@
   --sl-color-black: #0E0E0E;
 
   --sl-color-accent-low: #2B120B;
-  --sl-color-accent: #FF5724;
+  --sl-color-accent: #E32A01;
   --sl-color-accent-high: #FF784F;
 
   --sl-color-text: #E2E2DE;
   --sl-color-text-accent: #FF784F;
-  --sl-color-text-invert: #0A0A0A;
+  --sl-color-text-invert: #FFFFFF;
   --sl-color-bg: #0E0E0E;
   --sl-color-bg-nav: #161616;
   --sl-color-bg-sidebar: #0E0E0E;
   --sl-color-bg-inline-code: #202020;
-  --sl-color-bg-accent: #FF5724;
+  --sl-color-bg-accent: #E32A01;
   --sl-color-hairline-light: #282828;
   --sl-color-hairline: #282828;
   --sl-color-hairline-shade: #0E0E0E;
@@ -73,7 +73,7 @@
   --sl-color-bg-nav: #FFFFFF;
   --sl-color-bg-sidebar: #F8F8F6;
   --sl-color-bg-inline-code: #EFEFEC;
-  --sl-color-bg-accent: #FF5724;
+  --sl-color-bg-accent: #E32A01;
   --sl-color-hairline-light: #E2E1DC;
   --sl-color-hairline: #E2E1DC;
   --sl-color-hairline-shade: #E2E1DC;
@@ -120,8 +120,8 @@ header.header {
 }
 
 .sidebar-content a[aria-current="page"] {
-  background-color: #FF5724;
-  color: #0A0A0A;
+  background-color: #E32A01;
+  color: #FFFFFF;
   font-weight: 600;
   border-radius: 2px;
 }
@@ -131,6 +131,7 @@ header.header {
   min-height: 36px;
   display: flex;
   align-items: center;
+  transition: background-color 180ms cubic-bezier(0.23, 1, 0.32, 1), color 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .starlight-aside {

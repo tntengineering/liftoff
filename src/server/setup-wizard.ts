@@ -121,9 +121,10 @@ export function renderSetupWizardPage(opts: {
       --text-primary: #111110;
       --text-secondary: #444440;
       --text-inverse: #F5F5F3;
-      --accent: #FF5724;
+      --accent: #E32A01;
+      --accent-hover: #BF2400;
       --accent-text: #C22500;
-      --on-accent: #0A0A0A;
+      --on-accent: #FFFFFF;
       --outline: #E2E1DC;
       --outline-strong: #73726D;
       --focus-ring: #C22500;
@@ -150,9 +151,10 @@ export function renderSetupWizardPage(opts: {
       --text-primary: #F5F5F3;
       --text-secondary: #B8B8B2;
       --text-inverse: #0E0E0E;
-      --accent: #FF5724;
+      --accent: #E32A01;
+      --accent-hover: #FF471A;
       --accent-text: #FF784F;
-      --on-accent: #0A0A0A;
+      --on-accent: #FFFFFF;
       --outline: #282828;
       --outline-strong: #8A8A84;
       --focus-ring: #FF784F;
@@ -496,15 +498,15 @@ export function renderSetupWizardPage(opts: {
       text-decoration: none;
       border: 1px solid transparent;
       white-space: nowrap;
-      transition: background-color 90ms ease-out, border-color 90ms ease-out;
+      transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), background-color 200ms cubic-bezier(0.4, 0, 0, 1), border-color 200ms cubic-bezier(0.4, 0, 0, 1);
     }
     .btn-accent {
       background: var(--accent);
       color: var(--on-accent);
-      border-color: var(--on-accent);
+      border-color: var(--accent);
     }
-    .btn-accent:hover { filter: brightness(0.94); }
-    .btn-accent:active { transform: translateY(1px); }
+    .btn-accent:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-accent:active { transform: scale(0.97); }
 
     .btn-primary {
       background: var(--bg-inverse);

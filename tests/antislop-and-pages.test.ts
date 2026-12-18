@@ -138,7 +138,8 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
 
     // 1. Google Labs DESIGN.md spec check (front matter + canonical section headings in order)
     assert.match(designMd, /^---\nversion: alpha\n/);
-    assert.ok(designMd.includes('primary: "#FF5724"'));
+    assert.ok(designMd.includes('primary: "#E32A01"'));
+    assert.ok(designMd.includes('on-primary: "#FFFFFF"'));
     assert.ok(designMd.includes("fontFamily: IBM Plex Sans"));
     assert.ok(designMd.includes("fontFamily: Commit Mono"));
     const canonicalHeadings = [
@@ -199,18 +200,27 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       }
     }
 
-    // 5. R-40: Every <img> in landing page has explicit width and height and resolves to docs/assets/
-    const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
-    assert.equal(imgTags.length, 6);
-    for (const tag of imgTags) {
-      assert.match(tag, /\bwidth="\d+"/);
-      assert.match(tag, /\bheight="\d+"/);
-      const assetMatch = tag.match(/\/assets\/([a-z0-9-]+\.svg)/);
-      assert.ok(assetMatch, `Expected /assets/*.svg on ${tag}`);
+    // 5. R-40 & R-39: Content-hashed Astro SVG imports + inline animated telemetry SVG with motion toggle
+    assert.ok(landingAstro.includes('class="live-arch-svg"'));
+    assert.ok(landingAstro.includes('id="motion-toggle"'));
+    assert.ok(landingAstro.includes('id="simulate-hop-btn"'));
+
+    const svgImports = [...landingAstro.matchAll(/from\s+"\.\.\/assets\/([a-z0-9-]+\.svg)"/g)].map(
+      (m) => m[1]!,
+    );
+    assert.equal(svgImports.length, 5);
+    for (const svgName of svgImports) {
       assert.ok(
-        fs.existsSync(path.join(root, "docs", "assets", assetMatch[1]!)),
-        `Missing asset docs/assets/${assetMatch[1]}`,
+        fs.existsSync(path.join(root, "website", "src", "assets", svgName)),
+        `Missing website/src/assets/${svgName}`,
       );
+    }
+
+    const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
+    assert.equal(imgTags.length, 5);
+    for (const tag of imgTags) {
+      assert.match(tag, /\bwidth=\{/);
+      assert.match(tag, /\bheight=\{/);
     }
   });
 

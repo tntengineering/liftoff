@@ -48,7 +48,7 @@ Prefer configuring settings in a browser window? Start the local-only Setup Stud
 cd ~/CloudAgents/my-cloud-agent && npm run setup
 ```
 
-<img src="/liftoff/assets/setup-wizard-preview.svg" alt="LiftOff local Setup Studio at http://127.0.0.1:8080/setup" width="1200" height="560" />
+![LiftOff local Setup Studio at http://127.0.0.1:8080/setup](../../assets/setup-wizard-preview.svg)
 
 Every control in `/setup` writes to the same `agent.config.env`, `agent/RUBRIC.md`, and `agent/connectors.json` files managed by `liftoff_configure_agent` in chat.
 

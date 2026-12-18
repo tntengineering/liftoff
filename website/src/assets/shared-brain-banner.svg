@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="sb-title sb-desc">
+  <title id="sb-title">LiftOff local AI SQLite MCP bridge</title>
+  <desc id="sb-desc">Cloud runner writes pre-analyzed findings once into agent.db, serving both local Claude and Codex MCP sessions and the shared web dashboard.</desc>
+  <defs>
+    <marker id="sb-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#E32A01" />
+    </marker>
+    <marker id="sb-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#444440" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="320" fill="#F8F8F6" />
+  <rect x="0.5" y="0.5" width="1199" height="319" fill="none" stroke="#E2E1DC" stroke-width="1" />
+
+  <g font-family="'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <!-- Box 1: Cloud Collector (36..364, w=328, h=248) -->
+    <rect x="36" y="36" width="328" height="248" fill="#FFFFFF" stroke="#E2E1DC" stroke-width="1" />
+    <text x="58" y="76" fill="#111110" font-size="15.5" font-weight="600">Scheduled cloud runner</text>
+
+    <line x1="58" y1="98" x2="342" y2="98" stroke="#E2E1DC" stroke-width="1" />
+    <text x="58" y="128" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">Slack, Teams, Gmail, Outlook</text>
+    <line x1="58" y1="146" x2="342" y2="146" stroke="#E2E1DC" stroke-width="1" />
+    <text x="58" y="176" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">HubSpot, Clay, Zendesk</text>
+    <line x1="58" y1="194" x2="342" y2="194" stroke="#E2E1DC" stroke-width="1" />
+    <text x="58" y="224" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">GitHub, Jira, Linear, SQL</text>
+    <text x="58" y="260" fill="#14532D" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">SHA-256 step_cache deduplication</text>
+
+    <!-- Arrow 1 -> 2 -->
+    <line x1="364" y1="160" x2="426" y2="160" stroke="#E32A01" stroke-width="1.5" marker-end="url(#sb-primary)" />
+
+    <!-- Box 2: Embedded SQLite (434..766, w=332, h=248) -->
+    <rect x="434" y="36" width="332" height="248" fill="#FFFFFF" stroke="#111110" stroke-width="1.5" />
+    <text x="456" y="76" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="15.5" font-weight="600">agent.db (node:sqlite)</text>
+
+    <line x1="456" y1="98" x2="744" y2="98" stroke="#E2E1DC" stroke-width="1" />
+    <text x="456" y="128" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">runs &amp; items snapshots</text>
+    <text x="456" y="156" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">annotations &amp; @owner edits</text>
+    <text x="456" y="184" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">memory_entries &amp; learned_rules</text>
+    <text x="456" y="212" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12">staged_actions &amp; checkpoints</text>
+    <text x="456" y="260" fill="#444440" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">90-day GCS / S3 / R2 / SSH / local</text>
+
+    <!-- Arrows 2 -> 3A & 3B -->
+    <line x1="766" y1="96" x2="828" y2="96" stroke="#E32A01" stroke-width="1.5" marker-end="url(#sb-primary)" />
+    <line x1="766" y1="224" x2="828" y2="224" stroke="#444440" stroke-width="1.5" marker-end="url(#sb-ink)" />
+
+    <!-- Box 3A: Local MCP (836..1164, w=328, h=114) -->
+    <rect x="836" y="36" width="328" height="114" fill="#FFFFFF" stroke="#E2E1DC" stroke-width="1" />
+    <text x="858" y="72" fill="#111110" font-size="15" font-weight="600">Claude Desktop, Code &amp; Codex</text>
+    <text x="858" y="102" fill="#444440" font-size="12.5">Reads SQLite via stdio MCP; writes</text>
+    <text x="858" y="122" fill="#444440" font-size="12.5">updates back via liftoff_save_update.</text>
+
+    <!-- Box 3B: Web App (836..1164, w=328, h=114) -->
+    <rect x="836" y="170" width="328" height="114" fill="#FFFFFF" stroke="#E2E1DC" stroke-width="1" />
+    <text x="858" y="206" fill="#111110" font-size="15" font-weight="600">Shared browser workspace</text>
+    <text x="858" y="236" fill="#444440" font-size="12.5">Editors claim items, edit Playbook,</text>
+    <text x="858" y="256" fill="#444440" font-size="12.5">and approve staged actions.</text>
+  </g>
+</svg>

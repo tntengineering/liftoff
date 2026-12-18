@@ -3,7 +3,7 @@
   <desc id="ma-desc">AGENT_MODE=team pipeline showing Signals entering a read-only Orchestrator, fanning out to isolated Researcher and Implementer sandboxes, and passing through a cross-model QA Reviewer.</desc>
   <defs>
     <marker id="ma-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#FF5724" />
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#E32A01" />
     </marker>
     <marker id="ma-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#444440" />
@@ -31,8 +31,8 @@
     <text x="314" y="196" fill="#C22500" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">sandbox: read-only</text>
 
     <!-- Fan-out -->
-    <line x1="534" y1="98" x2="582" y2="98" stroke="#FF5724" stroke-width="1.5" marker-end="url(#ma-primary)" />
-    <line x1="534" y1="194" x2="582" y2="194" stroke="#FF5724" stroke-width="1.5" marker-end="url(#ma-primary)" />
+    <line x1="534" y1="98" x2="582" y2="98" stroke="#E32A01" stroke-width="1.5" marker-end="url(#ma-primary)" />
+    <line x1="534" y1="194" x2="582" y2="194" stroke="#E32A01" stroke-width="1.5" marker-end="url(#ma-primary)" />
 
     <!-- Stage 3A: Researcher (590..858, w=268, h=90) -->
     <rect x="590" y="48" width="268" height="90" fill="#FFFFFF" stroke="#E2E1DC" stroke-width="1" />
@@ -59,7 +59,7 @@
     <text x="934" y="214" fill="#7C2D12" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">Reject -&gt; 1-pass revision</text>
 
     <!-- Revision loop line below boxes (y=244..284, clear of all boxes!) -->
-    <path d="M 1039 244 L 1039 278 L 724 278 L 724 248" fill="none" stroke="#FF5724" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#ma-primary)" />
+    <path d="M 1039 244 L 1039 278 L 724 278 L 724 248" fill="none" stroke="#E32A01" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#ma-primary)" />
     <text x="882" y="298" text-anchor="middle" fill="#444440" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="11.5">1-pass targeted revision on rejected drafts</text>
   </g>
 </svg>

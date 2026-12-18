@@ -3,7 +3,7 @@ title: Overview
 description: Open-source Node.js runtime, SQLite memory, and MCP server for 24/7 cloud AI agents on flat-rate subscriptions or open-weight models.
 ---
 
-<img src="/liftoff/assets/banner.svg" alt="LiftOff architecture blueprint" width="1200" height="420" fetchpriority="high" />
+![LiftOff architecture blueprint](../../assets/banner.svg)
 
 **LiftOff** is an open-source runtime, MCP server, and skill kit for running AI agents 24/7 on flat-rate subscriptions (**Claude**, **ChatGPT Codex**, **Google Gemini**) or open-weight models (**Ollama**, **Llama**, **Qwen**, **DeepSeek**, **vLLM**, **OpenCode**), with `$0.00` per-token API bills and zero cloud lock-in.
 

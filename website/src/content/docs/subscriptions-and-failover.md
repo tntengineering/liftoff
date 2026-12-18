@@ -3,7 +3,7 @@ title: Subscriptions & multi-account failover
 description: Guarantee $0 per-token API billing, chain 2 to 4+ backup accounts across models, and resume interrupted runs without losing context.
 ---
 
-<img src="/liftoff/assets/fleet-and-failover-preview.svg" alt="LiftOff /agents failover and fleet cost view" width="1200" height="540" />
+![LiftOff /agents failover and fleet cost view](../../assets/fleet-and-failover-preview.svg)
 
 LiftOff runs headless **Claude**, **ChatGPT Codex**, and **Google Gemini** sessions using your flat-rate browser sign-in (or self-hosted open-weight models), blocks per-token API fallback by default, and preserves in-flight progress across account or model switches.
 

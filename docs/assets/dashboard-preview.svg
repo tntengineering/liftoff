@@ -16,8 +16,8 @@
     <text x="264" y="47" fill="#444440" font-size="12.5">Actions</text>
     <text x="332" y="47" fill="#444440" font-size="12.5">Team &amp; Playbook</text>
     <text x="460" y="47" fill="#444440" font-size="12.5">Agents &amp; Cost</text>
-    <rect x="1060" y="29" width="92" height="26" rx="2" fill="#FF5724" stroke="#0A0A0A" stroke-width="1" />
-    <text x="1106" y="46" text-anchor="middle" fill="#0A0A0A" font-size="11.5" font-weight="600">Run now</text>
+    <rect x="1060" y="29" width="92" height="26" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <text x="1106" y="46" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="600">Run now</text>
 
     <!-- Vertical Split -->
     <line x1="808" y1="64" x2="808" y2="440" stroke="#E2E1DC" stroke-width="1" />

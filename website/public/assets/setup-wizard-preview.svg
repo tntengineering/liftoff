@@ -78,8 +78,8 @@
     <rect x="412" y="310" width="544" height="36" rx="2" fill="#F8F8F6" stroke="#75716A" stroke-width="1" />
     <text x="424" y="333" fill="#111110" font-family="'Commit Mono', ui-monospace, Menlo, monospace" font-size="12.5">codex:seat2, codex:seat3, claude, ollama</text>
 
-    <rect x="972" y="310" width="176" height="36" rx="2" fill="#FF5724" stroke="#0A0A0A" stroke-width="1" />
-    <text x="1060" y="333" text-anchor="middle" fill="#0A0A0A" font-size="12.5" font-weight="600">Save settings</text>
+    <rect x="972" y="310" width="176" height="36" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <text x="1060" y="333" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="600">Save settings</text>
 
     <line x1="412" y1="370" x2="1148" y2="370" stroke="#E2E1DC" stroke-width="1" />
 
@@ -90,8 +90,8 @@
     <rect x="972" y="410" width="176" height="36" rx="2" fill="#111110" />
     <text x="1060" y="433" text-anchor="middle" fill="#F4F3F0" font-size="12.5" font-weight="500">Replicate URL</text>
 
-    <rect x="412" y="466" width="176" height="36" rx="2" fill="#FF5724" stroke="#0A0A0A" stroke-width="1" />
-    <text x="500" y="489" text-anchor="middle" fill="#0A0A0A" font-size="12.5" font-weight="600">Run practice test</text>
+    <rect x="412" y="466" width="176" height="36" rx="2" fill="#E32A01" stroke="#E32A01" stroke-width="1" />
+    <text x="500" y="489" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="600">Run practice test</text>
 
     <rect x="604" y="466" width="248" height="36" rx="2" fill="#FFFFFF" stroke="#75716A" stroke-width="1" />
     <text x="728" y="489" text-anchor="middle" fill="#111110" font-size="12.5" font-weight="500">Connect local AI (MCP)</text>
