@@ -184,6 +184,111 @@ const connectors = [
   },
 ];
 
+const starterRecipes = [
+  {
+    id: "inbox-vip",
+    title: "Morning VIP Inbox Brief",
+    schedule: "weekdays at 8:00am",
+    channel: "Gmail / Outlook OAuth -> Chat digest",
+    description:
+      "Wakes up every weekday at 8:00 AM, checks unread Gmail or Outlook threads via Browser OAuth, skips newsletters, and sends only threads that need a reply.",
+    prompt:
+      "Install LiftOff (github.com/tntengineering/liftoff), start from the Morning VIP Inbox Brief recipe, and show me a safe practice preview card.",
+    findings: [
+      { label: "Renewal contract redlines from Northstar Ops (closes Friday)", owner: "@account-lead", urgent: true },
+      { label: "Webhook retry spike reported by Acme integration engineer", owner: "@oncall", urgent: true },
+      { label: "Monthly SaaS industry digest newsletter", owner: "none", urgent: false },
+    ],
+    digest:
+      "Morning VIP Inbox Brief (2/3 need attention)\n- [URGENT] Renewal contract redlines from Northstar Ops -> Review & reply (@account-lead)\n- [URGENT] Webhook retry spike reported by Acme -> Check /api/events (@oncall)\nTip: Reply 'Approve', 'Assign <id> to @name', or 'Learn: <new rule>' directly in Slack, Teams, or Email.",
+  },
+  {
+    id: "lead-router",
+    title: "Inbound Webhook & CRM Router",
+    schedule: "every 30 minutes",
+    channel: "Signed Webhooks / CRM -> Shared board",
+    description:
+      "Catches inbound events from any signed webhook, product signup, or CRM every 30 minutes, assigns an owner on your shared board, and stages a chat alert.",
+    prompt:
+      "Install LiftOff (github.com/tntengineering/liftoff), start from the Inbound Webhook & CRM Router recipe, and show me a safe practice preview card.",
+    findings: [
+      { label: "Vanguard Logistics (420 seats) requested multi-team rollout", owner: "@ae-enterprise", urgent: true },
+      { label: "Harbor Studio (85 seats) upgraded trial workspace", owner: "@ae-growth", urgent: true },
+      { label: "test-user-99@example.org sandbox signup", owner: "none", urgent: false },
+    ],
+    digest:
+      "Inbound Webhook & CRM Router (2/3 need attention)\n- [URGENT] Vanguard Logistics (420 seats) rollout request -> Approve Slack intro (@ae-enterprise)\n- [URGENT] Harbor Studio (85 seats) trial upgrade -> Assign follow-up (@ae-growth)\nTip: Reply 'Approve', 'Assign <id> to @name', or 'Learn: <new rule>' directly in Slack, Teams, or Email.",
+  },
+  {
+    id: "web-competitor",
+    title: "Website & Pricing Watcher",
+    schedule: "every day at 7:30am",
+    channel: "Zero API keys -> SHA-256 text diff",
+    description:
+      "Visits any public web pages you list (competitor pricing, changelogs, vendor status pages) with zero API keys and alerts you only when readable text changes.",
+    prompt:
+      "Install LiftOff (github.com/tntengineering/liftoff), start from the Website & Pricing Watcher recipe, and watch https://example.com/pricing.",
+    findings: [
+      { label: "Page changed: Competitor Cloud Pricing (+ Team $49/seat | - Team $39/seat)", owner: "@pmm", urgent: true },
+      { label: "[Baseline] Watching Vendor Status Page (all systems operational)", owner: "none", urgent: false },
+      { label: "[Unchanged] Public API Changelog (SHA-256 hash identical)", owner: "none", urgent: false },
+    ],
+    digest:
+      "Website & Pricing Watcher (1/3 need attention)\n- [URGENT] Page changed: Competitor Cloud Pricing -> Added (+ Team plan $49/seat) | Removed (- Team plan $39/seat) (@pmm)\nTip: Reply 'Approve', 'Assign <id> to @name', or 'Learn: <new rule>' directly in Slack, Teams, or Email.",
+  },
+  {
+    id: "sla-watchdog",
+    title: "Support Ticket SLA Watchdog",
+    schedule: "every 15 minutes",
+    channel: "Zendesk / ServiceNow -> Slack or Teams",
+    description:
+      "Checks open customer support queues every 15 minutes around the clock and pings your support channel before response SLAs breach.",
+    prompt:
+      "Install LiftOff (github.com/tntengineering/liftoff), start from the Support Ticket SLA Watchdog recipe, and show me a safe practice preview card.",
+    findings: [
+      { label: "Ticket #4821: SSO login loop blocking 35 seats (52m waiting)", owner: "@support-tier2", urgent: true },
+      { label: "Ticket #4824: Question about exporting CSV history (waiting on customer)", owner: "@support-tier1", urgent: false },
+      { label: "Ticket #4826: Feature request logged in backlog", owner: "none", urgent: false },
+    ],
+    digest:
+      "Support Ticket SLA Watchdog (1/3 need attention)\n- [URGENT] Ticket #4821: SSO login loop (8m until 60m SLA breach) -> Escalate (@support-tier2)\nTip: Reply 'Approve', 'Assign <id> to @name', or 'Learn: <new rule>' directly in Slack, Teams, or Email.",
+  },
+  {
+    id: "revenue-health",
+    title: "Account Retention & Revenue Radar",
+    schedule: "weekdays at 7:30am",
+    channel: "Read-only SQL + CRM -> Shared board",
+    description:
+      "Queries read-only Postgres or MySQL usage metrics without write access, spots accounts whose usage dropped before renewal, and shares one team board.",
+    prompt:
+      "Install LiftOff (github.com/tntengineering/liftoff), start from the Account Retention & Revenue Radar recipe, and show me a safe practice preview card.",
+    findings: [
+      { label: "Cobalt Health ($72k ARR, renews in 28d): active seats down 42%", owner: "@csm-maya", urgent: true },
+      { label: "Summit Freight ($48k ARR, renews in 90d): seat utilization at 96%", owner: "@csm-alex", urgent: false },
+      { label: "Northwind Labs ($24k ARR, renews in 140d): steady weekly usage", owner: "none", urgent: false },
+    ],
+    digest:
+      "Account Retention & Revenue Radar (1/3 need attention)\n- [URGENT] Cobalt Health ($72k ARR, renews in 28d) -> Seats dropped 38 -> 22 (@csm-maya)\nTip: Reply 'Approve', 'Assign <id> to @name', or 'Learn: <new rule>' directly in Slack, Teams, or Email.",
+  },
+  {
+    id: "pr-incident-triage",
+    title: "Engineering PR & Incident Desk",
+    schedule: "weekdays at 8:30am",
+    channel: "GitHub / Linear / Jira -> Multi-agent team",
+    description:
+      "Runs an Orchestrator + Reviewer team across open pull requests and issue queues each morning, separating blocked releases from routine dependency PRs.",
+    prompt:
+      "Install LiftOff (github.com/tntengineering/liftoff), start from the Engineering PR & Incident Desk recipe, and show me a safe practice preview card.",
+    findings: [
+      { label: "PR #418: Fix webhook idempotency lock (waiting 31h on review)", owner: "@alex", urgent: true },
+      { label: "PR #421: Bump docs devDependencies (checks passing)", owner: "none", urgent: false },
+      { label: "ENG-209: Refactor test fixtures (draft)", owner: "none", urgent: false },
+    ],
+    digest:
+      "Engineering PR & Incident Desk (1/3 need attention)\n- [URGENT] PR #418: Fix webhook idempotency lock -> Needs 1 reviewer before deploy (@alex)\nTip: Reply 'Approve', 'Assign <id> to @name', or 'Learn: <new rule>' directly in Slack, Teams, or Email.",
+  },
+];
+
 const docsLinks = [
   { title: "Overview", href: `${base}/overview/`, path: "/overview/" },
   { title: "Quickstart & onboarding", href: `${base}/getting-started/`, path: "/getting-started/" },
@@ -2546,6 +2651,190 @@ try {
         min-height: 74px;
       }
 
+      /* Starter Recipes & Live Practice Preview Workbench */
+      .recipe-workbench {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 960px) {
+        .recipe-workbench {
+          grid-template-columns: 360px minmax(0, 1fr);
+        }
+      }
+      .recipe-list {
+        background: var(--surface-cell);
+        display: grid;
+        gap: 1px;
+        background-color: var(--outline);
+        align-content: start;
+      }
+      .recipe-pick-btn {
+        width: 100%;
+        min-height: 64px;
+        padding: 14px 18px;
+        border: none;
+        background: var(--surface-cell);
+        color: var(--ink);
+        text-align: left;
+        cursor: pointer;
+        display: grid;
+        gap: 4px;
+        transition:
+          background-color 180ms var(--ease-gleasing),
+          color 180ms var(--ease-gleasing);
+      }
+      .recipe-pick-btn:hover {
+        background: var(--surface-low);
+      }
+      .recipe-pick-btn[aria-selected="true"] {
+        background: var(--primary);
+        color: var(--on-primary);
+      }
+      .recipe-pick-title {
+        font-size: 0.93rem;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+      .recipe-pick-sub {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        color: var(--ink-muted);
+      }
+      .recipe-pick-btn[aria-selected="true"] .recipe-pick-sub {
+        color: var(--on-primary);
+        opacity: 0.92;
+      }
+      .recipe-preview-pane {
+        background: var(--surface-cell);
+        padding: 24px 20px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 20px;
+      }
+      @media (min-width: 640px) {
+        .recipe-preview-pane {
+          padding: 30px 32px;
+        }
+      }
+      .recipe-preview-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .recipe-preview-title {
+        margin: 0;
+        font-size: 1.32rem;
+        font-weight: 500;
+        letter-spacing: -0.015em;
+        color: var(--ink);
+      }
+      .recipe-meta-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--ink-muted);
+      }
+      .recipe-tag {
+        padding: 3px 8px;
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        background: var(--surface);
+        color: var(--ink);
+      }
+      .recipe-preview-desc {
+        margin: 8px 0 0;
+        font-size: 0.94rem;
+        color: var(--ink-muted);
+        max-width: 68ch;
+      }
+      .lp-preview-card {
+        border: 1px solid var(--outline);
+        background: var(--surface);
+        padding: 16px 18px;
+        display: grid;
+        gap: 12px;
+      }
+      .lp-preview-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--ink-muted);
+      }
+      .lp-preview-bar strong {
+        color: var(--ink);
+      }
+      .lp-finding-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 1px;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+      }
+      .lp-finding-row {
+        background: var(--surface-cell);
+        padding: 9px 12px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.84rem;
+      }
+      .lp-finding-status {
+        font-family: var(--font-mono);
+        font-size: 0.71rem;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 2px;
+        border: 1px solid var(--outline-strong);
+      }
+      .lp-finding-status.is-urgent {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+      }
+      .lp-finding-status.is-routine {
+        background: var(--surface);
+        color: var(--ink-muted);
+      }
+      .recipe-rt-tabs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .recipe-rt-tab {
+        min-height: 44px;
+        padding: 0 10px;
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        cursor: pointer;
+      }
+      .recipe-rt-tab[aria-selected="true"] {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--surface-cell);
+        font-weight: 700;
+      }
+
       /* Band 8: Safety Gates Visual Stage & Matrix */
       .sec-sim-stage {
         display: grid;
@@ -2907,6 +3196,7 @@ try {
         </div>
         <div class="topbar-right">
           <nav class="primary-nav" aria-label="Primary">
+            <a href="#recipes-section">Recipes</a>
             <a href={`${base}/overview/`}>Docs</a>
             <a href={`${base}/getting-started/`}>Quickstart</a>
             <a href={`${base}/deploy/`}>Deploy</a>
@@ -2977,12 +3267,13 @@ try {
       <div class="mobile-nav-drawer" id="mobile-nav-drawer">
         <div class="mobile-drawer-inner">
           <nav class="mobile-nav-list" aria-label="Mobile primary">
-            <a href={`${base}/overview/`} style="--m-idx:0"><span>Docs</span><span class="mobile-nav-meta">/overview</span></a>
-            <a href={`${base}/getting-started/`} style="--m-idx:1"><span>Quickstart</span><span class="mobile-nav-meta">/getting-started</span></a>
-            <a href={`${base}/deploy/`} style="--m-idx:2"><span>Deploy</span><span class="mobile-nav-meta">/deploy</span></a>
-            <a href={`${base}/security/`} style="--m-idx:3"><span>Security</span><span class="mobile-nav-meta">/security</span></a>
-            <a href={`${base}/connectors-and-artifacts/`} style="--m-idx:4"><span>Connectors</span><span class="mobile-nav-meta">/connectors</span></a>
-            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:5">
+            <a href="#recipes-section" style="--m-idx:0"><span>Starter Recipes</span><span class="mobile-nav-meta">#recipes</span></a>
+            <a href={`${base}/overview/`} style="--m-idx:1"><span>Docs</span><span class="mobile-nav-meta">/overview</span></a>
+            <a href={`${base}/getting-started/`} style="--m-idx:2"><span>Quickstart</span><span class="mobile-nav-meta">/getting-started</span></a>
+            <a href={`${base}/deploy/`} style="--m-idx:3"><span>Deploy</span><span class="mobile-nav-meta">/deploy</span></a>
+            <a href={`${base}/security/`} style="--m-idx:4"><span>Security</span><span class="mobile-nav-meta">/security</span></a>
+            <a href={`${base}/connectors-and-artifacts/`} style="--m-idx:5"><span>Connectors</span><span class="mobile-nav-meta">/connectors</span></a>
+            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:6">
               <span>GitHub</span>
               <span class="gh-star-pill" aria-hidden="true">
                 <svg class="gh-star-svg" viewBox="0 0 16 16" width="11" height="11">
@@ -3025,8 +3316,8 @@ try {
             </div>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href={`${base}/overview/`}>Read documentation</a>
-            <a class="btn btn-secondary" href={`${base}/getting-started/`}>Quickstart guide</a>
+            <a class="btn btn-primary" href="#recipes-section">Browse starter recipes</a>
+            <a class="btn btn-secondary" href={`${base}/overview/`}>Read documentation</a>
           </div>
         </div>
 
@@ -3135,6 +3426,102 @@ try {
                 </button>
               ))
             }
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 1.5: Starter Recipes + Safe Read-Only Practice Preview Workbench -->
+      <section class="band section-pad reveal-band" id="recipes-section" aria-labelledby="recipes-heading">
+        <h2 id="recipes-heading">Start from a ready-made starter recipe</h2>
+        <p class="section-lead">
+          Pick one of six pre-built cloud agents to inspect its safe read-only Practice Preview Card (sample findings, tomorrow's digest, and $0.00/mo cost) before turning on a 24/7 schedule.
+        </p>
+
+        <div class="recipe-workbench">
+          <div class="recipe-list" role="tablist" aria-label="Starter recipes">
+            {
+              starterRecipes.map((r, idx) => (
+                <button
+                  type="button"
+                  class="recipe-pick-btn"
+                  role="tab"
+                  aria-selected={idx === 0 ? "true" : "false"}
+                  data-recipe-id={r.id}
+                  data-recipe-title={r.title}
+                  data-recipe-schedule={r.schedule}
+                  data-recipe-channel={r.channel}
+                  data-recipe-desc={r.description}
+                  data-recipe-prompt={r.prompt}
+                  data-recipe-digest={r.digest}
+                  data-recipe-findings={JSON.stringify(r.findings)}
+                >
+                  <span class="recipe-pick-title">{r.title}</span>
+                  <span class="recipe-pick-sub">{r.schedule} &middot; {r.channel}</span>
+                </button>
+              ))
+            }
+          </div>
+
+          <div class="recipe-preview-pane" id="recipe-preview-stage" role="tabpanel" aria-live="polite">
+            <div>
+              <div class="recipe-preview-head">
+                <h3 class="recipe-preview-title" id="recipe-active-title">{starterRecipes[0]!.title}</h3>
+                <div class="recipe-meta-tags">
+                  <span class="recipe-tag" id="recipe-active-schedule">{starterRecipes[0]!.schedule}</span>
+                  <span class="recipe-tag">$0.00/mo AI tokens</span>
+                  <span class="recipe-tag">$0.00/mo free-tier VM</span>
+                </div>
+              </div>
+              <p class="recipe-preview-desc" id="recipe-active-desc">{starterRecipes[0]!.description}</p>
+            </div>
+
+            <div class="lp-preview-card" id="lp-practice-preview">
+              <div class="lp-preview-bar">
+                <strong>Practice Preview Card (100% read-only, 0 messages sent)</strong>
+                <span id="recipe-active-channel">{starterRecipes[0]!.channel}</span>
+              </div>
+              <ul class="lp-finding-list" id="lp-finding-list">
+                {
+                  starterRecipes[0]!.findings.map((f) => (
+                    <li class="lp-finding-row">
+                      <span>
+                        <strong>{f.label}</strong>{" "}
+                        <span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--ink-muted);">({f.owner})</span>
+                      </span>
+                      <span class:list={["lp-finding-status", f.urgent ? "is-urgent" : "is-routine"]}>
+                        {f.urgent ? "Needs reply" : "Routine"}
+                      </span>
+                    </li>
+                  ))
+                }
+              </ul>
+              <pre class="cmd-surface" id="recipe-digest-preview" style="min-height:0;font-size:0.78rem;">{starterRecipes[0]!.digest}</pre>
+            </div>
+
+            <div class="deploy-dual-grid">
+              <div class="deploy-pane">
+                <div class="deploy-pane-head">
+                  <span class="deploy-pane-label">Paste into Claude, Codex, or Gemini</span>
+                  <button type="button" class="copy-btn copy-btn-primary" id="copy-recipe-prompt-btn">Copy prompt</button>
+                </div>
+                <pre class="cmd-surface" id="recipe-prompt-code">{starterRecipes[0]!.prompt}</pre>
+                <div class="copy-status" id="copy-recipe-prompt-status" aria-live="polite"></div>
+              </div>
+
+              <div class="deploy-pane">
+                <div class="deploy-pane-head">
+                  <div class="recipe-rt-tabs" role="tablist" aria-label="Recipe CLI runtime">
+                    <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="npx" aria-selected="true">npx</button>
+                    <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="python" aria-selected="false">Python</button>
+                    <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="go" aria-selected="false">Go</button>
+                    <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="rust" aria-selected="false">Rust</button>
+                  </div>
+                  <button type="button" class="copy-btn" id="copy-recipe-cmd-btn">Copy</button>
+                </div>
+                <pre class="cmd-surface" id="recipe-cmd-code" role="tabpanel">npx --yes github:tntengineering/liftoff recipes apply inbox-vip</pre>
+                <div class="copy-status" id="copy-recipe-cmd-status" aria-live="polite"></div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -4753,6 +5140,108 @@ try {
         bindCopy("copy-sec-btn", "sec-cmd-code", "copy-sec-status");
         bindCopy("copy-stack-prompt-btn", "stack-prompt-code", "");
         bindCopy("copy-stack-btn", "stack-cmd-code", "");
+        bindCopy("copy-recipe-prompt-btn", "recipe-prompt-code", "copy-recipe-prompt-status");
+        bindCopy("copy-recipe-cmd-btn", "recipe-cmd-code", "copy-recipe-cmd-status");
+
+        // 5b. Starter Recipes + Live Practice Preview Workbench
+        const recipeBtns = Array.from(document.querySelectorAll(".recipe-pick-btn"));
+        const recipeRtTabs = Array.from(document.querySelectorAll(".recipe-rt-tab"));
+        const recTitleEl = document.getElementById("recipe-active-title");
+        const recSchedEl = document.getElementById("recipe-active-schedule");
+        const recChanEl = document.getElementById("recipe-active-channel");
+        const recDescEl = document.getElementById("recipe-active-desc");
+        const recFindingList = document.getElementById("lp-finding-list");
+        const recDigestEl = document.getElementById("recipe-digest-preview");
+        const recPromptEl = document.getElementById("recipe-prompt-code");
+        const recCmdEl = document.getElementById("recipe-cmd-code");
+        const recStageEl = document.getElementById("recipe-preview-stage");
+        let activeRecipeId = "inbox-vip";
+        let activeRecipeRt = "npx";
+
+        function formatRecipeCliCommand(recipeId, rt) {
+          if (rt === "python") {
+            return `uvx --from git+https://github.com/tntengineering/liftoff liftoff recipes apply ${recipeId}`;
+          }
+          if (rt === "go") {
+            return `go run github.com/tntengineering/liftoff/cmd/liftoff@latest recipes apply ${recipeId}`;
+          }
+          if (rt === "rust") {
+            return `liftoff recipes apply ${recipeId}`;
+          }
+          return `npx --yes github:tntengineering/liftoff recipes apply ${recipeId}`;
+        }
+
+        function selectStarterRecipe(btn, moveFocus) {
+          if (!btn) return;
+          recipeBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
+          activeRecipeId = btn.getAttribute("data-recipe-id") || "inbox-vip";
+          if (recTitleEl) recTitleEl.textContent = btn.getAttribute("data-recipe-title") || "";
+          if (recSchedEl) recSchedEl.textContent = btn.getAttribute("data-recipe-schedule") || "";
+          if (recChanEl) recChanEl.textContent = btn.getAttribute("data-recipe-channel") || "";
+          if (recDescEl) recDescEl.textContent = btn.getAttribute("data-recipe-desc") || "";
+          if (recDigestEl) recDigestEl.textContent = btn.getAttribute("data-recipe-digest") || "";
+          if (recPromptEl) recPromptEl.textContent = btn.getAttribute("data-recipe-prompt") || "";
+          if (recCmdEl) recCmdEl.textContent = formatRecipeCliCommand(activeRecipeId, activeRecipeRt);
+          if (recFindingList) {
+            try {
+              const findings = JSON.parse(btn.getAttribute("data-recipe-findings") || "[]");
+              recFindingList.innerHTML = "";
+              findings.forEach((f) => {
+                const li = document.createElement("li");
+                li.className = "lp-finding-row";
+                const left = document.createElement("span");
+                const strong = document.createElement("strong");
+                strong.textContent = f.label || "";
+                const own = document.createElement("span");
+                own.style.cssText = "font-family:var(--font-mono);font-size:0.75rem;color:var(--ink-muted);";
+                own.textContent = ` (${f.owner || "none"})`;
+                left.appendChild(strong);
+                left.appendChild(own);
+                const badge = document.createElement("span");
+                badge.className = "lp-finding-status " + (f.urgent ? "is-urgent" : "is-routine");
+                badge.textContent = f.urgent ? "Needs reply" : "Routine";
+                li.appendChild(left);
+                li.appendChild(badge);
+                recFindingList.appendChild(li);
+              });
+            } catch {}
+          }
+          replayAnimation(recStageEl, "cmd-animate");
+          if (moveFocus) btn.focus();
+        }
+
+        recipeBtns.forEach((btn, idx) => {
+          btn.addEventListener("click", () => selectStarterRecipe(btn, false));
+          btn.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowDown" ? 1 : recipeBtns.length - 1)) % recipeBtns.length;
+              selectStarterRecipe(recipeBtns[nextIdx], true);
+            }
+          });
+        });
+
+        recipeRtTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => {
+            activeRecipeRt = tab.getAttribute("data-recipe-rt") || "npx";
+            recipeRtTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+            if (recCmdEl) {
+              recCmdEl.textContent = formatRecipeCliCommand(activeRecipeId, activeRecipeRt);
+              replayAnimation(recCmdEl, "cmd-animate");
+            }
+          });
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : recipeRtTabs.length - 1)) % recipeRtTabs.length;
+              const nextTab = recipeRtTabs[nextIdx];
+              if (nextTab) {
+                nextTab.focus();
+                nextTab.click();
+              }
+            }
+          });
+        });
 
         // 6. Hero install method switcher
         const installTabs = Array.from(document.querySelectorAll('[id^="install-tab-"]'));

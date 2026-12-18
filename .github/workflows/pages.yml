@@ -253,6 +253,20 @@ jobs:
               if (!(await page.isVisible("#hero-prompt-code")) || !(await page.isVisible("#copy-prompt-btn"))) {
                 throw new Error("Expected first-class chat prompt track (#hero-prompt-code + #copy-prompt-btn) visible in hero");
               }
+
+              // Starter Recipes + Live Practice Preview Workbench on Landing Page (click recipe + switch runtime tab)
+              await page.click('.recipe-pick-btn[data-recipe-id="web-competitor"]');
+              const activeRecipeTitle = await page.textContent("#recipe-active-title");
+              const activeRecipeDigest = await page.textContent("#recipe-digest-preview");
+              if (!activeRecipeTitle?.includes("Website & Pricing Watcher") || !activeRecipeDigest?.includes("Competitor Cloud Pricing")) {
+                throw new Error(`Expected clicking web-competitor recipe to update Practice Preview Card, got title=${activeRecipeTitle}`);
+              }
+              await page.click('.recipe-rt-tab[data-recipe-rt="python"]');
+              const recipePyCmd = await page.textContent("#recipe-cmd-code");
+              if (!recipePyCmd?.includes("uvx --from git+https://github.com/tntengineering/liftoff liftoff recipes apply web-competitor")) {
+                throw new Error(`Expected Python recipe runtime tab to update CLI command, got: ${recipePyCmd}`);
+              }
+              await page.click('.recipe-rt-tab[data-recipe-rt="npx"]');
               for (const [tabSel, expectedSnippet] of [
                 ["#install-tab-uvx", "uvx --from git+https://github.com/tntengineering/liftoff"],
                 ["#install-tab-go", "go install github.com/tntengineering/liftoff/cmd/liftoff@latest"],
