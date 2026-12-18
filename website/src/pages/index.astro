@@ -36,23 +36,35 @@ const heroCloudButtons = [
   { label: "Docker", logo: dockerLogo, cloudId: "docker", lightChip: false },
 ];
 
+const stackRuntimes = [
+  { name: "Claude Code", icon: "claude", cmd: "liftoff create my-agent --cli claude", search: "claude code anthropic subscription" },
+  { name: "OpenAI Codex", icon: "codex", cmd: "liftoff create my-agent --cli codex", search: "openai codex chatgpt subscription" },
+  { name: "Gemini CLI", icon: "gemini", cmd: "liftoff create my-agent --cli gemini", search: "google gemini cli subscription" },
+  { name: "Ollama", icon: "ollama", cmd: "liftoff deploy -c gcp --model qwen3:0.6b", search: "ollama llama qwen gemma deepseek open weight" },
+  { name: "OpenCode", icon: "opencode", cmd: "liftoff create my-agent --cli opencode", search: "opencode open source terminal agent", featured: true },
+  { name: "vLLM & OpenAI API", icon: "vllm", cmd: "AGENT_CLI=openai-compat liftoff run", search: "vllm lm studio llama.cpp openai compatible" },
+  { name: "Claude Artifacts", icon: "artifact", cmd: "liftoff import-artifact https://gist.github.com/org/board.jsx", search: "claude artifact react html jsx dashboard" },
+  { name: "Local MCP Sync", icon: "mcp", cmd: "liftoff connect sync-local", search: "mcp model context protocol cursor desktop sync" },
+  { name: "Multi-Agent Team", icon: "team", cmd: "liftoff agents add-role researcher --cli claude", search: "multi agent orchestrator implementer qa reviewer" },
+  { name: "Bring your own", icon: "plus", cmd: "liftoff import ./my-existing-agent", search: "custom folder bash python typescript import", isPlus: true },
+];
+
 const connectors = [
-  { name: "Local MCP sync", category: "mcp", meta: "Claude, Codex, Gemini, Cursor -> .mcp.json" },
-  { name: "Clay", category: "sql", meta: "Signed webhook + workspace MCP" },
-  { name: "Slack", category: "inbound", meta: "Channel poller, Events v0=, digest" },
-  { name: "Microsoft Teams", category: "outbound", meta: "Action-required MessageCard digest" },
-  { name: "PostgreSQL", category: "sql", meta: "Read-only SELECT / WITH poller" },
-  { name: "MySQL & SQLite", category: "sql", meta: "Read-only query guard" },
-  { name: "HubSpot", category: "inbound", meta: "CRM deals, tickets, contacts + MCP" },
-  { name: "Jira", category: "inbound", meta: "JQL issue search (/rest/api/3)" },
-  { name: "Linear", category: "inbound", meta: "GraphQL active issues + MCP" },
-  { name: "GitHub", category: "inbound", meta: "Issues, PRs, HMAC webhooks + MCP" },
-  { name: "Gmail & Outlook", category: "inbound", meta: "Gmail REST v1 & MS Graph v1.0" },
-  { name: "Zendesk & ServiceNow", category: "inbound", meta: "Active tickets & incident tables" },
-  { name: "ClickUp & Notion", category: "mcp", meta: "List tasks poller & official MCPs" },
-  { name: "Stripe & Google Drive", category: "mcp", meta: "t=,v1= webhooks & workspace MCPs" },
-  { name: "REST JSON & HMAC", category: "sql", meta: "Dot-path JSON feed & /api/webhooks" },
-  { name: "Outbound webhook", category: "outbound", meta: "Zapier, Make, n8n, PagerDuty JSON" },
+  { name: "Slack", category: "inbound", icon: "slack", cmd: 'liftoff connect slack --target "C01234567"', search: "slack channel events digestinbound" },
+  { name: "Microsoft Teams", category: "outbound", icon: "teams", cmd: "liftoff connect teams-digest", search: "microsoft teams messagecard outbound" },
+  { name: "PostgreSQL", category: "sql", icon: "postgres", cmd: "liftoff db-sync --engine postgres", search: "postgresql supabase neon rds sql warehouse" },
+  { name: "Turso / libSQL", category: "sql", icon: "turso", cmd: "liftoff db-sync --engine turso", search: "turso libsql sqlite edge database" },
+  { name: "SQLite (Built-in)", category: "sql", icon: "sqlite", cmd: "liftoff mcp", search: "node sqlite built in unlimited memory" },
+  { name: "Clay", category: "sql", icon: "clay", cmd: "liftoff connect clay", search: "clay enrichment signed webhook gtm" },
+  { name: "HubSpot", category: "inbound", icon: "hubspot", cmd: 'liftoff connect hubspot --target "deals"', search: "hubspot crm deals tickets contacts" },
+  { name: "GitHub", category: "inbound", icon: "github", cmd: 'liftoff connect github --target "owner/repo"', search: "github issues pull requests pr webhook" },
+  { name: "Linear", category: "inbound", icon: "linear", cmd: 'liftoff connect linear --target "ENG"', search: "linear graphql issues" },
+  { name: "Jira", category: "inbound", icon: "jira", cmd: 'liftoff connect jira --target "project = ENG"', search: "jira atlassian jql issues" },
+  { name: "Gmail & Outlook", category: "inbound", icon: "mail", cmd: 'liftoff connect gmail --target "is:unread"', search: "gmail outlook microsoft 365 email" },
+  { name: "Zendesk", category: "inbound", icon: "zendesk", cmd: "liftoff connect zendesk", search: "zendesk servicenow support tickets sla" },
+  { name: "Stripe & Notion", category: "mcp", icon: "stripe", cmd: "liftoff connect stripe --mcp", search: "stripe notion clickup google drive mcp webhook" },
+  { name: "MySQL", category: "sql", icon: "mysql", cmd: "liftoff db-sync --engine mysql", search: "mysql mariadb planetscale tidb sql" },
+  { name: "Custom API / Hook", category: "outbound", icon: "plus", cmd: "liftoff connect http-json", search: "custom rest json webhook zapier n8n make", isPlus: true },
 ];
 
 const docsLinks = [
@@ -1844,89 +1856,248 @@ const docsLinks = [
         margin-bottom: 6px;
       }
 
-      /* Band 6: Filterable Connector Hairline Grid */
-      .filter-bar {
+      /* Band 6: E2B-Inspired Monumental Stack Showcase & 5-Column Square Matrix */
+      .stack-showcase {
+        padding: 72px 20px 84px;
+        text-align: center;
+      }
+      @media (min-width: 640px) {
+        .stack-showcase {
+          padding: 104px 48px 116px;
+        }
+      }
+      @media (min-width: 1024px) {
+        .stack-showcase {
+          padding: 136px 64px 144px;
+        }
+      }
+      .stack-display-heading {
+        margin: 0 auto 28px;
+        max-width: 16ch;
+        font-family: var(--font-sans);
+        font-size: clamp(2.35rem, 6vw, 4.75rem);
+        font-weight: 600;
+        line-height: 0.98;
+        letter-spacing: -0.035em;
+        text-transform: uppercase;
+        color: var(--ink);
+      }
+      .stack-display-lead {
+        margin: 0 auto 56px;
+        max-width: 540px;
+        font-size: 0.96rem;
+        line-height: 1.62;
+        color: var(--ink-muted);
+      }
+      .stack-bracket-label {
+        margin: 0 auto 24px;
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        letter-spacing: 0.08em;
+        color: var(--ink-muted);
+      }
+      .stack-bracket-spaced {
+        margin-top: 64px;
+      }
+      .stack-filter-row {
+        max-width: 880px;
+        margin: 0 auto 24px;
         display: flex;
         flex-wrap: wrap;
-        align-items: end;
+        align-items: center;
         justify-content: space-between;
-        gap: 18px;
-        margin-bottom: 28px;
+        gap: 14px;
       }
       .filter-buttons {
         display: flex;
         flex-wrap: wrap;
-        gap: 10px;
+        gap: 8px;
       }
       .search-group {
         display: flex;
-        flex-direction: column;
-        gap: 4px;
+        align-items: center;
+        gap: 10px;
         min-width: 220px;
         flex: 1;
-        max-width: 320px;
+        max-width: 300px;
       }
       .search-group label {
-        font-family: var(--font-mono);
-        font-size: 0.76rem;
-        color: var(--ink-muted);
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
       }
       .search-group input {
+        width: 100%;
         min-height: 44px;
-        padding: 8px 12px;
-        border: 1px solid var(--outline-strong);
+        padding: 8px 14px;
+        border: 1px solid var(--outline);
         border-radius: 2px;
-        background: var(--surface);
+        background: var(--surface-cell);
         color: var(--ink);
-        font: inherit;
-        font-size: 0.9rem;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
         transition: border-color 180ms var(--ease-gleasing);
       }
       .search-group input:hover {
         border-color: var(--ink);
       }
 
-      .hairline-grid-4 {
+      .stack-matrix {
+        max-width: 880px;
+        margin: 0 auto;
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         background: var(--outline);
         border: 1px solid var(--outline);
         gap: 1px;
       }
-      @media (min-width: 600px) {
-        .hairline-grid-4 {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
-      @media (min-width: 1024px) {
-        .hairline-grid-4 {
+      @media (min-width: 640px) {
+        .stack-matrix {
           grid-template-columns: repeat(4, minmax(0, 1fr));
         }
       }
+      @media (min-width: 960px) {
+        .stack-matrix {
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+      }
 
-      .conn-cell {
+      .stack-tile {
+        position: relative;
+        min-height: 154px;
+        padding: 24px 12px 32px;
+        border: none;
         background: var(--surface-cell);
-        padding: 24px 22px;
-        min-width: 0;
-        transition: background-color 200ms var(--ease-gleasing);
+        color: var(--ink-muted);
+        font-family: var(--font-sans);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        cursor: pointer;
+        transition:
+          background-color 180ms var(--ease-gleasing),
+          color 180ms var(--ease-gleasing);
       }
-      .conn-cell:hover {
-        background: var(--surface);
+      @media (min-width: 960px) {
+        .stack-tile {
+          min-height: 168px;
+        }
       }
-      .conn-cell[hidden] {
+      .stack-tile[hidden] {
         display: none;
       }
-      .conn-meta {
-        margin: 4px 0 0;
-        font-family: var(--font-mono);
-        font-size: 0.76rem;
+      .stack-tile-plus {
+        background: var(--surface);
+      }
+      .stack-tile-icon {
+        width: 26px;
+        height: 26px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--ink);
+        opacity: 0.86;
+        transition: transform 220ms var(--ease-ui-out), opacity 180ms var(--ease-gleasing);
+      }
+      .stack-tile-name {
+        font-size: 0.8rem;
+        font-weight: 400;
+        letter-spacing: -0.005em;
         color: var(--ink-muted);
+        transition: color 180ms var(--ease-gleasing);
+      }
+      .stack-tile-corner {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        width: 13px;
+        height: 13px;
+        color: var(--ink-muted);
+        opacity: 0;
+        transition: opacity 180ms var(--ease-gleasing);
+      }
+      .stack-tile-pill {
+        position: absolute;
+        left: 50%;
+        bottom: 0;
+        transform: translate3d(-50%, 4px, 0);
+        padding: 3px 10px;
+        background: var(--primary);
+        color: var(--on-primary);
+        font-family: var(--font-mono);
+        font-size: 0.64rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        opacity: 0;
+        transition:
+          opacity 180ms var(--ease-gleasing),
+          transform 200ms var(--ease-ui-out);
+      }
+      .stack-tile:focus-visible {
+        z-index: 3;
+      }
+      .stack-tile:hover,
+      .stack-tile[aria-selected="true"] {
+        background: var(--surface);
+        outline: 1px solid var(--primary);
+        outline-offset: -1px;
+        z-index: 2;
+      }
+      .stack-tile:hover .stack-tile-icon,
+      .stack-tile[aria-selected="true"] .stack-tile-icon {
+        opacity: 1;
+        transform: translate3d(0, -2px, 0);
+      }
+      .stack-tile:hover .stack-tile-name,
+      .stack-tile[aria-selected="true"] .stack-tile-name {
+        color: var(--ink);
+      }
+      .stack-tile:hover .stack-tile-corner,
+      .stack-tile[aria-selected="true"] .stack-tile-corner {
+        opacity: 0.72;
+      }
+      .stack-tile:hover .stack-tile-pill,
+      .stack-tile[aria-selected="true"] .stack-tile-pill {
+        opacity: 1;
+        transform: translate3d(-50%, 0, 0);
+      }
+
+      .stack-cmd-dock {
+        max-width: 880px;
+        margin: 22px auto 0;
+        padding: 12px 16px;
+        border: 1px solid var(--outline);
+        background: var(--surface-cell);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        text-align: left;
+      }
+      .stack-cmd-text {
+        font-family: var(--font-mono);
+        font-size: 0.8rem;
+        color: var(--ink);
+        word-break: break-all;
       }
 
       .empty-state {
-        padding: 20px;
+        max-width: 880px;
+        margin: 16px auto 0;
+        padding: 22px;
         border: 1px solid var(--outline);
-        background: var(--surface);
+        background: var(--surface-cell);
         font-size: 0.9rem;
         color: var(--ink-muted);
       }
@@ -3320,42 +3491,238 @@ const docsLinks = [
         </div>
       </section>
 
-      <!-- Band 6: Filterable Connectors & SQL Grid -->
-      <section class="band section-pad reveal-band" aria-labelledby="connectors-heading">
-        <h2 id="connectors-heading">Connectors, webhooks, and read-only SQL</h2>
+      <!-- Band 6: Monumental Stack & Connector Matrix (E2B-Inspired Square Tile Showcase) -->
+      <section class="band stack-showcase reveal-band" id="stack-section" aria-labelledby="connectors-heading">
+        <h2 class="stack-display-heading" id="connectors-heading">
+          Works with your<br />entire agent stack.
+        </h2>
+        <p class="stack-display-lead">
+          Bring a working agent folder from your laptop, or wire up the models, databases, and chat tools your team already uses. LiftOff provides the always-on cloud machine underneath.
+        </p>
 
-        <div class="filter-bar">
+        <div class="stack-bracket-label">[ AI RUNTIMES &amp; TEMPLATES ]</div>
+
+        <div class="stack-matrix" id="runtime-grid" role="group" aria-label="Supported AI runtimes and templates">
+          {
+            stackRuntimes.map((item) => (
+              <button
+                type="button"
+                class:list={["stack-tile", { "stack-tile-plus": item.isPlus }]}
+                aria-selected={item.featured ? "true" : "false"}
+                data-stack-cmd={item.cmd}
+                data-stack-name={item.name}
+              >
+                <svg class="stack-tile-corner" viewBox="0 0 14 14" width="13" height="13" aria-hidden="true">
+                  <rect x="4" y="1.5" width="8.5" height="8.5" fill="none" stroke="currentColor" stroke-width="1.2" />
+                  <path d="M1.5 4.5V12.5H9.5" fill="none" stroke="currentColor" stroke-width="1.2" />
+                </svg>
+                <span class="stack-tile-icon" aria-hidden="true">
+                  {item.icon === "claude" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" />
+                    </svg>
+                  )}
+                  {item.icon === "codex" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <path d="M8.5 10l2.8 2-2.8 2M12.8 14h3" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {item.icon === "gemini" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <path d="M12 3C12 8.5 15.5 12 21 12C15.5 12 12 15.5 12 21C12 15.5 8.5 12 3 12C8.5 12 12 8.5 12 3Z" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {item.icon === "ollama" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <circle cx="12" cy="12" r="3" fill="currentColor" />
+                    </svg>
+                  )}
+                  {item.icon === "opencode" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <rect x="6" y="4" width="12" height="16" fill="none" stroke="currentColor" stroke-width="2.4" />
+                    </svg>
+                  )}
+                  {item.icon === "vllm" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <rect x="4" y="5" width="4" height="14" fill="currentColor" />
+                      <rect x="10" y="5" width="4" height="14" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <rect x="16" y="5" width="4" height="14" fill="currentColor" />
+                    </svg>
+                  )}
+                  {item.icon === "artifact" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <rect x="3.5" y="4.5" width="17" height="15" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <line x1="3.5" y1="9" x2="20.5" y2="9" stroke="currentColor" stroke-width="1.6" />
+                      <line x1="9.5" y1="9" x2="9.5" y2="19.5" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {item.icon === "mcp" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <rect x="3.5" y="8.5" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <rect x="14.5" y="8.5" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <line x1="9.5" y1="12" x2="14.5" y2="12" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {item.icon === "team" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <circle cx="12" cy="6" r="2.2" fill="currentColor" />
+                      <circle cx="7" cy="12" r="2.2" fill="currentColor" />
+                      <circle cx="17" cy="12" r="2.2" fill="currentColor" />
+                      <circle cx="12" cy="18" r="2.2" fill="currentColor" />
+                      <circle cx="12" cy="12" r="1.8" fill="currentColor" />
+                    </svg>
+                  )}
+                  {item.icon === "plus" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" />
+                      <path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                </span>
+                <span class="stack-tile-name">{item.name}</span>
+                <span class="stack-tile-pill">{item.isPlus ? "Import" : "Copy cmd"}</span>
+              </button>
+            ))
+          }
+        </div>
+
+        <div class="stack-bracket-label stack-bracket-spaced">[ CONNECTORS, DATABASES &amp; WEBHOOKS ]</div>
+
+        <div class="stack-filter-row">
           <div class="filter-buttons" role="group" aria-label="Connector category">
             <button type="button" class="tab-btn conn-filter" aria-selected="true" data-cat="all">All</button>
             <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="inbound">Inbound</button>
-            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="sql">SQL &amp; webhooks</button>
+            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="sql">Databases</button>
             <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="outbound">Outbound</button>
-            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="mcp">MCP sync</button>
+            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="mcp">MCP &amp; Hooks</button>
           </div>
           <div class="search-group">
             <label for="connector-search">Filter connectors</label>
-            <input id="connector-search" type="search" placeholder="Clay, Postgres, Jira, Slack..." />
+            <input id="connector-search" type="search" placeholder="Filter (Clay, Postgres, Slack...)" />
           </div>
         </div>
 
-        <div class="hairline-grid-4" id="connector-grid">
+        <div class="stack-matrix" id="connector-grid" role="group" aria-label="Supported connectors and databases">
           {
-            connectors.map((c, idx) => (
-              <div
-                class="conn-cell stagger-item"
-                style={`--stagger:${idx % 8}`}
+            connectors.map((c) => (
+              <button
+                type="button"
+                class:list={["stack-tile", "conn-cell", { "stack-tile-plus": c.isPlus }]}
+                aria-selected="false"
                 data-category={c.category}
-                data-search={`${c.name} ${c.meta}`.toLowerCase()}
+                data-search={`${c.name} ${c.search}`.toLowerCase()}
+                data-stack-cmd={c.cmd}
+                data-stack-name={c.name}
               >
-                <h3>{c.name}</h3>
-                <p class="conn-meta">{c.meta}</p>
-              </div>
+                <svg class="stack-tile-corner" viewBox="0 0 14 14" width="13" height="13" aria-hidden="true">
+                  <rect x="4" y="1.5" width="8.5" height="8.5" fill="none" stroke="currentColor" stroke-width="1.2" />
+                  <path d="M1.5 4.5V12.5H9.5" fill="none" stroke="currentColor" stroke-width="1.2" />
+                </svg>
+                <span class="stack-tile-icon" aria-hidden="true">
+                  {c.icon === "slack" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <path d="M9 4v16M15 4v16M4 9h16M4 15h16" stroke="currentColor" stroke-width="1.8" />
+                    </svg>
+                  )}
+                  {c.icon === "teams" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <rect x="3.5" y="6" width="11" height="12" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <rect x="14.5" y="8" width="6" height="8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {(c.icon === "postgres" || c.icon === "mysql") && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <ellipse cx="12" cy="6.5" rx="7" ry="2.8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {c.icon === "turso" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <polygon points="12,3 20,12 12,21 4,12" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <circle cx="12" cy="12" r="2.4" fill="currentColor" />
+                    </svg>
+                  )}
+                  {c.icon === "sqlite" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <rect x="4.5" y="4.5" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <rect x="8.5" y="8.5" width="7" height="7" fill="currentColor" />
+                    </svg>
+                  )}
+                  {c.icon === "clay" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <path d="M6 18L18 6" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {c.icon === "hubspot" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <circle cx="18.5" cy="6.5" r="2" fill="currentColor" />
+                      <circle cx="5.5" cy="17.5" r="2" fill="currentColor" />
+                      <path d="M14.4 9.8l2.8-2.2M9.6 14.2l-2.8 2.2" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {c.icon === "github" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <circle cx="7" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <circle cx="7" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <circle cx="17" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <path d="M7 8.2v7.6M9.2 6h4.3c2 0 3.5 1.5 3.5 3.8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {c.icon === "linear" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <path d="M5.5 14.5l4 4M4.8 10.5l8.7 8.7M8 6.5l9.5 9.5" stroke="currentColor" stroke-width="1.5" />
+                    </svg>
+                  )}
+                  {c.icon === "jira" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <path d="M6 12l6-6 6 6-6 6-6-6Z" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <path d="M9.5 12L12 9.5 14.5 12 12 14.5 9.5 12Z" fill="currentColor" />
+                    </svg>
+                  )}
+                  {c.icon === "mail" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <rect x="3.5" y="6" width="17" height="12" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <path d="M3.5 7l8.5 6 8.5-6" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {c.icon === "zendesk" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <polygon points="4,6 11,6 4,18" fill="currentColor" />
+                      <polygon points="20,18 13,18 20,6" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {c.icon === "stripe" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <polygon points="4,8 20,4.5 20,16 4,19.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {c.icon === "plus" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" />
+                      <path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                </span>
+                <span class="stack-tile-name">{c.name}</span>
+                <span class="stack-tile-pill">{c.isPlus ? "Add API" : "Copy cmd"}</span>
+              </button>
             ))
           }
         </div>
 
         <div class="empty-state" id="connector-empty" hidden>
           No built-in connectors match that filter. Connect any REST endpoint via <code>http-json</code> or signed <code>inbound-webhook</code> in <a href={`${base}/connectors-and-artifacts/`}>Connectors, SQL &amp; Artifacts</a>.
+        </div>
+
+        <div class="stack-cmd-dock" id="stack-cmd-dock">
+          <code class="stack-cmd-text" id="stack-cmd-code">liftoff create my-agent --cli opencode</code>
+          <button type="button" class="copy-btn" id="copy-stack-btn">Copy</button>
         </div>
       </section>
 
@@ -4034,6 +4401,7 @@ const docsLinks = [
         bindCopy("copy-host-prompt-btn", "host-prompt-code", "copy-host-prompt-status");
         bindCopy("copy-host-btn", "host-cmd-code", "copy-host-status");
         bindCopy("copy-sec-btn", "sec-cmd-code", "copy-sec-status");
+        bindCopy("copy-stack-btn", "stack-cmd-code", "");
 
         // 6. Hero install method switcher
         const installTabs = Array.from(document.querySelectorAll('[id^="install-tab-"]'));
@@ -4278,7 +4646,33 @@ const docsLinks = [
           });
         });
 
-        // 9. Connector category + live search filter
+        // 9. Square Stack & Connector Matrix (click-to-copy + live command dock + category/search filter)
+        const allStackTiles = Array.from(document.querySelectorAll(".stack-tile"));
+        const stackCmdCode = document.getElementById("stack-cmd-code");
+        allStackTiles.forEach((tile) => {
+          tile.addEventListener("click", async () => {
+            const cmd = tile.getAttribute("data-stack-cmd") || "";
+            allStackTiles.forEach((t) => t.setAttribute("aria-selected", t === tile ? "true" : "false"));
+            if (stackCmdCode && cmd) {
+              stackCmdCode.textContent = cmd;
+              replayAnimation(stackCmdCode, "cmd-animate");
+            }
+            const pill = tile.querySelector(".stack-tile-pill");
+            const origPill = pill ? pill.textContent : "";
+            try {
+              if (cmd && navigator.clipboard) {
+                await navigator.clipboard.writeText(cmd);
+                if (pill) {
+                  pill.textContent = "Copied";
+                  setTimeout(() => {
+                    pill.textContent = origPill;
+                  }, 1300);
+                }
+              }
+            } catch {}
+          });
+        });
+
         const filterBtns = Array.from(document.querySelectorAll(".conn-filter"));
         const searchInput = document.getElementById("connector-search");
         const connCells = Array.from(document.querySelectorAll("#connector-grid .conn-cell"));

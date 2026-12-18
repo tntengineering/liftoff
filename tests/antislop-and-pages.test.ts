@@ -227,6 +227,9 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("liftoff lockdown"));
     assert.ok(landingAstro.includes('id="sec-sim-stage"'));
     assert.ok(landingAstro.includes('class="iso-security-svg"'));
+    assert.ok(landingAstro.includes('id="stack-section"'));
+    assert.ok(landingAstro.includes('class="stack-display-heading"'));
+    assert.ok(landingAstro.includes('id="runtime-grid"'));
     assert.ok(
       !/vibe[-\s]?coder|non[-\s]?technical/i.test(landingAstro),
       "Landing page must cater to both chat prompts and CLI without labeling users vibe coders or non-technicals",

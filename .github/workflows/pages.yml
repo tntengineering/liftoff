@@ -228,7 +228,12 @@ jobs:
               }
               await page.click("#surf-tab-team");
 
-              // Connector search + empty state
+              // Square stack matrix tile selection + connector search + empty state
+              await page.click('#connector-grid .stack-tile[data-stack-name="PostgreSQL"]');
+              const stackCmdTxt = await page.textContent("#stack-cmd-code");
+              if (!stackCmdTxt || !stackCmdTxt.includes("liftoff db-sync --engine postgres")) {
+                throw new Error(`Expected clicking PostgreSQL square tile to update #stack-cmd-code, got: ${stackCmdTxt}`);
+              }
               await page.fill("#connector-search", "zzzz-nonexistent-xyz");
               const emptyVisible = await page.isVisible("#connector-empty");
               if (!emptyVisible) throw new Error("Connector empty state did not display");
