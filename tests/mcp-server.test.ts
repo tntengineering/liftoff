@@ -141,8 +141,9 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         ctx,
       );
       const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools;
-      assert.equal(tools.length, 9);
+      assert.equal(tools.length, 10);
       assert.ok(tools.some((t) => t.name === "liftoff_manage_accounts"));
+      assert.ok(tools.some((t) => t.name === "liftoff_configure_agent"));
 
       // 3. liftoff_get_briefing (auto-discovers eng-desk from Home dir & syncs bucket SQLite!)
       const briefRes = await handleMcpJsonRpcMessage(
@@ -273,6 +274,30 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
       ) as { newActiveAccount: string; queuedImmediateResume: boolean };
       assert.equal(rotatePayload.newActiveAccount, "codex:seat2");
       assert.equal(rotatePayload.queuedImmediateResume, true);
+
+      // 7. Full Setup Wizard replacement from Claude Desktop / Codex MCP (`liftoff_configure_agent`)!
+      const cfgSaveRes = await handleMcpJsonRpcMessage(
+        {
+          jsonrpc: "2.0",
+          id: 10,
+          method: "tools/call",
+          params: {
+            name: "liftoff_configure_agent",
+            arguments: {
+              action: "save_settings",
+              agent_name: "Engineering Desk",
+              cli: "claude",
+              schedule: "Weekdays at 7:30am",
+              rubric: "# Updated from Claude Desktop MCP\nPrioritize critical incidents.",
+            },
+          },
+        },
+        ctx,
+      );
+      const cfgSavePayload = JSON.parse(
+        ((cfgSaveRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
+      ) as { scheduleSummary: string };
+      assert.ok(cfgSavePayload.scheduleSummary.toLowerCase().includes("7:30"));
     } finally {
       if (prevReg === undefined) {
         delete process.env.LIFTOFF_REGISTRY_PATH;

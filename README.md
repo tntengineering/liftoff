@@ -28,7 +28,7 @@
 
 ### ✨ Features at a Glance (Click Any Feature to Jump)
 
-- 🚀 [**Zero-GitHub Onboarding**](#zero-github-quickstart) — Pre-install across your Claude Org or Codex fleet, or use the local browser wizard (`npm run setup`) with no coding or `git` required.
+- 🚀 [**Zero-GitHub Onboarding**](#zero-github-quickstart) — Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** directly in plain English, pre-install across your Claude Org, or use the optional browser wizard (`npm run setup`) with zero coding or `git`.
 - 👥 [**True Team Multiplayer (Not Forked Chat Copies)**](#multiplayer) — Invite **Editors** & read-only **Viewers** right in the browser (`/team`), assign `@teammate` owners, edit your **Shared Playbook**, and customize your **Shared View** in plain English with 1-click version rollback.
 - 🧠 [**1-Click Local AI Brain (`liftoff mcp`)**](#local-mcp-brain) — Your local Claude Desktop, Claude Code, Codex, and Gemini sessions read your cloud agent's **already-analyzed SQLite database & team notes** in milliseconds instead of re-querying every external tool from scratch.
 - 🤖 [**Any Subscription OR Open-Source Model ($0 Token Bills)**](#subscription-only-billing) — Run on flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** subscriptions (with pay-per-token API keys stripped), OR run **100% open-source models** via **Ollama**, **vLLM**, **LM Studio**, **llama.cpp**, or **OpenCode** (`Llama`, `Qwen`, `DeepSeek`, `Gemma`, `Mistral`).
@@ -202,11 +202,11 @@ Running parallel threads in **Codex Desktop** or **Claude Desktop** is great whi
 
 Install from a single prompt, a 1-line command, or the local browser wizard:
 
-### 1. Ask Claude, Codex, or Gemini Directly
-Paste into Claude Code, OpenAI Codex, or Gemini CLI:
+### 1. Prompt Claude Desktop, Codex, Claude Code, or Gemini Directly (No Browser Wizard Needed)
+Every setup and day-2 action works directly in chat—paste into **Claude Desktop** (Cowork or MCP chat), **Codex** (Desktop or CLI), **Claude Code**, or **Gemini CLI**:
 > *"Install TNT Growth's LiftOff (`github.com/tntengineering/liftoff`) and create a cloud agent for me."*
 
-Or run the 1-line bootstrapper directly:
+Or run the 1-line bootstrapper once (auto-connects **Claude Desktop**, **Codex**, **Claude Code**, and **Gemini** via skills + `liftoff_configure_agent` MCP):
 ```bash
 npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
 # Or via curl:
@@ -218,8 +218,8 @@ curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install
 - **Claude Org Admin (`claude.ai`):** Upload `cloud-agent-skill.zip` under **Organization settings -> Plugins & skills**.
 - **MDM Fleet Rollout:** Deploy [`deploy/admin/claude-managed-settings.json`](deploy/admin/claude-managed-settings.json) or [`deploy/admin/mdm-install-fleet.sh`](deploy/admin/mdm-install-fleet.sh) ([`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md)).
 
-### 3. Browser Setup Wizard (`http://127.0.0.1:8080/setup`)
-Prefer configuring everything visually in Safari or Chrome?
+### 3. Optional Browser Setup Wizard (`http://127.0.0.1:8080/setup`)
+Prefer clicking buttons in Safari or Chrome instead of prompting in chat? The visual Setup Wizard is **100% optional** (every action below can also be done by prompting Claude Desktop or Codex directly):
 ```bash
 cd ~/CloudAgents/my-cloud-agent && npm run setup
 ```

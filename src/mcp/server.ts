@@ -6,6 +6,11 @@ import path from "node:path";
 import readline from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
+import {
+  enableMcpPreset,
+  loadConnectorsConfig,
+  saveConnectorsConfig,
+} from "../agent/connectors.ts";
 import { loadContinuationCheckpoint } from "../agent/continuation.ts";
 import {
   formatAccountTarget,
@@ -16,10 +21,16 @@ import {
   switchConfiguredAgentAccount,
 } from "../cli-runner/accounts.ts";
 import { type CliProvider, loadConfig, parseEnvFileContent } from "../config.ts";
+import { syncLocalMcpsToWorkspace } from "./sync-local.ts";
+import { replicateArtifactToCloudAgent } from "../onboarding/artifact-replicator.ts";
+import { runOnboardingPreflight, saveWizardSettings } from "../onboarding/cloud-ops.ts";
+import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import {
+  addFleetAgent,
   discoverFleetDirectories,
   listFleetAgents,
   resolveFleetAgentDir,
+  setAgentPausedState,
 } from "../onboarding/fleet.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import { recordTeamActivity } from "../server/multiplayer.ts";
@@ -437,6 +448,81 @@ export const LIFTOFF_MCP_TOOLS = [
           type: "boolean",
           description:
             "For `rotate_next` or `switch`: when true (default), queues an immediate run to resume any saved mid-task checkpoint.",
+        },
+      },
+    },
+  },
+  {
+    name: "liftoff_configure_agent",
+    description:
+      "Full conversational replacement for the optional Browser Setup Wizard (`http://127.0.0.1:8080/setup`) so users in Claude Desktop, Codex, Claude Code, or Gemini never have to open `/setup`! Supports: checking computer readiness & infra cost (`preflight`), saving schedule/model/instructions/failover settings (`save_settings`), replicating a Claude Artifact or prototype URL (`replicate_artifact`), importing local Claude/Codex MCP connectors (`sync_local_connectors`), connecting Slack/HubSpot/Clay/Jira/Linear/webhooks (`add_connector`), creating an additional co-hosted agent (`create_agent`), or pausing/resuming an agent (`pause` / `resume`).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["action"],
+      properties: {
+        agent: { type: "string", description: "Optional agent slug." },
+        action: {
+          type: "string",
+          enum: [
+            "preflight",
+            "save_settings",
+            "replicate_artifact",
+            "sync_local_connectors",
+            "add_connector",
+            "create_agent",
+            "pause",
+            "resume",
+          ],
+          description: "Wizard/management operation to run directly from chat.",
+        },
+        agent_name: { type: "string", description: "Agent display name." },
+        cli: {
+          type: "string",
+          description:
+            "Engine/subscription: claude | codex | gemini | ollama | openai-compat | opencode.",
+        },
+        schedule: {
+          type: "string",
+          description: "Plain-English schedule, e.g. 'Every weekday at 8:00am' or 'Every hour'.",
+        },
+        timezone: { type: "string", description: "IANA timezone (default America/New_York)." },
+        mode: {
+          type: "string",
+          enum: ["hybrid", "team", "workspace", "pipeline"],
+        },
+        rubric: {
+          type: "string",
+          description: "Plain-English agent instructions / playbook saved to agent/RUBRIC.md.",
+        },
+        ui_enabled: { type: "boolean", description: "Whether the shared web dashboard is enabled." },
+        admin_emails: { type: "string", description: "Comma-separated admin email addresses." },
+        fallback_chain: {
+          type: "string",
+          description: "Optional backup chain, e.g. 'codex:seat2,codex:seat3,claude'.",
+        },
+        quota_policy: { type: "string", enum: ["automatic", "pause"] },
+        artifact_url: {
+          type: "string",
+          description: "For `replicate_artifact`: URL to an Artifact, Gist, or web prototype.",
+        },
+        artifact_code: {
+          type: "string",
+          description: "For `replicate_artifact`: pasted HTML or React (.jsx/.tsx) Artifact code.",
+        },
+        connector_kind: {
+          type: "string",
+          description:
+            "For `add_connector`: clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
+        },
+        connector_target: {
+          type: "string",
+          description: "Optional channel ID, JQL, repo, or webhook/API URL for `add_connector`.",
+        },
+        share_host: {
+          type: "boolean",
+          description:
+            "For `create_agent`: default true so the new agent shares your existing server at $0/mo extra infra cost.",
         },
       },
     },
@@ -908,6 +994,174 @@ export async function executeLiftoffMcpTool(
       }
 
       throw new Error(`Unsupported action "${subAction}" for liftoff_manage_accounts.`);
+    }
+
+    if (toolName === "liftoff_configure_agent") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
+      const act = String(args.action ?? "preflight").trim();
+
+      if (act === "preflight") {
+        const preflight = runOnboardingPreflight();
+        const costPreview = estimateAgentInfraCost(repoDir);
+        return mcpTextResult({ repoDir, preflight, costPreview });
+      }
+
+      if (act === "save_settings") {
+        const saved = saveWizardSettings(repoDir, {
+          agentName:
+            typeof args.agent_name === "string" && args.agent_name.trim()
+              ? args.agent_name.trim()
+              : rawMap.AGENT_NAME || "My Autonomous Agent",
+          cli: ((typeof args.cli === "string" ? args.cli : rawMap.AGENT_CLI) ||
+            "claude") as CliProvider,
+          fallbackChain:
+            typeof args.fallback_chain === "string"
+              ? args.fallback_chain
+              : rawMap.AGENT_FALLBACK_CLIS,
+          quotaPolicy:
+            args.quota_policy === "pause"
+              ? "pause"
+              : args.quota_policy === "automatic"
+                ? "automatic"
+                : undefined,
+          mode: ((typeof args.mode === "string" ? args.mode : rawMap.AGENT_MODE) || "hybrid") as
+            | "pipeline"
+            | "workspace"
+            | "hybrid"
+            | "team",
+          scheduleInput:
+            typeof args.schedule === "string" && args.schedule.trim()
+              ? args.schedule.trim()
+              : rawMap.AGENT_SCHEDULE || "weekdays at 8:00am",
+          timezone:
+            typeof args.timezone === "string" && args.timezone.trim()
+              ? args.timezone.trim()
+              : rawMap.AGENT_TIMEZONE || "America/New_York",
+          uiEnabled:
+            typeof args.ui_enabled === "boolean"
+              ? args.ui_enabled
+              : (rawMap.UI_ENABLED ?? "true").toLowerCase() !== "false",
+          adminEmails:
+            typeof args.admin_emails === "string"
+              ? args.admin_emails
+              : rawMap.UI_ADMIN_EMAILS || "",
+          rubricContent: typeof args.rubric === "string" ? args.rubric : undefined,
+        });
+        return mcpTextResult(saved);
+      }
+
+      if (act === "replicate_artifact") {
+        const rep = await replicateArtifactToCloudAgent({
+          repoDir,
+          urlOrPath: typeof args.artifact_url === "string" ? args.artifact_url : undefined,
+          rawCode: typeof args.artifact_code === "string" ? args.artifact_code : undefined,
+        });
+        return mcpTextResult(rep, rep.status !== "ok");
+      }
+
+      if (act === "sync_local_connectors") {
+        const synced = syncLocalMcpsToWorkspace({
+          repoDir,
+          workspaceDir: path.join(repoDir, "agent", "workspace"),
+          homeDir: ctx?.homeDir,
+        });
+        return mcpTextResult(synced);
+      }
+
+      if (act === "add_connector") {
+        const kind = String(args.connector_kind ?? "").trim();
+        const target = typeof args.connector_target === "string" ? args.connector_target.trim() : "";
+        if (!kind) {
+          throw new Error("Provide `connector_kind` (e.g. 'slack', 'hubspot', 'clay', 'mcp:linear').");
+        }
+        if (kind.startsWith("mcp:")) {
+          const enabled = enableMcpPreset(
+            repoDir,
+            path.join(repoDir, "agent", "workspace"),
+            kind.slice(4),
+          );
+          return mcpTextResult(enabled);
+        }
+        const connCfg = loadConnectorsConfig(repoDir);
+        const id = `${kind}-${connCfg.sources.length + 1}`;
+        if (kind === "slack-digest") {
+          connCfg.notifications.push({
+            id: `slack-digest-${Date.now()}`,
+            type: "slack-webhook",
+            webhookEnvVar: "SLACK_WEBHOOK_URL",
+          });
+        } else if (kind === "teams-digest") {
+          connCfg.notifications.push({
+            id: `teams-digest-${Date.now()}`,
+            type: "teams-webhook",
+            webhookEnvVar: "TEAMS_WEBHOOK_URL",
+          });
+        } else if (kind === "slack") {
+          connCfg.notifications; // preserve notifications
+          connCfg.sources.push({
+            id,
+            type: "slack",
+            channels: target.split(",").map((s) => s.trim()).filter(Boolean),
+          });
+        } else if (kind === "hubspot") {
+          connCfg.sources.push({ id, type: "hubspot", objectType: "tickets" });
+        } else if (kind === "clay") {
+          connCfg.sources.push({ id: "clay", type: "clay", webhookSourceId: target || "clay" });
+        } else if (kind === "jira") {
+          connCfg.sources.push({
+            id,
+            type: "jira",
+            jql: target || "statusCategory != Done ORDER BY updated DESC",
+          });
+        } else if (kind === "linear") {
+          connCfg.sources.push({ id, type: "linear", teamKey: target || undefined });
+        } else if (kind === "github") {
+          connCfg.sources.push({ id, type: "github", repo: target || "owner/repo" });
+        } else if (kind === "clickup") {
+          connCfg.sources.push({
+            id,
+            type: "clickup",
+            listIds: target.split(",").map((s) => s.trim()).filter(Boolean),
+          });
+        } else if (kind === "http-json") {
+          connCfg.sources.push({ id, type: "http-json", url: target });
+        } else {
+          throw new Error(`Unsupported connector_kind "${kind}".`);
+        }
+        const savedPath = saveConnectorsConfig(repoDir, connCfg);
+        return mcpTextResult({ added: kind, connectorsPath: savedPath });
+      }
+
+      if (act === "create_agent") {
+        const name = String(args.agent_name ?? "").trim();
+        if (!name) throw new Error("Provide `agent_name` to create a new agent.");
+        const added = addFleetAgent({
+          name,
+          cli: (typeof args.cli === "string" ? args.cli : undefined) as CliProvider | undefined,
+          schedule: typeof args.schedule === "string" ? args.schedule : undefined,
+          shareHostFromDir: args.share_host === false ? undefined : repoDir,
+          homeDir: ctx?.homeDir,
+        });
+        return mcpTextResult(added);
+      }
+
+      if (act === "pause" || act === "resume") {
+        const targetSlug = typeof args.agent === "string" ? args.agent : undefined;
+        const stateRes = setAgentPausedState(targetSlug, act === "pause", {
+          cwd: repoDir,
+          homeDir: ctx?.homeDir,
+        });
+        return mcpTextResult(stateRes);
+      }
+
+      throw new Error(`Unsupported action "${act}" for liftoff_configure_agent.`);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

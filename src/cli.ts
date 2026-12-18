@@ -475,12 +475,16 @@ async function main(): Promise<void> {
       const res = installGlobalSkills({
         includeSystemCodex: values.system ?? false,
       });
-      console.log("Installed self-contained Cloud Agent skills (offline template included):");
+      const mcpClients = installLiftoffMcpToLocalClients({ agentRepoDir: process.cwd() });
+      console.log("Installed self-contained Cloud Agent skills & connected local AI apps (MCP):");
       for (const dir of res.installedSkillDirs) {
         console.log(`  - ${dir}`);
       }
+      for (const client of mcpClients) {
+        console.log(`  - [MCP] ${client.client}: ${client.configPath}`);
+      }
       console.log(
-        '\nOpen Claude Code or OpenAI Codex in ANY folder and say: "Put my agent in the cloud" (zero GitHub needed!).',
+        '\nOpen Claude Desktop, Claude Code, or OpenAI Codex and say: "Put my agent in the cloud" (zero GitHub or browser wizard needed!).',
       );
       break;
     }
@@ -494,6 +498,7 @@ async function main(): Promise<void> {
         includeSystemCodex: values.system ?? false,
       });
       const scaffoldRes = scaffoldAgentProject(destDir);
+      const mcpClients = installLiftoffMcpToLocalClients({ agentRepoDir: scaffoldRes.destDir });
       console.log(
         JSON.stringify(
           {
@@ -503,7 +508,8 @@ async function main(): Promise<void> {
             projectDir: scaffoldRes.destDir,
             onboardingPlaybook: path.join(scaffoldRes.destDir, "ONBOARDING.md"),
             installedSkillDirs: skillsRes.installedSkillDirs,
-            nextStep: `cd "${scaffoldRes.destDir}" and follow ONBOARDING.md (or run npm run setup).`,
+            connectedMcpClients: mcpClients.map((c) => c.client),
+            nextStep: `Prompt Claude Desktop, Claude Code, or Codex directly — or optionally run 'cd "${scaffoldRes.destDir}" && npm run setup' for the visual browser wizard.`,
           },
           null,
           2,
