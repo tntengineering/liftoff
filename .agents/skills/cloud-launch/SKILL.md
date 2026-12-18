@@ -3,18 +3,24 @@ name: cloud-launch
 description: >-
   Friendly plain-English wizard to migrate a working local Claude or Codex agent
   (or build a new one from a description) and deploy it autonomously to the cloud
-  with zero GitHub account required. Activate whenever the user asks to set up,
-  migrate, onboard, or launch their agent in the cloud.
+  with zero GitHub account or pre-installed cloud CLI required. Activate whenever
+  the user asks to set up, migrate, onboard, or launch their agent in the cloud.
 ---
 
 # Cloud Agent Launch Skill (Codex / Antigravity / Claude)
 
 Follow the conversational, zero-GitHub onboarding procedure in `plugins/cloud-agent/skills/launch/SKILL.md` (or `./SKILL.md` when installed globally) and `ONBOARDING.md`:
 
-1. If not already inside an agent project directory, scaffold a standalone project locally using the bundled offline `scaffold.sh` script (`~/CloudAgents/<slug>`) — **never require GitHub or `gh` CLI!**
-2. Run `npm run --silent agent:cloud -- preflight` to inspect subscriptions (`claude` / `codex`) and Google Cloud projects.
-3. Ask **one plain-English question at a time**: what the agent should do (or folder/Claude Artifact to import), schedule (*"Weekdays at 8:30am Eastern"*), and **proactively recommend** whether to run headless + Slack-only (`UI_ENABLED="false"`, great for simple alerts/digests) vs. turning on the Shared Team Web App (`UI_ENABLED="true"`, great for multiplayer triage desks, client trackers, and shared Artifacts).
-4. Save `agent.config.env`, verify locally (`npm run agent:run -- --dry-run`), and deploy to the user's chosen cloud via `liftoff deploy -c <gcp|cloudflare|aws|azure|digitalocean|linode|fly|hetzner|ssh|docker>` (or the `liftoff_deploy_cloud` MCP tool):
-   - Always start on `$0.00/mo` free infrastructure (`gcp` `e2-micro` in `us-east1`, `cloudflare` R2 + Access, `azure` `Standard_B1s`, `aws` `micro_3_0`, or `docker`) unless the user picks a paid host or an oversized open-weight model.
-   - If the user wants an open-weight model installed directly on the VM, pass `--model <qwen3:0.6b|gemma3:4b|qwen3:8b>` (`liftoff deploy -c gcp --model qwen3:0.6b` stays `$0.00/mo` on free `e2-micro`; larger models trigger the Billing Failsafe so you can quote the exact `+$X.XX/mo` difference and ask before passing `--allow-paid`).
-   - Connect subscription auth via `./deploy/connect-subscription.sh` (when using Claude/Codex/Gemini), run `liftoff security-audit` to confirm secret isolation, trigger `npm run agent:cloud -- run-now`, and share their live dashboard URL!
+1. **Zero Prerequisites Required (`gh`, `git`, and cloud CLIs are NEVER required from the user!):**
+   - If not already inside an agent project directory, scaffold a standalone project locally (`~/CloudAgents/<slug>`) using `liftoff init "<Name>"` or `./scaffold.sh`. Never ask the user for a GitHub account, `git`, or `gh`.
+   - Call the `liftoff_prepare_computer` MCP tool (`action: "check_all"`, or `liftoff prepare --json`) quietly to inspect which AI logins (`claude`, `codex`, `gemini`, `ollama`) and cloud helpers (`cloudflare`, `gcp`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `docker`) are already on their computer.
+2. **Simple Everyday Explanations (No Jargon):**
+   - Describe what LiftOff does in one clear sentence: *"Think of this as a tiny $0 cloud computer that stays awake 24/7 so your AI helper keeps working even when your laptop is closed, using the normal Claude, ChatGPT, or Gemini account you already pay for."*
+   - Ask **one simple question at a time**: what they want their helper to watch or do (or folder/Artifact URL to bring in), how often it should check (*"Every weekday at 8:30am"*), and whether they want updates sent straight to Slack/Teams/Email (`UI_ENABLED="false"`) or a shared team board (`UI_ENABLED="true"`).
+3. **Automatic Missing-Tool Setup & Browser Sign-In (`liftoff_prepare_computer`):**
+   - If the user picks a cloud (Google Cloud, Cloudflare, Azure, AWS, DigitalOcean, Fly.io, Linode, Hetzner) and does **not** have its helper installed or signed in yet, **never** ask them to run a terminal command or create an SSH/API key manually!
+   - Say warmly: *"You don't have the Google Cloud helper on your computer yet. Want me to install it for you and open a sign-in button in your web browser? (Or we can use Cloudflare for $0/mo with zero software to install!)"*
+   - When they say yes, call `liftoff_prepare_computer` with `action: "install_and_sign_in"` and `target: "<cloud>"` (or `liftoff prepare <cloud> --install --login`), which installs the official helper automatically and pops open their web browser to click **Allow** (or opens the exact token page and saves their pasted token privately via `action: "save_token"`).
+4. **Practice Run, Free-Tier Launch & Hand-Off:**
+   - Save `agent.config.env`, run a quick local practice check (`npm run agent:run -- --dry-run`), and deploy via `liftoff_deploy_cloud` (`liftoff deploy -c <cloud>`), starting on `$0.00/mo` free infrastructure (`cloudflare`, `gcp`, `azure`, `aws`, or `docker`) with the Billing Failsafe armed.
+   - Connect subscription sign-in (`./deploy/connect-subscription.sh`), run `liftoff security-audit`, trigger their first cloud run, and share their live URL and everyday plain-English commands!

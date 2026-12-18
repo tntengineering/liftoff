@@ -28,6 +28,11 @@ import {
   BillingFailsafeBlockedError,
   runUnifiedCloudDeploy,
 } from "../onboarding/deployer.ts";
+import {
+  inspectComputerReadiness,
+  MissingPrerequisiteGuidedError,
+  runGuidedSetupAction,
+} from "../onboarding/auto-setup.ts";
 import { OPEN_MODEL_CATALOG } from "../onboarding/open-models.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { runSecurityAudit } from "../security/audit.ts";
@@ -588,6 +593,39 @@ export const LIFTOFF_MCP_TOOLS = [
           fix_permissions: {
             type: "boolean",
             description: "When true, tightens .env / .secrets.env permissions to 0600.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_prepare_computer",
+      description:
+        "Zero-jargon computer setup helper for non-technical users. Never requires GitHub or `gh` CLI. Checks which AI logins (`claude`, `codex`, `gemini`, `ollama`) and cloud helpers (`cloudflare`, `gcp`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `docker`) are ready, installs missing official cloud helpers automatically, opens browser sign-in buttons, or saves a pasted cloud token privately into 0600 .secrets.env.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["check_all", "check", "install", "sign_in", "install_and_sign_in", "save_token"],
+            description: "Default 'check_all' to inspect the user's computer in plain English.",
+          },
+          target: {
+            type: "string",
+            description:
+              "Target helper when action != 'check_all': cloudflare | gcp | aws | azure | digitalocean | linode | fly | hetzner | docker | ollama | claude | codex | gemini.",
+          },
+          token: {
+            type: "string",
+            description: "Token pasted by the user when action is 'save_token'.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+          dry_run: {
+            type: "boolean",
+            description: "Preview without executing installer or browser launch.",
           },
         },
       },
@@ -1260,8 +1298,39 @@ export async function executeLiftoffMcpTool(
               "Explain the monthly cost difference and the $0.00/mo free-tier options to the user in plain English, and ask for explicit approval before calling liftoff_deploy_cloud with allow_paid: true.",
           });
         }
+        if (err instanceof MissingPrerequisiteGuidedError) {
+          return mcpTextResult({
+            status: "missing_prerequisite_guided_setup",
+            readiness: err.readiness,
+            advisoryMessage: err.message,
+            instructionForAssistant:
+              "Do NOT show terminal commands or error text! Explain in one warm, everyday sentence what is needed, mention that no GitHub account or terminal commands are required, ask 'Would you like me to set that up and open the sign-in window in your browser right now?' (or offer Cloudflare for $0 with zero install), and then call liftoff_prepare_computer with action: 'install_and_sign_in'.",
+          });
+        }
         throw err;
       }
+    }
+
+    if (toolName === "liftoff_prepare_computer") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const action =
+        typeof args.action === "string"
+          ? (args.action as "check_all" | "check" | "install" | "sign_in" | "install_and_sign_in" | "save_token")
+          : "check_all";
+      if (action === "check_all" || !args.target) {
+        return mcpTextResult(inspectComputerReadiness({ repoDir }));
+      }
+      const result = runGuidedSetupAction({
+        targetRaw: String(args.target),
+        action,
+        repoDir,
+        tokenValue: typeof args.token === "string" ? args.token : undefined,
+        dryRun: Boolean(args.dry_run),
+      });
+      return mcpTextResult(result);
     }
 
     if (toolName === "liftoff_security_audit") {

@@ -31,6 +31,8 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Build Astro Starlight site
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p website/src/assets website/public/assets
           cp docs/assets/*.svg website/src/assets/
@@ -223,6 +225,12 @@ jobs:
               await page.click('.team-stage-btn[data-stage="qa"]');
               if ((await page.getAttribute("#team-iso-box", "data-stage")) !== "qa") {
                 throw new Error("Isometric multi-agent stage filter did not activate");
+              }
+
+              // Verify GitHub link displays live star count badge
+              const ghStarsText = await page.textContent("#github-nav-link [data-gh-stars]");
+              if (!ghStarsText || !/^\d+(?:\.\d+)?k?$/.test(ghStarsText.trim())) {
+                throw new Error(`Expected numeric GitHub star count on #github-nav-link, got: ${ghStarsText}`);
               }
 
               // Theme toggle renders both Sun and Moon icons and switches cleanly between light and dark

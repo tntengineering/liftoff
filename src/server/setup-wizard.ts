@@ -1034,23 +1034,43 @@ export function renderSetupWizardPage(opts: {
               <ul class="check-list">
                 <li class="check-row">
                   <span><strong>Claude</strong> (<code>claude</code>)</span>
-                  ${statusBadge(preflight.claudeAuthenticated, "Signed in", "Optional")}
+                  ${
+                    preflight.claudeAuthenticated
+                      ? statusBadge(true, "Signed in", "")
+                      : `<form method="POST" action="/setup/prepare-tool" style="margin:0;" data-busy-label="Setting up Claude..."><input type="hidden" name="target" value="claude" /><button type="submit" class="btn btn-outline" style="min-height:44px;padding:4px 12px;font-size:0.75rem;">Set up &amp; sign in</button></form>`
+                  }
                 </li>
                 <li class="check-row">
                   <span><strong>Codex</strong> (<code>codex</code>)</span>
-                  ${statusBadge(preflight.codexAuthenticated, "Signed in", "Optional")}
+                  ${
+                    preflight.codexAuthenticated
+                      ? statusBadge(true, "Signed in", "")
+                      : `<form method="POST" action="/setup/prepare-tool" style="margin:0;" data-busy-label="Setting up Codex..."><input type="hidden" name="target" value="codex" /><button type="submit" class="btn btn-outline" style="min-height:44px;padding:4px 12px;font-size:0.75rem;">Set up &amp; sign in</button></form>`
+                  }
                 </li>
                 <li class="check-row">
                   <span><strong>Gemini</strong> (<code>gemini</code>)</span>
-                  ${statusBadge(preflight.geminiAuthenticated, "Signed in", "Optional")}
+                  ${
+                    preflight.geminiAuthenticated
+                      ? statusBadge(true, "Signed in", "")
+                      : `<form method="POST" action="/setup/prepare-tool" style="margin:0;" data-busy-label="Setting up Gemini..."><input type="hidden" name="target" value="gemini" /><button type="submit" class="btn btn-outline" style="min-height:44px;padding:4px 12px;font-size:0.75rem;">Set up &amp; sign in</button></form>`
+                  }
                 </li>
                 <li class="check-row">
-                  <span><strong>Google Cloud</strong> (<code>gcloud</code>)</span>
-                  ${statusBadge(
-                    preflight.gcloudAuthenticated,
-                    preflight.gcloudAccount ?? "Connected",
-                    preflight.gcloudInstalled ? "Run gcloud auth login" : "Optional",
-                  )}
+                  <span><strong>Google Cloud</strong> ($0 VM)</span>
+                  ${
+                    preflight.gcloudAuthenticated
+                      ? statusBadge(true, preflight.gcloudAccount ?? "Connected", "")
+                      : `<form method="POST" action="/setup/prepare-tool" style="margin:0;" data-busy-label="Setting up Google Cloud..."><input type="hidden" name="target" value="gcp" /><button type="submit" class="btn btn-outline" style="min-height:44px;padding:4px 12px;font-size:0.75rem;">${preflight.gcloudInstalled ? "Sign in in browser" : "Auto-install &amp; sign in"}</button></form>`
+                  }
+                </li>
+                <li class="check-row">
+                  <span><strong>Cloudflare</strong> ($0, zero install)</span>
+                  <form method="POST" action="/setup/prepare-tool" style="margin:0;" data-busy-label="Opening Cloudflare sign-in..."><input type="hidden" name="target" value="cloudflare" /><button type="submit" class="btn btn-outline" style="min-height:44px;padding:4px 12px;font-size:0.75rem;">Connect in browser</button></form>
+                </li>
+                <li class="check-row">
+                  <span><strong>GitHub / gh CLI</strong></span>
+                  ${statusBadge(true, "Not needed", "")}
                 </li>
               </ul>
             </div>

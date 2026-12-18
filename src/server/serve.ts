@@ -41,6 +41,7 @@ import {
 } from "../config.ts";
 import { installLiftoffMcpToLocalClients } from "../mcp/install.ts";
 import { syncLocalMcpsToWorkspace } from "../mcp/sync-local.ts";
+import { runGuidedSetupAction } from "../onboarding/auto-setup.ts";
 import {
   runOnboardingPreflight,
   saveWizardSettings,
@@ -465,6 +466,23 @@ export async function startUiServer(opts: {
               errorMessage: reqUrl.searchParams.get("error") ?? undefined,
             }),
           );
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/prepare-tool") {
+          const params = new URLSearchParams(await readRequestBody(req));
+          const target = (params.get("target") ?? "cloudflare").trim();
+          try {
+            const prep = runGuidedSetupAction({
+              targetRaw: target,
+              action: "install_and_sign_in",
+              repoDir: config.repoDir,
+            });
+            redirect(res, `/setup?flash=${encodeURIComponent(prep.plainEnglishMessage)}`);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
+          }
           return;
         }
 

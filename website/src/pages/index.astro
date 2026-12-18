@@ -199,6 +199,37 @@ const docsLinks = [
   { title: "Migrating a local agent", href: `${base}/migrating/`, path: "/migrating/" },
   { title: "SQLite runtime architecture", href: `${base}/architecture/`, path: "/architecture/" },
 ];
+
+function formatStarCount(count: number): string {
+  if (!Number.isFinite(count) || count < 0) return "0";
+  if (count >= 1000) {
+    return `${(count / 1000).toFixed(count >= 10_000 ? 0 : 1).replace(/\.0$/, "")}k`;
+  }
+  return String(Math.floor(count));
+}
+
+let initialGhStars = "0";
+try {
+  const ghHeaders: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "liftoff-docs-build",
+  };
+  if (process.env.GITHUB_TOKEN) {
+    ghHeaders.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  }
+  const resp = await fetch("https://api.github.com/repos/tntengineering/liftoff", {
+    headers: ghHeaders,
+    signal: AbortSignal.timeout(2500),
+  });
+  if (resp.ok) {
+    const repoJson = (await resp.json()) as { stargazers_count?: number };
+    if (typeof repoJson.stargazers_count === "number") {
+      initialGhStars = formatStarCount(repoJson.stargazers_count);
+    }
+  }
+} catch {
+  // Offline or rate-limited build keeps verified 0 baseline until client refresh
+}
 ---
 
 <!doctype html>
@@ -458,6 +489,30 @@ const docsLinks = [
       nav.primary-nav a:hover {
         background: var(--surface-low);
         color: var(--accent-text);
+      }
+      .gh-nav-link {
+        gap: 6px;
+      }
+      .gh-octocat {
+        flex-shrink: 0;
+      }
+      .gh-star-pill {
+        padding: 2px 7px;
+        border-radius: 2px;
+        border: 1px solid var(--outline);
+        background: var(--surface-low);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        font-weight: 600;
+        line-height: 1.2;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .gh-star-svg {
+        color: var(--accent-text);
+        flex-shrink: 0;
       }
 
       /* Animated Mobile Burger Button & Collapsible Drawer (< 860px) */
@@ -2857,7 +2912,23 @@ const docsLinks = [
             <a href={`${base}/deploy/`}>Deploy</a>
             <a href={`${base}/security/`}>Security</a>
             <a href={`${base}/connectors-and-artifacts/`}>Connectors</a>
-            <a href="https://github.com/tntengineering/liftoff">GitHub</a>
+            <a
+              href="https://github.com/tntengineering/liftoff"
+              class="gh-nav-link"
+              id="github-nav-link"
+              aria-label={`LiftOff on GitHub (${initialGhStars} stars)`}
+            >
+              <svg class="gh-octocat" viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
+                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+              </svg>
+              <span>GitHub</span>
+              <span class="gh-star-pill" id="github-star-pill" aria-hidden="true">
+                <svg class="gh-star-svg" viewBox="0 0 16 16" width="11" height="11">
+                  <path d="M8 1.3l2.06 4.18 4.61.67-3.33 3.25.79 4.59L8 11.82l-4.13 2.17.79-4.59-3.33-3.25 4.61-.67L8 1.3Z" fill="currentColor" />
+                </svg>
+                <span data-gh-stars>{initialGhStars}</span>
+              </span>
+            </a>
           </nav>
           <button
             type="button"
@@ -2911,7 +2982,15 @@ const docsLinks = [
             <a href={`${base}/deploy/`} style="--m-idx:2"><span>Deploy</span><span class="mobile-nav-meta">/deploy</span></a>
             <a href={`${base}/security/`} style="--m-idx:3"><span>Security</span><span class="mobile-nav-meta">/security</span></a>
             <a href={`${base}/connectors-and-artifacts/`} style="--m-idx:4"><span>Connectors</span><span class="mobile-nav-meta">/connectors</span></a>
-            <a href="https://github.com/tntengineering/liftoff" style="--m-idx:5"><span>GitHub</span><span class="mobile-nav-meta">MIT</span></a>
+            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:5">
+              <span>GitHub</span>
+              <span class="gh-star-pill" aria-hidden="true">
+                <svg class="gh-star-svg" viewBox="0 0 16 16" width="11" height="11">
+                  <path d="M8 1.3l2.06 4.18 4.61.67-3.33 3.25.79 4.59L8 11.82l-4.13 2.17.79-4.59-3.33-3.25 4.61-.67L8 1.3Z" fill="currentColor" />
+                </svg>
+                <span data-gh-stars>{initialGhStars}</span>
+              </span>
+            </a>
           </nav>
         </div>
       </div>
@@ -4422,7 +4501,15 @@ const docsLinks = [
           <a href={`${base}/overview/`}>Documentation</a>
           <a href={`${base}/design-system/`}>Design system</a>
           <a href={`${base}/llms.txt`}>llms.txt</a>
-          <a href="https://github.com/tntengineering/liftoff">GitHub</a>
+          <a href="https://github.com/tntengineering/liftoff" class="gh-nav-link" id="github-footer-link" style="text-decoration:none;gap:6px;">
+            <span>GitHub</span>
+            <span class="gh-star-pill" aria-hidden="true">
+              <svg class="gh-star-svg" viewBox="0 0 16 16" width="11" height="11">
+                <path d="M8 1.3l2.06 4.18 4.61.67-3.33 3.25.79 4.59L8 11.82l-4.13 2.17.79-4.59-3.33-3.25 4.61-.67L8 1.3Z" fill="currentColor" />
+              </svg>
+              <span data-gh-stars>{initialGhStars}</span>
+            </span>
+          </a>
         </div>
       </div>
       <p class="trademark-disclaimer" id="trademark-disclaimer">
@@ -4495,6 +4582,50 @@ const docsLinks = [
           },
           { passive: true },
         );
+        // 1c. Live GitHub star count refresh (sessionStorage cached for 15 minutes)
+        const ghStarEls = Array.from(document.querySelectorAll("[data-gh-stars]"));
+        const ghNavLink = document.getElementById("github-nav-link");
+        function applyGhStars(countNum) {
+          if (typeof countNum !== "number" || !Number.isFinite(countNum) || countNum < 0) return;
+          const formatted =
+            countNum >= 1000
+              ? `${(countNum / 1000).toFixed(countNum >= 10000 ? 0 : 1).replace(/\.0$/, "")}k`
+              : String(Math.floor(countNum));
+          ghStarEls.forEach((el) => {
+            el.textContent = formatted;
+          });
+          if (ghNavLink) {
+            ghNavLink.setAttribute("aria-label", `LiftOff on GitHub (${formatted} stars)`);
+          }
+        }
+        (async () => {
+          try {
+            const cacheKey = "liftoff-gh-stars-v1";
+            const cachedRaw = typeof sessionStorage !== "undefined" && sessionStorage.getItem(cacheKey);
+            if (cachedRaw) {
+              const cached = JSON.parse(cachedRaw);
+              if (cached && typeof cached.stars === "number" && Date.now() - cached.ts < 15 * 60 * 1000) {
+                applyGhStars(cached.stars);
+                return;
+              }
+            }
+            const res = await fetch("https://api.github.com/repos/tntengineering/liftoff", {
+              headers: { Accept: "application/vnd.github+json" },
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (typeof data.stargazers_count === "number") {
+                applyGhStars(data.stargazers_count);
+                if (typeof sessionStorage !== "undefined") {
+                  sessionStorage.setItem(cacheKey, JSON.stringify({ stars: data.stargazers_count, ts: Date.now() }));
+                }
+              }
+            }
+          } catch {
+            // Keep build-time verified count when offline or private
+          }
+        })();
+
         const rootEl = document.documentElement;
         const isoStage = document.getElementById("iso-stage");
         const isoViewport = document.getElementById("iso-viewport");

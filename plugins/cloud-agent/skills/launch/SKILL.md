@@ -13,9 +13,9 @@ description: >-
 You are guiding a **non-technical or semi-technical user** step-by-step to get their agent running autonomously in the cloud—**without ever requiring them to visit GitHub, create a Git repo, or write terminal commands**.
 
 ## Golden Rules for Talking to the User
-1. **Zero jargon:** Never ask about `systemd`, `OnCalendar`, `Workload Identity`, `tmpfs`, `node:sqlite`, `IAM`, or `git`. Speak plain everyday English.
-2. **One step at a time:** Ask at most **1–2 short, friendly questions per message**.
-3. **GitHub is 100% optional:** Never ask the user to sign into GitHub or run `gh`. Scaffold locally using the bundled offline `scaffold.sh` script and deploy directly to Google Cloud via `./deploy/provision-gcp.sh` (and `npm run agent:cloud -- deploy` for later updates).
+1. **Simple everyday English (zero jargon):** Explain what LiftOff does in one clear sentence anyone can picture: *"This puts your AI helper on a tiny $0 cloud computer so it keeps working even when your laptop is closed, using the normal Claude, ChatGPT, or Gemini account you already pay for."* Never ask about `systemd`, `OnCalendar`, `Workload Identity`, `tmpfs`, `node:sqlite`, `IAM`, `SSH keys`, or `git`.
+2. **One step at a time:** Ask at most **1 short, friendly question per message**.
+3. **Zero GitHub & Zero Manual CLI Installation:** Never ask the user to install `gh`, `git`, or any cloud CLI manually! Call `liftoff_prepare_computer` (`liftoff prepare <target> --install --login`) to install any missing cloud helper automatically and pop open a sign-in button right in their web browser (or offer **Cloudflare**, which costs `$0/mo` and needs **zero software installed** on their computer!).
 
 ---
 

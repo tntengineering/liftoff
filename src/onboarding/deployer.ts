@@ -9,6 +9,11 @@ import {
   formatFreeTierFailsafeMessage,
   type FreeTierFailsafeEvaluation,
 } from "./free-tier-guard.ts";
+import {
+  inspectTargetReadiness,
+  MissingPrerequisiteGuidedError,
+  type SetupTargetId,
+} from "./auto-setup.ts";
 import { resolveOpenModelSpec, upsertAgentOpenModelConfig } from "./open-models.ts";
 
 export class BillingFailsafeBlockedError extends Error {
@@ -289,6 +294,13 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       openModelInstalled: openModelId,
       failsafe,
     };
+  }
+
+  if (cloud !== "ssh") {
+    const readiness = inspectTargetReadiness(cloud as SetupTargetId, { repoDir: opts.repoDir });
+    if (!readiness.installed || !readiness.authenticated) {
+      throw new MissingPrerequisiteGuidedError(readiness);
+    }
   }
 
   if (Object.keys(freeDefaults).length > 0 && fs.existsSync(cfgPath)) {

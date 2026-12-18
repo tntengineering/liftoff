@@ -62,6 +62,11 @@ import {
   runUnifiedCloudDeploy,
 } from "./onboarding/deployer.ts";
 import {
+  inspectComputerReadiness,
+  MissingPrerequisiteGuidedError,
+  runGuidedSetupAction,
+} from "./onboarding/auto-setup.ts";
+import {
   evaluateFreeTierFailsafe,
   formatFreeTierFailsafeMessage,
 } from "./onboarding/free-tier-guard.ts";
@@ -528,6 +533,27 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
       process.exitCode = 4;
       return;
     }
+    if (err instanceof MissingPrerequisiteGuidedError) {
+      if (values.json) {
+        console.log(
+          JSON.stringify(
+            {
+              status: "missing_prerequisite_guided_setup",
+              readiness: err.readiness,
+              message: err.message,
+            },
+            null,
+            2,
+          ),
+        );
+      } else {
+        console.error(
+          `${err.message}\n\n1-step automatic setup: liftoff prepare ${err.readiness.target} --install --login`,
+        );
+      }
+      process.exitCode = 5;
+      return;
+    }
     throw err;
   }
 }
@@ -576,6 +602,8 @@ async function main(): Promise<void> {
       reason: { type: "string" },
       "auth-env": { type: "string" },
       "interval-secs": { type: "string" },
+      install: { type: "boolean", default: false },
+      login: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -594,7 +622,72 @@ async function main(): Promise<void> {
 
   switch (command) {
     case "init": {
-      await cmdInit(process.cwd());
+      const hasCheckoutTemplate = fs.existsSync(path.join(process.cwd(), "agent.config.env.example"));
+      if (hasCheckoutTemplate && positionals.length === 1 && !values.dest) {
+        await cmdInit(process.cwd());
+        break;
+      }
+      const nameRaw = positionals.slice(1).join(" ").trim() || "My Cloud Agent";
+      const slug = slugifyAgentName(nameRaw);
+      const destDir = values.dest
+        ? path.resolve(values.dest)
+        : path.join(process.env.HOME ?? ".", "CloudAgents", slug);
+      const skillsRes = installGlobalSkills({
+        includeSystemCodex: values.system ?? false,
+      });
+      const scaffoldRes = scaffoldAgentProject(destDir);
+      const mcpClients = installLiftoffMcpToLocalClients({ agentRepoDir: scaffoldRes.destDir });
+      console.log(
+        JSON.stringify(
+          {
+            status: "bootstrapped",
+            agentName: nameRaw,
+            agentSlug: slug,
+            projectDir: scaffoldRes.destDir,
+            installedSkillDirs: skillsRes.installedSkillDirs,
+            connectedMcpClients: mcpClients.map((c) => c.client),
+          },
+          null,
+          2,
+        ),
+      );
+      break;
+    }
+    case "prepare": {
+      const targetArg = positionals[1];
+      if (!targetArg) {
+        const summary = inspectComputerReadiness({ repoDir: process.cwd() });
+        if (values.json) {
+          console.log(JSON.stringify(summary, null, 2));
+        } else {
+          console.log(`${summary.plainEnglishOverview}\n`);
+          for (const t of summary.targets) {
+            const mark = t.authenticated ? "[READY]" : t.installed ? "[SIGN IN]" : "[AUTO-INSTALL]";
+            console.log(`  ${mark.padEnd(15)} ${t.label}`);
+          }
+          console.log("\nAuto-install & open browser sign-in: liftoff prepare <cloudflare|gcp|azure|aws|...> --install --login");
+        }
+        break;
+      }
+      const action =
+        values.install && values.login
+          ? "install_and_sign_in"
+          : values.install
+            ? "install"
+            : values.login
+              ? "sign_in"
+              : "check";
+      const res = runGuidedSetupAction({
+        targetRaw: targetArg,
+        action,
+        repoDir: process.cwd(),
+        dryRun: values["dry-run"] ?? false,
+      });
+      if (values.json) {
+        console.log(JSON.stringify(res, null, 2));
+      } else {
+        console.log(res.plainEnglishMessage);
+      }
       break;
     }
     case "models": {
@@ -697,7 +790,6 @@ async function main(): Promise<void> {
       );
       break;
     }
-    case "init":
     case "bootstrap": {
       const nameRaw = positionals.slice(1).join(" ").trim() || "My Cloud Agent";
       const slug = slugifyAgentName(nameRaw);

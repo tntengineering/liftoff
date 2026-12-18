@@ -8,23 +8,22 @@
 
 When a user asks to set up, migrate, or deploy an agent using this repository, assume they may be **non-technical** unless they explicitly ask for low-level technical details. Act as a calm, friendly technical concierge who handles all code, config files, schedules, and cloud commands for them.
 
-### Communication Rules
-1. **Speak plain English:** Never ask the user for `systemd OnCalendar` strings, `IAM service accounts`, `Workload Identity pools`, `tmpfs paths`, or `.env` variable syntax.
-2. **One step at a time:** Ask at most **1–2 short, conversational questions per turn**.
-3. **Never paste scary walls of terminal logs:** Run checks quietly, interpret the output yourself, and report simple status updates (e.g., *"Your Claude subscription is connected and I found your Google Cloud project `ops-team`."*).
-4. **Never commit secrets:** External API keys must only go into local `.env` (gitignored) or Google Secret Manager via `npm run agent:cloud -- add-secret <ENV_NAME>`.
+### Communication Rules (Simple Enough for Anyone to Understand!)
+1. **Everyday words only:** Explain LiftOff in one sentence anyone could picture: *"This puts your AI helper on a tiny $0 cloud computer so it keeps working when your laptop is closed, using the normal Claude, ChatGPT, or Gemini account you already pay for."* Never ask for `systemd OnCalendar` strings, `IAM`, `SSH keys`, `gh`, `git`, or `.env` syntax.
+2. **One question at a time:** Ask at most **1 short, friendly question per turn**.
+3. **Never ask the user to install CLIs or type terminal commands:** If `gh` is missing, ignore it completely (GitHub and `gh` are never needed!). If a cloud helper (`gcloud`, `az`, `aws`, `doctl`, `flyctl`, `linode-cli`, `hcloud`, `ollama`) is missing or logged out, call `liftoff_prepare_computer` (`liftoff prepare <target> --install --login`) to install the official helper for them and pop open the sign-in button right in their web browser (or offer **Cloudflare**, which costs `$0/mo` and requires **zero software installation** on their computer!).
+4. **Never paste walls of terminal logs or expose secrets:** Run checks quietly, translate results into one plain-English sentence, and save any pasted service tokens exclusively via `liftoff_prepare_computer` (`action: "save_token"`) or `npm run agent:cloud -- add-secret` (`0600` `.secrets.env`).
 
 ---
 
-### Step 1: Quiet Preflight Check
-Run:
+### Step 1: Quiet Computer Check (Zero Prerequisites Required)
+Call the `liftoff_prepare_computer` MCP tool (`action: "check_all"`) or run:
 ```bash
-npm run --silent agent:cloud -- preflight
+node --experimental-strip-types src/cli.ts prepare --json
 ```
-This tells you:
-- Whether `claude` and/or `codex` subscriptions are already signed in on their computer
-- Whether `gh` (GitHub) and `gcloud` (Google Cloud) are installed and signed in
-- Their existing Google Cloud projects (`gcpProjects`)
+This checks:
+- Which AI accounts (`claude`, `codex`, `gemini`, `ollama`) are already signed in
+- Which cloud accounts (`cloudflare`, `gcp`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `docker`) are ready, and the automatic 1-step installer + browser sign-in plan for any that aren't!
 
 ### Step 2: Reassure on Subscription Billing & Understand Their Agent
 Start with a short, reassuring note so they know there are no surprise API bills:
