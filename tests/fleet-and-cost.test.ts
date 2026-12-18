@@ -122,7 +122,9 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
   it("manages fleet add/pause/resume/remove, deduplicates shared server cost, and manages team sub-agent roles", async () => {
     const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-fleet-home-"));
     const prevReg = process.env.LIFTOFF_REGISTRY_PATH;
+    const prevHome = process.env.LIFTOFF_HOME_DIR;
     process.env.LIFTOFF_REGISTRY_PATH = path.join(tmpHome, ".liftoff", "agents.json");
+    process.env.LIFTOFF_HOME_DIR = tmpHome;
     try {
       // 1. Add primary agent on a $6/mo DigitalOcean Droplet
       const primary = addFleetAgent({
@@ -255,6 +257,31 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
         const overviewHtml = await (await fetch(`${baseUrl}/`)).text();
         assert.ok(overviewHtml.includes("$6.00/mo infra"));
         assert.ok(overviewHtml.includes("$0.00 AI token billing"));
+        assert.ok(overviewHtml.includes("Agents &amp; Cost"));
+
+        // Non-technical visual Agents & Cost page (GET /agents + POST /agents/action)
+        const agentsPageHtml = await (await fetch(`${baseUrl}/agents`)).text();
+        assert.ok(agentsPageHtml.includes("Your Autonomous Agents"));
+        assert.ok(agentsPageHtml.includes("+ Add Another Autonomous Agent"));
+        assert.ok(agentsPageHtml.includes("Shared server (2 agents)"));
+
+        const createViaBrowserResp = await fetch(`${baseUrl}/agents/action`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            action: "add",
+            agent_name: "Support Watchdog",
+            cli: "claude",
+            schedule: "Every hour",
+            share_host: "true",
+          }).toString(),
+          redirect: "manual",
+        });
+        assert.equal(createViaBrowserResp.status, 303);
+
+        const updatedAgentsHtml = await (await fetch(`${baseUrl}/agents`)).text();
+        assert.ok(updatedAgentsHtml.includes("Support Watchdog"));
+        assert.ok(updatedAgentsHtml.includes("Shared server (3 agents)"));
 
         const pauseApiResp = await fetch(`${baseUrl}/pause`, {
           method: "POST",
@@ -275,6 +302,11 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
         delete process.env.LIFTOFF_REGISTRY_PATH;
       } else {
         process.env.LIFTOFF_REGISTRY_PATH = prevReg;
+      }
+      if (prevHome === undefined) {
+        delete process.env.LIFTOFF_HOME_DIR;
+      } else {
+        process.env.LIFTOFF_HOME_DIR = prevHome;
       }
       fs.rmSync(tmpHome, { recursive: true, force: true });
     }

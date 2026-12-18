@@ -1,10 +1,28 @@
 # Fleet Lifecycle (`add` / `pause` / `remove`) & Cross-Platform Infra Cost (`/cost`)
 
-LiftOff makes it effortless to run **one agent or ten**, pause/decommission agents anytime, and know your **exact infrastructure cost** regardless of which cloud or server you deploy to.
+LiftOff makes it effortless for **both non-technical users and engineers** to run one agent or ten, pause/decommission agents anytime, and know their **exact infrastructure cost** regardless of which cloud or server they use.
 
 ---
 
-## 1. Managing Multiple Autonomous Agents (`/agents`)
+## 0. Non-Technical? Use Your Web Browser or Plain English (Zero Terminal!)
+
+You never need to remember terminal commands or flags:
+
+1. **In Your Web Browser (`Agents & Cost` Tab at `/agents`):**
+   - Click **Agents & Cost** in the top navigation bar of your dashboard.
+   - View **AI Token Bills (`$0.00/mo`)**, **Monthly Server Cost**, **Spent So Far This Month**, and **Estimated API Savings** on clean visual cards.
+   - Click **Pause**, **Resume**, or **Remove** next to any agent—or fill in the **+ Add Another Autonomous Agent** form (with 1-click `$0.00/mo` shared-server hosting!).
+   - Pause, resume, or add specialist team sub-agents right from the same page.
+2. **In Plain-English Chat (Claude, ChatGPT Codex, or Google Gemini — from *any* folder):**
+   - *"How much are my agents costing me right now?"* (or **`/cost`**)
+   - *"Add a second agent called Churn Signal Radar that runs every hour on my same server."* (or **`/agents`**)
+   - *"Pause my Churn Signal Radar agent while I'm on vacation."* (or **`/pause`**)
+   - *"Resume my Churn Signal Radar agent."*
+   - *"Remove my old test agent so I'm not paying for it."*
+
+---
+
+## 1. Developer CLI Reference (`/agents` & `npm run agent:fleet`)
 
 Every agent you create or deploy is automatically discovered across `~/CloudAgents/*` and `~/.liftoff/agents.json`.
 

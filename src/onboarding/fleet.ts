@@ -43,11 +43,17 @@ export interface FleetAgentSummary {
   coHostedAgentsCount: number;
 }
 
+function resolveHomeDir(homeDir?: string): string {
+  if (homeDir?.trim()) return path.resolve(homeDir.trim());
+  if (process.env.LIFTOFF_HOME_DIR?.trim()) return path.resolve(process.env.LIFTOFF_HOME_DIR.trim());
+  return path.resolve(os.homedir());
+}
+
 function registryFilePath(homeDir?: string): string {
   if (process.env.LIFTOFF_REGISTRY_PATH?.trim()) {
     return path.resolve(process.env.LIFTOFF_REGISTRY_PATH.trim());
   }
-  const baseHome = path.resolve(homeDir ?? os.homedir());
+  const baseHome = resolveHomeDir(homeDir);
   return path.join(baseHome, ".liftoff", "agents.json");
 }
 
@@ -113,7 +119,7 @@ export function discoverFleetDirectories(options?: {
   homeDir?: string;
   includeCwd?: boolean;
 }): string[] {
-  const homeDir = path.resolve(options?.homeDir ?? os.homedir());
+  const homeDir = resolveHomeDir(options?.homeDir);
   const found = new Set<string>();
 
   const reg = loadRegistry(homeDir);
@@ -226,7 +232,7 @@ export function addFleetAgent(input: AddFleetAgentInput): {
   sharedHostSummary?: string;
   costEstimate: AgentInfraCostReport;
 } {
-  const homeDir = path.resolve(input.homeDir ?? os.homedir());
+  const homeDir = resolveHomeDir(input.homeDir);
   const slug = slugifyAgentName(input.name);
   const targetDir = path.resolve(input.destDir ?? path.join(homeDir, "CloudAgents", slug));
 

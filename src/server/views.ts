@@ -1,6 +1,7 @@
 import { escapeHtml, renderPriorityBadge } from "../agent/report.ts";
-import type { TeamExecutionTrace } from "../agent/team.ts";
-import type { AgentInfraCostReport } from "../onboarding/cost.ts";
+import type { TeamConfigSpec, TeamExecutionTrace } from "../agent/team.ts";
+import type { AgentInfraCostReport, FleetInfraCostReport } from "../onboarding/cost.ts";
+import type { FleetAgentSummary } from "../onboarding/fleet.ts";
 import type {
   AgentItemRecord,
   AnnotationRecord,
@@ -15,7 +16,7 @@ function pageShell(opts: {
   title: string;
   agentName: string;
   viewer: ViewerContext;
-  activeNav: "overview" | "items" | "memory";
+  activeNav: "overview" | "items" | "memory" | "agents";
   flashMessage?: string;
   bodyHtml: string;
 }): string {
@@ -58,8 +59,7 @@ function pageShell(opts: {
         <a href="/" class="${opts.activeNav === "overview" ? "active" : ""}">Overview</a>
         <a href="/items" class="${opts.activeNav === "items" ? "active" : ""}">Items Explorer</a>
         <a href="/memory" class="${opts.activeNav === "memory" ? "active" : ""}">Memory &amp; Learning</a>
-        <a href="/api/cost">Infra Cost JSON</a>
-        <a href="/api/status">JSON API</a>
+        <a href="/agents" class="${opts.activeNav === "agents" ? "active" : ""}">Agents &amp; Cost</a>
       </div>
     </div>
     <div style="font-size:12px;color:#94a3b8;">
@@ -109,6 +109,7 @@ export function renderOverviewPage(opts: {
           <strong>$${costSummary.standaloneMonthlyUsd.toFixed(2)}/mo infra</strong> ($${costSummary.monthToDateUsd.toFixed(2)} MTD) &nbsp;•&nbsp;
           <strong style="color:#15803d;">$0.00 AI token billing</strong>
           ${paused ? ' &nbsp;•&nbsp; <strong style="color:#b45309;">[SCHEDULE PAUSED]</strong>' : ""}
+          &nbsp;•&nbsp; <a href="/agents" class="link" style="font-size:12px;">Manage Agents &amp; Cost &rarr;</a>
         </span>
         ${
           viewer.isAdmin
@@ -678,6 +679,249 @@ export function renderMemoryPage(opts: {
       <section class="panel">
         <h2 style="margin:0 0 10px;font-size:17px;">Recent Episodic Run Notes (${recentMemory.length})</h2>
         ${recentMemHtml}
+      </section>
+    `,
+  });
+}
+
+export function renderAgentsAndCostPage(opts: {
+  agentName: string;
+  currentSlug: string;
+  viewer: ViewerContext;
+  fleetAgents: FleetAgentSummary[];
+  costReport: FleetInfraCostReport;
+  teamSpec: TeamConfigSpec;
+  flashMessage?: string;
+}): string {
+  const { agentName, currentSlug, viewer, fleetAgents, costReport, teamSpec, flashMessage } = opts;
+
+  const activeCount = fleetAgents.filter((a) => !a.paused).length;
+  const pausedCount = fleetAgents.filter((a) => a.paused).length;
+
+  const fleetRowsHtml = fleetAgents
+    .map((ag) => {
+      const stateBadge = ag.paused
+        ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;">Paused</span>'
+        : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#dcfce7;color:#166534;">Active</span>';
+      const shareNote =
+        ag.coHostedAgentsCount > 1
+          ? `<div style="font-size:12px;color:#15803d;margin-top:2px;">Shared server (${ag.coHostedAgentsCount} agents) &bull; $${ag.effectiveMonthlyUsd.toFixed(2)}/mo share</div>`
+          : `<div style="font-size:12px;color:#64748b;margin-top:2px;">$${ag.effectiveMonthlyUsd.toFixed(2)}/mo server cost</div>`;
+
+      const controlsHtml = viewer.isAdmin
+        ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <form method="POST" action="/agents/action" style="margin:0;">
+              <input type="hidden" name="action" value="${ag.paused ? "resume" : "pause"}" />
+              <input type="hidden" name="slug" value="${escapeHtml(ag.slug)}" />
+              <button type="submit" class="btn btn-secondary" style="padding:5px 10px;font-size:12px;">${
+                ag.paused ? "Resume" : "Pause"
+              }</button>
+            </form>
+            ${
+              ag.slug !== currentSlug
+                ? `<form method="POST" action="/agents/action" style="margin:0;" onsubmit="return confirm('Remove this agent from your fleet list?');">
+                    <input type="hidden" name="action" value="remove" />
+                    <input type="hidden" name="slug" value="${escapeHtml(ag.slug)}" />
+                    <button type="submit" class="btn btn-secondary" style="padding:5px 10px;font-size:12px;color:#b91c1c;">Remove</button>
+                  </form>`
+                : ""
+            }
+          </div>`
+        : "—";
+
+      return `
+        <tr>
+          <td>
+            <strong>${escapeHtml(ag.name)}</strong> ${ag.slug === currentSlug ? '<span style="font-size:11px;color:#2563eb;">(this dashboard)</span>' : ""}
+            <div style="font-size:12px;color:#64748b;"><code>${escapeHtml(ag.slug)}</code></div>
+          </td>
+          <td>${stateBadge}</td>
+          <td>
+            <strong>${escapeHtml(ag.cli.toUpperCase())}</strong> &bull; ${escapeHtml(ag.schedule)}
+          </td>
+          <td>
+            ${escapeHtml(ag.hostSummary)}
+            ${shareNote}
+          </td>
+          <td>${controlsHtml}</td>
+        </tr>`;
+    })
+    .join("");
+
+  const addAgentFormHtml = viewer.isAdmin
+    ? `<section class="panel">
+        <h2 style="margin:0 0 6px;font-size:17px;">+ Add Another Autonomous Agent</h2>
+        <p style="margin:0 0 14px;font-size:13px;color:#475569;">Create an additional scheduled agent in one click. Leave the checkbox checked to run it on your existing server for <strong>$0.00/mo extra infrastructure cost</strong>.</p>
+        <form method="POST" action="/agents/action" style="display:grid;gap:12px;">
+          <input type="hidden" name="action" value="add" />
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+            <input type="text" name="agent_name" placeholder="Agent Name (e.g. Churn Signal Radar)" required />
+            <select name="cli">
+              <option value="claude">Claude Subscription</option>
+              <option value="codex">ChatGPT Codex Subscription</option>
+              <option value="gemini">Google Gemini Subscription</option>
+            </select>
+            <input type="text" name="schedule" value="Weekdays at 8:30am" placeholder="e.g. Every hour, Weekdays at 9am" required />
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;">
+              <input type="checkbox" name="share_host" value="true" checked />
+              Put on my existing server so it adds <strong>$0.00/mo</strong> extra server cost
+            </label>
+            <button type="submit" class="btn">Create New Agent</button>
+          </div>
+        </form>
+      </section>`
+    : "";
+
+  const roleEntries = Object.entries(teamSpec.implementers);
+  const rolesRowsHtml = roleEntries
+    .map(([role, spec]) => {
+      const isPaused = spec.enabled === false;
+      const badge = isPaused
+        ? '<span style="color:#92400e;font-weight:600;">Paused</span>'
+        : '<span style="color:#166534;font-weight:600;">Active</span>';
+      const actions = viewer.isAdmin
+        ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <form method="POST" action="/agents/action" style="margin:0;">
+              <input type="hidden" name="action" value="${isPaused ? "resume-role" : "pause-role"}" />
+              <input type="hidden" name="role_name" value="${escapeHtml(role)}" />
+              <button type="submit" class="btn btn-secondary" style="padding:4px 9px;font-size:12px;">${
+                isPaused ? "Resume" : "Pause"
+              }</button>
+            </form>
+            ${
+              roleEntries.length > 1
+                ? `<form method="POST" action="/agents/action" style="margin:0;">
+                    <input type="hidden" name="action" value="remove-role" />
+                    <input type="hidden" name="role_name" value="${escapeHtml(role)}" />
+                    <button type="submit" class="btn btn-secondary" style="padding:4px 9px;font-size:12px;color:#b91c1c;">Remove</button>
+                  </form>`
+                : ""
+            }
+          </div>`
+        : "—";
+      return `<tr>
+        <td><strong>${escapeHtml(role)}</strong></td>
+        <td>${badge}</td>
+        <td>${escapeHtml(spec.cli === "inherit" ? "Same as main agent" : spec.cli)}</td>
+        <td>${actions}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const addRoleFormHtml = viewer.isAdmin
+    ? `<form method="POST" action="/agents/action" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+        <input type="hidden" name="action" value="add-role" />
+        <input type="text" name="role_name" placeholder="New sub-agent role (e.g. copywriter)" required style="min-width:200px;" />
+        <select name="cli">
+          <option value="inherit">Same subscription</option>
+          <option value="claude">Claude</option>
+          <option value="codex">ChatGPT Codex</option>
+          <option value="gemini">Google Gemini</option>
+        </select>
+        <input type="text" name="instructions" placeholder="Plain-English instructions for this specialist..." style="flex:1;min-width:240px;" />
+        <button type="submit" class="btn btn-secondary">+ Add Sub-Agent</button>
+      </form>`
+    : "";
+
+  const costBreakdownHtml = costReport.agents
+    .map(
+      (ag) => `
+      <div style="border-top:1px solid #f1f5f9;padding-top:12px;margin-top:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;">
+          <strong>${escapeHtml(ag.name)} — ${escapeHtml(ag.platformLabel)}</strong>
+          <span style="font-weight:700;">$${ag.effectiveMonthlyUsd.toFixed(2)}/mo</span>
+        </div>
+        <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;color:#475569;">
+          ${ag.lineItems
+            .map(
+              (li) =>
+                `<li><strong>${escapeHtml(li.label)}:</strong> $${li.monthlyUsd.toFixed(2)}/mo — ${escapeHtml(li.note)}</li>`,
+            )
+            .join("")}
+        </ul>
+      </div>`,
+    )
+    .join("");
+
+  return pageShell({
+    title: "Agents & Cost",
+    agentName,
+    viewer,
+    activeNav: "agents",
+    flashMessage,
+    bodyHtml: `
+      <div class="cards">
+        <div class="card">
+          <div class="card-label">AI Token / API Bills</div>
+          <div class="card-val" style="color:#15803d;">$0.00 / mo</div>
+          <div style="font-size:12px;color:#64748b;margin-top:4px;">Covered by flat-rate subscription</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Monthly Server Cost</div>
+          <div class="card-val">$${costReport.totalMonthlyUsd.toFixed(2)} / mo</div>
+          <div style="font-size:12px;color:#64748b;margin-top:4px;">Across all ${fleetAgents.length} agent(s)</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Spent So Far This Month</div>
+          <div class="card-val">$${costReport.totalMonthToDateUsd.toFixed(2)}</div>
+          <div style="font-size:12px;color:#64748b;margin-top:4px;">Day ${costReport.daysElapsedInMonth} of ${costReport.daysInMonth}</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Your Agent Fleet</div>
+          <div class="card-val" style="font-size:20px;">${activeCount} Active${pausedCount > 0 ? ` • ${pausedCount} Paused` : ""}</div>
+          <div style="font-size:12px;color:#64748b;margin-top:4px;">${
+            costReport.totalEstimatedApiSavingsUsd > 0
+              ? `~$${costReport.totalEstimatedApiSavingsUsd.toFixed(2)} API bills saved this month`
+              : "Pause or add agents anytime below"
+          }</div>
+        </div>
+      </div>
+
+      <section style="margin-bottom:20px;">
+        <h2 style="margin:0 0 10px;font-size:17px;">Your Autonomous Agents</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Agent</th>
+              <th>Status</th>
+              <th>Subscription &amp; Schedule</th>
+              <th>Platform &amp; Monthly Cost</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${fleetRowsHtml}
+          </tbody>
+        </table>
+      </section>
+
+      ${addAgentFormHtml}
+
+      <section class="panel">
+        <h2 style="margin:0 0 6px;font-size:17px;">Plain-English Infrastructure Cost Breakdown</h2>
+        <p style="margin:0;font-size:13px;color:#64748b;">Automatically calculated from your server platform (Google Cloud, DigitalOcean, Hetzner, Lightsail, Cloudflare, Fly.io, or Docker) with shared servers counted once.</p>
+        ${costBreakdownHtml}
+      </section>
+
+      <section class="panel">
+        <h2 style="margin:0 0 6px;font-size:17px;">Team Sub-Agents (Optional Multi-Agent Roles)</h2>
+        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">When running in Multi-Agent Team mode, your Orchestrator delegates work to these specialist roles.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Specialist Role</th>
+              <th>Status</th>
+              <th>Subscription</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rolesRowsHtml}
+          </tbody>
+        </table>
+        ${addRoleFormHtml}
       </section>
     `,
   });

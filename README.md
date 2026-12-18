@@ -85,13 +85,20 @@ Adding new data sources or notifications **requires zero code changes**. Type **
 | **Outbound Digests & Hooks (`notifications`)** | **Slack Incoming Webhook**, **Slack Bot Channel**, **Generic Outbound Webhook** (Zapier / Make / n8n / Microsoft Teams) | Posts action-required digests + priorities automatically when a scheduled or on-demand run completes. |
 | **1-Click Official MCP Tools (`--mcp`)** | **Slack**, **ClickUp**, **HubSpot**, **Linear**, **GitHub**, **Notion** | Writes `agent/workspace/.mcp.json` so `workspace` and `team` runs get interactive search/read/write MCP tools—with tokens kept solely in RAM `tmpfs` via `/secrets`. |
 
+> **💬 Non-Technical? Just Ask in Chat or Use Dropdowns:**
+> - **In Claude, Codex, or Gemini:** *"Connect my ClickUp list and send urgent summaries to Slack"* (or type **`/connect`**).
+> - **In Your Browser (`npm run setup`):** Pick **Slack**, **ClickUp**, **HubSpot**, **Linear**, **Notion**, or **Slack Digest** from a dropdown and click **Add Connector**.
+
+<details>
+<summary><strong>Developer CLI equivalent (optional)</strong></summary>
+
 ```bash
-# Examples — zero TypeScript edits required:
 npm run agent:connect -- clickup --target "90120001"
 npm run agent:connect -- hubspot --target "deals"
 npm run agent:connect -- slack-digest
 npm run agent:connect -- notion --mcp
 ```
+</details>
 
 ---
 
@@ -100,10 +107,9 @@ npm run agent:connect -- notion --mcp
 
 If you already have an `.html` or React (`.jsx` / `.tsx`) **Claude Artifact** that runs daily and updates metrics, queues, or briefings, you don't have to rebuild it in Next.js or Vite:
 
-1. **Drop your Artifact file in as-is:** Paste it into `npm run setup`, ask `/connect`, or run:
-   ```bash
-   npm run agent:artifact -- ~/Downloads/my-daily-artifact.jsx
-   ```
+1. **Drop your Artifact in with zero code or terminal flags:**
+   - **In your browser:** Paste your HTML or React Artifact code into the **Claude Artifact** box in Setup (`http://127.0.0.1:8080/setup`) and click **Host My Claude Artifact**.
+   - **Or in chat:** Tell Claude/Codex *"Host my `my-daily-artifact.jsx` Claude Artifact as my live dashboard"* (or type **`/connect`**).
 2. **Automatic live data & zero build step:** LiftOff serves your `.html` or React/Tailwind `.jsx` directly at `/` behind Google Sign-In / Cloudflare Access, injects every run's structured SQLite output into `window.__LIFTOFF_DATA__` (and `{ data, liftoff }` React props), adds a slim historical run switcher + **"Run Now"** bar, and wires `window.liftoff.saveNote(...)` for two-way persistence.
 
 ### Why Move a Daily-Updating Artifact to LiftOff? (Beyond "Artifacts Are for Prototypes")
@@ -178,23 +184,42 @@ LiftOff uses **zero cloud-specific SDKs** and **zero runtime npm dependencies**.
 ---
 
 <a id="fleet-and-cost"></a>
-## 💰 Manage Multiple Agents (`add` / `pause` / `remove`) & Know Your Infra Cost (`/cost`)
+## 💰 Manage Multiple Agents & Know Your Exact Cost (Zero Terminal Needed)
 
-Running 2, 5, or 10 agents shouldn't multiply your server bill—or leave you guessing what your cloud infrastructure costs (full guide in [`docs/FLEET_AND_COST.md`](docs/FLEET_AND_COST.md)):
+Running 2, 5, or 10 agents shouldn't multiply your server bill—or require terminal flags to see what you're spending (full guide in [`docs/FLEET_AND_COST.md`](docs/FLEET_AND_COST.md)):
 
-### 1. Add, Pause, Resume, or Remove Agents Anytime (`/agents` & `/pause`)
-- **Pack Additional Agents onto One Server for `$0.00/mo` Extra (`--share-host`):** Each agent runs in an isolated `/opt/<slug>` directory and `systemd` timer. Adding a 2nd or 3rd agent onto your existing DigitalOcean / Hetzner VPS or GCP VM adds **$0/mo** in compute cost:
-  ```bash
-  npm run agent:fleet -- add "Churn Signal Radar" --cli claude --schedule "Every hour" --share-host
-  ```
-- **Pause & Resume Without Losing Memory (`/pause`):** Going on holiday or pausing a seasonal workflow? `npm run agent:fleet -- pause <slug>` disables timers on SSH VPS—and on Google Cloud, automatically stops an unshared GCE VM (`TERMINATED`) so **compute drops to `$0.00/mo`** while keeping 90-day SQLite history & OAuth sessions safe.
-- **Clean Decommissioning (`remove`):** `npm run agent:fleet -- remove <slug> --cloud` tears down cloud timers/VMs cleanly so orphaned servers never keep billing.
-- **Specialist Sub-Agents Inside `AGENT_MODE=team`:** Add, pause, or remove specialist sub-agents in `agent/team.json` with zero JSON editing (`npm run agent:fleet -- add-role | pause-role | resume-role | remove-role <role>`).
+### 1. Two Jargon-Free Ways for Non-Technical Users
 
-### 2. Platform-Agnostic Live Cost Meter (`/cost` & `/api/cost`)
-No matter where you deploy—**Google Cloud**, **DigitalOcean**, **Hetzner**, **AWS Lightsail**, **Linode**, **Vultr**, **Cloudflare**, **Fly.io**, **Render**, **Railway**, or **Self-Hosted Docker**—ask **`/cost`** (or run `npm run agent:cost -- --fleet --live`) to see:
-- **AI Token Billing:** Verified **`$0.00 / mo`** on your flat-rate subscription + **estimated API token savings** from this month's SQLite run history.
-- **Exact Infra Run-Rate & Month-to-Date Spend:** Detects GCP Always-Free Tier eligibility (`$0.00/mo` `e2-micro` vs `$6.11/mo` standard, `$0.00/mo` when paused), probes SSH VPS vendor & RAM over DMI/procfs (`$4.50/mo` Hetzner, `$6.00/mo` DigitalOcean, `$5.00/mo` Lightsail/Linode, `$0.00/mo` Cloudflare R2 Free Tier), and **deduplicates shared servers** across your entire fleet!
+- **Option A — Click Around in Your Web Dashboard (`Agents & Cost` Tab):**
+  Open your private Web Dashboard and click **`Agents & Cost`** in the top bar:
+  - See big, plain-English cards for **AI Token Bills (`$0.00/mo`)**, **Monthly Server Cost**, and **Spent So Far This Month**.
+  - Click **Pause**, **Resume**, or **Remove** next to any agent in one click.
+  - Fill in the 3-box **+ Add Another Autonomous Agent** form (with *"Put on my existing server for $0.00/mo extra cost"* checked by default!).
+- **Option B — Just Ask in Plain English (From *Any* Folder):**
+  Open Claude, Codex, or Gemini anywhere on your computer and say:
+  - *"How much are my agents costing me right now?"* (or **`/cost`**)
+  - *"Add a second agent called Churn Signal Radar that runs every hour on my same server so it doesn't cost extra."* (or **`/agents`**)
+  - *"Pause my Morning Triage agent while I'm out next week."* (or **`/pause`**)
+  - *"Remove my old Competitor Watch agent so I'm not paying for it."*
+
+### 2. Smart Cost Protection Across *Every* Cloud Platform
+- **`$0.00/mo` Extra When Packing Multiple Agents on One Server:** Each agent gets its own isolated folder and schedule timer, so running 3–5 agents on one `$4.50–$6.00/mo` DigitalOcean / Hetzner VPS or one Google Cloud VM adds **$0/mo** in server cost—and LiftOff never double-counts shared servers.
+- **`$0.00/mo` Compute When Paused on Google Cloud:** Pausing an unshared GCP agent automatically stops the VM (`TERMINATED`) so compute drops to **`$0.00/mo`** while keeping 90-day SQLite memory and sign-ins intact.
+- **Knows Every Platform Automatically:** Detects **GCP Always-Free Tier** (`$0.00/mo` `e2-micro` vs `$6.11/mo` standard), **DigitalOcean** (`$4–$6/mo`), **Hetzner** (`~$4.50/mo`), **AWS Lightsail** (`$3.50–$5/mo`), **Linode**, **Cloudflare R2 + Access Free Tier** (`$0.00/mo`), **Fly.io**, **Render/Railway**, and **Docker** (`$0.00/mo`)—plus estimates how much you saved vs. pay-per-token API bills.
+
+<details>
+<summary><strong>Developer CLI &amp; JSON API equivalents (optional)</strong></summary>
+
+```bash
+npm run agent:cost -- --fleet --live
+npm run agent:fleet -- list
+npm run agent:fleet -- add "Churn Signal Radar" --cli claude --schedule "Every hour" --share-host
+npm run agent:fleet -- pause churn-signal-radar
+npm run agent:fleet -- resume churn-signal-radar
+npm run agent:fleet -- remove churn-signal-radar --cloud
+# Or fetch JSON from the server: GET /api/cost
+```
+</details>
 
 ---
 
@@ -208,9 +233,9 @@ Once your agent is created, you never need cloud consoles or server commands—j
 | **`/launch`** | Conversational wizard to build/import, test, and deploy your agent to the cloud. |
 | **`/status`** | Checks cloud health, your schedule, recent logs, and gives you your live dashboard link. |
 | **`/run-now`** | Triggers an immediate cloud run and summarizes what your agent found. |
-| **`/agents`** | Adds another agent (`--share-host` for `$0` extra infra!), lists your fleet, removes agents, or adds/pauses team sub-agents. |
-| **`/pause` / `resume`** | Pauses or resumes an agent's schedule (auto-stops unshared GCP VMs to drop compute cost to `$0/mo`). |
-| **`/cost`** | Shows current monthly & month-to-date infra cost across *any* cloud/VPS platform + estimated AI token savings. |
+| **`/agents` or *"Add another agent..."*** | Creates another agent (`$0` extra on the same server!), lists your fleet, removes agents, or adds/pauses team sub-agents. |
+| **`/pause` or *"Pause my agent"*** | Pauses or resumes an agent's schedule (auto-stops unshared GCP VMs to drop compute cost to `$0/mo`). |
+| **`/cost` or *"What does this cost?"*** | Shows current monthly & month-to-date infra cost across *any* cloud/VPS platform + estimated AI token savings. |
 | **`/connect`** | Connects Slack, ClickUp, HubSpot, Linear, GitHub, Notion, webhooks—or imports a Claude Artifact with zero code changes. |
 | **`/learn <rule>`** | Teaches your agent a new permanent rule, reviews self-improvement proposals, or compacts memory. |
 | **`/switch-account`** | Switches from a personal account to a work/team account—or switches between **Claude**, **Codex**, and **Gemini**! |

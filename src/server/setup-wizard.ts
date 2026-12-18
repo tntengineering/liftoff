@@ -4,6 +4,7 @@ import { loadConnectorsConfig } from "../agent/connectors.ts";
 import { escapeHtml } from "../agent/report.ts";
 import { parseEnvFileContent } from "../config.ts";
 import type { PreflightReport } from "../onboarding/cloud-ops.ts";
+import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { parseHumanSchedule, SCHEDULE_PRESETS } from "../onboarding/schedule.ts";
 import { detectCustomArtifact } from "./artifact-host.ts";
 
@@ -49,6 +50,7 @@ export function renderSetupWizardPage(opts: {
   const rubricText = fs.existsSync(rubricPath) ? fs.readFileSync(rubricPath, "utf8") : "";
   const connCfg = loadConnectorsConfig(repoDir);
   const customArtifact = detectCustomArtifact(repoDir);
+  const costPreview = estimateAgentInfraCost(repoDir);
   const activeConnectorBadges = [
     ...connCfg.sources.map((s) => `${s.type} (${s.id})`),
     ...connCfg.notifications.map((n) => `notify:${n.type}`),
@@ -340,10 +342,10 @@ export function renderSetupWizardPage(opts: {
         </label>
 
         <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:14px 16px;margin-bottom:18px;font-size:13px;color:#1e3a8a;">
-          <strong>How Subscription-Only Billing &amp; Account Switching Works:</strong>
+          <strong>Current Cost Preview (${escapeHtml(costPreview.platformLabel)}): $${costPreview.standaloneMonthlyUsd.toFixed(2)}/mo server &bull; $0.00/mo AI token bills</strong>
           <ul style="margin:6px 0 0;padding-left:18px;">
             <li><strong>Zero Per-Token API Bills:</strong> Pay-per-token keys (<code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>, <code>GEMINI_API_KEY</code>, and Vertex AI billing) are automatically stripped at runtime. Your cloud server signs into your flat-rate subscription via your web browser instead.</li>
-            <li><strong>Switch Accounts or Providers Anytime:</strong> Want to move from a personal account to a company Team account—or switch between Claude, ChatGPT Codex, and Google Gemini? Just type <code>/switch-account</code> in chat (or run <code>npm run agent:cloud -- switch-account</code>).</li>
+            <li><strong>Add, Pause, or Check Cost Anytime:</strong> Open the <a href="/agents" style="color:#1d4ed8;font-weight:600;">Agents &amp; Cost</a> tab in your dashboard (or just ask <em>"What is this costing me?"</em> / <em>"Pause my agent"</em> in chat).</li>
           </ul>
         </div>
 

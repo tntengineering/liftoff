@@ -8,6 +8,8 @@ description: >-
 
 # Manage Multiple Agents, Pause/Resume & Team Sub-Agents (`/agents`)
 
+> **Non-Technical Concierge Rule:** **Run these commands quietly on the user's behalf—NEVER ask a non-technical user to type `npm run ...` or `--flags`!** If they opened chat outside their agent folder (e.g. Desktop or Home), find their agents in `~/CloudAgents/*` automatically. Mention they can also click **Pause**, **Resume**, **Remove**, or **+ Add Another Agent** visually in the **Agents & Cost** tab (`/agents`) of their web browser dashboard!
+
 Help the user manage their fleet of autonomous agents **or** specialist sub-agents inside `AGENT_MODE=team` in plain English—with zero server or cloud console commands required from them.
 
 ## 1. Fleet-Level Commands (Multiple Autonomous Agents)

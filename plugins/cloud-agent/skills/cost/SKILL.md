@@ -8,6 +8,8 @@ description: >-
 
 # Cross-Platform Infrastructure & Subscription Cost Meter (`/cost`)
 
+> **Non-Technical Concierge Rule:** **Run the command below quietly yourself—NEVER ask the user to type `npm run ...` or `--fleet --live` in a terminal!** If the current folder doesn't have `src/cli.ts`, check `~/CloudAgents/*` automatically so the user can ask from *any* folder. Also remind them they can view costs visually anytime in the **Agents & Cost** tab (`/agents`) of their web dashboard!
+
 Whenever the user asks *"What does this cost right now?"*, *"How much am I spending on infra?"*, or invokes `/cost`:
 
 1. Run the cross-platform cost estimator across their fleet with live cloud/SSH probing enabled:

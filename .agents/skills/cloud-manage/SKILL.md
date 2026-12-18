@@ -1,33 +1,45 @@
 ---
 name: cloud-manage
 description: >-
-  Day-2 plain-English operations for a deployed cloud agent: push rule or schedule
-  updates directly to GCP (no GitHub needed), check status/logs, trigger an immediate
-  cloud run, invite/remove teammates on the dashboard, or store external API secrets safely.
+  Plain-English concierge for managing deployed cloud agents: check current monthly or
+  month-to-date infrastructure cost ("how much is this costing me?"), add another agent
+  (including $0 extra co-hosting), pause or resume an agent, remove/stop an agent, connect
+  Slack/ClickUp/HubSpot/Linear/Notion, import a Claude Artifact, check status/logs, trigger
+  an immediate run, switch accounts/providers, or share dashboard access.
 ---
 
-# Cloud Agent Management Skill
+# Plain-English Cloud Agent Concierge (`cloud-manage`)
 
-Use the built-in CLI helpers in `src/cli.ts` so the user never needs cloud consoles or GitHub:
+## Golden Rules for Non-Technical Users
+1. **NEVER tell the user to run `npm run ...` or pass `--flags` themselves.** Run the helper commands quietly on their behalf and summarize the result in plain, friendly English!
+2. **Works from ANY folder on their computer:** If the current directory does not contain `src/cli.ts`, automatically locate their agent folder in `~/CloudAgents/*` (or `~/.liftoff/agents.json`, or `../cloud-agent-launch/template`) and run commands there with `--prefix` / `cwd`—never ask them to `cd` into a folder!
 
-- **Check current monthly & month-to-date infrastructure cost (any cloud/VPS platform) + AI token savings:**
-  `npm run agent:cost -- --fleet --live`
-- **Manage multiple agents (`add`, `list`, `pause`, `resume`, `remove`) or team specialist sub-agents (`add-role`, `pause-role`, `resume-role`, `remove-role`):**
-  `npm run agent:fleet -- <list|add|pause|resume|remove|add-role|pause-role|resume-role|remove-role> ...` (use `--share-host` on `add` to pack onto an existing VPS/VM for `$0.00/mo` extra infra!)
-- **Add a zero-code connector, Slack/webhook digest, or official MCP server:**
-  `npm run agent:connect -- <slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|webhook> [--target <id/url>] [--mcp]`
-- **Import or host a daily-updating Claude Artifact (`.html` or `.jsx`/`.tsx`):**
-  `npm run agent:artifact -- <path-to-artifact>` (saved in `agent/artifact/` and served live at `/` with `window.__LIFTOFF_DATA__`)
-- **Teach a new permanent rule or trigger self-improvement reflection:**
-  `node --experimental-strip-types src/cli.ts learn --rule "<rule>"` (or omit `--rule` to synthesize from recent overrides; `compact` compacts memory)
-- **Switch subscription account (e.g. personal -> company Team) or switch AI provider (`claude` | `codex` | `gemini`):**
+## Commands You Run Quietly on Their Behalf
+
+- **"What does this cost right now?" / "How much am I spending?" (`/cost`):**
+  Run `npm run --silent agent:cost -- --fleet --live` and translate into 3 friendly bullets:
+  1. **AI Token Bills:** `$0.00/mo` (included in their existing flat-rate subscription + mention estimated API token bills saved this month).
+  2. **Monthly & Month-to-Date Server Cost:** Plain-English server total across all their agents (shared servers counted once!).
+  3. **Easy Ways to Save:** e.g. pausing an idle GCP agent drops compute to `$0.00/mo`, or adding new agents on the same server costs `$0.00/mo` extra.
+- **"Add another agent" / "Pause my agent" / "Resume" / "Delete or stop an agent" (`/agents`, `/pause`):**
+  - List all agents: `npm run --silent agent:fleet -- list`
+  - Add another agent (default to `--share-host` when they already have a server so it costs `$0.00/mo` extra!):
+    `npm run --silent agent:fleet -- add "<Name>" --cli <claude|codex|gemini> --schedule "<plain English>" --share-host`
+  - Pause / resume an agent: `npm run --silent agent:fleet -- pause [slug]` or `resume [slug]`
+  - Remove an agent (ask simple confirmation first!): `npm run --silent agent:fleet -- remove <slug> --cloud`
+  - Manage specialist sub-agents in Team mode: `npm run --silent agent:fleet -- add-role | pause-role | resume-role | remove-role <role>`
+- **"Connect Slack / ClickUp / HubSpot / Linear / Notion" or "Move my Claude Artifact" (`/connect`):**
+  - Connectors & Slack digests: `npm run --silent agent:connect -- <slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|webhook> [--target <id/url>] [--mcp]`
+  - Host a `.html` or `.jsx` Claude Artifact live at `/`: `npm run --silent agent:artifact -- "<path>"`
+- **Teach a new permanent rule or review self-improvement:**
+  `node --experimental-strip-types src/cli.ts learn --rule "<rule>"`
+- **Switch subscription account (personal -> work) or switch AI provider (`claude` | `codex` | `gemini`):**
   `npm run agent:cloud -- switch-account [claude|codex|gemini]`
-- **Push updated rules, code, or schedule directly to Google Cloud (zero GitHub needed):**
-  `npm run agent:cloud -- deploy`
-- **Check health & live URL:** `npm run agent:doctor` and `npm run agent:cloud -- status`
-- **Read recent cloud logs:** `npm run agent:cloud -- logs`
-- **Trigger immediate cloud run:** `npm run agent:cloud -- run-now`
-- **Invite teammate to Google Sign-In dashboard:** `npm run agent:cloud -- share <email>`
-- **Remove teammate from dashboard:** `npm run agent:cloud -- revoke <email>`
-- **Update schedule in plain English:** Update `AGENT_SCHEDULE` in `agent.config.env` (e.g. `AGENT_SCHEDULE="Mondays and Thursdays at 9am"`) and run `npm run agent:cloud -- deploy`.
-- **Store external secret safely:** Pipe hidden terminal input into `npm run --silent agent:cloud -- add-secret <ENV_NAME>` (never write secret values into tracked files).
+- **Push updated rules, connectors, or schedule to the cloud (zero GitHub needed):**
+  `npm run agent:cloud -- deploy` (or `./deploy/deploy-ssh-vm.sh` for SSH servers)
+- **Check health, live URL, logs, or trigger an immediate run:**
+  `npm run agent:cloud -- status` | `logs` | `run-now`
+- **Share or revoke Google Sign-In dashboard access:**
+  `npm run agent:cloud -- share <email>` | `revoke <email>`
+- **Safely store an external API token (never put secrets in tracked files):**
+  Pipe hidden input into `npm run --silent agent:cloud -- add-secret <ENV_NAME>`.

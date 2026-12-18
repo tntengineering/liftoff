@@ -9,10 +9,23 @@ import {
   saveConnectorsConfig,
 } from "../agent/connectors.ts";
 import { runAgentPipeline } from "../agent/pipeline.ts";
-import { type AgentConfig, loadConfig } from "../config.ts";
+import {
+  addTeamRole,
+  loadTeamSpec,
+  removeTeamRole,
+  type RoleCliSetting,
+  setTeamRolePaused,
+} from "../agent/team.ts";
+import { type AgentConfig, type CliProvider, loadConfig } from "../config.ts";
 import { runOnboardingPreflight, saveWizardSettings } from "../onboarding/cloud-ops.ts";
 import { estimateAgentInfraCost, estimateFleetInfraCost } from "../onboarding/cost.ts";
-import { discoverFleetDirectories, setAgentPausedState } from "../onboarding/fleet.ts";
+import {
+  addFleetAgent,
+  discoverFleetDirectories,
+  listFleetAgents,
+  removeFleetAgent,
+  setAgentPausedState,
+} from "../onboarding/fleet.ts";
 import { importLocalAgentFolder } from "../onboarding/importer.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import {
@@ -31,6 +44,7 @@ import { authenticateRequest } from "./auth.ts";
 import { renderSetupWizardPage } from "./setup-wizard.ts";
 import {
   formatItemsCsv,
+  renderAgentsAndCostPage,
   renderItemDetailPage,
   renderItemsExplorerPage,
   renderMemoryPage,
@@ -640,6 +654,73 @@ export async function startUiServer(opts: {
         return;
       }
 
+      if (req.method === "POST" && pathname === "/agents/action") {
+        if (!viewer.isAdmin) {
+          sendJson(res, 403, { error: "Forbidden — operator admin email required" }, corsOrigin);
+          return;
+        }
+        const params = new URLSearchParams(await readRequestBody(req));
+        const action = (params.get("action") ?? "").trim();
+        try {
+          let flash = "Updated agent settings.";
+          if (action === "add") {
+            const name = (params.get("agent_name") ?? "").trim();
+            const cli = ((params.get("cli") ?? "claude").trim() || "claude") as CliProvider;
+            const schedule = (params.get("schedule") ?? "Weekdays at 8:30am").trim();
+            const shareHost = params.get("share_host") === "true";
+            const added = addFleetAgent({
+              name,
+              cli,
+              schedule,
+              shareHostFromDir: shareHost ? config.repoDir : undefined,
+            });
+            flash = `Created new agent "${added.name}" (${added.destDir})${
+              added.sharedHostSummary ? ` — ${added.sharedHostSummary}` : ""
+            }!`;
+          } else if (action === "pause" || action === "resume") {
+            const targetSlug = (params.get("slug") ?? config.slug).trim();
+            const resState = setAgentPausedState(targetSlug, action === "pause", {
+              cwd: config.repoDir,
+            });
+            if (targetSlug === config.slug) {
+              config.paused = resState.paused;
+            }
+            flash = `${resState.paused ? "Paused" : "Resumed"} ${resState.slug} (${resState.cloudActionTaken}).`;
+          } else if (action === "remove") {
+            const targetSlug = (params.get("slug") ?? "").trim();
+            const rm = removeFleetAgent(targetSlug, {
+              cwd: config.repoDir,
+              decommissionCloud: false,
+              purgeLocal: false,
+            });
+            flash = `Removed "${rm.slug}" from your active fleet list.`;
+          } else if (action === "add-role") {
+            const roleName = (params.get("role_name") ?? "").trim();
+            const cli = ((params.get("cli") ?? "inherit").trim() || "inherit") as RoleCliSetting;
+            const instructions = (params.get("instructions") ?? "").trim();
+            const addedRole = addTeamRole(config.repoDir, {
+              roleName,
+              cli,
+              instructions: instructions || undefined,
+            });
+            flash = `Added specialist sub-agent "${addedRole.roleName}"!`;
+          } else if (action === "pause-role" || action === "resume-role") {
+            const roleName = (params.get("role_name") ?? "").trim();
+            setTeamRolePaused(config.repoDir, roleName, action === "pause-role");
+            flash = `${action === "pause-role" ? "Paused" : "Resumed"} sub-agent "${roleName}".`;
+          } else if (action === "remove-role") {
+            const roleName = (params.get("role_name") ?? "").trim();
+            removeTeamRole(config.repoDir, roleName);
+            flash = `Removed sub-agent "${roleName}".`;
+          }
+          redirect(res, `/agents?flash=${encodeURIComponent(flash)}`);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          redirect(res, `/agents?flash=${encodeURIComponent(`Note: ${msg}`)}`);
+        }
+        return;
+      }
+
       if (req.method === "POST" && pathname === "/annotations") {
         if (!viewer.isAdmin) {
           sendJson(res, 403, { error: "Forbidden — operator admin email required" }, corsOrigin);
@@ -810,6 +891,25 @@ export async function startUiServer(opts: {
         } finally {
           db.close();
         }
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/agents") {
+        const fleet = listFleetAgents({ cwd: config.repoDir, includeCwd: true });
+        const teamSpec = loadTeamSpec(config.repoDir);
+        sendHtml(
+          res,
+          200,
+          renderAgentsAndCostPage({
+            agentName: config.name,
+            currentSlug: config.slug,
+            viewer,
+            fleetAgents: fleet.agents,
+            costReport: fleet.costReport,
+            teamSpec,
+            flashMessage,
+          }),
+        );
         return;
       }
 

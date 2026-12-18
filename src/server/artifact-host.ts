@@ -129,6 +129,7 @@ function buildTopControlBar(opts: {
       }
       <a href="/items" style="color:#93c5fd;text-decoration:none;">Items &amp; CSV</a>
       <a href="/memory" style="color:#93c5fd;text-decoration:none;">Memory &amp; Rules</a>
+      <a href="/agents" style="color:#93c5fd;text-decoration:none;">Agents &amp; Cost</a>
       <a href="/?native=1" style="color:#94a3b8;text-decoration:none;">Standard View</a>
     </div>
     <div style="display:flex;align-items:center;gap:10px;">
