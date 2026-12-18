@@ -23,9 +23,21 @@ export interface AgentConfig {
   paused: boolean;
   timezone: string;
   cli: CliProvider;
+  fallbackClis: CliProvider[];
   model?: string;
   mode: AgentExecutionMode;
   sandbox: SandboxMode;
+  actionQueue: {
+    enabled: boolean;
+    maxActionsPerRun: number;
+  };
+  watchdog: {
+    enabled: boolean;
+    maxStaleHours: number;
+    alertCooldownMinutes: number;
+    alertWebhookUrl?: string;
+    heartbeatPingUrl?: string;
+  };
   memory: {
     enabled: boolean;
     maxContextChars: number;
@@ -97,9 +109,15 @@ const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_PAUSED",
   "AGENT_TIMEZONE",
   "AGENT_CLI",
+  "AGENT_FALLBACK_CLIS",
   "AGENT_MODEL",
   "AGENT_MODE",
   "AGENT_SANDBOX",
+  "ACTION_QUEUE_ENABLED",
+  "ACTION_QUEUE_MAX_PER_RUN",
+  "WATCHDOG_ENABLED",
+  "WATCHDOG_MAX_STALE_HOURS",
+  "WATCHDOG_COOLDOWN_MINUTES",
   "AGENT_MEMORY_ENABLED",
   "AGENT_MAX_CONTEXT_CHARS",
   "AGENT_COMPACT_THRESHOLD",
@@ -245,13 +263,38 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   const slug = nonEmpty(env.AGENT_SLUG) ?? "my-agent";
   const name = nonEmpty(env.AGENT_NAME) ?? "Autonomous Agent";
   const timezone = nonEmpty(env.AGENT_TIMEZONE) ?? "America/New_York";
-  const cli = parseEnum<CliProvider>(
-    env.AGENT_CLI,
-    ["claude", "codex", "gemini", "ollama", "openai-compat", "opencode", "agy", "mock"],
+  const allowedClis: readonly CliProvider[] = [
     "claude",
-    "AGENT_CLI",
-  );
+    "codex",
+    "gemini",
+    "ollama",
+    "openai-compat",
+    "opencode",
+    "agy",
+    "mock",
+  ];
+  const cli = parseEnum<CliProvider>(env.AGENT_CLI, allowedClis, "claude", "AGENT_CLI");
+  const fallbackClis: CliProvider[] = [];
+  for (const part of (env.AGENT_FALLBACK_CLIS ?? "").split(",")) {
+    const clean = part.trim().toLowerCase();
+    if (!clean) continue;
+    const parsedFb = parseEnum<CliProvider>(clean, allowedClis, cli, "AGENT_FALLBACK_CLIS");
+    if (parsedFb !== cli && !fallbackClis.includes(parsedFb)) {
+      fallbackClis.push(parsedFb);
+    }
+  }
   const model = nonEmpty(env.AGENT_MODEL);
+
+  const actionMaxRaw = Number.parseInt(nonEmpty(env.ACTION_QUEUE_MAX_PER_RUN) ?? "5", 10);
+  const maxActionsPerRun =
+    Number.isFinite(actionMaxRaw) && actionMaxRaw >= 1 ? Math.min(25, actionMaxRaw) : 5;
+
+  const staleHoursRaw = Number.parseFloat(nonEmpty(env.WATCHDOG_MAX_STALE_HOURS) ?? "26");
+  const maxStaleHours =
+    Number.isFinite(staleHoursRaw) && staleHoursRaw > 0 ? staleHoursRaw : 26;
+  const cooldownRaw = Number.parseInt(nonEmpty(env.WATCHDOG_COOLDOWN_MINUTES) ?? "120", 10);
+  const alertCooldownMinutes =
+    Number.isFinite(cooldownRaw) && cooldownRaw >= 0 ? cooldownRaw : 120;
   const mode = parseEnum<AgentExecutionMode>(
     env.AGENT_MODE,
     ["pipeline", "workspace", "hybrid", "team"],
@@ -346,9 +389,21 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     paused: parseBool(env.AGENT_PAUSED, false),
     timezone,
     cli,
+    fallbackClis,
     model,
     mode,
     sandbox,
+    actionQueue: {
+      enabled: parseBool(env.ACTION_QUEUE_ENABLED, false),
+      maxActionsPerRun,
+    },
+    watchdog: {
+      enabled: parseBool(env.WATCHDOG_ENABLED, true),
+      maxStaleHours,
+      alertCooldownMinutes,
+      alertWebhookUrl: nonEmpty(env.WATCHDOG_ALERT_WEBHOOK_URL),
+      heartbeatPingUrl: nonEmpty(env.HEARTBEAT_PING_URL),
+    },
     memory: {
       enabled: parseBool(env.AGENT_MEMORY_ENABLED, true),
       maxContextChars,

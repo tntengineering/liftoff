@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   type BatchItemInput,
+  FailoverSubscriptionCliExecutor,
   type JsonSchema,
   ProcessSubscriptionCliExecutor,
   runStructuredBatchStep,
@@ -20,7 +21,12 @@ import {
 } from "../storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { collectSignals, type RawSignalItem, renderSignalPacket } from "./collector.ts";
+import { stageActionsForCompletedRun } from "./action-queue.ts";
 import { dispatchConfiguredNotifications } from "./connectors.ts";
+import {
+  recordWatchdogRunFailure,
+  recordWatchdogRunSuccess,
+} from "./watchdog.ts";
 import {
   buildEffectiveRubricAndContext,
   recordRunMemoryAndCompact,
@@ -76,6 +82,9 @@ export interface PipelineRunResult {
   retriedCount: number;
   gates: PublicationGateResult;
   publishedDbVersion?: string;
+  effectiveCli?: string;
+  failoverCount?: number;
+  stagedActionsCount?: number;
 }
 
 export function generateRunId(now = new Date()): string {
@@ -114,7 +123,16 @@ export async function runAgentPipeline(opts: {
   runId?: string;
 }): Promise<PipelineRunResult> {
   const { config, dryRun = false, force = false } = opts;
-  const executor = opts.executor ?? new ProcessSubscriptionCliExecutor();
+  const baseExecutor = opts.executor ?? new ProcessSubscriptionCliExecutor();
+  const failoverExec =
+    config.fallbackClis.length > 0
+      ? new FailoverSubscriptionCliExecutor({
+          inner: baseExecutor,
+          primaryCli: config.cli,
+          fallbackClis: config.fallbackClis,
+        })
+      : undefined;
+  const executor: SubscriptionCliExecutor = failoverExec ?? baseExecutor;
   const storage = opts.storage ?? createStorageAdapter(config);
 
   const startedAt = new Date().toISOString();
@@ -365,6 +383,20 @@ export async function runAgentPipeline(opts: {
         executor,
         workDir: runDir,
       });
+      const stagedActions = await stageActionsForCompletedRun({
+        config,
+        db,
+        executor,
+        workDir: runDir,
+        runId,
+        items,
+      });
+
+      const effectiveCli = failoverExec?.effectiveCli ?? config.cli;
+      const failoverEvents = failoverExec?.failoverEvents ?? [];
+      if (failoverEvents.length > 0) {
+        summaryMarkdown = `${summaryMarkdown}\n\n*(Completed via automatic failover: ${config.cli} -> ${effectiveCli})*`.trim();
+      }
 
       const finishedAt = new Date().toISOString();
       const itemsActionRequired = items.filter((i) => i.actionRequired).length;
@@ -374,7 +406,7 @@ export async function runAgentPipeline(opts: {
         startedAt,
         finishedAt,
         status: "completed",
-        cli: config.cli,
+        cli: effectiveCli,
         mode: config.mode,
         itemsTotal: items.length,
         itemsActionRequired,
@@ -386,6 +418,8 @@ export async function runAgentPipeline(opts: {
           mergedAnnotations: syncInfo.mergedAnnotations,
           activeLearnedRules: memoryContext.activeRulesCount + improveRes.activatedCount,
           proposedRules: improveRes.proposedCount,
+          stagedActionsProposed: stagedActions.length,
+          failoverCount: failoverEvents.length,
           memoryCompacted: compactRes.compacted,
         },
         data: {
@@ -509,6 +543,13 @@ export async function runAgentPipeline(opts: {
             }`,
           );
         }
+        await recordWatchdogRunSuccess({
+          config,
+          storage,
+          runId,
+          finishedAt,
+          failoverEvents,
+        });
       }
 
       await updateStage("completed", "Run completed and published", true);
@@ -523,6 +564,9 @@ export async function runAgentPipeline(opts: {
         retriedCount,
         gates,
         publishedDbVersion,
+        effectiveCli,
+        failoverCount: failoverEvents.length,
+        stagedActionsCount: stagedActions.length,
       };
     } catch (innerErr) {
       db.close();
@@ -531,6 +575,13 @@ export async function runAgentPipeline(opts: {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     await updateStage("failed", msg.slice(0, 240), true);
+    if (!dryRun) {
+      try {
+        await recordWatchdogRunFailure({ config, storage, err });
+      } catch {
+        // Non-fatal watchdog alert dispatch
+      }
+    }
     throw err;
   }
 }

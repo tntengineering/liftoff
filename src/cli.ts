@@ -5,11 +5,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { decideAndExecuteStagedAction } from "./agent/action-queue.ts";
 import {
   enableMcpPreset,
   loadConnectorsConfig,
   saveConnectorsConfig,
 } from "./agent/connectors.ts";
+import { runWatchdogHealthCheck } from "./agent/watchdog.ts";
 import {
   dispatchToPeerAgent,
   loadPeersConfig,
@@ -756,6 +758,54 @@ async function main(): Promise<void> {
     case "doctor": {
       await cmdDoctor(overrides);
       break;
+    }
+    case "watchdog": {
+      const config = loadConfig(overrides);
+      const storage = createStorageAdapter(config);
+      const report = await runWatchdogHealthCheck({
+        config,
+        storage,
+        executor: new ProcessSubscriptionCliExecutor(),
+      });
+      console.log(JSON.stringify(report, null, 2));
+      if (report.state === "critical") {
+        process.exitCode = 2;
+      }
+      break;
+    }
+    case "actions": {
+      const subAct = (positionals[1] ?? "list").toLowerCase();
+      const config = loadConfig(overrides);
+      const storage = createStorageAdapter(config);
+      const dbPath = path.join(config.dataDir, "agent.db");
+      await syncDatabaseFromStorage(dbPath, storage);
+
+      if (subAct === "list") {
+        const db = new AgentDatabase(dbPath);
+        try {
+          console.log(JSON.stringify(db.listStagedActions({ limit: 50 }), null, 2));
+        } finally {
+          db.close();
+        }
+        break;
+      }
+      if (subAct === "approve" || subAct === "dismiss") {
+        const actionId = positionals[2];
+        if (!actionId) {
+          throw new Error(`Usage: liftoff actions ${subAct} <action-id> [--target <https://...>]`);
+        }
+        const updated = await decideAndExecuteStagedAction({
+          dbPath,
+          storage,
+          actionId,
+          decision: subAct,
+          actorEmail: process.env.USER ?? "cli",
+          overrideTarget: values.target,
+        });
+        console.log(JSON.stringify(updated, null, 2));
+        break;
+      }
+      throw new Error("Usage: liftoff actions <list|approve|dismiss> [action-id] [--target <url>]");
     }
     case "compact": {
       const config = loadConfig(overrides);

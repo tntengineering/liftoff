@@ -10,6 +10,7 @@ import type {
   MemoryEntryRecord,
   PipelineStatus,
   RunRecord,
+  StagedActionRecord,
 } from "../storage/db.ts";
 import type { ViewerContext } from "./auth.ts";
 import {
@@ -24,7 +25,7 @@ function pageShell(opts: {
   title: string;
   agentName: string;
   viewer: ViewerContext;
-  activeNav: "overview" | "items" | "team" | "memory" | "agents";
+  activeNav: "overview" | "items" | "actions" | "team" | "memory" | "agents";
   flashMessage?: string;
   bodyHtml: string;
 }): string {
@@ -66,6 +67,7 @@ function pageShell(opts: {
       <div>
         <a href="/" class="${opts.activeNav === "overview" ? "active" : ""}">Overview</a>
         <a href="/items" class="${opts.activeNav === "items" ? "active" : ""}">Items Explorer</a>
+        <a href="/actions" class="${opts.activeNav === "actions" ? "active" : ""}">Actions</a>
         <a href="/team" class="${opts.activeNav === "team" ? "active" : ""}">Team &amp; Playbook</a>
         <a href="/memory" class="${opts.activeNav === "memory" ? "active" : ""}">Memory &amp; Learning</a>
         <a href="/agents" class="${opts.activeNav === "agents" ? "active" : ""}">Agents &amp; Cost</a>
@@ -1350,4 +1352,113 @@ export function formatItemsCsv(items: AgentItemRecord[]): string {
       .join(","),
   );
   return [header, ...rows].join("\n") + "\n";
+}
+
+export function renderActionQueuePage(opts: {
+  agentName: string;
+  viewer: ViewerContext;
+  actionQueueEnabled: boolean;
+  actions: StagedActionRecord[];
+  watchdogState?: string;
+  flashMessage?: string;
+}): string {
+  const { agentName, viewer, actionQueueEnabled, actions, watchdogState, flashMessage } = opts;
+  const pending = actions.filter((a) => a.status === "pending");
+  const history = actions.filter((a) => a.status !== "pending");
+
+  const pendingHtml =
+    pending.length === 0
+      ? `<p style="margin:0;color:#64748b;font-size:14px;">${
+          actionQueueEnabled
+            ? "No staged actions waiting for approval right now."
+            : 'Action Queue is currently disabled (opt-in). Set ACTION_QUEUE_ENABLED="true" in agent.config.env to have scheduled runs stage proposed actions here.'
+        }</p>`
+      : pending
+          .map(
+            (act) => `
+        <div style="border:1px solid #cbd5e1;border-radius:10px;padding:14px 16px;margin-bottom:12px;background:#f8fafc;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
+            <div>
+              <strong>${escapeHtml(act.title)}</strong>
+              <span style="margin-left:8px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#dbeafe;color:#1e40af;">${escapeHtml(act.kind)}</span>
+              ${act.itemId ? `<a class="link" href="/items/${encodeURIComponent(act.itemId)}" style="margin-left:8px;font-size:12px;">Item: ${escapeHtml(act.itemId)}</a>` : ""}
+            </div>
+            <span style="font-size:12px;color:#64748b;">Run <code>${escapeHtml(act.runId)}</code></span>
+          </div>
+          <div style="font-size:13px;color:#334155;margin:6px 0 10px;">${escapeHtml(act.rationale)}</div>
+          ${
+            viewer.canEdit
+              ? `<form method="POST" action="/actions/decide" style="display:grid;gap:8px;">
+                  <input type="hidden" name="action_id" value="${escapeHtml(act.id)}" />
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <label style="font-size:12px;font-weight:600;color:#475569;">Target URL:</label>
+                    <input type="text" name="target" value="${escapeHtml(act.target)}" placeholder="https://hooks.slack.com/... or webhook URL (optional if env var set)" style="flex:1;min-width:260px;" />
+                  </div>
+                  <textarea name="payload_json" rows="3" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;">${escapeHtml(
+                    JSON.stringify(act.payload, null, 2),
+                  )}</textarea>
+                  <div style="display:flex;gap:8px;">
+                    <button type="submit" name="decision" value="approve" class="btn" style="background:#15803d;">Approve &amp; Execute</button>
+                    <button type="submit" name="decision" value="dismiss" class="btn btn-secondary">Dismiss</button>
+                  </div>
+                </form>`
+              : `<pre style="margin:0;font-size:12px;background:#fff;padding:8px;border-radius:6px;border:1px solid #e2e8f0;">${escapeHtml(
+                  JSON.stringify(act.payload, null, 2),
+                )}</pre>`
+          }
+        </div>`,
+          )
+          .join("");
+
+  const historyHtml =
+    history.length === 0
+      ? `<p style="margin:0;color:#64748b;font-size:14px;">No executed or dismissed actions yet.</p>`
+      : `<table>
+          <thead>
+            <tr>
+              <th>Action</th>
+              <th>Kind</th>
+              <th>Status</th>
+              <th>Decided By</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${history
+              .map(
+                (h) => `<tr>
+                  <td><strong>${escapeHtml(h.title)}</strong><div style="font-size:12px;color:#64748b;">${escapeHtml(h.updatedAt)}</div></td>
+                  <td><code>${escapeHtml(h.kind)}</code></td>
+                  <td><strong>${escapeHtml(h.status.toUpperCase())}</strong></td>
+                  <td>${escapeHtml(h.decidedBy ?? "—")}</td>
+                  <td style="font-size:13px;">${escapeHtml(h.executionResult ?? "—")}</td>
+                </tr>`,
+              )
+              .join("")}
+          </tbody>
+        </table>`;
+
+  return pageShell({
+    title: "Approve & Execute Actions",
+    agentName,
+    viewer,
+    activeNav: "actions",
+    flashMessage,
+    bodyHtml: `
+      <div class="status-bar">
+        <span><strong>Human-in-the-Loop Action Queue:</strong> <code>${actionQueueEnabled ? "enabled" : "disabled (opt-in via ACTION_QUEUE_ENABLED=true)"}</code></span>
+        ${watchdogState ? `<span><strong>Watchdog Health:</strong> <code>${escapeHtml(watchdogState)}</code></span>` : ""}
+      </div>
+
+      <section class="panel">
+        <h2 style="margin:0 0 10px;font-size:17px;">Pending Approval (${pending.length})</h2>
+        ${pendingHtml}
+      </section>
+
+      <section class="panel">
+        <h2 style="margin:0 0 10px;font-size:17px;">Recent Action Audit Log (${history.length})</h2>
+        ${historyHtml}
+      </section>
+    `,
+  });
 }

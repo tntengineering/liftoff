@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { DatabaseSync } from "node:sqlite";
+import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
 import { loadConfig, parseEnvFileContent } from "../config.ts";
 import {
   discoverFleetDirectories,
@@ -353,6 +354,39 @@ export const LIFTOFF_MCP_TOOLS = [
       },
     },
   },
+  {
+    name: "liftoff_list_actions",
+    description:
+      "Lists human-in-the-loop staged actions proposed by your cloud agent (when ACTION_QUEUE_ENABLED=true) so you can review or approve them from local chat.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        agent: { type: "string", description: "Optional agent slug." },
+        status: {
+          type: "string",
+          enum: ["pending", "executed", "failed", "dismissed"],
+          description: "Optional status filter (defaults to pending).",
+        },
+      },
+    },
+  },
+  {
+    name: "liftoff_approve_action",
+    description:
+      "Approves & executes (or dismisses) a pending staged action by ID upon explicit user confirmation.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["action_id", "decision"],
+      properties: {
+        agent: { type: "string", description: "Optional agent slug." },
+        action_id: { type: "string", description: "Staged action ID (act-...)." },
+        decision: { type: "string", enum: ["approve", "dismiss"] },
+        target: { type: "string", description: "Optional target URL override." },
+      },
+    },
+  },
 ] as const;
 
 export interface McpServerContextOptions {
@@ -612,6 +646,62 @@ export async function executeLiftoffMcpTool(
         requestId: req.requestId,
         storage: storage.describe(),
       });
+    }
+
+    if (toolName === "liftoff_list_actions") {
+      const synced = await syncAgentDbForLocalMcp({
+        agentSlug: typeof args.agent === "string" ? args.agent : undefined,
+        forceRefresh: true,
+        cwd: ctx?.cwd,
+        homeDir: ctx?.homeDir,
+      });
+      if (!synced.dbPath) {
+        return mcpTextResult({ actions: [], note: "No database found yet." });
+      }
+      const statusFilter =
+        typeof args.status === "string"
+          ? (args.status as "pending" | "executed" | "failed" | "dismissed")
+          : "pending";
+      const db = new AgentDatabase(synced.dbPath, { readOnly: true });
+      try {
+        const actions = db.listStagedActions({ status: statusFilter, limit: 30 });
+        return mcpTextResult({ agent: synced.slug, count: actions.length, actions });
+      } finally {
+        db.close();
+      }
+    }
+
+    if (toolName === "liftoff_approve_action") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const config = loadConfig({
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: path.join(repoDir, ".agent-data"),
+      });
+      const storage = createStorageAdapter(config);
+      const synced = await syncAgentDbForLocalMcp({
+        agentSlug: config.slug,
+        forceRefresh: true,
+        cwd: ctx?.cwd,
+        homeDir: ctx?.homeDir,
+      });
+      if (!synced.dbPath) {
+        throw new Error("No agent database found yet.");
+      }
+      const actionId = String(args.action_id ?? "").trim();
+      const decision = args.decision === "dismiss" ? "dismiss" : "approve";
+      const updated = await decideAndExecuteStagedAction({
+        dbPath: synced.dbPath,
+        storage,
+        actionId,
+        decision,
+        actorEmail: `${process.env.USER || "local-chat"}@local-mcp`,
+        overrideTarget: typeof args.target === "string" ? args.target : undefined,
+      });
+      syncedCache.delete(`${repoDir}::${config.slug}`);
+      return mcpTextResult(updated);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

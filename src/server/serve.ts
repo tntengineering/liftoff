@@ -3,11 +3,13 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
 import {
   enableMcpPreset,
   loadConnectorsConfig,
   saveConnectorsConfig,
 } from "../agent/connectors.ts";
+import { runWatchdogHealthCheck, type WatchdogStatusReport } from "../agent/watchdog.ts";
 import {
   loadPeersConfig,
   removePeerAgent,
@@ -81,6 +83,7 @@ import {
 import { renderSetupWizardPage } from "./setup-wizard.ts";
 import {
   formatItemsCsv,
+  renderActionQueuePage,
   renderAgentsAndCostPage,
   renderItemDetailPage,
   renderItemsExplorerPage,
@@ -839,6 +842,135 @@ export async function startUiServer(opts: {
         return;
       }
 
+      if (req.method === "GET" && pathname === "/api/watchdog") {
+        const probe = reqUrl.searchParams.get("probe") === "1";
+        if (!probe && storage.kind !== "none") {
+          const cachedWd = await storage.getObject(STORAGE_KEYS.watchdogStatus);
+          if (cachedWd) {
+            sendJson(res, 200, JSON.parse(cachedWd.data.toString("utf8")), corsOrigin);
+            return;
+          }
+        }
+        const report = await runWatchdogHealthCheck({
+          config,
+          storage,
+          executor: new ProcessSubscriptionCliExecutor(),
+        });
+        sendJson(res, 200, report, corsOrigin);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/actions") {
+        const hasDb = await ensureSyncedDb(forceRefresh);
+        if (!hasDb) {
+          sendJson(res, 200, { enabled: config.actionQueue.enabled, actions: [] }, corsOrigin);
+          return;
+        }
+        const db = new AgentDatabase(serveDbPath, { readOnly: true });
+        try {
+          // Also overlay any append-only action decision objects not yet compacted into remote db
+          const actionKeys =
+            storage.kind !== "none"
+              ? await storage.listObjects(`${STORAGE_KEYS.actionDecisionsPrefix}/`)
+              : [];
+          const byId = new Map(db.listStagedActions({ limit: 60 }).map((a) => [a.id, a]));
+          for (const key of actionKeys) {
+            if (!key.endsWith(".json")) continue;
+            const rawObj = await storage.getObject(key);
+            if (!rawObj) continue;
+            try {
+              const parsed = JSON.parse(rawObj.data.toString("utf8")) as { id?: string } & Record<
+                string,
+                unknown
+              >;
+              if (parsed.id) byId.set(parsed.id, parsed as never);
+            } catch {
+              // ignore
+            }
+          }
+          sendJson(
+            res,
+            200,
+            { enabled: config.actionQueue.enabled, actions: [...byId.values()] },
+            corsOrigin,
+          );
+        } finally {
+          db.close();
+        }
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/actions/decide") {
+        if (!viewer.canEdit) {
+          sendJson(res, 403, { error: "Forbidden — editor or admin role required" }, corsOrigin);
+          return;
+        }
+        await ensureSyncedDb(true);
+        const rawBody = await readRequestBody(req);
+        const contentType = req.headers["content-type"] ?? "";
+        let actionId = "";
+        let decision: "approve" | "dismiss" = "approve";
+        let overrideTarget: string | undefined;
+        let overridePayload: Record<string, unknown> | undefined;
+
+        if (contentType.includes("application/json")) {
+          const parsed = JSON.parse(rawBody) as {
+            action_id?: string;
+            decision?: string;
+            target?: string;
+            payload?: Record<string, unknown>;
+          };
+          actionId = (parsed.action_id ?? "").trim();
+          decision = parsed.decision === "dismiss" ? "dismiss" : "approve";
+          overrideTarget = parsed.target;
+          overridePayload = parsed.payload;
+        } else {
+          const params = new URLSearchParams(rawBody);
+          actionId = (params.get("action_id") ?? "").trim();
+          decision = params.get("decision") === "dismiss" ? "dismiss" : "approve";
+          overrideTarget = params.get("target") ?? undefined;
+          const payloadRaw = (params.get("payload_json") ?? "").trim();
+          if (payloadRaw) {
+            overridePayload = JSON.parse(payloadRaw) as Record<string, unknown>;
+          }
+        }
+
+        try {
+          const updated = await decideAndExecuteStagedAction({
+            dbPath: serveDbPath,
+            storage,
+            actionId,
+            decision,
+            actorEmail: viewer.email,
+            overrideTarget,
+            overridePayload,
+          });
+          await recordTeamActivity(storage, config, {
+            actorEmail: viewer.email,
+            kind: "override",
+            summary: `${decision === "approve" ? "Approved & executed" : "Dismissed"} staged action "${updated.title}" (${updated.status})`,
+          });
+          if (req.headers.accept?.includes("application/json") || contentType.includes("application/json")) {
+            sendJson(res, 200, updated, corsOrigin);
+          } else {
+            redirect(
+              res,
+              `/actions?flash=${encodeURIComponent(
+                `${updated.title}: ${updated.executionResult ?? updated.status}`,
+              )}`,
+            );
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (req.headers.accept?.includes("application/json") || contentType.includes("application/json")) {
+            sendJson(res, 400, { error: msg }, corsOrigin);
+          } else {
+            redirect(res, `/actions?flash=${encodeURIComponent(`Note: ${msg}`)}`);
+          }
+        }
+        return;
+      }
+
       if (req.method === "GET" && pathname === "/api/data") {
         const hasDb = await ensureSyncedDb(forceRefresh);
         const pipelineStatus = await readPipelineStatus();
@@ -1593,6 +1725,68 @@ export async function startUiServer(opts: {
             flashMessage,
           }),
         );
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/actions") {
+        let wdState: string | undefined;
+        if (storage.kind !== "none") {
+          const wdObj = await storage.getObject(STORAGE_KEYS.watchdogStatus);
+          if (wdObj) {
+            try {
+              wdState = (JSON.parse(wdObj.data.toString("utf8")) as WatchdogStatusReport).state;
+            } catch {
+              // ignore
+            }
+          }
+        }
+        if (!hasDb) {
+          sendHtml(
+            res,
+            200,
+            renderActionQueuePage({
+              agentName: config.name,
+              viewer,
+              actionQueueEnabled: config.actionQueue.enabled,
+              actions: [],
+              watchdogState: wdState,
+              flashMessage,
+            }),
+          );
+          return;
+        }
+        const db = new AgentDatabase(serveDbPath, { readOnly: true });
+        try {
+          const byId = new Map(db.listStagedActions({ limit: 60 }).map((a) => [a.id, a]));
+          if (storage.kind !== "none") {
+            const actionKeys = await storage.listObjects(`${STORAGE_KEYS.actionDecisionsPrefix}/`);
+            for (const key of actionKeys) {
+              if (!key.endsWith(".json")) continue;
+              const rawObj = await storage.getObject(key);
+              if (!rawObj) continue;
+              try {
+                const parsed = JSON.parse(rawObj.data.toString("utf8")) as { id: string } & never;
+                if (parsed.id) byId.set(parsed.id, parsed);
+              } catch {
+                // ignore
+              }
+            }
+          }
+          sendHtml(
+            res,
+            200,
+            renderActionQueuePage({
+              agentName: config.name,
+              viewer,
+              actionQueueEnabled: config.actionQueue.enabled,
+              actions: [...byId.values()],
+              watchdogState: wdState,
+              flashMessage,
+            }),
+          );
+        } finally {
+          db.close();
+        }
         return;
       }
 

@@ -50,6 +50,8 @@ export const STORAGE_KEYS = {
   sharedArtifact: "multiplayer/artifact.json",
   artifactKv: "multiplayer/artifact-kv.json",
   viewRemixRequest: "multiplayer/remix-request.json",
+  watchdogStatus: "status/watchdog.json",
+  actionDecisionsPrefix: "actions/decisions",
   latestHtml: "latest/report.html",
   latestData: "latest/data.json",
 } as const;

@@ -66,6 +66,30 @@ export interface LearnedRuleRecord {
   approvedBy?: string;
 }
 
+export type StagedActionKind =
+  | "slack_message"
+  | "teams_message"
+  | "webhook_post"
+  | "http_request";
+
+export type StagedActionStatus = "pending" | "executed" | "failed" | "dismissed";
+
+export interface StagedActionRecord {
+  id: string;
+  runId: string;
+  itemId: string;
+  createdAt: string;
+  updatedAt: string;
+  status: StagedActionStatus;
+  kind: StagedActionKind;
+  title: string;
+  rationale: string;
+  target: string;
+  payload: Record<string, unknown>;
+  decidedBy?: string;
+  executionResult?: string;
+}
+
 export interface PipelineStatus {
   state: "idle" | "running" | "completed" | "held" | "failed";
   stage: string;
@@ -166,6 +190,23 @@ CREATE TABLE IF NOT EXISTS learned_rules (
   approved_by TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_learned_rules_status ON learned_rules(status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS staged_actions (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  item_id TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  action_kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  rationale TEXT NOT NULL DEFAULT '',
+  target TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  decided_by TEXT NOT NULL DEFAULT '',
+  execution_result TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_staged_actions_status ON staged_actions(status, created_at DESC);
 `;
 
 /**
@@ -683,6 +724,83 @@ export class AgentDatabase {
     }));
   }
 
+  // --- Optional Human-in-the-Loop Staged Action Queue ---
+
+  upsertStagedAction(action: StagedActionRecord): void {
+    this.db
+      .prepare(
+        `INSERT INTO staged_actions (
+          id, run_id, item_id, created_at, updated_at, status, action_kind,
+          title, rationale, target, payload_json, decided_by, execution_result
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          updated_at = excluded.updated_at,
+          status = excluded.status,
+          title = excluded.title,
+          rationale = excluded.rationale,
+          target = excluded.target,
+          payload_json = excluded.payload_json,
+          decided_by = excluded.decided_by,
+          execution_result = excluded.execution_result`,
+      )
+      .run(
+        action.id,
+        action.runId,
+        action.itemId,
+        action.createdAt,
+        action.updatedAt,
+        action.status,
+        action.kind,
+        scrubSecrets(action.title),
+        scrubSecrets(action.rationale),
+        scrubSecrets(action.target),
+        JSON.stringify(scrubJsonValue(action.payload)),
+        scrubSecrets(action.decidedBy ?? ""),
+        scrubSecrets(action.executionResult ?? ""),
+      );
+  }
+
+  getStagedAction(id: string): StagedActionRecord | undefined {
+    const row = this.db
+      .prepare("SELECT * FROM staged_actions WHERE id = ?")
+      .get(id) as Record<string, unknown> | undefined;
+    return row ? this.mapStagedActionRow(row) : undefined;
+  }
+
+  listStagedActions(opts?: { status?: StagedActionStatus; limit?: number }): StagedActionRecord[] {
+    const limit = opts?.limit ?? 50;
+    const rows = (
+      opts?.status
+        ? this.db
+            .prepare(
+              "SELECT * FROM staged_actions WHERE status = ? ORDER BY created_at DESC LIMIT ?",
+            )
+            .all(opts.status, limit)
+        : this.db
+            .prepare("SELECT * FROM staged_actions ORDER BY created_at DESC LIMIT ?")
+            .all(limit)
+    ) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapStagedActionRow(r));
+  }
+
+  private mapStagedActionRow(r: Record<string, unknown>): StagedActionRecord {
+    return {
+      id: String(r.id ?? ""),
+      runId: String(r.run_id ?? ""),
+      itemId: String(r.item_id ?? ""),
+      createdAt: String(r.created_at ?? ""),
+      updatedAt: String(r.updated_at ?? ""),
+      status: (r.status as StagedActionStatus) ?? "pending",
+      kind: (r.action_kind as StagedActionKind) ?? "webhook_post",
+      title: String(r.title ?? ""),
+      rationale: String(r.rationale ?? ""),
+      target: String(r.target ?? ""),
+      payload: JSON.parse(String(r.payload_json ?? "{}")) as Record<string, unknown>,
+      decidedBy: String(r.decided_by ?? "") || undefined,
+      executionResult: String(r.execution_result ?? "") || undefined,
+    };
+  }
+
   // --- Publication Gate Scanner & VACUUM INTO Compaction ---
 
   scanForSecrets(): SecretFinding[] {
@@ -695,6 +813,7 @@ export class AgentDatabase {
       { label: "kv_state", sql: "SELECT value_json FROM kv_state" },
       { label: "memory_entries", sql: "SELECT summary, key_changes_json FROM memory_entries" },
       { label: "learned_rules", sql: "SELECT rule_text, rationale FROM learned_rules" },
+      { label: "staged_actions", sql: "SELECT title, rationale, target, payload_json, execution_result FROM staged_actions" },
     ];
     for (const check of checks) {
       const rows = this.db.prepare(check.sql).all() as Array<Record<string, unknown>>;
@@ -816,6 +935,29 @@ export async function syncDatabaseFromStorage(
           }
         } catch {
           // Ignore malformed annotation object
+        }
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  // Merge append-only staged action decisions/executions written from stateless UI servers
+  const actionKeys = await storage.listObjects(`${STORAGE_KEYS.actionDecisionsPrefix}/`);
+  if (actionKeys.length > 0) {
+    const db = new AgentDatabase(dbPath);
+    try {
+      for (const key of actionKeys) {
+        if (!key.endsWith(".json")) continue;
+        const rawObj = await storage.getObject(key);
+        if (!rawObj) continue;
+        try {
+          const parsed = JSON.parse(rawObj.data.toString("utf8")) as StagedActionRecord;
+          if (parsed.id && parsed.runId && parsed.status) {
+            db.upsertStagedAction(parsed);
+          }
+        } catch {
+          // Ignore malformed action record
         }
       }
     } finally {

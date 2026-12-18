@@ -1,0 +1,438 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { SubscriptionCliExecutor } from "../cli-runner/executor.ts";
+import type { CliFailoverEvent } from "../cli-runner/failover.ts";
+import type { AgentConfig, CliProvider } from "../config.ts";
+import { scrubSecrets } from "../security/redact.ts";
+import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
+import { AgentDatabase } from "../storage/db.ts";
+import { loadConnectorsConfig } from "./connectors.ts";
+
+export type WatchdogIssueKind =
+  | "subscription_auth_expired"
+  | "connector_auth_failed"
+  | "quota_exhausted"
+  | "stale_heartbeat"
+  | "pipeline_exception";
+
+export interface WatchdogIssue {
+  kind: WatchdogIssueKind;
+  severity: "warning" | "critical";
+  summary: string;
+  remediation: string;
+}
+
+export interface WatchdogStatusReport {
+  agentSlug: string;
+  agentName: string;
+  state: "healthy" | "degraded" | "critical" | "paused";
+  checkedAt: string;
+  lastRunId?: string;
+  lastRunFinishedAt?: string;
+  hoursSinceLastRun?: number;
+  cliChecks: Array<{
+    cli: CliProvider;
+    role: "primary" | "fallback";
+    authenticated: boolean;
+    detail: string;
+    loginHint: string;
+  }>;
+  issues: WatchdogIssue[];
+  lastAlertSentAt?: Record<string, string>;
+}
+
+export function classifyPipelineErrorToIssue(
+  err: unknown,
+  config: AgentConfig,
+): WatchdogIssue {
+  const rawMsg = scrubSecrets(err instanceof Error ? err.message : String(err));
+  const lower = rawMsg.toLowerCase();
+
+  if (
+    lower.includes("subscription cli") ||
+    lower.includes("not authenticated") ||
+    lower.includes("not logged in") ||
+    lower.includes("oauth")
+  ) {
+    return {
+      kind: "subscription_auth_expired",
+      severity: "critical",
+      summary: `AI subscription login expired or missing for "${config.cli}": ${rawMsg.slice(0, 180)}`,
+      remediation: `Run './deploy/connect-subscription.sh --switch --cli ${config.cli}' (or type /switch-account) to refresh your browser session.`,
+    };
+  }
+
+  if (lower.includes("http 401") || lower.includes("http 403") || lower.includes("requires ")) {
+    return {
+      kind: "connector_auth_failed",
+      severity: "critical",
+      summary: `External connector authentication failed: ${rawMsg.slice(0, 180)}`,
+      remediation: "Rotate or add the expired API token via '/secrets' (or 'npm run agent:cloud -- add-secret <ENV_NAME>').",
+    };
+  }
+
+  if (lower.includes("rate limit") || lower.includes("quota") || lower.includes("429")) {
+    return {
+      kind: "quota_exhausted",
+      severity: "warning",
+      summary: `Subscription usage cap hit on "${config.cli}": ${rawMsg.slice(0, 180)}`,
+      remediation:
+        'Configure AGENT_FALLBACK_CLIS="codex,gemini,ollama" in agent.config.env so runs fail over automatically when a window fills up.',
+    };
+  }
+
+  return {
+    kind: "pipeline_exception",
+    severity: "critical",
+    summary: `Scheduled run failed: ${rawMsg.slice(0, 200)}`,
+    remediation: "Inspect logs with '/status' or 'npm run agent:cloud -- logs'.",
+  };
+}
+
+async function readPreviousWatchdogStatus(
+  storage: StorageAdapter,
+): Promise<WatchdogStatusReport | null> {
+  if (storage.kind === "none") return null;
+  try {
+    const obj = await storage.getObject(STORAGE_KEYS.watchdogStatus);
+    if (!obj) return null;
+    return JSON.parse(obj.data.toString("utf8")) as WatchdogStatusReport;
+  } catch {
+    return null;
+  }
+}
+
+async function dispatchWatchdogAlert(opts: {
+  config: AgentConfig;
+  storage: StorageAdapter;
+  issues: WatchdogIssue[];
+  prevAlertMap?: Record<string, string>;
+}): Promise<Record<string, string>> {
+  const { config, issues } = opts;
+  const alertMap: Record<string, string> = { ...(opts.prevAlertMap ?? {}) };
+  if (!config.watchdog.enabled || issues.length === 0) {
+    return alertMap;
+  }
+
+  const nowMs = Date.now();
+  const cooldownMs = config.watchdog.alertCooldownMinutes * 60_000;
+  const unsentIssues = issues.filter((iss) => {
+    const prevIso = alertMap[iss.kind];
+    if (!prevIso || cooldownMs <= 0) return true;
+    const elapsed = nowMs - Date.parse(prevIso);
+    return !Number.isFinite(elapsed) || elapsed >= cooldownMs;
+  });
+
+  if (unsentIssues.length === 0) {
+    return alertMap;
+  }
+
+  const textLines = [
+    `*[Watchdog Alert] ${config.name} (${config.slug})*`,
+    ...unsentIssues.map(
+      (i) => `• *[${i.severity.toUpperCase()}]* ${i.summary}\n  _Fix:_ ${i.remediation}`,
+    ),
+  ];
+  const alertText = scrubSecrets(textLines.join("\n"));
+
+  const targets: Array<{ kind: "slack" | "teams" | "webhook"; url: string }> = [];
+  if (config.watchdog.alertWebhookUrl) {
+    targets.push({ kind: "webhook", url: config.watchdog.alertWebhookUrl });
+  }
+
+  const connCfg = loadConnectorsConfig(config.repoDir);
+  for (const sink of connCfg.notifications) {
+    if (sink.enabled === false) continue;
+    if (sink.type === "slack-webhook") {
+      const u = (process.env[sink.webhookEnvVar ?? "SLACK_WEBHOOK_URL"] ?? "").trim();
+      if (u) targets.push({ kind: "slack", url: u });
+    } else if (sink.type === "teams-webhook") {
+      const u = (process.env[sink.webhookEnvVar ?? "TEAMS_WEBHOOK_URL"] ?? "").trim();
+      if (u) targets.push({ kind: "teams", url: u });
+    } else if (sink.type === "webhook") {
+      const u = (sink.url ?? (sink.urlEnvVar ? process.env[sink.urlEnvVar] : "") ?? "").trim();
+      if (u) targets.push({ kind: "webhook", url: u });
+    }
+  }
+
+  let deliveredAny = false;
+  for (const tgt of targets) {
+    try {
+      const body =
+        tgt.kind === "slack"
+          ? { text: alertText }
+          : tgt.kind === "teams"
+            ? {
+                "@type": "MessageCard",
+                "@context": "http://schema.org/extensions",
+                themeColor: "E11D48",
+                title: `Watchdog Alert — ${config.name}`,
+                text: alertText.replace(/\n/g, "<br/>"),
+              }
+            : {
+                event: "liftoff.watchdog_alert",
+                agent: { slug: config.slug, name: config.name },
+                checkedAt: new Date(nowMs).toISOString(),
+                text: alertText,
+                issues: unsentIssues,
+              };
+      const resp = await fetch(tgt.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (resp.ok) deliveredAny = true;
+    } catch {
+      // Best-effort alert delivery
+    }
+  }
+
+  if (deliveredAny) {
+    const nowIso = new Date(nowMs).toISOString();
+    for (const iss of unsentIssues) {
+      alertMap[iss.kind] = nowIso;
+    }
+  }
+
+  return alertMap;
+}
+
+/**
+ * Records a successful (or fallback-rescued) pipeline run in Watchdog telemetry and pings any
+ * configured external dead-man's-switch URL (`HEARTBEAT_PING_URL`).
+ */
+export async function recordWatchdogRunSuccess(opts: {
+  config: AgentConfig;
+  storage: StorageAdapter;
+  runId: string;
+  finishedAt: string;
+  failoverEvents?: readonly CliFailoverEvent[];
+}): Promise<void> {
+  const { config, storage, runId, finishedAt, failoverEvents = [] } = opts;
+  const prev = await readPreviousWatchdogStatus(storage);
+  const issues: WatchdogIssue[] = [];
+
+  if (failoverEvents.length > 0) {
+    const first = failoverEvents[0]!;
+    issues.push({
+      kind: "quota_exhausted",
+      severity: "warning",
+      summary: `Primary CLI "${first.fromCli}" failed over to "${first.toCli}" (${first.reason}). Run succeeded on backup model.`,
+      remediation: `Check "${first.fromCli}" subscription login or quota window ('./deploy/connect-subscription.sh --switch --cli ${first.fromCli}').`,
+    });
+  }
+
+  const lastAlertSentAt =
+    issues.length > 0
+      ? await dispatchWatchdogAlert({
+          config,
+          storage,
+          issues,
+          prevAlertMap: prev?.lastAlertSentAt,
+        })
+      : prev?.lastAlertSentAt;
+
+  const status: WatchdogStatusReport = {
+    agentSlug: config.slug,
+    agentName: config.name,
+    state: issues.length > 0 ? "degraded" : "healthy",
+    checkedAt: finishedAt,
+    lastRunId: runId,
+    lastRunFinishedAt: finishedAt,
+    hoursSinceLastRun: 0,
+    cliChecks: [],
+    issues,
+    lastAlertSentAt,
+  };
+
+  if (storage.kind !== "none") {
+    await storage.putObject(STORAGE_KEYS.watchdogStatus, JSON.stringify(status, null, 2), {
+      contentType: "application/json",
+    });
+  }
+
+  if (config.watchdog.heartbeatPingUrl) {
+    try {
+      await fetch(config.watchdog.heartbeatPingUrl, {
+        method: "GET",
+        signal: AbortSignal.timeout(8_000),
+      });
+    } catch {
+      // Non-fatal external heartbeat ping
+    }
+  }
+}
+
+/**
+ * Records an immediate pipeline failure in Watchdog telemetry and dispatches alerts.
+ */
+export async function recordWatchdogRunFailure(opts: {
+  config: AgentConfig;
+  storage: StorageAdapter;
+  err: unknown;
+}): Promise<WatchdogStatusReport> {
+  const { config, storage, err } = opts;
+  const prev = await readPreviousWatchdogStatus(storage);
+  const issue = classifyPipelineErrorToIssue(err, config);
+  const lastAlertSentAt = await dispatchWatchdogAlert({
+    config,
+    storage,
+    issues: [issue],
+    prevAlertMap: prev?.lastAlertSentAt,
+  });
+
+  const report: WatchdogStatusReport = {
+    agentSlug: config.slug,
+    agentName: config.name,
+    state: issue.severity === "critical" ? "critical" : "degraded",
+    checkedAt: new Date().toISOString(),
+    lastRunId: prev?.lastRunId,
+    lastRunFinishedAt: prev?.lastRunFinishedAt,
+    cliChecks: [],
+    issues: [issue],
+    lastAlertSentAt,
+  };
+
+  if (storage.kind !== "none") {
+    await storage.putObject(STORAGE_KEYS.watchdogStatus, JSON.stringify(report, null, 2), {
+      contentType: "application/json",
+    });
+  }
+
+  return report;
+}
+
+/**
+ * Standalone Silent-Failure Heartbeat & Token-Expiry Watchdog check (`liftoff watchdog` / `/api/watchdog`):
+ * 1. Verifies primary + fallback CLI OAuth tokens haven't silently expired.
+ * 2. Verifies the most recent scheduled run completed within `WATCHDOG_MAX_STALE_HOURS`.
+ * 3. Sends deduplicated Slack/Teams/Webhook alerts if any check is unhealthy.
+ */
+export async function runWatchdogHealthCheck(opts: {
+  config: AgentConfig;
+  storage: StorageAdapter;
+  executor: SubscriptionCliExecutor;
+  now?: Date;
+}): Promise<WatchdogStatusReport> {
+  const { config, storage, executor } = opts;
+  const now = opts.now ?? new Date();
+  const prev = await readPreviousWatchdogStatus(storage);
+
+  if (config.paused) {
+    return {
+      agentSlug: config.slug,
+      agentName: config.name,
+      state: "paused",
+      checkedAt: now.toISOString(),
+      cliChecks: [],
+      issues: [],
+      lastAlertSentAt: prev?.lastAlertSentAt,
+    };
+  }
+
+  const cliChecks: WatchdogStatusReport["cliChecks"] = [];
+  const primaryAuth = await executor.checkAuthStatus(config.cli);
+  cliChecks.push({
+    cli: config.cli,
+    role: "primary",
+    authenticated: primaryAuth.authenticated,
+    detail: primaryAuth.detail,
+    loginHint: primaryAuth.loginHint,
+  });
+
+  for (const fb of config.fallbackClis) {
+    const fbAuth = await executor.checkAuthStatus(fb);
+    cliChecks.push({
+      cli: fb,
+      role: "fallback",
+      authenticated: fbAuth.authenticated,
+      detail: fbAuth.detail,
+      loginHint: fbAuth.loginHint,
+    });
+  }
+
+  const issues: WatchdogIssue[] = [];
+  const anyFallbackReady = cliChecks.some((c) => c.role === "fallback" && c.authenticated);
+
+  if (!primaryAuth.authenticated) {
+    issues.push({
+      kind: "subscription_auth_expired",
+      severity: anyFallbackReady ? "warning" : "critical",
+      summary: anyFallbackReady
+        ? `Primary CLI "${config.cli}" token is unauthenticated (${primaryAuth.detail}), though fallback CLI is ready.`
+        : `Primary CLI "${config.cli}" token is unauthenticated (${primaryAuth.detail}) and no fallback CLI is ready.`,
+      remediation: primaryAuth.loginHint,
+    });
+  }
+
+  // Inspect latest completed run timestamp in local SQLite or remote pipeline status
+  let lastRunId: string | undefined = prev?.lastRunId;
+  let lastRunFinishedAt: string | undefined = prev?.lastRunFinishedAt;
+
+  const dbPath = path.join(config.dataDir, "agent.db");
+  if (fs.existsSync(dbPath)) {
+    const db = new AgentDatabase(dbPath, { readOnly: true });
+    try {
+      const latest = db.getRun();
+      if (latest?.finishedAt) {
+        lastRunId = latest.runId;
+        lastRunFinishedAt = latest.finishedAt;
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  let hoursSinceLastRun: number | undefined;
+  if (lastRunFinishedAt) {
+    const elapsedMs = now.getTime() - Date.parse(lastRunFinishedAt);
+    if (Number.isFinite(elapsedMs) && elapsedMs >= 0) {
+      hoursSinceLastRun = Math.round((elapsedMs / 3_600_000) * 100) / 100;
+      if (hoursSinceLastRun > config.watchdog.maxStaleHours) {
+        issues.push({
+          kind: "stale_heartbeat",
+          severity: "critical",
+          summary: `Silent schedule miss detected: last run (${lastRunId ?? "unknown"}) finished ${hoursSinceLastRun}h ago (threshold: ${config.watchdog.maxStaleHours}h).`,
+          remediation:
+            "Check runner VM status with '/status' or restart the timer via 'npm run agent:cloud -- run-now'.",
+        });
+      }
+    }
+  }
+
+  const lastAlertSentAt = await dispatchWatchdogAlert({
+    config,
+    storage,
+    issues,
+    prevAlertMap: prev?.lastAlertSentAt,
+  });
+
+  const hasCritical = issues.some((i) => i.severity === "critical");
+  const state: WatchdogStatusReport["state"] = hasCritical
+    ? "critical"
+    : issues.length > 0
+      ? "degraded"
+      : "healthy";
+
+  const report: WatchdogStatusReport = {
+    agentSlug: config.slug,
+    agentName: config.name,
+    state,
+    checkedAt: now.toISOString(),
+    lastRunId,
+    lastRunFinishedAt,
+    hoursSinceLastRun,
+    cliChecks,
+    issues,
+    lastAlertSentAt,
+  };
+
+  if (storage.kind !== "none") {
+    await storage.putObject(STORAGE_KEYS.watchdogStatus, JSON.stringify(report, null, 2), {
+      contentType: "application/json",
+    });
+  }
+
+  return report;
+}

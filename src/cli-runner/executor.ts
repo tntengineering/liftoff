@@ -1045,6 +1045,26 @@ export class MockSubscriptionCliExecutor implements SubscriptionCliExecutor {
       return { proposed_rules };
     }
 
+    // Deterministic mock support for Optional Human-in-the-Loop Action Queue schema
+    if (req.schema.properties?.proposed_actions) {
+      const itemLines = [
+        ...req.prompt.matchAll(/^- \[([A-Z]+)\] (\S+) \((.+?)\) — nextStep=(.+)$/gm),
+      ];
+      const proposed_actions = itemLines.slice(0, 3).map((m) => ({
+        item_id: m[2] ?? "item-1",
+        kind: "webhook_post",
+        title: `Execute follow-up for ${m[2] ?? "item"}`,
+        rationale: `${m[1] ?? "HIGH"} priority item requires action: ${m[4] ?? "follow up"}`,
+        target: "",
+        payload: {
+          itemId: m[2] ?? "item-1",
+          headline: m[3] ?? "",
+          recommendedAction: m[4] ?? "",
+        },
+      }));
+      return { proposed_actions };
+    }
+
     return {};
   }
 
