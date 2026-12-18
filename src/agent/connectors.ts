@@ -522,7 +522,7 @@ function getNestedValue(obj: unknown, dotPath: string): unknown {
 
 async function fetchFromSource(
   src: ConnectorSourceSpec,
-  _db: AgentDatabase,
+  db: AgentDatabase,
   config: AgentConfig,
 ): Promise<RawSignalItem[]> {
   if (src.enabled === false) return [];
