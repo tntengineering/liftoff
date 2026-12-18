@@ -72,19 +72,29 @@ What happens automatically:
 
 ---
 
-## 4. Retaining Context & Continuing Mid-Task When an Account Runs Out of Usage
+## 4. Multi-Account Bounce-Back Chains, Usage Alerts & Mid-Task Continuation
 
-What happens if an agent is working non-stop on a multi-step task and your account hits a 5-hour/weekly usage cap or runs out of credits mid-flight?
+What happens if an agent is working non-stop on a multi-step task and an account hits a 5-hour/weekly usage cap or runs out of credits mid-flight?
 
 1. **Vendor-Neutral Continuation Checkpoints (`agent/workspace/.memory/CONTINUATION.md` + `agent.db`):**
    Native CLI session IDs (`claude --resume` / `codex resume`) are locked to a single account and a single vendor. LiftOff instead stores state outside the CLI's chat thread:
    - Completed item evaluations stay in SQLite's provider-agnostic `step_cache` (`0` re-work on resume).
    - Partial CLI stdout emitted before the usage error + modified `agent/workspace/` files are rescued into a portable **`ContinuationCheckpoint`** (`status/continuation.json` + `.memory/CONTINUATION.md`).
-2. **Switch to Another Account on the *Same* Model (`codex:seat1 -> codex:seat2`) OR Another Model Entirely (`codex -> claude / ollama`):**
-   - **Automatic Pool (`AGENT_FALLBACK_CLIS`):** Pre-authenticate a second seat on the same model (`liftoff accounts add codex:seat2`) or another model (`AGENT_FALLBACK_CLIS="codex:seat2,claude,gemini,ollama"`). When Seat 1 hits a cap mid-task, LiftOff injects the rescued continuation handoff and finishes the run immediately on Seat 2 without stopping.
-   - **Manual Switch + Instant Resume (`--resume`):** Even with no backup pre-configured, the interrupted run saves its checkpoint automatically. Switch to another GPT account or another model and pass `--resume` to pick up right where it stopped:
+2. **Chain 2, 3, or 4+ Accounts Across the Same Model or Multiple Models (`AGENT_FALLBACK_CLIS`):**
+   Each `cli:profile` entry gets its own isolated credential directory (`~/.liftoff/accounts/<cli>/<profile>` via `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or `GEMINI_CLI_HOME`), so you can chain multiple seats on the same model followed by cross-model or open-source fallbacks:
+   ```bash
+   liftoff accounts add codex:seat2
+   liftoff accounts add codex:seat3
+   liftoff accounts chain "codex:seat2,codex:seat3,claude:team,ollama" --policy automatic
+   ```
+3. **Usage-Exhausted Alerts & Selectable Policy (`AGENT_QUOTA_POLICY="automatic" | "pause"`):**
+   - **`automatic` (Default):** Cascades through `Account 1 -> Account 2 -> Account 3 -> Account 4` automatically inside the same run, finishes the task from the checkpoint, and posts a usage failover alert to Slack, Microsoft Teams, or `WATCHDOG_ALERT_WEBHOOK_URL` showing every hop (`codex:seat1 -> codex:seat2 -> claude:team`).
+   - **`pause` (Pause & Advise):** Saves the `ContinuationCheckpoint`, sets `AGENT_PAUSED="true"`, and dispatches an actionable usage-exhausted alert telling you which account hit its cap and which backup is next in line. Click **Switch to Next Account & Resume Unfinished Work** in `/agents` or run:
      ```bash
+     # Promotes the next backup in AGENT_FALLBACK_CLIS, moves the exhausted seat to the back of the ring, and resumes:
+     liftoff switch-account --next --resume
+
+     # Or switch to any explicit account/model and resume the checkpoint:
      liftoff switch-account codex:seat2 --resume
-     # Or switch to a completely different model and continue the same task:
      liftoff switch-account claude --resume
      ```

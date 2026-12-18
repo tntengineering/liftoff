@@ -17,6 +17,7 @@ export type CliProvider =
   | "mock";
 export type AgentExecutionMode = "pipeline" | "workspace" | "hybrid" | "team";
 export type SandboxMode = "read-only" | "workspace-write";
+export type QuotaExhaustionPolicy = "automatic" | "pause";
 export type SelfImproveMode = "off" | "propose" | "autonomous";
 export type StorageBackend = "local" | "gcs" | "s3" | "none";
 export type UiAuthMode = "auto" | "iap" | "cloudflare-access" | "token";
@@ -30,6 +31,7 @@ export interface AgentConfig {
   accountProfile?: string;
   fallbackClis: CliProvider[];
   fallbackTargets: AccountCandidateTarget[];
+  quotaPolicy: QuotaExhaustionPolicy;
   model?: string;
   mode: AgentExecutionMode;
   sandbox: SandboxMode;
@@ -117,6 +119,7 @@ const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_CLI",
   "AGENT_ACCOUNT_PROFILE",
   "AGENT_FALLBACK_CLIS",
+  "AGENT_QUOTA_POLICY",
   "AGENT_MODEL",
   "AGENT_MODE",
   "AGENT_SANDBOX",
@@ -305,6 +308,11 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
       }
     }
   }
+  const rawQuotaPolicy = nonEmpty(env.AGENT_QUOTA_POLICY)?.toLowerCase();
+  const quotaPolicy: QuotaExhaustionPolicy =
+    rawQuotaPolicy === "pause" || rawQuotaPolicy === "pause-and-advise"
+      ? "pause"
+      : "automatic";
   const model = nonEmpty(env.AGENT_MODEL);
 
   const actionMaxRaw = Number.parseInt(nonEmpty(env.ACTION_QUEUE_MAX_PER_RUN) ?? "5", 10);
@@ -414,6 +422,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     accountProfile,
     fallbackClis,
     fallbackTargets,
+    quotaPolicy,
     model,
     mode,
     sandbox,

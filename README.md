@@ -17,6 +17,7 @@
   <a href="#zero-code-connectors">🔌 Zero-Code Connectors</a> •
   <a href="#claude-artifacts">🎨 Move an Artifact</a> •
   <a href="#deploy-anywhere">🌍 Deploy Anywhere</a> •
+  <a href="#multi-account-failover">🔄 Multi-Account Failover</a> •
   <a href="#fleet-and-cost">💰 Fleet &amp; Cost</a> •
   <a href="#multi-agent-teams">🤝 Multi-Agent Teams</a> •
   <a href="#plain-english-commands">💬 Slash Commands</a> •
@@ -31,6 +32,7 @@
 - 👥 [**True Team Multiplayer (Not Forked Chat Copies)**](#multiplayer) — Invite **Editors** & read-only **Viewers** right in the browser (`/team`), assign `@teammate` owners, edit your **Shared Playbook**, and customize your **Shared View** in plain English with 1-click version rollback.
 - 🧠 [**1-Click Local AI Brain (`liftoff mcp`)**](#local-mcp-brain) — Your local Claude Desktop, Claude Code, Codex, and Gemini sessions read your cloud agent's **already-analyzed SQLite database & team notes** in milliseconds instead of re-querying every external tool from scratch.
 - 🤖 [**Any Subscription OR Open-Source Model ($0 Token Bills)**](#subscription-only-billing) — Run on flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** subscriptions (with pay-per-token API keys stripped), OR run **100% open-source models** via **Ollama**, **vLLM**, **LM Studio**, **llama.cpp**, or **OpenCode** (`Llama`, `Qwen`, `DeepSeek`, `Gemma`, `Mistral`).
+- 🔄 [**Multi-Account Bounce-Back, Usage Alerts & Mid-Task Resume**](#multi-account-failover) — Chain 2, 3, or 4+ backup accounts across the **same model** (`codex:seat1 -> codex:seat2 -> codex:seat3`) or **multiple models** (`-> claude -> gemini -> ollama`) with rescued mid-task checkpoints, Slack/Teams usage alerts, and selectable **Automatic Cascade** or **Pause & Advise** policies.
 - 🔌 [**Zero-Code Connectors & Team Alerts**](#zero-code-connectors) — Connect **GitHub**, **Jira**, **Linear**, **Notion**, **Slack**, **Microsoft Teams**, **ClickUp**, **HubSpot**, and **any REST JSON API** via `/connect` or browser dropdowns with zero code changes.
 - 🎨 [**Drop-In Daily Claude Artifact Hosting**](#claude-artifacts) — Drop any `.html` or React `.jsx`/`.tsx` Claude Artifact into `agent/artifact/` to turn it into a permanent, authenticated team app with live SQLite data, 90-day history, and two-way saved edits.
 - 🌍 [**Deploy Anywhere — Zero Platform Lock-In**](#deploy-anywhere) — 1-command deploy to Google Cloud (`provision-gcp.sh`), *any* DigitalOcean / Hetzner / Lightsail / Linux server (`deploy-ssh-vm.sh`), or Docker Compose (`docker-compose.yml`), backed by pluggable Local, GCS, or S3/R2 storage.
@@ -239,6 +241,45 @@ LiftOff uses **zero cloud-specific SDKs** and **zero runtime npm dependencies**.
 | **AWS Lightsail (+ S3 & SSM)** | Creates `$3.50–$5/mo` Lightsail Ubuntu 24.04 instance + optional S3 bucket & SSM SecureString secrets | `./deploy/provision-lightsail.sh` |
 | **Hetzner / Linode / Any SSH Linux VPS** | Deploys scheduled agent + trigger watcher + optional UI onto any existing Ubuntu/Debian server | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
 | **Docker / Coolify / Portainer / Railway** | Portable container + Compose stack running the dashboard and trigger watcher anywhere Docker runs | `docker compose up -d --build` |
+
+---
+
+<a id="multi-account-failover"></a>
+## 🔄 Multi-Account Bounce-Back, Usage Alerts & Mid-Task Continuation
+
+When an unattended agent hits a 5-hour or weekly usage cap mid-run, LiftOff preserves all in-flight progress outside the CLI's proprietary chat session so work continues cleanly on another account of the **same model** or **another model entirely** ([`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
+
+### 1. What Gets Preserved Mid-Task
+- **Completed Evaluations Stay Cached (`agent.db`):** Every item already scored in `step_cache` is skipped automatically on resume (`0` duplicate work).
+- **Portable Handoff Checkpoint (`CONTINUATION.md` + `status/continuation.json`):** Partial CLI output emitted right before the usage limit and all modified files in `agent/workspace/` are captured into a vendor-neutral checkpoint injected into the resuming account or model.
+
+### 2. Chain 2, 3, or 4+ Accounts (Same Model or Cross-Model)
+Isolate multiple subscription seats on the same machine (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GEMINI_CLI_HOME`) and order as many bounce-back hops as you want in `AGENT_FALLBACK_CLIS` (or in the **Agents & Cost (`/agents`)** tab):
+
+```text
+codex:seat1  →  codex:seat2  →  codex:seat3  →  claude:team  →  ollama
+```
+
+### 3. Choose Automatic Cascade or Pause & Advise (`AGENT_QUOTA_POLICY`)
+
+| Policy | What Happens When an Account Runs Out of Usage | Alert Sent (`WATCHDOG_ALERT_WEBHOOK_URL` / Slack / Teams) |
+|---|---|---|
+| **`automatic`** *(default)* | Immediately cascades down your chain (`1 -> 2 -> 3 -> 4`) with the rescued checkpoint and completes the run without stopping. | Sends a usage failover notice showing which account(s) ran out and which backup finished the run (or a critical alert if every account in the chain is exhausted). |
+| **`pause`** *(Pause & Advise)* | Saves the mid-task checkpoint, pauses the schedule (`AGENT_PAUSED="true"`), and waits for your go-ahead before switching accounts. | Sends an advisory alert naming the exhausted account and the next account in line—approve in 1 click on **`/agents`** (*Switch to Next Account & Resume*) or run `liftoff switch-account --next --resume` (which rotates the exhausted seat to the back of the chain for when its usage window resets). |
+
+```bash
+# Add additional seats on the same model (isolated auth directories):
+liftoff accounts add codex:seat2
+liftoff accounts add codex:seat3
+
+# Set a 4-account bounce-back chain (choose --policy automatic or --policy pause):
+liftoff accounts chain "codex:seat2,codex:seat3,claude:team,ollama" --policy automatic
+
+# If using --policy pause (or no pre-configured chain), rotate to the next account & resume immediately:
+liftoff switch-account --next --resume
+# Or switch to any specific account/model and continue the interrupted run:
+liftoff switch-account claude --resume
+```
 
 ---
 

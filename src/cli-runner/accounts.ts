@@ -131,3 +131,122 @@ export function switchConfiguredAgentAccount(
   fs.writeFileSync(configPath, content, "utf8");
   return { target, configPath };
 }
+
+/**
+ * Saves the ordered multi-account bounce-back chain (`AGENT_FALLBACK_CLIS`) and quota policy
+ * (`AGENT_QUOTA_POLICY="automatic" | "pause"`) in `agent.config.env`.
+ */
+export function saveFailoverChainSettings(
+  repoDir: string,
+  opts: {
+    fallbackChainRaw: string;
+    quotaPolicy: "automatic" | "pause";
+  },
+): {
+  validatedTargets: AccountCandidateTarget[];
+  quotaPolicy: "automatic" | "pause";
+  configPath: string;
+} {
+  const validatedTargets: AccountCandidateTarget[] = [];
+  for (const part of opts.fallbackChainRaw.split(",")) {
+    const clean = part.trim();
+    if (!clean) continue;
+    validatedTargets.push(parseAccountCandidateTarget(clean));
+  }
+
+  const configPath = path.join(repoDir, "agent.config.env");
+  const examplePath = path.join(repoDir, "agent.config.env.example");
+  let content = fs.existsSync(configPath)
+    ? fs.readFileSync(configPath, "utf8")
+    : fs.existsSync(examplePath)
+      ? fs.readFileSync(examplePath, "utf8")
+      : "";
+
+  const upsert = (key: string, val: string) => {
+    const re = new RegExp(`^${key}=.*$`, "m");
+    if (re.test(content)) {
+      content = content.replace(re, `${key}="${val}"`);
+    } else {
+      content = `${content.trimEnd()}\n${key}="${val}"\n`;
+    }
+  };
+
+  upsert(
+    "AGENT_FALLBACK_CLIS",
+    validatedTargets.map((t) => formatAccountTarget(t)).join(","),
+  );
+  upsert("AGENT_QUOTA_POLICY", opts.quotaPolicy);
+  fs.writeFileSync(configPath, content, "utf8");
+
+  return {
+    validatedTargets,
+    quotaPolicy: opts.quotaPolicy,
+    configPath,
+  };
+}
+
+/**
+ * Promotes the next account in `AGENT_FALLBACK_CLIS` to active primary, rotates the exhausted
+ * primary account to the back of the chain (so it's available again once its usage window resets),
+ * and unpauses `AGENT_PAUSED` so the agent can immediately resume its checkpoint!
+ */
+export function rotateToNextFallbackAccount(repoDir: string): {
+  previousActive: string;
+  newActive: AccountCandidateTarget;
+  remainingChain: string[];
+  configPath: string;
+} {
+  const configPath = path.join(repoDir, "agent.config.env");
+  const examplePath = path.join(repoDir, "agent.config.env.example");
+  let content = fs.existsSync(configPath)
+    ? fs.readFileSync(configPath, "utf8")
+    : fs.existsSync(examplePath)
+      ? fs.readFileSync(examplePath, "utf8")
+      : "";
+  const map = parseEnvFileContent(content);
+
+  const currentPrimary = parseAccountCandidateTarget(
+    map.AGENT_ACCOUNT_PROFILE
+      ? `${map.AGENT_CLI || "claude"}:${map.AGENT_ACCOUNT_PROFILE}`
+      : map.AGENT_CLI || "claude",
+  );
+  const chain = (map.AGENT_FALLBACK_CLIS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => parseAccountCandidateTarget(s));
+
+  if (chain.length === 0) {
+    throw new Error(
+      "No backup accounts configured in AGENT_FALLBACK_CLIS yet. Pass an explicit target (e.g. `liftoff switch-account codex:seat2 --resume`).",
+    );
+  }
+
+  const nextActive = chain[0]!;
+  const rotatedBackups = [...chain.slice(1), currentPrimary].map((t) => formatAccountTarget(t));
+
+  const upsert = (key: string, val: string) => {
+    const re = new RegExp(`^${key}=.*$`, "m");
+    if (re.test(content)) {
+      content = content.replace(re, `${key}="${val}"`);
+    } else {
+      content = `${content.trimEnd()}\n${key}="${val}"\n`;
+    }
+  };
+
+  upsert("AGENT_CLI", nextActive.cli);
+  upsert("AGENT_ACCOUNT_PROFILE", nextActive.accountProfile ?? "");
+  upsert("AGENT_FALLBACK_CLIS", rotatedBackups.join(","));
+  upsert("AGENT_PAUSED", "false");
+  if (currentPrimary.cli !== nextActive.cli && map.AGENT_MODEL) {
+    upsert("AGENT_MODEL", "");
+  }
+
+  fs.writeFileSync(configPath, content, "utf8");
+  return {
+    previousActive: formatAccountTarget(currentPrimary),
+    newActive: nextActive,
+    remainingChain: rotatedBackups,
+    configPath,
+  };
+}

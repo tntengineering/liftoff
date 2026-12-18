@@ -1,6 +1,8 @@
+import type { ContinuationCheckpoint } from "../agent/continuation.ts";
 import type { PeerAgentSpec } from "../agent/peer-mesh.ts";
 import { escapeHtml, renderPriorityBadge } from "../agent/report.ts";
 import type { TeamConfigSpec, TeamExecutionTrace } from "../agent/team.ts";
+import type { QuotaExhaustionPolicy } from "../config.ts";
 import type { AgentInfraCostReport, FleetInfraCostReport } from "../onboarding/cost.ts";
 import type { FleetAgentSummary } from "../onboarding/fleet.ts";
 import type {
@@ -740,6 +742,10 @@ export function renderAgentsAndCostPage(opts: {
   costReport: FleetInfraCostReport;
   teamSpec: TeamConfigSpec;
   peers?: PeerAgentSpec[];
+  activeAccountLabel?: string;
+  fallbackChainLabels?: string[];
+  quotaPolicy?: QuotaExhaustionPolicy;
+  continuationCheckpoint?: ContinuationCheckpoint | null;
   flashMessage?: string;
 }): string {
   const {
@@ -750,6 +756,10 @@ export function renderAgentsAndCostPage(opts: {
     costReport,
     teamSpec,
     peers = [],
+    activeAccountLabel = "claude",
+    fallbackChainLabels = [],
+    quotaPolicy = "automatic",
+    continuationCheckpoint = null,
     flashMessage,
   } = opts;
 
@@ -997,6 +1007,57 @@ export function renderAgentsAndCostPage(opts: {
       </form>`
     : "";
 
+  const checkpointFromLabel = continuationCheckpoint
+    ? `${continuationCheckpoint.fromCli}${
+        continuationCheckpoint.fromAccountProfile
+          ? `:${continuationCheckpoint.fromAccountProfile}`
+          : ""
+      }`
+    : "";
+  const quotaPausedBannerHtml = continuationCheckpoint
+    ? `<div style="background:#fffbeb;border:1px solid #f59e0b;color:#78350f;border-radius:10px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
+        <div style="font-weight:700;font-size:14px;margin-bottom:4px;">Usage Limit Reached on <code>${escapeHtml(checkpointFromLabel)}</code> — Mid-Task Progress Saved</div>
+        <div>Interrupted run <code>${escapeHtml(continuationCheckpoint.interruptedRunId)}</code> preserved ${continuationCheckpoint.cachedStepsCount} cached step(s)${
+          continuationCheckpoint.modifiedWorkspaceFiles.length > 0
+            ? ` and ${continuationCheckpoint.modifiedWorkspaceFiles.length} workspace file(s)`
+            : ""
+        }. Reason: ${escapeHtml(continuationCheckpoint.failureReason)}</div>
+        ${
+          viewer.isAdmin && fallbackChainLabels.length > 0
+            ? `<form method="POST" action="/agents/action" style="margin-top:10px;">
+                <input type="hidden" name="action" value="rotate-and-resume" />
+                <button type="submit" class="btn">Switch to Next Account (${escapeHtml(fallbackChainLabels[0] ?? "")}) &amp; Resume Unfinished Work</button>
+              </form>`
+            : `<div style="margin-top:6px;">Run <code>liftoff switch-account &lt;target&gt; --resume</code> to pick up from this checkpoint.</div>`
+        }
+      </div>`
+    : "";
+
+  const fullChainPreview = [activeAccountLabel, ...fallbackChainLabels].join(" \u2192 ");
+  const failoverPanelHtml = `<section class="panel">
+      <h2 style="margin:0 0 6px;font-size:17px;">Multi-Account Bounce-Back Chain &amp; Usage Alerts</h2>
+      <p style="margin:0 0 12px;font-size:13px;color:#475569;">Active bounce-back order: <code>${escapeHtml(fullChainPreview)}</code> (${
+        quotaPolicy === "pause"
+          ? "Pause &amp; Advise before switching"
+          : "Automatic multi-hop cascade"
+      }). Chain additional accounts on the same model (e.g. <code>codex:seat2,codex:seat3</code>) or across models (<code>claude:team,gemini,ollama</code>).</p>
+      ${
+        viewer.isAdmin
+          ? `<form method="POST" action="/agents/action" style="display:grid;gap:10px;">
+              <input type="hidden" name="action" value="save-failover-chain" />
+              <div style="display:grid;grid-template-columns:2fr 1fr auto;gap:10px;align-items:center;">
+                <input type="text" name="fallback_chain" value="${escapeHtml(fallbackChainLabels.join(","))}" placeholder="e.g. codex:seat2,codex:seat3,claude:team,ollama" />
+                <select name="quota_policy">
+                  <option value="automatic" ${quotaPolicy === "automatic" ? "selected" : ""}>Automatic Cascade (1 &rarr; 2 &rarr; 3 &rarr; 4)</option>
+                  <option value="pause" ${quotaPolicy === "pause" ? "selected" : ""}>Pause &amp; Advise Me Before Switching</option>
+                </select>
+                <button type="submit" class="btn btn-secondary">Save Failover Settings</button>
+              </div>
+            </form>`
+          : ""
+      }
+    </section>`;
+
   return pageShell({
     title: "Agents & Cost",
     agentName,
@@ -1004,6 +1065,7 @@ export function renderAgentsAndCostPage(opts: {
     activeNav: "agents",
     flashMessage,
     bodyHtml: `
+      ${quotaPausedBannerHtml}
       ${capacityBannerHtml}
       <div class="cards">
         <div class="card">
@@ -1051,6 +1113,8 @@ export function renderAgentsAndCostPage(opts: {
       </section>
 
       ${addAgentFormHtml}
+
+      ${failoverPanelHtml}
 
       <section class="panel">
         <h2 style="margin:0 0 6px;font-size:17px;">Infrastructure Cost Breakdown</h2>

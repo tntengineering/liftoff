@@ -37,6 +37,8 @@ import {
   formatAccountTarget,
   listSavedAccountProfiles,
   resolveAccountProfileDir,
+  rotateToNextFallbackAccount,
+  saveFailoverChainSettings,
   switchConfiguredAgentAccount,
 } from "./cli-runner/accounts.ts";
 import { loadContinuationCheckpoint } from "./agent/continuation.ts";
@@ -104,6 +106,8 @@ Easy Onboarding & Day-2 Commands:
                           remove-role <role>     Remove a specialist sub-agent role from agent/team.json
   pause [slug]          Shorthand for \`liftoff agents pause [slug]\`
   resume [slug]         Shorthand for \`liftoff agents resume [slug]\`
+  accounts <subcmd>     Manage multi-account bounce-back pool (list | add <cli:profile> | chain <csv> [--policy automatic|pause])
+  switch-account <t>    Switch active account/model (<target> or --next) and optionally --resume mid-task checkpoint
   cost                  Platform-agnostic monthly & MTD infra cost report (--fleet, --live, --json)
   install-mcp           1-click connect your local Claude Desktop, Claude Code, Codex & Gemini to your SQLite brain
   mcp                   Stdio MCP server (auto-started by Claude/Codex/Gemini to read pre-analyzed SQLite data)
@@ -416,6 +420,8 @@ async function main(): Promise<void> {
       json: { type: "boolean", default: false },
       force: { type: "boolean", default: false },
       resume: { type: "boolean", default: false },
+      next: { type: "boolean", default: false },
+      policy: { type: "string" },
       cloud: { type: "boolean", default: false },
       "share-host": { type: "boolean", default: false },
       "local-only": { type: "boolean", default: false },
@@ -778,9 +784,31 @@ async function main(): Promise<void> {
           JSON.stringify(
             {
               active: formatAccountTarget({ cli: cfg.cli, accountProfile: cfg.accountProfile }),
+              quotaPolicy: cfg.quotaPolicy,
               fallbackChain: cfg.fallbackTargets.map((t) => formatAccountTarget(t)),
               savedProfiles: profiles,
               unfinishedContinuationCheckpoint: activeCheckpoint,
+            },
+            null,
+            2,
+          ),
+        );
+        break;
+      }
+      if (subAcc === "chain") {
+        const chainRaw = positionals.slice(2).join(",").trim();
+        const rawPolicy = (values.policy ?? "automatic").trim().toLowerCase();
+        const quotaPolicy = rawPolicy === "pause" || rawPolicy === "pause-and-advise" ? "pause" : "automatic";
+        const saved = saveFailoverChainSettings(process.cwd(), {
+          fallbackChainRaw: chainRaw,
+          quotaPolicy,
+        });
+        console.log(
+          JSON.stringify(
+            {
+              fallbackChain: saved.validatedTargets.map((t) => formatAccountTarget(t)),
+              quotaPolicy: saved.quotaPolicy,
+              configPath: saved.configPath,
             },
             null,
             2,
@@ -816,13 +844,33 @@ async function main(): Promise<void> {
         );
         break;
       }
-      throw new Error("Usage: liftoff accounts <list|add> [cli:profile]");
+      throw new Error(
+        'Usage: liftoff accounts <list|add|chain> [cli:profile | "codex:seat2,codex:seat3,claude"] [--policy automatic|pause]',
+      );
     }
     case "switch-account": {
       const targetSpec = positionals[1];
+      if (values.next || targetSpec === "next") {
+        const rotated = rotateToNextFallbackAccount(process.cwd());
+        console.log(
+          `Rotated from "${rotated.previousActive}" to "${formatAccountTarget(rotated.newActive)}" (remaining chain: ${rotated.remainingChain.join(" -> ")}) in ${rotated.configPath}`,
+        );
+        if (values.resume) {
+          const nextCfg = loadConfig({
+            ...overrides,
+            AGENT_CLI: rotated.newActive.cli,
+            AGENT_ACCOUNT_PROFILE: rotated.newActive.accountProfile ?? "",
+            AGENT_FALLBACK_CLIS: rotated.remainingChain.join(","),
+            AGENT_PAUSED: "false",
+          });
+          const runRes = await runAgentPipeline({ config: nextCfg, force: true });
+          console.log(JSON.stringify(runRes, null, 2));
+        }
+        break;
+      }
       if (!targetSpec) {
         throw new Error(
-          "Usage: liftoff switch-account <codex|codex:seat2|claude|claude:work|gemini|ollama> [--resume]",
+          "Usage: liftoff switch-account <codex|codex:seat2|claude|claude:work|gemini|ollama|--next> [--resume]",
         );
       }
       const switched = switchConfiguredAgentAccount(process.cwd(), targetSpec);
@@ -834,6 +882,7 @@ async function main(): Promise<void> {
           ...overrides,
           AGENT_CLI: switched.target.cli,
           AGENT_ACCOUNT_PROFILE: switched.target.accountProfile ?? "",
+          AGENT_PAUSED: "false",
         });
         const runRes = await runAgentPipeline({ config: nextCfg, force: true });
         console.log(JSON.stringify(runRes, null, 2));

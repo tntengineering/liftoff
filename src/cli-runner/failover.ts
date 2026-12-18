@@ -158,12 +158,27 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
   async executeStructured(req: StructuredExecutionRequest): Promise<unknown> {
     const chain = this.buildCandidateChain(req.cli, req.accountProfile);
     let lastError: unknown;
+    let pendingFrom: { target: AccountCandidateTarget; reason: string } | null = null;
 
     for (let idx = 0; idx < chain.length; idx++) {
       const candidate = chain[idx]!;
       if (idx > 0) {
         const auth = await this.inner.checkAuthStatus(candidate.cli, candidate.accountProfile);
-        if (!auth.authenticated) continue;
+        if (!auth.authenticated) {
+          this.failedKeys.add(targetKey(candidate));
+          continue;
+        }
+      }
+      if (pendingFrom) {
+        this.events.push({
+          fromCli: pendingFrom.target.cli,
+          fromAccountProfile: pendingFrom.target.accountProfile,
+          toCli: candidate.cli,
+          toAccountProfile: candidate.accountProfile,
+          reason: pendingFrom.reason,
+          occurredAt: new Date().toISOString(),
+        });
+        pendingFrom = null;
       }
       try {
         const out = await this.inner.executeStructured({
@@ -182,17 +197,8 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
           throw err;
         }
         this.failedKeys.add(targetKey(candidate));
-        const nextTarget = chain[idx + 1]!;
         const reason = err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200);
-        this.events.push({
-          fromCli: candidate.cli,
-          fromAccountProfile: candidate.accountProfile,
-          toCli: nextTarget.cli,
-          toAccountProfile: nextTarget.accountProfile,
-          reason,
-          occurredAt: new Date().toISOString(),
-        });
-        this.activeTarget = nextTarget;
+        pendingFrom = { target: candidate, reason };
       }
     }
 
@@ -204,12 +210,32 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
     let lastError: unknown;
     let promptForCurrentAttempt = req.prompt;
     const startedMs = Date.now();
+    let pendingFrom: {
+      target: AccountCandidateTarget;
+      reason: string;
+      rescuedChars: number;
+    } | null = null;
 
     for (let idx = 0; idx < chain.length; idx++) {
       const candidate = chain[idx]!;
       if (idx > 0) {
         const auth = await this.inner.checkAuthStatus(candidate.cli, candidate.accountProfile);
-        if (!auth.authenticated) continue;
+        if (!auth.authenticated) {
+          this.failedKeys.add(targetKey(candidate));
+          continue;
+        }
+      }
+      if (pendingFrom) {
+        this.events.push({
+          fromCli: pendingFrom.target.cli,
+          fromAccountProfile: pendingFrom.target.accountProfile,
+          toCli: candidate.cli,
+          toAccountProfile: candidate.accountProfile,
+          reason: pendingFrom.reason,
+          rescuedPartialChars: pendingFrom.rescuedChars,
+          occurredAt: new Date().toISOString(),
+        });
+        pendingFrom = null;
       }
       try {
         const out = await this.inner.executeWorkspaceAgent({
@@ -229,7 +255,6 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
           throw err;
         }
         this.failedKeys.add(targetKey(candidate));
-        const nextTarget = chain[idx + 1]!;
         const reason = err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200);
         const partialStdout = err instanceof CliExecutionError ? err.partialStdout : "";
         const modifiedFiles = snapshotWorkspaceFiles(req.workspaceDir, startedMs);
@@ -247,17 +272,7 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
           rescuedPartialOutput: partialStdout,
         };
         promptForCurrentAttempt = injectContinuationIntoPrompt(inlineCheckpoint, req.prompt);
-
-        this.events.push({
-          fromCli: candidate.cli,
-          fromAccountProfile: candidate.accountProfile,
-          toCli: nextTarget.cli,
-          toAccountProfile: nextTarget.accountProfile,
-          reason,
-          rescuedPartialChars: partialStdout.length,
-          occurredAt: new Date().toISOString(),
-        });
-        this.activeTarget = nextTarget;
+        pendingFrom = { target: candidate, reason, rescuedChars: partialStdout.length };
       }
     }
 

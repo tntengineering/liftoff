@@ -9,6 +9,7 @@ import {
   loadConnectorsConfig,
   saveConnectorsConfig,
 } from "../agent/connectors.ts";
+import { loadContinuationCheckpoint } from "../agent/continuation.ts";
 import { runWatchdogHealthCheck, type WatchdogStatusReport } from "../agent/watchdog.ts";
 import {
   loadPeersConfig,
@@ -25,8 +26,19 @@ import {
   type RoleCliSetting,
   setTeamRolePaused,
 } from "../agent/team.ts";
+import {
+  formatAccountTarget,
+  parseAccountCandidateTarget,
+  rotateToNextFallbackAccount,
+  saveFailoverChainSettings,
+} from "../cli-runner/accounts.ts";
 import { ProcessSubscriptionCliExecutor } from "../cli-runner/executor.ts";
-import { type AgentConfig, type CliProvider, loadConfig } from "../config.ts";
+import {
+  type AgentConfig,
+  type CliProvider,
+  loadConfig,
+  type QuotaExhaustionPolicy,
+} from "../config.ts";
 import { installLiftoffMcpToLocalClients } from "../mcp/install.ts";
 import { syncLocalMcpsToWorkspace } from "../mcp/sync-local.ts";
 import {
@@ -1235,6 +1247,48 @@ export async function startUiServer(opts: {
             const roleName = (params.get("role_name") ?? "").trim();
             removeTeamRole(config.repoDir, roleName);
             flash = `Removed sub-agent "${roleName}".`;
+          } else if (action === "save-failover-chain") {
+            const fallbackChainRaw = (params.get("fallback_chain") ?? "").trim();
+            const rawPolicy = (params.get("quota_policy") ?? "automatic").trim();
+            const quotaPolicy: QuotaExhaustionPolicy =
+              rawPolicy === "pause" ? "pause" : "automatic";
+            const saved = saveFailoverChainSettings(config.repoDir, {
+              fallbackChainRaw,
+              quotaPolicy,
+            });
+            config.fallbackTargets = saved.validatedTargets;
+            config.fallbackClis = Array.from(new Set(saved.validatedTargets.map((t) => t.cli)));
+            config.quotaPolicy = saved.quotaPolicy;
+            const chainSummary =
+              saved.validatedTargets.length > 0
+                ? saved.validatedTargets.map((t) => formatAccountTarget(t)).join(" -> ")
+                : "none";
+            flash = `Saved failover chain (${chainSummary}) with policy="${saved.quotaPolicy}".`;
+          } else if (action === "rotate-and-resume") {
+            const rotated = rotateToNextFallbackAccount(config.repoDir);
+            config.cli = rotated.newActive.cli;
+            config.accountProfile = rotated.newActive.accountProfile;
+            config.fallbackTargets = rotated.remainingChain.map((s) =>
+              parseAccountCandidateTarget(s),
+            );
+            config.fallbackClis = Array.from(
+              new Set(config.fallbackTargets.map((t) => t.cli)),
+            );
+            config.paused = false;
+            if (storage.kind !== "none") {
+              const reqTrig: PipelineTriggerRequest = {
+                requestId: `trig-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+                requestedAt: new Date().toISOString(),
+                requestedBy: viewer.email ?? "admin",
+                handled: false,
+              };
+              await storage.putObject(
+                STORAGE_KEYS.pipelineTrigger,
+                JSON.stringify(reqTrig, null, 2),
+                { contentType: "application/json" },
+              );
+            }
+            flash = `Switched from "${rotated.previousActive}" to "${formatAccountTarget(rotated.newActive)}" and queued immediate resume run.`;
           }
           redirect(res, `/agents?flash=${encodeURIComponent(flash)}`);
         } catch (err) {
@@ -1709,6 +1763,7 @@ export async function startUiServer(opts: {
         const fleet = listFleetAgents({ cwd: config.repoDir, includeCwd: true });
         const teamSpec = loadTeamSpec(config.repoDir);
         const peers = loadPeersConfig(config.repoDir).peers;
+        const continuationCheckpoint = await loadContinuationCheckpoint({ storage });
         sendHtml(
           res,
           200,
@@ -1720,6 +1775,13 @@ export async function startUiServer(opts: {
             costReport: fleet.costReport,
             teamSpec,
             peers,
+            activeAccountLabel: formatAccountTarget({
+              cli: config.cli,
+              accountProfile: config.accountProfile,
+            }),
+            fallbackChainLabels: config.fallbackTargets.map((t) => formatAccountTarget(t)),
+            quotaPolicy: config.quotaPolicy,
+            continuationCheckpoint,
             flashMessage,
           }),
         );

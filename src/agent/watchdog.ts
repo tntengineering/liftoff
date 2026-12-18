@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { formatAccountTarget } from "../cli-runner/accounts.ts";
 import type { SubscriptionCliExecutor } from "../cli-runner/executor.ts";
 import type { CliFailoverEvent } from "../cli-runner/failover.ts";
 import type { AgentConfig, CliProvider } from "../config.ts";
@@ -12,6 +13,7 @@ export type WatchdogIssueKind =
   | "subscription_auth_expired"
   | "connector_auth_failed"
   | "quota_exhausted"
+  | "quota_paused_advisory"
   | "stale_heartbeat"
   | "pipeline_exception";
 
@@ -71,13 +73,44 @@ export function classifyPipelineErrorToIssue(
     };
   }
 
-  if (lower.includes("rate limit") || lower.includes("quota") || lower.includes("429")) {
+  if (
+    lower.includes("rate limit") ||
+    lower.includes("quota") ||
+    lower.includes("usage limit") ||
+    lower.includes("limit reached") ||
+    lower.includes("out of credits") ||
+    lower.includes("insufficient credits") ||
+    lower.includes("429")
+  ) {
+    const activeLabel = formatAccountTarget({
+      cli: config.cli,
+      accountProfile: config.accountProfile,
+    });
+    const configuredChain = config.fallbackTargets.map((t) => formatAccountTarget(t));
+    if (config.quotaPolicy === "pause") {
+      const nextAccount = configuredChain[0];
+      return {
+        kind: "quota_paused_advisory",
+        severity: "warning",
+        summary: nextAccount
+          ? `Account "${activeLabel}" ran out of usage/credits. Agent paused with mid-task checkpoint saved; next configured backup is "${nextAccount}"${configuredChain.length > 1 ? ` (then ${configuredChain.slice(1).join(" -> ")})` : ""}.`
+          : `Account "${activeLabel}" ran out of usage/credits. Agent paused with mid-task checkpoint saved so zero work is lost.`,
+        remediation: nextAccount
+          ? `Click "Switch to ${nextAccount} & Resume" in /agents, or run 'liftoff switch-account --next --resume' (set AGENT_QUOTA_POLICY="automatic" to cascade without pausing).`
+          : `Switch to another account or model and resume: 'liftoff switch-account <codex:seat2|claude|gemini|ollama> --resume'.`,
+      };
+    }
     return {
       kind: "quota_exhausted",
-      severity: "warning",
-      summary: `Subscription usage cap hit on "${config.cli}": ${rawMsg.slice(0, 180)}`,
+      severity: "critical",
+      summary:
+        configuredChain.length > 0
+          ? `All configured accounts (${[activeLabel, ...configuredChain].join(" -> ")}) exhausted their usage/credits: ${rawMsg.slice(0, 140)}`
+          : `Subscription usage/credit limit hit on "${activeLabel}" with no backup accounts configured: ${rawMsg.slice(0, 140)}`,
       remediation:
-        'Configure AGENT_FALLBACK_CLIS="codex,gemini,ollama" in agent.config.env so runs fail over automatically when a window fills up.',
+        configuredChain.length > 0
+          ? "Mid-task checkpoint is saved in CONTINUATION.md. Add or switch to a fresh account via 'liftoff switch-account <target> --resume'."
+          : 'Add 2–4 backup accounts in AGENT_FALLBACK_CLIS="codex:seat2,codex:seat3,claude,ollama" or switch now via \'liftoff switch-account <target> --resume\'.',
     };
   }
 
@@ -214,12 +247,26 @@ export async function recordWatchdogRunSuccess(opts: {
   const issues: WatchdogIssue[] = [];
 
   if (failoverEvents.length > 0) {
-    const first = failoverEvents[0]!;
+    const hopLabels: string[] = [];
+    for (let i = 0; i < failoverEvents.length; i++) {
+      const ev = failoverEvents[i]!;
+      const fromLbl = formatAccountTarget({
+        cli: ev.fromCli,
+        accountProfile: ev.fromAccountProfile,
+      });
+      const toLbl = formatAccountTarget({
+        cli: ev.toCli,
+        accountProfile: ev.toAccountProfile,
+      });
+      if (i === 0) hopLabels.push(fromLbl);
+      hopLabels.push(toLbl);
+    }
+    const finalTarget = hopLabels[hopLabels.length - 1] ?? config.cli;
     issues.push({
       kind: "quota_exhausted",
       severity: "warning",
-      summary: `Primary CLI "${first.fromCli}" failed over to "${first.toCli}" (${first.reason}). Run succeeded on backup model.`,
-      remediation: `Check "${first.fromCli}" subscription login or quota window ('./deploy/connect-subscription.sh --switch --cli ${first.fromCli}').`,
+      summary: `Usage limit reached — automatically cascaded (${hopLabels.join(" -> ")}) across ${failoverEvents.length} hop(s) and completed run ${runId} on "${finalTarget}" without losing context.`,
+      remediation: `Optional: refresh exhausted primary account or rotate order in /agents (AGENT_FALLBACK_CLIS).`,
     });
   }
 

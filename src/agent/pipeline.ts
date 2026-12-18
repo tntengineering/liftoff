@@ -135,13 +135,14 @@ export async function runAgentPipeline(opts: {
 }): Promise<PipelineRunResult> {
   const { config, dryRun = false, force = false } = opts;
   const baseExecutor = opts.executor ?? new ProcessSubscriptionCliExecutor();
+  const effectiveFallbacks = config.quotaPolicy === "automatic" ? config.fallbackTargets : [];
   const failoverExec =
-    config.fallbackTargets.length > 0 || Boolean(config.accountProfile)
+    effectiveFallbacks.length > 0 || Boolean(config.accountProfile)
       ? new FailoverSubscriptionCliExecutor({
           inner: baseExecutor,
           primaryCli: config.cli,
           primaryAccountProfile: config.accountProfile,
-          fallbackTargets: config.fallbackTargets,
+          fallbackTargets: effectiveFallbacks,
         })
       : undefined;
   const executor: SubscriptionCliExecutor = failoverExec ?? baseExecutor;
@@ -661,6 +662,49 @@ export async function runAgentPipeline(opts: {
         await recordWatchdogRunFailure({ config, storage, err });
       } catch {
         // Non-fatal watchdog alert dispatch
+      }
+
+      // Pause-and-Advise Policy: save checkpoint, mark AGENT_PAUSED=true, alert user, and return status="paused" cleanly
+      if (config.quotaPolicy === "pause" && isFailoverEligibleError(err)) {
+        config.paused = true;
+        if (fs.existsSync(config.repoDir)) {
+          const cfgFile = path.join(config.repoDir, "agent.config.env");
+          const exampleFile = path.join(config.repoDir, "agent.config.env.example");
+          let rawCfg = fs.existsSync(cfgFile)
+            ? fs.readFileSync(cfgFile, "utf8")
+            : fs.existsSync(exampleFile)
+              ? fs.readFileSync(exampleFile, "utf8")
+              : "";
+          if (/^AGENT_PAUSED=/m.test(rawCfg)) {
+            rawCfg = rawCfg.replace(/^AGENT_PAUSED=.*$/m, 'AGENT_PAUSED="true"');
+          } else {
+            rawCfg = `${rawCfg ? `${rawCfg.trimEnd()}\n` : ""}AGENT_PAUSED="true"\n`;
+          }
+          fs.writeFileSync(cfgFile, rawCfg, "utf8");
+        }
+        const nextHint = config.fallbackTargets[0]
+          ? `Next configured account is "${formatAccountTarget(config.fallbackTargets[0])}". Run 'liftoff switch-account --next --resume' or approve in /agents.`
+          : "Run 'liftoff switch-account <target> --resume' to switch accounts and continue.";
+        await updateStage(
+          "idle",
+          `Paused on quota limit (${formatAccountTarget({ cli: config.cli, accountProfile: config.accountProfile })}) — checkpoint saved. ${nextHint}`,
+          true,
+        );
+        return {
+          runId,
+          runDir,
+          status: "paused",
+          itemsTotal: 0,
+          itemsActionRequired: 0,
+          cacheHits: 0,
+          evaluatedCount: 0,
+          retriedCount: 0,
+          gates: {
+            passed: false,
+            checks: { quotaAvailable: false },
+            reasons: [`Paused on usage limit (${msg.slice(0, 160)}). ${nextHint}`],
+          },
+        };
       }
     }
     throw err;
