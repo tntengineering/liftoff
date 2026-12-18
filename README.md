@@ -27,7 +27,7 @@
 
 ### ✨ Features at a Glance (Click Any Feature to Jump)
 
-- 🚀 [**Plain-English, Zero-GitHub Onboarding**](#zero-github-quickstart) — Pre-install on your Claude Org / Codex fleet or click through the local browser wizard (`npm run setup`) with zero coding or `git` required.
+- 🚀 [**Zero-GitHub Onboarding**](#zero-github-quickstart) — Pre-install across your Claude Org or Codex fleet, or use the local browser wizard (`npm run setup`) with no coding or `git` required.
 - 👥 [**True Team Multiplayer (Not Forked Chat Copies)**](#multiplayer) — Invite **Editors** & read-only **Viewers** right in the browser (`/team`), assign `@teammate` owners, edit your **Shared Playbook**, and customize your **Shared View** in plain English with 1-click version rollback.
 - 🧠 [**1-Click Local AI Brain (`liftoff mcp`)**](#local-mcp-brain) — Your local Claude Desktop, Claude Code, Codex, and Gemini sessions read your cloud agent's **already-analyzed SQLite database & team notes** in milliseconds instead of re-querying every external tool from scratch.
 - 🤖 [**Any Subscription OR Open-Source Model ($0 Token Bills)**](#subscription-only-billing) — Run on flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** subscriptions (with pay-per-token API keys stripped), OR run **100% open-source models** via **Ollama**, **vLLM**, **LM Studio**, **llama.cpp**, or **OpenCode** (`Llama`, `Qwen`, `DeepSeek`, `Gemma`, `Mistral`).
@@ -75,7 +75,7 @@ Cloud coding sessions (like Codex Cloud or Claude Code on the web) and chat sche
 
 When you share a **Claude Artifact** and a teammate clicks **"Remix / Edit"**, Claude **forks a disconnected private copy** into their personal chat. Within two days, 4 people have 4 different links with stale numbers, and nobody sees anyone else's work.
 
-LiftOff gives non-technical teams a **single live multiplayer workspace** (`/team` — full guide in [`docs/MULTIPLAYER.md`](docs/MULTIPLAYER.md)):
+LiftOff gives your team a **single live workspace** (`/team` — full guide in [`docs/MULTIPLAYER.md`](docs/MULTIPLAYER.md)):
 
 | Collaboration Need | Shared Claude Artifacts | **LiftOff Multiplayer (`/team`)** |
 |---|---|---|
@@ -130,13 +130,13 @@ Adding new data sources, signed webhooks, or MCP tools **requires zero code chan
 | **Outbound Digests & Hooks (`notifications`)** | **Microsoft Teams**, **Slack** (Webhook or Bot), **Generic Outbound Webhook** (Zapier / Make / n8n / PagerDuty) | Posts action-required digests + priorities automatically when a scheduled or on-demand run completes. |
 | **1-Click Official MCP Presets (`--mcp`)** | **Clay**, **PostgreSQL**, **Google Drive**, **Stripe**, **GitHub**, **Linear**, **Notion**, **Slack**, **HubSpot**, **ClickUp** | Writes `agent/workspace/.mcp.json` so `workspace` and `team` runs get interactive MCP tools—with tokens kept solely in RAM `tmpfs` via `/secrets`. |
 
-> **💬 Non-Technical? Just Ask in Chat or Click in Your Browser (`npm run setup`):**
-> - **Share Local Connectors:** Click **Import My Local Claude / Codex Connectors** in Setup (or ask *"Share my local Claude MCP connectors with my cloud agent"*).
-> - **Connect Clay, Gmail, Databases, or Trackers:** Ask *"Connect Clay so my agent enriches and answers questions on new leads"* or *"Connect unread Gmail & Zendesk tickets and post summaries to Teams"* (or type **`/connect`**).
-> - **`@Claude` in Slack vs. LiftOff:** Use `@Claude` in Slack when you want a reactive 1-off chat reply inside a thread. Use **LiftOff** when you need an agent that **wakes up on its own**, joins data across Clay + SQL + CRM + trackers into **90-day SQLite memory**, enforces a **Shared Team Playbook**, and updates a **permanent multiplayer app** without someone tagging a bot first.
+> **Quick Ways to Connect Tools:**
+> - **Share Local Connectors:** Click **Import My Local Claude / Codex Connectors** in `npm run setup`, or ask *"Share my local Claude MCP connectors with my cloud agent."*
+> - **Add Sources in Chat or Browser:** Ask *"Connect Clay so my agent enriches and answers questions on new leads"* or *"Connect unread Gmail & Zendesk tickets and post summaries to Teams"* (or run `/connect`).
+> - **`@Claude` in Slack vs. LiftOff:** `@Claude` in Slack is built for reactive 1-off answers when someone tags it in a thread. LiftOff runs **unattended on a schedule or webhook**, joins data across Clay, SQL, CRMs, and issue trackers into **90-day SQLite memory**, follows a **Shared Team Playbook**, and updates a **permanent team app**.
 
 <details>
-<summary><strong>Developer CLI equivalent (optional)</strong></summary>
+<summary><strong>CLI reference</strong></summary>
 
 ```bash
 npm run agent:connect -- sync-local
@@ -193,9 +193,9 @@ Running parallel threads in **Codex Desktop** or **Claude Desktop** is great whi
 ---
 
 <a id="zero-github-quickstart"></a>
-## 🚀 Not Technical? Start Right Inside Claude, Codex, or Gemini (Zero GitHub Required)
+## 🚀 Quickstart (No GitHub Required)
 
-Users **never need a GitHub account, `git`, or `github.com`**—both installation and cloud deployment work directly from chat:
+You don't need a GitHub account, `git`, or cloud consoles—install once and deploy from chat or your browser:
 
 ### 1. Pre-Install Once (Or Push Org-Wide in 60 Seconds)
 - **Claude Team / Enterprise Admin Push (0 clicks for teammates):**
@@ -236,31 +236,22 @@ LiftOff uses **zero cloud-specific SDKs** and **zero runtime npm dependencies**.
 ---
 
 <a id="fleet-and-cost"></a>
-## 💰 Manage Multiple Agents & Know Your Exact Cost (Zero Terminal Needed)
+## 💰 Fleet Management & Infrastructure Cost
 
-Running 2, 5, or 10 agents shouldn't multiply your server bill—or require terminal flags to see what you're spending (full guide in [`docs/FLEET_AND_COST.md`](docs/FLEET_AND_COST.md)):
+Run multiple agents on the same server without adding extra VMs, and check monthly or month-to-date infrastructure spend at any time ([`docs/FLEET_AND_COST.md`](docs/FLEET_AND_COST.md)).
 
-### 1. Two Jargon-Free Ways for Non-Technical Users
-
-- **Option A — Click Around in Your Web Dashboard (`Agents & Cost` Tab):**
-  Open your private Web Dashboard and click **`Agents & Cost`** in the top bar:
-  - See big, plain-English cards for **AI Token Bills (`$0.00/mo`)**, **Monthly Server Cost**, and **Spent So Far This Month**.
-  - Click **Pause**, **Resume**, or **Remove** next to any agent in one click.
-  - Fill in the 3-box **+ Add Another Autonomous Agent** form (with *"Put on my existing server for $0.00/mo extra cost"* checked by default!).
-- **Option B — Just Ask in Plain English (From *Any* Folder):**
-  Open Claude, Codex, or Gemini anywhere on your computer and say:
-  - *"How much are my agents costing me right now?"* (or **`/cost`**)
-  - *"Add a second agent called Churn Signal Radar that runs every hour on my same server so it doesn't cost extra."* (or **`/agents`**)
-  - *"Pause my Morning Triage agent while I'm out next week."* (or **`/pause`**)
-  - *"Remove my old Competitor Watch agent so I'm not paying for it."*
-
-### 2. Smart Cost Protection Across *Every* Cloud Platform
-- **`$0.00/mo` Extra When Packing Multiple Agents on One Server:** Each agent gets its own isolated folder and schedule timer, so running 3–5 agents on one `$4.50–$6.00/mo` DigitalOcean / Hetzner VPS or one Google Cloud VM adds **$0/mo** in server cost—and LiftOff never double-counts shared servers.
-- **`$0.00/mo` Compute When Paused on Google Cloud:** Pausing an unshared GCP agent automatically stops the VM (`TERMINATED`) so compute drops to **`$0.00/mo`** while keeping 90-day SQLite memory and sign-ins intact.
-- **Knows Every Platform Automatically:** Detects **GCP Always-Free Tier** (`$0.00/mo` `e2-micro` vs `$6.11/mo` standard), **DigitalOcean** (`$4–$6/mo`), **Hetzner** (`~$4.50/mo`), **AWS Lightsail** (`$3.50–$5/mo`), **Linode**, **Cloudflare R2 + Access Free Tier** (`$0.00/mo`), **Fly.io**, **Render/Railway**, and **Docker** (`$0.00/mo`)—plus estimates how much you saved vs. pay-per-token API bills.
+- **Web Dashboard (`/agents`):** Shows monthly server cost, month-to-date spend, and `$0.00` token usage, with one-click controls to add, pause, resume, or remove agents.
+- **Chat Controls (`/cost`, `/agents`, `/pause`):**
+  - *"How much are my agents costing me right now?"*
+  - *"Add a second agent called Churn Signal Radar on my existing server."*
+  - *"Pause Morning Triage until Monday."*
+  - *"Remove my old Competitor Watch agent."*
+- **Co-Hosting at `$0` Extra:** Additional agents share your existing VM or VPS using isolated directories and `systemd` timers—no duplicate compute charges or double-counted host bills.
+- **Zero Compute Cost When Paused on GCP:** Pausing an unshared Google Cloud agent stops the VM (`TERMINATED`), dropping compute spend to `$0/mo` while preserving 90-day SQLite history and saved logins.
+- **Multi-Cloud Cost Tracking:** Recognizes GCP (`$0.00/mo` Always-Free `e2-micro` vs. `$6.11/mo` standard), DigitalOcean (`$4–$6/mo`), Hetzner (`~$4.50/mo`), AWS Lightsail (`$3.50–$5/mo`), Linode, Cloudflare R2 + Access (`$0.00/mo` free tier), Fly.io, Render/Railway, and Docker (`$0.00/mo`).
 
 <details>
-<summary><strong>Developer CLI &amp; JSON API equivalents (optional)</strong></summary>
+<summary><strong>CLI &amp; JSON API reference</strong></summary>
 
 ```bash
 npm run agent:cost -- --fleet --live
@@ -276,9 +267,9 @@ npm run agent:fleet -- remove churn-signal-radar --cloud
 ---
 
 <a id="plain-english-commands"></a>
-## 💬 Everyday Plain-English Commands
+## 💬 Slash Commands & Chat Controls
 
-Once your agent is created, you never need cloud consoles or server commands—just ask in plain English or use a slash command:
+Manage your agents directly from Claude, Codex, or Gemini:
 
 | Command / Phrase | What LiftOff Does For You |
 |---|---|
@@ -297,9 +288,9 @@ Once your agent is created, you never need cloud consoles or server commands—j
 ---
 
 <a id="under-the-hood"></a>
-## ⚙️ Why Teams Love LiftOff Under the Hood
+## ⚙️ Architecture & Runtime Design
 
-Inspired by production operations at **TNT Growth**, the friendly plain-English UX is backed by rigorous cloud engineering:
+Built from production systems at **TNT Growth**:
 
 - <a id="subscription-only-billing"></a>🤖 **Subscriptions OR Open-Source Models ($0 Surprise API Bills):** Run headlessly via `claude -p`, `codex exec`, or `gemini -p` (with `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `GOOGLE_GENAI_USE_VERTEXAI` **actively stripped** by default so runs strictly use flat-rate plans)—OR set `AGENT_CLI="ollama"`, `"openai-compat"` (`vLLM`, `LM Studio`, `llama.cpp`, `OpenRouter`), or `"opencode"` to run **Llama, Qwen, DeepSeek, Gemma, Mistral**, or any custom model endpoint!
 - 🤝 **Three Execution Topologies (`AGENT_MODE`):**
@@ -326,10 +317,10 @@ flowchart LR
 <a id="roadmap"></a>
 ## 🗺️ Roadmap
 
-- [x] **Automated API Provisioners (`doctl` / API & Cloudflare):** Shipped! 1-command Droplet creation ([`deploy/provision-digitalocean.sh`](deploy/provision-digitalocean.sh)) and Cloudflare R2 + Containers provisioning ([`deploy/provision-cloudflare.sh`](deploy/provision-cloudflare.sh)).
-- [x] **Native Fly.io & AWS Lightsail CLI Provisioners:** Shipped! Automated `flyctl` Machine + Tigris S3 setup ([`deploy/provision-fly.sh`](deploy/provision-fly.sh)) and 1-command AWS Lightsail + S3 + SSM setup ([`deploy/provision-lightsail.sh`](deploy/provision-lightsail.sh)).
-- [x] **Zero-Code Connectors, Alerts & Drop-In Artifact Hosting:** Shipped! Built-in adapters for GitHub, Jira, Linear, Microsoft Teams, Slack, Notion MCP, ClickUp, HubSpot, REST JSON feeds, webhooks, and zero-build `.html`/`.jsx` Artifacts.
-- [x] **Enterprise & GTM Connectors, Read-Only SQL, Signed Webhooks & Local MCP Sync:** Shipped! Native **Clay**, **Gmail/Google Workspace**, **Microsoft 365/Outlook**, **Zendesk**, **ServiceNow**, read-only **Postgres/MySQL/SQLite** pollers, cryptographic inbound webhook verification (`HMAC-SHA256` / Slack `v0=` / Stripe `v1=`), and 1-click local Claude/Codex MCP sharing (`sync-local`).
+- [x] **Automated API Provisioners (`doctl` / API & Cloudflare):** 1-command Droplet creation ([`deploy/provision-digitalocean.sh`](deploy/provision-digitalocean.sh)) and Cloudflare R2 + Containers provisioning ([`deploy/provision-cloudflare.sh`](deploy/provision-cloudflare.sh)).
+- [x] **Native Fly.io & AWS Lightsail CLI Provisioners:** Automated `flyctl` Machine + Tigris S3 setup ([`deploy/provision-fly.sh`](deploy/provision-fly.sh)) and 1-command AWS Lightsail + S3 + SSM setup ([`deploy/provision-lightsail.sh`](deploy/provision-lightsail.sh)).
+- [x] **Zero-Code Connectors, Alerts & Drop-In Artifact Hosting:** Built-in adapters for GitHub, Jira, Linear, Microsoft Teams, Slack, Notion MCP, ClickUp, HubSpot, REST JSON feeds, webhooks, and zero-build `.html`/`.jsx` Artifacts.
+- [x] **Enterprise & GTM Connectors, Read-Only SQL, Signed Webhooks & Local MCP Sync:** Native **Clay**, **Gmail/Google Workspace**, **Microsoft 365/Outlook**, **Zendesk**, **ServiceNow**, read-only **Postgres/MySQL/SQLite** pollers, cryptographic inbound webhook verification (`HMAC-SHA256` / Slack `v0=` / Stripe `v1=`), and 1-click local Claude/Codex MCP sharing (`sync-local`).
 
 ---
 
