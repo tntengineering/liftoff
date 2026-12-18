@@ -22,6 +22,7 @@ import geminiLogo from "../assets/logos/gemini.svg";
 import ollamaLogo from "../assets/logos/ollama.svg";
 
 const base = "/liftoff";
+const leadWebhookUrl = import.meta.env.PUBLIC_LEAD_WEBHOOK_URL ?? "";
 
 const heroCloudButtons = [
   { label: "Google Cloud", logo: gcpLogo, cloudId: "gcp", lightChip: false },
@@ -191,7 +192,7 @@ const starterRecipes = [
     schedule: "weekdays at 8:00am",
     channel: "Gmail / Outlook OAuth -> Chat digest",
     description:
-      "Wakes up every weekday at 8:00 AM, checks unread Gmail or Outlook threads via Browser OAuth, skips newsletters, and sends only threads that need a reply.",
+      "Start every weekday with a ranked brief of customer, deal, and investor emails waiting on your reply. Connects to Gmail or Outlook via Browser OAuth, drops newsletters, and assigns urgent threads.",
     prompt:
       "Install LiftOff (github.com/tntengineering/liftoff), start from the Morning VIP Inbox Brief recipe, and show me a safe practice preview card.",
     findings: [
@@ -208,7 +209,7 @@ const starterRecipes = [
     schedule: "every 30 minutes",
     channel: "Signed Webhooks / CRM -> Shared board",
     description:
-      "Catches inbound events from any signed webhook, product signup, or CRM every 30 minutes, assigns an owner on your shared board, and stages a chat alert.",
+      "Route high-intent signups and expansion requests before buyers go cold. Polls CRMs or signed webhooks every 30 minutes, filters sandbox noise, assigns an owner on /team, and stages a Slack or Teams intro.",
     prompt:
       "Install LiftOff (github.com/tntengineering/liftoff), start from the Inbound Webhook & CRM Router recipe, and show me a safe practice preview card.",
     findings: [
@@ -225,7 +226,7 @@ const starterRecipes = [
     schedule: "every day at 7:30am",
     channel: "Zero API keys -> SHA-256 text diff",
     description:
-      "Visits any public web pages you list (competitor pricing, changelogs, vendor status pages) with zero API keys and alerts you only when readable text changes.",
+      "Catch competitor pricing edits, changelog releases, and vendor status changes the morning they ship. Diffs readable page text via SHA-256 with zero API keys and alerts your channel only when copy changes.",
     prompt:
       "Install LiftOff (github.com/tntengineering/liftoff), start from the Website & Pricing Watcher recipe, and watch https://example.com/pricing.",
     findings: [
@@ -242,7 +243,7 @@ const starterRecipes = [
     schedule: "every 15 minutes",
     channel: "Zendesk / ServiceNow -> Slack or Teams",
     description:
-      "Checks open customer support queues every 15 minutes around the clock and pings your support channel before response SLAs breach.",
+      "Stop urgent customer issues from breaching response SLAs overnight or on weekends. Audits Zendesk and ServiceNow queues every 15 minutes and escalates at-risk tickets in Slack or Teams before deadlines hit.",
     prompt:
       "Install LiftOff (github.com/tntengineering/liftoff), start from the Support Ticket SLA Watchdog recipe, and show me a safe practice preview card.",
     findings: [
@@ -259,7 +260,7 @@ const starterRecipes = [
     schedule: "weekdays at 7:30am",
     channel: "Read-only SQL + CRM -> Shared board",
     description:
-      "Queries read-only Postgres or MySQL usage metrics without write access, spots accounts whose usage dropped before renewal, and shares one team board.",
+      "Spot renewal risk weeks before a customer asks to cancel. Queries Postgres or MySQL product usage in strict read-only mode, joins upcoming CRM renewal dates, and flags seat drops on one shared CS board.",
     prompt:
       "Install LiftOff (github.com/tntengineering/liftoff), start from the Account Retention & Revenue Radar recipe, and show me a safe practice preview card.",
     findings: [
@@ -276,7 +277,7 @@ const starterRecipes = [
     schedule: "weekdays at 8:30am",
     channel: "GitHub / Linear / Jira -> Multi-agent team",
     description:
-      "Runs an Orchestrator + Reviewer team across open pull requests and issue queues each morning, separating blocked releases from routine dependency PRs.",
+      "Unblock stalled releases before standup without wading through routine dependency bumps. Runs a read-only Orchestrator and Reviewer team across GitHub, Linear, and Jira to surface waiting PRs and regressions.",
     prompt:
       "Install LiftOff (github.com/tntengineering/liftoff), start from the Engineering PR & Incident Desk recipe, and show me a safe practice preview card.",
     findings: [
@@ -478,8 +479,16 @@ try {
 
       a[href],
       button:not(:disabled),
+      select:not(:disabled),
       label[for] {
         cursor: pointer;
+      }
+      button:disabled,
+      input:disabled,
+      select:disabled,
+      textarea:disabled {
+        cursor: not-allowed;
+        opacity: 0.65;
       }
 
       input[type="search"] {
@@ -574,7 +583,7 @@ try {
         align-items: center;
         gap: 6px;
       }
-      @media (min-width: 860px) {
+      @media (min-width: 960px) {
         nav.primary-nav {
           display: flex;
         }
@@ -640,7 +649,7 @@ try {
         background: var(--surface-low);
         border-color: var(--ink);
       }
-      @media (min-width: 860px) {
+      @media (min-width: 960px) {
         .burger-btn {
           display: none;
         }
@@ -708,7 +717,7 @@ try {
           opacity 220ms var(--ease-gleasing),
           visibility 0s linear 0s;
       }
-      @media (min-width: 860px) {
+      @media (min-width: 960px) {
         .mobile-nav-drawer {
           display: none;
         }
@@ -868,6 +877,50 @@ try {
         }
         .cmd-animate {
           animation: cmd-swap 210ms var(--ease-ui-out) both;
+        }
+      }
+
+      /* E2B-Inspired Masked Line & Word Kinetic Heading Reveal */
+      .kinetic-heading {
+        position: relative;
+        isolation: isolate;
+      }
+      .hw-mask {
+        position: relative;
+        display: inline-block;
+        overflow: hidden;
+        vertical-align: bottom;
+        max-width: 100%;
+        margin-top: -0.15em;
+        margin-bottom: -0.22em;
+      }
+      .hw-word {
+        display: inline-block;
+        padding-top: 0.15em;
+        padding-bottom: 0.22em;
+      }
+      .hw-word-accent {
+        color: var(--accent-text);
+        font-weight: 500;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .kinetic-heading.is-primed:not(.is-revealed) .hw-word {
+          transform: translate3d(0, 112%, 0);
+          opacity: 0.01;
+        }
+        html:not([data-motion="paused"]) .kinetic-heading.is-primed .hw-word {
+          will-change: transform, opacity;
+          transition:
+            transform 680ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--hw-line, 0) * 95ms + var(--hw-col, 0) * 20ms),
+            opacity 380ms cubic-bezier(0.25, 0.46, 0.45, 0.94) calc(var(--hw-line, 0) * 95ms + var(--hw-col, 0) * 20ms);
+        }
+        html:not([data-motion="paused"]) .kinetic-heading.is-revealed .hw-word {
+          transform: translate3d(0, 0, 0);
+          opacity: 1;
+        }
+        html:not([data-motion="paused"]) section.band h2.kinetic-heading {
+          transform: translate3d(0, calc(var(--heading-drift, 0) * 1px), 0);
+          will-change: transform;
         }
       }
 
@@ -3122,6 +3175,191 @@ try {
         transform: translate3d(5px, 0, 0);
       }
 
+      /* Band 9: Custom Buildout & Lead-Magnet Scoping Form */
+      .buildout-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+      }
+      @media (min-width: 960px) {
+        .buildout-grid {
+          grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+          gap: 1px;
+        }
+      }
+      .buildout-left {
+        background: var(--surface-cell);
+        padding: 40px 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 28px;
+        min-width: 0;
+      }
+      .buildout-form-pane {
+        background: var(--surface);
+        padding: 40px 20px 56px;
+        border-top: 1px solid var(--outline);
+        min-width: 0;
+      }
+      @media (min-width: 640px) {
+        .buildout-left {
+          padding: 56px 44px;
+        }
+        .buildout-form-pane {
+          padding: 56px 44px 64px;
+        }
+      }
+      @media (min-width: 960px) {
+        .buildout-form-pane {
+          border-top: none;
+        }
+      }
+      .buildout-lead {
+        margin: 14px 0 0;
+        font-size: 0.98rem;
+        color: var(--ink-muted);
+        line-height: 1.62;
+        max-width: 58ch;
+      }
+      .buildout-scope-list {
+        display: grid;
+        gap: 1px;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+      }
+      .buildout-scope-row {
+        background: var(--surface);
+        padding: 16px 18px;
+        display: grid;
+        gap: 4px;
+      }
+      .buildout-scope-row strong {
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .buildout-scope-row span {
+        font-size: 0.86rem;
+        color: var(--ink-muted);
+        line-height: 1.5;
+      }
+      .buildout-selfserve-note {
+        margin: 0;
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        color: var(--ink-muted);
+        line-height: 1.55;
+      }
+      .buildout-form-head {
+        margin-bottom: 20px;
+      }
+      .buildout-form-head h3 {
+        margin: 0;
+        font-size: 1.24rem;
+        font-weight: 500;
+        letter-spacing: -0.015em;
+        color: var(--ink);
+      }
+      .buildout-form-head p {
+        margin: 6px 0 0;
+        font-size: 0.88rem;
+        color: var(--ink-muted);
+      }
+      .lead-form {
+        display: grid;
+        gap: 14px;
+      }
+      .lead-row-2 {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      @media (min-width: 560px) {
+        .lead-row-2 {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .lead-field {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+      }
+      .lead-field label {
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .lead-input,
+      .lead-select,
+      .lead-textarea {
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 12px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 0.92rem;
+        line-height: 1.45;
+        scroll-margin-bottom: 140px;
+        transition: border-color 180ms var(--ease-gleasing);
+      }
+      .lead-textarea {
+        min-height: 92px;
+        resize: vertical;
+      }
+      .lead-input::placeholder,
+      .lead-textarea::placeholder {
+        color: var(--ink-muted);
+        opacity: 0.78;
+      }
+      .lead-input:hover,
+      .lead-select:hover,
+      .lead-textarea:hover {
+        border-color: var(--ink);
+      }
+      .lead-input[aria-invalid="true"],
+      .lead-select[aria-invalid="true"],
+      .lead-textarea[aria-invalid="true"] {
+        border-color: var(--primary);
+      }
+      .lead-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-top: 4px;
+      }
+      .lead-feedback {
+        padding: 10px 12px;
+        border: 1px solid var(--primary);
+        border-radius: 2px;
+        background: var(--warn-bg);
+        color: var(--warn-fg);
+        font-size: 0.84rem;
+        line-height: 1.45;
+      }
+      .lead-result {
+        margin-top: 14px;
+        padding: 16px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        display: grid;
+        gap: 12px;
+      }
+      .lead-result-head {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--ok-fg);
+        background: var(--ok-bg);
+        padding: 6px 10px;
+        border-radius: 2px;
+      }
+
       /* Footer + Trademark Disclaimer */
       footer.site-footer {
         max-width: var(--max-w);
@@ -3202,6 +3440,7 @@ try {
             <a href={`${base}/deploy/`}>Deploy</a>
             <a href={`${base}/security/`}>Security</a>
             <a href={`${base}/connectors-and-artifacts/`}>Connectors</a>
+            <a href="#work-with-us">Work with us</a>
             <a
               href="https://github.com/tntengineering/liftoff"
               class="gh-nav-link"
@@ -3273,7 +3512,8 @@ try {
             <a href={`${base}/deploy/`} style="--m-idx:3"><span>Deploy</span><span class="mobile-nav-meta">/deploy</span></a>
             <a href={`${base}/security/`} style="--m-idx:4"><span>Security</span><span class="mobile-nav-meta">/security</span></a>
             <a href={`${base}/connectors-and-artifacts/`} style="--m-idx:5"><span>Connectors</span><span class="mobile-nav-meta">/connectors</span></a>
-            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:6">
+            <a href="#work-with-us" style="--m-idx:6"><span>Work with us</span><span class="mobile-nav-meta">#work-with-us</span></a>
+            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:7">
               <span>GitHub</span>
               <span class="gh-star-pill" aria-hidden="true">
                 <svg class="gh-star-svg" viewBox="0 0 16 16" width="11" height="11">
@@ -3294,7 +3534,7 @@ try {
           <div class="hero-parallax-copy">
             <h1>Run your AI agents 24/7 on any cloud. Zero API token bills.</h1>
             <p class="hero-summary">
-              Move Claude, Codex, Gemini, or open-weight agents off your laptop onto $0 free-tier VMs, backed by persistent SQLite or Postgres memory, multi-account failover, and a shared team console.
+              Free, MIT-licensed runtime for running Claude, Codex, Gemini, or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate VIP inbox briefs, lead routing, SLA watchdogs, and renewal radar with persistent SQLite or Postgres memory and multi-seat failover.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <span class="engine-chip">
@@ -3316,8 +3556,8 @@ try {
             </div>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href="#recipes-section">Browse starter recipes</a>
-            <a class="btn btn-secondary" href={`${base}/overview/`}>Read documentation</a>
+            <a class="btn btn-primary" href="#recipes-section">Run a free starter recipe</a>
+            <a class="btn btn-secondary" href={`${base}/getting-started/`}>Open quickstart guide</a>
           </div>
         </div>
 
@@ -3328,7 +3568,7 @@ try {
                 <span class="launch-track-title">Paste into Claude, Codex, or Gemini</span>
                 <button type="button" class="copy-btn copy-btn-primary" id="copy-prompt-btn">Copy prompt</button>
               </div>
-              <pre class="cmd-surface" id="hero-prompt-code">Install LiftOff (github.com/tntengineering/liftoff) and create a 24/7 cloud agent for me.</pre>
+              <pre class="cmd-surface" id="hero-prompt-code">Install LiftOff (github.com/tntengineering/liftoff), run a read-only preview on my workflow, and deploy it on a $0 free-tier VM.</pre>
               <div class="copy-status" id="copy-prompt-status" aria-live="polite"></div>
             </div>
 
@@ -3401,7 +3641,7 @@ try {
 
         <div class="hero-cloud-rail" role="group" aria-label="Supported cloud providers">
           <div class="hero-cloud-label">
-            Deploy on your cloud. Starts at $0.00/mo on free tiers.
+            Self-host on your cloud. Starts at $0.00/mo on free tiers with hard spend guards.
           </div>
           <div class="hero-cloud-grid">
             {
@@ -3432,9 +3672,9 @@ try {
 
       <!-- Band 1.5: Starter Recipes + Safe Read-Only Practice Preview Workbench -->
       <section class="band section-pad reveal-band" id="recipes-section" aria-labelledby="recipes-heading">
-        <h2 id="recipes-heading">Start from a ready-made starter recipe</h2>
+        <h2 id="recipes-heading">Six ready-to-run agents for revenue, support, and engineering</h2>
         <p class="section-lead">
-          Pick one of six pre-built cloud agents to inspect its safe read-only Practice Preview Card (sample findings, tomorrow's digest, and $0.00/mo cost) before turning on a 24/7 schedule.
+          Inspect sample output below, then run any recipe against your own tools in read-only dry-run mode (zero external messages sent, $0.00 token spend) before enabling a 24/7 schedule.
         </p>
 
         <div class="recipe-workbench">
@@ -3530,19 +3770,22 @@ try {
       <section class="band iso-stage" id="iso-stage" data-focus="all" aria-labelledby="iso-heading">
         <div class="iso-controls">
           <div>
-            <h2 id="iso-heading">Every agent gets an isolated machine</h2>
+            <h2 id="iso-heading">Dedicated VM isolation with persistent SQLite memory</h2>
+            <p class="section-lead" style="margin-bottom:18px;">
+              Zero runtime npm dependencies on Node &gt;= 22.13, with native CLI entrypoints for npx, Python, Go, and Rust. Agents keep searchable history across runs, skip unchanged items via SHA-256 caching, and wipe credentials from RAM on exit.
+            </p>
             <div class="iso-layer-list" role="group" aria-label="Architecture layers">
               <button type="button" class="iso-layer-btn" data-layer="top" aria-pressed="false">
-                <span class="iso-layer-title">Models &amp; connectors</span>
-                <span class="iso-layer-sub">claude, codex, gemini, ollama + 16 APIs</span>
+                <span class="iso-layer-title">Subscriptions or open weights</span>
+                <span class="iso-layer-sub">Claude, Codex, Gemini, Ollama, vLLM + 16 connectors</span>
               </button>
               <button type="button" class="iso-layer-btn" data-layer="mid" aria-pressed="false">
-                <span class="iso-layer-title">SQLite &amp; RAM secrets</span>
-                <span class="iso-layer-sub">agent.db + /run/agent tmpfs + SHA-256 cache</span>
+                <span class="iso-layer-title">Persistent SQLite &amp; RAM secrets</span>
+                <span class="iso-layer-sub">agent.db + SHA-256 step_cache + /run tmpfs vault</span>
               </button>
               <button type="button" class="iso-layer-btn" data-layer="bot" aria-pressed="false">
-                <span class="iso-layer-title">Cloud VM or container</span>
-                <span class="iso-layer-sub">AWS, Azure, GCP, DO, Linode, Cloudflare</span>
+                <span class="iso-layer-title">Your cloud VM or container</span>
+                <span class="iso-layer-sub">$0 free-tier GCP, AWS, Azure, Cloudflare, or Docker</span>
               </button>
             </div>
           </div>
@@ -3625,7 +3868,7 @@ try {
 
       <!-- Band 3: Live Animated Console Walkthroughs (Cursor + Click + Camera Zoom) -->
       <section class="band section-pad reveal-band parallax-band" aria-labelledby="surfaces-heading">
-        <h2 id="surfaces-heading">One runtime across chat, browser, and cloud</h2>
+        <h2 id="surfaces-heading">Triage live queues, teach routing rules, and query history from chat or browser</h2>
 
         <div class="surface-tabs" role="tablist" aria-label="Product views">
           <button
@@ -3759,8 +4002,8 @@ try {
             </div>
           </div>
           <div class="surface-footer">
-            <span>Editor &amp; Viewer roles, @owner claims, Shared Playbook, and hosted HTML/React Artifacts on one URL.</span>
-            <a class="inline-doc-link" href={`${base}/multiplayer/`}>Read multiplayer docs</a>
+            <span>Claim @owner items, invite read-only Viewers at $0 seat cost, and turn human overrides into tomorrow's playbook rules on one live URL.</span>
+            <a class="inline-doc-link" href={`${base}/multiplayer/`}>Multiplayer &amp; playbook guide</a>
           </div>
         </div>
 
@@ -3841,8 +4084,8 @@ try {
             </div>
           </div>
           <div class="surface-footer">
-            <span>Mid-task checkpoints in SQLite + CONTINUATION.md, 2 to 4+ account chains, and $0.00/mo co-hosting.</span>
-            <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Read failover docs</a>
+            <span>When a seat hits a 429 cap at item 19 of 22, LiftOff holds cached results in SQLite and finishes the batch on your next backup account.</span>
+            <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Subscriptions &amp; failover guide</a>
           </div>
         </div>
 
@@ -3925,8 +4168,8 @@ try {
             </div>
           </div>
           <div class="surface-footer">
-            <span>16 stdio MCP tools let local Claude Desktop, Claude Code, Codex, and Gemini query your agent's saved history directly.</span>
-            <a class="inline-doc-link" href={`${base}/local-mcp/`}>Read local MCP docs</a>
+            <span>Query pre-analyzed cloud SQLite snapshots and team notes from Claude Desktop, Claude Code, Codex, or Gemini in milliseconds with zero API re-polling.</span>
+            <a class="inline-doc-link" href={`${base}/local-mcp/`}>Local MCP bridge guide</a>
           </div>
         </div>
 
@@ -4008,15 +4251,15 @@ try {
             </div>
           </div>
           <div class="surface-footer">
-            <span>Optional local browser studio on 127.0.0.1 (every control also works directly in chat via MCP).</span>
-            <a class="inline-doc-link" href={`${base}/getting-started/`}>Read quickstart docs</a>
+            <span>Import a local agent folder or replicate a React/HTML Artifact URL from 127.0.0.1 (strictly 404-disabled on production hosts).</span>
+            <a class="inline-doc-link" href={`${base}/getting-started/`}>Open quickstart guide</a>
           </div>
         </div>
       </section>
 
       <!-- Band 4: Comparison Matrix -->
       <section class="band section-pad reveal-band" aria-labelledby="comparison-heading">
-        <h2 id="comparison-heading">How LiftOff compares to chat tasks and local cron</h2>
+        <h2 id="comparison-heading">Why teams outgrow scheduled chat prompts and laptop cron jobs</h2>
         <div class="table-scroll">
           <table class="comp-table">
             <thead>
@@ -4073,7 +4316,7 @@ try {
       <section class="band split-grid reveal-band parallax-band" aria-label="Failover and multi-agent teams">
         <div class="split-cell">
           <div>
-            <h2>2 to 4+ account bounce-back with mid-task continuation</h2>
+            <h2>Survive 429 usage caps mid-run without losing finished work</h2>
 
             <div class="relay-box" id="relay-iso-box">
               <svg
@@ -4146,12 +4389,12 @@ try {
 
           <div class="policy-grid">
             <div class="policy-cell">
-              <strong>Automatic cascade</strong>
-              Hops across seats or models inside the same run, resumes from CONTINUATION.md + step_cache, and sends a Slack/Teams alert.
+              <strong>Automatic seat cascade</strong>
+              Switches across 2 to 4+ Claude, Codex, Gemini, or Ollama seats inside the active run, preserves SQLite step_cache hits, and alerts Slack or Teams.
             </div>
             <div class="policy-cell">
-              <strong>Pause &amp; advise</strong>
-              Saves the mid-task checkpoint, pauses the timer, and alerts you to confirm before switching accounts.
+              <strong>Pause and confirm</strong>
+              Saves the exact mid-batch checkpoint to CONTINUATION.md, pauses the timer, and waits for 1-click seat switch approval.
             </div>
           </div>
           <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Subscriptions &amp; failover guide</a>
@@ -4159,7 +4402,7 @@ try {
 
         <div class="split-cell">
           <div>
-            <h2>Unattended multi-agent teams</h2>
+            <h2>Multi-agent pipelines with cross-model QA before anything ships</h2>
 
             <div class="team-iso-box" id="team-iso-box" data-stage="all">
               <div class="relay-header">
@@ -4248,12 +4491,12 @@ try {
           </div>
           <div class="policy-grid">
             <div class="policy-cell">
-              <strong>Cross-model roles</strong>
-              Mix Claude, Codex, Gemini, Ollama, vLLM, and OpenCode across Orchestrator, Specialist, and QA Reviewer stages.
+              <strong>Right model per role</strong>
+              Pair frontier planners (Claude or Codex) with fast open-weight specialists (Ollama or vLLM) and an independent QA reviewer.
             </div>
             <div class="policy-cell">
-              <strong>Isolated sandboxes</strong>
-              Orchestrator and QA run read-only; rejected specialist drafts run a 1-pass targeted revision before secret scanning.
+              <strong>Read-only QA &amp; revision loop</strong>
+              Orchestrator and QA run in read-only sandboxes; rejected drafts run one targeted revision pass and pass secret scanning before publish.
             </div>
           </div>
           <a class="inline-doc-link" href={`${base}/multi-agent-teams/`}>Multi-agent teams guide</a>
@@ -4262,9 +4505,9 @@ try {
 
       <!-- Band 6: Signal, Database & MCP Integration Ledger -->
       <section class="band section-pad reveal-band" id="stack-section" aria-labelledby="connectors-heading">
-        <h2 id="connectors-heading">Connect your tools, databases, and webhooks without glue code</h2>
+        <h2 id="connectors-heading">Connect CRMs, read-only SQL, and MCPs with two-way approvals in chat</h2>
         <p class="section-lead">
-          Import existing MCP servers from Claude or Codex in one command, watch any public web URL with zero API keys, poll CRMs and SQL warehouses read-only, or reply in Slack, Teams, and Email to approve actions.
+          Sync your local Claude or Codex MCP servers in one command, poll CRMs and SQL warehouses via incremental cursors, watch public URLs without API keys, and reply "Approve", "Assign", or "Learn:" right inside Slack, Teams, or Email.
         </p>
 
         <div class="ledger-board">
@@ -4429,7 +4672,10 @@ try {
 
       <!-- Band 7: Interactive Cloud Host Selector (Chat Prompt + liftoff deploy -c <cloud> + Free-Tier Failsafe) -->
       <section class="band section-pad reveal-band" id="deploy-section" aria-labelledby="deploy-heading">
-        <h2 id="deploy-heading">Deploy to any cloud from chat or CLI</h2>
+        <h2 id="deploy-heading">Self-host on your cloud starting at $0.00/mo, with zero vendor lock-in</h2>
+        <p class="section-lead">
+          Provision in one command from chat or terminal. Built-in spend guards pause before creating any paid VM without --allow-paid, and co-hosting extra agents on the same server adds $0.00/mo in compute.
+        </p>
 
         <div class="host-layout">
           <div class="host-list" role="tablist" aria-label="Cloud providers">
@@ -4668,7 +4914,10 @@ try {
 
       <!-- Band 8: Safety Gates & Runtime Isolation -->
       <section class="band section-pad reveal-band" id="security-section" aria-labelledby="security-heading">
-        <h2 id="security-heading">Built-in safety gates for unattended agents</h2>
+        <h2 id="security-heading">Twelve defense layers built to clear engineering security review</h2>
+        <p class="section-lead">
+          Inbound emails, tickets, and webhooks stay quarantined inside read-only sandboxes. Credentials live strictly in RAM tmpfs, outbound database writes pass secret scanning, and liftoff lockdown freezes the fleet in one command.
+        </p>
 
         <div class="sec-sim-stage" id="sec-sim-stage" data-threat="injection">
           <div class="sec-sim-controls">
@@ -4867,7 +5116,7 @@ try {
 
       <!-- Band 8: Hosted Starlight Documentation Index -->
       <section class="band section-pad reveal-band" aria-labelledby="docs-heading">
-        <h2 id="docs-heading">Documentation</h2>
+        <h2 id="docs-heading">Reference guides &amp; architecture specs</h2>
         <div class="docs-grid">
           {
             docsLinks.map((d, idx) => (
@@ -4879,6 +5128,147 @@ try {
           }
         </div>
       </section>
+
+      <!-- Band 9: Done-For-You Custom Agent Buildout & Scoping Form -->
+      <section class="band reveal-band" id="work-with-us" aria-labelledby="work-with-us-heading">
+        <div class="buildout-grid">
+          <div class="buildout-left">
+            <div>
+              <h2 id="work-with-us-heading">Short on time? Have our team build and run it with you.</h2>
+              <p class="buildout-lead">
+                LiftOff is free, MIT-licensed, and yours to self-host forever. When you would rather skip the plumbing and have senior engineers connect your CRM, call-tracking data, read-only SQL, and approval queues inside your own cloud, reach out to the operators at TNT Growth.
+              </p>
+            </div>
+
+            <div class="buildout-scope-list">
+              <div class="buildout-scope-row">
+                <strong>Custom connectors, SQL models &amp; rubrics</strong>
+                <span>We map your real CRM stages, call-tracking and ad APIs, Postgres or Snowflake tables, and support queues into deterministic collectors and playbooks.</span>
+              </div>
+              <div class="buildout-scope-row">
+                <strong>Hardened deployment inside your cloud</strong>
+                <span>Provisioned in your AWS, GCP, Azure, or Cloudflare account with RAM tmpfs secrets, SSO access, multi-seat failover chains, and chat approval gates.</span>
+              </div>
+              <div class="buildout-scope-row">
+                <strong>100% open-source ownership from day one</strong>
+                <span>No black-box lock-in or recurring platform markup. Your team owns every repository, SQLite or Postgres database, playbook rule, and run log under the MIT license.</span>
+              </div>
+            </div>
+
+            <p class="buildout-selfserve-note">
+              Building in-house instead? Run <code>npx --yes github:tntengineering/liftoff init</code> or inspect the MIT source on GitHub.
+            </p>
+          </div>
+
+          <div class="buildout-form-pane">
+            <div class="buildout-form-head">
+              <h3>Scope a custom agent buildout</h3>
+              <p>Tell us what you want running 24/7. Prepare your stack brief below and book a 30-minute scoping call with TNT Growth.</p>
+            </div>
+
+            <form
+              class="lead-form"
+              id="lead-inquiry-form"
+              action="https://tntgrowth.com/book-a-call"
+              method="get"
+              data-webhook-url={leadWebhookUrl}
+              novalidate
+            >
+              <input type="hidden" name="utm_source" value="liftoff" />
+              <input type="hidden" name="utm_campaign" value="custom_agent_buildout" />
+
+              <div class="lead-row-2">
+                <div class="lead-field">
+                  <label for="lead-name">Your name</label>
+                  <input
+                    class="lead-input"
+                    id="lead-name"
+                    name="firstName"
+                    type="text"
+                    autocomplete="name"
+                    placeholder="Your name"
+                    required
+                  />
+                </div>
+                <div class="lead-field">
+                  <label for="lead-email">Work email</label>
+                  <input
+                    class="lead-input"
+                    id="lead-email"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    placeholder="you@company.com"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="lead-row-2">
+                <div class="lead-field">
+                  <label for="lead-company">Company or website</label>
+                  <input
+                    class="lead-input"
+                    id="lead-company"
+                    name="website"
+                    type="text"
+                    autocomplete="organization"
+                    placeholder="yourcompany.com"
+                    required
+                  />
+                </div>
+                <div class="lead-field">
+                  <label for="lead-focus">Workflow to hand off</label>
+                  <select class="lead-select" id="lead-focus" name="focus" required>
+                    <option value="">Select a workflow focus</option>
+                    <option value="Lead routing, CRM & call-tracking automation">Lead routing, CRM &amp; call-tracking automation</option>
+                    <option value="Account retention, read-only SQL & support SLAs">Account retention, read-only SQL &amp; support SLAs</option>
+                    <option value="VIP inbox briefs & Slack/Teams approvals">VIP inbox briefs &amp; Slack/Teams approvals</option>
+                    <option value="Engineering PRs, QA & multi-agent pipelines">Engineering PRs, QA &amp; multi-agent pipelines</option>
+                    <option value="Full custom agent stack inside our cloud">Full custom agent stack inside our cloud</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="lead-field">
+                <label for="lead-notes">Tools &amp; what you want off your plate</label>
+                <textarea
+                  class="lead-textarea"
+                  id="lead-notes"
+                  name="notes"
+                  rows="3"
+                  placeholder="Example: HubSpot, CallTrackingMetrics, read-only Postgres, and Slack. Route inbound leads in under 5 minutes and flag renewal drops early."
+                  required
+                ></textarea>
+              </div>
+
+              <div class="lead-feedback" id="lead-form-feedback" role="alert" hidden></div>
+
+              <div class="lead-actions">
+                <button type="submit" class="btn btn-primary" id="lead-submit-btn">Prepare brief &amp; book a call</button>
+                <a class="inline-doc-link" href="https://tntgrowth.com/ai" target="_blank" rel="noopener noreferrer">See how TNT Growth runs AI</a>
+              </div>
+            </form>
+
+            <div class="lead-result" id="lead-form-result" role="status" aria-live="polite" hidden>
+              <div class="lead-result-head" id="lead-result-status">Stack brief ready and copied to clipboard.</div>
+              <pre class="cmd-surface" id="lead-brief-preview" style="min-height:0;font-size:0.78rem;"></pre>
+              <div class="lead-actions">
+                <a
+                  class="btn btn-primary"
+                  id="lead-schedule-link"
+                  href="https://tntgrowth.com/book-a-call?utm_source=liftoff"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open 30-min call scheduler on tntgrowth.com
+                </a>
+                <button type="button" class="copy-btn" id="copy-lead-brief-btn">Copy brief</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="site-footer">
@@ -4887,6 +5277,7 @@ try {
         <div class="footer-links">
           <a href={`${base}/overview/`}>Documentation</a>
           <a href={`${base}/design-system/`}>Design system</a>
+          <a href="#work-with-us">Work with us</a>
           <a href={`${base}/llms.txt`}>llms.txt</a>
           <a href="https://github.com/tntengineering/liftoff" class="gh-nav-link" id="github-footer-link" style="text-decoration:none;gap:6px;">
             <span>GitHub</span>
@@ -4963,7 +5354,7 @@ try {
         window.addEventListener(
           "resize",
           () => {
-            if (window.innerWidth >= 860 && siteTopbar?.getAttribute("data-menu-open") === "true") {
+            if (window.innerWidth >= 960 && siteTopbar?.getAttribute("data-menu-open") === "true") {
               setMobileMenuOpen(false);
             }
           },
@@ -5017,7 +5408,129 @@ try {
         const isoStage = document.getElementById("iso-stage");
         const isoViewport = document.getElementById("iso-viewport");
         const parallaxBands = Array.from(document.querySelectorAll(".parallax-band"));
+        const kineticHeadings = [];
         let rafPending = false;
+
+        // 2. E2B-Inspired Masked Line & Word Kinetic Heading Reveal
+        (function initKineticHeadings() {
+          const reduced =
+            rootEl.getAttribute("data-motion") === "paused" ||
+            (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+          const accentPhrases = [
+            "Zero API token bills.",
+            "$0.00/mo,",
+            "build and run it with you.",
+          ];
+          const targets = Array.from(document.querySelectorAll("#hero-section h1, section.band h2"));
+          targets.forEach((heading) => {
+            const rawText = (heading.textContent || "").replace(/\s+/g, " ").trim();
+            if (!rawText) return;
+            let accentStart = -1;
+            let accentEnd = -1;
+            for (const phrase of accentPhrases) {
+              const idx = rawText.indexOf(phrase);
+              if (idx !== -1) {
+                accentStart = idx;
+                accentEnd = idx + phrase.length;
+                break;
+              }
+            }
+            const words = rawText.split(" ");
+            heading.textContent = "";
+            heading.classList.add("kinetic-heading");
+            const masks = [];
+            let charCursor = 0;
+            words.forEach((word, wIdx) => {
+              const wordStart = charCursor;
+              const wordEnd = wordStart + word.length;
+              charCursor = wordEnd + 1;
+              const isAccent = accentStart !== -1 && wordStart >= accentStart && wordEnd <= accentEnd;
+              const mask = document.createElement("span");
+              mask.className = "hw-mask";
+              mask.style.zIndex = String((words.length - wIdx) * 2);
+              const inner = document.createElement("span");
+              inner.className = isAccent ? "hw-word hw-word-accent" : "hw-word";
+              inner.textContent = word;
+              mask.appendChild(inner);
+              heading.appendChild(mask);
+              masks.push(mask);
+              if (wIdx < words.length - 1) {
+                heading.appendChild(document.createTextNode(" "));
+              }
+            });
+            kineticHeadings.push({ heading, masks });
+          });
+
+          function measureHeadingLines() {
+            kineticHeadings.forEach(({ masks }) => {
+              if (!masks.length) return;
+              const rowTops = [];
+              const tolerance = Math.max(6, (masks[0].offsetHeight || 20) * 0.45);
+              const colCounts = [];
+              masks.forEach((m) => {
+                const top = m.offsetTop;
+                let lineIdx = rowTops.findIndex((rt) => Math.abs(rt - top) <= tolerance);
+                if (lineIdx === -1) {
+                  rowTops.push(top);
+                  lineIdx = rowTops.length - 1;
+                  colCounts[lineIdx] = 0;
+                }
+                const colIdx = colCounts[lineIdx] || 0;
+                colCounts[lineIdx] = colIdx + 1;
+                m.style.setProperty("--hw-line", String(lineIdx));
+                m.style.setProperty("--hw-col", String(colIdx));
+              });
+            });
+          }
+
+          measureHeadingLines();
+          if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(measureHeadingLines).catch(() => {});
+          }
+          if ("ResizeObserver" in window) {
+            let roRaf = 0;
+            const ro = new ResizeObserver(() => {
+              if (!roRaf) {
+                roRaf = window.requestAnimationFrame(() => {
+                  roRaf = 0;
+                  measureHeadingLines();
+                });
+              }
+            });
+            kineticHeadings.forEach(({ heading }) => ro.observe(heading));
+          }
+
+          if (reduced) {
+            kineticHeadings.forEach(({ heading }) => heading.classList.add("is-revealed"));
+            return;
+          }
+
+          kineticHeadings.forEach(({ heading }) => heading.classList.add("is-primed"));
+          const vhNow = window.innerHeight || 800;
+          if ("IntersectionObserver" in window) {
+            const hio = new IntersectionObserver(
+              (entries) => {
+                entries.forEach((entry) => {
+                  if (entry.isIntersecting) {
+                    entry.target.classList.add("is-revealed");
+                    hio.unobserve(entry.target);
+                  }
+                });
+              },
+              { rootMargin: "0px 0px -6% 0px", threshold: 0.2 },
+            );
+            kineticHeadings.forEach(({ heading }) => {
+              const r = heading.getBoundingClientRect();
+              if (r.top < vhNow * 0.9) {
+                window.requestAnimationFrame(() => heading.classList.add("is-revealed"));
+              } else {
+                hio.observe(heading);
+              }
+            });
+          } else {
+            kineticHeadings.forEach(({ heading }) => heading.classList.add("is-revealed"));
+          }
+        })();
 
         function updateScrollChoreography() {
           rafPending = false;
@@ -5042,6 +5555,16 @@ try {
             if (r.bottom > -100 && r.top < vh + 100) {
               const norm = (r.top + r.height * 0.5 - vh * 0.5) / vh;
               b.style.setProperty("--band-offset", (norm * 14).toFixed(2));
+            }
+          }
+
+          for (let i = 0; i < kineticHeadings.length; i++) {
+            const h = kineticHeadings[i].heading;
+            if (h.tagName !== "H2") continue;
+            const r = h.getBoundingClientRect();
+            if (r.bottom > -80 && r.top < vh + 80) {
+              const drift = Math.max(-7, Math.min(7, ((r.top - vh * 0.42) / vh) * 9));
+              h.style.setProperty("--heading-drift", drift.toFixed(2));
             }
           }
         }
@@ -5142,6 +5665,7 @@ try {
         bindCopy("copy-stack-btn", "stack-cmd-code", "");
         bindCopy("copy-recipe-prompt-btn", "recipe-prompt-code", "copy-recipe-prompt-status");
         bindCopy("copy-recipe-cmd-btn", "recipe-cmd-code", "copy-recipe-cmd-status");
+        bindCopy("copy-lead-brief-btn", "lead-brief-preview", "");
 
         // 5b. Starter Recipes + Live Practice Preview Workbench
         const recipeBtns = Array.from(document.querySelectorAll(".recipe-pick-btn"));
@@ -5587,6 +6111,142 @@ try {
             }
           });
         });
+
+        // 12. Custom Agent Buildout Scoping Form (validation + optional webhook POST + pre-filled TNT Growth call scheduler)
+        const leadForm = document.getElementById("lead-inquiry-form");
+        const leadName = document.getElementById("lead-name");
+        const leadEmail = document.getElementById("lead-email");
+        const leadCompany = document.getElementById("lead-company");
+        const leadFocus = document.getElementById("lead-focus");
+        const leadNotes = document.getElementById("lead-notes");
+        const leadFeedback = document.getElementById("lead-form-feedback");
+        const leadResult = document.getElementById("lead-form-result");
+        const leadResultStatus = document.getElementById("lead-result-status");
+        const leadBriefPreview = document.getElementById("lead-brief-preview");
+        const leadScheduleLink = document.getElementById("lead-schedule-link");
+        const leadSubmitBtn = document.getElementById("lead-submit-btn");
+
+        if (leadForm) {
+          const fields = [leadName, leadEmail, leadCompany, leadFocus, leadNotes].filter(Boolean);
+          fields.forEach((f) => {
+            f.addEventListener("input", () => f.removeAttribute("aria-invalid"));
+            f.addEventListener("change", () => f.removeAttribute("aria-invalid"));
+          });
+
+          leadForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const nameVal = (leadName?.value || "").trim();
+            const emailVal = (leadEmail?.value || "").trim();
+            const companyVal = (leadCompany?.value || "").trim();
+            const focusVal = (leadFocus?.value || "").trim();
+            const notesVal = (leadNotes?.value || "").trim();
+            const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal);
+
+            const missing = [];
+            if (!nameVal && leadName) {
+              leadName.setAttribute("aria-invalid", "true");
+              missing.push({ el: leadName, msg: "your name" });
+            }
+            if (!emailOk && leadEmail) {
+              leadEmail.setAttribute("aria-invalid", "true");
+              missing.push({ el: leadEmail, msg: "a valid work email" });
+            }
+            if (!companyVal && leadCompany) {
+              leadCompany.setAttribute("aria-invalid", "true");
+              missing.push({ el: leadCompany, msg: "your company or website" });
+            }
+            if (!focusVal && leadFocus) {
+              leadFocus.setAttribute("aria-invalid", "true");
+              missing.push({ el: leadFocus, msg: "a workflow focus" });
+            }
+            if (!notesVal && leadNotes) {
+              leadNotes.setAttribute("aria-invalid", "true");
+              missing.push({ el: leadNotes, msg: "a short note on your tools and goals" });
+            }
+
+            if (missing.length > 0) {
+              if (leadResult) leadResult.hidden = true;
+              if (leadFeedback) {
+                leadFeedback.textContent = `Please enter ${missing.map((m) => m.msg).join(", ")} before continuing.`;
+                leadFeedback.hidden = false;
+              }
+              missing[0].el.focus();
+              return;
+            }
+
+            if (leadFeedback) {
+              leadFeedback.hidden = true;
+              leadFeedback.textContent = "";
+            }
+            if (leadSubmitBtn) {
+              leadSubmitBtn.disabled = true;
+              leadSubmitBtn.textContent = "Preparing brief...";
+            }
+
+            const nameParts = nameVal.split(/\s+/);
+            const firstName = nameParts[0] || nameVal;
+            const lastName = nameParts.slice(1).join(" ");
+            const params = new URLSearchParams();
+            params.set("firstName", firstName);
+            if (lastName) params.set("lastName", lastName);
+            params.set("email", emailVal);
+            params.set("website", companyVal);
+            params.set("utm_source", "liftoff");
+            params.set("utm_campaign", "custom_agent_buildout");
+            const bookingUrl = `https://tntgrowth.com/book-a-call?${params.toString()}`;
+
+            const briefText = [
+              `LiftOff Custom Buildout Brief`,
+              `Contact: ${nameVal} <${emailVal}> (${companyVal})`,
+              `Focus: ${focusVal}`,
+              `Stack & Goals: ${notesVal}`,
+            ].join("\n");
+
+            let copied = false;
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(briefText);
+                copied = true;
+              }
+            } catch {}
+
+            const webhookUrl = (leadForm.getAttribute("data-webhook-url") || "").trim();
+            let webhookDelivered = false;
+            if (webhookUrl) {
+              try {
+                const resp = await fetch(webhookUrl, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    source: "liftoff-landing-page",
+                    name: nameVal,
+                    email: emailVal,
+                    website: companyVal,
+                    focus: focusVal,
+                    notes: notesVal,
+                  }),
+                });
+                webhookDelivered = resp.ok;
+              } catch {}
+            }
+
+            if (leadBriefPreview) leadBriefPreview.textContent = briefText;
+            if (leadScheduleLink) leadScheduleLink.setAttribute("href", bookingUrl);
+            if (leadResultStatus) {
+              leadResultStatus.textContent = webhookDelivered
+                ? "Stack brief sent to TNT Growth and copied to your clipboard."
+                : copied
+                  ? "Stack brief copied to your clipboard. Open the scheduler below to pick a time."
+                  : "Stack brief ready below. Open the scheduler to pick a 30-minute slot.";
+            }
+            if (leadResult) leadResult.hidden = false;
+            if (leadSubmitBtn) {
+              leadSubmitBtn.disabled = false;
+              leadSubmitBtn.textContent = "Update brief";
+            }
+            if (leadScheduleLink) leadScheduleLink.focus();
+          });
+        }
       })();
     </script>
   </body>

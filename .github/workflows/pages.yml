@@ -46,7 +46,17 @@ jobs:
 
       - name: Check with Design Slop Cop & Interactive Playwright Audit
         run: |
-          git clone --depth 1 https://github.com/AdrianKrebs/design-slop-cop.git /tmp/design-slop-cop
+          for attempt in 1 2 3 4; do
+            rm -rf /tmp/design-slop-cop
+            if timeout 45s git clone --depth 1 https://github.com/AdrianKrebs/design-slop-cop.git /tmp/design-slop-cop; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Failed to clone design-slop-cop after 4 attempts" >&2
+              exit 1
+            fi
+            sleep $((attempt * 3))
+          done
           cd /tmp/design-slop-cop
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
@@ -365,6 +375,45 @@ jobs:
               await page.waitForTimeout(80);
               const disclaimerVisible = await page.isVisible("#trademark-disclaimer");
               if (!disclaimerVisible) throw new Error("Footer trademark disclaimer missing");
+
+              // Verify E2B-inspired masked word/line kinetic heading animations + scroll reveal
+              const h1MaskCount = await page.$$eval("#hero-section h1.kinetic-heading.is-revealed .hw-mask .hw-word", (els) => els.length);
+              if (h1MaskCount < 8) {
+                throw new Error(`Expected hero h1 to split into masked .hw-word spans and reveal, got ${h1MaskCount}`);
+              }
+              await page.locator("#work-with-us-heading").scrollIntoViewIfNeeded();
+              await page.waitForTimeout(120);
+              const buildoutHeadingRevealed = await page.$eval(
+                "#work-with-us-heading",
+                (el) => el.classList.contains("kinetic-heading") && el.classList.contains("is-revealed"),
+              );
+              if (!buildoutHeadingRevealed) {
+                throw new Error("Expected #work-with-us-heading kinetic heading to reveal when scrolled into view");
+              }
+
+              // Verify bottom custom-buildout lead form: validation alert on empty submit + pre-filled tntgrowth.com scheduler on valid submit
+              await page.click("#lead-submit-btn");
+              if (!(await page.isVisible("#lead-form-feedback")) || (await page.getAttribute("#lead-name", "aria-invalid")) !== "true") {
+                throw new Error("Expected empty #lead-inquiry-form submit to show #lead-form-feedback and mark #lead-name aria-invalid");
+              }
+              await page.fill("#lead-name", "Taylor Morgan");
+              await page.fill("#lead-email", "taylor@northstar.example");
+              await page.fill("#lead-company", "northstar.example");
+              await page.selectOption("#lead-focus", "Lead routing, CRM & call-tracking automation");
+              await page.fill("#lead-notes", "Connect HubSpot + CallTrackingMetrics + Postgres and route high-intent leads in Slack.");
+              await page.click("#lead-submit-btn");
+              if (!(await page.isHidden("#lead-form-feedback")) || !(await page.isVisible("#lead-form-result"))) {
+                throw new Error("Expected valid #lead-inquiry-form submit to reveal #lead-form-result");
+              }
+              const schedHref = await page.getAttribute("#lead-schedule-link", "href");
+              const briefTxt = await page.textContent("#lead-brief-preview");
+              if (
+                !schedHref?.startsWith("https://tntgrowth.com/book-a-call?") ||
+                !schedHref.includes("utm_source=liftoff") ||
+                !briefTxt?.includes("CallTrackingMetrics")
+              ) {
+                throw new Error(`Unexpected lead form output: href=${schedHref}, brief=${briefTxt}`);
+              }
 
               // Responsive horizontal overflow + animated mobile burger menu check across 375px, 768px, and 1280px
               await page.setViewportSize({ width: 375, height: 860 });

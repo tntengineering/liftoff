@@ -295,6 +295,15 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="recipes-section"'), "Landing page must highlight Starter Recipes");
     assert.ok(landingAstro.includes('id="lp-practice-preview"'), "Landing page must show live Practice Preview Card");
     assert.ok(landingAstro.includes("liftoff recipes apply inbox-vip"));
+    assert.ok(landingAstro.includes('id="work-with-us"'), "Landing page must include custom buildout lead-magnet section");
+    assert.ok(landingAstro.includes('id="lead-inquiry-form"'), "Landing page must include functional inquiry form");
+    assert.ok(landingAstro.includes('for="lead-name"'), "Lead form fields must have explicit <label for> (R-39)");
+    assert.ok(landingAstro.includes('for="lead-email"'));
+    assert.ok(landingAstro.includes('for="lead-company"'));
+    assert.ok(landingAstro.includes('for="lead-focus"'));
+    assert.ok(landingAstro.includes('for="lead-notes"'));
+    assert.ok(landingAstro.includes(".kinetic-heading"), "Landing page must include E2B-style kinetic heading masks");
+    assert.ok(landingAstro.includes(".hw-mask"));
 
     const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
     assert.ok(imgTags.length >= 14);
