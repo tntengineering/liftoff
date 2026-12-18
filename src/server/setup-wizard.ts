@@ -203,8 +203,8 @@ export function renderSetupWizardPage(opts: {
     </section>
 
     <section class="card">
-      <h2>3. Zero-Code Connectors &amp; Alerts (Slack, ClickUp, HubSpot, Linear, MCPs)</h2>
-      <p style="margin:0 0 10px;font-size:14px;color:#475569;">Add data sources, Slack digests, or official MCP tools without touching code (saved to <code>agent/connectors.json</code> &amp; <code>agent/workspace/.mcp.json</code>).</p>
+      <h2>3. Zero-Code Connectors &amp; Alerts (Chat, Project Trackers, CRMs &amp; APIs)</h2>
+      <p style="margin:0 0 10px;font-size:14px;color:#475569;">Add data sources, Slack / Microsoft Teams digests, or official MCP tools without touching code (saved to <code>agent/connectors.json</code> &amp; <code>agent/workspace/.mcp.json</code>).</p>
       ${
         activeConnectorBadges.length > 0
           ? `<div style="margin-bottom:12px;font-size:13px;color:#1e3a8a;"><strong>Configured:</strong> ${escapeHtml(activeConnectorBadges.join(" • "))}</div>`
@@ -213,16 +213,18 @@ export function renderSetupWizardPage(opts: {
       <form method="POST" action="/setup/add-connector" style="display:flex;gap:10px;flex-wrap:wrap;">
         <select name="connector_kind" style="flex:1;min-width:220px;">
           <optgroup label="Inbound Data Sources (Zero-Code)">
+            <option value="github">GitHub Issues &amp; PRs (GITHUB_TOKEN)</option>
+            <option value="jira">Jira Issues via JQL (JIRA_API_TOKEN)</option>
+            <option value="linear">Linear Active Issues (LINEAR_API_KEY)</option>
             <option value="slack">Slack Channel Reader (SLACK_READ_TOKEN)</option>
             <option value="clickup">ClickUp List Tasks (CLICKUP_API_TOKEN)</option>
             <option value="hubspot">HubSpot CRM Tickets/Deals (HUBSPOT_ACCESS_TOKEN)</option>
-            <option value="linear">Linear Active Issues (LINEAR_API_KEY)</option>
-            <option value="github">GitHub Issues &amp; PRs (GITHUB_TOKEN)</option>
-            <option value="http-json">Any JSON API / Feed URL</option>
+            <option value="http-json">Any REST JSON API / Feed URL</option>
           </optgroup>
           <optgroup label="Outbound Alerts &amp; Digests">
             <option value="slack-digest">Post Run Summary to Slack (SLACK_WEBHOOK_URL)</option>
-            <option value="webhook-out">Outbound Webhook (Zapier / Make / n8n / Teams)</option>
+            <option value="teams-digest">Post Run Summary to Microsoft Teams (TEAMS_WEBHOOK_URL)</option>
+            <option value="webhook-out">Outbound Webhook (Zapier / Make / n8n / PagerDuty)</option>
           </optgroup>
           <optgroup label="1-Click Official MCP Servers (Workspace Tools)">
             <option value="mcp:slack">Slack Workspace MCP</option>
@@ -249,12 +251,15 @@ export function renderSetupWizardPage(opts: {
           </label>
 
           <label class="field">
-            Which Subscription Should Power It?
-            <span class="hint">Uses your flat-rate plan — API keys are blocked so you never pay per token</span>
+            Which Model or Subscription Should Power It?
+            <span class="hint">Use flat-rate subscriptions OR open-source models (Llama, Qwen, DeepSeek, Mistral)</span>
             <select name="cli">
               <option value="claude" ${currentCli === "claude" ? "selected" : ""}>Claude Subscription (Pro / Max / Team)</option>
               <option value="codex" ${currentCli === "codex" ? "selected" : ""}>ChatGPT Subscription (Plus / Pro / Team Codex)</option>
               <option value="gemini" ${currentCli === "gemini" ? "selected" : ""}>Google Gemini Subscription (Google One AI / Workspace)</option>
+              <option value="ollama" ${currentCli === "ollama" ? "selected" : ""}>Open-Source via Ollama (Llama, Qwen, DeepSeek, Gemma, Mistral)</option>
+              <option value="openai-compat" ${currentCli === "openai-compat" ? "selected" : ""}>OpenAI-Compatible Server (vLLM, LM Studio, llama.cpp, OpenRouter)</option>
+              <option value="opencode" ${currentCli === "opencode" ? "selected" : ""}>OpenCode CLI (75+ Open-Source &amp; Cloud Models)</option>
               <option value="mock" ${currentCli === "mock" ? "selected" : ""}>Instant Offline Demo (No login needed)</option>
             </select>
           </label>

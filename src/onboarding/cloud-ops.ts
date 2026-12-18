@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ProcessSubscriptionCliExecutor } from "../cli-runner/executor.ts";
-import { parseEnvFileContent } from "../config.ts";
+import { type CliProvider, parseEnvFileContent } from "../config.ts";
 import { parseHumanSchedule } from "./schedule.ts";
 
 export interface GcpProjectSummary {
@@ -137,7 +137,7 @@ export function slugifyAgentName(name: string): string {
 export interface WizardSettingsInput {
   agentName: string;
   agentSlug?: string;
-  cli: "claude" | "codex" | "gemini" | "agy" | "mock";
+  cli: CliProvider;
   mode: "pipeline" | "workspace" | "hybrid" | "team";
   selfImproveMode?: "off" | "propose" | "autonomous";
   scheduleInput: string;

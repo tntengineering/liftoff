@@ -32,11 +32,11 @@ flowchart LR
 
 ---
 
-## 2. Mixing Claude, Codex, and Gemini Across Roles (`agent/team.json`)
+## 2. Mixing Subscriptions & Open-Source Models Across Roles (`agent/team.json`)
 
-By default, every role uses `"cli": "inherit"` (inheriting `AGENT_CLI` from `agent.config.env`, so a single subscription works out of the box).
+By default, every role uses `"cli": "inherit"` (inheriting `AGENT_CLI` from `agent.config.env`, so a single subscription or local open-source model works out of the box).
 
-If you have multiple subscriptions connected via `./deploy/connect-subscription.sh`, you can **mix providers across roles** for true cross-model adversarial review:
+You can **mix frontier subscriptions and open-source models across roles**—for example, using **Claude** or **Codex** for orchestration/review while routing high-volume specialist passes to **Ollama (`qwen3`, `llama3.3`, `deepseek-r1`)**, **`openai-compat` (`vLLM` / `LM Studio`)**, or **Gemini**:
 
 ```json
 {

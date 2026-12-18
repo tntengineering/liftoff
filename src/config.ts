@@ -2,7 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { registerRuntimeSecrets } from "./security/redact.ts";
 
-export type CliProvider = "claude" | "codex" | "gemini" | "agy" | "mock";
+export type CliProvider =
+  | "claude"
+  | "codex"
+  | "gemini"
+  | "ollama"
+  | "openai-compat"
+  | "opencode"
+  | "agy"
+  | "mock";
 export type AgentExecutionMode = "pipeline" | "workspace" | "hybrid" | "team";
 export type SandboxMode = "read-only" | "workspace-write";
 export type SelfImproveMode = "off" | "propose" | "autonomous";
@@ -131,6 +139,10 @@ const NON_SECRET_ENV_KEYS = new Set([
   "VPS_PROVIDER",
   "VPS_RAM_MB",
   "INFRA_MONTHLY_COST_USD",
+  "OLLAMA_HOST",
+  "OPENAI_COMPAT_BASE_URL",
+  "JIRA_BASE_URL",
+  "JIRA_EMAIL",
 ]);
 
 function loadEnvFileIfPresent(
@@ -235,7 +247,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   const timezone = nonEmpty(env.AGENT_TIMEZONE) ?? "America/New_York";
   const cli = parseEnum<CliProvider>(
     env.AGENT_CLI,
-    ["claude", "codex", "gemini", "agy", "mock"],
+    ["claude", "codex", "gemini", "ollama", "openai-compat", "opencode", "agy", "mock"],
     "claude",
     "AGENT_CLI",
   );

@@ -158,6 +158,42 @@ export function extractJsonFromCliOutput(raw: string): unknown {
   }
 }
 
+function resolveOllamaBaseUrl(): string {
+  return (process.env.OLLAMA_HOST?.trim() || "http://127.0.0.1:11434").replace(/\/+$/, "");
+}
+
+function resolveOpenAiCompatBaseUrl(): string {
+  return (process.env.OPENAI_COMPAT_BASE_URL?.trim() || "http://127.0.0.1:1234/v1").replace(
+    /\/+$/,
+    "",
+  );
+}
+
+async function fetchFirstOllamaModel(baseUrl: string): Promise<string[]> {
+  const resp = await fetch(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(5_000) });
+  if (!resp.ok) {
+    throw new Error(`HTTP ${resp.status} from ${baseUrl}/api/tags`);
+  }
+  const body = (await resp.json()) as { models?: Array<{ name?: string }> };
+  return (body.models ?? []).map((m) => m.name ?? "").filter(Boolean);
+}
+
+function loadLocalWorkspaceDocs(workspaceDir: string): string {
+  const parts: string[] = [];
+  for (const name of ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]) {
+    const p = path.join(workspaceDir, name);
+    if (fs.existsSync(p)) {
+      parts.push(`=== ${name} ===\n${fs.readFileSync(p, "utf8").trim()}`);
+      break;
+    }
+  }
+  const memPath = path.join(workspaceDir, ".memory", "MEMORY.md");
+  if (fs.existsSync(memPath)) {
+    parts.push(`=== .memory/MEMORY.md ===\n${fs.readFileSync(memPath, "utf8").trim()}`);
+  }
+  return parts.join("\n\n");
+}
+
 export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
   async checkAuthStatus(cli: CliProvider): Promise<AuthCheckResult> {
     if (cli === "mock") {
@@ -266,6 +302,90 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           authenticated: false,
           detail: err instanceof Error ? err.message : String(err),
           loginHint: "Install with `npm install -g @google/gemini-cli` and run `gemini` to sign in with Google.",
+        };
+      }
+    }
+
+    if (cli === "ollama") {
+      const baseUrl = resolveOllamaBaseUrl();
+      try {
+        const models = await fetchFirstOllamaModel(baseUrl);
+        return {
+          cli,
+          authenticated: models.length > 0,
+          detail:
+            models.length > 0
+              ? `Ollama reachable at ${baseUrl} (${models.slice(0, 4).join(", ")})`
+              : `Ollama reachable at ${baseUrl}, but no open-source models pulled yet`,
+          loginHint:
+            "Run `ollama serve` and pull any open-source model (e.g. `ollama pull llama3.3` or `ollama pull qwen3`).",
+        };
+      } catch (err) {
+        return {
+          cli,
+          authenticated: false,
+          detail: `Ollama not reachable at ${baseUrl}: ${err instanceof Error ? err.message : String(err)}`,
+          loginHint:
+            "Install Ollama (https://ollama.com), run `ollama serve`, and pull a model (`ollama pull llama3.3`).",
+        };
+      }
+    }
+
+    if (cli === "openai-compat") {
+      const baseUrl = resolveOpenAiCompatBaseUrl();
+      const headers: Record<string, string> = { Accept: "application/json" };
+      const apiKey = process.env.OPENAI_COMPAT_API_KEY?.trim();
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      try {
+        const resp = await fetch(`${baseUrl}/models`, {
+          headers,
+          signal: AbortSignal.timeout(6_000),
+        });
+        if (!resp.ok) {
+          return {
+            cli,
+            authenticated: false,
+            detail: `Endpoint ${baseUrl}/models returned HTTP ${resp.status}`,
+            loginHint:
+              "Set OPENAI_COMPAT_BASE_URL (e.g. vLLM, LM Studio, llama.cpp, OpenRouter) and optional OPENAI_COMPAT_API_KEY.",
+          };
+        }
+        return {
+          cli,
+          authenticated: true,
+          detail: `OpenAI-compatible model server reachable at ${baseUrl}`,
+          loginHint: "Configure OPENAI_COMPAT_BASE_URL and AGENT_MODEL in agent.config.env.",
+        };
+      } catch (err) {
+        return {
+          cli,
+          authenticated: false,
+          detail: `Could not reach ${baseUrl}/models: ${err instanceof Error ? err.message : String(err)}`,
+          loginHint:
+            "Start your local/self-hosted server (vLLM, LM Studio, llama.cpp) or set OPENAI_COMPAT_BASE_URL.",
+        };
+      }
+    }
+
+    if (cli === "opencode") {
+      try {
+        const res = await runCommandWithStdin("opencode", ["--version"], {
+          cwd: process.cwd(),
+          timeoutMs: 10_000,
+        });
+        return {
+          cli,
+          authenticated: res.exitCode === 0,
+          detail: `${res.stdout}\n${res.stderr}`.trim().slice(0, 200) || "OpenCode CLI installed",
+          loginHint:
+            "Install OpenCode (`npm install -g opencode-ai`) and configure your preferred provider/open-source model.",
+        };
+      } catch (err) {
+        return {
+          cli,
+          authenticated: false,
+          detail: err instanceof Error ? err.message : String(err),
+          loginHint: "Install OpenCode (`npm install -g opencode-ai`).",
         };
       }
     }
@@ -399,6 +519,118 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           return extractJsonFromCliOutput(envelope.response);
         }
         return envelope;
+      }
+
+      if (req.cli === "ollama") {
+        const baseUrl = resolveOllamaBaseUrl();
+        let model = req.model?.trim() || process.env.AGENT_MODEL?.trim() || "";
+        if (!model) {
+          const installed = await fetchFirstOllamaModel(baseUrl);
+          model = installed[0] ?? "llama3.3";
+        }
+        const resp = await fetch(`${baseUrl}/api/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            stream: false,
+            format: req.schema,
+            messages: [
+              {
+                role: "system",
+                content:
+                  "Respond strictly with a single valid JSON object conforming to the requested JSON schema.",
+              },
+              { role: "user", content: req.prompt },
+            ],
+          }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!resp.ok) {
+          throw new Error(`Ollama /api/chat returned HTTP ${resp.status}`);
+        }
+        const body = (await resp.json()) as { message?: { content?: string } };
+        return extractJsonFromCliOutput(body.message?.content ?? "");
+      }
+
+      if (req.cli === "openai-compat") {
+        const baseUrl = resolveOpenAiCompatBaseUrl();
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        const apiKey = process.env.OPENAI_COMPAT_API_KEY?.trim();
+        if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+        let model = req.model?.trim() || process.env.AGENT_MODEL?.trim() || "";
+        if (!model) {
+          try {
+            const modelsResp = await fetch(`${baseUrl}/models`, {
+              headers,
+              signal: AbortSignal.timeout(5_000),
+            });
+            if (modelsResp.ok) {
+              const modelsJson = (await modelsResp.json()) as { data?: Array<{ id?: string }> };
+              model = modelsJson.data?.[0]?.id ?? "local-model";
+            }
+          } catch {
+            model = "local-model";
+          }
+        }
+
+        const sendChat = async (useStrictJsonSchema: boolean): Promise<Response> =>
+          fetch(`${baseUrl}/chat/completions`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              model: model || "local-model",
+              temperature: 0.1,
+              response_format: useStrictJsonSchema
+                ? {
+                    type: "json_schema",
+                    json_schema: {
+                      name: "liftoff_structured_output",
+                      strict: true,
+                      schema: req.schema,
+                    },
+                  }
+                : { type: "json_object" },
+              messages: [
+                {
+                  role: "system",
+                  content: `Output ONLY valid JSON conforming strictly to this JSON Schema: ${JSON.stringify(req.schema)}`,
+                },
+                { role: "user", content: req.prompt },
+              ],
+            }),
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+
+        let resp = await sendChat(true);
+        if (resp.status === 400 || resp.status === 422) {
+          resp = await sendChat(false);
+        }
+        if (!resp.ok) {
+          throw new Error(`OpenAI-compatible endpoint returned HTTP ${resp.status}`);
+        }
+        const body = (await resp.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        return extractJsonFromCliOutput(body.choices?.[0]?.message?.content ?? "");
+      }
+
+      if (req.cli === "opencode") {
+        const promptWithSchema = `${req.prompt}\n\nIMPORTANT: Respond ONLY with valid JSON conforming strictly to this JSON Schema (no markdown prose): ${JSON.stringify(req.schema)}`;
+        const args = ["run"];
+        if (req.model) {
+          args.push("-m", req.model);
+        }
+        args.push(promptWithSchema);
+        const res = await runCommandWithStdin("opencode", args, {
+          cwd: req.workDir,
+          timeoutMs,
+        });
+        if (res.exitCode !== 0) {
+          throw new Error(`opencode run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
+        }
+        return extractJsonFromCliOutput(res.stdout);
       }
 
       // agy
@@ -567,6 +799,113 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         return {
           summaryText,
           structuredOutput,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      if (req.cli === "ollama") {
+        const baseUrl = resolveOllamaBaseUrl();
+        let model = req.model?.trim() || process.env.AGENT_MODEL?.trim() || "";
+        if (!model) {
+          const installed = await fetchFirstOllamaModel(baseUrl);
+          model = installed[0] ?? "llama3.3";
+        }
+        const wsDocs = loadLocalWorkspaceDocs(req.workspaceDir);
+        const combinedPrompt = wsDocs ? `${wsDocs}\n\n=== TASK ===\n${req.prompt}` : req.prompt;
+
+        const resp = await fetch(`${baseUrl}/api/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            stream: false,
+            ...(req.outputSchema ? { format: req.outputSchema } : {}),
+            messages: [{ role: "user", content: combinedPrompt }],
+          }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!resp.ok) {
+          throw new Error(`Ollama workspace chat returned HTTP ${resp.status}`);
+        }
+        const body = (await resp.json()) as { message?: { content?: string } };
+        const summaryText = (body.message?.content ?? "").trim();
+        const structuredOutput = req.outputSchema
+          ? extractJsonFromCliOutput(summaryText)
+          : undefined;
+        return {
+          summaryText,
+          structuredOutput,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      if (req.cli === "openai-compat") {
+        const baseUrl = resolveOpenAiCompatBaseUrl();
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        const apiKey = process.env.OPENAI_COMPAT_API_KEY?.trim();
+        if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+        const model = req.model?.trim() || process.env.AGENT_MODEL?.trim() || "local-model";
+        const wsDocs = loadLocalWorkspaceDocs(req.workspaceDir);
+        const combinedPrompt = wsDocs ? `${wsDocs}\n\n=== TASK ===\n${req.prompt}` : req.prompt;
+
+        const resp = await fetch(`${baseUrl}/chat/completions`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            model,
+            temperature: 0.2,
+            ...(req.outputSchema ? { response_format: { type: "json_object" } } : {}),
+            messages: [
+              ...(req.outputSchema
+                ? [
+                    {
+                      role: "system",
+                      content: `Respond strictly in JSON matching schema: ${JSON.stringify(req.outputSchema)}`,
+                    },
+                  ]
+                : []),
+              { role: "user", content: combinedPrompt },
+            ],
+          }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!resp.ok) {
+          throw new Error(`OpenAI-compatible workspace call returned HTTP ${resp.status}`);
+        }
+        const body = (await resp.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const summaryText = (body.choices?.[0]?.message?.content ?? "").trim();
+        const structuredOutput = req.outputSchema
+          ? extractJsonFromCliOutput(summaryText)
+          : undefined;
+        return {
+          summaryText,
+          structuredOutput,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      if (req.cli === "opencode") {
+        const promptText = req.outputSchema
+          ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
+          : req.prompt;
+        const args = ["run"];
+        if (req.model) args.push("-m", req.model);
+        args.push(promptText);
+        const res = await runCommandWithStdin("opencode", args, {
+          cwd: req.workspaceDir,
+          timeoutMs,
+        });
+        if (res.exitCode !== 0) {
+          throw new Error(
+            `opencode workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+          );
+        }
+        const summaryText = res.stdout.trim();
+        return {
+          summaryText,
+          structuredOutput: req.outputSchema ? extractJsonFromCliOutput(summaryText) : undefined,
           durationMs: Date.now() - started,
         };
       }

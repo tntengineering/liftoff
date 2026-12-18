@@ -526,7 +526,7 @@ async function main(): Promise<void> {
       const provider = (positionals[1] ?? "").trim().toLowerCase();
       if (!provider) {
         throw new Error(
-          "Usage: liftoff connect <slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|webhook> [--target <id/url>] [--mcp]",
+          "Usage: liftoff connect <slack|teams-digest|jira|linear|github|clickup|hubspot|notion|http-json|slack-digest|webhook> [--target <id/url/jql>] [--mcp]",
         );
       }
       const config = loadConfig(overrides);
@@ -558,6 +558,12 @@ async function main(): Promise<void> {
           id: `slack-digest-${connCfg.notifications.length + 1}`,
           type: "slack-webhook",
           webhookEnvVar: "SLACK_WEBHOOK_URL",
+        });
+      } else if (provider === "teams-digest" || provider === "teams") {
+        connCfg.notifications.push({
+          id: `teams-digest-${connCfg.notifications.length + 1}`,
+          type: "teams-webhook",
+          webhookEnvVar: "TEAMS_WEBHOOK_URL",
         });
       } else if (provider === "webhook") {
         connCfg.notifications.push({
@@ -598,6 +604,12 @@ async function main(): Promise<void> {
           type: "github",
           repo: targetVal || "owner/repo",
         });
+      } else if (provider === "jira") {
+        connCfg.sources.push({
+          id: `jira-${connCfg.sources.length + 1}`,
+          type: "jira",
+          jql: targetVal || "statusCategory != Done ORDER BY updated DESC",
+        });
       } else if (provider === "http-json") {
         if (!targetVal) {
           throw new Error("liftoff connect http-json requires --target <https://...>");
@@ -609,7 +621,7 @@ async function main(): Promise<void> {
         });
       } else {
         throw new Error(
-          `Unknown connector "${provider}". Supported: slack, clickup, hubspot, linear, github, notion, http-json, slack-digest, webhook`,
+          `Unknown connector "${provider}". Supported: slack, teams-digest, jira, linear, github, clickup, hubspot, notion, http-json, slack-digest, webhook`,
         );
       }
 

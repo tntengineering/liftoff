@@ -296,6 +296,21 @@ export async function startUiServer(opts: {
               );
               return;
             }
+            if (kind === "teams-digest") {
+              connCfg.notifications.push({
+                id: `teams-digest-${Date.now()}`,
+                type: "teams-webhook",
+                webhookEnvVar: "TEAMS_WEBHOOK_URL",
+              });
+              saveConnectorsConfig(config.repoDir, connCfg);
+              redirect(
+                res,
+                `/setup?flash=${encodeURIComponent(
+                  "Added outbound Microsoft Teams digest! Set TEAMS_WEBHOOK_URL via /secrets or .env.",
+                )}`,
+              );
+              return;
+            }
             if (kind === "webhook-out") {
               connCfg.notifications.push({
                 id: `webhook-${Date.now()}`,
@@ -329,6 +344,12 @@ export async function startUiServer(opts: {
               connCfg.sources.push({ id, type: "linear", teamKey: target || undefined });
             } else if (kind === "github") {
               connCfg.sources.push({ id, type: "github", repo: target || "owner/repo" });
+            } else if (kind === "jira") {
+              connCfg.sources.push({
+                id,
+                type: "jira",
+                jql: target || "statusCategory != Done ORDER BY updated DESC",
+              });
             } else if (kind === "http-json") {
               connCfg.sources.push({ id, type: "http-json", url: target });
             } else {
@@ -371,12 +392,7 @@ export async function startUiServer(opts: {
         if (req.method === "POST" && pathname === "/setup/save") {
           const params = new URLSearchParams(await readRequestBody(req));
           try {
-            const cliRaw = (params.get("cli") ?? "claude") as
-              | "claude"
-              | "codex"
-              | "gemini"
-              | "agy"
-              | "mock";
+            const cliRaw = (params.get("cli") ?? "claude") as CliProvider;
             const modeRaw = (params.get("mode") ?? "hybrid") as
               | "pipeline"
               | "workspace"

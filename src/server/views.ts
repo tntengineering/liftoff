@@ -805,6 +805,9 @@ export function renderAgentsAndCostPage(opts: {
               <option value="claude">Claude Subscription</option>
               <option value="codex">ChatGPT Codex Subscription</option>
               <option value="gemini">Google Gemini Subscription</option>
+              <option value="ollama">Open-Source via Ollama (Llama / Qwen / DeepSeek)</option>
+              <option value="openai-compat">OpenAI-Compatible (vLLM / LM Studio / LocalAI)</option>
+              <option value="opencode">OpenCode CLI</option>
             </select>
             <input type="text" name="schedule" value="Weekdays at 8:30am" placeholder="e.g. Every hour, Weekdays at 9am" required />
           </div>
@@ -860,10 +863,13 @@ export function renderAgentsAndCostPage(opts: {
         <input type="hidden" name="action" value="add-role" />
         <input type="text" name="role_name" placeholder="New sub-agent role (e.g. copywriter)" required style="min-width:200px;" />
         <select name="cli">
-          <option value="inherit">Same subscription</option>
+          <option value="inherit">Same as main agent</option>
           <option value="claude">Claude</option>
           <option value="codex">ChatGPT Codex</option>
           <option value="gemini">Google Gemini</option>
+          <option value="ollama">Ollama (Open-Source)</option>
+          <option value="openai-compat">vLLM / LM Studio / OpenAI-Compat</option>
+          <option value="opencode">OpenCode</option>
         </select>
         <input type="text" name="instructions" placeholder="Plain-English instructions for this specialist..." style="flex:1;min-width:240px;" />
         <button type="submit" class="btn btn-secondary">+ Add Sub-Agent</button>

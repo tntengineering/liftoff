@@ -26,13 +26,16 @@ Here is how this starter **guarantees flat-rate subscription usage** and lets yo
 
 ---
 
-## 2. Supported Subscription Providers at a Glance
+## 2. Supported Subscription & Open-Source Model Engines at a Glance
 
-| Provider (`AGENT_CLI`) | Compatible Plans | How Cloud Sign-In Works (`connect-subscription.sh`) |
+| Provider (`AGENT_CLI`) | Compatible Plans / Engines | How Cloud Sign-In or Endpoint Setup Works |
 |---|---|---|
 | **`claude`** | Claude Pro, Max, Team, Enterprise | Opens your laptop browser (`claude setup-token`) -> stores encrypted token in Secret Manager (`<slug>-claude-oauth-token`). |
 | **`codex`** | ChatGPT Plus, Pro, Team, Enterprise | Prints a 1-click verification link + 8-letter code (`codex login --device-auth`) -> open in whichever browser profile holds your ChatGPT plan. |
 | **`gemini`** | Google One AI Pro/Ultra, Google Workspace Gemini, or Gemini CLI free tier | Reuses your laptop login in 1 click OR opens Google's **"Choose an account"** screen in an isolated temp profile (without touching your laptop's `~/.gemini`!) -> stores encrypted credentials in Secret Manager (`<slug>-gemini-oauth-creds`). |
+| **`ollama`** | Open-source models (`Llama 3.3`, `Qwen 3`, `DeepSeek-R1`, `Gemma 3`, `Mistral`, `Phi-4`) | **$0/token local or private VM inference** via `OLLAMA_HOST` (`http://127.0.0.1:11434` by default) — zero cloud vendor account needed. |
+| **`openai-compat`** | `vLLM`, `LM Studio`, `llama.cpp`, `LocalAI`, `OpenRouter`, or custom enterprise gateways | Point `OPENAI_COMPAT_BASE_URL` (and optional `OPENAI_COMPAT_API_KEY`) to any self-hosted or OpenAI-compatible `/v1` server. |
+| **`opencode`** | OpenCode CLI (`75+` local & open-weight model providers) | Runs `opencode run` directly inside your workspace with `AGENT_MODEL`. |
 
 ---
 

@@ -6,16 +6,16 @@
 
 <p align="center">
   <strong>Close your laptop. Your AI agents keep working.</strong><br/>
-  Put AI agents to work in plain English using the <strong>Claude</strong>, <strong>ChatGPT</strong>, or <strong>Gemini</strong> subscription you already pay for — with zero API bills and zero cloud lock-in.
+  Put AI agents to work 24/7 in plain English using <strong>any subscription</strong> (<strong>Claude</strong>, <strong>ChatGPT Codex</strong>, <strong>Gemini</strong>) or <strong>any open-source model</strong> (<strong>Ollama</strong>, <strong>Llama</strong>, <strong>Qwen</strong>, <strong>DeepSeek</strong>, <strong>vLLM</strong>) — with zero per-token API bills and zero cloud lock-in.
 </p>
 
 <p align="center">
-  <a href="#why-liftoff">⚡ Why Not Just Claude Sessions?</a> •
+  <a href="#why-liftoff">⚡ Why LiftOff?</a> •
   <a href="#multiplayer">👥 Team Multiplayer</a> •
   <a href="#local-mcp-brain">🧠 Local AI MCP Bridge</a> •
   <a href="#zero-github-quickstart">🚀 Quickstart (No GitHub)</a> •
   <a href="#zero-code-connectors">🔌 Zero-Code Connectors</a> •
-  <a href="#claude-artifacts">🎨 Move a Claude Artifact</a> •
+  <a href="#claude-artifacts">🎨 Move an Artifact</a> •
   <a href="#deploy-anywhere">🌍 Deploy Anywhere</a> •
   <a href="#fleet-and-cost">💰 Fleet &amp; Cost</a> •
   <a href="#multi-agent-teams">🤝 Multi-Agent Teams</a> •
@@ -29,13 +29,13 @@
 
 - 🚀 [**Plain-English, Zero-GitHub Onboarding**](#zero-github-quickstart) — Pre-install on your Claude Org / Codex fleet or click through the local browser wizard (`npm run setup`) with zero coding or `git` required.
 - 👥 [**True Team Multiplayer (Not Forked Chat Copies)**](#multiplayer) — Invite **Editors** & read-only **Viewers** right in the browser (`/team`), assign `@teammate` owners, edit your **Shared Playbook**, and customize your **Shared View** in plain English with 1-click version rollback.
-- 🧠 [**1-Click Local AI Brain (`liftoff mcp`)**](#local-mcp-brain) — Your local Claude Desktop, Claude Code, Codex, and Gemini sessions read your cloud agent's **already-analyzed SQLite database & team notes** in milliseconds instead of re-scraping Slack and ClickUp from scratch.
-- 💸 [**$0 Extra API Billing & Instant Account Switching**](#subscription-only-billing) — Runs on your existing flat-rate Claude, ChatGPT Codex, or Google Gemini subscription while actively blocking pay-per-token API keys (`/switch-account` swaps seats or providers in one step).
-- 🔌 [**Zero-Code Connectors & Slack/Webhook Alerts**](#zero-code-connectors) — Connect Slack, ClickUp, HubSpot, Linear, GitHub, Notion, REST JSON feeds, and outbound Slack/webhook digests via `/connect` or dropdowns with zero code changes.
+- 🧠 [**1-Click Local AI Brain (`liftoff mcp`)**](#local-mcp-brain) — Your local Claude Desktop, Claude Code, Codex, and Gemini sessions read your cloud agent's **already-analyzed SQLite database & team notes** in milliseconds instead of re-querying every external tool from scratch.
+- 🤖 [**Any Subscription OR Open-Source Model ($0 Token Bills)**](#subscription-only-billing) — Run on flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** subscriptions (with pay-per-token API keys stripped), OR run **100% open-source models** via **Ollama**, **vLLM**, **LM Studio**, **llama.cpp**, or **OpenCode** (`Llama`, `Qwen`, `DeepSeek`, `Gemma`, `Mistral`).
+- 🔌 [**Zero-Code Connectors & Team Alerts**](#zero-code-connectors) — Connect **GitHub**, **Jira**, **Linear**, **Notion**, **Slack**, **Microsoft Teams**, **ClickUp**, **HubSpot**, and **any REST JSON API** via `/connect` or browser dropdowns with zero code changes.
 - 🎨 [**Drop-In Daily Claude Artifact Hosting**](#claude-artifacts) — Drop any `.html` or React `.jsx`/`.tsx` Claude Artifact into `agent/artifact/` to turn it into a permanent, authenticated team app with live SQLite data, 90-day history, and two-way saved edits.
 - 🌍 [**Deploy Anywhere — Zero Platform Lock-In**](#deploy-anywhere) — 1-command deploy to Google Cloud (`provision-gcp.sh`), *any* DigitalOcean / Hetzner / Lightsail / Linux server (`deploy-ssh-vm.sh`), or Docker Compose (`docker-compose.yml`), backed by pluggable Local, GCS, or S3/R2 storage.
 - 💰 [**Multi-Agent Fleet Control (`add` / `pause` / `remove`) & Live Infra Cost (`/cost`)**](#fleet-and-cost) — Spin up additional agents on your existing server at **$0/mo extra infra**, pause/resume schedules (auto-stopping idle GCP VMs to **$0/mo**), and check exact infra cost across *any* cloud.
-- 🤝 [**Autonomous Multi-Agent Teams (`Orchestrator -> Implementers -> QA`)**](#multi-agent-teams) — Mix Claude, Codex, and Gemini across specialist roles in isolated sandboxes with automatic QA revision loops.
+- 🤝 [**Autonomous Multi-Agent Teams (`Orchestrator -> Implementers -> QA`)**](#multi-agent-teams) — Mix subscription models (Claude, Codex, Gemini) and open-source models (Ollama, vLLM, OpenCode) across specialist roles in isolated sandboxes with automatic QA revision loops.
 - 🧠 [**Persistent Cross-Run Memory & Safe Self-Improvement**](#memory-and-self-improvement) — Bounded SQLite memory with auto-compaction plus a self-improvement loop that learns from human dashboard overrides (`propose` 1-click approval or `autonomous` mode).
 - 🛡️ [**Crash-Proof Cloud Recovery & Zero Re-Login**](#crash-proof-recovery) — Mid-run SQLite checkpoints resume right where an interrupted run stopped, and subscription sessions survive reboots.
 - 📊 [**Optional Portable Team Dashboard**](#optional-team-dashboard) — Host on Cloud Run (IAP), Cloudflare, DigitalOcean, Fly.io, Render, or your VPS—or disable the UI completely (`UI_ENABLED=false`).
@@ -44,13 +44,14 @@
 ---
 
 <a id="why-liftoff"></a>
-## ⚡ Why a Growth Manager or Ops Lead Uses LiftOff Over a Claude Cloud Session
+## ⚡ Why LiftOff Instead of Cloud Chat Sessions or Scheduled Prompts?
 
-Imagine a **Growth Manager** running daily Meta/Google ad-fatigue checks, HubSpot speed-to-lead SLAs, funnel drop-off alerts, or weekly experiment scorecards. In a **Claude Cloud Session + Artifact**, you hit four walls immediately:
-1. **You Are Still the Human Glue:** Somebody has to open the chat, export HubSpot/Ad Manager CSVs, paste them in, and re-prompt. LiftOff wakes up at **7:00 AM while your laptop is closed**, pulls HubSpot/ClickUp/Slack/APIs directly, compares today against 90 days of SQLite history, and pings Slack **only** when CAC spikes or hot leads sit untouched.
-2. **Scheduled Chat Threads Forget Your Team's Decisions:** Tell Claude *"Ignore Brand Search CPA spikes during our holiday promo"* today, and tomorrow's scheduled chat forgets or buries it. In LiftOff, updating the **Shared Playbook** or clicking **Override** in the browser permanently teaches your team's shared brain.
-3. **Zero "When Maya Is on PTO, Growth Ops Stops" Bus Factor:** A Claude session is trapped inside **one employee's login**. LiftOff lives at **one permanent team URL** (`growth.yourcompany.com`) where any teammate can run it, edit rules, or swap the subscription seat in 1 click.
-4. **Mix-and-Match Subscriptions ($0 Extra API Bills):** In Claude Web, you can only run Claude. In LiftOff, **Gemini** can research competitor landing pages, **Codex** can audit funnel data, and **Claude** can write the creative brief—using the flat-rate subscriptions your team already pays for.
+Cloud coding sessions (like Codex Cloud or Claude Code on the web) and chat scheduled prompts are built for **one-off, single-user tasks in temporary containers**. You hit four walls as soon as you want an **ongoing system** for yourself or a team:
+
+1. **Permanent 90-Day Database vs. Ephemeral Chat Containers:** Cloud chat sessions spin up a temporary sandbox that expires after a task finishes. LiftOff wakes up on schedule while your laptop is closed, pulls live APIs, skips unchanged items via SHA-256 caching, and stores 90 days of queryable history in **SQLite (`agent.db`)**.
+2. **Decisions Today Change Tomorrow's Run:** Correcting an agent inside a chat thread gets lost in scrollback tomorrow. In LiftOff, updating the **Shared Playbook** or overriding an item in the browser permanently updates the agent's memory and learned rules.
+3. **Zero Single-Account Bottleneck:** A scheduled chat prompt is trapped inside *one person's* personal login. LiftOff runs on shared infrastructure with **one permanent URL** where any teammate can view results, claim items, pause schedules, or swap accounts in 1 click.
+4. **Any Model — Subscription OR Open-Source (`$0` Per-Token API Bills):** Use the flat-rate **Claude**, **ChatGPT**, or **Gemini** subscription you already pay for, OR run open-source models (**Llama**, **Qwen**, **DeepSeek**, **Gemma**, **Mistral**) via **Ollama**, **vLLM**, **LM Studio**, or **OpenCode**—and even mix them in the same workflow.
 
 | Capability | ChatGPT / Claude Web Scheduled Tasks & Artifacts | Local Desktop Cron / Cowork | **LiftOff** |
 |---|---|---|---|
@@ -60,7 +61,7 @@ Imagine a **Growth Manager** running daily Meta/Google ad-fatigue checks, HubSpo
 | **Learns & self-improves over time** | Forgets corrections in tomorrow's scheduled chat | Static prompts unless you hand-edit files | **Self-improvement loop** learns from dashboard overrides (`propose` 1-click approval or `autonomous` mode) |
 | **Survives crashes, reboots & VM replacements** | N/A | Crashes or sleeps kill your run | **Crash-safe mid-run checkpoint resume** + all 3 OAuth sessions backed up in Secret Manager |
 | **Shared team web app with saved edits** | Static / single-player; teammates can't save overrides back to tomorrow's run | None (localhost only) | **Private Google Sign-In / Cloudflare dashboard** with filters, CSV export, "Run Now", and persistent team notes |
-| **Switch AI accounts or providers anytime** | Locked to one account and one vendor | Manual re-login per tool | **1 command (`/switch-account`)** switches personal <-> work seats or swaps **Claude <-> Codex <-> Gemini** |
+| **Switch AI models or accounts anytime** | Locked to one account and one vendor | Manual setup per tool | **Any subscription OR open-source model** (`Claude` • `Codex` • `Gemini` • `Ollama` • `vLLM` • `OpenCode`) |
 | **Deterministic anti-hallucination & secret gates** | Pure chat output | Up to you to build | **Strict JSON Schemas + auto-retry + outbound secret scanner** that halts before leaking credentials |
 
 ---
@@ -86,57 +87,57 @@ LiftOff gives non-technical teams a **single live multiplayer workspace** (`/tea
 ---
 
 <a id="local-mcp-brain"></a>
-## 🧠 Stop Re-Scraping Slack & ClickUp: Your Local AI Reads Your Cloud Agent's Brain
+## 🧠 Stop Re-Querying Every Tool: Your Local AI Reads Your Cloud Agent's Shared Brain
 
 <p align="center">
   <img src="docs/assets/shared-brain-banner.svg" alt="LiftOff Shared 90-Day SQLite Brain — Analyze Once in the Cloud, Share Across Web and Local AI" width="100%" />
 </p>
 
-Without LiftOff, every time you or a teammate ask local Claude *"What's late or blocked today?"*, Claude has to call raw Slack and ClickUp MCPs from scratch—burning 60 seconds, stuffing raw noise into your context window, and missing what teammates already marked handled.
+Without LiftOff, every time you or a teammate ask your local AI *"What's blocked or needs attention today?"*, it has to call raw issue-tracker, repo, chat, or CRM APIs from scratch—burning 60 seconds, stuffing raw noise into your context window, and missing what teammates already marked handled.
 
-LiftOff flips that completely with a **built-in zero-dependency MCP server** (wired automatically during `/launch` or in **1 click** via the *Connect My Local Claude / Codex / Gemini* button in Setup—zero JSON editing!):
+LiftOff flips that with a **built-in zero-dependency MCP server** (wired automatically during `/launch` or in **1 click** via the *Connect My Local Claude / Codex / Gemini* button in Setup—zero JSON editing!):
 
-1. **Cloud Agent Analyzes Once on Schedule:** Wakes up at 7:00 AM, paginates Slack + ClickUp + HubSpot, scores what is late vs. completed against your Shared Playbook, merges teammate overrides, and publishes `agent.db`.
-2. **Local Claude Desktop, Claude Code, Codex & Gemini Read `agent.db` First (<200ms):**
-   - Ask *"What's late today, and did Alex handle the Stripe ticket?"* from **any** window -> local Claude syncs the pre-computed SQLite findings (`liftoff_get_briefing` / `liftoff_query_items`) and answers immediately.
-   - Ask *"Which ClickUp list had the most slipped tasks over the last 6 weeks?"* -> local Claude runs read-only longitudinal SQL (`liftoff_sql_query`) across 90 days of snapshots.
-   - Say *"Mark Task #402 handled—shipped in PR #88"* -> `liftoff_save_update` writes straight back to the shared cloud dashboard so your whole team sees it!
+1. **Cloud Agent Analyzes Once on Schedule:** Wakes up in the background, polls your configured sources (GitHub, Jira, Linear, Teams/Slack, Notion, CRM, or custom APIs), evaluates what changed against your Shared Playbook, merges teammate overrides, and publishes `agent.db`.
+2. **Your Local AI Apps Read `agent.db` First (<200ms):**
+   - Ask *"What's urgent or late today, and did Alex handle Issue #402?"* from **any** window -> local AI syncs the pre-computed SQLite findings (`liftoff_get_briefing` / `liftoff_query_items`) and answers immediately.
+   - Ask *"Which service or queue had the most high-priority items over the last 6 weeks?"* -> local AI runs read-only longitudinal SQL (`liftoff_sql_query`) across 90 days of snapshots.
+   - Say *"Mark #402 handled—merged fix in PR #88"* -> `liftoff_save_update` writes straight back to the shared cloud workspace so your whole team sees it!
 
 ---
 
 <a id="use-cases"></a>
-## 🎯 What People Build With LiftOff (Use Cases)
+## 🎯 Example Workflows Across Any Team
 
-- **Morning Engineering & SLA Triage Desk:** Wakes up at 7:00 AM, pulls open tickets, PRs, and incidents from ClickUp, Linear, or GitHub, evaluates what is genuinely blocked vs. stale against your team rubric, and updates a shared Google Sign-In dashboard where leads add coaching or override notes.
-- **RevOps, Churn & Lead Signal Radar:** Checks CRM pipeline shifts, Stripe webhook anomalies, or call transcripts every hour, flags high-intent buyers or at-risk renewals with cited evidence, and gives the revenue team a filterable board + 1-click CSV export.
-- **Support & Escalation Watchdog:** Polls Intercom, Zendesk, or Slack channels every 15 minutes during business hours, spots unacknowledged P1s or sentiment drops, and lets on-call operators click **"Trigger Run Now"** or override priorities in the browser.
-- **Daily Ad Pacing, Finance & Competitor Briefings:** Pulls ad spend, analytics, or competitor pricing/changelog updates overnight, tracks week-over-week trends in SQLite, and has an executive briefing waiting before your 8:30 AM standup.
-- **"Graduate My Local Agent Folder" Without a Rewrite:** Take any working `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` folder of skills, `.mcp.json` servers, and Python/Node scripts off your laptop so your team can rely on it while you're on vacation—without rewriting it onto per-token OpenAI/Anthropic SDKs and managed databases.
+- **Engineering, PR & Incident Triage:** Wakes up every morning, checks open GitHub PRs, Jira/Linear issues, or error feeds, flags what is genuinely blocked vs. waiting on review, and updates a shared board where engineers claim items.
+- **Customer Support & SLA Watchdog:** Polls support queues, chat channels, or webhooks every 15 minutes, spots unacknowledged escalations, and sends digests to **Microsoft Teams** or **Slack**.
+- **Research, Security & Competitor Monitoring:** Tracks changelogs, advisories, papers, or pricing pages overnight, stores 90-day diffs in SQLite, and keeps a clean searchable digest ready in your local AI via MCP.
+- **Sales, RevOps & Account Health:** Checks CRM pipeline changes, renewal dates, or billing anomalies, combines them with human context notes, and shares a read-only scorecard with leadership.
+- **"Graduate My Local Agent Folder" Without a Rewrite:** Take any working `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` folder of skills, `.mcp.json` tools, and Python/Node scripts off your laptop so it runs 24/7—using either your existing AI subscription or a self-hosted open-source model.
 
 ---
 
 <a id="zero-code-connectors"></a>
-## 🔌 Zero-Code Connectors & Alerts (Slack, ClickUp, HubSpot, Linear, Notion & More)
+## 🔌 Zero-Code Connectors & Alerts (GitHub, Jira, Linear, Teams, Slack, Notion, CRMs & APIs)
 
 Adding new data sources or notifications **requires zero code changes**. Type **`/connect`** in chat, pick from the dropdowns in `npm run setup`, or edit [`agent/connectors.json`](agent/connectors.json) (full guide in [`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md)):
 
 | Integration Mode | Built-In Zero-Code Providers | How It Works |
 |---|---|---|
-| **Inbound Data Pollers (`sources`)** | **Slack**, **ClickUp**, **HubSpot** (`tickets` / `deals` / `contacts`), **Linear**, **GitHub**, **Any REST JSON URL (`http-json`)** | Automatically polled on schedule, scrubbed for leaked secrets, and deduplicated via SQLite's SHA-256 cache before calling your subscription CLI. |
-| **Outbound Digests & Hooks (`notifications`)** | **Slack Incoming Webhook**, **Slack Bot Channel**, **Generic Outbound Webhook** (Zapier / Make / n8n / Microsoft Teams) | Posts action-required digests + priorities automatically when a scheduled or on-demand run completes. |
-| **1-Click Official MCP Tools (`--mcp`)** | **Slack**, **ClickUp**, **HubSpot**, **Linear**, **GitHub**, **Notion** | Writes `agent/workspace/.mcp.json` so `workspace` and `team` runs get interactive search/read/write MCP tools—with tokens kept solely in RAM `tmpfs` via `/secrets`. |
+| **Inbound Data Pollers (`sources`)** | **GitHub**, **Jira** (JQL), **Linear**, **Slack**, **ClickUp**, **HubSpot**, **Any REST JSON URL (`http-json`)** | Automatically polled on schedule, scrubbed for leaked secrets, and deduplicated via SQLite's SHA-256 cache before calling your model. |
+| **Outbound Digests & Hooks (`notifications`)** | **Microsoft Teams**, **Slack** (Webhook or Bot), **Generic Outbound Webhook** (Zapier / Make / n8n / PagerDuty) | Posts action-required digests + priorities automatically when a scheduled or on-demand run completes. |
+| **1-Click Official MCP Tools (`--mcp`)** | **GitHub**, **Linear**, **Notion**, **Slack**, **HubSpot**, **ClickUp** | Writes `agent/workspace/.mcp.json` so `workspace` and `team` runs get interactive MCP tools—with tokens kept solely in RAM `tmpfs` via `/secrets`. |
 
 > **💬 Non-Technical? Just Ask in Chat or Use Dropdowns:**
-> - **In Claude, Codex, or Gemini:** *"Connect my ClickUp list and send urgent summaries to Slack"* (or type **`/connect`**).
-> - **In Your Browser (`npm run setup`):** Pick **Slack**, **ClickUp**, **HubSpot**, **Linear**, **Notion**, or **Slack Digest** from a dropdown and click **Add Connector**.
+> - **In Chat:** *"Connect our Jira backlog and post urgent summaries to Microsoft Teams"* (or type **`/connect`**).
+> - **In Your Browser (`npm run setup`):** Pick **GitHub**, **Jira**, **Linear**, **Notion**, **Microsoft Teams**, **Slack**, or **Any JSON API** from a dropdown and click **Add Connector**.
 
 <details>
 <summary><strong>Developer CLI equivalent (optional)</strong></summary>
 
 ```bash
-npm run agent:connect -- clickup --target "90120001"
-npm run agent:connect -- hubspot --target "deals"
-npm run agent:connect -- slack-digest
+npm run agent:connect -- github --target "acme/platform"
+npm run agent:connect -- jira --target "project = ENG AND statusCategory != Done"
+npm run agent:connect -- teams-digest
 npm run agent:connect -- notion --mcp
 ```
 </details>
@@ -177,7 +178,7 @@ Running parallel threads in **Codex Desktop** or **Claude Desktop** is great whi
 | Dimension | Codex Desktop / Claude Desktop Sessions | **LiftOff Cloud Multi-Agent (`AGENT_MODE=team`)** |
 |---|---|---|
 | **Who drives the handoffs?** | **You** sit in the chair opening tabs, nudging threads, and keeping your laptop awake. | **Unattended 24/7:** An Orchestrator wakes up on schedule/trigger, delegates to specialists, runs QA review, and publishes while your laptop is closed. |
-| **Cross-provider adversarial review** | Locked to **one** vendor per app (Claude subagents can't spawn Codex; Codex threads can't spawn Claude/Gemini). | **Mix & match per role (`agent/team.json`):** e.g. **Claude** orchestrates, **Codex** implements, and **Gemini/Claude** runs independent QA review—all on flat-rate subscriptions. |
+| **Cross-provider adversarial review** | Locked to **one** vendor per app (Claude subagents can't spawn Codex; Codex threads can't spawn open-source models). | **Mix subscriptions & open-source models per role (`agent/team.json`):** e.g. **Ollama (`Qwen`/`Llama`)** researches, **Codex** implements, and **Claude/Gemini** runs independent QA review. |
 | **Per-role security sandboxes** | Broad tool permissions shared across an interactive session. | **Role-isolated:** Orchestrator & QA Reviewer run strictly `read-only`; each Implementer task gets an isolated sandbox directory, gated by Reviewer approval + secret scan. |
 | **Crash & retry resilience** | If your laptop sleeps or step 4/5 errors out, orchestration state is lost. | **SQLite stage checkpoints:** Completed specialist tasks are cached; rejected drafts auto-loop for a 1-pass revision, and VM restarts resume right where they left off. |
 | **Shared team audit trail** | Stuck inside one person's local desktop app history. | **Web Dashboard Execution Trace:** Teammates inspect the Orchestrator objective, specialist deliverable, and QA Reviewer verdict on every item (`/items/:id`). |
@@ -290,7 +291,7 @@ Once your agent is created, you never need cloud consoles or server commands—j
 
 Inspired by production operations at **TNT Growth**, the friendly plain-English UX is backed by rigorous cloud engineering:
 
-- <a id="subscription-only-billing"></a>💸 **Zero Surprise Token Bills (Guaranteed Subscription-Only):** Invokes `claude -p`, `codex exec`, or `gemini -p` headlessly—and **actively strips** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `GOOGLE_GENAI_USE_VERTEXAI` from child environments by default so runs strictly bill your flat-rate subscription (see [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
+- <a id="subscription-only-billing"></a>🤖 **Subscriptions OR Open-Source Models ($0 Surprise API Bills):** Run headlessly via `claude -p`, `codex exec`, or `gemini -p` (with `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `GOOGLE_GENAI_USE_VERTEXAI` **actively stripped** by default so runs strictly use flat-rate plans)—OR set `AGENT_CLI="ollama"`, `"openai-compat"` (`vLLM`, `LM Studio`, `llama.cpp`, `OpenRouter`), or `"opencode"` to run **Llama, Qwen, DeepSeek, Gemma, Mistral**, or any custom model endpoint!
 - 🤝 **Three Execution Topologies (`AGENT_MODE`):**
   1. **Workspace / Skill Agents (`workspace`):** Drop in `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, skills, `.mcp.json`, and scripts (`npm run agent:import -- ~/my-folder`).
   2. **Structured Pipeline + Executive Briefing (`pipeline` / `hybrid`):** Collect external signals, evaluate batches in a `read-only` sandbox with strict JSON Schemas, cache unchanged items by canonical SHA-256 in SQLite, and auto-retry validation failures once.
@@ -319,8 +320,8 @@ Today you can already deploy to **Google Cloud**, **any SSH Linux VPS** (Digital
 
 - [ ] **Automated API Provisioners (`doctl` & Cloudflare):** 1-click VM/container creation on **DigitalOcean** and **Cloudflare Containers / Workers** without even creating a droplet first.
 - [ ] **Native Fly.io & AWS Lightsail CLI Provisioners:** Automated `flyctl` Machine + Tigris setup and 1-command AWS Lightsail + S3 + SSM setup.
-- [x] **Zero-Code Connectors, Alerts & Drop-In Claude Artifact Hosting:** Shipped! Built-in adapters for Slack, ClickUp, HubSpot, Linear, GitHub, Notion MCP, REST JSON feeds, Slack/webhook digests, and zero-build `.html`/`.jsx` Claude Artifacts.
-- [ ] **More Zero-Code Enterprise Connectors:** Native adapters for Gmail/Google Workspace, Jira, Zendesk, Intercom, Stripe, and inbound webhook signature verification.
+- [x] **Zero-Code Connectors, Alerts & Drop-In Artifact Hosting:** Shipped! Built-in adapters for GitHub, Jira, Linear, Microsoft Teams, Slack, Notion MCP, ClickUp, HubSpot, REST JSON feeds, webhooks, and zero-build `.html`/`.jsx` Artifacts.
+- [ ] **More Zero-Code Connectors:** Native adapters for Gmail/Google Workspace, Microsoft 365/Outlook, Zendesk, ServiceNow, Postgres/MySQL read-only pollers, and inbound webhook signature verification.
 
 ---
 

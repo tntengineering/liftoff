@@ -49,6 +49,16 @@ export type ConnectorSourceSpec =
     }
   | {
       id: string;
+      type: "jira";
+      enabled?: boolean;
+      baseUrl?: string;
+      emailEnvVar?: string;
+      tokenEnvVar?: string;
+      jql?: string;
+      limit?: number;
+    }
+  | {
+      id: string;
       type: "http-json";
       enabled?: boolean;
       url: string;
@@ -73,6 +83,13 @@ export type NotificationSinkSpec =
       enabled?: boolean;
       tokenEnvVar?: string;
       channel: string;
+      onlyWhenActionRequired?: boolean;
+    }
+  | {
+      id: string;
+      type: "teams-webhook";
+      enabled?: boolean;
+      webhookEnvVar?: string;
       onlyWhenActionRequired?: boolean;
     }
   | {
@@ -538,6 +555,66 @@ async function fetchFromSource(
       });
     }
 
+    case "jira": {
+      const baseUrl = (src.baseUrl ?? process.env.JIRA_BASE_URL ?? "").trim().replace(/\/+$/, "");
+      const email = (process.env[src.emailEnvVar ?? "JIRA_EMAIL"] ?? "").trim();
+      const token = (process.env[src.tokenEnvVar ?? "JIRA_API_TOKEN"] ?? "").trim();
+      if (!baseUrl || !email || !token) {
+        throw new Error(
+          `Connector "${src.id}" (jira) requires JIRA_BASE_URL, ${src.emailEnvVar ?? "JIRA_EMAIL"}, and ${src.tokenEnvVar ?? "JIRA_API_TOKEN"}.`,
+        );
+      }
+      const limit = Math.min(50, src.limit ?? 20);
+      const jql = src.jql ?? "statusCategory != Done ORDER BY updated DESC";
+      const basicAuth = Buffer.from(`${email}:${token}`, "utf8").toString("base64");
+      const url = `${baseUrl}/rest/api/3/search?jql=${encodeURIComponent(jql)}&maxResults=${limit}&fields=summary,status,assignee,updated,description`;
+      const resp = await fetch(url, {
+        headers: {
+          Accept: "application/json",
+          Authorization: `Basic ${basicAuth}`,
+        },
+        signal: AbortSignal.timeout(25_000),
+      });
+      if (!resp.ok) {
+        throw new Error(`Jira API HTTP ${resp.status}`);
+      }
+      const body = (await resp.json()) as {
+        issues?: Array<{
+          key?: string;
+          fields?: {
+            summary?: string;
+            updated?: string;
+            status?: { name?: string };
+            assignee?: { displayName?: string; emailAddress?: string } | null;
+          };
+        }>;
+      };
+      return (body.issues ?? []).map((iss) => {
+        const key = iss.key ?? "JIRA";
+        const f = iss.fields ?? {};
+        const updatedIso = f.updated ?? new Date().toISOString();
+        const owner = f.assignee?.emailAddress ?? f.assignee?.displayName;
+        const summary = scrubSecrets(f.summary ?? key);
+        return {
+          id: key,
+          title: summary,
+          source: "jira",
+          status: f.status?.name ?? "open",
+          updatedAt: updatedIso,
+          ownerHint: owner,
+          url: `${baseUrl}/browse/${key}`,
+          evidence: [
+            {
+              id: `ev-${key}`,
+              timestamp: updatedIso,
+              author: owner ?? "jira",
+              text: summary,
+            },
+          ],
+        };
+      });
+    }
+
     case "http-json": {
       const headers: Record<string, string> = { Accept: "application/json" };
       if (src.authEnvVar) {
@@ -666,6 +743,23 @@ export async function dispatchConfiguredNotifications(opts: {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ channel: sink.channel, text: messageText }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (resp.ok) sentCount += 1;
+    } else if (sink.type === "teams-webhook") {
+      const url = (process.env[sink.webhookEnvVar ?? "TEAMS_WEBHOOK_URL"] ?? "").trim();
+      if (!url) continue;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          "@type": "MessageCard",
+          "@context": "http://schema.org/extensions",
+          summary: `${config.name} — Run ${run.runId}`,
+          themeColor: run.itemsActionRequired > 0 ? "E11D48" : "10B981",
+          title: `${config.name} (${run.itemsActionRequired}/${run.itemsTotal} action required)`,
+          text: messageText.replace(/\n/g, "<br/>"),
+        }),
         signal: AbortSignal.timeout(15_000),
       });
       if (resp.ok) sentCount += 1;

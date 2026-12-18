@@ -44,9 +44,9 @@
   <!-- Left Editorial Copy -->
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif">
     <!-- Eyebrow Badge -->
-    <rect x="68" y="56" width="258" height="30" rx="15" fill="#0F172A" fill-opacity="0.85" stroke="#334155" stroke-width="1" />
+    <rect x="68" y="56" width="292" height="30" rx="15" fill="#0F172A" fill-opacity="0.85" stroke="#334155" stroke-width="1" />
     <circle cx="86" cy="71" r="4.5" fill="#34D399" />
-    <text x="100" y="75" fill="#CBD5E1" font-size="11.5" font-weight="600" letter-spacing="0.9">OPEN SOURCE  •  TNT GROWTH</text>
+    <text x="100" y="75" fill="#CBD5E1" font-size="11.5" font-weight="600" letter-spacing="0.9">OPEN SOURCE  •  ANY MODEL  •  ANY CLOUD</text>
 
     <!-- Main Brand Wordmark -->
     <text x="66" y="162" fill="#F8FAFC" font-size="72" font-weight="800" letter-spacing="-2">LiftOff<tspan fill="#38BDF8">.</tspan></text>
@@ -55,19 +55,19 @@
     <text x="68" y="208" fill="#F1F5F9" font-size="24" font-weight="600" letter-spacing="-0.3">Close your laptop. Your AI agents keep working.</text>
 
     <!-- Subtitle -->
-    <text x="68" y="244" fill="#94A3B8" font-size="16" font-weight="400">Move local Claude, ChatGPT Codex &amp; Google Gemini agents to the cloud</text>
-    <text x="68" y="268" fill="#94A3B8" font-size="16" font-weight="400">in plain English — powered by your existing flat-rate subscription.</text>
+    <text x="68" y="244" fill="#94A3B8" font-size="16" font-weight="400">Run AI agents 24/7 on your Claude, Codex, or Gemini subscription</text>
+    <text x="68" y="268" fill="#94A3B8" font-size="16" font-weight="400">— or any open-source model (Ollama, Llama, Qwen, DeepSeek, vLLM).</text>
 
     <!-- Feature Pills -->
     <g transform="translate(68, 314)">
-      <rect x="0" y="0" width="206" height="36" rx="18" fill="#0C4A6E" fill-opacity="0.45" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.2" />
-      <text x="103" y="23" text-anchor="middle" fill="#E0F2FE" font-size="13" font-weight="600">Claude • Codex • Gemini</text>
+      <rect x="0" y="0" width="224" height="36" rx="18" fill="#0C4A6E" fill-opacity="0.45" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.2" />
+      <text x="112" y="23" text-anchor="middle" fill="#E0F2FE" font-size="13" font-weight="600">Subscriptions + Open Source</text>
 
-      <rect x="218" y="0" width="186" height="36" rx="18" fill="#064E3B" fill-opacity="0.45" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.2" />
-      <text x="311" y="23" text-anchor="middle" fill="#D1FAE5" font-size="13" font-weight="600">$0 Per-Token API Bills</text>
+      <rect x="236" y="0" width="186" height="36" rx="18" fill="#064E3B" fill-opacity="0.45" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.2" />
+      <text x="329" y="23" text-anchor="middle" fill="#D1FAE5" font-size="13" font-weight="600">$0 Per-Token API Bills</text>
 
-      <rect x="416" y="0" width="174" height="36" rx="18" fill="#78350F" fill-opacity="0.38" stroke="#FBBF24" stroke-opacity="0.55" stroke-width="1.2" />
-      <text x="503" y="23" text-anchor="middle" fill="#FEF3C7" font-size="13" font-weight="600">Zero GitHub Needed</text>
+      <rect x="434" y="0" width="174" height="36" rx="18" fill="#78350F" fill-opacity="0.38" stroke="#FBBF24" stroke-opacity="0.55" stroke-width="1.2" />
+      <text x="521" y="23" text-anchor="middle" fill="#FEF3C7" font-size="13" font-weight="600">Zero GitHub Needed</text>
     </g>
   </g>
 

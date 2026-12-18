@@ -32,7 +32,7 @@
 
     <!-- App Top Navigation Bar -->
     <rect x="28" y="60" width="1144" height="44" fill="#0F172A" />
-    <text x="50" y="87" fill="#FFFFFF" font-size="14.5" font-weight="800">Growth &amp; Engineering Desk</text>
+    <text x="50" y="87" fill="#FFFFFF" font-size="14.5" font-weight="800">Autonomous Team Workspace</text>
 
     <text x="278" y="86" fill="#FFFFFF" font-size="12.5" font-weight="700">Overview</text>
     <rect x="278" y="96" width="56" height="2.5" rx="1" fill="#38BDF8" />
@@ -111,13 +111,13 @@
       <!-- Card 3 -->
       <g transform="translate(10, 36)">
         <rect x="0" y="0" width="236" height="136" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
-        <text x="12" y="22" fill="#0F172A" font-size="12.5" font-weight="700">Meta Ad Set #4 CAC spike</text>
+        <text x="12" y="22" fill="#0F172A" font-size="12.5" font-weight="700">EU latency SLA alert</text>
         <rect x="186" y="9" width="40" height="17" rx="4" fill="#FEF3C7" />
         <text x="206" y="21" text-anchor="middle" fill="#B45309" font-size="9.5" font-weight="800">HIGH</text>
 
-        <text x="12" y="42" fill="#475569" font-size="11">Paid Social • Creative fatigue</text>
-        <text x="12" y="57" fill="#475569" font-size="11">detected; swapping hook #2.</text>
-        <text x="12" y="76" fill="#2563EB" font-size="10" font-weight="600">Note: Swapping creative before 2pm</text>
+        <text x="12" y="42" fill="#475569" font-size="11">Jira + Telemetry • P95 response</text>
+        <text x="12" y="57" fill="#475569" font-size="11">crossed 800ms; rolling back cache.</text>
+        <text x="12" y="76" fill="#2563EB" font-size="10" font-weight="600">Note: Deploying hotfix before 2pm</text>
 
         <line x1="12" y1="92" x2="224" y2="92" stroke="#F1F5F9" stroke-width="1" />
         <text x="12" y="114" fill="#0F172A" font-size="10.5" font-weight="700">@sarah@company.com</text>
@@ -153,19 +153,19 @@
       <!-- Card 5 -->
       <g transform="translate(10, 36)">
         <rect x="0" y="0" width="236" height="122" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
-        <text x="12" y="22" fill="#0F172A" font-size="12.5" font-weight="700">Brand Search promo CPA</text>
+        <text x="12" y="22" fill="#0F172A" font-size="12.5" font-weight="700">Scheduled staging maintenance</text>
         <rect x="190" y="9" width="36" height="17" rx="4" fill="#F1F5F9" />
         <text x="208" y="21" text-anchor="middle" fill="#475569" font-size="9.5" font-weight="700">LOW</text>
 
         <text x="12" y="44" fill="#475569" font-size="11">Auto-downgraded by Shared</text>
-        <text x="12" y="59" fill="#475569" font-size="11">Playbook v3 (holiday promo rule).</text>
+        <text x="12" y="59" fill="#475569" font-size="11">Playbook v3 (maintenance window).</text>
         <text x="12" y="98" fill="#15803D" font-size="10.5" font-weight="600">✓ Learned from team override</text>
       </g>
 
       <!-- Card 6 -->
       <g transform="translate(10, 170)">
         <rect x="0" y="0" width="236" height="122" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
-        <text x="12" y="22" fill="#0F172A" font-size="12.5" font-weight="700">ClickUp Sprint #19 tasks</text>
+        <text x="12" y="22" fill="#0F172A" font-size="12.5" font-weight="700">Sprint #19 backlog sync</text>
         <rect x="190" y="9" width="36" height="17" rx="4" fill="#F1F5F9" />
         <text x="208" y="21" text-anchor="middle" fill="#475569" font-size="9.5" font-weight="700">LOW</text>
 
@@ -184,7 +184,7 @@
 
       <line x1="16" y1="36" x2="268" y2="36" stroke="#F1F5F9" stroke-width="1" />
 
-      <text x="16" y="58" fill="#0F172A" font-size="11.5"><tspan font-weight="700">sarah@</tspan> claimed <tspan font-weight="600">Meta Ad Set #4</tspan></text>
+      <text x="16" y="58" fill="#0F172A" font-size="11.5"><tspan font-weight="700">sarah@</tspan> claimed <tspan font-weight="600">EU latency alert</tspan></text>
       <text x="16" y="73" fill="#94A3B8" font-size="10">2 mins ago • Shared Kanban</text>
 
       <text x="16" y="101" fill="#0F172A" font-size="11.5"><tspan font-weight="700">alex@</tspan> updated <tspan font-weight="600">Acme Corp</tspan> via</text>
@@ -192,7 +192,7 @@
       <text x="16" y="131" fill="#94A3B8" font-size="10">14 mins ago • Synced to SQLite</text>
 
       <text x="16" y="159" fill="#0F172A" font-size="11.5"><tspan font-weight="700">maya@</tspan> saved <tspan font-weight="600">Shared Playbook v3</tspan></text>
-      <text x="16" y="174" fill="#64748B" font-size="10.5">"Ignore Brand Search promo CPA"</text>
+      <text x="16" y="174" fill="#64748B" font-size="10.5">"Downgrade staging maintenance"</text>
       <text x="16" y="189" fill="#94A3B8" font-size="10">1 hr ago • 1-click undo ready</text>
 
       <text x="16" y="217" fill="#0F172A" font-size="11.5"><tspan font-weight="700">vp@</tspan> opened read-only Scorecard</text>
