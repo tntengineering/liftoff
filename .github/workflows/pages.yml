@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build:
     name: Build Starlight Docs & Run Design Slop Cop
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
 
