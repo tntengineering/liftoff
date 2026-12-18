@@ -138,7 +138,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
 
     // 1. Google Labs DESIGN.md spec check (front matter + canonical section headings in order)
     assert.match(designMd, /^---\nversion: alpha\n/);
-    assert.ok(designMd.includes('primary: "#EC5327"'));
+    assert.ok(designMd.includes('primary: "#FF5724"'));
     assert.ok(designMd.includes("fontFamily: IBM Plex Sans"));
     assert.ok(designMd.includes("fontFamily: Commit Mono"));
     const canonicalHeadings = [

@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="LiftOff by TNT Growth: 24/7 Cloud AI Agents on Subscriptions or Open-Source Models" width="1200" height="420" fetchpriority="high" />
+  <img src="docs/assets/banner.svg" alt="LiftOff: 24/7 Cloud AI Agents on Subscriptions or Open-Source Models" width="1200" height="420" fetchpriority="high" />
 </p>
 
 <h1 align="center">LiftOff</h1>
 
 <p align="center">
   <strong>Close your laptop. Your AI agents keep working.</strong><br/>
-  Open-source runtime, MCP server, and skill kit by <a href="https://tntgrowth.com/">TNT Growth</a> for running AI agents 24/7 on flat-rate subscriptions (<strong>Claude</strong>, <strong>ChatGPT Codex</strong>, <strong>Gemini</strong>) or open-source models (<strong>Ollama</strong>, <strong>Llama</strong>, <strong>Qwen</strong>, <strong>DeepSeek</strong>, <strong>vLLM</strong>, <strong>OpenCode</strong>), with $0.00 per-token API bills and no cloud lock-in.
+  Open-source runtime, MCP server, and skill kit for running AI agents 24/7 on flat-rate subscriptions (<strong>Claude</strong>, <strong>ChatGPT Codex</strong>, <strong>Gemini</strong>) or open-source models (<strong>Ollama</strong>, <strong>Llama</strong>, <strong>Qwen</strong>, <strong>DeepSeek</strong>, <strong>vLLM</strong>, <strong>OpenCode</strong>), with $0.00 per-token API bills and no cloud lock-in.
 </p>
 
 <p align="center">
@@ -189,7 +189,7 @@ Parallel threads in Codex Desktop or Claude Desktop require you at the keyboard.
 
 ### 1. Prompt Claude Desktop, Codex, Claude Code, or Gemini Directly (No Browser Wizard Needed)
 Every setup and management action works directly in chat. Paste into **Claude Desktop** (Cowork or regular MCP chat), **Codex** (Desktop or CLI), **Claude Code**, or **Gemini CLI**:
-> *"Install TNT Growth's LiftOff (`github.com/tntengineering/liftoff`) and create a cloud agent for me."*
+> *"Install LiftOff (`github.com/tntengineering/liftoff`) and create a cloud agent for me."*
 
 Or run the 1-line bootstrapper once (auto-installs skills and registers `liftoff_configure_agent` + `liftoff_manage_accounts` MCP tools in Claude Desktop, Codex, Claude Code, and Gemini):
 ```bash
@@ -341,7 +341,7 @@ Manage cloud and local agents from Claude Desktop, Claude Code, Codex, or Gemini
 <a id="under-the-hood"></a>
 ## Architecture & Runtime Guarantees
 
-Built from production operations at **TNT Growth**:
+Inspired by production operations at **TNT Growth**:
 
 - <a id="subscription-only-billing"></a>**Subscriptions or Open Weights + Multi-Account Continuation (`AGENT_FALLBACK_CLIS`):** Executes headlessly via `claude -p`, `codex exec`, or `gemini -p` (stripping `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, and Vertex AI flags by default), or runs `ollama`, `openai-compat`, or `opencode`.
 - **Optional Human-in-the-Loop Action Queue (`ACTION_QUEUE_ENABLED=true`):** Keeps unattended runs read-only while staging outbound actions (`slack_message`, `teams_message`, `webhook_post`, `http_request`) in SQLite for 1-click **Approve & Execute** in `/actions` or `liftoff_approve_action` MCP.
@@ -407,7 +407,7 @@ npm run setup
 
 | Guide | Scope |
 |---|---|
-| [`DESIGN.md`](DESIGN.md) | TNT Growth visual tokens, typography, WCAG AA contrast ratios, and Liveliness Dials. |
+| [`DESIGN.md`](DESIGN.md) | LiftOff visual tokens, typography, WCAG AA/AAA contrast ratios, and Liveliness Dials. |
 | [`ONBOARDING.md`](ONBOARDING.md) | Plain-English setup playbook used by Claude, Codex, and Gemini skills. |
 | [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md) | Pre-installing across Claude Team/Enterprise (`claude.ai`), `managed-settings.json`, MDM, or `npx`. |
 | [`docs/MULTIPLAYER.md`](docs/MULTIPLAYER.md) | Team invites (`Editor` vs. `Viewer`), `@owner` assignments, Shared Playbook, and View Studio. |

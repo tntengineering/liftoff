@@ -10,7 +10,7 @@ Every setup and management step in LiftOff works in plain English inside **Claud
 Paste into your AI client:
 
 ```text
-Install TNT Growth's LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.
+Install LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.
 ```
 
 Or run the one-line bootstrapper once. It scaffolds `~/CloudAgents/my-cloud-agent`, installs portable skills, and registers LiftOff's stdio MCP server (`liftoff_configure_agent`, `liftoff_manage_accounts`, `liftoff_get_briefing`, and 7 other tools) across Claude Desktop, Codex, Claude Code, and Gemini:

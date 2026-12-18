@@ -53,10 +53,13 @@ jobs:
           import http from "node:http";
           import os from "node:os";
           import path from "node:path";
-          import { execFileSync } from "node:child_process";
+          import { execFile } from "node:child_process";
           import { createRequire } from "node:module";
+          import { promisify } from "node:util";
           import { loadConfig } from "./src/config.ts";
           import { startUiServer } from "./src/server/serve.ts";
+
+          const execFileAsync = promisify(execFile);
 
           const distRoot = path.resolve("website/dist");
           const mime = {
@@ -132,9 +135,11 @@ jobs:
               "http://127.0.0.1:8788/setup",
             ];
             for (const url of urls) {
-              const raw = execFileSync("node", ["/tmp/design-slop-cop/check.js", url, "--json"], {
-                encoding: "utf8",
-              });
+              const { stdout: raw } = await execFileAsync(
+                "node",
+                ["/tmp/design-slop-cop/check.js", url, "--json"],
+                { maxBuffer: 10 * 1024 * 1024 },
+              );
               console.log(`\n=== Design Slop Cop Report: ${url} ===\n${raw}`);
               const report = JSON.parse(raw);
               if (report.score !== 0 || report.patternsFlagged !== 0) {

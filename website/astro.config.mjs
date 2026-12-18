@@ -8,7 +8,7 @@ export default defineConfig({
     starlight({
       title: "LiftOff",
       description:
-        "Open-source Node.js runtime, SQLite memory, and MCP server by TNT Growth for 24/7 cloud AI agents on flat-rate subscriptions or open-weight models.",
+        "Open-source Node.js runtime, SQLite memory, and MCP server for 24/7 cloud AI agents on flat-rate subscriptions or open-weight models.",
       social: [
         {
           icon: "github",

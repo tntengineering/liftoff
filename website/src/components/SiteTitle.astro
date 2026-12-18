@@ -3,20 +3,27 @@ const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
 ---
 
 <a href={siteTitleHref} class="liftoff-site-title">
+  <span class="liftoff-mark" aria-hidden="true"></span>
   <span class="liftoff-wordmark" translate="no">{siteTitle}</span>
-  <span class="liftoff-byline">TNT Growth</span>
+  <span class="liftoff-byline">docs</span>
 </a>
 
 <style>
   .liftoff-site-title {
     display: inline-flex;
-    align-items: baseline;
-    gap: 0.65rem;
+    align-items: center;
+    gap: 0.55rem;
     text-decoration: none;
     min-height: 44px;
-    align-content: center;
     padding-block: 0.5rem;
     white-space: nowrap;
+  }
+  .liftoff-mark {
+    width: 10px;
+    height: 10px;
+    background: #FF5724;
+    display: inline-block;
+    flex-shrink: 0;
   }
   .liftoff-wordmark {
     font-family: var(--sl-font);
@@ -30,7 +37,7 @@ const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
     font-size: 0.75rem;
     font-weight: 400;
     color: var(--sl-color-gray-3);
-    padding-inline-start: 0.65rem;
+    padding-inline-start: 0.55rem;
     border-inline-start: 1px solid var(--sl-color-hairline);
   }
 </style>

@@ -101,7 +101,7 @@ export function renderSetupWizardPage(opts: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Setup Studio: LiftOff by TNT Growth</title>
+  <title>LiftOff Setup Studio</title>
   <script>
     (function () {
       try {
@@ -114,19 +114,19 @@ export function renderSetupWizardPage(opts: {
   </script>
   <style>
     :root {
-      --bg-canvas: #F7F6F3;
+      --bg-canvas: #F8F8F6;
       --bg-surface: #FFFFFF;
-      --bg-subtle: #EFECE6;
-      --bg-inverse: #101010;
-      --text-primary: #101010;
-      --text-secondary: #45433E;
-      --text-inverse: #F4F3F0;
-      --accent: #EC5327;
-      --accent-text: #B82B08;
+      --bg-subtle: #EFEFEC;
+      --bg-inverse: #111110;
+      --text-primary: #111110;
+      --text-secondary: #444440;
+      --text-inverse: #F5F5F3;
+      --accent: #FF5724;
+      --accent-text: #C22500;
       --on-accent: #0A0A0A;
-      --outline: #DFDCD4;
-      --outline-strong: #75716A;
-      --focus-ring: #B82B08;
+      --outline: #E2E1DC;
+      --outline-strong: #73726D;
+      --focus-ring: #C22500;
       --ok-bg: #DCFCE7;
       --ok-fg: #14532D;
       --ok-border: #15803D;
@@ -143,19 +143,19 @@ export function renderSetupWizardPage(opts: {
     }
 
     [data-theme="dark"] {
-      --bg-canvas: #101010;
-      --bg-surface: #191919;
-      --bg-subtle: #232323;
-      --bg-inverse: #F4F3F0;
-      --text-primary: #F4F3F0;
-      --text-secondary: #B8B4AC;
-      --text-inverse: #101010;
-      --accent: #EC5327;
-      --accent-text: #FF7A52;
+      --bg-canvas: #0E0E0E;
+      --bg-surface: #161616;
+      --bg-subtle: #202020;
+      --bg-inverse: #F5F5F3;
+      --text-primary: #F5F5F3;
+      --text-secondary: #B8B8B2;
+      --text-inverse: #0E0E0E;
+      --accent: #FF5724;
+      --accent-text: #FF784F;
       --on-accent: #0A0A0A;
-      --outline: #2C2C2C;
-      --outline-strong: #8C877E;
-      --focus-ring: #FF7A52;
+      --outline: #282828;
+      --outline-strong: #8A8A84;
+      --focus-ring: #FF784F;
       --ok-bg: #14261C;
       --ok-fg: #86EFAC;
       --ok-border: #22C55E;
@@ -957,7 +957,7 @@ export function renderSetupWizardPage(opts: {
   </main>
 
   <footer class="site-footer">
-    <span>LiftOff by TNT Growth / Local-only server on 127.0.0.1</span>
+    <span>LiftOff Setup Studio / Local-only server on 127.0.0.1</span>
     <span>Node.js &gt;= 22.13 (node:sqlite) / Zero runtime npm dependencies</span>
   </footer>
 

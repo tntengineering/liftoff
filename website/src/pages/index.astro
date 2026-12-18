@@ -48,10 +48,10 @@ const docsLinks = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>LiftOff by TNT Growth | 24/7 Cloud AI Agents on Subscriptions or Open Weights</title>
+    <title>LiftOff | 24/7 Cloud AI Agents on Subscriptions or Open Weights</title>
     <meta
       name="description"
-      content="Open-source Node.js runtime, 90-day SQLite memory, and MCP server by TNT Growth for running 24/7 cloud AI agents on Claude, Codex, and Gemini subscriptions or open-weight models."
+      content="Open-source Node.js runtime, 90-day SQLite memory, and MCP server for running 24/7 cloud AI agents on Claude, Codex, and Gemini subscriptions or open-weight models."
     />
     <script is:inline>
       (() => {
@@ -66,36 +66,36 @@ const docsLinks = [
     </script>
     <style>
       :root {
-        --surface: #F7F6F3;
+        --surface: #F8F8F6;
         --surface-cell: #FFFFFF;
-        --surface-low: #EFECE6;
-        --ink: #101010;
-        --ink-muted: #45433E;
-        --primary: #EC5327;
+        --surface-low: #EFEFEC;
+        --ink: #111110;
+        --ink-muted: #444440;
+        --primary: #FF5724;
         --on-primary: #0A0A0A;
-        --accent-text: #B82B08;
-        --outline: #DFDCD4;
-        --outline-strong: #75716A;
-        --inverse-bg: #101010;
-        --inverse-fg: #F4F3F0;
+        --accent-text: #C22500;
+        --outline: #E2E1DC;
+        --outline-strong: #73726D;
+        --inverse-bg: #111110;
+        --inverse-fg: #F5F5F3;
         --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         --font-mono: "Commit Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
         --max-w: 1240px;
       }
 
       [data-theme="dark"] {
-        --surface: #101010;
-        --surface-cell: #191919;
-        --surface-low: #232323;
-        --ink: #F4F3F0;
-        --ink-muted: #B8B4AC;
-        --primary: #EC5327;
+        --surface: #0E0E0E;
+        --surface-cell: #161616;
+        --surface-low: #202020;
+        --ink: #F5F5F3;
+        --ink-muted: #B8B8B2;
+        --primary: #FF5724;
         --on-primary: #0A0A0A;
-        --accent-text: #FF7A52;
-        --outline: #2C2C2C;
-        --outline-strong: #8C877E;
-        --inverse-bg: #F4F3F0;
-        --inverse-fg: #101010;
+        --accent-text: #FF784F;
+        --outline: #282828;
+        --outline-strong: #8A8A84;
+        --inverse-bg: #F5F5F3;
+        --inverse-fg: #0E0E0E;
       }
 
       *,
@@ -179,8 +179,15 @@ const docsLinks = [
 
       .brand-group {
         display: flex;
-        align-items: baseline;
-        gap: 12px;
+        align-items: center;
+        gap: 10px;
+      }
+      .brand-mark {
+        width: 10px;
+        height: 10px;
+        background: var(--primary);
+        display: inline-block;
+        flex-shrink: 0;
       }
       .brand-title {
         font-size: 1.2rem;
@@ -191,21 +198,6 @@ const docsLinks = [
         min-height: 44px;
         display: inline-flex;
         align-items: center;
-      }
-      .brand-org {
-        font-family: var(--font-mono);
-        font-size: 0.76rem;
-        color: var(--ink-muted);
-        text-decoration: underline;
-        text-underline-offset: 3px;
-        padding-left: 12px;
-        border-left: 1px solid var(--outline);
-        min-height: 44px;
-        display: inline-flex;
-        align-items: center;
-      }
-      .brand-org:hover {
-        color: var(--accent-text);
       }
 
       nav.primary-nav {
@@ -883,8 +875,8 @@ const docsLinks = [
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand-group">
+          <span class="brand-mark" aria-hidden="true"></span>
           <a class="brand-title" href={`${base}/`} translate="no">LiftOff</a>
-          <a class="brand-org" href="https://tntgrowth.com/">by TNT Growth</a>
         </div>
         <nav class="primary-nav" aria-label="Primary">
           <a href={`${base}/overview/`}>Docs</a>
@@ -927,7 +919,7 @@ const docsLinks = [
                   id="install-tab-prompt"
                   aria-selected="true"
                   aria-controls="install-code"
-                  data-cmd={`Install TNT Growth's LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.`}
+                  data-cmd={`Install LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.`}
                 >
                   Prompt
                 </button>
@@ -956,7 +948,7 @@ const docsLinks = [
               </div>
               <button type="button" class="copy-btn" id="copy-install-btn">Copy</button>
             </div>
-            <pre class="cmd-surface" id="install-code">Install TNT Growth's LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.</pre>
+            <pre class="cmd-surface" id="install-code">Install LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.</pre>
             <div class="copy-status" id="copy-install-status" aria-live="polite"></div>
           </div>
 
@@ -1352,7 +1344,7 @@ liftoff switch-account --next --resume</pre>
     </main>
 
     <footer class="site-footer">
-      <span>LiftOff by <a href="https://tntgrowth.com/" style="color:inherit;">TNT Growth</a>. MIT License.</span>
+      <span>LiftOff. MIT License. Inspired by production operations at TNT Growth.</span>
       <div class="footer-links">
         <a href={`${base}/overview/`}>Documentation</a>
         <a href={`${base}/design-system/`}>Design system</a>

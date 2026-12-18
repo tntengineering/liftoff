@@ -1,10 +1,10 @@
-# LiftOff by TNT Growth
+# LiftOff
 
 > Open-source Node.js (>= 22.13, zero runtime npm dependencies, built-in node:sqlite) runtime, MCP server, and skill platform for running 24/7 cloud AI agents on flat-rate subscriptions (Claude, ChatGPT Codex, Google Gemini) or open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode).
 
 - Website: https://tntengineering.github.io/liftoff/
 - Repository: https://github.com/tntengineering/liftoff
-- Author: TNT Growth (https://tntgrowth.com/)
+- License: MIT
 
 ## Documentation
 
