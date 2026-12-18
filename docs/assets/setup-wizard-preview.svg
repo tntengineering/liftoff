@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650" width="1200" height="650" role="img" aria-labelledby="sw-title sw-desc">
+  <title id="sw-title">LiftOff Point-and-Click Setup Wizard Preview (http://127.0.0.1:8080/setup)</title>
+  <desc id="sw-desc">Browser screenshot preview of http://127.0.0.1:8080/setup showing 1-click Subscription Readiness Checks, 1-click Artifact URL Replication, 1-click Local Claude and Codex MCP Connector Sync, Plain-English Scheduling, Multi-Account Bounce-Back, and 1-click Practice Test and Local AI Bridge buttons.</desc>
+  <defs>
+    <linearGradient id="sw-frame" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090E1A" />
+      <stop offset="100%" stop-color="#1E293B" />
+    </linearGradient>
+    <filter id="sw-shadow" x="-2%" y="-2%" width="104%" height="106%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#020617" flood-opacity="0.45" />
+    </filter>
+  </defs>
+
+  <!-- Outer Ambient Frame -->
+  <rect x="2" y="2" width="1196" height="646" rx="22" fill="url(#sw-frame)" stroke="#1E293B" stroke-width="2" />
+
+  <!-- Browser Window -->
+  <g filter="url(#sw-shadow)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif">
+    <rect x="28" y="22" width="1144" height="606" rx="14" fill="#F8FAFC" stroke="#334155" stroke-width="1.5" />
+
+    <!-- Browser Chrome -->
+    <path d="M 28 36 A 14 14 0 0 1 42 22 L 1158 22 A 14 14 0 0 1 1172 36 L 1172 60 L 28 60 Z" fill="#0B1120" />
+    <circle cx="52" cy="41" r="5.5" fill="#EF4444" />
+    <circle cx="70" cy="41" r="5.5" fill="#F59E0B" />
+    <circle cx="88" cy="41" r="5.5" fill="#10B981" />
+
+    <!-- URL Bar -->
+    <rect x="330" y="29" width="540" height="24" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1" />
+    <circle cx="348" cy="41" r="3.5" fill="#38BDF8" />
+    <text x="360" y="45" fill="#F8FAFC" font-size="11.5" font-weight="600">http://127.0.0.1:8080/setup</text>
+    <text x="856" y="45" text-anchor="end" fill="#34D399" font-size="10.5" font-weight="700">Local Only • Zero Code</text>
+
+    <!-- Wizard Top Bar -->
+    <rect x="28" y="60" width="1144" height="42" fill="#0F172A" />
+    <text x="50" y="86" fill="#FFFFFF" font-size="14" font-weight="800">LiftOff — Point-and-Click Cloud Setup Wizard</text>
+    <text x="1150" y="86" text-anchor="end" fill="#93C5FD" font-size="12.5" font-weight="600">Open Live Dashboard Preview →</text>
+
+    <!-- ================= LEFT COLUMN ================= -->
+    <!-- Card 1: Readiness Check -->
+    <g transform="translate(48, 118)">
+      <rect x="0" y="0" width="538" height="178" rx="11" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
+      <text x="18" y="27" fill="#0F172A" font-size="14.5" font-weight="800">1. Your Computer's Readiness Check</text>
+
+      <!-- Row 1 -->
+      <line x1="18" y1="40" x2="520" y2="40" stroke="#F1F5F9" stroke-width="1" />
+      <text x="18" y="60" fill="#1E293B" font-size="12.5" font-weight="600">Claude Subscription <tspan fill="#64748B" font-weight="400">(claude)</tspan></text>
+      <rect x="394" y="45" width="126" height="22" rx="11" fill="#DCFCE7" stroke="#86EFAC" stroke-width="1" />
+      <text x="457" y="60" text-anchor="middle" fill="#166534" font-size="11" font-weight="700">Signed In &amp; Ready</text>
+
+      <!-- Row 2 -->
+      <line x1="18" y1="74" x2="520" y2="74" stroke="#F1F5F9" stroke-width="1" />
+      <text x="18" y="94" fill="#1E293B" font-size="12.5" font-weight="600">ChatGPT Codex Subscription <tspan fill="#64748B" font-weight="400">(codex)</tspan></text>
+      <rect x="394" y="79" width="126" height="22" rx="11" fill="#DCFCE7" stroke="#86EFAC" stroke-width="1" />
+      <text x="457" y="94" text-anchor="middle" fill="#166534" font-size="11" font-weight="700">Signed In &amp; Ready</text>
+
+      <!-- Row 3 -->
+      <line x1="18" y1="108" x2="520" y2="108" stroke="#F1F5F9" stroke-width="1" />
+      <text x="18" y="128" fill="#1E293B" font-size="12.5" font-weight="600">Google Gemini / Ollama Open Models</text>
+      <rect x="394" y="113" width="126" height="22" rx="11" fill="#DCFCE7" stroke="#86EFAC" stroke-width="1" />
+      <text x="457" y="128" text-anchor="middle" fill="#166534" font-size="11" font-weight="700">Signed In &amp; Ready</text>
+
+      <!-- Row 4 -->
+      <line x1="18" y1="142" x2="520" y2="142" stroke="#F1F5F9" stroke-width="1" />
+      <text x="18" y="162" fill="#1E293B" font-size="12.5" font-weight="600">Pay-Per-Token API Keys</text>
+      <rect x="348" y="147" width="172" height="22" rx="11" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1" />
+      <text x="434" y="162" text-anchor="middle" fill="#1D4ED8" font-size="11" font-weight="700">Blocked ($0.00 Token Bills)</text>
+    </g>
+
+    <!-- Card 2: 1-Click Artifact URL Replicator & Folder Import -->
+    <g transform="translate(48, 308)">
+      <rect x="0" y="0" width="538" height="142" rx="11" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
+      <text x="18" y="27" fill="#0F172A" font-size="14.5" font-weight="800">2. Replicate an Artifact URL or Import a Folder</text>
+      <text x="18" y="46" fill="#475569" font-size="11.5">Paste any Artifact / Gist / prototype URL — converts UI + auto-generates RUBRIC.md &amp; connectors:</text>
+
+      <!-- URL Input + 1-click button -->
+      <rect x="18" y="56" width="346" height="32" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <text x="28" y="76" fill="#0F172A" font-size="11.5">https://gist.github.com/team/daily-ops-board.jsx</text>
+      <rect x="372" y="56" width="148" height="32" rx="7" fill="#0F172A" />
+      <text x="446" y="76" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="700">Replicate From URL →</text>
+
+      <!-- Local folder row -->
+      <rect x="18" y="98" width="346" height="30" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <text x="28" y="117" fill="#475569" font-size="11.5">~/Desktop/my-existing-claude-agent</text>
+      <rect x="372" y="98" width="148" height="30" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
+      <text x="446" y="117" text-anchor="middle" fill="#0F172A" font-size="11.5" font-weight="700">Import Folder</text>
+    </g>
+
+    <!-- Card 3: 1-Click Local MCP Sync & Zero-Code Connectors -->
+    <g transform="translate(48, 462)">
+      <rect x="0" y="0" width="538" height="148" rx="11" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
+      <text x="18" y="27" fill="#0F172A" font-size="14.5" font-weight="800">3. 1-Click Local Connector Sync &amp; Zero-Code Integrations</text>
+
+      <!-- Big 1-click sync button -->
+      <rect x="18" y="38" width="330" height="32" rx="7" fill="#2563EB" />
+      <text x="183" y="58" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="700">Import My Local Claude / Codex Connectors →</text>
+      <rect x="358" y="42" width="162" height="24" rx="12" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1" />
+      <text x="439" y="58" text-anchor="middle" fill="#065F46" font-size="10.5" font-weight="700">✓ 4 MCPs Synced Safely</text>
+
+      <text x="18" y="90" fill="#1E3A8A" font-size="11" font-weight="600">Configured: slack • hubspot • clay • jira • notify:slack-webhook • mcp:linear</text>
+
+      <!-- Add connector dropdown -->
+      <rect x="18" y="102" width="228" height="32" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <text x="28" y="122" fill="#0F172A" font-size="11.5" font-weight="600">Clay / HubSpot / Slack / SQL ▾</text>
+      <rect x="254" y="102" width="152" height="32" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <text x="264" y="122" fill="#64748B" font-size="11">#ops-alerts / JQL...</text>
+      <rect x="414" y="102" width="106" height="32" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
+      <text x="467" y="122" text-anchor="middle" fill="#0F172A" font-size="11.5" font-weight="700">+ Connect</text>
+    </g>
+
+    <!-- ================= RIGHT COLUMN ================= -->
+    <!-- Card 4: Plain-English Settings, Multi-Account Bounce-Back & 1-Click Launch -->
+    <g transform="translate(604, 118)">
+      <rect x="0" y="0" width="548" height="492" rx="11" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
+      <text x="20" y="27" fill="#0F172A" font-size="14.5" font-weight="800">4. Plain-English Schedule, Multi-Account Bounce-Back &amp; Test</text>
+
+      <!-- Grid Row 1: Name & Model -->
+      <text x="20" y="52" fill="#334155" font-size="11.5" font-weight="700">Agent Name</text>
+      <rect x="20" y="59" width="244" height="32" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <text x="30" y="79" fill="#0F172A" font-size="12" font-weight="500">Revenue &amp; Ops Radar</text>
+
+      <text x="280" y="52" fill="#334155" font-size="11.5" font-weight="700">Primary Subscription or Open Model</text>
+      <rect x="280" y="59" width="248" height="32" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <text x="290" y="79" fill="#0F172A" font-size="11.5" font-weight="600">ChatGPT Codex Subscription ▾</text>
+
+      <!-- Grid Row 2: Schedule & Mode -->
+      <text x="20" y="114" fill="#334155" font-size="11.5" font-weight="700">When Should It Run? (Plain English)</text>
+      <rect x="20" y="121" width="244" height="32" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <text x="30" y="141" fill="#0F172A" font-size="12" font-weight="500">Every weekday at 7:30am</text>
+
+      <text x="280" y="114" fill="#334155" font-size="11.5" font-weight="700">Execution Mode</text>
+      <rect x="280" y="121" width="248" height="32" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <text x="290" y="141" fill="#0F172A" font-size="11.5" font-weight="600">Hybrid — Score + Summary ▾</text>
+
+      <!-- Grid Row 3: Multi-Account Bounce-Back & Quota Policy -->
+      <rect x="20" y="168" width="508" height="86" rx="9" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <text x="32" y="189" fill="#0F172A" font-size="12" font-weight="800">If This Account Runs Out of Usage / Credits (Mid-Task Progress Saved)</text>
+      <rect x="32" y="198" width="244" height="30" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1" />
+      <text x="42" y="217" fill="#0F172A" font-size="11" font-weight="600">Switch automatically &amp; alert ▾</text>
+      <rect x="286" y="198" width="230" height="30" rx="6" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1" />
+      <text x="296" y="217" fill="#1E40AF" font-size="11" font-weight="600">codex:seat2, codex:seat3, claude</text>
+      <text x="32" y="244" fill="#64748B" font-size="10.5">Or select "Pause, save progress &amp; message me before switching" for 1-click approval.</text>
+
+      <!-- Plain-English Instructions Box -->
+      <text x="20" y="276" fill="#334155" font-size="11.5" font-weight="700">Agent Instructions &amp; Playbook (Plain English)</text>
+      <rect x="20" y="283" width="508" height="68" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" />
+      <text x="30" y="303" fill="#334155" font-size="11.5">1. Flag enterprise accounts with stalled onboarding or overdue SLA tickets as CRITICAL.</text>
+      <text x="30" y="321" fill="#334155" font-size="11.5">2. Cite exact Slack / HubSpot / Jira evidence IDs and suggest the next owner action.</text>
+      <text x="30" y="339" fill="#64748B" font-size="11">☑ Include private Web Dashboard (Google Sign-In / Cloudflare Access)</text>
+
+      <!-- Cost Preview Callout -->
+      <rect x="20" y="363" width="508" height="44" rx="8" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1" />
+      <text x="34" y="382" fill="#1E3A8A" font-size="11.5" font-weight="700">Cost Preview: $0.00/mo GCP Free Tier (or $4.50–$6/mo VPS) • $0.00/mo AI Token Bills</text>
+      <text x="34" y="398" fill="#1D4ED8" font-size="10.5">Add more agents on the same server later for $0.00/mo extra cost.</text>
+
+      <!-- 1-Click Action Buttons Row -->
+      <rect x="20" y="421" width="144" height="36" rx="8" fill="#2563EB" />
+      <text x="92" y="443" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">Save Settings</text>
+
+      <rect x="174" y="421" width="168" height="36" rx="8" fill="#0F172A" />
+      <text x="258" y="443" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">Run Practice Test</text>
+
+      <rect x="352" y="421" width="176" height="36" rx="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5" />
+      <text x="440" y="443" text-anchor="middle" fill="#1D4ED8" font-size="11.5" font-weight="700">Connect Local AI (MCP)</text>
+
+      <text x="20" y="476" fill="#64748B" font-size="11">Ready for 24/7 cloud? Type <tspan fill="#0F172A" font-weight="700">/launch</tspan> in Claude or Codex — zero GitHub account needed.</text>
+    </g>
+  </g>
+</svg>

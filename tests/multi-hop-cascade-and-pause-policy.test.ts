@@ -362,5 +362,13 @@ describe("Multi-account bounce-back chains (3-4+ accounts), usage alerts, and Pa
     );
     assert.ok(manageSkill.includes("liftoff_manage_accounts"));
     assert.ok(manageSkill.includes("accounts chain"));
+
+    // Verify README embeds visual previews for both http://127.0.0.1:8080/setup and /agents 1-click controls
+    assert.ok(readme.includes('src="docs/assets/setup-wizard-preview.svg"'));
+    assert.ok(readme.includes('src="docs/assets/fleet-and-failover-preview.svg"'));
+    assert.ok(fs.existsSync(path.join(process.cwd(), "docs", "assets", "setup-wizard-preview.svg")));
+    assert.ok(
+      fs.existsSync(path.join(process.cwd(), "docs", "assets", "fleet-and-failover-preview.svg")),
+    );
   });
 });

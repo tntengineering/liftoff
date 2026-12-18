@@ -218,12 +218,16 @@ curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install
 - **Claude Org Admin (`claude.ai`):** Upload `cloud-agent-skill.zip` under **Organization settings -> Plugins & skills**.
 - **MDM Fleet Rollout:** Deploy [`deploy/admin/claude-managed-settings.json`](deploy/admin/claude-managed-settings.json) or [`deploy/admin/mdm-install-fleet.sh`](deploy/admin/mdm-install-fleet.sh) ([`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md)).
 
-### 3. Browser Setup Wizard
+### 3. Browser Setup Wizard (`http://127.0.0.1:8080/setup`)
 Prefer configuring everything visually in Safari or Chrome?
 ```bash
 cd ~/CloudAgents/my-cloud-agent && npm run setup
 ```
-Opens **`http://127.0.0.1:8080/setup`** to replicate an Artifact URL, import local connectors, pick a model and schedule, run a practice test, and preview your dashboard.
+Opens **`http://127.0.0.1:8080/setup`** with 1-click subscription readiness checks, 1-click Artifact URL replication, 1-click local Claude/Codex connector sync, plain-English scheduling, multi-account bounce-back, and a 1-click practice run:
+
+<p align="center">
+  <img src="docs/assets/setup-wizard-preview.svg" alt="LiftOff Browser Setup Wizard at http://127.0.0.1:8080/setup — 1-Click Artifact URL Replication, Local Connector Sync, and Plain-English Scheduling" width="100%" />
+</p>
 
 ---
 
@@ -246,6 +250,10 @@ LiftOff uses **zero cloud-specific SDKs** and **zero runtime npm dependencies**.
 
 <a id="multi-account-failover"></a>
 ## 🔄 Multi-Account Bounce-Back, Usage Alerts & Mid-Task Continuation
+
+<p align="center">
+  <img src="docs/assets/fleet-and-failover-preview.svg" alt="LiftOff Agents, Cost, and 1-Click Multi-Account Failover Preview (/agents)" width="100%" />
+</p>
 
 When an unattended agent hits a 5-hour or weekly usage cap mid-run, LiftOff saves all in-flight progress outside the AI's chat session so work continues on another account of the **same model** or **another model entirely**—without writing terminal commands ([`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
 
