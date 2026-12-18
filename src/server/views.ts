@@ -11,12 +11,19 @@ import type {
   RunRecord,
 } from "../storage/db.ts";
 import type { ViewerContext } from "./auth.ts";
+import {
+  SHARED_VIEW_PRESETS,
+  type SharedArtifactState,
+  type SharedPlaybookState,
+  type TeamActivityEvent,
+  type TeamMemberRecord,
+} from "./multiplayer.ts";
 
 function pageShell(opts: {
   title: string;
   agentName: string;
   viewer: ViewerContext;
-  activeNav: "overview" | "items" | "memory" | "agents";
+  activeNav: "overview" | "items" | "team" | "memory" | "agents";
   flashMessage?: string;
   bodyHtml: string;
 }): string {
@@ -58,12 +65,13 @@ function pageShell(opts: {
       <div>
         <a href="/" class="${opts.activeNav === "overview" ? "active" : ""}">Overview</a>
         <a href="/items" class="${opts.activeNav === "items" ? "active" : ""}">Items Explorer</a>
+        <a href="/team" class="${opts.activeNav === "team" ? "active" : ""}">Team &amp; Playbook</a>
         <a href="/memory" class="${opts.activeNav === "memory" ? "active" : ""}">Memory &amp; Learning</a>
         <a href="/agents" class="${opts.activeNav === "agents" ? "active" : ""}">Agents &amp; Cost</a>
       </div>
     </div>
     <div style="font-size:12px;color:#94a3b8;">
-      Signed in as <strong style="color:#e2e8f0;">${escapeHtml(opts.viewer.email)}</strong> (${escapeHtml(opts.viewer.via)}${opts.viewer.isAdmin ? " • admin" : ""})
+      Signed in as <strong style="color:#e2e8f0;">${escapeHtml(opts.viewer.email)}</strong> (${escapeHtml(opts.viewer.role)})
       &nbsp;|&nbsp; <a href="/?refresh=1" style="margin:0;color:#93c5fd;">Sync Latest</a>
     </div>
   </nav>
@@ -82,6 +90,7 @@ export function renderOverviewPage(opts: {
   activeRun?: RunRecord;
   items: AgentItemRecord[];
   annotations: AnnotationRecord[];
+  teamActivity?: TeamActivityEvent[];
   paused?: boolean;
   costSummary?: AgentInfraCostReport;
   proposedRulesCount?: number;
@@ -95,6 +104,7 @@ export function renderOverviewPage(opts: {
     activeRun,
     items,
     annotations,
+    teamActivity = [],
     paused = false,
     costSummary,
     proposedRulesCount = 0,
@@ -139,7 +149,7 @@ export function renderOverviewPage(opts: {
       </div>`
     : "";
 
-  const triggerControls = viewer.isAdmin
+  const triggerControls = viewer.canEdit
     ? `<form method="POST" action="/trigger" style="margin:0;">
         <button type="submit" class="btn">Trigger Run Now</button>
       </form>`
@@ -192,7 +202,7 @@ export function renderOverviewPage(opts: {
           )
           .join("");
 
-  const runNotesForm = viewer.isAdmin
+  const runNotesForm = viewer.canEdit
     ? `<form method="POST" action="/annotations" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
         <input type="hidden" name="target_kind" value="run" />
         <input type="hidden" name="target_id" value="${escapeHtml(activeRun.runId)}" />
@@ -285,7 +295,23 @@ export function renderOverviewPage(opts: {
       </section>
 
       <section class="panel">
-        <h2 style="margin:0 0 10px;font-size:16px;">Operator Context &amp; Overrides</h2>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;margin-bottom:10px;">
+          <h2 style="margin:0;font-size:16px;">Shared Team Activity &amp; Notes</h2>
+          <a class="link" href="/team" style="font-size:13px;">Invite teammates &amp; edit shared Playbook &rarr;</a>
+        </div>
+        ${
+          teamActivity.length > 0
+            ? `<ul style="margin:0 0 12px;padding-left:18px;font-size:13px;color:#334155;">
+                ${teamActivity
+                  .slice(0, 6)
+                  .map(
+                    (ev) =>
+                      `<li style="margin-bottom:4px;"><strong>${escapeHtml(ev.actorEmail)}</strong>: ${escapeHtml(ev.summary)} <span style="color:#94a3b8;">(${escapeHtml(ev.createdAt)})</span></li>`,
+                  )
+                  .join("")}
+              </ul>`
+            : ""
+        }
         ${notesList}
         ${runNotesForm}
       </section>
@@ -302,6 +328,7 @@ export function renderItemsExplorerPage(opts: {
     query: string;
     priority: string;
     actionOnly: boolean;
+    assignedToMe?: boolean;
     source: string;
   };
 }): string {
@@ -368,6 +395,10 @@ export function renderItemsExplorerPage(opts: {
             <input type="checkbox" name="action_only" value="1" ${filters.actionOnly ? "checked" : ""} />
             Action required only
           </label>
+          <label style="font-size:13px;display:flex;align-items:center;gap:5px;">
+            <input type="checkbox" name="mine" value="1" ${filters.assignedToMe ? "checked" : ""} />
+            Assigned to me
+          </label>
           <button type="submit" class="btn">Filter</button>
           <a class="btn btn-secondary" href="/items?${csvParams.toString()}">Export CSV (${items.length})</a>
         </form>
@@ -395,13 +426,26 @@ export function renderItemDetailPage(opts: {
   item: AgentItemRecord;
   history: AgentItemRecord[];
   annotations: AnnotationRecord[];
+  teamMembers?: TeamMemberRecord[];
   flashMessage?: string;
 }): string {
-  const { agentName, viewer, item, history, annotations, flashMessage } = opts;
+  const { agentName, viewer, item, history, annotations, teamMembers = [], flashMessage } = opts;
 
-  const overrideForm = viewer.isAdmin
+  const memberDatalist =
+    teamMembers.length > 0
+      ? `<datalist id="team-owners-list">
+          ${teamMembers
+            .map(
+              (m) =>
+                `<option value="${escapeHtml(m.email)}">${escapeHtml(m.displayName)} (${escapeHtml(m.role)})</option>`,
+            )
+            .join("")}
+        </datalist>`
+      : "";
+
+  const overrideForm = viewer.canEdit
     ? `<div class="panel">
-        <h2 style="margin:0 0 12px;font-size:16px;">Operator Override &amp; Context Note</h2>
+        <h2 style="margin:0 0 12px;font-size:16px;">Team Assignment, Override &amp; Context Note</h2>
         <form method="POST" action="/annotations" style="display:grid;gap:12px;max-width:640px;">
           <input type="hidden" name="target_kind" value="item" />
           <input type="hidden" name="target_id" value="${escapeHtml(item.itemId)}" />
@@ -423,19 +467,20 @@ export function renderItemDetailPage(opts: {
               <select name="action_required">
                 <option value="">Keep judged</option>
                 <option value="true">Action Required</option>
-                <option value="false">Monitor Only</option>
+                <option value="false">Handled / Monitor Only</option>
               </select>
             </label>
             <label style="font-size:13px;display:grid;gap:4px;">
-              Owner
-              <input type="text" name="owner" value="${escapeHtml(item.owner)}" />
+              Assign Teammate (@owner)
+              <input type="text" name="owner" list="team-owners-list" value="${escapeHtml(item.owner)}" placeholder="teammate@company.com" />
+              ${memberDatalist}
             </label>
           </div>
           <label style="font-size:13px;display:grid;gap:4px;">
-            Context / Audit Note
-            <textarea name="note" rows="3" required placeholder="Explain context or override rationale..."></textarea>
+            Context / Audit Note (Tomorrow's AI run reads this!)
+            <textarea name="note" rows="3" required placeholder="e.g. 'Assigned to Alex — pausing creative #4' or 'Ignore holiday promo spike'..."></textarea>
           </label>
-          <div><button type="submit" class="btn">Save Override</button></div>
+          <div><button type="submit" class="btn">Save for Whole Team</button></div>
         </form>
       </div>`
     : "";
@@ -559,7 +604,7 @@ export function renderMemoryPage(opts: {
   } = opts;
 
   const renderRuleActions = (rule: LearnedRuleRecord): string => {
-    if (!viewer.isAdmin) return "";
+    if (!viewer.canEdit) return "";
     if (rule.status === "proposed") {
       return `
         <div style="display:flex;gap:8px;margin-top:8px;">
@@ -622,7 +667,7 @@ export function renderMemoryPage(opts: {
           )
           .join("");
 
-  const teachForm = viewer.isAdmin
+  const teachForm = viewer.canEdit
     ? `<form method="POST" action="/annotations" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
         <input type="hidden" name="target_kind" value="rule" />
         <input type="hidden" name="target_id" value="" />
@@ -922,6 +967,232 @@ export function renderAgentsAndCostPage(opts: {
           </tbody>
         </table>
         ${addRoleFormHtml}
+      </section>
+    `,
+  });
+}
+
+export function renderTeamMultiplayerPage(opts: {
+  agentName: string;
+  viewer: ViewerContext;
+  members: TeamMemberRecord[];
+  activity: TeamActivityEvent[];
+  playbook: SharedPlaybookState;
+  sharedArtifact: SharedArtifactState;
+  flashMessage?: string;
+}): string {
+  const { agentName, viewer, members, activity, playbook, sharedArtifact, flashMessage } = opts;
+
+  const memberRowsHtml = members
+    .map((m) => {
+      const roleBadge =
+        m.role === "admin"
+          ? '<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#dbeafe;color:#1e40af;">Owner / Admin</span>'
+          : m.role === "editor"
+            ? '<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#dcfce7;color:#166534;">Editor</span>'
+            : '<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#f1f5f9;color:#475569;">Viewer (Read-Only)</span>';
+
+      const removeBtn =
+        viewer.isAdmin && m.addedBy !== "config"
+          ? `<form method="POST" action="/team/members" style="margin:0;">
+              <input type="hidden" name="action" value="remove" />
+              <input type="hidden" name="email" value="${escapeHtml(m.email)}" />
+              <button type="submit" class="btn btn-secondary" style="padding:4px 9px;font-size:12px;color:#b91c1c;">Remove</button>
+            </form>`
+          : "";
+
+      return `
+        <tr>
+          <td><strong>${escapeHtml(m.displayName)}</strong><div style="font-size:12px;color:#64748b;">${escapeHtml(m.email)}</div></td>
+          <td>${roleBadge}</td>
+          <td style="font-size:12px;color:#64748b;">${
+            m.role === "viewer"
+              ? "Views live workspace, 90d snapshots & CSVs (no AI seat needed)"
+              : m.role === "editor"
+                ? "Assigns items, overrides priorities, edits Playbook & customizes Shared View"
+                : "Full access including inviting teammates & managing servers"
+          }</td>
+          <td>${removeBtn}</td>
+        </tr>`;
+    })
+    .join("");
+
+  const inviteFormHtml = viewer.isAdmin
+    ? `<form method="POST" action="/team/members" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+        <input type="hidden" name="action" value="invite" />
+        <input type="email" name="email" placeholder="teammate@company.com" required style="min-width:220px;flex:1;" />
+        <input type="text" name="display_name" placeholder="Name (optional, e.g. Sarah)" style="max-width:180px;" />
+        <select name="role">
+          <option value="editor">Editor (Growth / Ops Teammate — can assign &amp; edit rules)</option>
+          <option value="viewer">Viewer (Exec / Client — clean read-only view)</option>
+          <option value="admin">Owner / Admin</option>
+        </select>
+        <button type="submit" class="btn">+ Invite Teammate</button>
+      </form>`
+    : "";
+
+  const playbookVersionsHtml = playbook.versions
+    .slice(0, 6)
+    .map(
+      (v) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:13px;gap:8px;flex-wrap:wrap;">
+        <span>
+          <strong>v${v.versionNumber}</strong> &bull; ${escapeHtml(v.changeNote)}
+          <span style="color:#64748b;">by ${escapeHtml(v.authorEmail)} (${escapeHtml(v.createdAt)})</span>
+        </span>
+        ${
+          viewer.canEdit && v.versionId !== playbook.activeVersionId
+            ? `<form method="POST" action="/team/playbook" style="margin:0;">
+                <input type="hidden" name="action" value="restore" />
+                <input type="hidden" name="version_id" value="${escapeHtml(v.versionId)}" />
+                <button type="submit" class="btn btn-secondary" style="padding:3px 9px;font-size:12px;">Restore v${v.versionNumber}</button>
+              </form>`
+            : '<span style="font-size:11px;font-weight:700;color:#15803d;">Current</span>'
+        }
+      </div>`,
+    )
+    .join("");
+
+  const presetCardsHtml = Object.entries(SHARED_VIEW_PRESETS)
+    .map(
+      ([presetId, preset]) => `
+      <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+        <div style="max-width:680px;">
+          <strong>${escapeHtml(preset.label)}</strong>
+          <div style="font-size:12px;color:#475569;margin-top:2px;">${escapeHtml(preset.description)}</div>
+        </div>
+        ${
+          viewer.canEdit
+            ? `<form method="POST" action="/team/view" style="margin:0;">
+                <input type="hidden" name="action" value="preset" />
+                <input type="hidden" name="preset_id" value="${escapeHtml(presetId)}" />
+                <button type="submit" class="btn btn-secondary">Switch Team View</button>
+              </form>`
+            : ""
+        }
+      </div>`,
+    )
+    .join("");
+
+  const viewVersionsHtml =
+    sharedArtifact.versions.length === 0
+      ? `<p style="margin:8px 0 0;font-size:13px;color:#64748b;">Currently using the built-in Standard Dashboard. Pick a layout above or describe a customization in plain English!</p>`
+      : sharedArtifact.versions
+          .slice(0, 6)
+          .map(
+            (v) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:13px;gap:8px;flex-wrap:wrap;">
+            <span>
+              <strong>View v${v.versionNumber}</strong> &bull; ${escapeHtml(v.summary)}
+              <span style="color:#64748b;">by ${escapeHtml(v.authorEmail)}</span>
+            </span>
+            ${
+              viewer.canEdit && v.versionId !== sharedArtifact.activeVersionId
+                ? `<form method="POST" action="/team/view" style="margin:0;">
+                    <input type="hidden" name="action" value="restore" />
+                    <input type="hidden" name="version_id" value="${escapeHtml(v.versionId)}" />
+                    <button type="submit" class="btn btn-secondary" style="padding:3px 9px;font-size:12px;">Undo / Restore v${v.versionNumber}</button>
+                  </form>`
+                : '<span style="font-size:11px;font-weight:700;color:#15803d;">Live for Team</span>'
+            }
+          </div>`,
+          )
+          .join("");
+
+  const activityHtml =
+    activity.length === 0
+      ? `<p style="margin:0;font-size:13px;color:#64748b;">Team assignments, playbook edits, and view customizations will appear here live.</p>`
+      : `<ul style="margin:0;padding-left:18px;font-size:13px;color:#334155;">
+          ${activity
+            .slice(0, 15)
+            .map(
+              (ev) =>
+                `<li style="margin-bottom:6px;"><strong>${escapeHtml(ev.actorEmail)}</strong>: ${escapeHtml(ev.summary)} <span style="color:#94a3b8;">(${escapeHtml(ev.createdAt)})</span></li>`,
+            )
+            .join("")}
+        </ul>`;
+
+  return pageShell({
+    title: "Team & Shared Playbook",
+    agentName,
+    viewer,
+    activeNav: "team",
+    flashMessage,
+    bodyHtml: `
+      <div class="status-bar" style="background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a;">
+        <span><strong>True Multiplayer Workspace:</strong> Unlike shared chat Artifacts that fork disconnected personal copies, every assignment, playbook update, and view customization here updates <strong>one shared live app</strong> for your whole team—and feeds tomorrow's AI run.</span>
+      </div>
+
+      <section class="panel">
+        <h2 style="margin:0 0 6px;font-size:17px;">1. Team Members &amp; Roles (Zero Extra AI Seats Needed for Viewers)</h2>
+        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Invite teammates, executives, or clients by email. Editors can assign items and update the playbook; Viewers get clean read-only access.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Teammate</th>
+              <th>Role</th>
+              <th>Permissions</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>${memberRowsHtml}</tbody>
+        </table>
+        ${inviteFormHtml}
+      </section>
+
+      <section class="panel">
+        <h2 style="margin:0 0 6px;font-size:17px;">2. Shared Team Playbook (Plain-English Instructions)</h2>
+        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Tell your agent what matters this week in plain English (e.g. <em>"Ignore Brand Search CPA spikes during our holiday promo; flag untouched enterprise leads &gt;2h as Critical"</em>). Takes effect automatically on the next run—no code or redeploy needed.</p>
+        ${
+          viewer.canEdit
+            ? `<form method="POST" action="/team/playbook" style="display:grid;gap:10px;margin-bottom:14px;">
+                <input type="hidden" name="action" value="save" />
+                <textarea name="content" rows="7" required>${escapeHtml(playbook.content)}</textarea>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                  <input type="text" name="change_note" placeholder="What changed? (e.g. Added Q4 promo CPA rule)" style="flex:1;min-width:220px;" />
+                  <button type="submit" class="btn">Save Shared Playbook</button>
+                </div>
+              </form>`
+            : `<pre style="white-space:pre-wrap;font-family:inherit;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;font-size:13px;">${escapeHtml(playbook.content)}</pre>`
+        }
+        <div style="margin-top:8px;">
+          <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:4px;">Playbook Version History (1-Click Rollback)</div>
+          ${playbookVersionsHtml}
+        </div>
+      </section>
+
+      <section class="panel" id="view-studio">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+          <h2 style="margin:0;font-size:17px;">3. Shared Dashboard View Studio (Updates Everyone's View — Never Forked!)</h2>
+          ${
+            viewer.canEdit && sharedArtifact.active
+              ? `<form method="POST" action="/team/view" style="margin:0;">
+                  <input type="hidden" name="action" value="reset" />
+                  <button type="submit" class="btn btn-secondary" style="padding:4px 10px;font-size:12px;">Switch Back to Standard Table View</button>
+                </form>`
+              : ""
+          }
+        </div>
+        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Switch your team's live home view (<code>/</code>) to a Kanban board or Executive Scorecard in one click—or describe a custom layout in plain English.</p>
+        ${presetCardsHtml}
+        ${
+          viewer.canEdit
+            ? `<form method="POST" action="/team/view" style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0;">
+                <input type="hidden" name="action" value="ai-remix" />
+                <input type="text" name="prompt" placeholder="Ask AI in plain English: e.g. 'Group cards by source and highlight Critical items in coral red'..." required style="flex:1;min-width:260px;" />
+                <button type="submit" class="btn">Customize Shared View</button>
+              </form>`
+            : ""
+        }
+        <div style="margin-top:10px;">
+          <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:4px;">Shared View Version History (1-Click Undo)</div>
+          ${viewVersionsHtml}
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 style="margin:0 0 10px;font-size:17px;">4. Live Team Activity Feed</h2>
+        ${activityHtml}
       </section>
     `,
   });

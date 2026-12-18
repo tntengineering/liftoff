@@ -11,27 +11,27 @@
 
 <p align="center">
   <a href="#our-goal">💡 Our Goal</a> •
+  <a href="#why-liftoff">⚡ Why Not Just Claude Sessions?</a> •
+  <a href="#multiplayer">👥 Team Multiplayer</a> •
   <a href="#zero-github-quickstart">🚀 Quickstart (No GitHub)</a> •
   <a href="#zero-code-connectors">🔌 Zero-Code Connectors</a> •
   <a href="#claude-artifacts">🎨 Move a Claude Artifact</a> •
-  <a href="#deploy-anywhere">🌍 Deploy Anywhere (No Lock-In)</a> •
-  <a href="#fleet-and-cost">💰 Fleet &amp; Infra Cost</a> •
-  <a href="#why-liftoff">⚡ vs. Scheduled Tasks &amp; Artifacts</a> •
-  <a href="#use-cases">🎯 Use Cases</a> •
+  <a href="#deploy-anywhere">🌍 Deploy Anywhere</a> •
+  <a href="#fleet-and-cost">💰 Fleet &amp; Cost</a> •
   <a href="#multi-agent-teams">🤝 Multi-Agent Teams</a> •
   <a href="#plain-english-commands">💬 Slash Commands</a> •
-  <a href="#under-the-hood">🧠 Memory &amp; Recovery</a> •
   <a href="#roadmap">🗺️ Roadmap</a>
 </p>
 
 <a id="our-goal"></a>
-> **💡 Our Goal:** Make it easy for *anyone*—without needing to be deeply technical—to put AI agents to real work **without the extra cost of per-token API billing**, and **without locking you into any single AI vendor or cloud platform**. Use the flat-rate Claude, ChatGPT, or Gemini subscription you already pay for, set it up in plain English, and deploy wherever you want—Google Cloud, DigitalOcean, Cloudflare, Hetzner, AWS, Fly.io, Docker, or your own server.
+> **💡 The 1-Sentence Pitch:** **Claude Cloud Sessions & Artifacts are single-player tools you have to *open and feed*; LiftOff turns the Claude, ChatGPT, or Gemini subscription you already pay for into an *always-on teammate* that pulls your live data overnight, shares one multiplayer workspace with your whole team, and learns from everyone's decisions—at $0 extra AI API cost and zero cloud lock-in.**
 
 ---
 
 ### ✨ Features at a Glance (Click Any Feature to Jump)
 
 - 🚀 [**Plain-English, Zero-GitHub Onboarding**](#zero-github-quickstart) — Pre-install on your Claude Org / Codex fleet or click through the local browser wizard (`npm run setup`) with zero coding or `git` required.
+- 👥 [**True Team Multiplayer (Not Forked Chat Copies)**](#multiplayer) — Invite **Editors** & read-only **Viewers** right in the browser (`/team`), assign `@teammate` owners, edit your **Shared Playbook**, and customize your **Shared View** in plain English with 1-click version rollback.
 - 💸 [**$0 Extra API Billing & Instant Account Switching**](#subscription-only-billing) — Runs on your existing flat-rate Claude, ChatGPT Codex, or Google Gemini subscription while actively blocking pay-per-token API keys (`/switch-account` swaps seats or providers in one step).
 - 🔌 [**Zero-Code Connectors & Slack/Webhook Alerts**](#zero-code-connectors) — Connect Slack, ClickUp, HubSpot, Linear, GitHub, Notion, REST JSON feeds, and outbound Slack/webhook digests via `/connect` or dropdowns with zero code changes.
 - 🎨 [**Drop-In Daily Claude Artifact Hosting**](#claude-artifacts) — Drop any `.html` or React `.jsx`/`.tsx` Claude Artifact into `agent/artifact/` to turn it into a permanent, authenticated team app with live SQLite data, 90-day history, and two-way saved edits.
@@ -46,9 +46,13 @@
 ---
 
 <a id="why-liftoff"></a>
-## ⚡ Why LiftOff Instead of Built-In Scheduled Tasks or Artifacts?
+## ⚡ Why a Growth Manager or Ops Lead Uses LiftOff Over a Claude Cloud Session
 
-ChatGPT Scheduled Tasks, Claude Scheduled Tasks, and Claude Artifacts are great for quick personal reminders or one-off prototypes—but you hit a wall the moment you try to run real operational work for yourself or a team:
+Imagine a **Growth Manager** running daily Meta/Google ad-fatigue checks, HubSpot speed-to-lead SLAs, funnel drop-off alerts, or weekly experiment scorecards. In a **Claude Cloud Session + Artifact**, you hit four walls immediately:
+1. **You Are Still the Human Glue:** Somebody has to open the chat, export HubSpot/Ad Manager CSVs, paste them in, and re-prompt. LiftOff wakes up at **7:00 AM while your laptop is closed**, pulls HubSpot/ClickUp/Slack/APIs directly, compares today against 90 days of SQLite history, and pings Slack **only** when CAC spikes or hot leads sit untouched.
+2. **Scheduled Chat Threads Forget Your Team's Decisions:** Tell Claude *"Ignore Brand Search CPA spikes during our holiday promo"* today, and tomorrow's scheduled chat forgets or buries it. In LiftOff, updating the **Shared Playbook** or clicking **Override** in the browser permanently teaches your team's shared brain.
+3. **Zero "When Maya Is on PTO, Growth Ops Stops" Bus Factor:** A Claude session is trapped inside **one employee's login**. LiftOff lives at **one permanent team URL** (`growth.yourcompany.com`) where any teammate can run it, edit rules, or swap the subscription seat in 1 click.
+4. **Mix-and-Match Subscriptions ($0 Extra API Bills):** In Claude Web, you can only run Claude. In LiftOff, **Gemini** can research competitor landing pages, **Codex** can audit funnel data, and **Claude** can write the creative brief—using the flat-rate subscriptions your team already pays for.
 
 | Capability | ChatGPT / Claude Web Scheduled Tasks & Artifacts | Local Desktop Cron / Cowork | **LiftOff** |
 |---|---|---|---|
@@ -60,6 +64,22 @@ ChatGPT Scheduled Tasks, Claude Scheduled Tasks, and Claude Artifacts are great 
 | **Shared team web app with saved edits** | Static / single-player; teammates can't save overrides back to tomorrow's run | None (localhost only) | **Private Google Sign-In / Cloudflare dashboard** with filters, CSV export, "Run Now", and persistent team notes |
 | **Switch AI accounts or providers anytime** | Locked to one account and one vendor | Manual re-login per tool | **1 command (`/switch-account`)** switches personal <-> work seats or swaps **Claude <-> Codex <-> Gemini** |
 | **Deterministic anti-hallucination & secret gates** | Pure chat output | Up to you to build | **Strict JSON Schemas + auto-retry + outbound secret scanner** that halts before leaking credentials |
+
+---
+
+<a id="multiplayer"></a>
+## 👥 True Team Multiplayer vs. Sharing Claude Artifacts
+
+When you share a **Claude Artifact** and a teammate clicks **"Remix / Edit"**, Claude **forks a disconnected private copy** into their personal chat. Within two days, 4 people have 4 different links with stale numbers, and nobody sees anyone else's work.
+
+LiftOff gives non-technical teams a **single live multiplayer workspace** (`/team` — full guide in [`docs/MULTIPLAYER.md`](docs/MULTIPLAYER.md)):
+
+| Collaboration Need | Shared Claude Artifacts | **LiftOff Multiplayer (`/team`)** |
+|---|---|---|
+| **When a teammate edits the view or rules** | **Forks a private copy.** Teammate B's edits never appear on Teammate A's link. | **Updates ONE shared live app** for everyone—with **1-click Undo / Version History** if you ever want to roll back. |
+| **3-Way Human + AI Collaboration** | Checkboxes/notes vanish on refresh; tomorrow's AI chat never sees what teammates clicked. | **Maya claims Deal #402 -> Alex marks it Done -> Tomorrow's 7:00 AM AI run skips it** and learns from the team's overrides. |
+| **Plain-English Playbook & View Studio** | Requires re-prompting in one person's chat and re-sharing a new link. | Any **Editor** updates the plain-English **Shared Playbook** or customizes the **Shared Kanban / Scorecard View** right in Chrome. |
+| **Sharing with Execs & Clients** | Requires paid seats or exposes raw forkable prompts. | **1-click Browser Invites (`Editor` vs. `Viewer`):** Give execs or clients clean read-only access with **zero extra AI subscription seats**. |
 
 ---
 
@@ -323,6 +343,7 @@ npm run agent:serve
 | Guide | What It Covers |
 |---|---|
 | [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md) | Click-by-click guide to pre-install on your Claude Org (`claude.ai` or `managed-settings.json`), MDM, or `npx`. |
+| [`docs/MULTIPLAYER.md`](docs/MULTIPLAYER.md) | Browser-first team invites (`Editor` vs. `Viewer`), `@teammate` assignments, Shared Playbook, & Shared View Studio. |
 | [`docs/FLEET_AND_COST.md`](docs/FLEET_AND_COST.md) | Adding, co-hosting (`$0` extra), pausing, & removing agents + cross-platform `/cost` tracking. |
 | [`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md) | Zero-code connectors (Slack, ClickUp, HubSpot, Linear, Notion, webhooks) & migrating daily Claude Artifacts. |
 | [`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md) | Configuring `Orchestrator -> Implementers -> Reviewer` teams and mixing Claude, Codex, and Gemini per role. |

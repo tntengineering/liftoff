@@ -128,15 +128,17 @@ function buildTopControlBar(opts: {
           : ""
       }
       <a href="/items" style="color:#93c5fd;text-decoration:none;">Items &amp; CSV</a>
+      <a href="/team" style="color:#93c5fd;text-decoration:none;">Team &amp; Playbook</a>
       <a href="/memory" style="color:#93c5fd;text-decoration:none;">Memory &amp; Rules</a>
       <a href="/agents" style="color:#93c5fd;text-decoration:none;">Agents &amp; Cost</a>
       <a href="/?native=1" style="color:#94a3b8;text-decoration:none;">Standard View</a>
     </div>
     <div style="display:flex;align-items:center;gap:10px;">
-      <span>${escapeHtml(opts.viewer.email)}</span>
+      <span>${escapeHtml(opts.viewer.email)} (${escapeHtml(opts.viewer.role)})</span>
       ${
-        opts.viewer.isAdmin
-          ? `<button onclick="window.liftoff.triggerRun().then(()=>alert('Cloud run queued!'))" style="background:#2563eb;color:#fff;border:none;border-radius:5px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;">Run Now</button>`
+        opts.viewer.canEdit
+          ? `<a href="/team#view-studio" style="background:#1e293b;color:#bae6fd;border:1px solid #38bdf8;border-radius:5px;padding:4px 9px;font-size:12px;font-weight:600;text-decoration:none;">Customize View</a>
+             <button onclick="window.liftoff.triggerRun().then(()=>alert('Cloud run queued!'))" style="background:#2563eb;color:#fff;border:none;border-radius:5px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;">Run Now</button>`
           : ""
       }
     </div>

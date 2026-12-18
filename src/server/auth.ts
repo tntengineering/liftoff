@@ -2,9 +2,13 @@ import crypto from "node:crypto";
 import type http from "node:http";
 import { type AgentConfig, normalizeEmail } from "../config.ts";
 
+export type TeamMemberRole = "admin" | "editor" | "viewer";
+
 export interface ViewerContext {
   email: string;
+  role: TeamMemberRole;
   isAdmin: boolean;
+  canEdit: boolean;
   via: "iap" | "cloudflare-access" | "token" | "local-dev";
 }
 
@@ -57,13 +61,29 @@ export function authenticateRequest(
     return uiConfig.adminEmails.has(email);
   };
 
+  const buildCtx = (
+    email: string,
+    via: ViewerContext["via"],
+    viaToken = false,
+  ): ViewerContext => {
+    const admin = isAdminEmail(email, viaToken);
+    const role: TeamMemberRole = admin ? "admin" : "viewer";
+    return {
+      email,
+      role,
+      isAdmin: admin,
+      canEdit: admin,
+      via,
+    };
+  };
+
   const iapRaw = req.headers["x-goog-authenticated-user-email"];
   const iapHeader = Array.isArray(iapRaw) ? iapRaw[0] : iapRaw;
 
   if (uiConfig.authMode === "iap") {
     const email = iapHeader ? normalizeEmail(iapHeader) : undefined;
     if (!email) return null;
-    return { email, isAdmin: isAdminEmail(email), via: "iap" };
+    return buildCtx(email, "iap");
   }
 
   const cfRaw = req.headers["cf-access-authenticated-user-email"];
@@ -72,7 +92,7 @@ export function authenticateRequest(
   if (uiConfig.authMode === "cloudflare-access") {
     const email = cfHeader ? normalizeEmail(cfHeader) : undefined;
     if (!email) return null;
-    return { email, isAdmin: isAdminEmail(email), via: "cloudflare-access" };
+    return buildCtx(email, "cloudflare-access");
   }
 
   const authHeaderRaw = req.headers.authorization;
@@ -82,34 +102,26 @@ export function authenticateRequest(
     if (!uiConfig.authToken) return null;
     const tokenIdentity = checkTokenHeader(authHeader, uiConfig.authToken);
     if (!tokenIdentity) return null;
-    return {
-      email: tokenIdentity,
-      isAdmin: isAdminEmail(tokenIdentity, true),
-      via: "token",
-    };
+    return buildCtx(tokenIdentity, "token", true);
   }
 
   // "auto" mode: try IAP -> Cloudflare Access -> Token -> Local Dev fallback
   if (iapHeader) {
     const email = normalizeEmail(iapHeader);
-    if (email) return { email, isAdmin: isAdminEmail(email), via: "iap" };
+    if (email) return buildCtx(email, "iap");
   }
   if (cfHeader) {
     const email = normalizeEmail(cfHeader);
-    if (email) return { email, isAdmin: isAdminEmail(email), via: "cloudflare-access" };
+    if (email) return buildCtx(email, "cloudflare-access");
   }
   if (uiConfig.authToken) {
     const tokenIdentity = checkTokenHeader(authHeader, uiConfig.authToken);
     if (tokenIdentity) {
-      return { email: tokenIdentity, isAdmin: isAdminEmail(tokenIdentity, true), via: "token" };
+      return buildCtx(tokenIdentity, "token", true);
     }
   }
   if (uiConfig.localDevEmail) {
-    return {
-      email: uiConfig.localDevEmail,
-      isAdmin: isAdminEmail(uiConfig.localDevEmail),
-      via: "local-dev",
-    };
+    return buildCtx(uiConfig.localDevEmail, "local-dev");
   }
 
   return null;

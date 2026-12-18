@@ -45,6 +45,10 @@ export const STORAGE_KEYS = {
   annotationsPrefix: "annotations",
   pipelineStatus: "status/pipeline.json",
   pipelineTrigger: "status/trigger.json",
+  teamState: "multiplayer/team.json",
+  sharedPlaybook: "multiplayer/playbook.json",
+  sharedArtifact: "multiplayer/artifact.json",
+  viewRemixRequest: "multiplayer/remix-request.json",
   latestHtml: "latest/report.html",
   latestData: "latest/data.json",
 } as const;

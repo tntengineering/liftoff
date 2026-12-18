@@ -15,6 +15,7 @@ export * from "./onboarding/schedule.ts";
 export * from "./security/redact.ts";
 export * from "./server/artifact-host.ts";
 export * from "./server/auth.ts";
+export * from "./server/multiplayer.ts";
 export * from "./server/serve.ts";
 export * from "./server/setup-wizard.ts";
 export * from "./server/views.ts";

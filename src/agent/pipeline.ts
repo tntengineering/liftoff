@@ -28,6 +28,7 @@ import {
   writeWorkspaceMemorySnapshot,
 } from "./memory.ts";
 import { renderStandaloneReportHtml } from "./report.ts";
+import { loadSharedPlaybook } from "../server/multiplayer.ts";
 import { getUniqueTeamClis, loadTeamSpec, runMultiAgentTeam } from "./team.ts";
 
 export interface EvaluatedSignalOutput {
@@ -196,9 +197,12 @@ export async function runAgentPipeline(opts: {
         "utf8",
       );
 
-      const baseRubric = fs.existsSync(config.rubricPath)
-        ? fs.readFileSync(config.rubricPath, "utf8")
-        : "Evaluate each item priority, owner, next_step, and summary grounded in evidence.";
+      const sharedPlaybook = await loadSharedPlaybook(storage, config);
+      const baseRubric =
+        sharedPlaybook.content ||
+        (fs.existsSync(config.rubricPath)
+          ? fs.readFileSync(config.rubricPath, "utf8")
+          : "Evaluate each item priority, owner, next_step, and summary grounded in evidence.");
 
       const memoryContext = buildEffectiveRubricAndContext({
         db,

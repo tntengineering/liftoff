@@ -50,6 +50,7 @@ import { importLocalAgentFolder } from "./onboarding/importer.ts";
 import { installGlobalSkills, scaffoldAgentProject } from "./onboarding/scaffolder.ts";
 import { parseHumanSchedule } from "./onboarding/schedule.ts";
 import { saveCustomArtifact } from "./server/artifact-host.ts";
+import { remixSharedViewWithAi, type ViewRemixRequest } from "./server/multiplayer.ts";
 import { startUiServer } from "./server/serve.ts";
 import {
   AgentDatabase,
@@ -220,6 +221,31 @@ async function cmdWatchTrigger(
   const pollOnce = async (): Promise<void> => {
     if (running) return;
     try {
+      const remixObj = await storage.getObject(STORAGE_KEYS.viewRemixRequest);
+      if (remixObj) {
+        const remixReq = JSON.parse(remixObj.data.toString("utf8")) as ViewRemixRequest;
+        if (!remixReq.handled && remixReq.requestId) {
+          running = true;
+          const ackRemix: ViewRemixRequest = {
+            ...remixReq,
+            handled: true,
+            handledAt: new Date().toISOString(),
+          };
+          await storage.putObject(STORAGE_KEYS.viewRemixRequest, JSON.stringify(ackRemix, null, 2), {
+            contentType: "application/json",
+          });
+          await remixSharedViewWithAi({
+            storage,
+            config,
+            executor: new ProcessSubscriptionCliExecutor(),
+            prompt: remixReq.prompt,
+            actorEmail: remixReq.requestedBy,
+          });
+          running = false;
+          return;
+        }
+      }
+
       const obj = await storage.getObject(STORAGE_KEYS.pipelineTrigger);
       if (!obj) return;
       const req = JSON.parse(obj.data.toString("utf8")) as PipelineTriggerRequest;

@@ -16,8 +16,13 @@ import {
   type RoleCliSetting,
   setTeamRolePaused,
 } from "../agent/team.ts";
+import { ProcessSubscriptionCliExecutor } from "../cli-runner/executor.ts";
 import { type AgentConfig, type CliProvider, loadConfig } from "../config.ts";
-import { runOnboardingPreflight, saveWizardSettings } from "../onboarding/cloud-ops.ts";
+import {
+  runOnboardingPreflight,
+  saveWizardSettings,
+  shareCloudUiAccess,
+} from "../onboarding/cloud-ops.ts";
 import { estimateAgentInfraCost, estimateFleetInfraCost } from "../onboarding/cost.ts";
 import {
   addFleetAgent,
@@ -36,11 +41,27 @@ import {
 } from "../storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import {
-  detectCustomArtifact,
   renderHostedArtifactPage,
   saveCustomArtifact,
 } from "./artifact-host.ts";
-import { authenticateRequest } from "./auth.ts";
+import { authenticateRequest, type TeamMemberRole } from "./auth.ts";
+import {
+  loadSharedArtifactState,
+  loadSharedPlaybook,
+  loadTeamMultiplayerState,
+  recordTeamActivity,
+  remixSharedViewWithAi,
+  removeTeamMember,
+  resetToStandardDashboardView,
+  resolveActiveCustomArtifact,
+  resolveViewerWithMultiplayerRole,
+  restoreSharedArtifactVersion,
+  restoreSharedPlaybookVersion,
+  saveSharedArtifactVersion,
+  saveSharedPlaybookVersion,
+  SHARED_VIEW_PRESETS,
+  upsertTeamMember,
+} from "./multiplayer.ts";
 import { renderSetupWizardPage } from "./setup-wizard.ts";
 import {
   formatItemsCsv,
@@ -49,6 +70,7 @@ import {
   renderItemsExplorerPage,
   renderMemoryPage,
   renderOverviewPage,
+  renderTeamMultiplayerPage,
 } from "./views.ts";
 
 const CACHE_TTL_MS = 60_000;
@@ -419,8 +441,8 @@ export async function startUiServer(opts: {
         return;
       }
 
-      const viewer = authenticateRequest(req, config.ui);
-      if (!viewer) {
+      const baseViewer = authenticateRequest(req, config.ui);
+      if (!baseViewer) {
         if (config.ui.authMode === "token") {
           res.writeHead(401, {
             "WWW-Authenticate": 'Basic realm="Agent UI", charset="UTF-8"',
@@ -437,6 +459,8 @@ export async function startUiServer(opts: {
         );
         return;
       }
+      const teamState = await loadTeamMultiplayerState(storage, config);
+      const viewer = resolveViewerWithMultiplayerRole(baseViewer, teamState);
 
       const forceRefresh = reqUrl.searchParams.get("refresh") === "1";
 
@@ -601,8 +625,8 @@ export async function startUiServer(opts: {
 
       // --- Write Routes: On-Demand Run Trigger & Concurrency-Safe Annotations ---
       if (req.method === "POST" && pathname === "/trigger") {
-        if (!viewer.isAdmin) {
-          sendJson(res, 403, { error: "Forbidden — operator admin email required" }, corsOrigin);
+        if (!viewer.canEdit) {
+          sendJson(res, 403, { error: "Forbidden — editor or admin role required" }, corsOrigin);
           return;
         }
         const triggerReq: PipelineTriggerRequest = {
@@ -618,6 +642,11 @@ export async function startUiServer(opts: {
             { contentType: "application/json" },
           );
         }
+        await recordTeamActivity(storage, config, {
+          actorEmail: viewer.email,
+          kind: "run_triggered",
+          summary: "Triggered an immediate team run",
+        });
         if (req.headers.accept?.includes("application/json")) {
           sendJson(res, 202, { queued: true, trigger: triggerReq }, corsOrigin);
         } else {
@@ -721,14 +750,206 @@ export async function startUiServer(opts: {
         return;
       }
 
-      if (req.method === "POST" && pathname === "/annotations") {
+      if (req.method === "GET" && pathname === "/api/team") {
+        const playbook = await loadSharedPlaybook(storage, config);
+        const sharedArtifact = await loadSharedArtifactState(storage, config);
+        sendJson(
+          res,
+          200,
+          {
+            viewer,
+            members: teamState.members,
+            activity: teamState.activity,
+            playbook: {
+              activeVersionId: playbook.activeVersionId,
+              content: playbook.content,
+              versionsCount: playbook.versions.length,
+            },
+            sharedView: {
+              activeVersionId: sharedArtifact.activeVersionId,
+              hasCustomView: Boolean(sharedArtifact.active),
+              versionsCount: sharedArtifact.versions.length,
+            },
+          },
+          corsOrigin,
+        );
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/team/members") {
         if (!viewer.isAdmin) {
-          sendJson(res, 403, { error: "Forbidden — operator admin email required" }, corsOrigin);
+          sendJson(res, 403, { error: "Forbidden — owner/admin role required to manage members" }, corsOrigin);
+          return;
+        }
+        const params = new URLSearchParams(await readRequestBody(req));
+        const action = (params.get("action") ?? "invite").trim();
+        try {
+          if (action === "remove") {
+            const email = (params.get("email") ?? "").trim();
+            await removeTeamMember(storage, config, email, viewer.email);
+            redirect(res, `/team?flash=${encodeURIComponent(`Removed ${email} from the team workspace.`)}`);
+            return;
+          }
+          const email = (params.get("email") ?? "").trim();
+          const displayName = (params.get("display_name") ?? "").trim();
+          const roleRaw = (params.get("role") ?? "editor").trim();
+          const role: TeamMemberRole =
+            roleRaw === "admin" || roleRaw === "viewer" ? roleRaw : "editor";
+          const { member } = await upsertTeamMember(storage, config, {
+            email,
+            displayName,
+            role,
+            actorEmail: viewer.email,
+          });
+          // Best-effort auto-grant on GCP IAP if configured & gcloud present
+          try {
+            shareCloudUiAccess(config.repoDir, member.email, false);
+          } catch {
+            // Non-GCP or local environment — multiplayer role saved cleanly in storage
+          }
+          redirect(
+            res,
+            `/team?flash=${encodeURIComponent(
+              `Invited ${member.displayName} (${member.email}) as ${member.role.toUpperCase()}!`,
+            )}`,
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          redirect(res, `/team?flash=${encodeURIComponent(`Note: ${msg}`)}`);
+        }
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/team/playbook") {
+        if (!viewer.canEdit) {
+          sendJson(res, 403, { error: "Forbidden — editor or admin role required" }, corsOrigin);
+          return;
+        }
+        const params = new URLSearchParams(await readRequestBody(req));
+        const action = (params.get("action") ?? "save").trim();
+        try {
+          if (action === "restore") {
+            const versionId = (params.get("version_id") ?? "").trim();
+            const ver = await restoreSharedPlaybookVersion(storage, config, versionId, viewer.email);
+            redirect(
+              res,
+              `/team?flash=${encodeURIComponent(`Restored Shared Playbook to v${ver.versionNumber}!`)}`,
+            );
+            return;
+          }
+          const content = params.get("content") ?? "";
+          const changeNote = params.get("change_note") ?? "";
+          const ver = await saveSharedPlaybookVersion(storage, config, {
+            content,
+            changeNote,
+            authorEmail: viewer.email,
+          });
+          redirect(
+            res,
+            `/team?flash=${encodeURIComponent(
+              `Saved Shared Playbook v${ver.versionNumber} — active for your whole team & next AI run!`,
+            )}`,
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          redirect(res, `/team?flash=${encodeURIComponent(`Note: ${msg}`)}`);
+        }
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/team/view") {
+        if (!viewer.canEdit) {
+          sendJson(res, 403, { error: "Forbidden — editor or admin role required" }, corsOrigin);
+          return;
+        }
+        const params = new URLSearchParams(await readRequestBody(req));
+        const action = (params.get("action") ?? "preset").trim();
+        try {
+          if (action === "reset") {
+            await resetToStandardDashboardView(storage, config, viewer.email);
+            redirect(res, `/team?flash=${encodeURIComponent("Switched back to Standard Table Dashboard.")}`);
+            return;
+          }
+          if (action === "restore") {
+            const versionId = (params.get("version_id") ?? "").trim();
+            const ver = await restoreSharedArtifactVersion(storage, config, versionId, viewer.email);
+            redirect(
+              res,
+              `/team?flash=${encodeURIComponent(`Restored Shared View v${ver.versionNumber}!`)}`,
+            );
+            return;
+          }
+          if (action === "preset") {
+            const presetId = (params.get("preset_id") ?? "").trim();
+            const preset = SHARED_VIEW_PRESETS[presetId];
+            if (!preset) throw new Error(`Unknown view preset "${presetId}"`);
+            const ver = await saveSharedArtifactVersion(storage, config, {
+              kind: preset.kind,
+              code: preset.code,
+              summary: `Switched to "${preset.label}"`,
+              authorEmail: viewer.email,
+            });
+            redirect(
+              res,
+              `/?flash=${encodeURIComponent(
+                `Switched everyone's shared view to "${preset.label}" (v${ver.versionNumber})!`,
+              )}`,
+            );
+            return;
+          }
+          if (action === "ai-remix") {
+            const prompt = (params.get("prompt") ?? "").trim();
+            const resRemix = await remixSharedViewWithAi({
+              storage,
+              config,
+              executor: new ProcessSubscriptionCliExecutor(),
+              prompt,
+              actorEmail: viewer.email,
+            });
+            redirect(
+              res,
+              `${resRemix.status === "applied" ? "/" : "/team"}?flash=${encodeURIComponent(resRemix.message)}`,
+            );
+            return;
+          }
+          redirect(res, "/team");
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          redirect(res, `/team?flash=${encodeURIComponent(`Note: ${msg}`)}`);
+        }
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/annotations") {
+        if (!viewer.canEdit) {
+          sendJson(res, 403, { error: "Forbidden — editor or admin role required" }, corsOrigin);
           return;
         }
         const rawBody = await readRequestBody(req);
         const contentType = req.headers["content-type"] ?? "";
         const fields: Record<string, string> = {};
+        const activitySummary =
+          ann.formKind === "item_override"
+            ? `${ann.payload.owner ? `Assigned ${ann.targetId} to ${String(ann.payload.owner)}` : `Updated ${ann.targetId}`}${
+                ann.note ? ` — "${ann.note.slice(0, 80)}"` : ""
+              }`
+            : ann.formKind === "manual_rule"
+              ? `Taught team rule: "${ann.note.slice(0, 90)}"`
+              : ann.formKind === "rule_decision"
+                ? `${ann.payload.status === "active" ? "Approved" : "Dismissed"} proposed rule ${ann.targetId}`
+                : `Added note on ${ann.targetKind}:${ann.targetId}`;
+        await recordTeamActivity(storage, config, {
+          actorEmail: viewer.email,
+          kind:
+            ann.formKind === "item_override" && ann.payload.owner
+              ? "assignment"
+              : ann.formKind === "rule_decision"
+                ? "rule_approved"
+                : "override",
+          summary: activitySummary,
+          targetId: ann.targetId,
+        });
+
         if (contentType.includes("application/json")) {
           const parsed = JSON.parse(rawBody) as Record<string, unknown>;
           for (const [k, v] of Object.entries(parsed)) {
@@ -787,6 +1008,28 @@ export async function startUiServer(opts: {
           }
         }
 
+        const activitySummary =
+          ann.formKind === "item_override"
+            ? `${ann.payload.owner ? `Assigned ${ann.targetId} to ${String(ann.payload.owner)}` : `Updated ${ann.targetId}`}${
+                ann.note ? ` — "${ann.note.slice(0, 80)}"` : ""
+              }`
+            : ann.formKind === "manual_rule"
+              ? `Taught team rule: "${ann.note.slice(0, 90)}"`
+              : ann.formKind === "rule_decision"
+                ? `${ann.payload.status === "active" ? "Approved" : "Dismissed"} proposed rule ${ann.targetId}`
+                : `Added note on ${ann.targetKind}:${ann.targetId}`;
+        await recordTeamActivity(storage, config, {
+          actorEmail: viewer.email,
+          kind:
+            ann.formKind === "item_override" && ann.payload.owner
+              ? "assignment"
+              : ann.formKind === "rule_decision"
+                ? "rule_approved"
+                : "override",
+          summary: activitySummary,
+          targetId: ann.targetId,
+        });
+
         if (contentType.includes("application/json")) {
           sendJson(res, 201, { annotation: ann }, corsOrigin);
         } else {
@@ -806,7 +1049,9 @@ export async function startUiServer(opts: {
         const pipelineStatus = await readPipelineStatus();
         const forceNativeView = reqUrl.searchParams.get("native") === "1";
         const chromeless = reqUrl.searchParams.get("chromeless") === "1";
-        const customArtifact = !forceNativeView ? detectCustomArtifact(config.repoDir) : null;
+        const customArtifact = !forceNativeView
+          ? await resolveActiveCustomArtifact(storage, config)
+          : null;
 
         if (!hasDb) {
           if (customArtifact) {
@@ -835,6 +1080,7 @@ export async function startUiServer(opts: {
               runs: [],
               items: [],
               annotations: [],
+              teamActivity: teamState.activity,
               paused: config.paused,
               costSummary: estimateAgentInfraCost(config.repoDir),
               pipelineStatus,
@@ -881,6 +1127,7 @@ export async function startUiServer(opts: {
               activeRun,
               items,
               annotations,
+              teamActivity: teamState.activity,
               paused: config.paused,
               costSummary: estimateAgentInfraCost(config.repoDir),
               proposedRulesCount,
@@ -891,6 +1138,25 @@ export async function startUiServer(opts: {
         } finally {
           db.close();
         }
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/team") {
+        const playbook = await loadSharedPlaybook(storage, config);
+        const sharedArtifact = await loadSharedArtifactState(storage, config);
+        sendHtml(
+          res,
+          200,
+          renderTeamMultiplayerPage({
+            agentName: config.name,
+            viewer,
+            members: teamState.members,
+            activity: teamState.activity,
+            playbook,
+            sharedArtifact,
+            flashMessage,
+          }),
+        );
         return;
       }
 
@@ -975,9 +1241,10 @@ export async function startUiServer(opts: {
             query: reqUrl.searchParams.get("q") ?? "",
             priority: reqUrl.searchParams.get("priority") ?? "",
             actionOnly: reqUrl.searchParams.get("action_only") === "1",
+            assignedToMe: reqUrl.searchParams.get("mine") === "1",
             source: reqUrl.searchParams.get("source") ?? "",
           };
-          const items = activeRun
+          const rawItems = activeRun
             ? db.queryItems({
                 runId: activeRun.runId,
                 query: filters.query,
@@ -986,6 +1253,11 @@ export async function startUiServer(opts: {
                 source: filters.source,
               })
             : [];
+          const items = filters.assignedToMe
+            ? rawItems.filter((i) =>
+                (i.owner || "").toLowerCase().includes(viewer.email.toLowerCase()),
+              )
+            : rawItems;
 
           if (reqUrl.searchParams.get("format") === "csv") {
             const csv = formatItemsCsv(items);
@@ -1043,6 +1315,7 @@ export async function startUiServer(opts: {
               item,
               history,
               annotations,
+              teamMembers: teamState.members,
               flashMessage,
             }),
           );
@@ -1072,6 +1345,7 @@ export async function startUiServer(opts: {
     port: actualPort,
     close: () =>
       new Promise<void>((resolve, reject) => {
+        server.closeAllConnections?.();
         server.close((err) => (err ? reject(err) : resolve()));
       }),
   };
