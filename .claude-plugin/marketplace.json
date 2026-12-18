@@ -7,7 +7,7 @@
     {
       "name": "cloud-agent",
       "source": "./plugins/cloud-agent",
-      "description": "Plain-English wizard to move any local Claude or Codex agent to run autonomously in the cloud (/cloud-agent:launch, /cloud-agent:status, /cloud-agent:run-now, /cloud-agent:share, /cloud-agent:secrets)."
+      "description": "LiftOff — Run Claude, Codex, and Gemini agents 24/7 in the cloud on your existing subscription with persistent SQLite memory, zero-code connectors, and a shared multiplayer team app."
     }
   ]
 }

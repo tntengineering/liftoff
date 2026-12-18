@@ -1,7 +1,7 @@
 {
   "name": "subscription-agent-starter",
-  "version": "0.2.0",
-  "description": "Migrate any local Claude Code or OpenAI Codex agent to run autonomously in the cloud with zero per-token API billing, zero GitHub requirement, and an optional web dashboard.",
+  "version": "0.3.0",
+  "description": "LiftOff — Run Claude, ChatGPT Codex, and Gemini agents 24/7 in the cloud on your existing subscription, with persistent SQLite memory, zero-code connectors, local MCP sync, and a shared team app.",
   "license": "MIT",
   "repository": {
     "type": "git",

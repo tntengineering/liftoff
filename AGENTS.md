@@ -1,6 +1,6 @@
 # AGENTS.md — Instructions for Coding Agents (Codex, Antigravity, Claude)
 
-This repository (**Subscription Agent Starter**) is a TypeScript template (`Node >= 22.13`, zero runtime npm dependencies, built-in `node:sqlite`) for migrating local **Claude Code** or **OpenAI Codex** subscription agents to run autonomously in the cloud.
+**LiftOff** (`Node >= 22.13`, zero runtime npm dependencies, built-in `node:sqlite`) is an open-source runtime, MCP server, and skill platform for running **Claude Code**, **OpenAI Codex**, and **Google Gemini** subscription agents 24/7 in the cloud with persistent SQLite memory and a shared multiplayer team app.
 
 ## Plain-English Onboarding & Management (Start Here!)
 

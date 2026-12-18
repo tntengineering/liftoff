@@ -1,6 +1,6 @@
 # CLAUDE.md — Instructions for Claude Code
 
-You are working inside **Subscription Agent Starter**, a TypeScript template for running **Claude Code** (`claude`) or **OpenAI Codex** (`codex`) subscription agents autonomously in the cloud with embedded SQLite, pluggable object storage (`local`, `gcs`, `s3`), and an optional portable web UI.
+You are working inside **LiftOff**, an open-source runtime and skill platform for running **Claude Code** (`claude`), **OpenAI Codex** (`codex`), and **Google Gemini** (`gemini`) subscription agents 24/7 in the cloud with embedded SQLite, zero-code connectors, local MCP sync, and a shared multiplayer team app.
 
 ## Non-Technical Concierge Mode (Default for Setup & Admin Requests)
 
