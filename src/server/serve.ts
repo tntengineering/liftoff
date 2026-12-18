@@ -928,28 +928,6 @@ export async function startUiServer(opts: {
         const rawBody = await readRequestBody(req);
         const contentType = req.headers["content-type"] ?? "";
         const fields: Record<string, string> = {};
-        const activitySummary =
-          ann.formKind === "item_override"
-            ? `${ann.payload.owner ? `Assigned ${ann.targetId} to ${String(ann.payload.owner)}` : `Updated ${ann.targetId}`}${
-                ann.note ? ` — "${ann.note.slice(0, 80)}"` : ""
-              }`
-            : ann.formKind === "manual_rule"
-              ? `Taught team rule: "${ann.note.slice(0, 90)}"`
-              : ann.formKind === "rule_decision"
-                ? `${ann.payload.status === "active" ? "Approved" : "Dismissed"} proposed rule ${ann.targetId}`
-                : `Added note on ${ann.targetKind}:${ann.targetId}`;
-        await recordTeamActivity(storage, config, {
-          actorEmail: viewer.email,
-          kind:
-            ann.formKind === "item_override" && ann.payload.owner
-              ? "assignment"
-              : ann.formKind === "rule_decision"
-                ? "rule_approved"
-                : "override",
-          summary: activitySummary,
-          targetId: ann.targetId,
-        });
-
         if (contentType.includes("application/json")) {
           const parsed = JSON.parse(rawBody) as Record<string, unknown>;
           for (const [k, v] of Object.entries(parsed)) {

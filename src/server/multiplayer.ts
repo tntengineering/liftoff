@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { SubscriptionCliExecutor } from "../cli-runner/executor.ts";
+import type { JsonSchema } from "../cli-runner/schema-validator.ts";
 import { type AgentConfig, normalizeEmail } from "../config.ts";
 import { scrubSecrets } from "../security/redact.ts";
 import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
@@ -784,7 +785,7 @@ export async function remixSharedViewWithAi(opts: {
     };
   }
 
-  const schema = {
+  const schema: JsonSchema = {
     type: "object",
     additionalProperties: false,
     required: ["jsx_code", "change_summary"],
@@ -792,7 +793,7 @@ export async function remixSharedViewWithAi(opts: {
       jsx_code: { type: "string", minLength: 20 },
       change_summary: { type: "string", minLength: 3 },
     },
-  } as const;
+  };
 
   const instruction = [
     "You are updating a shared single-file React + Tailwind CSS dashboard component (`export default function ...({ data, liftoff })`) for a non-technical team.",
@@ -809,8 +810,7 @@ export async function remixSharedViewWithAi(opts: {
   const result = (await executor.executeStructured({
     cli: config.cli,
     model: config.model,
-    cwd: config.dataDir,
-    sandbox: "read-only",
+    workDir: config.dataDir,
     prompt: instruction,
     schema,
   })) as { jsx_code: string; change_summary: string };
