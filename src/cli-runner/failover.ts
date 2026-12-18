@@ -210,6 +210,7 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
     let lastError: unknown;
     let promptForCurrentAttempt = req.prompt;
     const startedMs = Date.now();
+    const accumulatedPartials: string[] = [];
     let pendingFrom: {
       target: AccountCandidateTarget;
       reason: string;
@@ -256,10 +257,14 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
         }
         this.failedKeys.add(targetKey(candidate));
         const reason = err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200);
-        const partialStdout = err instanceof CliExecutionError ? err.partialStdout : "";
+        const partialStdout = err instanceof CliExecutionError ? err.partialStdout.trim() : "";
+        if (partialStdout.length > 0) {
+          accumulatedPartials.push(`[${formatAccountTarget(candidate)}] ${partialStdout}`);
+        }
+        const combinedRescued = accumulatedPartials.join("\n\n");
         const modifiedFiles = snapshotWorkspaceFiles(req.workspaceDir, startedMs);
 
-        // Build mid-task Continuation Handoff so the next account/model picks up right where this session ran out of usage!
+        // Build mid-task Continuation Handoff so the next account/model picks up right where prior session(s) ran out of usage!
         const inlineCheckpoint: ContinuationCheckpoint = {
           interruptedRunId: "in-flight-failover",
           interruptedAt: new Date().toISOString(),
@@ -269,10 +274,10 @@ export class FailoverSubscriptionCliExecutor implements SubscriptionCliExecutor 
           evaluatedItemsCount: 0,
           cachedStepsCount: 0,
           modifiedWorkspaceFiles: modifiedFiles,
-          rescuedPartialOutput: partialStdout,
+          rescuedPartialOutput: combinedRescued,
         };
         promptForCurrentAttempt = injectContinuationIntoPrompt(inlineCheckpoint, req.prompt);
-        pendingFrom = { target: candidate, reason, rescuedChars: partialStdout.length };
+        pendingFrom = { target: candidate, reason, rescuedChars: combinedRescued.length };
       }
     }
 

@@ -40,7 +40,7 @@ You are guiding a **non-technical or semi-technical user** step-by-step to get t
 
 ### Phase 2: Plain-English Interview (Skip Anything Already Known!)
 First, reassure the user in 2 friendly sentences about how billing and accounts work:
-> *"Quick note on billing: This never uses pay-per-token API keys—in fact, API keys are actively blocked! Instead, it signs into your existing flat-rate **Claude**, **ChatGPT (Codex)**, or **Google Gemini** subscription via your web browser, and you can switch accounts (for example, personal -> work) or switch AI providers anytime with `/switch-account`."*
+> *"Quick note on billing: This never uses pay-per-token API keys—in fact, API keys are actively blocked! Instead, it signs into your existing flat-rate **Claude**, **ChatGPT (Codex)**, or **Google Gemini** subscription via your web browser, and if one account ever hits a usage cap, we can chain backup accounts or have it pause, save its progress, and alert you anytime with `/switch-account`."*
 
 Then ask one friendly question at a time:
 1. **Which AI subscription & what should your agent do?**

@@ -247,39 +247,49 @@ LiftOff uses **zero cloud-specific SDKs** and **zero runtime npm dependencies**.
 <a id="multi-account-failover"></a>
 ## 🔄 Multi-Account Bounce-Back, Usage Alerts & Mid-Task Continuation
 
-When an unattended agent hits a 5-hour or weekly usage cap mid-run, LiftOff preserves all in-flight progress outside the CLI's proprietary chat session so work continues cleanly on another account of the **same model** or **another model entirely** ([`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
+When an unattended agent hits a 5-hour or weekly usage cap mid-run, LiftOff saves all in-flight progress outside the AI's chat session so work continues on another account of the **same model** or **another model entirely**—without writing terminal commands ([`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
 
-### 1. What Gets Preserved Mid-Task
-- **Completed Evaluations Stay Cached (`agent.db`):** Every item already scored in `step_cache` is skipped automatically on resume (`0` duplicate work).
-- **Portable Handoff Checkpoint (`CONTINUATION.md` + `status/continuation.json`):** Partial CLI output emitted right before the usage limit and all modified files in `agent/workspace/` are captured into a vendor-neutral checkpoint injected into the resuming account or model.
+### 1. Ask in Plain English (Claude Desktop, Claude Code, Codex, or Gemini) or Use the Web Dashboard
+- **In Chat (`/switch-account` or `liftoff_manage_accounts` MCP):**
+  - *"When my ChatGPT account runs out of usage, switch to my second seat, then my third seat, then Claude automatically, and alert me in Slack."*
+  - *"If my account runs out of credits, pause the agent, save its progress, and message me before switching."*
+  - *"My agent sent a usage alert — switch to the next backup account and keep working from where it left off."*
+- **In Your Browser (`/agents` or `/setup`):**
+  - Choose **Automatic Cascade (`1 -> 2 -> 3 -> 4`)** or **Pause & Advise Me Before Switching**, and list your backup accounts in order.
+  - When paused on a usage limit, an amber banner appears at the top of `/agents` with a 1-click **Switch to Next Account & Resume Unfinished Work** button (which promotes the next backup and moves the exhausted seat to the back of the line for when its usage window resets).
 
-### 2. Chain 2, 3, or 4+ Accounts (Same Model or Cross-Model)
-Isolate multiple subscription seats on the same machine (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GEMINI_CLI_HOME`) and order as many bounce-back hops as you want in `AGENT_FALLBACK_CLIS` (or in the **Agents & Cost (`/agents`)** tab):
+### 2. Automatic Cascade vs. Pause & Advise
 
 ```text
 codex:seat1  →  codex:seat2  →  codex:seat3  →  claude:team  →  ollama
 ```
 
-### 3. Choose Automatic Cascade or Pause & Advise (`AGENT_QUOTA_POLICY`)
-
-| Policy | What Happens When an Account Runs Out of Usage | Alert Sent (`WATCHDOG_ALERT_WEBHOOK_URL` / Slack / Teams) |
+| Mode | What Happens When an Account Runs Out of Usage | Slack / Microsoft Teams / Webhook Alert |
 |---|---|---|
-| **`automatic`** *(default)* | Immediately cascades down your chain (`1 -> 2 -> 3 -> 4`) with the rescued checkpoint and completes the run without stopping. | Sends a usage failover notice showing which account(s) ran out and which backup finished the run (or a critical alert if every account in the chain is exhausted). |
-| **`pause`** *(Pause & Advise)* | Saves the mid-task checkpoint, pauses the schedule (`AGENT_PAUSED="true"`), and waits for your go-ahead before switching accounts. | Sends an advisory alert naming the exhausted account and the next account in line—approve in 1 click on **`/agents`** (*Switch to Next Account & Resume*) or run `liftoff switch-account --next --resume` (which rotates the exhausted seat to the back of the chain for when its usage window resets). |
+| **Automatic Cascade** *(default)* | Cascades down your backup chain (`1 -> 2 -> 3 -> 4`) with rescued progress and finishes the run without stopping. | Reports which account(s) hit their limit and which backup completed the run (or sends a critical alert if every account in the chain is exhausted). |
+| **Pause & Advise** | Saves mid-task progress (`CONTINUATION.md` + SQLite cache), pauses the schedule, and waits for your approval before switching. | Names the exhausted account and the next backup in line so you can approve in 1 click on `/agents` or say *"Switch to the next account and resume"* in Claude/Codex. |
+
+### 3. What Gets Preserved Mid-Task
+- **Completed Evaluations Stay Cached (`agent.db`):** Every item already scored in `step_cache` is skipped on resume (`0` duplicate work).
+- **Portable Handoff Checkpoint (`CONTINUATION.md` + `status/continuation.json`):** Partial output emitted right before the usage limit and all modified files in `agent/workspace/` are passed directly to the resuming account or model.
+
+<details>
+<summary><strong>CLI &amp; config reference</strong></summary>
 
 ```bash
 # Add additional seats on the same model (isolated auth directories):
 liftoff accounts add codex:seat2
 liftoff accounts add codex:seat3
 
-# Set a 4-account bounce-back chain (choose --policy automatic or --policy pause):
+# Set a 4-account bounce-back chain (--policy automatic or --policy pause):
 liftoff accounts chain "codex:seat2,codex:seat3,claude:team,ollama" --policy automatic
 
-# If using --policy pause (or no pre-configured chain), rotate to the next account & resume immediately:
+# Rotate to the next backup account & resume an interrupted checkpoint immediately:
 liftoff switch-account --next --resume
 # Or switch to any specific account/model and continue the interrupted run:
 liftoff switch-account claude --resume
 ```
+</details>
 
 ---
 
@@ -331,7 +341,7 @@ Manage your agents directly from Claude, Codex, or Gemini:
 | **`/cost` or *"What does this cost?"*** | Shows current monthly & month-to-date infra cost across *any* cloud/VPS platform + estimated AI token savings. |
 | **`/connect`** | Connects Slack, ClickUp, HubSpot, Linear, GitHub, Notion, webhooks—or imports a Claude Artifact with zero code changes. |
 | **`/learn <rule>`** | Teaches your agent a new permanent rule, reviews self-improvement proposals, or compacts memory. |
-| **`/switch-account`** | Switches from a personal account to a work/team account—or switches between **Claude**, **Codex**, and **Gemini**! |
+| **`/switch-account`** | Switches accounts or models, sets up 2–4+ backup bounce-back accounts & usage alerts (*automatic* or *pause & advise*), or resumes mid-task where an account ran out of credits. |
 | **`/share teammate@company.com`** | Grants (or revokes) Google Sign-In access to your private web dashboard. |
 | **`/secrets`** | Safely saves or rotates Slack / ClickUp / Linear / GitHub keys in Secret Manager. |
 

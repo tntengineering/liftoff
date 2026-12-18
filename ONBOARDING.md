@@ -28,7 +28,7 @@ This tells you:
 
 ### Step 2: Reassure on Subscription Billing & Understand Their Agent
 Start with a short, reassuring note so they know there are no surprise API bills:
-> *"Good news on billing: this never uses pay-per-token API keys (API keys and Vertex billing are actively blocked at runtime). It uses your existing flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** subscription via normal browser sign-in—and you can switch accounts (like personal -> company Team) or switch AI providers anytime with `/switch-account`."*
+> *"Good news on billing: this never uses pay-per-token API keys (API keys and Vertex billing are actively blocked at runtime). It uses your existing flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** subscription via normal browser sign-in—and if an account ever hits a usage limit, we can chain 2–4+ backup accounts (or have it pause, save its progress, and alert you first) anytime with `/switch-account`."*
 
 Then ask:
 > *"Which subscription should power this agent (**Claude**, **ChatGPT Codex**, or **Google Gemini**), and do you have an existing folder on your computer to bring in—or tell me in plain English what you'd like your agent to do?"*

@@ -14,6 +14,7 @@ Whenever a user asks to set up, migrate, deploy, schedule, add/pause/remove agen
   - `npm run agent:artifact -- "<file.html|file.jsx>"` — host a daily-updating Claude Artifact live at `/` with `window.__LIFTOFF_DATA__`
   - `npm run agent:fleet -- <list|add|pause|resume|remove|add-role|pause-role|resume-role|remove-role>` — manage multiple agents (`--share-host` for `$0` extra infra) or team sub-agents
   - `npm run agent:cost -- --fleet --live` — report monthly & month-to-date infra cost across any cloud/VPS + AI token savings
+  - `node ./bin/liftoff.mjs accounts <list|add|chain>` & `node ./bin/liftoff.mjs switch-account <--next|target> [--resume]` — configure 2–4+ backup bounce-back accounts (`--policy automatic|pause`) or resume mid-task when an account runs out of usage
   - `node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<plain English>" --timezone "<tz>"` — convert plain-English schedules into `OnCalendar`
   - `./deploy/provision-gcp.sh` & `./deploy/connect-subscription.sh` — one-command cloud setup & browser sign-in
   - `npm run agent:cloud -- status | run-now | logs | share <email> | revoke <email> | add-secret <ENV_NAME>`

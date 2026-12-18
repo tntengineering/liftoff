@@ -141,7 +141,8 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         ctx,
       );
       const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools;
-      assert.equal(tools.length, 8);
+      assert.equal(tools.length, 9);
+      assert.ok(tools.some((t) => t.name === "liftoff_manage_accounts"));
 
       // 3. liftoff_get_briefing (auto-discovers eng-desk from Home dir & syncs bucket SQLite!)
       const briefRes = await handleMcpJsonRpcMessage(
@@ -228,6 +229,50 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
       const refreshedText =
         (refreshedBrief?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "";
       assert.ok(refreshedText.includes("Handled in local Claude session"));
+
+      // 6. Plain-English account chain + rotation via MCP (`liftoff_manage_accounts`) from Home folder!
+      const setChainRes = await handleMcpJsonRpcMessage(
+        {
+          jsonrpc: "2.0",
+          id: 8,
+          method: "tools/call",
+          params: {
+            name: "liftoff_manage_accounts",
+            arguments: {
+              action: "set_chain",
+              fallback_chain: "codex:seat2,codex:seat3,claude",
+              quota_policy: "pause",
+            },
+          },
+        },
+        ctx,
+      );
+      const chainPayload = JSON.parse(
+        ((setChainRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
+      ) as { fallbackChain: string[]; quotaPolicy: string };
+      assert.deepEqual(chainPayload.fallbackChain, ["codex:seat2", "codex:seat3", "claude"]);
+      assert.equal(chainPayload.quotaPolicy, "pause");
+
+      const rotateRes = await handleMcpJsonRpcMessage(
+        {
+          jsonrpc: "2.0",
+          id: 9,
+          method: "tools/call",
+          params: {
+            name: "liftoff_manage_accounts",
+            arguments: {
+              action: "rotate_next",
+              resume: true,
+            },
+          },
+        },
+        ctx,
+      );
+      const rotatePayload = JSON.parse(
+        ((rotateRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
+      ) as { newActiveAccount: string; queuedImmediateResume: boolean };
+      assert.equal(rotatePayload.newActiveAccount, "codex:seat2");
+      assert.equal(rotatePayload.queuedImmediateResume, true);
     } finally {
       if (prevReg === undefined) {
         delete process.env.LIFTOFF_REGISTRY_PATH;

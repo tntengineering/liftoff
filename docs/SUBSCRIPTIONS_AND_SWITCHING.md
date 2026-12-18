@@ -76,6 +76,17 @@ What happens automatically:
 
 What happens if an agent is working non-stop on a multi-step task and an account hits a 5-hour/weekly usage cap or runs out of credits mid-flight?
 
+### In Claude, Codex, or Gemini (Plain English) — or Your Web Browser (`/agents`)
+You never need to edit `.env` files or memorize flags:
+- **In Chat (`/switch-account` or `liftoff_manage_accounts` MCP):**
+  - *"When my ChatGPT account runs out of usage, switch to my second seat, then my third seat, then Claude automatically, and send me a Slack alert."*
+  - *"Have my agent pause, save its progress, and alert me before switching accounts."*
+  - *"Switch to my next backup account and finish what it was working on."*
+- **In Your Browser (`/agents` or `/setup`):**
+  - Pick **Automatic Cascade** or **Pause & Advise Me Before Switching**, enter your backup chain, or click **Switch to Next Account & Resume Unfinished Work** on the paused usage banner.
+
+### How It Works Under the Hood
+
 1. **Vendor-Neutral Continuation Checkpoints (`agent/workspace/.memory/CONTINUATION.md` + `agent.db`):**
    Native CLI session IDs (`claude --resume` / `codex resume`) are locked to a single account and a single vendor. LiftOff instead stores state outside the CLI's chat thread:
    - Completed item evaluations stay in SQLite's provider-agnostic `step_cache` (`0` re-work on resume).

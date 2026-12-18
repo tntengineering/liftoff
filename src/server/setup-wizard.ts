@@ -69,6 +69,8 @@ export function renderSetupWizardPage(opts: {
           : "mock");
   const currentMode = cfg.AGENT_MODE || "hybrid";
   const currentSelfImprove = cfg.AGENT_SELF_IMPROVE_MODE || "propose";
+  const currentFallbackChain = cfg.AGENT_FALLBACK_CLIS || "";
+  const currentQuotaPolicy = cfg.AGENT_QUOTA_POLICY === "pause" ? "pause" : "automatic";
   const currentTimezone = cfg.AGENT_TIMEZONE || "America/New_York";
   const currentSchedule = cfg.AGENT_SCHEDULE || "weekdays at 8:00am";
   const currentUiEnabled = (cfg.UI_ENABLED ?? "true").toLowerCase() !== "false";
@@ -345,6 +347,23 @@ export function renderSetupWizardPage(opts: {
             Who Can View &amp; Manage the Web Dashboard?
             <span class="hint">Comma-separated Google / work email addresses</span>
             <input type="text" name="admin_emails" value="${escapeHtml(currentEmails)}" placeholder="you@company.com, colleague@company.com" />
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            If This Account Runs Out of Usage / Credits
+            <span class="hint">Mid-task progress is always saved so nothing is lost</span>
+            <select name="quota_policy">
+              <option value="automatic" ${currentQuotaPolicy === "automatic" ? "selected" : ""}>Switch automatically through my backup accounts &amp; send alert</option>
+              <option value="pause" ${currentQuotaPolicy === "pause" ? "selected" : ""}>Pause, save progress &amp; message me before switching</option>
+            </select>
+          </label>
+
+          <label class="field">
+            Backup Accounts or Models in Order (Optional)
+            <span class="hint">Comma-separated, e.g. <code>codex:seat2, codex:seat3, claude</code></span>
+            <input type="text" name="fallback_chain" value="${escapeHtml(currentFallbackChain)}" placeholder="e.g. codex:seat2, codex:seat3, claude, ollama" />
           </label>
         </div>
 

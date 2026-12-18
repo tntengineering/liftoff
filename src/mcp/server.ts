@@ -6,7 +6,16 @@ import path from "node:path";
 import readline from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
-import { loadConfig, parseEnvFileContent } from "../config.ts";
+import { loadContinuationCheckpoint } from "../agent/continuation.ts";
+import {
+  formatAccountTarget,
+  listSavedAccountProfiles,
+  resolveAccountProfileDir,
+  rotateToNextFallbackAccount,
+  saveFailoverChainSettings,
+  switchConfiguredAgentAccount,
+} from "../cli-runner/accounts.ts";
+import { type CliProvider, loadConfig, parseEnvFileContent } from "../config.ts";
 import {
   discoverFleetDirectories,
   listFleetAgents,
@@ -387,6 +396,51 @@ export const LIFTOFF_MCP_TOOLS = [
       },
     },
   },
+  {
+    name: "liftoff_manage_accounts",
+    description:
+      "Plain-English multi-account bounce-back, usage-limit policy, and mid-task continuation manager! Call this whenever a user asks to: (1) check active & backup accounts or paused usage checkpoints (`status`), (2) set up 2, 3, or 4+ backup accounts across the same model or multiple models and choose whether to cascade automatically or pause & advise first (`set_chain`), (3) create an additional account seat (`add_profile`), or (4) switch to the next backup account (`rotate_next`) or a specific account/model (`switch`) and resume unfinished work from where it ran out of credits.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["action"],
+      properties: {
+        agent: { type: "string", description: "Optional agent slug." },
+        action: {
+          type: "string",
+          enum: ["status", "set_chain", "add_profile", "rotate_next", "switch"],
+          description:
+            "Operation to run: status | set_chain | add_profile | rotate_next | switch.",
+        },
+        fallback_chain: {
+          type: "string",
+          description:
+            "For `set_chain`: comma-separated backup accounts/models in bounce-back order (e.g. 'codex:seat2,codex:seat3,claude,ollama').",
+        },
+        quota_policy: {
+          type: "string",
+          enum: ["automatic", "pause"],
+          description:
+            "For `set_chain`: 'automatic' cascades immediately across backup accounts; 'pause' saves progress, pauses the agent, and alerts the user before switching.",
+        },
+        alert_webhook_url: {
+          type: "string",
+          description:
+            "Optional Slack / Teams / webhook URL to save as WATCHDOG_ALERT_WEBHOOK_URL for usage-exhausted alerts.",
+        },
+        target: {
+          type: "string",
+          description:
+            "For `switch` or `add_profile`: account/model target such as 'codex:seat2', 'claude:work', 'claude', 'gemini', or 'ollama'.",
+        },
+        resume: {
+          type: "boolean",
+          description:
+            "For `rotate_next` or `switch`: when true (default), queues an immediate run to resume any saved mid-task checkpoint.",
+        },
+      },
+    },
+  },
 ] as const;
 
 export interface McpServerContextOptions {
@@ -702,6 +756,158 @@ export async function executeLiftoffMcpTool(
       });
       syncedCache.delete(`${repoDir}::${config.slug}`);
       return mcpTextResult(updated);
+    }
+
+    if (toolName === "liftoff_manage_accounts") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
+      const config = loadConfig({
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
+        ...(rawMap.AGENT_CLI ? { AGENT_CLI: rawMap.AGENT_CLI } : {}),
+        ...(rawMap.AGENT_ACCOUNT_PROFILE
+          ? { AGENT_ACCOUNT_PROFILE: rawMap.AGENT_ACCOUNT_PROFILE }
+          : {}),
+        ...(rawMap.AGENT_FALLBACK_CLIS
+          ? { AGENT_FALLBACK_CLIS: rawMap.AGENT_FALLBACK_CLIS }
+          : {}),
+        ...(rawMap.AGENT_QUOTA_POLICY
+          ? { AGENT_QUOTA_POLICY: rawMap.AGENT_QUOTA_POLICY }
+          : {}),
+      });
+      const storage = createStorageAdapter(config);
+      const subAction = String(args.action ?? "status").trim();
+
+      const queueImmediateResumeIfRequested = async (shouldResume: boolean): Promise<boolean> => {
+        if (!shouldResume || storage.kind === "none") return false;
+        const trig: PipelineTriggerRequest = {
+          requestId: `trig-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+          requestedAt: new Date().toISOString(),
+          requestedBy: `${process.env.USER || "local-chat"}@local-mcp`,
+          handled: false,
+        };
+        await storage.putObject(STORAGE_KEYS.pipelineTrigger, JSON.stringify(trig, null, 2), {
+          contentType: "application/json",
+        });
+        return true;
+      };
+
+      if (subAction === "status") {
+        const checkpoint = await loadContinuationCheckpoint({ storage });
+        return mcpTextResult({
+          agent: config.slug,
+          activeAccount: formatAccountTarget({
+            cli: config.cli,
+            accountProfile: config.accountProfile,
+          }),
+          fallbackChain: config.fallbackTargets.map((t) => formatAccountTarget(t)),
+          quotaPolicy: config.quotaPolicy,
+          savedAccountProfiles: listSavedAccountProfiles(ctx?.homeDir),
+          unfinishedCheckpoint: checkpoint,
+        });
+      }
+
+      if (subAction === "set_chain") {
+        const chainStr =
+          typeof args.fallback_chain === "string"
+            ? args.fallback_chain
+            : config.fallbackTargets.map((t) => formatAccountTarget(t)).join(",");
+        const policy = args.quota_policy === "pause" ? "pause" : "automatic";
+        const saved = saveFailoverChainSettings(repoDir, {
+          fallbackChainRaw: chainStr,
+          quotaPolicy: policy,
+        });
+        if (typeof args.alert_webhook_url === "string" && args.alert_webhook_url.trim()) {
+          const webhookClean = args.alert_webhook_url.trim();
+          let envContent = fs.readFileSync(saved.configPath, "utf8");
+          if (/^WATCHDOG_ALERT_WEBHOOK_URL=/m.test(envContent)) {
+            envContent = envContent.replace(
+              /^WATCHDOG_ALERT_WEBHOOK_URL=.*$/m,
+              `WATCHDOG_ALERT_WEBHOOK_URL="${webhookClean}"`,
+            );
+          } else {
+            envContent = `${envContent.trimEnd()}\nWATCHDOG_ALERT_WEBHOOK_URL="${webhookClean}"\n`;
+          }
+          fs.writeFileSync(saved.configPath, envContent, "utf8");
+        }
+        return mcpTextResult({
+          agent: config.slug,
+          activeAccount: formatAccountTarget({
+            cli: config.cli,
+            accountProfile: config.accountProfile,
+          }),
+          fallbackChain: saved.validatedTargets.map((t) => formatAccountTarget(t)),
+          quotaPolicy: saved.quotaPolicy,
+          message:
+            saved.quotaPolicy === "pause"
+              ? "Saved bounce-back chain with Pause & Advise policy — your agent will save progress, pause, and alert you before switching accounts."
+              : "Saved bounce-back chain with Automatic Cascade — your agent will switch through your backup accounts automatically without losing mid-task progress.",
+        });
+      }
+
+      if (subAction === "add_profile") {
+        const targetSpec = String(args.target ?? "").trim();
+        if (!targetSpec.includes(":")) {
+          throw new Error(
+            "Provide `target` as '<claude|codex|gemini>:<seat-name>', e.g. 'codex:seat2' or 'claude:work'.",
+          );
+        }
+        const [cliPart, seatPart] = targetSpec.split(":");
+        const dir = resolveAccountProfileDir(
+          cliPart as CliProvider,
+          seatPart ?? "seat2",
+          ctx?.homeDir,
+        );
+        fs.mkdirSync(dir, { recursive: true });
+        return mcpTextResult({
+          createdProfile: targetSpec,
+          profileDir: dir,
+          signInCommand:
+            cliPart === "codex"
+              ? `CODEX_HOME="${dir}" codex login --device-auth`
+              : cliPart === "gemini"
+                ? `GEMINI_CLI_HOME="${dir}" gemini`
+                : `CLAUDE_CONFIG_DIR="${dir}" claude auth login`,
+        });
+      }
+
+      if (subAction === "rotate_next") {
+        const rotated = rotateToNextFallbackAccount(repoDir);
+        const shouldResume = args.resume !== false;
+        const queuedResume = await queueImmediateResumeIfRequested(shouldResume);
+        return mcpTextResult({
+          agent: config.slug,
+          previousAccount: rotated.previousActive,
+          newActiveAccount: formatAccountTarget(rotated.newActive),
+          remainingBounceBackChain: rotated.remainingChain,
+          queuedImmediateResume: queuedResume,
+        });
+      }
+
+      if (subAction === "switch") {
+        const targetSpec = String(args.target ?? "").trim();
+        if (!targetSpec) {
+          throw new Error(
+            "Provide `target` (e.g. 'claude', 'codex:seat2', 'gemini', or 'ollama').",
+          );
+        }
+        const switched = switchConfiguredAgentAccount(repoDir, targetSpec);
+        const shouldResume = args.resume !== false;
+        const queuedResume = await queueImmediateResumeIfRequested(shouldResume);
+        return mcpTextResult({
+          agent: config.slug,
+          newActiveAccount: formatAccountTarget(switched.target),
+          queuedImmediateResume: queuedResume,
+        });
+      }
+
+      throw new Error(`Unsupported action "${subAction}" for liftoff_manage_accounts.`);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

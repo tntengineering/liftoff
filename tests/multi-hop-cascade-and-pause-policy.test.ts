@@ -341,12 +341,26 @@ describe("Multi-account bounce-back chains (3-4+ accounts), usage alerts, and Pa
     }
   });
 
-  it("documents multi-account bounce-back, usage alerts, and Pause & Advise prominently in README.md with valid anchors", () => {
+  it("documents multi-account bounce-back, usage alerts, and plain-English Claude/Codex controls in README & skills", () => {
     const readme = fs.readFileSync(path.join(process.cwd(), "README.md"), "utf8");
     assert.ok(readme.includes('href="#multi-account-failover"'));
     assert.ok(readme.includes('<a id="multi-account-failover"></a>'));
-    assert.ok(readme.includes("AGENT_QUOTA_POLICY"));
+    assert.ok(readme.includes("liftoff_manage_accounts"));
     assert.ok(readme.includes("liftoff accounts chain"));
     assert.ok(readme.includes("liftoff switch-account --next --resume"));
+
+    const switchSkill = fs.readFileSync(
+      path.join(process.cwd(), "plugins", "cloud-agent", "skills", "switch-account", "SKILL.md"),
+      "utf8",
+    );
+    assert.ok(switchSkill.includes("switch-account --next --resume"));
+    assert.ok(switchSkill.includes("accounts chain"));
+
+    const manageSkill = fs.readFileSync(
+      path.join(process.cwd(), ".agents", "skills", "cloud-manage", "SKILL.md"),
+      "utf8",
+    );
+    assert.ok(manageSkill.includes("liftoff_manage_accounts"));
+    assert.ok(manageSkill.includes("accounts chain"));
   });
 });

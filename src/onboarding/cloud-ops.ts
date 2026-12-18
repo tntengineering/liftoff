@@ -138,6 +138,8 @@ export interface WizardSettingsInput {
   agentName: string;
   agentSlug?: string;
   cli: CliProvider;
+  fallbackChain?: string;
+  quotaPolicy?: "automatic" | "pause";
   mode: "pipeline" | "workspace" | "hybrid" | "team";
   selfImproveMode?: "off" | "propose" | "autonomous";
   scheduleInput: string;
@@ -187,6 +189,9 @@ export function saveWizardSettings(repoDir: string, input: WizardSettingsInput):
     `AGENT_PAUSED="${existingMap.AGENT_PAUSED ?? "false"}"`,
     `AGENT_TIMEZONE="${input.timezone.trim() || "America/New_York"}"`,
     `AGENT_CLI="${input.cli}"`,
+    `AGENT_ACCOUNT_PROFILE="${existingMap.AGENT_ACCOUNT_PROFILE ?? ""}"`,
+    `AGENT_FALLBACK_CLIS="${(input.fallbackChain ?? existingMap.AGENT_FALLBACK_CLIS ?? "").replace(/"/g, "").trim()}"`,
+    `AGENT_QUOTA_POLICY="${input.quotaPolicy ?? (existingMap.AGENT_QUOTA_POLICY === "pause" ? "pause" : "automatic")}"`,
     `AGENT_MODEL="${existingMap.AGENT_MODEL ?? ""}"`,
     `AGENT_MODE="${input.mode}"`,
     `AGENT_SANDBOX="${existingMap.AGENT_SANDBOX ?? "read-only"}"`,
@@ -213,6 +218,9 @@ export function saveWizardSettings(repoDir: string, input: WizardSettingsInput):
     `GCP_ENABLE_IAP="true"`,
     `GCP_RUNTIME_SECRETS="${existingMap.GCP_RUNTIME_SECRETS ?? ""}"`,
     `GCP_GITHUB_SSH_SECRET="${existingMap.GCP_GITHUB_SSH_SECRET ?? ""}"`,
+    ...(existingMap.WATCHDOG_ALERT_WEBHOOK_URL
+      ? [`WATCHDOG_ALERT_WEBHOOK_URL="${existingMap.WATCHDOG_ALERT_WEBHOOK_URL}"`]
+      : []),
     "",
   ];
 

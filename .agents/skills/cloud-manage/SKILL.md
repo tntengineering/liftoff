@@ -3,7 +3,9 @@ name: cloud-manage
 description: >-
   Plain-English concierge for managing deployed cloud agents: check current monthly or
   month-to-date infrastructure cost ("how much is this costing me?"), add another agent
-  (including $0 extra co-hosting), pause or resume an agent, remove/stop an agent, connect
+  (including $0 extra co-hosting), pause or resume an agent, remove/stop an agent, set up
+  backup accounts or bounce-back chains when an account runs out of usage/credits (automatic
+  or pause-and-advise alerts), resume an interrupted run on another account/model, connect
   Slack/ClickUp/HubSpot/Linear/Notion, import a Claude Artifact, check status/logs, trigger
   an immediate run, switch accounts/providers, or share dashboard access.
 ---
@@ -33,8 +35,18 @@ description: >-
   - Host a `.html` or `.jsx` Claude Artifact live at `/`: `npm run --silent agent:artifact -- "<path>"`
 - **Teach a new permanent rule or review self-improvement:**
   `node --experimental-strip-types src/cli.ts learn --rule "<rule>"`
-- **Switch subscription account (personal -> work) or switch AI provider (`claude` | `codex` | `gemini`):**
-  `npm run agent:cloud -- switch-account [claude|codex|gemini]`
+- **Switch subscription account, set up 2–4+ backup accounts for usage limits, or resume a paused run (`/switch-account`):**
+  - First inspect active/backup accounts and whether a run paused mid-task on a usage limit:
+    `node ./bin/liftoff.mjs accounts list` (or call the `liftoff_manage_accounts` MCP tool with `action: "status"`).
+  - **If their agent ran out of usage/credits and they say *"Switch to my backup account and keep going"*:**
+    Run `node ./bin/liftoff.mjs switch-account --next --resume` (or `node ./bin/liftoff.mjs switch-account <claude|codex:seat2|gemini|ollama> --resume` for a specific account/model) and tell them in plain English which account picked up the saved checkpoint!
+  - **If they say *"When this account runs out of credits, bounce to my second account and then Claude"* or *"Pause and alert me before switching accounts"*:**
+    1. If they need to sign into a 2nd, 3rd, or 4th seat on the *same* provider without overwriting their main login, create the isolated seat profile via `node ./bin/liftoff.mjs accounts add <claude|codex|gemini>:<seat2>` and help them sign into it via the printed browser command.
+    2. Ask one plain-English question if they haven't specified: *"When an account hits its usage limit, should your agent switch to the next backup **automatically**, or **pause, save its work, and message you first**?"*
+    3. Save their chain and policy via `node ./bin/liftoff.mjs accounts chain "<seat2,seat3,claude>" --policy <automatic|pause>` (and wire Slack or Microsoft Teams alerts via `npm run --silent agent:connect -- <slack-digest|teams-digest>` if they want chat notifications).
+    4. If already deployed to the cloud, push the updated setting quietly via `npm run agent:cloud -- deploy`.
+  - **For a standard cloud browser sign-in swap (e.g. personal -> work):**
+    `npm run agent:cloud -- switch-account [claude|codex|gemini]`
 - **Push updated rules, connectors, or schedule to the cloud (zero GitHub needed):**
   `npm run agent:cloud -- deploy` (or `./deploy/deploy-ssh-vm.sh` for SSH servers)
 - **Check health, live URL, logs, or trigger an immediate run:**

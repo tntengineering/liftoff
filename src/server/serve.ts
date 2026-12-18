@@ -711,6 +711,8 @@ export async function startUiServer(opts: {
             const saved = saveWizardSettings(config.repoDir, {
               agentName: params.get("agent_name") ?? "My Autonomous Agent",
               cli: cliRaw,
+              fallbackChain: params.get("fallback_chain") ?? undefined,
+              quotaPolicy: params.get("quota_policy") === "pause" ? "pause" : "automatic",
               mode: modeRaw,
               selfImproveMode:
                 (params.get("self_improve_mode") as "off" | "propose" | "autonomous" | null) ??
