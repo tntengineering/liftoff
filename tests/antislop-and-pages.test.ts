@@ -212,7 +212,8 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('class="iso-relay-svg"'));
     assert.ok(landingAstro.includes('class="iso-team-svg"'));
     assert.ok(!landingAstro.includes('id="motion-toggle"'));
-    assert.ok(landingAstro.includes('id="simulate-hop-btn"'));
+    assert.ok(!landingAstro.includes('id="simulate-hop-btn"'));
+    assert.ok(!/zero-trust execution pipeline|simulate live threat|isometric pipeline wafers/i.test(landingAstro));
     assert.ok(landingAstro.includes('id="trademark-disclaimer"'));
     assert.ok(landingAstro.includes('id="security-section"'));
     assert.ok(landingAstro.includes('href={`${base}/deploy/`}>Deploy</a>'));

@@ -167,14 +167,21 @@ jobs:
                 throw new Error(`Expected >=16 content-hashed /_astro/ images, got: ${JSON.stringify(imgSrcs)}`);
               }
 
-              // Verify pause motion button is absent and test isometric failover ring + isometric multi-agent stage
+              // Verify pause motion & simulate buttons are absent, and failover + security stages auto-play AND respond to clicks
               if (await page.$("#motion-toggle")) {
                 throw new Error("Pause motion button should be removed");
               }
-              await page.click("#simulate-hop-btn");
-              const relayText = await page.textContent("#relay-log");
-              if (!relayText || !relayText.includes("CONTINUATION.md")) {
-                throw new Error("Failover simulator did not advance hop");
+              if (await page.$("#simulate-hop-btn")) {
+                throw new Error("Simulate button should be removed in favor of automatic playback");
+              }
+              await page.waitForTimeout(3800);
+              const autoSecThreat = await page.getAttribute("#sec-sim-stage", "data-threat");
+              const autoRelayText = await page.textContent("#relay-log");
+              if (autoSecThreat === "injection") {
+                throw new Error("Expected security gates to auto-advance from initial gate without clicking Simulate");
+              }
+              if (!autoRelayText || !autoRelayText.includes("CONTINUATION.md")) {
+                throw new Error(`Expected failover ring to auto-advance without Simulate button, got: ${autoRelayText}`);
               }
               await page.click('#relay-nodes .iso-seat-pod[data-seat="claude:team"]');
               const podRelayText = await page.textContent("#relay-log");
