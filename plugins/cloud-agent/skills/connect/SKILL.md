@@ -14,18 +14,22 @@ Help the user connect external tools, enable Slack/webhook digests, or graduate 
 
 LiftOff supports three zero-code integration modes out of the box:
 
-1. **Declarative Inbound Data Sources (`agent/connectors.json`)** — Automatically fetched, paginated, and secret-scrubbed on every scheduled run:
-   - **Slack channels:** `npm run agent:connect -- slack --target "<CHANNEL_ID_1,CHANNEL_ID_2>"` (uses `SLACK_READ_TOKEN` or `SLACK_BOT_TOKEN`)
-   - **ClickUp lists:** `npm run agent:connect -- clickup --target "<LIST_ID_1,LIST_ID_2>"` (uses `CLICKUP_API_TOKEN`)
-   - **HubSpot CRM:** `npm run agent:connect -- hubspot --target "<tickets|deals|contacts>"` (uses `HUBSPOT_ACCESS_TOKEN`)
-   - **Linear issues:** `npm run agent:connect -- linear --target "<TEAM_KEY>"` (uses `LINEAR_API_KEY`)
-   - **GitHub issues/PRs:** `npm run agent:connect -- github --target "<owner/repo>"` (uses `GITHUB_TOKEN`)
-   - **Any REST JSON endpoint:** `npm run agent:connect -- http-json --target "<https://api.example.com/items>"` (optional `authEnvVar` in `agent/connectors.json`)
-2. **Outbound Run Digests (`agent/connectors.json`)** — Automatically posts action-required summaries when a run finishes:
-   - **Slack Incoming Webhook digest:** `npm run agent:connect -- slack-digest` (uses `SLACK_WEBHOOK_URL`)
-   - **Outbound Webhook (Zapier / Make / n8n / Microsoft Teams):** `npm run agent:connect -- webhook --target "<https://hooks.example.com/...>"` (or omit `--target` and store `OUTBOUND_WEBHOOK_URL` as a secret)
-3. **1-Click Official MCP Servers (`agent/workspace/.mcp.json`)** — Gives workspace & multi-agent runs full interactive read/search/write MCP tools:
-   - `npm run agent:connect -- <slack|clickup|hubspot|linear|github|notion> --mcp`
+1. **Share Existing Local Claude / Codex / Gemini / Cursor MCPs (`sync-local`)** — If the user already has MCP connectors set up locally, run:
+   - `npm run agent:connect -- sync-local` (copies local MCP servers into `agent/workspace/.mcp.json`, scrubs hardcoded API tokens into `${ENV_VAR}` + gitignored `.secrets.env`, and lists secrets ready for `/secrets`).
+2. **Declarative Inbound Data Sources (`agent/connectors.json`)** — Automatically fetched, paginated, and secret-scrubbed on every scheduled run:
+   - **Clay (Enriched Leads/Accounts Webhook):** `npm run agent:connect -- clay` (accepts signed HTTP API pushes at `POST /api/webhooks/inbound/clay` using `INBOUND_WEBHOOK_SECRET`)
+   - **Gmail / Google Workspace:** `npm run agent:connect -- gmail --target "is:unread newer_than:2d"` (`GMAIL_ACCESS_TOKEN` or refresh token)
+   - **Microsoft 365 / Outlook:** `npm run agent:connect -- outlook --target "isRead eq false"` (`MS_GRAPH_ACCESS_TOKEN` or client credentials)
+   - **Zendesk / ServiceNow:** `npm run agent:connect -- zendesk` (`ZENDESK_API_TOKEN`) / `npm run agent:connect -- servicenow` (`SERVICENOW_TOKEN`)
+   - **Read-Only Databases (Postgres / MySQL / SQLite):** `npm run agent:connect -- sql-postgres --target "SELECT ..."` (`POSTGRES_READONLY_URL`)
+   - **Jira / Linear / GitHub:** `npm run agent:connect -- jira --target "<JQL>"` / `linear` / `github`
+   - **Slack / ClickUp / HubSpot:** `npm run agent:connect -- slack --target "<CHANNEL_IDS>"` / `clickup` / `hubspot`
+   - **Signed Inbound Webhooks & REST JSON APIs:** `npm run agent:connect -- inbound-webhook --target "<source-id>"` or `http-json --target "<https://...>"`
+3. **Outbound Run Digests (`agent/connectors.json`)** — Automatically posts action-required summaries when a run finishes:
+   - **Slack / Microsoft Teams digest:** `npm run agent:connect -- slack-digest` (`SLACK_WEBHOOK_URL`) or `npm run agent:connect -- teams-digest` (`TEAMS_WEBHOOK_URL`)
+   - **Outbound Webhook (Zapier / Make / n8n):** `npm run agent:connect -- webhook --target "<https://hooks.example.com/...>"`
+4. **1-Click Official MCP Servers (`agent/workspace/.mcp.json`)** — Gives workspace & multi-agent runs full interactive MCP tools:
+   - `npm run agent:connect -- <clay|postgres|gdrive|stripe|slack|clickup|hubspot|linear|github|notion> --mcp`
 
 ### Concierge Workflow for Connectors
 1. Ask in plain English what they want to connect (e.g., *"Which Slack channel ID or ClickUp list should I pull from, or would you like full interactive MCP tools?"*).

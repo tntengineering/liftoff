@@ -19,6 +19,7 @@ import {
 import { ProcessSubscriptionCliExecutor } from "../cli-runner/executor.ts";
 import { type AgentConfig, type CliProvider, loadConfig } from "../config.ts";
 import { installLiftoffMcpToLocalClients } from "../mcp/install.ts";
+import { syncLocalMcpsToWorkspace } from "../mcp/sync-local.ts";
 import {
   runOnboardingPreflight,
   saveWizardSettings,
@@ -34,6 +35,11 @@ import {
 } from "../onboarding/fleet.ts";
 import { importLocalAgentFolder } from "../onboarding/importer.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
+import {
+  appendInboundWebhookEvent,
+  sanitizeWebhookSourceId,
+  verifyInboundWebhookSignature,
+} from "../security/webhook-verify.ts";
 import {
   AgentDatabase,
   type AnnotationRecord,
@@ -228,6 +234,93 @@ export async function startUiServer(opts: {
         return;
       }
 
+      // Signed Inbound Webhook Receiver (Clay HTTP API, GitHub, Slack Events, Stripe, Zendesk, custom webhooks)
+      if (req.method === "POST" && pathname.startsWith("/api/webhooks/inbound/")) {
+        const rawSourceId = decodeURIComponent(pathname.slice("/api/webhooks/inbound/".length));
+        const sourceId = sanitizeWebhookSourceId(rawSourceId);
+        const rawBody = await readRequestBody(req);
+
+        // Look up configured signing secret env var from agent/connectors.json or fallback env vars
+        const connCfg = loadConnectorsConfig(config.repoDir);
+        const matchingSpec = connCfg.sources.find(
+          (s) =>
+            (s.type === "clay" || s.type === "inbound-webhook") &&
+            sanitizeWebhookSourceId(s.webhookSourceId ?? (s.type === "clay" ? "clay" : s.id)) ===
+              sourceId,
+        );
+        const explicitSecretEnv =
+          matchingSpec && "secretEnvVar" in matchingSpec ? matchingSpec.secretEnvVar : undefined;
+        const sourceUpper = sourceId.toUpperCase().replace(/[^A-Z0-9_]/g, "_");
+        const signingSecret = (
+          (explicitSecretEnv ? process.env[explicitSecretEnv] : undefined) ??
+          process.env[`INBOUND_WEBHOOK_SECRET_${sourceUpper}`] ??
+          process.env.INBOUND_WEBHOOK_SECRET ??
+          ""
+        ).trim();
+
+        const verification = verifyInboundWebhookSignature({
+          rawBody,
+          headers: req.headers,
+          secret: signingSecret,
+        });
+        if (!verification.valid) {
+          sendJson(
+            res,
+            401,
+            {
+              error: "Webhook signature verification failed",
+              scheme: verification.scheme,
+              reason: verification.reason,
+            },
+            corsOrigin,
+          );
+          return;
+        }
+
+        let parsedPayload: unknown;
+        try {
+          parsedPayload = rawBody.trim() ? JSON.parse(rawBody) : {};
+        } catch {
+          parsedPayload = { rawText: rawBody };
+        }
+
+        const stored = await appendInboundWebhookEvent({
+          dataDir: config.dataDir,
+          storage,
+          sourceId,
+          scheme: verification.scheme,
+          payload: parsedPayload,
+        });
+
+        let triggered = false;
+        if (reqUrl.searchParams.get("trigger") === "1" && storage.kind !== "none") {
+          const trig: PipelineTriggerRequest = {
+            requestId: `wh-trig-${Date.now()}`,
+            requestedAt: new Date().toISOString(),
+            requestedBy: `webhook:${sourceId}`,
+            handled: false,
+          };
+          await storage.putObject(STORAGE_KEYS.pipelineTrigger, JSON.stringify(trig, null, 2), {
+            contentType: "application/json",
+          });
+          triggered = true;
+        }
+
+        sendJson(
+          res,
+          202,
+          {
+            accepted: true,
+            eventId: stored.eventId,
+            sourceId: stored.sourceId,
+            verifiedScheme: stored.verifiedScheme,
+            triggeredRun: triggered,
+          },
+          corsOrigin,
+        );
+        return;
+      }
+
       // Local-only Point-and-Click Setup Wizard (strictly disabled unless launched via `npm run setup`)
       if (enableLocalSetupWizard && (pathname === "/setup" || pathname.startsWith("/setup/"))) {
         if (req.method === "GET" && pathname === "/setup") {
@@ -255,6 +348,30 @@ export async function startUiServer(opts: {
                 ? ` (safely skipped ${imported.skippedSecretFiles.length} secret/dotenv file(s))`
                 : ""
             }.`;
+            redirect(res, `/setup?flash=${encodeURIComponent(msg)}`);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
+          }
+          return;
+        }
+
+        if (req.method === "POST" && pathname === "/setup/sync-local-mcps") {
+          try {
+            const synced = syncLocalMcpsToWorkspace({
+              repoDir: config.repoDir,
+              workspaceDir: config.workspaceDir,
+            });
+            const msg =
+              synced.importedServers.length > 0
+                ? `Imported ${synced.importedServers.length} local MCP connector(s) (${synced.importedServers
+                    .map((s) => s.name)
+                    .join(", ")}) into agent/workspace/.mcp.json!${
+                    synced.extractedSecretEnvVars.length > 0
+                      ? ` Scrubbed ${synced.extractedSecretEnvVars.length} secret(s) into gitignored .secrets.env.`
+                      : ""
+                  }`
+                : "No external MCP servers found in local Claude, Codex, Gemini, or Cursor configs yet.";
             redirect(res, `/setup?flash=${encodeURIComponent(msg)}`);
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
@@ -349,6 +466,53 @@ export async function startUiServer(opts: {
                 id,
                 type: "jira",
                 jql: target || "statusCategory != Done ORDER BY updated DESC",
+              });
+            } else if (kind === "gmail") {
+              connCfg.sources.push({
+                id,
+                type: "gmail",
+                query: target || "is:unread newer_than:2d",
+              });
+            } else if (kind === "outlook") {
+              connCfg.sources.push({
+                id,
+                type: "outlook",
+                filter: target || "isRead eq false",
+              });
+            } else if (kind === "zendesk") {
+              connCfg.sources.push({
+                id,
+                type: "zendesk",
+                query: target || "type:ticket status<solved",
+              });
+            } else if (kind === "servicenow") {
+              connCfg.sources.push({
+                id,
+                type: "servicenow",
+                query: target || "active=true^ORDERBYDESCsys_updated_on",
+              });
+            } else if (kind === "clay") {
+              connCfg.sources.push({
+                id: "clay",
+                type: "clay",
+                webhookSourceId: target || "clay",
+              });
+            } else if (kind === "inbound-webhook") {
+              connCfg.sources.push({
+                id,
+                type: "inbound-webhook",
+                webhookSourceId: target || id,
+              });
+            } else if (kind === "sql-postgres" || kind === "sql-mysql" || kind === "sql-sqlite") {
+              const engine =
+                kind === "sql-postgres" ? "postgres" : kind === "sql-mysql" ? "mysql" : "sqlite";
+              connCfg.sources.push({
+                id,
+                type: "sql-poll",
+                engine,
+                query:
+                  target ||
+                  "SELECT id, title, summary, status, updated_at FROM signals ORDER BY updated_at DESC LIMIT 25",
               });
             } else if (kind === "http-json") {
               connCfg.sources.push({ id, type: "http-json", url: target });

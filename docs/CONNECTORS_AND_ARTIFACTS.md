@@ -92,7 +92,26 @@ All inbound sources and outbound alerts live in [`agent/connectors.json`](../age
 | `hubspot` (inbound) | `HUBSPOT_ACCESS_TOKEN` | Polls CRM `tickets`, `deals`, or `contacts` via HubSpot v3. |
 | `linear` (inbound) | `LINEAR_API_KEY` | Queries active issues (optionally filtered by `teamKey`) via Linear GraphQL. |
 | `github` (inbound) | `GITHUB_TOKEN` | Polls repository issues & PRs via GitHub REST API. |
+| `jira` (inbound) | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` | Queries open Jira issues via JQL (`/rest/api/3/search`). |
+| `gmail` (inbound) | `GMAIL_ACCESS_TOKEN` (or `GMAIL_CLIENT_ID` + `GMAIL_CLIENT_SECRET` + `GMAIL_REFRESH_TOKEN`) | Queries Gmail threads (`is:unread newer_than:2d`) via Gmail REST v1. |
+| `outlook` (inbound) | `MS_GRAPH_ACCESS_TOKEN` (or `MS_TENANT_ID` + `MS_CLIENT_ID` + `MS_CLIENT_SECRET`) | Queries Microsoft 365 / Outlook messages via Microsoft Graph v1.0. |
+| `zendesk` (inbound) | `ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, `ZENDESK_API_TOKEN` | Searches active Zendesk tickets (`type:ticket status<solved`). |
+| `servicenow` (inbound) | `SERVICENOW_INSTANCE_URL`, `SERVICENOW_TOKEN` (or Basic Auth) | Polls ServiceNow `incident` (or custom) tables via `sysparm_query`. |
+| `sql-poll` (inbound) | `POSTGRES_READONLY_URL` / `MYSQL_READONLY_URL` / `SQLITE_READONLY_PATH` | Runs strictly validated read-only `SELECT` / `WITH` queries (`default_transaction_read_only=on`). |
+| `clay` / `inbound-webhook` | `INBOUND_WEBHOOK_SECRET` (or `INBOUND_WEBHOOK_SECRET_<SOURCE>`) | Verified `POST /api/webhooks/inbound/<sourceId>` receiver (`HMAC-SHA256`, Slack `v0=`, Stripe `v1=`, or shared token; append `?trigger=1` to wake runner immediately). |
 | `http-json` (inbound) | Custom `authEnvVar` (optional) | Polls any JSON endpoint and maps nested arrays via dot-path `itemsPath`. |
+| `teams-webhook` (outbound) | `TEAMS_WEBHOOK_URL` | Posts formatted Microsoft Teams `MessageCard` run digests. |
+
+---
+
+### Sharing Your Local Claude / Codex MCP Connectors with Your Cloud Agent
+
+Already have MCP tools (Clay, HubSpot, Stripe, Postgres, Notion, Linear, custom HTTP/SSE servers) configured on your laptop inside **Claude Code**, **Claude Desktop**, **OpenAI Codex**, **Gemini CLI**, or **Cursor**?
+
+Click **Import My Local Claude / Codex Connectors** in `npm run setup` (or run `npm run agent:connect -- sync-local`):
+1. LiftOff discovers your local MCP servers and writes them into `agent/workspace/.mcp.json` so your cloud agent has the **exact same tools** during autonomous runs.
+2. **Automatic Secret Isolation:** Any raw API key or Bearer token sitting in your local MCP config is automatically replaced with `${ENV_VAR}` in `agent/workspace/.mcp.json` (never committed to Git!) and saved into gitignored `.secrets.env` (`0600`) ready to upload via `/secrets`.
+3. **Note on Browser-Only Chat Connectors:** Portable CLI/remote MCPs (`npx`, `uvx`, HTTP/SSE URLs) share seamlessly to the cloud; proprietary web-session OAuth toggles inside consumer `claude.ai` / `chatgpt.com` browser tabs do not export tokens to disk, so connect those in 1 click using LiftOff's built-in `/connect` presets instead.
 | `slack-webhook` / `slack-channel` | `SLACK_WEBHOOK_URL` / `SLACK_BOT_TOKEN` | Posts a secret-scrubbed summary + top action-required items to Slack. |
 | `webhook` (outbound) | `OUTBOUND_WEBHOOK_URL` (or inline `url`) | POSTs `{ agent, run, items }` JSON to Zapier, Make, n8n, or internal webhooks. |
 | `--mcp` (`slack`, `clickup`, `hubspot`, `linear`, `github`, `notion`) | Preset-specific env vars | Registers the official MCP server in `agent/workspace/.mcp.json` for `workspace` and `team` runs. |

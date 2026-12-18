@@ -16,8 +16,11 @@ release/
 .env
 .env.*
 !.env.example
+.secrets.env
 agent.config.env
 !agent.config.env.example
+fly.toml
+wrangler.containers.toml
 *.pem
 *.key
 id_ed25519*

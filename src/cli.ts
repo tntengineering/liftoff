@@ -30,8 +30,9 @@ import {
   loadConfig,
   type SandboxMode,
 } from "./config.ts";
+import { syncLocalMcpsToWorkspace } from "./mcp/sync-local.ts";
 import {
-  deployDirectToGcp,
+  deployToCloudProvider,
   getCloudDeploymentSummary,
   loadDeploymentTarget,
   runOnboardingPreflight,
@@ -302,7 +303,7 @@ async function cmdCloud(
       return;
     }
     case "deploy": {
-      console.log(deployDirectToGcp(repoDir));
+      console.log(deployToCloudProvider(repoDir, args[1], args.slice(2)));
       return;
     }
     case "switch-account": {
@@ -526,12 +527,25 @@ async function main(): Promise<void> {
       const provider = (positionals[1] ?? "").trim().toLowerCase();
       if (!provider) {
         throw new Error(
-          "Usage: liftoff connect <slack|teams-digest|jira|linear|github|clickup|hubspot|notion|http-json|slack-digest|webhook> [--target <id/url/jql>] [--mcp]",
+          "Usage: liftoff connect <sync-local|clay|gmail|outlook|zendesk|servicenow|sql-postgres|sql-mysql|sql-sqlite|inbound-webhook|slack|teams-digest|jira|linear|github|clickup|hubspot|notion|http-json|slack-digest|webhook> [--target <id/url/query>] [--mcp]",
         );
       }
       const config = loadConfig(overrides);
+      if (provider === "sync-local" || provider === "import-local") {
+        const synced = syncLocalMcpsToWorkspace({
+          repoDir: config.repoDir,
+          workspaceDir: config.workspaceDir,
+        });
+        console.log(JSON.stringify(synced, null, 2));
+        break;
+      }
       const targetVal = (values.target ?? positionals[2] ?? "").trim();
-      if (values.mcp || provider === "notion") {
+      if (
+        values.mcp ||
+        provider === "notion" ||
+        provider === "gdrive" ||
+        provider === "stripe"
+      ) {
         const { mcpJsonPath, preset } = enableMcpPreset(
           config.repoDir,
           config.workspaceDir,
@@ -610,6 +624,62 @@ async function main(): Promise<void> {
           type: "jira",
           jql: targetVal || "statusCategory != Done ORDER BY updated DESC",
         });
+      } else if (provider === "gmail") {
+        connCfg.sources.push({
+          id: `gmail-${connCfg.sources.length + 1}`,
+          type: "gmail",
+          query: targetVal || "is:unread newer_than:2d",
+        });
+      } else if (provider === "outlook" || provider === "m365") {
+        connCfg.sources.push({
+          id: `outlook-${connCfg.sources.length + 1}`,
+          type: "outlook",
+          filter: targetVal || "isRead eq false",
+        });
+      } else if (provider === "zendesk") {
+        connCfg.sources.push({
+          id: `zendesk-${connCfg.sources.length + 1}`,
+          type: "zendesk",
+          query: targetVal || "type:ticket status<solved",
+        });
+      } else if (provider === "servicenow") {
+        connCfg.sources.push({
+          id: `servicenow-${connCfg.sources.length + 1}`,
+          type: "servicenow",
+          query: targetVal || "active=true^ORDERBYDESCsys_updated_on",
+        });
+      } else if (provider === "clay") {
+        connCfg.sources.push({
+          id: "clay",
+          type: "clay",
+          webhookSourceId: targetVal || "clay",
+        });
+      } else if (provider === "inbound-webhook") {
+        const srcId = targetVal || `hook-${connCfg.sources.length + 1}`;
+        connCfg.sources.push({
+          id: srcId,
+          type: "inbound-webhook",
+          webhookSourceId: srcId,
+        });
+      } else if (
+        provider === "sql-postgres" ||
+        provider === "sql-mysql" ||
+        provider === "sql-sqlite"
+      ) {
+        const engine =
+          provider === "sql-postgres"
+            ? "postgres"
+            : provider === "sql-mysql"
+              ? "mysql"
+              : "sqlite";
+        connCfg.sources.push({
+          id: `${provider}-${connCfg.sources.length + 1}`,
+          type: "sql-poll",
+          engine,
+          query:
+            targetVal ||
+            "SELECT id, title, summary, status, updated_at FROM signals ORDER BY updated_at DESC LIMIT 25",
+        });
       } else if (provider === "http-json") {
         if (!targetVal) {
           throw new Error("liftoff connect http-json requires --target <https://...>");
@@ -621,7 +691,7 @@ async function main(): Promise<void> {
         });
       } else {
         throw new Error(
-          `Unknown connector "${provider}". Supported: slack, teams-digest, jira, linear, github, clickup, hubspot, notion, http-json, slack-digest, webhook`,
+          `Unknown connector "${provider}". Supported: sync-local, clay, gmail, outlook, zendesk, servicenow, sql-postgres, sql-mysql, sql-sqlite, inbound-webhook, slack, teams-digest, jira, linear, github, clickup, hubspot, notion, http-json, slack-digest, webhook`,
         );
       }
 

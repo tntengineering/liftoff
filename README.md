@@ -117,28 +117,35 @@ LiftOff flips that with a **built-in zero-dependency MCP server** (wired automat
 ---
 
 <a id="zero-code-connectors"></a>
-## 🔌 Zero-Code Connectors & Alerts (GitHub, Jira, Linear, Teams, Slack, Notion, CRMs & APIs)
+## 🔌 Connect Anything: Zero-Code Connectors, Clay, SQL & Local MCP Sync
 
-Adding new data sources or notifications **requires zero code changes**. Type **`/connect`** in chat, pick from the dropdowns in `npm run setup`, or edit [`agent/connectors.json`](agent/connectors.json) (full guide in [`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md)):
+Adding new data sources, signed webhooks, or MCP tools **requires zero code changes**—and if your local Claude, Codex, Gemini, or Cursor already has MCP connectors configured, LiftOff **imports them into your cloud agent in 1 click** (full guide in [`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md)):
 
 | Integration Mode | Built-In Zero-Code Providers | How It Works |
 |---|---|---|
-| **Inbound Data Pollers (`sources`)** | **GitHub**, **Jira** (JQL), **Linear**, **Slack**, **ClickUp**, **HubSpot**, **Any REST JSON URL (`http-json`)** | Automatically polled on schedule, scrubbed for leaked secrets, and deduplicated via SQLite's SHA-256 cache before calling your model. |
+| **1-Click Local MCP Sync (`sync-local`)** | Any MCP server already in **Claude Code**, **Claude Desktop**, **Codex**, **Gemini CLI**, or **Cursor** | Copies your local MCPs into `agent/workspace/.mcp.json`, automatically scrubs hardcoded tokens into `${ENV_VAR}` + gitignored `.secrets.env`, and skips circular links. |
+| **Inbound Data Pollers (`sources`)** | **Clay**, **Gmail / Google Workspace**, **Microsoft 365 / Outlook**, **Zendesk**, **ServiceNow**, **GitHub**, **Jira** (JQL), **Linear**, **Slack**, **ClickUp**, **HubSpot**, **Any REST JSON URL** | Polled on schedule, scrubbed for leaked secrets, and deduplicated via SQLite's SHA-256 cache before calling your model. |
+| **Read-Only Databases (`sql-poll`)** | **PostgreSQL**, **MySQL**, **SQLite** | Enforces a strict read-only `SELECT` / `WITH` SQL guard (`default_transaction_read_only=on`) so agents safely answer live data questions without write risk. |
+| **Signed Inbound Webhooks (`/api/webhooks/inbound/:id`)** | **Clay** (HTTP API column), **GitHub**, **Slack Events** (`v0=`), **Stripe** (`t=,v1=`), **Custom HMAC-SHA256** | Verifies cryptographic signatures (`timingSafeEqual` + replay window), queues scrubbed events durably, and optionally triggers an immediate cloud run (`?trigger=1`). |
 | **Outbound Digests & Hooks (`notifications`)** | **Microsoft Teams**, **Slack** (Webhook or Bot), **Generic Outbound Webhook** (Zapier / Make / n8n / PagerDuty) | Posts action-required digests + priorities automatically when a scheduled or on-demand run completes. |
-| **1-Click Official MCP Tools (`--mcp`)** | **GitHub**, **Linear**, **Notion**, **Slack**, **HubSpot**, **ClickUp** | Writes `agent/workspace/.mcp.json` so `workspace` and `team` runs get interactive MCP tools—with tokens kept solely in RAM `tmpfs` via `/secrets`. |
+| **1-Click Official MCP Presets (`--mcp`)** | **Clay**, **PostgreSQL**, **Google Drive**, **Stripe**, **GitHub**, **Linear**, **Notion**, **Slack**, **HubSpot**, **ClickUp** | Writes `agent/workspace/.mcp.json` so `workspace` and `team` runs get interactive MCP tools—with tokens kept solely in RAM `tmpfs` via `/secrets`. |
 
-> **💬 Non-Technical? Just Ask in Chat or Use Dropdowns:**
-> - **In Chat:** *"Connect our Jira backlog and post urgent summaries to Microsoft Teams"* (or type **`/connect`**).
-> - **In Your Browser (`npm run setup`):** Pick **GitHub**, **Jira**, **Linear**, **Notion**, **Microsoft Teams**, **Slack**, or **Any JSON API** from a dropdown and click **Add Connector**.
+> **💬 Non-Technical? Just Ask in Chat or Click in Your Browser (`npm run setup`):**
+> - **Share Local Connectors:** Click **Import My Local Claude / Codex Connectors** in Setup (or ask *"Share my local Claude MCP connectors with my cloud agent"*).
+> - **Connect Clay, Gmail, Databases, or Trackers:** Ask *"Connect Clay so my agent enriches and answers questions on new leads"* or *"Connect unread Gmail & Zendesk tickets and post summaries to Teams"* (or type **`/connect`**).
+> - **`@Claude` in Slack vs. LiftOff:** Use `@Claude` in Slack when you want a reactive 1-off chat reply inside a thread. Use **LiftOff** when you need an agent that **wakes up on its own**, joins data across Clay + SQL + CRM + trackers into **90-day SQLite memory**, enforces a **Shared Team Playbook**, and updates a **permanent multiplayer app** without someone tagging a bot first.
 
 <details>
 <summary><strong>Developer CLI equivalent (optional)</strong></summary>
 
 ```bash
-npm run agent:connect -- github --target "acme/platform"
+npm run agent:connect -- sync-local
+npm run agent:connect -- clay
+npm run agent:connect -- gmail --target "is:unread label:vip"
+npm run agent:connect -- sql-postgres --target "SELECT id, title, summary FROM accounts WHERE arr > 50000"
 npm run agent:connect -- jira --target "project = ENG AND statusCategory != Done"
 npm run agent:connect -- teams-digest
-npm run agent:connect -- notion --mcp
+npm run agent:connect -- clay --mcp
 ```
 </details>
 
@@ -216,12 +223,15 @@ Opens **`http://127.0.0.1:8080/setup`** where you can import a local folder in 1
 
 LiftOff uses **zero cloud-specific SDKs** and **zero runtime npm dependencies**. Your agent, SQLite database, storage adapter (`local`, `gcs`, or S3-compatible `s3`), and optional UI are completely portable across providers:
 
-| Platform / Host | How It Runs Today | One-Line Deploy |
+| Platform / Host | Turnkey Provisioning & Storage | One-Line Deploy |
 |---|---|---|
-| **DigitalOcean / Hetzner / Lightsail / Linode / Any Linux VPS** | Runs scheduled agent + trigger watcher + optional UI directly on any Ubuntu/Debian box (with local disk or S3/Spaces/R2 sync) | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
 | **Google Cloud Platform (GCP)** | Free-tier eligible `e2-micro` runner VM + private GCS backups + optional Cloud Run Google Sign-In (IAP) UI | `./deploy/provision-gcp.sh` |
-| **Docker / Coolify / Portainer / Railway / Home Server** | Portable container + Compose stack running the dashboard and trigger watcher anywhere Docker runs | `docker compose up -d --build` |
-| **Cloudflare / Fly.io / Render / Vercel (Split UI)** | Sync state via **Cloudflare R2 / DigitalOcean Spaces / Fly Tigris** (`STORAGE_BACKEND=s3`) and gate the UI with **Cloudflare Access** or `UI_AUTH_TOKEN` | See [`docs/UI_DEPLOYMENT.md`](docs/UI_DEPLOYMENT.md) |
+| **DigitalOcean (Automated Droplet)** | Creates Ubuntu 24.04 Droplet via `doctl` or `DIGITALOCEAN_ACCESS_TOKEN` REST API + bootstraps systemd & UI | `./deploy/provision-digitalocean.sh` |
+| **Cloudflare (R2 + Containers)** | Creates `$0` zero-egress R2 bucket + generates & deploys `wrangler.containers.toml` gated by Cloudflare Access | `./deploy/provision-cloudflare.sh` |
+| **Fly.io (Machines + Tigris S3)** | Creates Fly App, provisions Tigris S3 (or Fly Volume), imports encrypted secrets, and deploys `fly.toml` | `./deploy/provision-fly.sh` |
+| **AWS Lightsail (+ S3 & SSM)** | Creates `$3.50–$5/mo` Lightsail Ubuntu 24.04 instance + optional S3 bucket & SSM SecureString secrets | `./deploy/provision-lightsail.sh` |
+| **Hetzner / Linode / Any SSH Linux VPS** | Deploys scheduled agent + trigger watcher + optional UI onto any existing Ubuntu/Debian server | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
+| **Docker / Coolify / Portainer / Railway** | Portable container + Compose stack running the dashboard and trigger watcher anywhere Docker runs | `docker compose up -d --build` |
 
 ---
 
@@ -316,12 +326,10 @@ flowchart LR
 <a id="roadmap"></a>
 ## 🗺️ Roadmap
 
-Today you can already deploy to **Google Cloud**, **any SSH Linux VPS** (DigitalOcean, Hetzner, Lightsail, Linode), **Docker Compose**, and any **S3/R2** host. Next up to make non-GCP cloud creation even more turnkey:
-
-- [ ] **Automated API Provisioners (`doctl` & Cloudflare):** 1-click VM/container creation on **DigitalOcean** and **Cloudflare Containers / Workers** without even creating a droplet first.
-- [ ] **Native Fly.io & AWS Lightsail CLI Provisioners:** Automated `flyctl` Machine + Tigris setup and 1-command AWS Lightsail + S3 + SSM setup.
+- [x] **Automated API Provisioners (`doctl` / API & Cloudflare):** Shipped! 1-command Droplet creation ([`deploy/provision-digitalocean.sh`](deploy/provision-digitalocean.sh)) and Cloudflare R2 + Containers provisioning ([`deploy/provision-cloudflare.sh`](deploy/provision-cloudflare.sh)).
+- [x] **Native Fly.io & AWS Lightsail CLI Provisioners:** Shipped! Automated `flyctl` Machine + Tigris S3 setup ([`deploy/provision-fly.sh`](deploy/provision-fly.sh)) and 1-command AWS Lightsail + S3 + SSM setup ([`deploy/provision-lightsail.sh`](deploy/provision-lightsail.sh)).
 - [x] **Zero-Code Connectors, Alerts & Drop-In Artifact Hosting:** Shipped! Built-in adapters for GitHub, Jira, Linear, Microsoft Teams, Slack, Notion MCP, ClickUp, HubSpot, REST JSON feeds, webhooks, and zero-build `.html`/`.jsx` Artifacts.
-- [ ] **More Zero-Code Connectors:** Native adapters for Gmail/Google Workspace, Microsoft 365/Outlook, Zendesk, ServiceNow, Postgres/MySQL read-only pollers, and inbound webhook signature verification.
+- [x] **Enterprise & GTM Connectors, Read-Only SQL, Signed Webhooks & Local MCP Sync:** Shipped! Native **Clay**, **Gmail/Google Workspace**, **Microsoft 365/Outlook**, **Zendesk**, **ServiceNow**, read-only **Postgres/MySQL/SQLite** pollers, cryptographic inbound webhook verification (`HMAC-SHA256` / Slack `v0=` / Stripe `v1=`), and 1-click local Claude/Codex MCP sharing (`sync-local`).
 
 ---
 

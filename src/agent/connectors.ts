@@ -1,8 +1,12 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { AgentConfig } from "../config.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
+import { readInboundWebhookEvents } from "../security/webhook-verify.ts";
 import type { AgentDatabase, AgentItemRecord, RunRecord } from "../storage/db.ts";
+import { createStorageAdapter } from "../storage/index.ts";
 import type { RawSignalItem } from "./collector.ts";
 
 export type ConnectorSourceSpec =
@@ -55,6 +59,71 @@ export type ConnectorSourceSpec =
       emailEnvVar?: string;
       tokenEnvVar?: string;
       jql?: string;
+      limit?: number;
+    }
+  | {
+      id: string;
+      type: "gmail";
+      enabled?: boolean;
+      tokenEnvVar?: string;
+      query?: string;
+      limit?: number;
+    }
+  | {
+      id: string;
+      type: "outlook";
+      enabled?: boolean;
+      tokenEnvVar?: string;
+      mailbox?: string;
+      filter?: string;
+      limit?: number;
+    }
+  | {
+      id: string;
+      type: "zendesk";
+      enabled?: boolean;
+      subdomain?: string;
+      baseUrl?: string;
+      emailEnvVar?: string;
+      tokenEnvVar?: string;
+      query?: string;
+      limit?: number;
+    }
+  | {
+      id: string;
+      type: "servicenow";
+      enabled?: boolean;
+      instanceUrl?: string;
+      tokenEnvVar?: string;
+      userEnvVar?: string;
+      passwordEnvVar?: string;
+      table?: string;
+      query?: string;
+      limit?: number;
+    }
+  | {
+      id: string;
+      type: "sql-poll";
+      enabled?: boolean;
+      engine: "postgres" | "mysql" | "sqlite";
+      connectionEnvVar?: string;
+      sqlitePath?: string;
+      query: string;
+      idColumn?: string;
+      titleColumn?: string;
+      textColumn?: string;
+      ownerColumn?: string;
+    }
+  | {
+      id: string;
+      type: "clay" | "inbound-webhook";
+      enabled?: boolean;
+      webhookSourceId?: string;
+      secretEnvVar?: string;
+      idField?: string;
+      titleField?: string;
+      textField?: string;
+      ownerField?: string;
       limit?: number;
     }
   | {
@@ -195,7 +264,154 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
       },
     },
   },
+  clay: {
+    id: "clay",
+    label: "Clay Enrichment & GTM Tables MCP",
+    requiredEnvVars: ["CLAY_API_KEY"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@clayhq/clay-mcp"],
+      env: {
+        CLAY_API_KEY: "${CLAY_API_KEY}",
+      },
+    },
+  },
+  postgres: {
+    id: "postgres",
+    label: "Read-Only PostgreSQL / Warehouse MCP",
+    requiredEnvVars: ["POSTGRES_READONLY_URL"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@modelcontextprotocol/server-postgres", "${POSTGRES_READONLY_URL}"],
+    },
+  },
+  gdrive: {
+    id: "gdrive",
+    label: "Google Drive & Workspace Docs MCP",
+    requiredEnvVars: ["GDRIVE_CREDENTIALS_PATH"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@modelcontextprotocol/server-gdrive"],
+      env: {
+        GDRIVE_CREDENTIALS_PATH: "${GDRIVE_CREDENTIALS_PATH}",
+      },
+    },
+  },
+  stripe: {
+    id: "stripe",
+    label: "Stripe Billing & Subscriptions MCP",
+    requiredEnvVars: ["STRIPE_RESTRICTED_KEY"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@stripe/mcp", "--tools=all"],
+      env: {
+        STRIPE_SECRET_KEY: "${STRIPE_RESTRICTED_KEY}",
+      },
+    },
+  },
 };
+
+const FORBIDDEN_SQL_KEYWORD_RE =
+  /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|LOAD_FILE)\b/i;
+
+/**
+ * Strictly validates that a `sql-poll` query is a single read-only `SELECT` or `WITH` statement.
+ */
+export function assertReadOnlySqlQuery(rawQuery: string): string {
+  const withoutComments = rawQuery
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/--.*$/gm, " ")
+    .trim()
+    .replace(/;+\s*$/, "")
+    .trim();
+
+  if (!withoutComments) {
+    throw new Error("SQL query cannot be empty.");
+  }
+  if (withoutComments.includes(";")) {
+    throw new Error("Multi-statement SQL queries (';') are rejected by the read-only SQL guard.");
+  }
+  if (!/^(SELECT|WITH)\b/i.test(withoutComments)) {
+    throw new Error("Only read-only SELECT / WITH queries are permitted in sql-poll connectors.");
+  }
+  if (FORBIDDEN_SQL_KEYWORD_RE.test(withoutComments)) {
+    throw new Error("Mutating or administrative SQL keyword rejected by the read-only SQL guard.");
+  }
+  return withoutComments;
+}
+
+async function resolveGmailAccessToken(tokenEnvVar?: string): Promise<string> {
+  const direct = (process.env[tokenEnvVar ?? "GMAIL_ACCESS_TOKEN"] ?? "").trim();
+  if (direct) return direct;
+
+  const clientId = (process.env.GMAIL_CLIENT_ID ?? "").trim();
+  const clientSecret = (process.env.GMAIL_CLIENT_SECRET ?? "").trim();
+  const refreshToken = (process.env.GMAIL_REFRESH_TOKEN ?? "").trim();
+  if (!clientId || !clientSecret || !refreshToken) {
+    throw new Error(
+      `Gmail connector requires ${tokenEnvVar ?? "GMAIL_ACCESS_TOKEN"} (or GMAIL_CLIENT_ID + GMAIL_CLIENT_SECRET + GMAIL_REFRESH_TOKEN).`,
+    );
+  }
+  const tokenUrl = (
+    process.env.GOOGLE_OAUTH_TOKEN_URL ?? "https://oauth2.googleapis.com/token"
+  ).trim();
+  const resp = await fetch(tokenUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: "refresh_token",
+    }).toString(),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!resp.ok) {
+    throw new Error(`Gmail OAuth refresh failed with HTTP ${resp.status}`);
+  }
+  const json = (await resp.json()) as { access_token?: string };
+  if (!json.access_token) {
+    throw new Error("Gmail OAuth token response did not contain access_token");
+  }
+  return json.access_token;
+}
+
+async function resolveMsGraphAccessToken(tokenEnvVar?: string): Promise<string> {
+  const direct = (process.env[tokenEnvVar ?? "MS_GRAPH_ACCESS_TOKEN"] ?? "").trim();
+  if (direct) return direct;
+
+  const tenantId = (process.env.MS_TENANT_ID ?? "").trim();
+  const clientId = (process.env.MS_CLIENT_ID ?? "").trim();
+  const clientSecret = (process.env.MS_CLIENT_SECRET ?? "").trim();
+  if (!tenantId || !clientId || !clientSecret) {
+    throw new Error(
+      `Microsoft 365 Outlook connector requires ${tokenEnvVar ?? "MS_GRAPH_ACCESS_TOKEN"} (or MS_TENANT_ID + MS_CLIENT_ID + MS_CLIENT_SECRET).`,
+    );
+  }
+  const tokenUrl = (
+    process.env.MS_OAUTH_TOKEN_URL ??
+    `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`
+  ).trim();
+  const resp = await fetch(tokenUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      scope: "https://graph.microsoft.com/.default",
+      grant_type: "client_credentials",
+    }).toString(),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!resp.ok) {
+    throw new Error(`Microsoft Graph OAuth token exchange failed with HTTP ${resp.status}`);
+  }
+  const json = (await resp.json()) as { access_token?: string };
+  if (!json.access_token) {
+    throw new Error("Microsoft Graph OAuth response did not contain access_token");
+  }
+  return json.access_token;
+}
 
 export function connectorsConfigPath(repoDir: string): string {
   return process.env.AGENT_CONNECTORS_FILE
@@ -294,6 +510,7 @@ function getNestedValue(obj: unknown, dotPath: string): unknown {
 async function fetchFromSource(
   src: ConnectorSourceSpec,
   _db: AgentDatabase,
+  config: AgentConfig,
 ): Promise<RawSignalItem[]> {
   if (src.enabled === false) return [];
 
@@ -615,6 +832,404 @@ async function fetchFromSource(
       });
     }
 
+    case "gmail": {
+      const token = await resolveGmailAccessToken(src.tokenEnvVar);
+      const apiBase = (process.env.GMAIL_API_BASE_URL ?? "https://gmail.googleapis.com")
+        .trim()
+        .replace(/\/+$/, "");
+      const q = src.query ?? "is:unread newer_than:2d";
+      const limit = Math.min(30, src.limit ?? 15);
+      const listResp = await fetch(
+        `${apiBase}/gmail/v1/users/me/messages?q=${encodeURIComponent(q)}&maxResults=${limit}`,
+        {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+          signal: AbortSignal.timeout(20_000),
+        },
+      );
+      if (!listResp.ok) {
+        throw new Error(`Gmail API list returned HTTP ${listResp.status}`);
+      }
+      const listJson = (await listResp.json()) as { messages?: Array<{ id?: string }> };
+      const items: RawSignalItem[] = [];
+      for (const m of listJson.messages ?? []) {
+        if (!m.id) continue;
+        const msgResp = await fetch(
+          `${apiBase}/gmail/v1/users/me/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`,
+          {
+            headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+            signal: AbortSignal.timeout(15_000),
+          },
+        );
+        if (!msgResp.ok) continue;
+        const msg = (await msgResp.json()) as {
+          id?: string;
+          snippet?: string;
+          internalDate?: string;
+          payload?: { headers?: Array<{ name?: string; value?: string }> };
+        };
+        const hdrs = Object.fromEntries(
+          (msg.payload?.headers ?? []).map((h) => [(h.name ?? "").toLowerCase(), h.value ?? ""]),
+        );
+        const subject = scrubSecrets(hdrs.subject || "(No subject)");
+        const from = scrubSecrets(hdrs.from || "gmail");
+        const iso = msg.internalDate
+          ? new Date(Number.parseInt(msg.internalDate, 10)).toISOString()
+          : new Date().toISOString();
+        const snippet = scrubSecrets((msg.snippet ?? subject).slice(0, 1200));
+        items.push({
+          id: `gmail-${msg.id ?? m.id}`,
+          title: subject,
+          source: "gmail",
+          status: "unread",
+          updatedAt: iso,
+          ownerHint: from,
+          evidence: [
+            {
+              id: `ev-gmail-${msg.id ?? m.id}`,
+              timestamp: iso,
+              author: from,
+              text: snippet,
+            },
+          ],
+        });
+      }
+      return items;
+    }
+
+    case "outlook": {
+      const token = await resolveMsGraphAccessToken(src.tokenEnvVar);
+      const graphBase = (process.env.MS_GRAPH_BASE_URL ?? "https://graph.microsoft.com")
+        .trim()
+        .replace(/\/+$/, "");
+      const mailboxPath = src.mailbox?.trim()
+        ? src.mailbox.startsWith("users/")
+          ? src.mailbox
+          : `users/${encodeURIComponent(src.mailbox)}`
+        : "me";
+      const limit = Math.min(40, src.limit ?? 15);
+      const filter = src.filter ?? "isRead eq false";
+      const url = `${graphBase}/v1.0/${mailboxPath}/messages?$top=${limit}&$select=id,subject,bodyPreview,from,receivedDateTime,webLink&$filter=${encodeURIComponent(filter)}`;
+      const resp = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!resp.ok) {
+        throw new Error(`Microsoft Graph Outlook API returned HTTP ${resp.status}`);
+      }
+      const body = (await resp.json()) as {
+        value?: Array<{
+          id?: string;
+          subject?: string;
+          bodyPreview?: string;
+          receivedDateTime?: string;
+          webLink?: string;
+          from?: { emailAddress?: { address?: string; name?: string } };
+        }>;
+      };
+      return (body.value ?? []).map((msg, idx) => {
+        const rawId = (msg.id ?? `${idx + 1}`).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
+        const sender =
+          msg.from?.emailAddress?.address || msg.from?.emailAddress?.name || "outlook";
+        const iso = msg.receivedDateTime ?? new Date().toISOString();
+        const subject = scrubSecrets(msg.subject || "(No subject)");
+        const preview = scrubSecrets((msg.bodyPreview || subject).slice(0, 1200));
+        return {
+          id: `m365-${rawId}`,
+          title: subject,
+          source: "outlook",
+          status: "unread",
+          updatedAt: iso,
+          ownerHint: scrubSecrets(sender),
+          url: msg.webLink,
+          evidence: [
+            {
+              id: `ev-m365-${rawId}`,
+              timestamp: iso,
+              author: scrubSecrets(sender),
+              text: preview,
+            },
+          ],
+        };
+      });
+    }
+
+    case "zendesk": {
+      const subdomain = (src.subdomain ?? process.env.ZENDESK_SUBDOMAIN ?? "").trim();
+      const baseUrl = (
+        src.baseUrl ??
+        process.env.ZENDESK_BASE_URL ??
+        (subdomain ? `https://${subdomain}.zendesk.com` : "")
+      )
+        .trim()
+        .replace(/\/+$/, "");
+      const email = (process.env[src.emailEnvVar ?? "ZENDESK_EMAIL"] ?? "").trim();
+      const token = (process.env[src.tokenEnvVar ?? "ZENDESK_API_TOKEN"] ?? "").trim();
+      if (!baseUrl || !email || !token) {
+        throw new Error(
+          `Connector "${src.id}" (zendesk) requires ZENDESK_SUBDOMAIN (or baseUrl), ZENDESK_EMAIL, and ZENDESK_API_TOKEN.`,
+        );
+      }
+      const query = src.query ?? "type:ticket status<solved";
+      const limit = Math.min(50, src.limit ?? 20);
+      const basic = Buffer.from(`${email}/token:${token}`, "utf8").toString("base64");
+      const resp = await fetch(
+        `${baseUrl}/api/v2/search.json?query=${encodeURIComponent(query)}&per_page=${limit}`,
+        {
+          headers: { Authorization: `Basic ${basic}`, Accept: "application/json" },
+          signal: AbortSignal.timeout(20_000),
+        },
+      );
+      if (!resp.ok) {
+        throw new Error(`Zendesk API returned HTTP ${resp.status}`);
+      }
+      const body = (await resp.json()) as {
+        results?: Array<{
+          id?: number | string;
+          subject?: string;
+          description?: string;
+          status?: string;
+          priority?: string;
+          updated_at?: string;
+        }>;
+      };
+      return (body.results ?? []).map((t) => {
+        const id = `zd-${t.id ?? "ticket"}`;
+        const iso = t.updated_at ?? new Date().toISOString();
+        const title = scrubSecrets(t.subject ?? id);
+        return {
+          id,
+          title,
+          source: "zendesk",
+          status: t.status ?? "open",
+          updatedAt: iso,
+          url: `${baseUrl}/agent/tickets/${t.id ?? ""}`,
+          evidence: [
+            {
+              id: `ev-${id}`,
+              timestamp: iso,
+              author: "zendesk",
+              text: scrubSecrets((t.description ?? title).slice(0, 1200)),
+            },
+          ],
+        };
+      });
+    }
+
+    case "servicenow": {
+      const instanceUrl = (src.instanceUrl ?? process.env.SERVICENOW_INSTANCE_URL ?? "")
+        .trim()
+        .replace(/\/+$/, "");
+      const bearer = (process.env[src.tokenEnvVar ?? "SERVICENOW_TOKEN"] ?? "").trim();
+      const user = (process.env[src.userEnvVar ?? "SERVICENOW_USER"] ?? "").trim();
+      const pass = (process.env[src.passwordEnvVar ?? "SERVICENOW_PASSWORD"] ?? "").trim();
+      if (!instanceUrl || (!bearer && (!user || !pass))) {
+        throw new Error(
+          `Connector "${src.id}" (servicenow) requires SERVICENOW_INSTANCE_URL and SERVICENOW_TOKEN (or SERVICENOW_USER + SERVICENOW_PASSWORD).`,
+        );
+      }
+      const table = (src.table ?? "incident").replace(/[^a-zA-Z0-9_]/g, "");
+      const query = src.query ?? "active=true^ORDERBYDESCsys_updated_on";
+      const limit = Math.min(50, src.limit ?? 20);
+      const authHeader = bearer
+        ? `Bearer ${bearer}`
+        : `Basic ${Buffer.from(`${user}:${pass}`, "utf8").toString("base64")}`;
+      const resp = await fetch(
+        `${instanceUrl}/api/now/table/${table}?sysparm_query=${encodeURIComponent(query)}&sysparm_limit=${limit}`,
+        {
+          headers: { Authorization: authHeader, Accept: "application/json" },
+          signal: AbortSignal.timeout(20_000),
+        },
+      );
+      if (!resp.ok) {
+        throw new Error(`ServiceNow API returned HTTP ${resp.status}`);
+      }
+      const body = (await resp.json()) as {
+        result?: Array<{
+          sys_id?: string;
+          number?: string;
+          short_description?: string;
+          description?: string;
+          state?: string;
+          sys_updated_on?: string;
+        }>;
+      };
+      return (body.result ?? []).map((r, idx) => {
+        const key = r.number || r.sys_id || `snow-${idx + 1}`;
+        const iso = r.sys_updated_on
+          ? new Date(r.sys_updated_on).toISOString()
+          : new Date().toISOString();
+        const title = scrubSecrets(r.short_description || key);
+        return {
+          id: key,
+          title,
+          source: `servicenow:${table}`,
+          status: r.state ?? "active",
+          updatedAt: iso,
+          evidence: [
+            {
+              id: `ev-${key.replace(/[^A-Za-z0-9_-]/g, "")}`,
+              timestamp: iso,
+              author: "servicenow",
+              text: scrubSecrets((r.description || title).slice(0, 1200)),
+            },
+          ],
+        };
+      });
+    }
+
+    case "sql-poll": {
+      const safeQuery = assertReadOnlySqlQuery(src.query);
+      let rows: Array<Record<string, unknown>> = [];
+
+      if (src.engine === "sqlite") {
+        const sqliteFile =
+          src.sqlitePath ??
+          (process.env[src.connectionEnvVar ?? "SQLITE_READONLY_PATH"] ?? "").trim();
+        if (!sqliteFile) {
+          throw new Error(`Connector "${src.id}" (sql-poll sqlite) requires sqlitePath or SQLITE_READONLY_PATH.`);
+        }
+        const resolvedPath = path.isAbsolute(sqliteFile)
+          ? sqliteFile
+          : path.resolve(config.repoDir, sqliteFile);
+        const roDb = new DatabaseSync(resolvedPath, { readOnly: true });
+        try {
+          rows = roDb.prepare(safeQuery).all() as Array<Record<string, unknown>>;
+        } finally {
+          roDb.close();
+        }
+      } else if (src.engine === "postgres") {
+        const connUrl = (process.env[src.connectionEnvVar ?? "POSTGRES_READONLY_URL"] ?? "").trim();
+        if (!connUrl) {
+          throw new Error(
+            `Connector "${src.id}" (sql-poll postgres) requires ${src.connectionEnvVar ?? "POSTGRES_READONLY_URL"}.`,
+          );
+        }
+        const wrapped = `SELECT COALESCE(json_agg(t), '[]'::json) FROM (${safeQuery}) t`;
+        const out = execFileSync(
+          "psql",
+          [connUrl, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", wrapped],
+          {
+            encoding: "utf8",
+            timeout: 25_000,
+            env: { ...process.env, PGOPTIONS: "-c default_transaction_read_only=on" },
+          },
+        ).trim();
+        rows = out ? (JSON.parse(out) as Array<Record<string, unknown>>) : [];
+      } else {
+        const connUrl = (process.env[src.connectionEnvVar ?? "MYSQL_READONLY_URL"] ?? "").trim();
+        if (!connUrl) {
+          throw new Error(
+            `Connector "${src.id}" (sql-poll mysql) requires ${src.connectionEnvVar ?? "MYSQL_READONLY_URL"}.`,
+          );
+        }
+        const out = execFileSync(
+          "mysql",
+          [
+            connUrl,
+            "--batch",
+            "--raw",
+            "--default-character-set=utf8mb4",
+            "-e",
+            `SET SESSION transaction_read_only = 1; ${safeQuery}`,
+          ],
+          { encoding: "utf8", timeout: 25_000 },
+        );
+        const lines = out.split(/\r?\n/).filter(Boolean);
+        if (lines.length >= 2) {
+          const cols = lines[0]!.split("\t");
+          rows = lines.slice(1).map((ln) => {
+            const vals = ln.split("\t");
+            return Object.fromEntries(cols.map((c, idx) => [c, vals[idx] ?? ""]));
+          });
+        }
+      }
+
+      const idCol = src.idColumn ?? "id";
+      const titleCol = src.titleColumn ?? "title";
+      const textCol = src.textColumn ?? "summary";
+      const ownerCol = src.ownerColumn ?? "owner";
+      const nowIso = new Date().toISOString();
+
+      return rows.slice(0, 100).map((row, idx) => {
+        const rawId = String(row[idCol] ?? `${src.id}-${idx + 1}`).replace(/[^A-Za-z0-9_-]/g, "-");
+        const title = scrubSecrets(
+          String(row[titleCol] ?? row.name ?? row.subject ?? rawId).slice(0, 180),
+        );
+        const detail = scrubSecrets(
+          String(row[textCol] ?? row.description ?? JSON.stringify(row)).slice(0, 1200),
+        );
+        return scrubJsonValue({
+          id: rawId,
+          title,
+          source: `sql:${src.engine}:${src.id}`,
+          status: String(row.status ?? "open"),
+          updatedAt: String(row.updated_at ?? row.updatedAt ?? nowIso),
+          ownerHint: row[ownerCol] ? String(row[ownerCol]) : undefined,
+          evidence: [
+            {
+              id: `ev-${rawId}`,
+              timestamp: nowIso,
+              author: `sql:${src.engine}`,
+              text: detail,
+            },
+          ],
+        });
+      });
+    }
+
+    case "clay":
+    case "inbound-webhook": {
+      const sourceKey = src.webhookSourceId ?? (src.type === "clay" ? "clay" : src.id);
+      const storage = createStorageAdapter(config);
+      const events = await readInboundWebhookEvents({
+        dataDir: config.dataDir,
+        storage,
+        sourceId: sourceKey,
+      });
+      const limit = Math.min(100, src.limit ?? 40);
+      const recent = events.slice(-limit);
+      const idField = src.idField ?? "id";
+      const titleField = src.titleField ?? "company_name";
+      const textField = src.textField ?? "summary";
+      const ownerField = src.ownerField ?? "owner";
+
+      return recent.map((ev) => {
+        const p = ev.payload;
+        const customId = p[idField] ?? p.domain ?? p.email ?? p.lead_id ?? ev.eventId;
+        const cleanId = `${src.type}-${String(customId).replace(/[^A-Za-z0-9_.-]/g, "-")}`;
+        const title = scrubSecrets(
+          String(
+            p[titleField] ??
+              p.title ??
+              p.name ??
+              p.full_name ??
+              p.company ??
+              p.email ??
+              cleanId,
+          ).slice(0, 160),
+        );
+        const detail = scrubSecrets(
+          String(p[textField] ?? p.notes ?? JSON.stringify(p)).slice(0, 1500),
+        );
+        return scrubJsonValue({
+          id: cleanId,
+          title,
+          source: src.type === "clay" ? "clay" : `webhook:${sourceKey}`,
+          status: String(p.status ?? "enriched"),
+          updatedAt: ev.receivedAt,
+          ownerHint: p[ownerField] ? String(p[ownerField]) : undefined,
+          evidence: [
+            {
+              id: `ev-${ev.eventId.replace(/[^A-Za-z0-9_-]/g, "")}`,
+              timestamp: ev.receivedAt,
+              author: src.type,
+              text: detail,
+            },
+          ],
+        });
+      });
+    }
+
     case "http-json": {
       const headers: Record<string, string> = { Accept: "application/json" };
       if (src.authEnvVar) {
@@ -683,7 +1298,7 @@ export async function collectConfiguredConnectorSignals(
 
   const allItems: RawSignalItem[] = [];
   for (const src of enabledSources) {
-    const batch = await fetchFromSource(src, db);
+    const batch = await fetchFromSource(src, db, config);
     allItems.push(...batch);
   }
   return {

@@ -203,8 +203,11 @@ export function renderSetupWizardPage(opts: {
     </section>
 
     <section class="card">
-      <h2>3. Zero-Code Connectors &amp; Alerts (Chat, Project Trackers, CRMs &amp; APIs)</h2>
-      <p style="margin:0 0 10px;font-size:14px;color:#475569;">Add data sources, Slack / Microsoft Teams digests, or official MCP tools without touching code (saved to <code>agent/connectors.json</code> &amp; <code>agent/workspace/.mcp.json</code>).</p>
+      <h2>3. Zero-Code Connectors &amp; Local MCP Sync (Connect Anything)</h2>
+      <p style="margin:0 0 10px;font-size:14px;color:#475569;">Already have MCP tools or connectors set up in your local Claude, Codex, Gemini, or Cursor? Share them with your cloud agent in 1 click (API keys are automatically scrubbed out of Git into <code>.secrets.env</code>), or pick any built-in connector below.</p>
+      <form method="POST" action="/setup/sync-local-mcps" style="margin:0 0 14px;">
+        <button type="submit" class="btn btn-dark">Import My Local Claude / Codex Connectors &rarr;</button>
+      </form>
       ${
         activeConnectorBadges.length > 0
           ? `<div style="margin-bottom:12px;font-size:13px;color:#1e3a8a;"><strong>Configured:</strong> ${escapeHtml(activeConnectorBadges.join(" • "))}</div>`
@@ -213,12 +216,21 @@ export function renderSetupWizardPage(opts: {
       <form method="POST" action="/setup/add-connector" style="display:flex;gap:10px;flex-wrap:wrap;">
         <select name="connector_kind" style="flex:1;min-width:220px;">
           <optgroup label="Inbound Data Sources (Zero-Code)">
+            <option value="clay">Clay Enriched Leads/Tables Webhook (INBOUND_WEBHOOK_SECRET)</option>
+            <option value="gmail">Google Workspace / Gmail Unread Threads (GMAIL_ACCESS_TOKEN)</option>
+            <option value="outlook">Microsoft 365 / Outlook Unread Mail (MS_GRAPH_ACCESS_TOKEN)</option>
+            <option value="zendesk">Zendesk Support Tickets (ZENDESK_API_TOKEN)</option>
+            <option value="servicenow">ServiceNow Incidents (SERVICENOW_TOKEN)</option>
             <option value="github">GitHub Issues &amp; PRs (GITHUB_TOKEN)</option>
             <option value="jira">Jira Issues via JQL (JIRA_API_TOKEN)</option>
             <option value="linear">Linear Active Issues (LINEAR_API_KEY)</option>
             <option value="slack">Slack Channel Reader (SLACK_READ_TOKEN)</option>
             <option value="clickup">ClickUp List Tasks (CLICKUP_API_TOKEN)</option>
             <option value="hubspot">HubSpot CRM Tickets/Deals (HUBSPOT_ACCESS_TOKEN)</option>
+            <option value="sql-postgres">Read-Only PostgreSQL Poller (POSTGRES_READONLY_URL)</option>
+            <option value="sql-mysql">Read-Only MySQL Poller (MYSQL_READONLY_URL)</option>
+            <option value="sql-sqlite">Read-Only SQLite Poller (SQLITE_READONLY_PATH)</option>
+            <option value="inbound-webhook">Signed Inbound Webhook (HMAC-SHA256 / Slack / Stripe)</option>
             <option value="http-json">Any REST JSON API / Feed URL</option>
           </optgroup>
           <optgroup label="Outbound Alerts &amp; Digests">
@@ -227,6 +239,10 @@ export function renderSetupWizardPage(opts: {
             <option value="webhook-out">Outbound Webhook (Zapier / Make / n8n / PagerDuty)</option>
           </optgroup>
           <optgroup label="1-Click Official MCP Servers (Workspace Tools)">
+            <option value="mcp:clay">Clay Enrichment &amp; GTM MCP</option>
+            <option value="mcp:postgres">PostgreSQL / Warehouse Read-Only MCP</option>
+            <option value="mcp:gdrive">Google Drive &amp; Docs MCP</option>
+            <option value="mcp:stripe">Stripe Billing MCP</option>
             <option value="mcp:slack">Slack Workspace MCP</option>
             <option value="mcp:clickup">ClickUp MCP</option>
             <option value="mcp:hubspot">HubSpot CRM MCP</option>
@@ -235,7 +251,7 @@ export function renderSetupWizardPage(opts: {
             <option value="mcp:notion">Notion MCP</option>
           </optgroup>
         </select>
-        <input type="text" name="connector_target" placeholder="Channel ID (C0123...), ClickUp List ID, owner/repo, or URL" style="flex:1;min-width:220px;" />
+        <input type="text" name="connector_target" placeholder="Query / JQL / Channel ID / owner/repo / SELECT ... / URL" style="flex:1;min-width:220px;" />
         <button type="submit" class="btn btn-outline">Add Connector</button>
       </form>
     </section>
@@ -371,10 +387,10 @@ export function renderSetupWizardPage(opts: {
         </form>
         <a href="/" class="btn btn-outline">Open Dashboard Preview</a>
       </div>
-      <p style="margin:0 0 16px;font-size:13px;color:#475569;"><strong>Tip:</strong> Clicking <em>Connect My Local Claude / Codex / Gemini</em> lets your everyday desktop &amp; terminal chats read your cloud agent's already-analyzed SQLite findings (what's late, blocked, or completed) in milliseconds—instead of re-pulling Slack &amp; ClickUp from scratch!</p>
-      <p style="margin:0;font-size:14px;color:#334155;"><strong>Ready to put it in the cloud?</strong> Open <code>claude</code> or <code>codex</code> in this folder and type:</p>
+      <p style="margin:0 0 16px;font-size:13px;color:#475569;"><strong>Tip:</strong> Clicking <em>Connect My Local Claude / Codex / Gemini</em> lets your everyday desktop &amp; terminal chats read your cloud agent's already-analyzed SQLite findings in milliseconds—instead of re-querying every tool from scratch!</p>
+      <p style="margin:0;font-size:14px;color:#334155;"><strong>Ready to put it in the cloud (Google Cloud, DigitalOcean, Cloudflare, Fly.io, or AWS Lightsail)?</strong> Open <code>claude</code> or <code>codex</code> in this folder and type:</p>
       <pre class="prompt-box">/launch</pre>
-      <p style="margin:8px 0 0;font-size:13px;color:#64748b;">(Or paste: <em>"Read ONBOARDING.md and deploy my saved settings to Google Cloud step by step."</em>)</p>
+      <p style="margin:8px 0 0;font-size:13px;color:#64748b;">(Or paste: <em>"Deploy my saved agent to DigitalOcean / Google Cloud / Fly.io step by step."</em>)</p>
     </section>
   </div>
 </body>
