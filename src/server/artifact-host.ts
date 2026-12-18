@@ -103,6 +103,43 @@ window.liftoff = {
     window.location.href = '/?run=' + encodeURIComponent(runId);
   }
 };
+// Native compatibility shim for Claude Artifacts' persistent storage API (window.storage),
+// upgraded so shared form inputs ALSO persist in cloud storage and feed scheduled AI runs!
+window.storage = {
+  get: async function (key, shared) {
+    const r = await fetch('/api/artifact-storage?key=' + encodeURIComponent(String(key)) + '&shared=' + Boolean(shared), {
+      headers: { 'Accept': 'application/json' }
+    });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('Storage get failed: ' + r.status);
+    return r.json();
+  },
+  set: async function (key, value, shared) {
+    const r = await fetch('/api/artifact-storage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ key: String(key), value: String(value), shared: Boolean(shared) })
+    });
+    if (!r.ok) throw new Error('Storage set failed: ' + r.status);
+    return r.json();
+  },
+  delete: async function (key, shared) {
+    const r = await fetch('/api/artifact-storage?key=' + encodeURIComponent(String(key)) + '&shared=' + Boolean(shared), {
+      method: 'DELETE',
+      headers: { 'Accept': 'application/json' }
+    });
+    if (!r.ok) throw new Error('Storage delete failed: ' + r.status);
+    return r.json();
+  },
+  list: async function (prefix, shared) {
+    const p = prefix ? '&prefix=' + encodeURIComponent(String(prefix)) : '';
+    const r = await fetch('/api/artifact-storage?list=1&shared=' + Boolean(shared) + p, {
+      headers: { 'Accept': 'application/json' }
+    });
+    if (!r.ok) throw new Error('Storage list failed: ' + r.status);
+    return r.json();
+  }
+};
 </script>`;
 }
 

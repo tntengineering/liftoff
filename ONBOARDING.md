@@ -46,15 +46,18 @@ Then ask:
   - Write clear rules in `agent/RUBRIC.md`, `agent/workspace/CLAUDE.md` + `AGENTS.md` + `GEMINI.md`, and customize `src/agent/collector.ts`!
   - If they want an **Orchestrator + Implementers + QA Reviewer** workflow (or want to mix Claude, Codex, and Gemini across roles), set `AGENT_MODE="team"` and configure `agent/team.json` and `agent/roles/*.md`! *(Tip: If running 3+ heavy parallel implementers, recommend `GCE_MACHINE_TYPE="e2-small"` or `"e2-medium"`.)*
 
-### Step 3: Schedule & Dashboard Preferences
-Ask:
-> *"How often should it run (for example: 'Every weekday at 8:30am Eastern' or 'Every hour'), and would you like a private Google Sign-In web dashboard where you or teammates can view runs and click 'Run Now'?"*
+### Step 3: Schedule & Smart UI Recommendation (Keep It Optional & Opinionated!)
+Ask when it should run—and **proactively recommend** whether they even need a Web Dashboard based on what they described in Step 2:
+- **If it's a lightweight alert, digest, or background sync** (e.g. watching a Slack channel for urgent issues or posting a daily 5-bullet summary to `#revops`):
+  > *"How often should this run (e.g. 'Every 15 minutes during business hours' or 'Weekdays at 8:30am')? Also, since this is mainly an alert/digest, I recommend skipping a separate web dashboard (`UI_ENABLED=false`) and sending updates straight to Slack so nobody has another tab to check—unless you'd also like a shared team board?"*
+- **If it's a multiplayer triage queue, client tracker, or imported Claude Artifact** (e.g. Engineering Desk, Client Retention tracker, or Growth Lead Queue where 2+ people filter items, submit context forms, claim `@owners`, or review 90-day history):
+  > *"How often should this run (e.g. 'Every weekday at 7:00am'), and should I turn on the private Google Sign-In Team App (`UI_ENABLED=true`) so your teammates can view live history, assign owners, and submit context notes that feed tomorrow's AI run?"*
 
 - Convert their plain-English schedule automatically via:
   ```bash
   node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<their phrase>" --timezone "<their timezone>"
   ```
-- If they want the web dashboard, ask which email addresses should have access (`UI_ADMIN_EMAILS`). If they don't want a UI, set `UI_ENABLED="false"`.
+- If they want the web dashboard, ask which email addresses should have access (`UI_ADMIN_EMAILS`). If they don't need a UI, set `UI_ENABLED="false"` (and pass `--no-ui` during deploy!).
 
 ### Step 4: Save & Practice Run on Their Computer
 1. Write `agent.config.env` cleanly.

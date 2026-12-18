@@ -48,6 +48,7 @@ export const STORAGE_KEYS = {
   teamState: "multiplayer/team.json",
   sharedPlaybook: "multiplayer/playbook.json",
   sharedArtifact: "multiplayer/artifact.json",
+  artifactKv: "multiplayer/artifact-kv.json",
   viewRemixRequest: "multiplayer/remix-request.json",
   latestHtml: "latest/report.html",
   latestData: "latest/data.json",

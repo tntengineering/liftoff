@@ -46,6 +46,9 @@ import {
 } from "./artifact-host.ts";
 import { authenticateRequest, type TeamMemberRole } from "./auth.ts";
 import {
+  deleteArtifactKvEntry,
+  getArtifactKvEntry,
+  listArtifactKvKeys,
   loadSharedArtifactState,
   loadSharedPlaybook,
   loadTeamMultiplayerState,
@@ -59,6 +62,7 @@ import {
   restoreSharedPlaybookVersion,
   saveSharedArtifactVersion,
   saveSharedPlaybookVersion,
+  setArtifactKvEntry,
   SHARED_VIEW_PRESETS,
   upsertTeamMember,
 } from "./multiplayer.ts";
@@ -748,6 +752,79 @@ export async function startUiServer(opts: {
           redirect(res, `/agents?flash=${encodeURIComponent(`Note: ${msg}`)}`);
         }
         return;
+      }
+
+      // Native Claude Artifact `window.storage` persistence endpoint (personal + shared scopes)
+      if (pathname === "/api/artifact-storage") {
+        const shared = reqUrl.searchParams.get("shared") === "true";
+        if (req.method === "GET") {
+          if (reqUrl.searchParams.get("list") === "1") {
+            const prefix = reqUrl.searchParams.get("prefix") ?? undefined;
+            const resList = await listArtifactKvKeys(storage, config, {
+              prefix,
+              shared,
+              viewerEmail: viewer.email,
+            });
+            sendJson(res, 200, resList, corsOrigin);
+            return;
+          }
+          const key = reqUrl.searchParams.get("key") ?? "";
+          const entry = await getArtifactKvEntry(storage, config, {
+            key,
+            shared,
+            viewerEmail: viewer.email,
+          });
+          if (!entry) {
+            sendJson(res, 404, { error: "Key not found" }, corsOrigin);
+            return;
+          }
+          sendJson(res, 200, entry, corsOrigin);
+          return;
+        }
+        if (req.method === "POST") {
+          const parsed = JSON.parse(await readRequestBody(req)) as {
+            key?: string;
+            value?: string;
+            shared?: boolean;
+          };
+          const writeShared = Boolean(parsed.shared);
+          if (writeShared && !viewer.canEdit) {
+            sendJson(
+              res,
+              403,
+              { error: "Forbidden — editor or admin role required to write shared storage" },
+              corsOrigin,
+            );
+            return;
+          }
+          const saved = await setArtifactKvEntry(storage, config, {
+            key: String(parsed.key ?? ""),
+            value: String(parsed.value ?? ""),
+            shared: writeShared,
+            viewerEmail: viewer.email,
+          });
+          sendJson(res, 200, saved, corsOrigin);
+          return;
+        }
+        if (req.method === "DELETE") {
+          if (shared && !viewer.canEdit) {
+            sendJson(
+              res,
+              403,
+              { error: "Forbidden — editor or admin role required to delete shared storage" },
+              corsOrigin,
+            );
+            return;
+          }
+          const key = reqUrl.searchParams.get("key") ?? "";
+          const deleted = await deleteArtifactKvEntry(storage, config, {
+            key,
+            shared,
+            viewerEmail: viewer.email,
+          });
+          sendJson(res, 200, deleted, corsOrigin);
+          return;
+        }
       }
 
       if (req.method === "GET" && pathname === "/api/team") {

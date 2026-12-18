@@ -167,8 +167,9 @@ export default function DailyOpsArtifact({ data, liftoff }) {
 }
 ```
 
-### Built-In URL Parameters & JSON Endpoints
-- **`GET /`** — Renders your custom Artifact with a slim top bar containing a **90-day historical run selector**, links to `/items` (CSV export) & `/memory`, viewer identity, and a **Run Now** button.
+### Built-In URL Parameters, JSON Endpoints & Native `window.storage` Compatibility
+- **100% Compatible with Claude's `window.storage` API:** If your existing Claude Artifact (e.g. a Client Retention tracker with a context form) calls `await window.storage.get(key, shared)` / `await window.storage.set(key, value, shared)`, it works **unmodified** in LiftOff (`/api/artifact-storage`)! Even better: unlike Claude (where `window.storage` is isolated from Claude Memory, unreachable by Scheduled Tasks, and permanently deleted if an Artifact is unpublished), LiftOff persists `window.storage` durably in cloud storage and **automatically feeds shared form entries into your scheduled AI runs**!
+- **`GET /`** — Renders your custom Artifact with a slim top bar containing a **90-day historical run selector**, links to `/items` (CSV export), `/team`, `/memory`, & `/agents`, viewer identity, and a **Run Now** button.
 - **`GET /?chromeless=1`** — Renders your custom Artifact full-bleed with zero LiftOff top bar (ideal for wallboard TVs or Notion/iframe embeds).
 - **`GET /?native=1`** — Views LiftOff's built-in standard dashboard anytime without deleting your Artifact.
 - **`GET /api/data?run=<optional-run-id>`** — Returns `{ agentName, viewer, run, runs, items, annotations, pipelineStatus }` as JSON.

@@ -28,7 +28,7 @@ import {
   writeWorkspaceMemorySnapshot,
 } from "./memory.ts";
 import { renderStandaloneReportHtml } from "./report.ts";
-import { loadSharedPlaybook } from "../server/multiplayer.ts";
+import { formatSharedArtifactKvForPrompt, loadSharedPlaybook } from "../server/multiplayer.ts";
 import { getUniqueTeamClis, loadTeamSpec, runMultiAgentTeam } from "./team.ts";
 
 export interface EvaluatedSignalOutput {
@@ -198,11 +198,15 @@ export async function runAgentPipeline(opts: {
       );
 
       const sharedPlaybook = await loadSharedPlaybook(storage, config);
-      const baseRubric =
+      const artifactFormContext = await formatSharedArtifactKvForPrompt(storage, config);
+      const rawBaseRubric =
         sharedPlaybook.content ||
         (fs.existsSync(config.rubricPath)
           ? fs.readFileSync(config.rubricPath, "utf8")
           : "Evaluate each item priority, owner, next_step, and summary grounded in evidence.");
+      const baseRubric = artifactFormContext
+        ? `${rawBaseRubric.trim()}\n\n${artifactFormContext}`
+        : rawBaseRubric;
 
       const memoryContext = buildEffectiveRubricAndContext({
         db,

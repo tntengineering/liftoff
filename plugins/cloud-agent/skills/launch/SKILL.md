@@ -49,9 +49,11 @@ Then ask one friendly question at a time:
    - If they already have a **Claude Artifact** (`.html` or `.jsx`/`.tsx`) they want updated daily, run `npm run agent:artifact -- "<file>"` (or save their Artifact code into `agent/artifact/`) and wire `window.__LIFTOFF_DATA__` so LiftOff hosts it live at `/`!
    - If they want to pull from **Slack, ClickUp, HubSpot, Linear, GitHub, Notion, or any JSON API** (or post Slack/webhook digests) with zero code changes, run `npm run agent:connect -- <provider> ...`!
    - Otherwise, adapt `agent/RUBRIC.md`, `agent/workspace/`, and/or `src/agent/collector.ts` automatically!
-2. **Schedule & Optional Web Dashboard:**
-   - *"How often should it run (for example: 'Weekdays at 8:30am Eastern' or 'Every hour'), and would you like a private Google Sign-In web dashboard where you or teammates can view runs and click 'Run Now'?"*
-   - If they want the dashboard, ask which email addresses should have access.
+2. **Schedule & Smart UI Recommendation (Proactively Suggest Headless vs. Team App!):**
+   - Ask how often it should run (e.g. *"Weekdays at 8:30am Eastern"* or *"Every hour"*), **AND give a clear recommendation on the optional UI**:
+     - **Recommend NO Web UI (`UI_ENABLED="false"` + Slack/webhook digest via `/connect`)** when the agent is a simple alert, watchdog, or daily briefing—so they don't get an unnecessary dashboard tab!
+     - **Recommend enabling the Shared Team App (`UI_ENABLED="true"`)** when 2+ teammates need to triage queues (like an Engineering Desk), submit client context forms (like a Client Retention Artifact), claim `@owners`, inspect 90-day SQLite trends, or share a read-only scorecard with execs/clients.
+   - If enabling the Team App, ask which email addresses should start as Owners/Admins (`UI_ADMIN_EMAILS`).
 
 ### Phase 3: Save Settings & Practice Run on Their Computer
 1. Write `agent.config.env` cleanly (resolving `AGENT_SCHEDULE_ONCALENDAR` via `node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<phrase>" --timezone "<tz>"`).

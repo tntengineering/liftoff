@@ -827,3 +827,150 @@ export async function remixSharedViewWithAi(opts: {
     message: `Published Shared View v${saved.versionNumber} ("${saved.summary}") — live for everyone!`,
   };
 }
+
+// --- Native Claude Artifact `window.storage` Compatibility Store (Bridged to AI Runs!) ---
+export interface ArtifactKvRecord {
+  value: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface ArtifactKvStoreState {
+  shared: Record<string, ArtifactKvRecord>;
+  personal: Record<string, Record<string, ArtifactKvRecord>>;
+}
+
+export async function loadArtifactKvStore(
+  storage: StorageAdapter,
+  config: AgentConfig,
+): Promise<ArtifactKvStoreState> {
+  return readJsonFromStorageOrLocal<ArtifactKvStoreState>(
+    storage,
+    config,
+    STORAGE_KEYS.artifactKv,
+    "artifact-kv.json",
+    { shared: {}, personal: {} },
+  );
+}
+
+export async function getArtifactKvEntry(
+  storage: StorageAdapter,
+  config: AgentConfig,
+  opts: { key: string; shared: boolean; viewerEmail: string },
+): Promise<{ key: string; value: string; shared: boolean } | null> {
+  const store = await loadArtifactKvStore(storage, config);
+  const bucket = opts.shared
+    ? store.shared
+    : (store.personal[opts.viewerEmail.toLowerCase()] ?? {});
+  const entry = bucket[opts.key];
+  if (!entry) return null;
+  return { key: opts.key, value: entry.value, shared: opts.shared };
+}
+
+export async function listArtifactKvKeys(
+  storage: StorageAdapter,
+  config: AgentConfig,
+  opts: { prefix?: string; shared: boolean; viewerEmail: string },
+): Promise<{ keys: string[]; prefix?: string; shared: boolean }> {
+  const store = await loadArtifactKvStore(storage, config);
+  const bucket = opts.shared
+    ? store.shared
+    : (store.personal[opts.viewerEmail.toLowerCase()] ?? {});
+  const allKeys = Object.keys(bucket);
+  const keys = opts.prefix ? allKeys.filter((k) => k.startsWith(opts.prefix!)) : allKeys;
+  return { keys, prefix: opts.prefix, shared: opts.shared };
+}
+
+export async function setArtifactKvEntry(
+  storage: StorageAdapter,
+  config: AgentConfig,
+  opts: { key: string; value: string; shared: boolean; viewerEmail: string },
+): Promise<{ key: string; value: string; shared: boolean }> {
+  const cleanKey = opts.key.trim().slice(0, 200);
+  if (!cleanKey) throw new Error("Storage key cannot be empty");
+  const cleanValue = scrubSecrets(opts.value.slice(0, 32_768));
+
+  const store = await loadArtifactKvStore(storage, config);
+  const rec: ArtifactKvRecord = {
+    value: cleanValue,
+    updatedBy: opts.viewerEmail,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (opts.shared) {
+    store.shared[cleanKey] = rec;
+  } else {
+    const emailKey = opts.viewerEmail.toLowerCase();
+    store.personal[emailKey] = store.personal[emailKey] ?? {};
+    store.personal[emailKey]![cleanKey] = rec;
+  }
+
+  await writeJsonToStorageAndLocal(
+    storage,
+    config,
+    STORAGE_KEYS.artifactKv,
+    "artifact-kv.json",
+    store,
+  );
+
+  if (opts.shared) {
+    await recordTeamActivity(storage, config, {
+      actorEmail: opts.viewerEmail,
+      kind: "note",
+      summary: `Saved shared Artifact context "${cleanKey}"`,
+    });
+  }
+
+  return { key: cleanKey, value: cleanValue, shared: opts.shared };
+}
+
+export async function deleteArtifactKvEntry(
+  storage: StorageAdapter,
+  config: AgentConfig,
+  opts: { key: string; shared: boolean; viewerEmail: string },
+): Promise<{ key: string; deleted: boolean; shared: boolean }> {
+  const store = await loadArtifactKvStore(storage, config);
+  let existed = false;
+  if (opts.shared) {
+    existed = opts.key in store.shared;
+    delete store.shared[opts.key];
+  } else {
+    const emailKey = opts.viewerEmail.toLowerCase();
+    if (store.personal[emailKey]) {
+      existed = opts.key in store.personal[emailKey]!;
+      delete store.personal[emailKey]![opts.key];
+    }
+  }
+  await writeJsonToStorageAndLocal(
+    storage,
+    config,
+    STORAGE_KEYS.artifactKv,
+    "artifact-kv.json",
+    store,
+  );
+  return { key: opts.key, deleted: existed, shared: opts.shared };
+}
+
+/**
+ * Formats shared `window.storage` entries saved inside an imported Claude Artifact (e.g. a Client
+ * Retention context form) so scheduled cloud AI runs automatically see and act on them!
+ */
+export async function formatSharedArtifactKvForPrompt(
+  storage: StorageAdapter,
+  config: AgentConfig,
+  maxChars = 2_400,
+): Promise<string> {
+  const store = await loadArtifactKvStore(storage, config);
+  const entries = Object.entries(store.shared);
+  if (entries.length === 0) return "";
+
+  const lines: string[] = ["## Shared Team Form Context (Saved via Artifact UI)"];
+  let total = lines[0]!.length;
+  for (const [k, rec] of entries.slice(0, 30)) {
+    const line = `- [${k}] (by ${rec.updatedBy}): ${scrubSecrets(rec.value).replace(/\s+/g, " ").slice(0, 300)}`;
+    if (total + line.length > maxChars) break;
+    lines.push(line);
+    total += line.length;
+  }
+  return lines.join("\n");
+}

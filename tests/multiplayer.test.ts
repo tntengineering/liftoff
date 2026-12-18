@@ -223,6 +223,43 @@ describe("True Team Multiplayer (Roles, Assignments, Shared Playbook, Shared Vie
         ).json()) as { playbook: { content: string; versionsCount: number } };
         assert.ok(afterRestoreApi.playbook.content.includes("# Initial Growth Playbook"));
         assert.equal(afterRestoreApi.playbook.versionsCount, 3);
+
+        // 7. Native Claude Artifact `window.storage` compatibility (shared form context feeds into AI runs!)
+        const kvSetResp = await fetch(`${baseUrl}/api/artifact-storage`, {
+          method: "POST",
+          headers: { ...sarahHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            key: "client:acme-corp",
+            value: "CFO transition underway — pause upsell outreach until Jan 15",
+            shared: true,
+          }),
+        });
+        assert.equal(kvSetResp.status, 200);
+
+        // Viewer can read shared `window.storage`, but cannot overwrite shared keys
+        const kvGetVp = await fetch(
+          `${baseUrl}/api/artifact-storage?key=client%3Aacme-corp&shared=true`,
+          { headers: vpHeaders },
+        );
+        assert.equal(kvGetVp.status, 200);
+        const kvGetBody = (await kvGetVp.json()) as { value: string };
+        assert.ok(kvGetBody.value.includes("CFO transition underway"));
+
+        const kvBlockedVp = await fetch(`${baseUrl}/api/artifact-storage`, {
+          method: "POST",
+          headers: { ...vpHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ key: "client:acme-corp", value: "tamper", shared: true }),
+        });
+        await kvBlockedVp.text();
+        assert.equal(kvBlockedVp.status, 403);
+
+        // Next scheduled cloud run automatically ingests the new `window.storage` client context (cache invalidated!)
+        const thirdRun = await runAgentPipeline({
+          config,
+          runId: "20261220T070000Z",
+        });
+        assert.equal(thirdRun.status, "completed");
+        assert.equal(thirdRun.evaluatedCount, 3);
       } finally {
         await ui.close();
       }
