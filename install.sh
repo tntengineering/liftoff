@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# LiftOff by TNT Growth — 1-Command Installer (`install.sh`)
+# LiftOff 1-Command Installer (`install.sh`)
 #
-# Installs LiftOff's Claude Code, OpenAI Codex, and Google Gemini skills locally
-# and optionally scaffolds a new autonomous cloud agent workspace in ~/CloudAgents.
+# Installs LiftOff across Node.js, Python, Go, or Rust and scaffolds a 24/7
+# cloud agent workspace in ~/CloudAgents (plus Claude/Codex/Gemini MCP skills).
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash
@@ -14,20 +14,6 @@ set -euo pipefail
 AGENT_NAME="${1:-}"
 INSTALL_HOME="${LIFTOFF_HOME:-${HOME}/.liftoff/runtime}"
 REPO_URL="${LIFTOFF_REPO_URL:-https://github.com/tntengineering/liftoff.git}"
-
-if ! command -v node >/dev/null 2>&1; then
-  echo "Error: Node.js >= 22.13.0 is required (install via https://nodejs.org or 'brew install node')." >&2
-  exit 1
-fi
-
-NODE_OK="$(node -e '
-  const [maj, min] = process.versions.node.split(".").map(Number);
-  process.stdout.write(maj > 22 || (maj === 22 && min >= 13) ? "yes" : "no");
-')"
-if [[ "${NODE_OK}" != "yes" ]]; then
-  echo "Error: LiftOff requires Node.js >= 22.13.0 (built-in node:sqlite). Current: $(node -v)" >&2
-  exit 1
-fi
 
 mkdir -p "$(dirname "${INSTALL_HOME}")"
 if [[ -d "${INSTALL_HOME}/.git" ]]; then
@@ -41,8 +27,30 @@ else
   curl -fsSL "https://github.com/tntengineering/liftoff/archive/refs/heads/main.tar.gz" | tar -xz --strip-components=1 -C "${INSTALL_HOME}"
 fi
 
-if [[ -n "${AGENT_NAME}" ]]; then
-  node --experimental-strip-types "${INSTALL_HOME}/src/cli.ts" bootstrap "${AGENT_NAME}"
+NODE_OK="no"
+if command -v node >/dev/null 2>&1; then
+  NODE_OK="$(node -e '
+    const [maj, min] = process.versions.node.split(".").map(Number);
+    process.stdout.write(maj > 22 || (maj === 22 && min >= 13) ? "yes" : "no");
+  ' 2>/dev/null || echo "no")"
+fi
+
+if [[ "${NODE_OK}" == "yes" ]]; then
+  if [[ -n "${AGENT_NAME}" ]]; then
+    exec node --experimental-strip-types "${INSTALL_HOME}/src/cli.ts" bootstrap "${AGENT_NAME}"
+  else
+    exec node --experimental-strip-types "${INSTALL_HOME}/src/cli.ts" install-skills
+  fi
+elif command -v python3 >/dev/null 2>&1; then
+  PYTHONPATH="${INSTALL_HOME}/python" exec python3 -m liftoff_runtime.cli bootstrap "${AGENT_NAME:-My Cloud Agent}"
+elif command -v go >/dev/null 2>&1; then
+  mkdir -p "${HOME}/.local/bin"
+  (cd "${INSTALL_HOME}" && go build -o "${HOME}/.local/bin/liftoff" ./cmd/liftoff)
+  exec "${HOME}/.local/bin/liftoff" bootstrap "${AGENT_NAME:-My Cloud Agent}"
+elif command -v cargo >/dev/null 2>&1; then
+  (cd "${INSTALL_HOME}" && cargo build --release)
+  exec "${INSTALL_HOME}/target/release/liftoff" bootstrap "${AGENT_NAME:-My Cloud Agent}"
 else
-  node --experimental-strip-types "${INSTALL_HOME}/src/cli.ts" install-skills
+  echo "Error: Install Node.js >= 22.13, Python >= 3.10, Go >= 1.22, or Rust (cargo) to run LiftOff." >&2
+  exit 1
 fi

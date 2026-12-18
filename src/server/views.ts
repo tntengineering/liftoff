@@ -213,11 +213,18 @@ function pageShell(opts: {
     }
     .topbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--text-secondary); }
     .theme-btn {
-      min-height: 40px; padding: 0 12px; border-radius: 2px;
+      min-height: 44px; padding: 4px; border-radius: 2px;
       border: 1px solid var(--outline-strong); background: var(--bg-surface);
-      color: var(--text-primary); font-family: var(--font-mono); font-size: 0.78rem;
+      color: var(--text-primary); display: inline-flex; align-items: center; gap: 3px;
     }
-    .theme-btn:hover { background: var(--bg-subtle); }
+    .theme-btn:hover { background: var(--bg-subtle); border-color: var(--text-primary); }
+    .theme-icon-slot {
+      width: 34px; height: 34px; border-radius: 2px;
+      display: inline-flex; align-items: center; justify-content: center;
+      color: var(--text-secondary);
+    }
+    :root:not([data-theme="dark"]) .theme-btn .theme-slot-sun { background: var(--bg-inverse); color: var(--text-inverse); }
+    [data-theme="dark"] .theme-btn .theme-slot-moon { background: var(--bg-inverse); color: var(--text-inverse); }
 
     .container { width: 100%; max-width: 1140px; margin: 0 auto; padding: 32px 16px 64px; }
     @media (min-width: 640px) { .container { padding: 40px 36px 72px; } }
@@ -326,7 +333,26 @@ function pageShell(opts: {
         </div>
         <div class="topbar-right">
           <a class="btn btn-secondary" href="/?refresh=1">Sync Latest</a>
-          <button type="button" class="theme-btn" id="theme-toggle" aria-pressed="false">Dark theme</button>
+          <button type="button" class="theme-btn" id="theme-toggle" aria-label="Switch to dark theme" aria-pressed="false" title="Switch light and dark theme">
+            <span class="theme-icon-slot theme-slot-sun" aria-hidden="true">
+              <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4.2" />
+                <line x1="12" y1="2.5" x2="12" y2="5" />
+                <line x1="12" y1="19" x2="12" y2="21.5" />
+                <line x1="2.5" y1="12" x2="5" y2="12" />
+                <line x1="19" y1="12" x2="21.5" y2="12" />
+                <line x1="5.3" y1="5.3" x2="7.1" y2="7.1" />
+                <line x1="16.9" y1="16.9" x2="18.7" y2="18.7" />
+                <line x1="18.7" y1="5.3" x2="16.9" y2="7.1" />
+                <line x1="7.1" y1="16.9" x2="5.3" y2="18.7" />
+              </svg>
+            </span>
+            <span class="theme-icon-slot theme-slot-moon" aria-hidden="true">
+              <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20.5 14.4A8.5 8.5 0 0 1 9.6 3.5a8.5 8.5 0 1 0 10.9 10.9Z" />
+              </svg>
+            </span>
+          </button>
         </div>
       </header>
       <main id="main-content" class="container">
@@ -342,7 +368,7 @@ function pageShell(opts: {
         var isDark = document.documentElement.getAttribute("data-theme") === "dark";
         if (btn) {
           btn.setAttribute("aria-pressed", isDark ? "true" : "false");
-          btn.textContent = isDark ? "Light theme" : "Dark theme";
+          btn.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
         }
       }
       syncTheme();

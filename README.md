@@ -199,14 +199,25 @@ Parallel threads in Codex Desktop or Claude Desktop require you at the keyboard.
 <a id="zero-github-quickstart"></a>
 ## Quickstart (No GitHub Account Required)
 
-### 1. Prompt Claude Desktop, Codex, Claude Code, or Gemini Directly (No Browser Wizard Needed)
+### 1. Paste Into Claude, Codex, or Gemini (No Terminal Required)
 Every setup and management action works directly in chat. Paste into **Claude Desktop** (Cowork or regular MCP chat), **Codex** (Desktop or CLI), **Claude Code**, or **Gemini CLI**:
-> *"Install LiftOff (`github.com/tntengineering/liftoff`) and create a cloud agent for me."*
+> *"Install LiftOff (`github.com/tntengineering/liftoff`) and create a 24/7 cloud agent for me."*
 
-Or run the 1-line bootstrapper once (auto-installs skills and registers `liftoff_configure_agent` + `liftoff_manage_accounts` MCP tools in Claude Desktop, Codex, Claude Code, and Gemini):
+Or install from your terminal using **Node (`npx`)**, **Python (`uvx` / `pip`)**, **Go (`go install`)**, **Rust (`cargo install`)**, or **`curl`** (zero third-party runtime dependencies across all four runtimes):
 ```bash
+# Node.js (>= 22.13, built-in node:sqlite)
 npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
-# Or via curl:
+
+# Python (>= 3.10, built-in sqlite3)
+uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"
+
+# Go (>= 1.22, ~4 MB static binary + low-RAM VM trigger daemon)
+go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff bootstrap "My Cloud Agent"
+
+# Rust (zero external crates, native std binary)
+cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"
+
+# Universal shell installer (auto-detects Node, Python, Go, or Rust)
 curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"
 ```
 

@@ -8,7 +8,7 @@ export default defineConfig({
     starlight({
       title: "LiftOff",
       description:
-        "Open-source Node.js runtime, SQLite memory, and MCP server for 24/7 cloud AI agents on flat-rate subscriptions or open-weight models.",
+        "Open-source Node, Python, Go, and Rust runtime, SQLite memory, and MCP server for 24/7 cloud AI agents on flat-rate subscriptions or open-weight models.",
       social: [
         {
           icon: "github",
@@ -19,6 +19,7 @@ export default defineConfig({
       customCss: ["./src/styles/custom.css"],
       components: {
         ThemeProvider: "./src/components/ThemeProvider.astro",
+        ThemeSelect: "./src/components/ThemeSelect.astro",
         SiteTitle: "./src/components/SiteTitle.astro",
       },
       expressiveCode: {

@@ -1,0 +1,90 @@
+<button
+  type="button"
+  class="liftoff-theme-switch"
+  aria-label="Switch to dark theme"
+  aria-pressed="false"
+  title="Switch light and dark theme"
+>
+  <span class="theme-icon-slot theme-slot-sun" aria-hidden="true">
+    <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="4.2" />
+      <line x1="12" y1="2.5" x2="12" y2="5" />
+      <line x1="12" y1="19" x2="12" y2="21.5" />
+      <line x1="2.5" y1="12" x2="5" y2="12" />
+      <line x1="19" y1="12" x2="21.5" y2="12" />
+      <line x1="5.3" y1="5.3" x2="7.1" y2="7.1" />
+      <line x1="16.9" y1="16.9" x2="18.7" y2="18.7" />
+      <line x1="18.7" y1="5.3" x2="16.9" y2="7.1" />
+      <line x1="7.1" y1="16.9" x2="5.3" y2="18.7" />
+    </svg>
+  </span>
+  <span class="theme-icon-slot theme-slot-moon" aria-hidden="true">
+    <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20.5 14.4A8.5 8.5 0 0 1 9.6 3.5a8.5 8.5 0 1 0 10.9 10.9Z" />
+    </svg>
+  </span>
+</button>
+
+<script is:inline>
+  (() => {
+    const syncSwitches = () => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.querySelectorAll(".liftoff-theme-switch").forEach((btn) => {
+        btn.setAttribute("aria-pressed", isDark ? "true" : "false");
+        btn.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
+      });
+    };
+    document.querySelectorAll(".liftoff-theme-switch").forEach((btn) => {
+      if (btn.getAttribute("data-bound") === "1") return;
+      btn.setAttribute("data-bound", "1");
+      btn.addEventListener("click", () => {
+        const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try {
+          localStorage.setItem("starlight-theme", next);
+          localStorage.setItem("liftoff-theme", next);
+        } catch {}
+        syncSwitches();
+      });
+    });
+    syncSwitches();
+  })();
+</script>
+
+<style>
+  .liftoff-theme-switch {
+    min-height: 44px;
+    padding: 4px;
+    border-radius: 2px;
+    border: 1px solid var(--sl-color-gray-4);
+    background: var(--sl-color-black);
+    color: var(--sl-color-white);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    transition: background-color 180ms cubic-bezier(0.4, 0, 0, 1), border-color 180ms cubic-bezier(0.4, 0, 0, 1);
+  }
+  .liftoff-theme-switch:hover {
+    background: var(--sl-color-gray-6);
+    border-color: var(--sl-color-white);
+  }
+  .theme-icon-slot {
+    width: 32px;
+    height: 32px;
+    border-radius: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--sl-color-gray-3);
+    transition: background-color 180ms cubic-bezier(0.4, 0, 0, 1), color 180ms cubic-bezier(0.4, 0, 0, 1);
+  }
+  :global(:root:not([data-theme="dark"])) .liftoff-theme-switch .theme-slot-sun {
+    background: var(--sl-color-white);
+    color: var(--sl-color-black);
+  }
+  :global(:root[data-theme="dark"]) .liftoff-theme-switch .theme-slot-moon {
+    background: var(--sl-color-white);
+    color: var(--sl-color-black);
+  }
+</style>

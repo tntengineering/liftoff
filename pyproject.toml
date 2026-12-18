@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "liftoff-agent"
+version = "0.3.0"
+description = "LiftOff Python runtime & CLI for 24/7 cloud AI agents on flat-rate subscriptions or open-weight models with built-in SQLite memory."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["liftoff", "claude", "codex", "gemini", "ollama", "mcp", "sqlite", "agents"]
+
+[project.urls]
+Homepage = "https://tntengineering.github.io/liftoff/"
+Repository = "https://github.com/tntengineering/liftoff"
+
+[project.scripts]
+liftoff = "liftoff_runtime.cli:main"
+liftoff-py = "liftoff_runtime.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "python"}
+packages = ["liftoff_runtime"]

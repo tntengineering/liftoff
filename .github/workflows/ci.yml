@@ -55,7 +55,42 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Syntax-check deployment shell scripts
-        run: bash -n deploy/*.sh deploy/admin/*.sh plugins/cloud-agent/scripts/*.sh
+        run: bash -n install.sh deploy/*.sh deploy/admin/*.sh plugins/cloud-agent/scripts/*.sh
 
       - name: Validate Docker image build
         run: docker build -t agent-starter:ci .
+
+  polyglot-runtimes:
+    name: Validate Python, Go & Rust Runtimes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Validate Python runtime (built-in sqlite3, doctor, bootstrap & failsafe)
+        run: |
+          PYTHONPATH=python python3 -m liftoff_runtime.cli doctor
+          PYTHONPATH=python python3 -m liftoff_runtime.cli bootstrap "Py Agent" --dir /tmp/py-agent
+          test -f /tmp/py-agent/agent.config.env
+          (cd /tmp/py-agent && PYTHONPATH="$GITHUB_WORKSPACE/python" python3 -m liftoff_runtime.cli run --dry-run)
+          PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c cloudflare --dry-run
+          if PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c digitalocean --dry-run; then exit 1; fi
+
+      - name: Validate Go static binary build & CLI
+        run: |
+          go build -o /tmp/liftoff-go ./cmd/liftoff
+          /tmp/liftoff-go doctor
+          /tmp/liftoff-go bootstrap "Go Agent" --dir /tmp/go-agent
+          test -f /tmp/go-agent/agent.config.env
+          (cd /tmp/go-agent && /tmp/liftoff-go run --dry-run)
+          /tmp/liftoff-go deploy -c aws --dry-run
+          if /tmp/liftoff-go deploy -c hetzner --dry-run; then exit 1; fi
+
+      - name: Validate Rust zero-crate binary build & CLI
+        run: |
+          cargo build --release
+          ./target/release/liftoff doctor
+          ./target/release/liftoff bootstrap "Rust Agent" --dir /tmp/rust-agent
+          test -f /tmp/rust-agent/agent.config.env
+          ./target/release/liftoff deploy -c azure --dry-run
+          if ./target/release/liftoff deploy -c linode --dry-run; then exit 1; fi

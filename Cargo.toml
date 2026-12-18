@@ -1,0 +1,14 @@
+[package]
+name = "liftoff"
+version = "0.3.0"
+edition = "2021"
+description = "LiftOff Rust native CLI & low-memory runner for 24/7 subscription and open-weight cloud AI agents."
+license = "MIT"
+repository = "https://github.com/tntengineering/liftoff"
+homepage = "https://tntengineering.github.io/liftoff/"
+
+[[bin]]
+name = "liftoff"
+path = "runtimes/rust/src/main.rs"
+
+[dependencies]

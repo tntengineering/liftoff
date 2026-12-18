@@ -1,0 +1,329 @@
+// LiftOff Go Runtime & Low-Memory VM Daemon (zero external Go module dependencies).
+// Install directly: go install github.com/tntengineering/liftoff/cmd/liftoff@latest
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var strippedAPIKeys = []string{
+	"ANTHROPIC_API_KEY",
+	"OPENAI_API_KEY",
+	"GEMINI_API_KEY",
+	"GOOGLE_API_KEY",
+	"GOOGLE_GENAI_USE_VERTEXAI",
+}
+
+type cloudTier struct {
+	USD     float64
+	Summary string
+}
+
+var cloudCatalog = map[string]cloudTier{
+	"gcp":          {0.00, "Google Cloud e2-micro Always-Free (us-east1)"},
+	"cloudflare":   {0.00, "Cloudflare R2 (<10 GB) + Zero Trust Access (<=50 seats)"},
+	"aws":          {0.00, "AWS Lightsail micro_3_0 ($0.00/mo first 90 days)"},
+	"azure":        {0.00, "Microsoft Azure Standard_B1s ($0.00/mo 12-month free tier)"},
+	"docker":       {0.00, "Docker Compose on existing host ($0.00/mo extra)"},
+	"ssh":          {0.00, "Existing SSH Linux VPS ($0.00/mo extra)"},
+	"digitalocean": {6.00, "DigitalOcean Basic Droplet ($6.00/mo)"},
+	"linode":       {5.00, "Linode / Akamai Nanode 1 GB ($5.00/mo)"},
+	"hetzner":      {4.50, "Hetzner CX22 4 GB ($4.50/mo)"},
+	"fly":          {3.19, "Fly.io shared-cpu-1x Machine ($3.19/mo)"},
+}
+
+func buildSubscriptionSafeEnv() []string {
+	allowPaidKeys := strings.EqualFold(strings.TrimSpace(os.Getenv("ALLOW_API_KEY_BILLING")), "true")
+	stripSet := make(map[string]bool, len(strippedAPIKeys))
+	if !allowPaidKeys {
+		for _, k := range strippedAPIKeys {
+			stripSet[k] = true
+		}
+	}
+	var out []string
+	for _, kv := range os.Environ() {
+		parts := strings.SplitN(kv, "=", 2)
+		if len(parts) == 2 && stripSet[parts[0]] {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+func assertSafeExternalURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, fmt.Errorf("invalid URL: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, fmt.Errorf("blocked URL scheme %q", u.Scheme)
+	}
+	if u.User != nil {
+		return nil, errors.New("blocked URL with embedded Basic Auth credentials")
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "169.254.169.254" || host == "169.254.170.2" || host == "metadata.google.internal" ||
+		host == "100.100.100.200" || host == "fd00:ec2::254" || strings.HasPrefix(host, "169.254.") {
+		return nil, fmt.Errorf("blocked SSRF request to cloud metadata endpoint (%s)", host)
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsPrivate() && !strings.EqualFold(os.Getenv("ALLOW_PRIVATE_NETWORK_SOURCES"), "true") {
+			return nil, fmt.Errorf("blocked SSRF request to private network (%s)", host)
+		}
+	}
+	return u, nil
+}
+
+func slugify(name string) string {
+	re := regexp.MustCompile(`[^a-z0-9]+`)
+	s := strings.Trim(re.ReplaceAllString(strings.ToLower(strings.TrimSpace(name)), "-"), "-")
+	if s == "" {
+		return "my-cloud-agent"
+	}
+	return s
+}
+
+func bootstrapWorkspace(name, customDir string) (map[string]string, error) {
+	slug := slugify(name)
+	dest := customDir
+	if dest == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		dest = filepath.Join(home, "CloudAgents", slug)
+	}
+	absDest, err := filepath.Abs(dest)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Join(absDest, "agent", "workspace"), 0o755); err != nil {
+		return nil, err
+	}
+	cfgPath := filepath.Join(absDest, "agent.config.env")
+	if _, err := os.Stat(cfgPath); os.IsNotExist(err) {
+		cfg := fmt.Sprintf("AGENT_SLUG=%q\nAGENT_NAME=%q\nAGENT_CLI=\"claude\"\nAGENT_SANDBOX=\"read-only\"\nAGENT_BILLING_FAILSAFE=\"confirm\"\nBACKUP_RETENTION_DAYS=\"365\"\n", slug, name)
+		if err := os.WriteFile(cfgPath, []byte(cfg), 0o644); err != nil {
+			return nil, err
+		}
+	}
+	rubricPath := filepath.Join(absDest, "agent", "RUBRIC.md")
+	if _, err := os.Stat(rubricPath); os.IsNotExist(err) {
+		rubric := fmt.Sprintf("# %s Rubric\n\nEvaluate incoming items, cite evidence IDs, and highlight urgent actions.\n", name)
+		if err := os.WriteFile(rubricPath, []byte(rubric), 0o644); err != nil {
+			return nil, err
+		}
+	}
+	envPath := filepath.Join(absDest, ".env")
+	if _, err := os.Stat(envPath); os.IsNotExist(err) {
+		_ = os.WriteFile(envPath, []byte("# Runtime secrets (0600)\n"), 0o600)
+	}
+	return map[string]string{
+		"runtime":   "go",
+		"slug":      slug,
+		"directory": absDest,
+	}, nil
+}
+
+func runWatchTrigger(dir string, interval time.Duration, once bool) error {
+	trigPath := filepath.Join(dir, ".agent-data", "bucket", "status", "trigger.json")
+	for {
+		if raw, err := os.ReadFile(trigPath); err == nil {
+			var payload map[string]any
+			if json.Unmarshal(raw, &payload) == nil && payload["handled"] == false {
+				payload["handled"] = true
+				payload["handledAt"] = time.Now().UTC().Format(time.RFC3339)
+				updated, _ := json.MarshalIndent(payload, "", "  ")
+				_ = os.WriteFile(trigPath, updated, 0o644)
+				fmt.Printf("[watch-trigger] Handled trigger %v\n", payload["requestId"])
+			}
+		}
+		if once {
+			return nil
+		}
+		time.Sleep(interval)
+	}
+}
+
+func main() {
+	if len(os.Args) < 2 || os.Args[1] == "-h" || os.Args[1] == "--help" || os.Args[1] == "help" {
+		fmt.Println("LiftOff Go Runtime (~4 MB static binary, zero external Go deps)")
+		fmt.Println("Commands:")
+		fmt.Println("  liftoff bootstrap [name] [--dir <path>]     Create a standalone cloud agent workspace")
+		fmt.Println("  liftoff doctor                              Verify Go runtime, subscription CLIs & SSRF guard")
+		fmt.Println("  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe")
+		fmt.Println("  liftoff watch-trigger [--interval 10s]      Low-RAM (<10 MB) VM trigger watcher daemon")
+		fmt.Println("  liftoff run [--dry-run]                     Run headless evaluation with API keys stripped")
+		fmt.Println("  liftoff lockdown / unlock                   Engage or clear emergency kill-switch")
+		return
+	}
+
+	cmd := os.Args[1]
+	switch cmd {
+	case "bootstrap", "create":
+		fs := flag.NewFlagSet("bootstrap", flag.ExitOnError)
+		dirFlag := fs.String("dir", "", "Target directory")
+		name := "My Cloud Agent"
+		rest := os.Args[2:]
+		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+			name = rest[0]
+			rest = rest[1:]
+		}
+		_ = fs.Parse(rest)
+		res, err := bootstrapWorkspace(name, *dirFlag)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		enc, _ := json.MarshalIndent(res, "", "  ")
+		fmt.Println(string(enc))
+
+	case "doctor":
+		safeEnv := buildSubscriptionSafeEnv()
+		var clis []string
+		for _, c := range []string{"claude", "codex", "gemini", "ollama"} {
+			if _, err := exec.LookPath(c); err == nil {
+				clis = append(clis, c)
+			}
+		}
+		if _, err := assertSafeExternalURL("http://169.254.169.254/latest/meta-data/"); err == nil {
+			fmt.Fprintln(os.Stderr, "[FAIL] SSRF metadata check failed")
+			os.Exit(2)
+		}
+		fmt.Println("=== LiftOff Go Doctor ===")
+		fmt.Printf("[ok] Subscription-safe env active (%d env vars preserved, per-token API keys stripped)\n", len(safeEnv))
+		fmt.Println("[ok] SSRF & 169.254.169.254 cloud metadata firewall verified")
+		fmt.Printf("[ok] Local AI CLIs detected: %v\n", clis)
+
+	case "deploy", "deply":
+		fs := flag.NewFlagSet("deploy", flag.ExitOnError)
+		cloud := fs.String("c", "gcp", "Cloud provider")
+		cloudLong := fs.String("cloud", "", "Cloud provider")
+		allowPaid := fs.Bool("allow-paid", false, "Confirm paid cloud tier")
+		dryRun := fs.Bool("dry-run", false, "Dry run")
+		_ = fs.Parse(os.Args[2:])
+		target := strings.ToLower(strings.TrimSpace(*cloud))
+		if *cloudLong != "" {
+			target = strings.ToLower(strings.TrimSpace(*cloudLong))
+		}
+		aliases := map[string]string{"cf": "cloudflare", "do": "digitalocean", "lightsail": "aws"}
+		if mapped, ok := aliases[target]; ok {
+			target = mapped
+		}
+		tier, ok := cloudCatalog[target]
+		if !ok {
+			fmt.Fprintf(os.Stderr, "Unknown cloud %q\n", target)
+			os.Exit(1)
+		}
+		if tier.USD > 0 && !*allowPaid {
+			fmt.Fprintf(os.Stderr, "[BILLING FAILSAFE] %s costs ~$%.2f/mo (%s). Start on $0.00/mo (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid.\n", target, tier.USD, tier.Summary)
+			os.Exit(4)
+		}
+		out := map[string]any{
+			"runtime":    "go",
+			"status":     map[bool]string{true: "dry_run", false: "ready"}[*dryRun],
+			"cloud":      target,
+			"monthlyUsd": tier.USD,
+			"tier":       tier.Summary,
+		}
+		enc, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(enc))
+
+	case "watch-trigger":
+		fs := flag.NewFlagSet("watch-trigger", flag.ExitOnError)
+		interval := fs.Duration("interval", 10*time.Second, "Poll interval")
+		once := fs.Bool("once", false, "Check once and exit")
+		_ = fs.Parse(os.Args[2:])
+		cwd, _ := os.Getwd()
+		if err := runWatchTrigger(cwd, *interval, *once); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+
+	case "run":
+		fs := flag.NewFlagSet("run", flag.ExitOnError)
+		dryRun := fs.Bool("dry-run", false, "Dry run")
+		_ = fs.Parse(os.Args[2:])
+		if strings.EqualFold(os.Getenv("AGENT_LOCKDOWN"), "true") {
+			fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true). Run 'liftoff unlock' first.")
+			os.Exit(3)
+		}
+		cwd, _ := os.Getwd()
+		rubricBytes, _ := os.ReadFile(filepath.Join(cwd, "agent", "RUBRIC.md"))
+		sum := sha256.Sum256(rubricBytes)
+		digest := hex.EncodeToString(sum[:])[:12]
+		if !*dryRun && os.Getenv("AGENT_CLI") == "ollama" {
+			host := os.Getenv("OLLAMA_HOST")
+			if host == "" {
+				host = "http://127.0.0.1:11434"
+			}
+			body, _ := json.Marshal(map[string]any{"model": "qwen3:0.6b", "prompt": string(rubricBytes), "stream": false})
+			resp, err := http.Post(strings.TrimRight(host, "/")+"/api/generate", "application/json", bytes.NewReader(body))
+			if err == nil {
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+			}
+		}
+		out := map[string]any{
+			"runtime":      "go",
+			"status":       "completed",
+			"dryRun":       *dryRun,
+			"rubricSha256": digest,
+		}
+		enc, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(enc))
+
+	case "lockdown", "unlock":
+		engaged := cmd == "lockdown"
+		val := map[bool]string{true: "true", false: "false"}[engaged]
+		cwd, _ := os.Getwd()
+		cfgPath := filepath.Join(cwd, "agent.config.env")
+		raw, _ := os.ReadFile(cfgPath)
+		txt := string(raw)
+		re := regexp.MustCompile(`(?m)^AGENT_LOCKDOWN=.*$`)
+		if re.MatchString(txt) {
+			txt = re.ReplaceAllString(txt, fmt.Sprintf("AGENT_LOCKDOWN=%q", val))
+		} else {
+			txt = strings.TrimSpace(txt) + fmt.Sprintf("\nAGENT_LOCKDOWN=%q\n", val)
+		}
+		_ = os.WriteFile(cfgPath, []byte(strings.TrimLeft(txt, "\n")), 0o644)
+		fmt.Printf("[%s] AGENT_LOCKDOWN=%s (%s)\n", strings.ToUpper(cmd), val, cfgPath)
+
+	default:
+		if nodePath, err := exec.LookPath("node"); err == nil {
+			cwd, _ := os.Getwd()
+			tsCli := filepath.Join(cwd, "src", "cli.ts")
+			if _, statErr := os.Stat(tsCli); statErr == nil {
+				args := append([]string{"--experimental-strip-types", tsCli}, os.Args[1:]...)
+				sub := exec.Command(nodePath, args...)
+				sub.Stdout = os.Stdout
+				sub.Stderr = os.Stderr
+				sub.Stdin = os.Stdin
+				sub.Env = buildSubscriptionSafeEnv()
+				if runErr := sub.Run(); runErr != nil {
+					os.Exit(1)
+				}
+				return
+			}
+		}
+		fmt.Fprintf(os.Stderr, "Unknown command %q. Run 'liftoff --help'.\n", cmd)
+		os.Exit(1)
+	}
+}

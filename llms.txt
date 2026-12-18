@@ -1,6 +1,6 @@
 # LiftOff
 
-> Open-source Node.js (>= 22.13, zero runtime npm dependencies, built-in node:sqlite) runtime, MCP server, and skill platform for running 24/7 cloud AI agents on flat-rate subscriptions (Claude, ChatGPT Codex, Google Gemini) or open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode).
+> Open-source Node.js (>= 22.13, built-in node:sqlite), Python (>= 3.10, stdlib sqlite3), Go (>= 1.22, static binary), and Rust (native std) runtime, MCP server, and skill platform for running 24/7 cloud AI agents on flat-rate subscriptions (Claude, ChatGPT Codex, Google Gemini) or open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode) with zero third-party runtime dependencies.
 
 - Website: https://tntengineering.github.io/liftoff/
 - Repository: https://github.com/tntengineering/liftoff
@@ -28,9 +28,18 @@
 ## Bootstrap Commands
 
 ```bash
-# Install skills + wire local MCP server + create agent folder:
+# Node.js (npx):
 npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
 
-# Or via curl:
+# Python (uvx):
+uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"
+
+# Go:
+go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff bootstrap "My Cloud Agent"
+
+# Rust:
+cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"
+
+# Universal shell installer:
 curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"
 ```

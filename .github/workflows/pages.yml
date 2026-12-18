@@ -193,19 +193,36 @@ jobs:
                 throw new Error("Isometric multi-agent stage filter did not activate");
               }
 
-              // Theme toggle switches cleanly between light and dark
+              // Theme toggle renders both Sun and Moon icons and switches cleanly between light and dark
+              if (!(await page.$("#theme-toggle .theme-icon-sun")) || !(await page.$("#theme-toggle .theme-icon-moon"))) {
+                throw new Error("Expected both .theme-icon-sun and .theme-icon-moon inside #theme-toggle");
+              }
               await page.click("#theme-toggle");
               const darkTheme = await page.getAttribute("html", "data-theme");
               if (darkTheme !== "dark") throw new Error("Expected dark theme after click");
+              if (!(await page.$("#theme-toggle .theme-icon-sun")) || !(await page.$("#theme-toggle .theme-icon-moon"))) {
+                throw new Error("Theme toggle overwrote sun/moon SVG icons on click");
+              }
               await page.click("#theme-toggle");
               const lightTheme = await page.getAttribute("html", "data-theme");
               if (lightTheme !== "light") throw new Error("Expected light theme after second click");
 
-              // Hero install tabs update command
-              await page.click("#install-tab-npx");
-              const npxText = await page.textContent("#install-code");
-              if (!npxText || !npxText.includes("npx --yes github:tntengineering/liftoff")) {
-                throw new Error("Install npx tab failed");
+              // Hero dual-track launch card: first-class Chat Prompt + Node, Python, Go, Rust & curl CLI tabs
+              if (!(await page.isVisible("#hero-prompt-code")) || !(await page.isVisible("#copy-prompt-btn"))) {
+                throw new Error("Expected first-class chat prompt track (#hero-prompt-code + #copy-prompt-btn) visible in hero");
+              }
+              for (const [tabSel, expectedSnippet] of [
+                ["#install-tab-uvx", "uvx --from git+https://github.com/tntengineering/liftoff"],
+                ["#install-tab-go", "go install github.com/tntengineering/liftoff/cmd/liftoff@latest"],
+                ["#install-tab-cargo", "cargo install --git https://github.com/tntengineering/liftoff"],
+                ["#install-tab-curl", "install.sh"],
+                ["#install-tab-npx", "npx --yes github:tntengineering/liftoff"],
+              ]) {
+                await page.click(tabSel);
+                const cliText = await page.textContent("#install-code");
+                if (!cliText || !cliText.includes(expectedSnippet)) {
+                  throw new Error(`Install tab ${tabSel} failed, got: ${cliText}`);
+                }
               }
 
               // Product surface tabs switch live animated Console walkthrough panels + replay button works
@@ -228,7 +245,12 @@ jobs:
               }
               await page.click("#surf-tab-team");
 
-              // Square stack matrix tile selection + connector search + empty state
+              // Square stack matrix tile selection (including Go/Rust/Python runtimes + PostgreSQL) + search + empty state
+              await page.click('#runtime-grid .stack-tile[data-stack-name="Go Binary"]');
+              const goStackTxt = await page.textContent("#stack-cmd-code");
+              if (!goStackTxt || !goStackTxt.includes("go install github.com/tntengineering/liftoff/cmd/liftoff@latest")) {
+                throw new Error(`Expected Go Binary tile to update #stack-cmd-code, got: ${goStackTxt}`);
+              }
               await page.click('#connector-grid .stack-tile[data-stack-name="PostgreSQL"]');
               const stackCmdTxt = await page.textContent("#stack-cmd-code");
               if (!stackCmdTxt || !stackCmdTxt.includes("liftoff db-sync --engine postgres")) {
@@ -305,6 +327,9 @@ jobs:
               }
               await page.goto("http://127.0.0.1:4321/liftoff/security/", { waitUntil: "networkidle" });
               await page.goto("http://127.0.0.1:4321/liftoff/getting-started/", { waitUntil: "networkidle" });
+              if (!(await page.$(".liftoff-theme-switch .theme-icon-sun")) || !(await page.$(".liftoff-theme-switch .theme-icon-moon"))) {
+                throw new Error("Expected sun and moon icons inside Starlight .liftoff-theme-switch");
+              }
 
               // Verify UI & architecture images automatically switch between Light and Dark SVGs on theme toggle
               await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
@@ -340,6 +365,14 @@ jobs:
               // Verify redesigned localhost /setup Studio console shell (filter, cloud tabs, dark theme, 375px mobile)
               await page.setViewportSize({ width: 1280, height: 860 });
               await page.goto("http://127.0.0.1:8788/setup", { waitUntil: "networkidle" });
+              if (!(await page.$("#theme-toggle .theme-icon-sun")) || !(await page.$("#theme-toggle .theme-icon-moon"))) {
+                throw new Error("Expected sun and moon icons inside /setup #theme-toggle");
+              }
+              await page.click("#theme-toggle");
+              if ((await page.getAttribute("html", "data-theme")) !== "dark") {
+                throw new Error("Expected /setup #theme-toggle click to switch to dark theme");
+              }
+              await page.click("#theme-toggle");
               await page.fill("#studio-filter-input", "zzzz-no-match-xyz");
               if (!(await page.isVisible("#studio-filter-empty"))) {
                 throw new Error("/setup filter empty state did not display");

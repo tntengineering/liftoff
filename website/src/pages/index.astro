@@ -42,11 +42,16 @@ const stackRuntimes = [
   { name: "Gemini CLI", icon: "gemini", cmd: "liftoff create my-agent --cli gemini", search: "google gemini cli subscription" },
   { name: "Ollama", icon: "ollama", cmd: "liftoff deploy -c gcp --model qwen3:0.6b", search: "ollama llama qwen gemma deepseek open weight" },
   { name: "OpenCode", icon: "opencode", cmd: "liftoff create my-agent --cli opencode", search: "opencode open source terminal agent", featured: true },
+  { name: "Python Runtime", icon: "python", cmd: 'uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"', search: "python uvx pip sqlite3 runtime" },
+  { name: "Go Binary", icon: "go", cmd: 'go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff bootstrap "My Cloud Agent"', search: "go golang static binary runtime" },
+  { name: "Rust Native", icon: "rust", cmd: 'cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"', search: "rust cargo native binary runtime" },
+  { name: "Node.js (npx)", icon: "node", cmd: 'npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"', search: "nodejs typescript npx node sqlite" },
   { name: "vLLM & OpenAI API", icon: "vllm", cmd: "AGENT_CLI=openai-compat liftoff run", search: "vllm lm studio llama.cpp openai compatible" },
   { name: "Claude Artifacts", icon: "artifact", cmd: "liftoff import-artifact https://gist.github.com/org/board.jsx", search: "claude artifact react html jsx dashboard" },
   { name: "Local MCP Sync", icon: "mcp", cmd: "liftoff connect sync-local", search: "mcp model context protocol cursor desktop sync" },
   { name: "Multi-Agent Team", icon: "team", cmd: "liftoff agents add-role researcher --cli claude", search: "multi agent orchestrator implementer qa reviewer" },
-  { name: "Bring your own", icon: "plus", cmd: "liftoff import ./my-existing-agent", search: "custom folder bash python typescript import", isPlus: true },
+  { name: "Docker Compose", icon: "docker-tile", cmd: "liftoff deploy -c docker", search: "docker compose container coolify railway" },
+  { name: "Bring your own", icon: "plus", cmd: "liftoff import ./my-existing-agent", search: "custom folder bash python go rust typescript import", isPlus: true },
 ];
 
 const connectors = [
@@ -92,7 +97,7 @@ const docsLinks = [
     <title>LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills</title>
     <meta
       name="description"
-      content="Open-source Node.js runtime, unlimited SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
+      content="Open-source Node, Python, Go, and Rust runtime, unlimited SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
     />
     <script is:inline>
       (() => {
@@ -311,14 +316,14 @@ const docsLinks = [
 
       .theme-toggle {
         min-height: 44px;
-        padding: 0 14px;
+        padding: 4px;
         border-radius: 2px;
         border: 1px solid var(--outline-strong);
         background: var(--surface-cell);
         color: var(--ink);
-        font: inherit;
-        font-size: 0.84rem;
-        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
         transition: transform 200ms var(--ease-ui-out), background-color 200ms var(--ease-gleasing), border-color 200ms var(--ease-gleasing);
       }
       .theme-toggle:hover {
@@ -327,6 +332,24 @@ const docsLinks = [
       }
       .theme-toggle:active {
         transform: scale(0.97);
+      }
+      .theme-icon-slot {
+        width: 34px;
+        height: 34px;
+        border-radius: 2px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--ink-muted);
+        transition: background-color 200ms var(--ease-gleasing), color 200ms var(--ease-gleasing);
+      }
+      :root:not([data-theme="dark"]) .theme-toggle .theme-slot-sun {
+        background: var(--inverse-bg);
+        color: var(--inverse-fg);
+      }
+      [data-theme="dark"] .theme-toggle .theme-slot-moon {
+        background: var(--inverse-bg);
+        color: var(--inverse-fg);
       }
 
       /* Outer continuous structural grid frame */
@@ -521,15 +544,37 @@ const docsLinks = [
         }
       }
 
-      .install-box {
-        padding: 28px 20px 20px;
+      .launch-tracks {
         display: flex;
         flex-direction: column;
       }
+      .install-box {
+        padding: 24px 20px 18px;
+        display: flex;
+        flex-direction: column;
+      }
+      .install-box-cli {
+        border-top: 1px solid var(--outline);
+        background: var(--surface-cell);
+      }
       @media (min-width: 640px) {
         .install-box {
-          padding: 40px 40px 24px;
+          padding: 28px 36px 20px;
         }
+      }
+      .launch-track-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .launch-track-title {
+        font-size: 0.92rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: var(--ink);
       }
 
       .tab-strip {
@@ -537,23 +582,23 @@ const docsLinks = [
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        margin-bottom: 16px;
+        gap: 10px;
+        margin-bottom: 12px;
       }
       .tablist-inline {
         display: flex;
         flex-wrap: wrap;
-        gap: 10px;
+        gap: 8px;
       }
       .tab-btn {
         min-height: 44px;
-        padding: 0 18px;
+        padding: 0 14px;
         border-radius: 3px;
         border: 1px solid var(--outline);
         background: var(--surface-cell);
         color: var(--ink-muted);
         font-family: var(--font-mono);
-        font-size: 0.8rem;
+        font-size: 0.78rem;
         transform: translateZ(0);
         transition:
           transform 200ms var(--ease-ui-out),
@@ -584,6 +629,7 @@ const docsLinks = [
         color: var(--ink);
         font-family: var(--font-mono);
         font-size: 0.78rem;
+        font-weight: 500;
         transform: translateZ(0);
         transition:
           transform 200ms var(--ease-ui-out),
@@ -595,13 +641,23 @@ const docsLinks = [
         background: var(--surface-low);
         border-color: var(--ink);
       }
+      .copy-btn-primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+      }
+      .copy-btn-primary:hover {
+        background: #BF2400;
+        border-color: #BF2400;
+        color: #FFFFFF;
+      }
       .copy-btn:active {
         transform: scale(0.97);
       }
       .copy-btn.is-copied {
-        background: var(--primary);
-        border-color: var(--primary);
-        color: var(--on-primary);
+        background: var(--inverse-bg);
+        border-color: var(--inverse-bg);
+        color: var(--inverse-fg);
       }
 
       .cmd-surface {
@@ -2615,8 +2671,32 @@ const docsLinks = [
           <a href={`${base}/security/`}>Security</a>
           <a href={`${base}/connectors-and-artifacts/`}>Connectors</a>
           <a href="https://github.com/tntengineering/liftoff">GitHub</a>
-          <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
-            Dark theme
+          <button
+            type="button"
+            class="theme-toggle"
+            id="theme-toggle"
+            aria-label="Switch to dark theme"
+            aria-pressed="false"
+            title="Switch light and dark theme"
+          >
+            <span class="theme-icon-slot theme-slot-sun" aria-hidden="true">
+              <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4.2" />
+                <line x1="12" y1="2.5" x2="12" y2="5" />
+                <line x1="12" y1="19" x2="12" y2="21.5" />
+                <line x1="2.5" y1="12" x2="5" y2="12" />
+                <line x1="19" y1="12" x2="21.5" y2="12" />
+                <line x1="5.3" y1="5.3" x2="7.1" y2="7.1" />
+                <line x1="16.9" y1="16.9" x2="18.7" y2="18.7" />
+                <line x1="18.7" y1="5.3" x2="16.9" y2="7.1" />
+                <line x1="7.1" y1="16.9" x2="5.3" y2="18.7" />
+              </svg>
+            </span>
+            <span class="theme-icon-slot theme-slot-moon" aria-hidden="true">
+              <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20.5 14.4A8.5 8.5 0 0 1 9.6 3.5a8.5 8.5 0 1 0 10.9 10.9Z" />
+              </svg>
+            </span>
           </button>
         </nav>
       </div>
@@ -2657,47 +2737,83 @@ const docsLinks = [
         </div>
 
         <div class="hero-right">
-          <div class="install-box">
-            <div class="tab-strip">
-              <div class="tablist-inline" role="tablist" aria-label="Install method">
-                <button
-                  type="button"
-                  class="tab-btn"
-                  role="tab"
-                  id="install-tab-prompt"
-                  aria-selected="true"
-                  aria-controls="install-code"
-                  data-cmd={`Install LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.`}
-                >
-                  Prompt
-                </button>
-                <button
-                  type="button"
-                  class="tab-btn"
-                  role="tab"
-                  id="install-tab-npx"
-                  aria-selected="false"
-                  aria-controls="install-code"
-                  data-cmd={`npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"`}
-                >
-                  npx
-                </button>
-                <button
-                  type="button"
-                  class="tab-btn"
-                  role="tab"
-                  id="install-tab-curl"
-                  aria-selected="false"
-                  aria-controls="install-code"
-                  data-cmd={`curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"`}
-                >
-                  curl
-                </button>
+          <div class="launch-tracks">
+            <div class="install-box install-box-chat">
+              <div class="launch-track-head">
+                <span class="launch-track-title">Paste into Claude, Codex, or Gemini</span>
+                <button type="button" class="copy-btn copy-btn-primary" id="copy-prompt-btn">Copy prompt</button>
               </div>
-              <button type="button" class="copy-btn" id="copy-install-btn">Copy</button>
+              <pre class="cmd-surface" id="hero-prompt-code">Install LiftOff (github.com/tntengineering/liftoff) and create a 24/7 cloud agent for me.</pre>
+              <div class="copy-status" id="copy-prompt-status" aria-live="polite"></div>
             </div>
-            <pre class="cmd-surface" id="install-code">Install LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.</pre>
-            <div class="copy-status" id="copy-install-status" aria-live="polite"></div>
+
+            <div class="install-box install-box-cli">
+              <div class="launch-track-head">
+                <span class="launch-track-title">Or install from your terminal</span>
+                <button type="button" class="copy-btn" id="copy-install-btn">Copy</button>
+              </div>
+              <div class="tab-strip">
+                <div class="tablist-inline" role="tablist" aria-label="CLI runtime">
+                  <button
+                    type="button"
+                    class="tab-btn"
+                    role="tab"
+                    id="install-tab-npx"
+                    aria-selected="true"
+                    aria-controls="install-code"
+                    data-cmd={`npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"`}
+                  >
+                    npx
+                  </button>
+                  <button
+                    type="button"
+                    class="tab-btn"
+                    role="tab"
+                    id="install-tab-uvx"
+                    aria-selected="false"
+                    aria-controls="install-code"
+                    data-cmd={`uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"`}
+                  >
+                    Python
+                  </button>
+                  <button
+                    type="button"
+                    class="tab-btn"
+                    role="tab"
+                    id="install-tab-go"
+                    aria-selected="false"
+                    aria-controls="install-code"
+                    data-cmd={`go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff bootstrap "My Cloud Agent"`}
+                  >
+                    Go
+                  </button>
+                  <button
+                    type="button"
+                    class="tab-btn"
+                    role="tab"
+                    id="install-tab-cargo"
+                    aria-selected="false"
+                    aria-controls="install-code"
+                    data-cmd={`cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"`}
+                  >
+                    Rust
+                  </button>
+                  <button
+                    type="button"
+                    class="tab-btn"
+                    role="tab"
+                    id="install-tab-curl"
+                    aria-selected="false"
+                    aria-controls="install-code"
+                    data-cmd={`curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"`}
+                  >
+                    curl
+                  </button>
+                </div>
+              </div>
+              <pre class="cmd-surface" id="install-code">npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"</pre>
+              <div class="copy-status" id="copy-install-status" aria-live="polite"></div>
+            </div>
           </div>
 
           <div class="trace-feed" aria-label="Live runtime trace">
@@ -2721,8 +2837,8 @@ const docsLinks = [
 
           <div class="spec-strip">
             <div class="spec-cell">$0.00 token billing</div>
-            <div class="spec-cell">node:sqlite (Node &gt;= 22.13)</div>
-            <div class="spec-cell">0 runtime npm deps</div>
+            <div class="spec-cell">Node, Python, Go &amp; Rust</div>
+            <div class="spec-cell">0 third-party deps</div>
           </div>
         </div>
 
@@ -3544,6 +3660,41 @@ const docsLinks = [
                       <rect x="6" y="4" width="12" height="16" fill="none" stroke="currentColor" stroke-width="2.4" />
                     </svg>
                   )}
+                  {item.icon === "python" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <path d="M8 4h7a3 3 0 0 1 3 3v4H9a3 3 0 0 0-3 3v3H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3V4Z" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      <path d="M16 20H9a3 3 0 0 1-3-3v-4h9a3 3 0 0 0 3-3V7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-3v3Z" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {item.icon === "go" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <path d="M3 9h5M2 12h6M4 15h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" />
+                      <rect x="10.5" y="7" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+                      <circle cx="15.5" cy="12" r="2" fill="currentColor" />
+                    </svg>
+                  )}
+                  {item.icon === "rust" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7" />
+                      <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+                      <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8" stroke="currentColor" stroke-width="1.7" />
+                    </svg>
+                  )}
+                  {item.icon === "node" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <polygon points="12,3 20,7.6 20,16.4 12,21 4,16.4 4,7.6" fill="none" stroke="currentColor" stroke-width="1.7" />
+                      <path d="M9.5 14.5v-5l5 5v-5" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                  )}
+                  {item.icon === "docker-tile" && (
+                    <svg viewBox="0 0 24 24" width="24" height="24">
+                      <rect x="4" y="10" width="4" height="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+                      <rect x="8" y="10" width="4" height="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+                      <rect x="12" y="10" width="4" height="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+                      <rect x="8" y="6" width="4" height="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+                      <path d="M3 14h17c-.5 3.5-3.5 5.5-8.5 5.5S3.5 17.5 3 14Z" fill="none" stroke="currentColor" stroke-width="1.5" />
+                    </svg>
+                  )}
                   {item.icon === "vllm" && (
                     <svg viewBox="0 0 24 24" width="24" height="24">
                       <rect x="4" y="5" width="4" height="14" fill="currentColor" />
@@ -4261,7 +4412,7 @@ const docsLinks = [
           const isDark = document.documentElement.getAttribute("data-theme") === "dark";
           if (themeBtn) {
             themeBtn.setAttribute("aria-pressed", isDark ? "true" : "false");
-            themeBtn.textContent = isDark ? "Light theme" : "Dark theme";
+            themeBtn.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
           }
         }
         syncThemeLabel();
@@ -4397,6 +4548,7 @@ const docsLinks = [
             }
           });
         }
+        bindCopy("copy-prompt-btn", "hero-prompt-code", "copy-prompt-status");
         bindCopy("copy-install-btn", "install-code", "copy-install-status");
         bindCopy("copy-host-prompt-btn", "host-prompt-code", "copy-host-prompt-status");
         bindCopy("copy-host-btn", "host-cmd-code", "copy-host-status");

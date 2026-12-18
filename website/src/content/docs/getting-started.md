@@ -5,22 +5,32 @@ description: Launch a cloud agent from Claude Desktop, Codex, Claude Code, Gemin
 
 Every setup and management step in LiftOff works in plain English inside **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini CLI**. No `git` setup, YAML editing, or browser wizard is required.
 
-## Prompt directly in Claude Desktop, Codex, or Claude Code
+## Paste into Claude, Codex, or Gemini
 
-Paste into your AI client:
+Paste into your AI client (Claude Desktop, Codex, Claude Code, or Gemini CLI):
 
 ```text
-Install LiftOff (github.com/tntengineering/liftoff) and create a cloud agent for me.
+Install LiftOff (github.com/tntengineering/liftoff) and create a 24/7 cloud agent for me.
 ```
 
-Or run the one-line bootstrapper once. It scaffolds `~/CloudAgents/my-cloud-agent`, installs portable skills, and registers LiftOff's stdio MCP server (`liftoff_configure_agent`, `liftoff_manage_accounts`, `liftoff_get_briefing`, and 7 other tools) across Claude Desktop, Codex, Claude Code, and Gemini:
+## Or install from your terminal (Node, Python, Go, Rust, or curl)
+
+LiftOff ships zero-dependency runtimes in **Node.js**, **Python**, **Go**, and **Rust**. Pick whichever toolchain you already have installed:
 
 ```bash
+# Node.js (>= 22.13, built-in node:sqlite + full UI & MCP server)
 npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
-```
 
-```bash
-# Alternative via curl:
+# Python (>= 3.10, stdlib sqlite3)
+uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"
+
+# Go (>= 1.22, ~4 MB static binary + low-RAM VM trigger daemon)
+go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff bootstrap "My Cloud Agent"
+
+# Rust (zero external crates, native std binary)
+cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"
+
+# Universal shell installer (auto-detects Node, Python, Go, or Rust)
 curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"
 ```
 

@@ -230,6 +230,21 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="stack-section"'));
     assert.ok(landingAstro.includes('class="stack-display-heading"'));
     assert.ok(landingAstro.includes('id="runtime-grid"'));
+    assert.ok(landingAstro.includes('id="hero-prompt-code"'));
+    assert.ok(landingAstro.includes('id="copy-prompt-btn"'));
+    assert.ok(landingAstro.includes('id="install-tab-npx"'));
+    assert.ok(landingAstro.includes('id="install-tab-uvx"'));
+    assert.ok(landingAstro.includes('id="install-tab-go"'));
+    assert.ok(landingAstro.includes('id="install-tab-cargo"'));
+    assert.ok(landingAstro.includes('id="install-tab-curl"'));
+    assert.ok(landingAstro.includes('class="theme-icon theme-icon-sun"'));
+    assert.ok(landingAstro.includes('class="theme-icon theme-icon-moon"'));
+    assert.ok(fs.existsSync(path.join(root, "pyproject.toml")));
+    assert.ok(fs.existsSync(path.join(root, "python", "liftoff_runtime", "cli.py")));
+    assert.ok(fs.existsSync(path.join(root, "go.mod")));
+    assert.ok(fs.existsSync(path.join(root, "cmd", "liftoff", "main.go")));
+    assert.ok(fs.existsSync(path.join(root, "Cargo.toml")));
+    assert.ok(fs.existsSync(path.join(root, "runtimes", "rust", "src", "main.rs")));
     assert.ok(
       !/vibe[-\s]?coder|non[-\s]?technical/i.test(landingAstro),
       "Landing page must cater to both chat prompts and CLI without labeling users vibe coders or non-technicals",
@@ -297,6 +312,8 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
         assert.ok(html.includes("IBM Plex Sans"), "/setup must use IBM Plex Sans typography");
         assert.ok(html.includes("Commit Mono"), "/setup must use Commit Mono typography");
         assert.ok(html.includes('id="theme-toggle"'), "/setup must ship a working theme toggle (R-21)");
+        assert.ok(html.includes("theme-icon-sun"), "/setup theme toggle must render sun icon");
+        assert.ok(html.includes("theme-icon-moon"), "/setup theme toggle must render moon icon");
         assert.ok(html.includes('class="console-sidebar"'), "/setup must render structured console sidebar");
         assert.ok(html.includes('id="studio-filter-input"'), "/setup must include live studio filter");
         assert.ok(html.includes("liftoff deploy -c cloudflare"), "/setup must include unified cloud deploy CLI");
@@ -309,6 +326,8 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
         assert.equal(appRes.status, 200);
         const appHtml = await appRes.text();
         assert.ok(appHtml.includes('id="app-sidebar"'), "App UI must share console sidebar shell");
+        assert.ok(appHtml.includes("theme-icon-sun"), "App UI theme toggle must render sun icon");
+        assert.ok(appHtml.includes("theme-icon-moon"), "App UI theme toggle must render moon icon");
         assert.ok(appHtml.includes("IBM Plex Sans"), "App UI must match landing page IBM Plex Sans");
         assert.ok(appHtml.includes("Commit Mono"), "App UI must match landing page Commit Mono");
       } finally {

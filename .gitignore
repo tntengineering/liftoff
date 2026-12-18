@@ -5,6 +5,13 @@ dist-test/
 website/node_modules/
 website/dist/
 website/.astro/
+target/
+Cargo.lock
+__pycache__/
+*.pyc
+build/
+*.egg-info/
+.venv/
 
 # Local runtime state & SQLite snapshots
 .agent-data/
