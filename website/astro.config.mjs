@@ -7,6 +7,49 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "LiftOff",
+      favicon: "/favicon.svg",
+      head: [
+        {
+          tag: "link",
+          attrs: { rel: "icon", type: "image/png", sizes: "32x32", href: "/liftoff/favicon-32x32.png" },
+        },
+        {
+          tag: "link",
+          attrs: { rel: "apple-touch-icon", sizes: "180x180", href: "/liftoff/apple-touch-icon.png" },
+        },
+        {
+          tag: "meta",
+          attrs: { property: "og:image", content: "https://tntengineering.github.io/liftoff/og-preview.png?v=2" },
+        },
+        {
+          tag: "meta",
+          attrs: { property: "og:image:secure_url", content: "https://tntengineering.github.io/liftoff/og-preview.png?v=2" },
+        },
+        {
+          tag: "meta",
+          attrs: { property: "og:image:type", content: "image/png" },
+        },
+        {
+          tag: "meta",
+          attrs: { property: "og:image:width", content: "1200" },
+        },
+        {
+          tag: "meta",
+          attrs: { property: "og:image:height", content: "630" },
+        },
+        {
+          tag: "meta",
+          attrs: { property: "og:image:alt", content: "LiftOff: Run your AI agents 24/7 on any cloud with zero API token bills" },
+        },
+        {
+          tag: "meta",
+          attrs: { name: "twitter:card", content: "summary_large_image" },
+        },
+        {
+          tag: "meta",
+          attrs: { name: "twitter:image", content: "https://tntengineering.github.io/liftoff/og-preview.png?v=2" },
+        },
+      ],
       description:
         "Open-source Node, Python, Go, and Rust runtime, SQLite memory, and MCP server for 24/7 cloud AI agents on flat-rate subscriptions or open-weight models.",
       social: [

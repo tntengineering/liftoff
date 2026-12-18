@@ -69,6 +69,8 @@ jobs:
             ".js": "application/javascript; charset=utf-8",
             ".mjs": "application/javascript; charset=utf-8",
             ".svg": "image/svg+xml",
+            ".png": "image/png",
+            ".ico": "image/x-icon",
             ".woff2": "font/woff2",
             ".woff": "font/woff",
             ".json": "application/json; charset=utf-8",
@@ -158,8 +160,37 @@ jobs:
             const { chromium } = requireCop("playwright");
             const browser = await chromium.launch();
             try {
+              // Render crisp 1200x630 OpenGraph PNG thumbnail directly into dist/og-preview.png
+              const ogPage = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+              await ogPage.goto("http://127.0.0.1:4321/liftoff/og-card/", { waitUntil: "networkidle" });
+              await ogPage.screenshot({ path: path.join(distRoot, "og-preview.png"), type: "png" });
+              await ogPage.close();
+              fs.rmSync(path.join(distRoot, "og-card"), { recursive: true, force: true });
+
               const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
               await page.goto("http://127.0.0.1:4321/liftoff/", { waitUntil: "networkidle" });
+
+              // Verify favicon + OpenGraph / Twitter thumbnail meta tags & 1200x630 PNG asset
+              const faviconHref = await page.getAttribute('link[rel="icon"][type="image/svg+xml"]', "href");
+              const ogImgUrl = await page.getAttribute('meta[property="og:image"]', "content");
+              const twCard = await page.getAttribute('meta[name="twitter:card"]', "content");
+              if (faviconHref !== "/liftoff/favicon.svg" || !ogImgUrl?.startsWith("https://tntengineering.github.io/liftoff/og-preview.png") || twCard !== "summary_large_image") {
+                throw new Error(`Invalid favicon or OG meta tags: favicon=${faviconHref}, ogImg=${ogImgUrl}, twCard=${twCard}`);
+              }
+              const favRes = await fetch("http://127.0.0.1:4321/liftoff/favicon.svg");
+              const ogRes = await fetch("http://127.0.0.1:4321/liftoff/og-preview.png?v=2");
+              if (favRes.status !== 200 || ogRes.status !== 200 || ogRes.headers.get("content-type") !== "image/png") {
+                throw new Error(`Expected 200 for favicon.svg and og-preview.png, got fav=${favRes.status}, og=${ogRes.status}`);
+              }
+              const ogDims = await page.evaluate(async () => {
+                const img = new Image();
+                img.src = "/liftoff/og-preview.png?v=2";
+                await img.decode();
+                return { w: img.naturalWidth, h: img.naturalHeight };
+              });
+              if (ogDims.w !== 1200 || ogDims.h !== 630) {
+                throw new Error(`Expected 1200x630 og-preview.png, got ${ogDims.w}x${ogDims.h}`);
+              }
 
               // Verify all <img> tags use content-hashed /_astro/ URLs (cache-busted)
               const imgSrcs = await page.$$eval("img", (els) => els.map((e) => e.getAttribute("src") || ""));
@@ -245,16 +276,17 @@ jobs:
               }
               await page.click("#surf-tab-team");
 
-              // Square stack matrix tile selection (including Go/Rust/Python runtimes + PostgreSQL) + search + empty state
-              await page.click('#runtime-grid .stack-tile[data-stack-name="Go Binary"]');
-              const goStackTxt = await page.textContent("#stack-cmd-code");
-              if (!goStackTxt || !goStackTxt.includes("go install github.com/tntengineering/liftoff/cmd/liftoff@latest")) {
-                throw new Error(`Expected Go Binary tile to update #stack-cmd-code, got: ${goStackTxt}`);
-              }
-              await page.click('#connector-grid .stack-tile[data-stack-name="PostgreSQL"]');
+              // Original integration ledger cell selection (updates both Chat Prompt + CLI command) + search + empty state
+              await page.click('#connector-grid .ledger-cell[data-stack-name="PostgreSQL"]');
+              const stackPromptTxt = await page.textContent("#stack-prompt-code");
               const stackCmdTxt = await page.textContent("#stack-cmd-code");
-              if (!stackCmdTxt || !stackCmdTxt.includes("liftoff db-sync --engine postgres")) {
-                throw new Error(`Expected clicking PostgreSQL square tile to update #stack-cmd-code, got: ${stackCmdTxt}`);
+              if (
+                !stackPromptTxt ||
+                !stackPromptTxt.includes("PostgreSQL") ||
+                !stackCmdTxt ||
+                !stackCmdTxt.includes("liftoff db-sync --engine postgres")
+              ) {
+                throw new Error(`Expected clicking PostgreSQL ledger cell to update prompt & CLI, got: prompt=${stackPromptTxt}, cmd=${stackCmdTxt}`);
               }
               await page.fill("#connector-search", "zzzz-nonexistent-xyz");
               const emptyVisible = await page.isVisible("#connector-empty");

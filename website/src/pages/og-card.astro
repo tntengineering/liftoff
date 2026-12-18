@@ -1,0 +1,231 @@
+---
+import "@fontsource/ibm-plex-sans/300.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/commit-mono/400.css";
+import "@fontsource/commit-mono/700.css";
+
+import gcpLogo from "../assets/logos/google-cloud.svg";
+import awsLogo from "../assets/logos/aws.svg";
+import azureLogo from "../assets/logos/azure.svg";
+import cfLogo from "../assets/logos/cloudflare.svg";
+import doLogo from "../assets/logos/digitalocean.svg";
+import claudeLogo from "../assets/logos/claude.svg";
+import openaiLogo from "../assets/logos/openai.svg";
+import geminiLogo from "../assets/logos/gemini.svg";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>LiftOff Social Preview Card</title>
+    <meta name="robots" content="noindex,nofollow" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: #0E0E0E;
+        color: #F5F5F3;
+        font-family: "IBM Plex Sans", -apple-system, sans-serif;
+      }
+      .card {
+        width: 1200px;
+        height: 630px;
+        border: 1px solid #282828;
+        display: grid;
+        grid-template-rows: 74px 1fr 68px;
+        background: #141413;
+      }
+      .topbar {
+        padding: 0 48px;
+        border-bottom: 1px solid #282828;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #0E0E0E;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .mark {
+        width: 16px;
+        height: 16px;
+        background: #E32A01;
+      }
+      .wordmark {
+        font-size: 26px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+      }
+      .url-tag {
+        font-family: "Commit Mono", monospace;
+        font-size: 16px;
+        color: #B8B8B2;
+      }
+      .body {
+        display: grid;
+        grid-template-columns: 1.18fr 0.82fr;
+      }
+      .left {
+        padding: 52px 48px;
+        border-right: 1px solid #282828;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      h1 {
+        margin: 0;
+        font-size: 56px;
+        font-weight: 300;
+        line-height: 1.05;
+        letter-spacing: -0.03em;
+        color: #F5F5F3;
+      }
+      .accent {
+        color: #FF784F;
+      }
+      .sub {
+        margin: 22px 0 0;
+        font-size: 21px;
+        line-height: 1.48;
+        color: #B8B8B2;
+        max-width: 34ch;
+      }
+      .chips {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .chip {
+        padding: 8px 14px;
+        border: 1px solid #2E2E2C;
+        background: #0E0E0E;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-family: "Commit Mono", monospace;
+        font-size: 14px;
+        color: #F5F5F3;
+      }
+      .chip img {
+        display: block;
+      }
+      .invert {
+        filter: invert(1) brightness(1.8);
+      }
+      .chip-light {
+        background: #F5F5F3;
+        padding: 2px 4px;
+        border-radius: 2px;
+      }
+      .right {
+        background: #0E0E0E;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .foot {
+        padding: 0 48px;
+        border-top: 1px solid #282828;
+        background: #0E0E0E;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: "Commit Mono", monospace;
+        font-size: 15px;
+        color: #B8B8B2;
+      }
+      .clouds {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+      .clouds span {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: #F5F5F3;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="topbar">
+        <div class="brand">
+          <span class="mark"></span>
+          <span class="wordmark">LiftOff</span>
+        </div>
+        <span class="url-tag">Open-Source Cloud Agent Runtime &middot; MIT</span>
+      </div>
+
+      <div class="body">
+        <div class="left">
+          <div>
+            <h1>Run your AI agents 24/7 on any cloud. <span class="accent">$0 token bills.</span></h1>
+            <p class="sub">
+              Unlimited SQLite &amp; Postgres memory, 2 to 4+ seat failover, and a shared team console across Node, Python, Go &amp; Rust.
+            </p>
+          </div>
+          <div class="chips">
+            <span class="chip"><img src={claudeLogo.src} alt="" width="18" height="18" />Claude</span>
+            <span class="chip"><img class="invert" src={openaiLogo.src} alt="" width="18" height="18" />Codex</span>
+            <span class="chip"><img src={geminiLogo.src} alt="" width="18" height="18" />Gemini</span>
+            <span class="chip">Ollama &amp; vLLM</span>
+          </div>
+        </div>
+
+        <div class="right">
+          <svg viewBox="0 0 420 390" width="420" height="390">
+            <g stroke="#444440" stroke-width="1.5" stroke-dasharray="4 5">
+              <line x1="120" y1="95" x2="120" y2="300" />
+              <line x1="210" y1="75" x2="210" y2="280" />
+              <line x1="300" y1="95" x2="300" y2="300" />
+            </g>
+            <!-- Bottom Cloud VM Layer -->
+            <polygon points="50,285 210,338 210,358 50,305" fill="#1C1C1A" stroke="#F5F5F3" stroke-width="1.4" />
+            <polygon points="370,285 210,338 210,358 370,305" fill="#141413" stroke="#F5F5F3" stroke-width="1.4" />
+            <polygon points="210,232 370,285 210,338 50,285" fill="#161616" stroke="#F5F5F3" stroke-width="1.6" />
+            <text x="210" y="290" text-anchor="middle" fill="#B8B8B2" font-family="Commit Mono, monospace" font-size="13">$0 FREE-TIER CLOUD VM</text>
+
+            <!-- Middle SQLite & RAM Secrets Wafer -->
+            <polygon points="62,192 210,240 210,256 62,208" fill="#2B120B" stroke="#E32A01" stroke-width="1.5" />
+            <polygon points="358,192 210,240 210,256 358,208" fill="#1C120E" stroke="#E32A01" stroke-width="1.5" />
+            <polygon points="210,144 358,192 210,240 62,192" fill="#181412" stroke="#E32A01" stroke-width="2" />
+            <polygon points="210,164 274,185 210,206 146,185" fill="#E32A01" />
+            <text x="210" y="224" text-anchor="middle" fill="#FF784F" font-family="Commit Mono, monospace" font-size="12" font-weight="700">SQLITE + /run RAM TMPFS</text>
+
+            <!-- Top Models & MCP Wafer -->
+            <polygon points="74,98 210,142 210,156 74,112" fill="#1C1C1A" stroke="#F5F5F3" stroke-width="1.4" />
+            <polygon points="346,98 210,142 210,156 346,112" fill="#141413" stroke="#F5F5F3" stroke-width="1.4" />
+            <polygon points="210,54 346,98 210,142 74,98" fill="#161616" stroke="#F5F5F3" stroke-width="1.6" />
+            <circle cx="210" cy="94" r="6" fill="#E32A01" />
+            <text x="210" y="118" text-anchor="middle" fill="#F5F5F3" font-family="Commit Mono, monospace" font-size="12" font-weight="700">MODELS &amp; 16+ CONNECTORS</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span>Node &middot; Python &middot; Go &middot; Rust</span>
+        <div class="clouds">
+          <span><img src={gcpLogo.src} alt="" width="18" height="18" />GCP</span>
+          <span><img class="chip-light" src={awsLogo.src} alt="" width="22" height="18" />AWS</span>
+          <span><img src={azureLogo.src} alt="" width="18" height="18" />Azure</span>
+          <span><img src={cfLogo.src} alt="" width="18" height="18" />Cloudflare</span>
+          <span><img src={doLogo.src} alt="" width="18" height="18" />DO</span>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

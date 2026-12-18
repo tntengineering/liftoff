@@ -36,40 +36,152 @@ const heroCloudButtons = [
   { label: "Docker", logo: dockerLogo, cloudId: "docker", lightChip: false },
 ];
 
-const stackRuntimes = [
-  { name: "Claude Code", icon: "claude", cmd: "liftoff create my-agent --cli claude", search: "claude code anthropic subscription" },
-  { name: "OpenAI Codex", icon: "codex", cmd: "liftoff create my-agent --cli codex", search: "openai codex chatgpt subscription" },
-  { name: "Gemini CLI", icon: "gemini", cmd: "liftoff create my-agent --cli gemini", search: "google gemini cli subscription" },
-  { name: "Ollama", icon: "ollama", cmd: "liftoff deploy -c gcp --model qwen3:0.6b", search: "ollama llama qwen gemma deepseek open weight" },
-  { name: "OpenCode", icon: "opencode", cmd: "liftoff create my-agent --cli opencode", search: "opencode open source terminal agent", featured: true },
-  { name: "Python Runtime", icon: "python", cmd: 'uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"', search: "python uvx pip sqlite3 runtime" },
-  { name: "Go Binary", icon: "go", cmd: 'go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff bootstrap "My Cloud Agent"', search: "go golang static binary runtime" },
-  { name: "Rust Native", icon: "rust", cmd: 'cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"', search: "rust cargo native binary runtime" },
-  { name: "Node.js (npx)", icon: "node", cmd: 'npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"', search: "nodejs typescript npx node sqlite" },
-  { name: "vLLM & OpenAI API", icon: "vllm", cmd: "AGENT_CLI=openai-compat liftoff run", search: "vllm lm studio llama.cpp openai compatible" },
-  { name: "Claude Artifacts", icon: "artifact", cmd: "liftoff import-artifact https://gist.github.com/org/board.jsx", search: "claude artifact react html jsx dashboard" },
-  { name: "Local MCP Sync", icon: "mcp", cmd: "liftoff connect sync-local", search: "mcp model context protocol cursor desktop sync" },
-  { name: "Multi-Agent Team", icon: "team", cmd: "liftoff agents add-role researcher --cli claude", search: "multi agent orchestrator implementer qa reviewer" },
-  { name: "Docker Compose", icon: "docker-tile", cmd: "liftoff deploy -c docker", search: "docker compose container coolify railway" },
-  { name: "Bring your own", icon: "plus", cmd: "liftoff import ./my-existing-agent", search: "custom folder bash python go rust typescript import", isPlus: true },
-];
-
 const connectors = [
-  { name: "Slack", category: "inbound", icon: "slack", cmd: 'liftoff connect slack --target "C01234567"', search: "slack channel events digestinbound" },
-  { name: "Microsoft Teams", category: "outbound", icon: "teams", cmd: "liftoff connect teams-digest", search: "microsoft teams messagecard outbound" },
-  { name: "PostgreSQL", category: "sql", icon: "postgres", cmd: "liftoff db-sync --engine postgres", search: "postgresql supabase neon rds sql warehouse" },
-  { name: "Turso / libSQL", category: "sql", icon: "turso", cmd: "liftoff db-sync --engine turso", search: "turso libsql sqlite edge database" },
-  { name: "SQLite (Built-in)", category: "sql", icon: "sqlite", cmd: "liftoff mcp", search: "node sqlite built in unlimited memory" },
-  { name: "Clay", category: "sql", icon: "clay", cmd: "liftoff connect clay", search: "clay enrichment signed webhook gtm" },
-  { name: "HubSpot", category: "inbound", icon: "hubspot", cmd: 'liftoff connect hubspot --target "deals"', search: "hubspot crm deals tickets contacts" },
-  { name: "GitHub", category: "inbound", icon: "github", cmd: 'liftoff connect github --target "owner/repo"', search: "github issues pull requests pr webhook" },
-  { name: "Linear", category: "inbound", icon: "linear", cmd: 'liftoff connect linear --target "ENG"', search: "linear graphql issues" },
-  { name: "Jira", category: "inbound", icon: "jira", cmd: 'liftoff connect jira --target "project = ENG"', search: "jira atlassian jql issues" },
-  { name: "Gmail & Outlook", category: "inbound", icon: "mail", cmd: 'liftoff connect gmail --target "is:unread"', search: "gmail outlook microsoft 365 email" },
-  { name: "Zendesk", category: "inbound", icon: "zendesk", cmd: "liftoff connect zendesk", search: "zendesk servicenow support tickets sla" },
-  { name: "Stripe & Notion", category: "mcp", icon: "stripe", cmd: "liftoff connect stripe --mcp", search: "stripe notion clickup google drive mcp webhook" },
-  { name: "MySQL", category: "sql", icon: "mysql", cmd: "liftoff db-sync --engine mysql", search: "mysql mariadb planetscale tidb sql" },
-  { name: "Custom API / Hook", category: "outbound", icon: "plus", cmd: "liftoff connect http-json", search: "custom rest json webhook zapier n8n make", isPlus: true },
+  {
+    name: "Local MCP Sync",
+    category: "mcp",
+    icon: "mcp",
+    mode: "1-click import",
+    prompt: "Sync my local Claude and Codex MCP servers into my cloud agent.",
+    cmd: "liftoff connect sync-local",
+    search: "mcp model context protocol cursor desktop claude codex sync",
+    featured: true,
+  },
+  {
+    name: "Claude Artifacts",
+    category: "mcp",
+    icon: "artifact",
+    mode: "URL replicate",
+    prompt: "Replicate https://gist.github.com/org/board.jsx into my shared team app.",
+    cmd: "liftoff import-artifact https://gist.github.com/org/board.jsx",
+    search: "claude artifact react html jsx gist url dashboard",
+  },
+  {
+    name: "PostgreSQL",
+    category: "sql",
+    icon: "postgres",
+    mode: "SELECT + mirror",
+    prompt: "Mirror my cloud agent's SQLite history into Supabase / PostgreSQL.",
+    cmd: "liftoff db-sync --engine postgres",
+    search: "postgresql supabase neon rds sql warehouse mirror",
+  },
+  {
+    name: "Turso / libSQL",
+    category: "sql",
+    icon: "turso",
+    mode: "HTTP DB mirror",
+    prompt: "Sync my cloud agent's run history to Turso over HTTPS.",
+    cmd: "liftoff db-sync --engine turso",
+    search: "turso libsql sqlite edge database",
+  },
+  {
+    name: "MySQL",
+    category: "sql",
+    icon: "mysql",
+    mode: "SELECT + mirror",
+    prompt: "Connect read-only MySQL or sync run snapshots to MariaDB / MySQL.",
+    cmd: "liftoff db-sync --engine mysql",
+    search: "mysql mariadb planetscale tidb sql",
+  },
+  {
+    name: "SQLite (Built-in)",
+    category: "sql",
+    icon: "sqlite",
+    mode: "unlimited rows",
+    prompt: "Connect my local AI to my cloud agent's SQLite database via MCP.",
+    cmd: "liftoff mcp",
+    search: "node sqlite built in unlimited memory",
+  },
+  {
+    name: "Slack",
+    category: "inbound",
+    icon: "slack",
+    mode: "events + digests",
+    prompt: "Watch Slack channel C01234567 and post action-required digests.",
+    cmd: 'liftoff connect slack --target "C01234567"',
+    search: "slack channel events digest inbound",
+  },
+  {
+    name: "Microsoft Teams",
+    category: "outbound",
+    icon: "teams",
+    mode: "Adaptive Card",
+    prompt: "Send morning triage digests to our Microsoft Teams channel.",
+    cmd: "liftoff connect teams-digest",
+    search: "microsoft teams messagecard outbound",
+  },
+  {
+    name: "Clay",
+    category: "inbound",
+    icon: "clay",
+    mode: "HMAC webhook",
+    prompt: "Add a signed Clay enrichment webhook to my cloud agent.",
+    cmd: "liftoff connect clay",
+    search: "clay enrichment signed webhook gtm",
+  },
+  {
+    name: "HubSpot",
+    category: "inbound",
+    icon: "hubspot",
+    mode: "cursor poll",
+    prompt: "Poll HubSpot deals and support tickets incrementally every hour.",
+    cmd: 'liftoff connect hubspot --target "deals"',
+    search: "hubspot crm deals tickets contacts",
+  },
+  {
+    name: "GitHub",
+    category: "inbound",
+    icon: "github",
+    mode: "PRs + webhooks",
+    prompt: "Monitor open pull requests and issues on owner/repo.",
+    cmd: 'liftoff connect github --target "owner/repo"',
+    search: "github issues pull requests pr webhook",
+  },
+  {
+    name: "Linear",
+    category: "inbound",
+    icon: "linear",
+    mode: "GraphQL cursor",
+    prompt: "Track active Linear issues in team ENG on schedule.",
+    cmd: 'liftoff connect linear --target "ENG"',
+    search: "linear graphql issues",
+  },
+  {
+    name: "Jira",
+    category: "inbound",
+    icon: "jira",
+    mode: "JQL cursor",
+    prompt: "Poll Jira issues matching project = ENG AND statusCategory != Done.",
+    cmd: 'liftoff connect jira --target "project = ENG"',
+    search: "jira atlassian jql issues",
+  },
+  {
+    name: "Gmail & Outlook",
+    category: "inbound",
+    icon: "mail",
+    mode: "unread threads",
+    prompt: "Check unread VIP threads in Gmail and Outlook every 15 minutes.",
+    cmd: 'liftoff connect gmail --target "is:unread"',
+    search: "gmail outlook microsoft 365 email",
+  },
+  {
+    name: "Zendesk & ServiceNow",
+    category: "inbound",
+    icon: "zendesk",
+    mode: "SLA watchdog",
+    prompt: "Monitor Zendesk and ServiceNow queues before SLAs breach.",
+    cmd: "liftoff connect zendesk",
+    search: "zendesk servicenow support tickets sla",
+  },
+  {
+    name: "REST API & Webhooks",
+    category: "outbound",
+    icon: "stripe",
+    mode: "JSON / Zapier / n8n",
+    prompt: "Connect a custom REST JSON feed or signed outbound webhook.",
+    cmd: "liftoff connect http-json",
+    search: "stripe notion clickup custom rest json webhook zapier n8n make",
+  },
 ];
 
 const docsLinks = [
@@ -99,6 +211,31 @@ const docsLinks = [
       name="description"
       content="Open-source Node, Python, Go, and Rust runtime, unlimited SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
     />
+    <link rel="canonical" href="https://tntengineering.github.io/liftoff/" />
+    <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+    <link rel="icon" type="image/png" sizes="32x32" href={`${base}/favicon-32x32.png`} />
+    <link rel="apple-touch-icon" sizes="180x180" href={`${base}/apple-touch-icon.png`} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LiftOff" />
+    <meta property="og:title" content="LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills" />
+    <meta
+      property="og:description"
+      content="Open-source Node, Python, Go, and Rust runtime, unlimited SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
+    />
+    <meta property="og:url" content="https://tntengineering.github.io/liftoff/" />
+    <meta property="og:image" content="https://tntengineering.github.io/liftoff/og-preview.png?v=2" />
+    <meta property="og:image:secure_url" content="https://tntengineering.github.io/liftoff/og-preview.png?v=2" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="LiftOff: Run your AI agents 24/7 on any cloud with zero API token bills" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills" />
+    <meta
+      name="twitter:description"
+      content="Open-source Node, Python, Go, and Rust runtime, unlimited SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
+    />
+    <meta name="twitter:image" content="https://tntengineering.github.io/liftoff/og-preview.png?v=2" />
     <script is:inline>
       (() => {
         try {
@@ -1912,52 +2049,22 @@ const docsLinks = [
         margin-bottom: 6px;
       }
 
-      /* Band 6: E2B-Inspired Monumental Stack Showcase & 5-Column Square Matrix */
-      .stack-showcase {
-        padding: 72px 20px 84px;
-        text-align: center;
-      }
-      @media (min-width: 640px) {
-        .stack-showcase {
-          padding: 104px 48px 116px;
-        }
-      }
-      @media (min-width: 1024px) {
-        .stack-showcase {
-          padding: 136px 64px 144px;
-        }
-      }
-      .stack-display-heading {
-        margin: 0 auto 28px;
-        max-width: 16ch;
-        font-family: var(--font-sans);
-        font-size: clamp(2.35rem, 6vw, 4.75rem);
-        font-weight: 600;
-        line-height: 0.98;
-        letter-spacing: -0.035em;
-        text-transform: uppercase;
-        color: var(--ink);
-      }
-      .stack-display-lead {
-        margin: 0 auto 56px;
-        max-width: 540px;
-        font-size: 0.96rem;
-        line-height: 1.62;
+      /* Band 6: Original LiftOff Signal & Integration Ledger */
+      .section-lead {
+        margin: -14px 0 32px;
+        max-width: 64ch;
+        font-size: 0.98rem;
+        line-height: 1.6;
         color: var(--ink-muted);
       }
-      .stack-bracket-label {
-        margin: 0 auto 24px;
-        font-family: var(--font-mono);
-        font-size: 0.72rem;
-        letter-spacing: 0.08em;
-        color: var(--ink-muted);
+      .ledger-board {
+        border: 1px solid var(--outline);
+        background: var(--surface-cell);
       }
-      .stack-bracket-spaced {
-        margin-top: 64px;
-      }
-      .stack-filter-row {
-        max-width: 880px;
-        margin: 0 auto 24px;
+      .ledger-toolbar {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--outline);
+        background: var(--surface);
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -1975,7 +2082,7 @@ const docsLinks = [
         gap: 10px;
         min-width: 220px;
         flex: 1;
-        max-width: 300px;
+        max-width: 320px;
       }
       .search-group label {
         position: absolute;
@@ -2004,155 +2111,131 @@ const docsLinks = [
         border-color: var(--ink);
       }
 
-      .stack-matrix {
-        max-width: 880px;
-        margin: 0 auto;
+      .ledger-grid {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: 1fr;
         background: var(--outline);
-        border: 1px solid var(--outline);
         gap: 1px;
       }
-      @media (min-width: 640px) {
-        .stack-matrix {
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+      @media (min-width: 560px) {
+        .ledger-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
       }
       @media (min-width: 960px) {
-        .stack-matrix {
-          grid-template-columns: repeat(5, minmax(0, 1fr));
+        .ledger-grid {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
         }
       }
 
-      .stack-tile {
+      .ledger-cell {
         position: relative;
-        min-height: 154px;
-        padding: 24px 12px 32px;
+        min-height: 76px;
+        padding: 16px 18px;
         border: none;
         background: var(--surface-cell);
-        color: var(--ink-muted);
+        color: var(--ink);
         font-family: var(--font-sans);
         display: flex;
-        flex-direction: column;
         align-items: center;
-        justify-content: center;
-        gap: 14px;
+        justify-content: space-between;
+        gap: 12px;
+        text-align: left;
         cursor: pointer;
         transition:
           background-color 180ms var(--ease-gleasing),
           color 180ms var(--ease-gleasing);
       }
-      @media (min-width: 960px) {
-        .stack-tile {
-          min-height: 168px;
-        }
-      }
-      .stack-tile[hidden] {
+      .ledger-cell[hidden] {
         display: none;
       }
-      .stack-tile-plus {
-        background: var(--surface);
+      .ledger-cell-main {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
       }
-      .stack-tile-icon {
-        width: 26px;
-        height: 26px;
+      .ledger-icon {
+        width: 22px;
+        height: 22px;
+        flex-shrink: 0;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        color: var(--ink);
-        opacity: 0.86;
-        transition: transform 220ms var(--ease-ui-out), opacity 180ms var(--ease-gleasing);
-      }
-      .stack-tile-name {
-        font-size: 0.8rem;
-        font-weight: 400;
-        letter-spacing: -0.005em;
         color: var(--ink-muted);
         transition: color 180ms var(--ease-gleasing);
       }
-      .stack-tile-corner {
-        position: absolute;
-        top: 10px;
-        right: 10px;
-        width: 13px;
-        height: 13px;
-        color: var(--ink-muted);
-        opacity: 0;
-        transition: opacity 180ms var(--ease-gleasing);
+      .ledger-text {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
       }
-      .stack-tile-pill {
-        position: absolute;
-        left: 50%;
-        bottom: 0;
-        transform: translate3d(-50%, 4px, 0);
-        padding: 3px 10px;
-        background: var(--primary);
-        color: var(--on-primary);
+      .ledger-name {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .ledger-mode {
         font-family: var(--font-mono);
-        font-size: 0.64rem;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        white-space: nowrap;
-        opacity: 0;
-        transition:
-          opacity 180ms var(--ease-gleasing),
-          transform 200ms var(--ease-ui-out);
+        font-size: 0.72rem;
+        color: var(--ink-muted);
       }
-      .stack-tile:focus-visible {
-        z-index: 3;
+      .ledger-pip {
+        width: 7px;
+        height: 7px;
+        background: transparent;
+        border: 1px solid var(--outline-strong);
+        flex-shrink: 0;
+        transition: background-color 180ms var(--ease-gleasing), border-color 180ms var(--ease-gleasing);
       }
-      .stack-tile:hover,
-      .stack-tile[aria-selected="true"] {
+      .ledger-cell:hover {
+        background: var(--surface);
+      }
+      .ledger-cell:hover .ledger-icon {
+        color: var(--ink);
+      }
+      .ledger-cell[aria-selected="true"] {
         background: var(--surface);
         outline: 1px solid var(--primary);
         outline-offset: -1px;
         z-index: 2;
       }
-      .stack-tile:hover .stack-tile-icon,
-      .stack-tile[aria-selected="true"] .stack-tile-icon {
-        opacity: 1;
-        transform: translate3d(0, -2px, 0);
+      .ledger-cell[aria-selected="true"] .ledger-icon {
+        color: var(--accent-text);
       }
-      .stack-tile:hover .stack-tile-name,
-      .stack-tile[aria-selected="true"] .stack-tile-name {
-        color: var(--ink);
-      }
-      .stack-tile:hover .stack-tile-corner,
-      .stack-tile[aria-selected="true"] .stack-tile-corner {
-        opacity: 0.72;
-      }
-      .stack-tile:hover .stack-tile-pill,
-      .stack-tile[aria-selected="true"] .stack-tile-pill {
-        opacity: 1;
-        transform: translate3d(-50%, 0, 0);
+      .ledger-cell[aria-selected="true"] .ledger-pip {
+        background: var(--primary);
+        border-color: var(--primary);
       }
 
-      .stack-cmd-dock {
-        max-width: 880px;
-        margin: 22px auto 0;
-        padding: 12px 16px;
-        border: 1px solid var(--outline);
-        background: var(--surface-cell);
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        text-align: left;
+      .ledger-inspector {
+        border-top: 1px solid var(--outline);
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        gap: 1px;
       }
-      .stack-cmd-text {
-        font-family: var(--font-mono);
-        font-size: 0.8rem;
-        color: var(--ink);
-        word-break: break-all;
+      @media (min-width: 780px) {
+        .ledger-inspector {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .ledger-inspector-pane {
+        background: var(--surface);
+        padding: 16px 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        min-width: 0;
+      }
+      .ledger-inspector-pane .cmd-surface {
+        background: var(--surface-cell);
       }
 
       .empty-state {
-        max-width: 880px;
-        margin: 16px auto 0;
-        padding: 22px;
-        border: 1px solid var(--outline);
+        padding: 22px 20px;
+        border-top: 1px solid var(--outline);
         background: var(--surface-cell);
         font-size: 0.9rem;
         color: var(--ink-muted);
@@ -2495,31 +2578,6 @@ const docsLinks = [
         .security-audit-col {
           padding: 36px 32px;
         }
-      }
-      .sec-posture-list {
-        display: grid;
-        background: var(--outline);
-        border: 1px solid var(--outline);
-        gap: 1px;
-        font-family: var(--font-mono);
-        font-size: 0.76rem;
-      }
-      .sec-posture-row {
-        background: var(--surface-cell);
-        padding: 12px 16px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        color: var(--ink);
-      }
-      .sec-pass-tag {
-        padding: 2px 6px;
-        border-radius: 2px;
-        background: var(--ok-bg);
-        color: var(--ok-fg);
-        font-weight: 700;
-        font-size: 0.7rem;
-        flex-shrink: 0;
       }
       .security-matrix {
         display: grid;
@@ -3293,9 +3351,9 @@ const docsLinks = [
                   <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Setup Studio</span></div>
                   <div class="wt-rail-group">
                     <div class="wt-rail-heading">Configuration</div>
-                    <div class="wt-rail-item"><span>AI &amp; Failover</span><span>Ready</span></div>
-                    <div class="wt-rail-item is-current"><span>Cloud &amp; Failsafe</span><span>$0.00</span></div>
-                    <div class="wt-rail-item"><span>Connectors &amp; DB</span><span>PG/SQLite</span></div>
+                    <div class="wt-rail-item"><span>Schedule &amp; Rules</span><span>7:30am</span></div>
+                    <div class="wt-rail-item is-current"><span>Import &amp; Artifact</span><span>URL</span></div>
+                    <div class="wt-rail-item"><span>Local MCP Sync</span><span>4 tools</span></div>
                   </div>
                   <div class="wt-rail-group">
                     <div class="wt-rail-heading">Bind Guard</div>
@@ -3304,22 +3362,22 @@ const docsLinks = [
                 </div>
                 <div class="wt-main">
                   <div class="wt-topbar">
-                    <div class="wt-search-mock">liftoff deploy -c cloudflare --model qwen3:0.6b</div>
+                    <div class="wt-search-mock">https://gist.github.com/org/retention-board.jsx</div>
                     <div class="wt-topbar-meta">
-                      <span class="wt-pill wt-pill-ok">Free-Tier Guard: $0.00/mo</span>
+                      <span class="wt-pill wt-pill-ok">Schedule: Weekdays at 7:30am</span>
                     </div>
                   </div>
                   <div class="wt-body">
                     <div class="wt-row">
                       <div class="wt-row-info">
-                        <div class="wt-row-title">Target: Cloudflare R2 + Zero Trust Access + Open-Weight Fallback</div>
-                        <div class="wt-row-sub">Starts on $0.00/mo free quota &middot; Pauses &amp; alerts before any paid upgrade</div>
+                        <div class="wt-row-title">Replicate Artifact URL &amp; Import Local Claude/Codex MCPs</div>
+                        <div class="wt-row-sub">Converts React .jsx / .html prototypes into a shared cloud app with live SQLite state</div>
                       </div>
                       <div class="wt-row-actions">
                         <div class="wt-click-target">
                           <span class="wt-swap">
-                            <span class="wt-before">Verify &amp; Deploy ($0)</span>
-                            <span class="wt-after">Deployed &middot; $0.00/mo</span>
+                            <span class="wt-before">Replicate URL</span>
+                            <span class="wt-after">Hosted at /</span>
                           </span>
                           <span class="wt-pointer-rig">
                             <span class="wt-click-ring"></span>
@@ -3333,10 +3391,10 @@ const docsLinks = [
 
                     <div class="wt-swap">
                       <div class="wt-outcome-box wt-before">
-                        Preflight ready: Subscription CLI signed in &middot; 0 API keys exposed &middot; Unlimited SQLite + optional Postgres.
+                        Ready to import ~/Desktop/my-agent or replicate a public Artifact / GitHub Gist URL in one click.
                       </div>
                       <div class="wt-outcome-box wt-outcome-active wt-after">
-                        Live: R2 bucket + Access policy provisioned &middot; RAM tmpfs secrets &amp; SSRF metadata firewall verified.
+                        Replicated retention-board.jsx -&gt; synthesized agent/RUBRIC.md + synced 4 local MCP connectors.
                       </div>
                     </div>
 
@@ -3607,273 +3665,170 @@ const docsLinks = [
         </div>
       </section>
 
-      <!-- Band 6: Monumental Stack & Connector Matrix (E2B-Inspired Square Tile Showcase) -->
-      <section class="band stack-showcase reveal-band" id="stack-section" aria-labelledby="connectors-heading">
-        <h2 class="stack-display-heading" id="connectors-heading">
-          Works with your<br />entire agent stack.
-        </h2>
-        <p class="stack-display-lead">
-          Bring a working agent folder from your laptop, or wire up the models, databases, and chat tools your team already uses. LiftOff provides the always-on cloud machine underneath.
+      <!-- Band 6: Signal, Database & MCP Integration Ledger -->
+      <section class="band section-pad reveal-band" id="stack-section" aria-labelledby="connectors-heading">
+        <h2 id="connectors-heading">Connect your tools, databases, and webhooks without glue code</h2>
+        <p class="section-lead">
+          Import existing MCP servers from Claude or Codex in one command, poll CRMs and SQL warehouses read-only, or mirror SQLite state to Postgres and Turso.
         </p>
 
-        <div class="stack-bracket-label">[ AI RUNTIMES &amp; TEMPLATES ]</div>
-
-        <div class="stack-matrix" id="runtime-grid" role="group" aria-label="Supported AI runtimes and templates">
-          {
-            stackRuntimes.map((item) => (
-              <button
-                type="button"
-                class:list={["stack-tile", { "stack-tile-plus": item.isPlus }]}
-                aria-selected={item.featured ? "true" : "false"}
-                data-stack-cmd={item.cmd}
-                data-stack-name={item.name}
-              >
-                <svg class="stack-tile-corner" viewBox="0 0 14 14" width="13" height="13" aria-hidden="true">
-                  <rect x="4" y="1.5" width="8.5" height="8.5" fill="none" stroke="currentColor" stroke-width="1.2" />
-                  <path d="M1.5 4.5V12.5H9.5" fill="none" stroke="currentColor" stroke-width="1.2" />
-                </svg>
-                <span class="stack-tile-icon" aria-hidden="true">
-                  {item.icon === "claude" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" />
-                    </svg>
-                  )}
-                  {item.icon === "codex" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <path d="M8.5 10l2.8 2-2.8 2M12.8 14h3" fill="none" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {item.icon === "gemini" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <path d="M12 3C12 8.5 15.5 12 21 12C15.5 12 12 15.5 12 21C12 15.5 8.5 12 3 12C8.5 12 12 8.5 12 3Z" fill="none" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {item.icon === "ollama" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <circle cx="12" cy="12" r="3" fill="currentColor" />
-                    </svg>
-                  )}
-                  {item.icon === "opencode" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <rect x="6" y="4" width="12" height="16" fill="none" stroke="currentColor" stroke-width="2.4" />
-                    </svg>
-                  )}
-                  {item.icon === "python" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <path d="M8 4h7a3 3 0 0 1 3 3v4H9a3 3 0 0 0-3 3v3H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3V4Z" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <path d="M16 20H9a3 3 0 0 1-3-3v-4h9a3 3 0 0 0 3-3V7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-3v3Z" fill="none" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {item.icon === "go" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <path d="M3 9h5M2 12h6M4 15h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" />
-                      <rect x="10.5" y="7" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
-                      <circle cx="15.5" cy="12" r="2" fill="currentColor" />
-                    </svg>
-                  )}
-                  {item.icon === "rust" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7" />
-                      <circle cx="12" cy="12" r="2.2" fill="currentColor" />
-                      <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8" stroke="currentColor" stroke-width="1.7" />
-                    </svg>
-                  )}
-                  {item.icon === "node" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <polygon points="12,3 20,7.6 20,16.4 12,21 4,16.4 4,7.6" fill="none" stroke="currentColor" stroke-width="1.7" />
-                      <path d="M9.5 14.5v-5l5 5v-5" fill="none" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {item.icon === "docker-tile" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <rect x="4" y="10" width="4" height="4" fill="none" stroke="currentColor" stroke-width="1.5" />
-                      <rect x="8" y="10" width="4" height="4" fill="none" stroke="currentColor" stroke-width="1.5" />
-                      <rect x="12" y="10" width="4" height="4" fill="none" stroke="currentColor" stroke-width="1.5" />
-                      <rect x="8" y="6" width="4" height="4" fill="none" stroke="currentColor" stroke-width="1.5" />
-                      <path d="M3 14h17c-.5 3.5-3.5 5.5-8.5 5.5S3.5 17.5 3 14Z" fill="none" stroke="currentColor" stroke-width="1.5" />
-                    </svg>
-                  )}
-                  {item.icon === "vllm" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <rect x="4" y="5" width="4" height="14" fill="currentColor" />
-                      <rect x="10" y="5" width="4" height="14" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <rect x="16" y="5" width="4" height="14" fill="currentColor" />
-                    </svg>
-                  )}
-                  {item.icon === "artifact" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <rect x="3.5" y="4.5" width="17" height="15" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <line x1="3.5" y1="9" x2="20.5" y2="9" stroke="currentColor" stroke-width="1.6" />
-                      <line x1="9.5" y1="9" x2="9.5" y2="19.5" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {item.icon === "mcp" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <rect x="3.5" y="8.5" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <rect x="14.5" y="8.5" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <line x1="9.5" y1="12" x2="14.5" y2="12" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {item.icon === "team" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <circle cx="12" cy="6" r="2.2" fill="currentColor" />
-                      <circle cx="7" cy="12" r="2.2" fill="currentColor" />
-                      <circle cx="17" cy="12" r="2.2" fill="currentColor" />
-                      <circle cx="12" cy="18" r="2.2" fill="currentColor" />
-                      <circle cx="12" cy="12" r="1.8" fill="currentColor" />
-                    </svg>
-                  )}
-                  {item.icon === "plus" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" />
-                      <path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                </span>
-                <span class="stack-tile-name">{item.name}</span>
-                <span class="stack-tile-pill">{item.isPlus ? "Import" : "Copy cmd"}</span>
-              </button>
-            ))
-          }
-        </div>
-
-        <div class="stack-bracket-label stack-bracket-spaced">[ CONNECTORS, DATABASES &amp; WEBHOOKS ]</div>
-
-        <div class="stack-filter-row">
-          <div class="filter-buttons" role="group" aria-label="Connector category">
-            <button type="button" class="tab-btn conn-filter" aria-selected="true" data-cat="all">All</button>
-            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="inbound">Inbound</button>
-            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="sql">Databases</button>
-            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="outbound">Outbound</button>
-            <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="mcp">MCP &amp; Hooks</button>
+        <div class="ledger-board">
+          <div class="ledger-toolbar">
+            <div class="filter-buttons" role="group" aria-label="Connector category">
+              <button type="button" class="tab-btn conn-filter" aria-selected="true" data-cat="all">All</button>
+              <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="inbound">Inbound APIs</button>
+              <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="sql">Databases</button>
+              <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="outbound">Digests &amp; Hooks</button>
+              <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="mcp">MCP &amp; Artifacts</button>
+            </div>
+            <div class="search-group">
+              <label for="connector-search">Filter connectors</label>
+              <input id="connector-search" type="search" placeholder="Filter (Clay, Postgres, Slack...)" />
+            </div>
           </div>
-          <div class="search-group">
-            <label for="connector-search">Filter connectors</label>
-            <input id="connector-search" type="search" placeholder="Filter (Clay, Postgres, Slack...)" />
+
+          <div class="ledger-grid" id="connector-grid" role="group" aria-label="Supported connectors and databases">
+            {
+              connectors.map((c) => (
+                <button
+                  type="button"
+                  class="ledger-cell conn-cell"
+                  aria-selected={c.featured ? "true" : "false"}
+                  data-category={c.category}
+                  data-search={`${c.name} ${c.mode} ${c.search}`.toLowerCase()}
+                  data-stack-prompt={c.prompt}
+                  data-stack-cmd={c.cmd}
+                  data-stack-name={c.name}
+                >
+                  <span class="ledger-cell-main">
+                    <span class="ledger-icon" aria-hidden="true">
+                      {c.icon === "mcp" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <rect x="3.5" y="8.5" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <rect x="14.5" y="8.5" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <line x1="9.5" y1="12" x2="14.5" y2="12" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                      )}
+                      {c.icon === "artifact" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <rect x="3.5" y="4.5" width="17" height="15" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <line x1="3.5" y1="9" x2="20.5" y2="9" stroke="currentColor" stroke-width="1.6" />
+                          <line x1="9.5" y1="9" x2="9.5" y2="19.5" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                      )}
+                      {c.icon === "slack" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <path d="M9 4v16M15 4v16M4 9h16M4 15h16" stroke="currentColor" stroke-width="1.8" />
+                        </svg>
+                      )}
+                      {c.icon === "teams" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <rect x="3.5" y="6" width="11" height="12" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <rect x="14.5" y="8" width="6" height="8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                      )}
+                      {(c.icon === "postgres" || c.icon === "mysql") && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <ellipse cx="12" cy="6.5" rx="7" ry="2.8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                      )}
+                      {c.icon === "turso" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <polygon points="12,3 20,12 12,21 4,12" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <circle cx="12" cy="12" r="2.4" fill="currentColor" />
+                        </svg>
+                      )}
+                      {c.icon === "sqlite" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <rect x="4.5" y="4.5" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <rect x="8.5" y="8.5" width="7" height="7" fill="currentColor" />
+                        </svg>
+                      )}
+                      {c.icon === "clay" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <path d="M6 18L18 6" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                      )}
+                      {c.icon === "hubspot" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <circle cx="18.5" cy="6.5" r="2" fill="currentColor" />
+                          <circle cx="5.5" cy="17.5" r="2" fill="currentColor" />
+                          <path d="M14.4 9.8l2.8-2.2M9.6 14.2l-2.8 2.2" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                      )}
+                      {c.icon === "github" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <circle cx="7" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <circle cx="7" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <circle cx="17" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <path d="M7 8.2v7.6M9.2 6h4.3c2 0 3.5 1.5 3.5 3.8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                      )}
+                      {c.icon === "linear" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <path d="M5.5 14.5l4 4M4.8 10.5l8.7 8.7M8 6.5l9.5 9.5" stroke="currentColor" stroke-width="1.5" />
+                        </svg>
+                      )}
+                      {c.icon === "jira" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <path d="M6 12l6-6 6 6-6 6-6-6Z" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <path d="M9.5 12L12 9.5 14.5 12 12 14.5 9.5 12Z" fill="currentColor" />
+                        </svg>
+                      )}
+                      {c.icon === "mail" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <rect x="3.5" y="6" width="17" height="12" fill="none" stroke="currentColor" stroke-width="1.6" />
+                          <path d="M3.5 7l8.5 6 8.5-6" fill="none" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                      )}
+                      {c.icon === "zendesk" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <polygon points="4,6 11,6 4,18" fill="currentColor" />
+                          <polygon points="20,18 13,18 20,6" fill="none" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                      )}
+                      {c.icon === "stripe" && (
+                        <svg viewBox="0 0 24 24" width="20" height="20">
+                          <polygon points="4,8 20,4.5 20,16 4,19.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                      )}
+                    </span>
+                    <span class="ledger-text">
+                      <span class="ledger-name">{c.name}</span>
+                      <span class="ledger-mode">{c.mode}</span>
+                    </span>
+                  </span>
+                  <span class="ledger-pip" aria-hidden="true"></span>
+                </button>
+              ))
+            }
           </div>
-        </div>
 
-        <div class="stack-matrix" id="connector-grid" role="group" aria-label="Supported connectors and databases">
-          {
-            connectors.map((c) => (
-              <button
-                type="button"
-                class:list={["stack-tile", "conn-cell", { "stack-tile-plus": c.isPlus }]}
-                aria-selected="false"
-                data-category={c.category}
-                data-search={`${c.name} ${c.search}`.toLowerCase()}
-                data-stack-cmd={c.cmd}
-                data-stack-name={c.name}
-              >
-                <svg class="stack-tile-corner" viewBox="0 0 14 14" width="13" height="13" aria-hidden="true">
-                  <rect x="4" y="1.5" width="8.5" height="8.5" fill="none" stroke="currentColor" stroke-width="1.2" />
-                  <path d="M1.5 4.5V12.5H9.5" fill="none" stroke="currentColor" stroke-width="1.2" />
-                </svg>
-                <span class="stack-tile-icon" aria-hidden="true">
-                  {c.icon === "slack" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <path d="M9 4v16M15 4v16M4 9h16M4 15h16" stroke="currentColor" stroke-width="1.8" />
-                    </svg>
-                  )}
-                  {c.icon === "teams" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <rect x="3.5" y="6" width="11" height="12" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <rect x="14.5" y="8" width="6" height="8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {(c.icon === "postgres" || c.icon === "mysql") && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <ellipse cx="12" cy="6.5" rx="7" ry="2.8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {c.icon === "turso" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <polygon points="12,3 20,12 12,21 4,12" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <circle cx="12" cy="12" r="2.4" fill="currentColor" />
-                    </svg>
-                  )}
-                  {c.icon === "sqlite" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <rect x="4.5" y="4.5" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <rect x="8.5" y="8.5" width="7" height="7" fill="currentColor" />
-                    </svg>
-                  )}
-                  {c.icon === "clay" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <path d="M6 18L18 6" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {c.icon === "hubspot" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <circle cx="18.5" cy="6.5" r="2" fill="currentColor" />
-                      <circle cx="5.5" cy="17.5" r="2" fill="currentColor" />
-                      <path d="M14.4 9.8l2.8-2.2M9.6 14.2l-2.8 2.2" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {c.icon === "github" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <circle cx="7" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <circle cx="7" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <circle cx="17" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <path d="M7 8.2v7.6M9.2 6h4.3c2 0 3.5 1.5 3.5 3.8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {c.icon === "linear" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <path d="M5.5 14.5l4 4M4.8 10.5l8.7 8.7M8 6.5l9.5 9.5" stroke="currentColor" stroke-width="1.5" />
-                    </svg>
-                  )}
-                  {c.icon === "jira" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <path d="M6 12l6-6 6 6-6 6-6-6Z" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <path d="M9.5 12L12 9.5 14.5 12 12 14.5 9.5 12Z" fill="currentColor" />
-                    </svg>
-                  )}
-                  {c.icon === "mail" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <rect x="3.5" y="6" width="17" height="12" fill="none" stroke="currentColor" stroke-width="1.6" />
-                      <path d="M3.5 7l8.5 6 8.5-6" fill="none" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {c.icon === "zendesk" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <polygon points="4,6 11,6 4,18" fill="currentColor" />
-                      <polygon points="20,18 13,18 20,6" fill="none" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {c.icon === "stripe" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <polygon points="4,8 20,4.5 20,16 4,19.5" fill="none" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                  {c.icon === "plus" && (
-                    <svg viewBox="0 0 24 24" width="24" height="24">
-                      <rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" />
-                      <path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.6" />
-                    </svg>
-                  )}
-                </span>
-                <span class="stack-tile-name">{c.name}</span>
-                <span class="stack-tile-pill">{c.isPlus ? "Add API" : "Copy cmd"}</span>
-              </button>
-            ))
-          }
-        </div>
+          <div class="empty-state" id="connector-empty" hidden>
+            No built-in connectors match that filter. Connect any REST endpoint via <code>http-json</code> or signed <code>inbound-webhook</code> in <a href={`${base}/connectors-and-artifacts/`}>Connectors, SQL &amp; Artifacts</a>.
+          </div>
 
-        <div class="empty-state" id="connector-empty" hidden>
-          No built-in connectors match that filter. Connect any REST endpoint via <code>http-json</code> or signed <code>inbound-webhook</code> in <a href={`${base}/connectors-and-artifacts/`}>Connectors, SQL &amp; Artifacts</a>.
-        </div>
-
-        <div class="stack-cmd-dock" id="stack-cmd-dock">
-          <code class="stack-cmd-text" id="stack-cmd-code">liftoff create my-agent --cli opencode</code>
-          <button type="button" class="copy-btn" id="copy-stack-btn">Copy</button>
+          <div class="ledger-inspector" id="stack-cmd-dock">
+            <div class="ledger-inspector-pane">
+              <div class="deploy-pane-head">
+                <span class="deploy-pane-label">Ask in Claude, Codex, or Gemini</span>
+                <button type="button" class="copy-btn" id="copy-stack-prompt-btn">Copy prompt</button>
+              </div>
+              <pre class="cmd-surface" id="stack-prompt-code">Sync my local Claude and Codex MCP servers into my cloud agent.</pre>
+            </div>
+            <div class="ledger-inspector-pane">
+              <div class="deploy-pane-head">
+                <span class="deploy-pane-label">Terminal CLI</span>
+                <button type="button" class="copy-btn" id="copy-stack-btn">Copy command</button>
+              </div>
+              <pre class="cmd-surface" id="stack-cmd-code">liftoff connect sync-local</pre>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -4295,71 +4250,20 @@ const docsLinks = [
               <div class="copy-status" id="copy-sec-status" aria-live="polite"></div>
             </div>
 
-            <div class="sec-posture-list" aria-label="Automated 12-point security checks">
-              <div class="sec-posture-row">
-                <span class="sec-pass-tag">PASS</span>
-                <span>Cryptographic &lt;untrusted_signal_nonce&gt; prompt-injection canary</span>
-              </div>
-              <div class="sec-posture-row">
-                <span class="sec-pass-tag">PASS</span>
-                <span>AGENT_ALLOWED_EGRESS_HOSTS + 169.254.169.254 SSRF firewall</span>
-              </div>
-              <div class="sec-posture-row">
-                <span class="sec-pass-tag">PASS</span>
-                <span>inspectCommandSafety() + workspace symlink &amp; .git/hooks jail</span>
-              </div>
-              <div class="sec-posture-row">
-                <span class="sec-pass-tag">PASS</span>
-                <span>1-command 'liftoff lockdown' kill-switch + /actions approval queue</span>
-              </div>
-              <div class="sec-posture-row">
-                <span class="sec-pass-tag">PASS</span>
-                <span>X-Frame-Options: DENY + CSP + 429 brute-force auth rate limiter</span>
-              </div>
-              <div class="sec-posture-row">
-                <span class="sec-pass-tag">PASS</span>
-                <span>/run/&lt;slug&gt; RAM tmpfs secrets + SHA-256 security_audit_log</span>
-              </div>
-            </div>
-
             <a class="inline-doc-link" href={`${base}/security/`}>Read 12-layer security architecture docs</a>
           </div>
 
           <div class="security-matrix">
             <div class="security-cell">
-              <h3>Prompt-injection canary &amp; sandbox</h3>
+              <h3>Stateless UI, CSP &amp; brute-force guard</h3>
               <p>
-                External emails, tickets, and webhooks are wrapped in per-batch random <code>&lt;untrusted_signal_nonce&gt;</code> tags with spoofed delimiters defanged, evaluated inside <code>AGENT_SANDBOX=read-only</code> subprocesses.
+                The web console holds zero LLM or API keys, enforces <code>X-Frame-Options: DENY</code> and <code>CSP frame-ancestors 'none'</code>, verifies webhook HMACs, and throttles failed logins with <code>HTTP 429</code>.
               </p>
             </div>
             <div class="security-cell">
-              <h3>Domain egress allowlist &amp; SSRF block</h3>
+              <h3>Outbound secret scan &amp; SHA-256 chain</h3>
               <p>
-                Lock outbound network traffic to approved APIs via <code>AGENT_ALLOWED_EGRESS_HOSTS</code> while unconditionally blocking <code>169.254.169.254</code>, <code>metadata.google.internal</code>, RFC1918 LANs, and daemon ports.
-              </p>
-            </div>
-            <div class="security-cell">
-              <h3>Command firewall &amp; path confinement</h3>
-              <p>
-                <code>inspectCommandSafety()</code> blocks destructive shell pipelines (<code>rm -rf /</code>, <code>curl | sh</code>, <code>chmod 777</code>), while <code>assertWorkspacePathConfined()</code> stops <code>..</code> traversal, symlink escapes, and <code>.git/hooks</code> edits.
-              </p>
-            </div>
-            <div class="security-cell">
-              <h3>Emergency kill-switch &amp; action queue</h3>
-              <p>
-                Stage external Slack, Teams, or webhook writes for 1-click human approval in <code>/actions</code>, or run <code>liftoff lockdown</code> to freeze scheduled runs and outbound dispatches immediately.
-              </p>
-            </div>
-            <div class="security-cell">
-              <h3>Hardened UI, CSP &amp; brute-force guard</h3>
-              <p>
-                The stateless UI holds zero LLM or API keys, enforces <code>X-Frame-Options: DENY</code> and <code>CSP frame-ancestors 'none'</code> against clickjacking, verifies webhook HMACs, and throttles failed logins with <code>HTTP 429</code>.
-              </p>
-            </div>
-            <div class="security-cell">
-              <h3>RAM tmpfs vault &amp; SHA-256 audit chain</h3>
-              <p>
-                Cloud runs mount secrets exclusively into <code>/run/&lt;slug&gt;</code> in RAM (wiped on exit), scan every SQLite &amp; Postgres publish via <code>scanForSecrets()</code>, and chain security events with SHA-256 hashes.
+                Every SQLite and Postgres publish passes <code>scanForSecrets()</code> before upload, credentials stay in <code>/run/&lt;slug&gt;</code> RAM tmpfs, and security events link into a SHA-256 hash chain.
               </p>
             </div>
           </div>
@@ -4553,6 +4457,7 @@ const docsLinks = [
         bindCopy("copy-host-prompt-btn", "host-prompt-code", "copy-host-prompt-status");
         bindCopy("copy-host-btn", "host-cmd-code", "copy-host-status");
         bindCopy("copy-sec-btn", "sec-cmd-code", "copy-sec-status");
+        bindCopy("copy-stack-prompt-btn", "stack-prompt-code", "");
         bindCopy("copy-stack-btn", "stack-cmd-code", "");
 
         // 6. Hero install method switcher
@@ -4798,30 +4703,23 @@ const docsLinks = [
           });
         });
 
-        // 9. Square Stack & Connector Matrix (click-to-copy + live command dock + category/search filter)
-        const allStackTiles = Array.from(document.querySelectorAll(".stack-tile"));
+        // 9. Signal & Integration Ledger (select cell -> update Chat Prompt + CLI inspector + category/search filter)
+        const allLedgerCells = Array.from(document.querySelectorAll("#connector-grid .ledger-cell"));
+        const stackPromptCode = document.getElementById("stack-prompt-code");
         const stackCmdCode = document.getElementById("stack-cmd-code");
-        allStackTiles.forEach((tile) => {
-          tile.addEventListener("click", async () => {
-            const cmd = tile.getAttribute("data-stack-cmd") || "";
-            allStackTiles.forEach((t) => t.setAttribute("aria-selected", t === tile ? "true" : "false"));
+        allLedgerCells.forEach((cell) => {
+          cell.addEventListener("click", () => {
+            const promptTxt = cell.getAttribute("data-stack-prompt") || "";
+            const cmd = cell.getAttribute("data-stack-cmd") || "";
+            allLedgerCells.forEach((c) => c.setAttribute("aria-selected", c === cell ? "true" : "false"));
+            if (stackPromptCode && promptTxt) {
+              stackPromptCode.textContent = promptTxt;
+              replayAnimation(stackPromptCode, "cmd-animate");
+            }
             if (stackCmdCode && cmd) {
               stackCmdCode.textContent = cmd;
               replayAnimation(stackCmdCode, "cmd-animate");
             }
-            const pill = tile.querySelector(".stack-tile-pill");
-            const origPill = pill ? pill.textContent : "";
-            try {
-              if (cmd && navigator.clipboard) {
-                await navigator.clipboard.writeText(cmd);
-                if (pill) {
-                  pill.textContent = "Copied";
-                  setTimeout(() => {
-                    pill.textContent = origPill;
-                  }, 1300);
-                }
-              }
-            } catch {}
           });
         });
 
