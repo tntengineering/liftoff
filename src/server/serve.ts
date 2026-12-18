@@ -33,6 +33,7 @@ import {
   removeFleetAgent,
   setAgentPausedState,
 } from "../onboarding/fleet.ts";
+import { replicateArtifactToCloudAgent } from "../onboarding/artifact-replicator.ts";
 import { importLocalAgentFolder } from "../onboarding/importer.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import {
@@ -47,10 +48,7 @@ import {
   type PipelineTriggerRequest,
 } from "../storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
-import {
-  renderHostedArtifactPage,
-  saveCustomArtifact,
-} from "./artifact-host.ts";
+import { renderHostedArtifactPage } from "./artifact-host.ts";
 import { authenticateRequest, type TeamMemberRole } from "./auth.ts";
 import {
   deleteArtifactKvEntry,
@@ -533,17 +531,44 @@ export async function startUiServer(opts: {
 
         if (req.method === "POST" && pathname === "/setup/save-artifact") {
           const params = new URLSearchParams(await readRequestBody(req));
-          const artifactKind = params.get("artifact_kind") === "react" ? "react" : "html";
+          const artifactUrl = (params.get("artifact_url") ?? "").trim();
+          const artifactKindRaw = params.get("artifact_kind");
+          const explicitKind =
+            artifactKindRaw === "react"
+              ? "react"
+              : artifactKindRaw === "html"
+                ? "html"
+                : undefined;
           const code = (params.get("artifact_code") ?? "").trim();
           try {
-            if (!code) {
-              throw new Error("Paste your Claude Artifact HTML or React JSX code first.");
+            if (!artifactUrl && !code) {
+              throw new Error(
+                "Paste your Artifact / prototype URL (or drop its source code into the fallback box).",
+              );
             }
-            const savedPath = saveCustomArtifact(config.repoDir, { kind: artifactKind, code });
+            const rep = await replicateArtifactToCloudAgent({
+              repoDir: config.repoDir,
+              urlOrPath: artifactUrl || undefined,
+              rawCode: code || undefined,
+              explicitKind,
+            });
+            if (rep.status !== "ok") {
+              redirect(
+                res,
+                `/setup?error=${encodeURIComponent(
+                  `${rep.gateReason ?? "Could not fetch URL directly."} ${rep.nextStepHint ?? ""}`.trim(),
+                )}`,
+              );
+              return;
+            }
+            const connectorNote =
+              rep.wiredConnectors.length > 0
+                ? ` Auto-wired connectors: ${rep.wiredConnectors.join(", ")}.`
+                : "";
             redirect(
               res,
               `/setup?flash=${encodeURIComponent(
-                `Saved custom Claude Artifact (${path.basename(savedPath)})! Click "View Dashboard" to preview it live.`,
+                `Replicated "${rep.inferredTitle}" (${path.basename(rep.artifactPath ?? "artifact")}) + generated agent/RUBRIC.md!${connectorNote}`,
               )}`,
             );
           } catch (err) {

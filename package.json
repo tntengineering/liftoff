@@ -12,11 +12,24 @@
     "node": ">=22.13.0"
   },
   "bin": {
-    "liftoff": "./dist/cli.js",
-    "subscription-agent-starter": "./dist/cli.js",
-    "agent-starter": "./dist/cli.js"
+    "liftoff": "./bin/liftoff.mjs",
+    "tnt-liftoff": "./bin/liftoff.mjs",
+    "subscription-agent-starter": "./bin/liftoff.mjs",
+    "agent-starter": "./bin/liftoff.mjs"
   },
+  "keywords": [
+    "liftoff",
+    "tnt-growth",
+    "claude-code",
+    "codex",
+    "gemini",
+    "ollama",
+    "mcp",
+    "autonomous-agents",
+    "sqlite"
+  ],
   "files": [
+    "bin",
     "dist",
     "src",
     "agent",
@@ -35,6 +48,8 @@
     "cloudbuild.yaml",
     "agent.config.env.example",
     ".env.example",
+    "install.sh",
+    "llms.txt",
     "ONBOARDING.md",
     "CLAUDE.md",
     "AGENTS.md",

@@ -152,14 +152,17 @@ npm run agent:connect -- clay --mcp
 ---
 
 <a id="claude-artifacts"></a>
-## 🎨 Already Have a Daily Claude Artifact? Move It to LiftOff in 30 Seconds
+## 🎨 Replicate Any Claude Artifact or Prototype From a URL
 
-If you already have an `.html` or React (`.jsx` / `.tsx`) **Claude Artifact** that runs daily and updates metrics, queues, or briefings, you don't have to rebuild it in Next.js or Vite:
+Have an existing **Claude Artifact**, GitHub Gist, or web prototype that you want running 24/7 as a real cloud system? Share the URL—no Next.js rewrite or manual wiring needed:
 
-1. **Drop your Artifact in with zero code or terminal flags:**
-   - **In your browser:** Paste your HTML or React Artifact code into the **Claude Artifact** box in Setup (`http://127.0.0.1:8080/setup`) and click **Host My Claude Artifact**.
-   - **Or in chat:** Tell Claude/Codex *"Host my `my-daily-artifact.jsx` Claude Artifact as my live dashboard"* (or type **`/connect`**).
-2. **Automatic live data, native `window.storage` support & zero build step:** LiftOff serves your `.html` or React/Tailwind `.jsx` directly at `/` behind Google Sign-In / Cloudflare Access, injects every run's structured SQLite output into `window.__LIFTOFF_DATA__`, adds a slim historical run switcher + **"Run Now"** bar, **and natively supports Claude's `window.storage` (`get`/`set`/`delete`/`list`) API** so existing Artifact context forms work with zero code edits!
+1. **Start with the URL (in Chat or Browser):**
+   - **In chat:** *"Replicate this Artifact into a cloud agent and live team app: `https://...`"* (or run `/connect`).
+   - **In Setup (`npm run setup`):** Paste the link into **Replicate an Existing Artifact or Prototype by URL** and click **Replicate From URL**.
+   - **Private / sign-in links handled cleanly:** Public preview URLs, GitHub Gists, and raw repo links import directly. If a link is behind private browser login or anti-bot verification, LiftOff flags the access gate immediately and lets you paste a 1-click copy from your open browser tab instead.
+2. **Replicates Both the UI and the Backend Agent:**
+   - **Live Team UI (`agent/artifact/`):** Hosts your `.html` or React/Tailwind `.jsx` at `/` behind Google Sign-In or Cloudflare Access, injects SQLite run data into `window.__LIFTOFF_DATA__`, adds a historical run switcher + **"Run Now"** bar, and shims Claude's `window.storage` API so existing forms work unchanged.
+   - **Auto-Generated Rules & Connectors:** Infers the prototype's domain and status model into `agent/RUBRIC.md` and pre-wires referenced data sources (HubSpot, Clay, Jira, Linear, Slack, Teams, Zendesk, Gmail, Outlook) in `agent/connectors.json`.
 
 ### Why Move a Daily-Updating Artifact to LiftOff? (Beyond "Artifacts Are for Prototypes")
 
@@ -195,26 +198,30 @@ Running parallel threads in **Codex Desktop** or **Claude Desktop** is great whi
 <a id="zero-github-quickstart"></a>
 ## 🚀 Quickstart (No GitHub Required)
 
-You don't need a GitHub account, `git`, or cloud consoles—install once and deploy from chat or your browser:
+Install from a single prompt, a 1-line command, or the local browser wizard:
 
-### 1. Pre-Install Once (Or Push Org-Wide in 60 Seconds)
-- **Claude Team / Enterprise Admin Push (0 clicks for teammates):**
-  - **In `claude.ai`:** Go to **Organization settings -> Plugins & skills -> Add -> Upload a skill** and drop in `cloud-agent-skill.zip` (or register this repo once public!).
-  - **Or via MDM (`managed-settings.json`):** Deploy [`deploy/admin/claude-managed-settings.json`](deploy/admin/claude-managed-settings.json) to `/Library/Application Support/ClaudeCode/managed-settings.json` (or [`deploy/admin/mdm-install-fleet.sh`](deploy/admin/mdm-install-fleet.sh) for Claude + Codex + Gemini). Full steps in [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md).
-- **1-Command `npx` Skill Installer (Claude + Codex + Gemini CLI):**
-  ```bash
-  npx subscription-agent-starter install-skills
-  ```
-- **Then from ANY folder on your computer**, open Claude, Codex, or Gemini and just describe what you want:
-  > *"Move my agent in this folder to run in the cloud every weekday at 8:30am, and give my team a private dashboard."*
+### 1. Ask Claude, Codex, or Gemini Directly
+Paste into Claude Code, OpenAI Codex, or Gemini CLI:
+> *"Install TNT Growth's LiftOff (`github.com/tntengineering/liftoff`) and create a cloud agent for me."*
 
-### 2. Point-and-Click Web Browser Setup Wizard
-Prefer clicking dropdowns and buttons in Safari or Chrome instead of chatting in a terminal?
+Or run the 1-line bootstrapper directly:
 ```bash
-npx subscription-agent-starter create ~/CloudAgents/my-agent
-cd ~/CloudAgents/my-agent && npm run setup
+npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
+# Or via curl:
+curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"
 ```
-Opens **`http://127.0.0.1:8080/setup`** where you can import a local folder in 1 click, choose your subscription (**Claude**, **Codex**, or **Gemini**), pick a schedule from a dropdown (*"Weekdays at 8:00 AM"*), run a practice test, and preview your dashboard.
+
+### 2. Push Org-Wide (Claude Team / Enterprise or MDM)
+- **Claude Code Marketplace:** `/plugin marketplace add tntengineering/liftoff` -> `/plugin install cloud-agent@liftoff`
+- **Claude Org Admin (`claude.ai`):** Upload `cloud-agent-skill.zip` under **Organization settings -> Plugins & skills**.
+- **MDM Fleet Rollout:** Deploy [`deploy/admin/claude-managed-settings.json`](deploy/admin/claude-managed-settings.json) or [`deploy/admin/mdm-install-fleet.sh`](deploy/admin/mdm-install-fleet.sh) ([`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md)).
+
+### 3. Browser Setup Wizard
+Prefer configuring everything visually in Safari or Chrome?
+```bash
+cd ~/CloudAgents/my-cloud-agent && npm run setup
+```
+Opens **`http://127.0.0.1:8080/setup`** to replicate an Artifact URL, import local connectors, pick a model and schedule, run a practice test, and preview your dashboard.
 
 ---
 

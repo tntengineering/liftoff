@@ -49,10 +49,11 @@ import {
 } from "./onboarding/fleet.ts";
 import { installLiftoffMcpToLocalClients } from "./mcp/install.ts";
 import { startLiftoffMcpStdioServer } from "./mcp/server.ts";
+import { slugifyAgentName } from "./onboarding/cloud-ops.ts";
+import { replicateArtifactToCloudAgent } from "./onboarding/artifact-replicator.ts";
 import { importLocalAgentFolder } from "./onboarding/importer.ts";
 import { installGlobalSkills, scaffoldAgentProject } from "./onboarding/scaffolder.ts";
 import { parseHumanSchedule } from "./onboarding/schedule.ts";
-import { saveCustomArtifact } from "./server/artifact-host.ts";
 import { remixSharedViewWithAi, type ViewRemixRequest } from "./server/multiplayer.ts";
 import { startUiServer } from "./server/serve.ts";
 import {
@@ -404,6 +405,7 @@ async function main(): Promise<void> {
       "keep-vm": { type: "boolean", default: false },
       "purge-local": { type: "boolean", default: false },
       system: { type: "boolean", default: false },
+      "auth-env": { type: "string" },
       "interval-secs": { type: "string" },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -458,6 +460,33 @@ async function main(): Promise<void> {
       );
       break;
     }
+    case "bootstrap": {
+      const nameRaw = positionals.slice(1).join(" ").trim() || "My Cloud Agent";
+      const slug = slugifyAgentName(nameRaw);
+      const destDir = values.dest
+        ? path.resolve(values.dest)
+        : path.join(process.env.HOME ?? ".", "CloudAgents", slug);
+      const skillsRes = installGlobalSkills({
+        includeSystemCodex: values.system ?? false,
+      });
+      const scaffoldRes = scaffoldAgentProject(destDir);
+      console.log(
+        JSON.stringify(
+          {
+            status: "bootstrapped",
+            agentName: nameRaw,
+            agentSlug: slug,
+            projectDir: scaffoldRes.destDir,
+            onboardingPlaybook: path.join(scaffoldRes.destDir, "ONBOARDING.md"),
+            installedSkillDirs: skillsRes.installedSkillDirs,
+            nextStep: `cd "${scaffoldRes.destDir}" and follow ONBOARDING.md (or run npm run setup).`,
+          },
+          null,
+          2,
+        ),
+      );
+      break;
+    }
     case "create": {
       const destArg = positionals[1] ?? path.join(process.env.HOME ?? ".", "CloudAgents", "my-agent");
       const res = scaffoldAgentProject(destArg);
@@ -509,18 +538,25 @@ async function main(): Promise<void> {
       );
       break;
     }
-    case "import-artifact": {
-      const srcFile = positionals[1];
-      if (!srcFile || !fs.existsSync(srcFile)) {
-        throw new Error("Usage: liftoff import-artifact <path-to-artifact.html-or-artifact.jsx>");
+    case "import-artifact":
+    case "replicate": {
+      const urlOrFile = positionals[1];
+      if (!urlOrFile) {
+        throw new Error(
+          "Usage: liftoff import-artifact <https://artifact-or-gist-url | path-to-artifact.jsx/.html> [--auth-env TOKEN_VAR]",
+        );
       }
-      const ext = path.extname(srcFile).toLowerCase();
-      const kind = ext === ".jsx" || ext === ".tsx" ? "react" : "html";
-      const savedPath = saveCustomArtifact(process.cwd(), {
-        kind,
-        code: fs.readFileSync(srcFile, "utf8"),
+      const rep = await replicateArtifactToCloudAgent({
+        repoDir: process.cwd(),
+        urlOrPath: urlOrFile,
+        authEnvVar: values["auth-env"],
       });
-      console.log(`Hosted Claude Artifact (${kind}) at: ${savedPath}`);
+      if (rep.status !== "ok") {
+        console.error(JSON.stringify(rep, null, 2));
+        process.exitCode = 2;
+        break;
+      }
+      console.log(JSON.stringify(rep, null, 2));
       break;
     }
     case "connect": {

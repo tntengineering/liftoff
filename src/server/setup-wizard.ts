@@ -183,22 +183,29 @@ export function renderSetupWizardPage(opts: {
         <button type="submit" class="btn btn-outline">Import Folder</button>
       </form>
 
-      <p style="margin:0 0 8px;font-size:14px;color:#475569;"><strong>Option B — Drop-In Claude Artifact:</strong> Paste your HTML or React (<code>.jsx</code>) Claude Artifact code below. LiftOff hosts it live at <code>/</code> and automatically feeds it daily SQLite data (<code>window.__LIFTOFF_DATA__</code>) + persistent team notes!${
+      <p style="margin:0 0 8px;font-size:14px;color:#475569;"><strong>Option B — Replicate an Existing Artifact or Prototype by URL:</strong> Paste a link to your Artifact, GitHub Gist, or preview app. LiftOff checks access, converts the UI into your live team app, generates matching <code>agent/RUBRIC.md</code> rules, and pre-wires any detected connectors.${
         customArtifact
           ? ` <strong style="color:#15803d;">(Active: ${escapeHtml(path.basename(customArtifact.filePath))})</strong>`
           : ""
       }</p>
       <form method="POST" action="/setup/save-artifact" style="display:grid;gap:10px;">
-        <div style="display:flex;gap:10px;align-items:center;">
-          <select name="artifact_kind" style="max-width:240px;">
-            <option value="react" ${customArtifact?.kind === "react" ? "selected" : ""}>React Claude Artifact (.jsx / .tsx)</option>
-            <option value="html" ${customArtifact?.kind === "html" ? "selected" : ""}>HTML / JS Claude Artifact (.html)</option>
-          </select>
-          <button type="submit" class="btn btn-outline">Host My Claude Artifact</button>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <input type="url" name="artifact_url" placeholder="https://gist.github.com/... or https://your-preview-app.com/..." style="flex:1;min-width:260px;" />
+          <button type="submit" class="btn btn-dark">Replicate From URL &rarr;</button>
         </div>
-        <textarea name="artifact_code" rows="4" placeholder="Paste your Claude Artifact HTML or React component code here...">${escapeHtml(
-          customArtifact?.sourceCode ?? "",
-        )}</textarea>
+        <details style="font-size:13px;color:#475569;">
+          <summary style="cursor:pointer;font-weight:600;">Link behind private login? Paste copied Artifact code directly instead</summary>
+          <div style="display:grid;gap:8px;margin-top:8px;">
+            <select name="artifact_kind" style="max-width:260px;">
+              <option value="react" ${customArtifact?.kind === "react" ? "selected" : ""}>React Artifact (.jsx / .tsx)</option>
+              <option value="html" ${customArtifact?.kind === "html" ? "selected" : ""}>HTML / JS Artifact (.html)</option>
+            </select>
+            <textarea name="artifact_code" rows="4" placeholder="If your link requires browser sign-in, click Copy inside the Artifact and paste here...">${escapeHtml(
+              customArtifact?.sourceCode ?? "",
+            )}</textarea>
+            <div><button type="submit" class="btn btn-outline">Replicate Pasted Artifact</button></div>
+          </div>
+        </details>
       </form>
     </section>
 

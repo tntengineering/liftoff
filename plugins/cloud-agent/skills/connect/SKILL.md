@@ -43,18 +43,21 @@ LiftOff supports three zero-code integration modes out of the box:
 
 ---
 
-## B. Graduating an Existing Claude Artifact (`.html` or `.jsx` / `.tsx`)
+## B. Replicating an Existing Claude Artifact or Prototype by URL (`.html` / `.jsx` / `.tsx`)
 
-If the user has an HTML or React Claude Artifact that they want LiftOff to host and update automatically every day:
+When the user wants to turn an existing Claude Artifact or prototype into a live 24/7 cloud agent + shared team UI:
 
-1. Import their file in one command (or write their pasted Artifact code into `agent/artifact/index.html` or `agent/artifact/artifact.jsx`):
+1. **Ask for the URL first** (e.g. *"Share the link to your Artifact, Gist, or preview app"*), then run:
    ```bash
-   npm run agent:artifact -- "<path-to-artifact.html-or-artifact.jsx>"
+   npm run agent:artifact -- "<https://... or local-file-path>"
    ```
-2. **Optional Smart Wiring:** Check if their Artifact currently uses a hardcoded mock array (like `const data = [...]`). Offer to wire it to `const live = window.__LIFTOFF_DATA__` (or React props `{ data, liftoff }`) so:
-   - `data.items` / `data.run` automatically display the latest daily SQLite evaluations!
-   - `liftoff.saveNote({ targetId: item.itemId, priority: "high", note: "..." })` saves persistent team overrides straight back to cloud storage for tomorrow's run!
-3. Let them preview locally (`npm run agent:serve`) or push live (`npm run agent:cloud -- deploy`).
+2. **Handle Private / Sign-In Links Cleanly (Never Bypass Access Controls):**
+   - If `agent:artifact` reports `status: "auth_required"` or `"challenge_gated"` (for example, a private `claude.ai` link gated by browser sign-in or Cloudflare Turnstile), **do not** attempt to bypass or scrape around the gate.
+   - Ask the user to either (a) click the **Copy** (`📋`) or **Download** button in their open browser tab and paste/drop it once, (b) share a GitHub Gist URL, or (c) provide `--auth-env <TOKEN_VAR>` if it's their own private GitHub/server URL.
+3. **Full Cloud-Ready Upgrade:**
+   - `agent:artifact` automatically saves the hosted UI in `agent/artifact/`, synthesizes matching evaluation rules in `agent/RUBRIC.md`, and pre-wires detected connectors in `agent/connectors.json`!
+   - Inspect `agent/artifact/` — if the Artifact uses a hardcoded mock array (`const MOCK_ITEMS = [...]`), offer to bind it to `window.__LIFTOFF_DATA__.items` (with mock fallback) and `liftoff.saveNote(...)` so scheduled AI runs populate the exact UI cards automatically.
+4. Let them preview locally (`npm run agent:serve`) or deploy (`npm run agent:cloud -- deploy`).
 
 ---
 
