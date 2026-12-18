@@ -57,9 +57,11 @@ Every control in `/setup` writes to the same `agent.config.env`, `agent/RUBRIC.m
 | Platform | Provisioning command |
 |---|---|
 | **Google Cloud Platform (GCP)** | `./deploy/provision-gcp.sh` |
+| **AWS (Lightsail + S3)** | `./deploy/provision-lightsail.sh` |
+| **Microsoft Azure** | `./deploy/provision-azure.sh` |
 | **DigitalOcean** | `./deploy/provision-digitalocean.sh` |
 | **Cloudflare (R2 + Containers)** | `./deploy/provision-cloudflare.sh` |
+| **Linode (Akamai Cloud)** | `./deploy/provision-linode.sh` |
 | **Fly.io (Machines + Tigris S3)** | `./deploy/provision-fly.sh` |
-| **AWS Lightsail** | `./deploy/provision-lightsail.sh` |
-| **Hetzner / Linode / Any SSH VPS** | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
+| **Hetzner / Any SSH VPS** | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
 | **Docker Compose** | `docker compose up -d --build` |

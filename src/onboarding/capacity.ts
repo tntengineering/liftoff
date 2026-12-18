@@ -48,6 +48,12 @@ const TIER_LADDERS: Record<string, VmTierSpec[]> = {
     { id: "e2-standard-2", label: "e2-standard-2 (8 GB RAM, 2 vCPU)", ramMb: 8192, vcpus: 2, monthlyUsd: 48.92 },
     { id: "e2-standard-4", label: "e2-standard-4 (16 GB RAM, 4 vCPU)", ramMb: 16384, vcpus: 4, monthlyUsd: 97.83 },
   ],
+  azure: [
+    { id: "Standard_B1s", label: "Standard_B1s (1 GB RAM, 1 vCPU)", ramMb: 1024, vcpus: 1, monthlyUsd: 7.59 },
+    { id: "Standard_B1ms", label: "Standard_B1ms (2 GB RAM, 1 vCPU)", ramMb: 2048, vcpus: 1, monthlyUsd: 15.18 },
+    { id: "Standard_B2s", label: "Standard_B2s (4 GB RAM, 2 vCPU)", ramMb: 4096, vcpus: 2, monthlyUsd: 30.37 },
+    { id: "Standard_B2ms", label: "Standard_B2ms (8 GB RAM, 2 vCPU)", ramMb: 8192, vcpus: 2, monthlyUsd: 60.74 },
+  ],
   digitalocean: [
     { id: "s-1vcpu-512mb-10gb", label: "512 MB Basic Droplet", ramMb: 512, vcpus: 1, monthlyUsd: 4.0 },
     { id: "s-1vcpu-1gb", label: "1 GB Basic Droplet", ramMb: 1024, vcpus: 1, monthlyUsd: 6.0 },
@@ -137,6 +143,13 @@ function inferConfiguredRamMb(platform: InfraPlatform, cfg: Record<string, strin
     if (b.startsWith("small")) return 2048;
     if (b.startsWith("medium")) return 4096;
     if (b.startsWith("large")) return 8192;
+    return 1024;
+  }
+  if (platform === "azure") {
+    const sz = (cfg.AZURE_VM_SIZE ?? "Standard_B1s").trim().toLowerCase();
+    if (sz.includes("b2ms")) return 8192;
+    if (sz.includes("b2s")) return 4096;
+    if (sz.includes("b1ms")) return 2048;
     return 1024;
   }
   if (platform === "hetzner") return 4096;
@@ -235,6 +248,8 @@ function configHintForPlatform(platform: InfraPlatform, nextTierId: string): str
       return `Set GCE_MACHINE_TYPE="${nextTierId}" in agent.config.env and re-run ./deploy/provision-gcp.sh`;
     case "digitalocean":
       return `Resize Droplet to "${nextTierId}" in DigitalOcean (or set DO_DROPLET_SIZE="${nextTierId}")`;
+    case "azure":
+      return `Set AZURE_VM_SIZE="${nextTierId}" and resize via 'az vm resize --size ${nextTierId}'`;
     case "lightsail":
       return `Set LIGHTSAIL_BUNDLE="${nextTierId}" and snapshot/upgrade in AWS Lightsail`;
     case "render":

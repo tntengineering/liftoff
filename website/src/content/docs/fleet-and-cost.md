@@ -39,9 +39,11 @@ npm run agent:cost -- --fleet --live
 |---|---|---|
 | **AI token usage** | Verifies `ALLOW_API_KEY_BILLING=false` | `$0.00/mo` |
 | **Google Cloud (`gcp`)** | `GCE_MACHINE_TYPE`, `GCP_REGION`, live `RUNNING`/`TERMINATED` state | `$0.00/mo` (`e2-micro` US Always-Free or paused) or `~$6.91/mo` standard |
-| **DigitalOcean (`digitalocean`)** | Droplet RAM (`/proc/meminfo` + DMI) + optional Spaces | `$4.00` to `$6.00/mo` (shared across co-hosted agents) |
-| **Hetzner (`hetzner`)** | DMI vendor + RAM tier (`CX22` / `CX32`) | `~$4.50/mo` |
 | **AWS Lightsail (`lightsail`)** | AWS DMI + RAM tier | `$3.50` to `$5.00/mo` |
+| **Microsoft Azure (`azure`)** | `AZURE_VM_SIZE` (`Standard_B1s` / `Standard_B1ms`) | `$0.00/mo` (12-mo free tier) or `~$7.59/mo` pay-as-you-go |
+| **DigitalOcean (`digitalocean`)** | Droplet RAM (`/proc/meminfo` + DMI) + optional Spaces | `$4.00` to `$6.00/mo` (shared across co-hosted agents) |
+| **Linode / Akamai (`linode`)** | DMI vendor + Nanode / Standard RAM tier | `$5.00/mo` (`g6-nanode-1`) |
+| **Hetzner (`hetzner`)** | DMI vendor + RAM tier (`CX22` / `CX32`) | `~$4.50/mo` |
 | **Cloudflare (`cloudflare`)** | R2 `<10 GB` + Access `<=50` users free tiers + Containers | `$0.00` to `$5.00/mo` |
 | **Fly.io / Render / Railway** | `FLY_VM_MEMORY_MB` or starter plan mapping | `$1.94` to `$7.00/mo` |
 | **Docker / Local** | Self-hosted container or workstation | `$0.00/mo` |

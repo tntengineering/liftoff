@@ -202,12 +202,29 @@ jobs:
               if (!emptyVisible) throw new Error("Connector empty state did not display");
               await page.fill("#connector-search", "");
 
-              // Cloud host selector & hero cloud provider logo jump-and-select
-              await page.click('.hero-cloud-btn[data-target-cmd="./deploy/provision-cloudflare.sh"]');
-              const cfCmd = await page.textContent("#host-cmd-code");
-              if (!cfCmd || !cfCmd.includes("provision-cloudflare.sh")) {
-                throw new Error("Hero cloud provider logo jump-and-select failed");
+              // Cloud host selector & hero cloud provider logo jump-and-select (AWS, Azure, Linode, Cloudflare)
+              for (const expectedCmd of [
+                "./deploy/provision-lightsail.sh",
+                "./deploy/provision-azure.sh",
+                "./deploy/provision-linode.sh",
+                "./deploy/provision-cloudflare.sh",
+              ]) {
+                await page.click(`.hero-cloud-btn[data-target-cmd="${expectedCmd}"]`);
+                const cmdTxt = await page.textContent("#host-cmd-code");
+                if (!cmdTxt || !cmdTxt.includes(expectedCmd)) {
+                  throw new Error(`Hero cloud logo failed for ${expectedCmd}, got ${cmdTxt}`);
+                }
               }
+
+              // Isometric 3D layer focus + scroll parallax + footer disclaimer check
+              await page.click('.iso-layer-btn[data-layer="mid"]');
+              if ((await page.getAttribute("#iso-stage", "data-focus")) !== "mid") {
+                throw new Error("Isometric layer focus did not activate");
+              }
+              await page.evaluate(() => window.scrollTo(0, 500));
+              await page.waitForTimeout(80);
+              const disclaimerVisible = await page.isVisible("#trademark-disclaimer");
+              if (!disclaimerVisible) throw new Error("Footer trademark disclaimer missing");
 
               // Responsive horizontal overflow check across 375px, 768px, and 1280px
               for (const width of [375, 768, 1280]) {

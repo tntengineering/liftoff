@@ -14,8 +14,10 @@ import multiAgentSvg from "../assets/multi-agent-banner.svg";
 
 import gcpLogo from "../assets/logos/google-cloud.svg";
 import awsLogo from "../assets/logos/aws.svg";
+import azureLogo from "../assets/logos/azure.svg";
 import doLogo from "../assets/logos/digitalocean.svg";
 import cfLogo from "../assets/logos/cloudflare.svg";
+import linodeLogo from "../assets/logos/linode.svg";
 import flyLogo from "../assets/logos/fly.svg";
 import hetznerLogo from "../assets/logos/hetzner.svg";
 import railwayLogo from "../assets/logos/railway.svg";
@@ -28,14 +30,16 @@ import ollamaLogo from "../assets/logos/ollama.svg";
 const base = "/liftoff";
 
 const heroCloudButtons = [
-  { label: "Google Cloud", logo: gcpLogo, hostCmd: "./deploy/provision-gcp.sh" },
-  { label: "AWS Lightsail", logo: awsLogo, hostCmd: "./deploy/provision-lightsail.sh" },
-  { label: "DigitalOcean", logo: doLogo, hostCmd: "./deploy/provision-digitalocean.sh" },
-  { label: "Cloudflare", logo: cfLogo, hostCmd: "./deploy/provision-cloudflare.sh" },
-  { label: "Fly.io", logo: flyLogo, hostCmd: "./deploy/provision-fly.sh" },
-  { label: "Hetzner", logo: hetznerLogo, hostCmd: "./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP" },
-  { label: "Railway", logo: railwayLogo, hostCmd: "docker compose up -d --build" },
-  { label: "Docker", logo: dockerLogo, hostCmd: "docker compose up -d --build" },
+  { label: "Google Cloud", logo: gcpLogo, hostCmd: "./deploy/provision-gcp.sh", lightChip: false },
+  { label: "AWS", logo: awsLogo, hostCmd: "./deploy/provision-lightsail.sh", lightChip: true },
+  { label: "Azure", logo: azureLogo, hostCmd: "./deploy/provision-azure.sh", lightChip: false },
+  { label: "DigitalOcean", logo: doLogo, hostCmd: "./deploy/provision-digitalocean.sh", lightChip: false },
+  { label: "Cloudflare", logo: cfLogo, hostCmd: "./deploy/provision-cloudflare.sh", lightChip: false },
+  { label: "Linode", logo: linodeLogo, hostCmd: "./deploy/provision-linode.sh", lightChip: false },
+  { label: "Fly.io", logo: flyLogo, hostCmd: "./deploy/provision-fly.sh", lightChip: false },
+  { label: "Hetzner", logo: hetznerLogo, hostCmd: "./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP", lightChip: false },
+  { label: "Railway", logo: railwayLogo, hostCmd: "docker compose up -d --build", lightChip: true },
+  { label: "Docker", logo: dockerLogo, hostCmd: "docker compose up -d --build", lightChip: false },
 ];
 
 const connectors = [
@@ -81,7 +85,7 @@ const docsLinks = [
     <title>LiftOff | 24/7 Cloud AI Agents on Subscriptions or Open Weights</title>
     <meta
       name="description"
-      content="Open-source Node.js runtime, 90-day SQLite memory, and MCP server for running 24/7 cloud AI agents on Claude, Codex, and Gemini subscriptions or open-weight models."
+      content="Open-source Node.js runtime, 90-day SQLite memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
     />
     <script is:inline>
       (() => {
@@ -121,6 +125,11 @@ const docsLinks = [
         --ease-ui-out: cubic-bezier(0.23, 1, 0.32, 1);
         --ease-gleasing: cubic-bezier(0.4, 0, 0, 1);
         --max-w: 1240px;
+        --page-scroll: 0;
+        --hero-p: 0;
+        --iso-explode: 0.35;
+        --mx: 0;
+        --my: 0;
       }
 
       [data-theme="dark"] {
@@ -161,6 +170,25 @@ const docsLinks = [
         margin: 0;
         background: var(--surface);
         color: var(--ink);
+        overflow-x: clip;
+      }
+
+      /* Top GPU-composited scroll progress beam */
+      .scroll-beam {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        background: var(--primary);
+        transform-origin: 0 50%;
+        transform: scaleX(var(--page-scroll, 0));
+        will-change: transform;
+        z-index: 60;
+        pointer-events: none;
+      }
+      [data-motion="paused"] .scroll-beam {
+        display: none;
       }
 
       a[href],
@@ -187,7 +215,7 @@ const docsLinks = [
         position: absolute;
         left: -9999px;
         top: 8px;
-        z-index: 50;
+        z-index: 70;
         padding: 10px 16px;
         background: var(--primary);
         color: var(--on-primary);
@@ -199,8 +227,11 @@ const docsLinks = [
         left: 12px;
       }
 
-      /* Top navigation aligned to continuous 1240px vertical rails */
+      /* Sticky Topbar aligned to continuous 1240px vertical rails */
       header.topbar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
         background: var(--surface-cell);
         border-bottom: 1px solid var(--outline);
       }
@@ -235,7 +266,7 @@ const docsLinks = [
         transition: transform 240ms var(--ease-ui-out);
       }
       .brand-group:hover .brand-mark {
-        transform: scale(1.2) rotate(45deg);
+        transform: scale(1.25) rotate(45deg);
       }
       .brand-title {
         font-size: 1.2rem;
@@ -306,13 +337,21 @@ const docsLinks = [
         background: var(--surface);
       }
 
-      /* Zero-lag GPU reveal on scroll (progressive enhancement) */
+      /* Zero-lag GPU reveal + scroll parallax */
       @media (prefers-reduced-motion: no-preference) {
+        [data-motion="running"] .hero-parallax-copy {
+          transform: translate3d(0, calc(var(--hero-p, 0) * -18px), 0);
+          will-change: transform;
+        }
+        [data-motion="running"] .parallax-surface {
+          transform: translate3d(0, calc(var(--band-offset, 0) * 1px), 0);
+          will-change: transform;
+        }
         .reveal-band {
           opacity: 0;
-          transform: translate3d(0, 14px, 0);
+          transform: translate3d(0, 18px, 0);
           will-change: transform, opacity;
-          transition: opacity 380ms var(--ease-ui-out), transform 380ms var(--ease-ui-out);
+          transition: opacity 440ms var(--ease-ui-out), transform 440ms var(--ease-ui-out);
         }
         .reveal-band.is-visible,
         [data-motion="paused"] .reveal-band {
@@ -320,10 +359,24 @@ const docsLinks = [
           transform: translate3d(0, 0, 0);
         }
 
+        .reveal-band .stagger-item {
+          opacity: 0;
+          transform: translate3d(0, 12px, 0);
+          transition:
+            opacity 380ms var(--ease-ui-out) calc(var(--stagger, 0) * 45ms),
+            transform 380ms var(--ease-ui-out) calc(var(--stagger, 0) * 45ms),
+            background-color 200ms var(--ease-gleasing);
+        }
+        .reveal-band.is-visible .stagger-item,
+        [data-motion="paused"] .reveal-band .stagger-item {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+        }
+
         @keyframes panel-glide {
           from {
             opacity: 0;
-            transform: translate3d(0, 8px, 0);
+            transform: translate3d(0, 10px, 0);
           }
           to {
             opacity: 1;
@@ -331,13 +384,13 @@ const docsLinks = [
           }
         }
         .panel-enter {
-          animation: panel-glide 260ms var(--ease-ui-out) both;
+          animation: panel-glide 280ms var(--ease-ui-out) both;
         }
 
         @keyframes cmd-swap {
           from {
             opacity: 0.35;
-            transform: translate3d(0, 4px, 0);
+            transform: translate3d(0, 5px, 0);
           }
           to {
             opacity: 1;
@@ -345,7 +398,7 @@ const docsLinks = [
           }
         }
         .cmd-animate {
-          animation: cmd-swap 200ms var(--ease-ui-out) both;
+          animation: cmd-swap 210ms var(--ease-ui-out) both;
         }
       }
 
@@ -356,7 +409,7 @@ const docsLinks = [
       }
       @media (min-width: 960px) {
         .hero-grid {
-          grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+          grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
         }
         .hero-left {
           border-right: 1px solid var(--outline);
@@ -368,7 +421,7 @@ const docsLinks = [
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 24px;
+        gap: 28px;
         min-width: 0;
       }
       @media (min-width: 640px) {
@@ -379,9 +432,9 @@ const docsLinks = [
 
       h1 {
         margin: 0;
-        font-size: clamp(2.2rem, 4.4vw, 3.5rem);
+        font-size: clamp(2.25rem, 4.5vw, 3.6rem);
         font-weight: 300;
-        line-height: 1.06;
+        line-height: 1.05;
         letter-spacing: -0.028em;
         color: var(--ink);
         text-align: left;
@@ -457,15 +510,13 @@ const docsLinks = [
       }
 
       .install-box {
-        padding: 24px 16px;
-        flex: 1;
+        padding: 24px 16px 16px;
         display: flex;
         flex-direction: column;
-        justify-content: center;
       }
       @media (min-width: 640px) {
         .install-box {
-          padding: 36px 32px;
+          padding: 32px 32px 18px;
         }
       }
 
@@ -543,13 +594,13 @@ const docsLinks = [
 
       .cmd-surface {
         margin: 0;
-        padding: 18px 16px;
+        padding: 16px;
         background: var(--surface-low);
         color: var(--ink);
         border: 1px solid var(--outline);
         border-radius: 4px;
         font-family: var(--font-mono);
-        font-size: 0.84rem;
+        font-size: 0.82rem;
         line-height: 1.55;
         overflow-x: auto;
         white-space: pre-wrap;
@@ -557,11 +608,61 @@ const docsLinks = [
       }
 
       .copy-status {
-        min-height: 1.3em;
-        margin-top: 8px;
+        min-height: 1.2em;
+        margin-top: 6px;
         font-family: var(--font-mono);
-        font-size: 0.76rem;
+        font-size: 0.75rem;
         color: var(--accent-text);
+      }
+
+      /* E2B-style Choreographed Live Execution Trace (uc-line-0..3) */
+      .trace-feed {
+        border-top: 1px solid var(--outline);
+        padding: 14px 16px;
+        background: var(--surface-cell);
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        display: grid;
+        gap: 6px;
+      }
+      @media (min-width: 640px) {
+        .trace-feed {
+          padding: 14px 32px;
+        }
+      }
+      .trace-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--ink-muted);
+        transition: color 180ms linear, transform 180ms var(--ease-ui-out);
+      }
+      .trace-pip {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--outline-strong);
+        flex-shrink: 0;
+      }
+
+      @keyframes trace-0 { 0%, 22% { color: var(--accent-text); transform: translate3d(3px, 0, 0); } 25%, 100% { color: var(--ink-muted); transform: translate3d(0, 0, 0); } }
+      @keyframes trace-1 { 0%, 24% { color: var(--ink-muted); } 25%, 47% { color: var(--accent-text); transform: translate3d(3px, 0, 0); } 50%, 100% { color: var(--ink-muted); transform: translate3d(0, 0, 0); } }
+      @keyframes trace-2 { 0%, 49% { color: var(--ink-muted); } 50%, 72% { color: var(--accent-text); transform: translate3d(3px, 0, 0); } 75%, 100% { color: var(--ink-muted); transform: translate3d(0, 0, 0); } }
+      @keyframes trace-3 { 0%, 74% { color: var(--ink-muted); } 75%, 97% { color: var(--accent-text); transform: translate3d(3px, 0, 0); } 100% { color: var(--ink-muted); transform: translate3d(0, 0, 0); } }
+      @keyframes pip-0 { 0%, 22% { background: var(--primary); transform: scale(1.35); } 25%, 100% { background: var(--outline-strong); transform: scale(1); } }
+      @keyframes pip-1 { 0%, 24% { background: var(--outline-strong); } 25%, 47% { background: var(--primary); transform: scale(1.35); } 50%, 100% { background: var(--outline-strong); transform: scale(1); } }
+      @keyframes pip-2 { 0%, 49% { background: var(--outline-strong); } 50%, 72% { background: var(--primary); transform: scale(1.35); } 75%, 100% { background: var(--outline-strong); transform: scale(1); } }
+      @keyframes pip-3 { 0%, 74% { background: var(--outline-strong); } 75%, 97% { background: var(--primary); transform: scale(1.35); } 100% { background: var(--outline-strong); transform: scale(1); } }
+
+      @media (prefers-reduced-motion: no-preference) {
+        [data-motion="running"] .tl-0 { animation: trace-0 7.2s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .tl-1 { animation: trace-1 7.2s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .tl-2 { animation: trace-2 7.2s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .tl-3 { animation: trace-3 7.2s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .tl-0 .trace-pip { animation: pip-0 7.2s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .tl-1 .trace-pip { animation: pip-1 7.2s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .tl-2 .trace-pip { animation: pip-2 7.2s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .tl-3 .trace-pip { animation: pip-3 7.2s var(--ease-ui-out) infinite; }
       }
 
       .spec-strip {
@@ -578,19 +679,19 @@ const docsLinks = [
       }
       .spec-cell {
         background: var(--surface-cell);
-        padding: 14px 16px;
+        padding: 12px 16px;
         font-family: var(--font-mono);
-        font-size: 0.78rem;
+        font-size: 0.76rem;
         color: var(--ink);
       }
 
-      /* Official Model & Cloud Provider Brand Marks */
+      /* Official Model & Cloud Provider Full-Color Brand Marks */
       .engine-inline-row {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 14px;
-        margin-top: 20px;
+        gap: 16px;
+        margin-top: 22px;
         font-family: var(--font-mono);
         font-size: 0.78rem;
         color: var(--ink-muted);
@@ -598,7 +699,7 @@ const docsLinks = [
       .engine-chip {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 7px;
         color: var(--ink);
       }
       .brand-logo-img {
@@ -607,7 +708,7 @@ const docsLinks = [
         object-fit: contain;
         border: none !important;
         flex-shrink: 0;
-        transition: transform 220ms var(--ease-ui-out);
+        transition: transform 240ms var(--ease-ui-out);
       }
       .brand-logo-sm {
         width: 18px;
@@ -618,6 +719,11 @@ const docsLinks = [
       }
       [data-theme="dark"] .logo-invert-dark {
         filter: invert(1);
+      }
+      [data-theme="dark"] .logo-chip-light {
+        background: #F8F8F6;
+        padding: 2px 3px;
+        border-radius: 2px;
       }
       .host-btn[aria-selected="true"] .brand-logo-badge {
         background: #FFFFFF;
@@ -640,15 +746,15 @@ const docsLinks = [
         display: grid;
         grid-template-columns: 1fr;
       }
-      @media (min-width: 960px) {
+      @media (min-width: 1024px) {
         .hero-cloud-rail {
-          grid-template-columns: 220px minmax(0, 1fr);
+          grid-template-columns: 204px minmax(0, 1fr);
         }
       }
       .hero-cloud-label {
-        padding: 14px 16px;
+        padding: 12px 16px;
         font-family: var(--font-mono);
-        font-size: 0.76rem;
+        font-size: 0.75rem;
         color: var(--ink-muted);
         display: flex;
         align-items: center;
@@ -657,10 +763,10 @@ const docsLinks = [
       }
       @media (min-width: 640px) {
         .hero-cloud-label {
-          padding: 14px 24px;
+          padding: 12px 24px;
         }
       }
-      @media (min-width: 960px) {
+      @media (min-width: 1024px) {
         .hero-cloud-label {
           border-bottom: none;
           border-right: 1px solid var(--outline);
@@ -672,41 +778,41 @@ const docsLinks = [
         background: var(--outline);
         gap: 1px;
       }
-      @media (min-width: 560px) {
+      @media (min-width: 600px) {
         .hero-cloud-grid {
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-template-columns: repeat(5, minmax(0, 1fr));
         }
       }
-      @media (min-width: 1100px) {
+      @media (min-width: 1180px) {
         .hero-cloud-grid {
-          grid-template-columns: repeat(8, minmax(0, 1fr));
+          grid-template-columns: repeat(10, minmax(0, 1fr));
         }
       }
       .hero-cloud-btn {
-        min-height: 48px;
-        padding: 8px 10px;
+        min-height: 52px;
+        padding: 8px 8px;
         border: none;
         background: var(--surface-cell);
         color: var(--ink);
         font-family: var(--font-sans);
-        font-size: 0.82rem;
+        font-size: 0.8rem;
         font-weight: 500;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 8px;
+        gap: 7px;
         transform: translateZ(0);
         transition:
           background-color 200ms var(--ease-gleasing),
           color 200ms var(--ease-gleasing),
-          transform 200ms var(--ease-ui-out);
+          transform 220ms var(--ease-ui-out);
       }
       .hero-cloud-btn:hover {
         background: var(--surface-low);
         color: var(--accent-text);
       }
       .hero-cloud-btn:hover .brand-logo-img {
-        transform: translate3d(0, -2px, 0) scale(1.06);
+        transform: translate3d(0, -2.5px, 0) scale(1.1);
       }
       .hero-cloud-btn:active {
         transform: scale(0.97);
@@ -717,14 +823,85 @@ const docsLinks = [
         gap: 10px;
       }
 
-      /* Band 2: Live Animated SVG Telemetry Blueprint (0 lag, GPU composited) */
-      .blueprint-wrap {
-        padding: 16px;
+      /* Band 2: E2B-Inspired Scroll-Driven Isometric 3D Exploded Hardware Scene */
+      .iso-stage {
+        display: grid;
+        grid-template-columns: 1fr;
         background: var(--surface);
       }
+      @media (min-width: 960px) {
+        .iso-stage {
+          grid-template-columns: 360px minmax(0, 1fr);
+        }
+        .iso-controls {
+          border-right: 1px solid var(--outline);
+        }
+      }
+      .iso-controls {
+        padding: 28px 16px;
+        background: var(--surface-cell);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 20px;
+      }
       @media (min-width: 640px) {
-        .blueprint-wrap {
-          padding: 24px;
+        .iso-controls {
+          padding: 36px 32px;
+        }
+      }
+      .iso-layer-list {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--outline);
+        background: var(--outline);
+        gap: 1px;
+      }
+      .iso-layer-btn {
+        min-height: 58px;
+        padding: 12px 14px;
+        border: none;
+        background: var(--surface-cell);
+        color: var(--ink);
+        text-align: left;
+        font: inherit;
+        transition: background-color 200ms var(--ease-gleasing), padding-left 220ms var(--ease-ui-out);
+      }
+      .iso-layer-btn:hover {
+        background: var(--surface);
+      }
+      .iso-layer-btn[aria-pressed="true"] {
+        background: var(--primary);
+        color: var(--on-primary);
+        padding-left: 18px;
+      }
+      .iso-layer-title {
+        display: block;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+      .iso-layer-sub {
+        display: block;
+        margin-top: 2px;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--ink-muted);
+      }
+      .iso-layer-btn[aria-pressed="true"] .iso-layer-sub {
+        color: var(--on-primary);
+      }
+
+      .iso-viewport {
+        padding: 20px 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        background: var(--surface);
+        min-width: 0;
+      }
+      @media (min-width: 640px) {
+        .iso-viewport {
+          padding: 24px 32px;
         }
       }
       .blueprint-bar {
@@ -733,7 +910,7 @@ const docsLinks = [
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        margin-bottom: 12px;
+        margin-bottom: 8px;
       }
       .telemetry-status {
         display: inline-flex;
@@ -751,62 +928,105 @@ const docsLinks = [
         display: inline-block;
         transform: translateZ(0);
       }
-      .live-arch-svg {
+
+      .iso-svg {
         display: block;
         width: 100%;
         max-width: 100%;
         height: auto;
-        border: 1px solid var(--outline);
-        background: var(--surface);
+        overflow: visible;
       }
 
+      /* GPU-composited isometric wafer parallax driven by scroll (--iso-explode) + cursor (--mx, --my) */
+      .wafer-top,
+      .wafer-mid,
+      .wafer-bot {
+        transition: opacity 280ms var(--ease-gleasing);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        [data-motion="running"] .wafer-top {
+          transform: translate3d(
+            calc(var(--mx, 0) * 12px),
+            calc(var(--iso-explode, 0.35) * -36px + var(--my, 0) * -8px),
+            0
+          );
+          will-change: transform;
+          transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), opacity 260ms var(--ease-gleasing);
+        }
+        [data-motion="running"] .wafer-mid {
+          transform: translate3d(
+            calc(var(--mx, 0) * 4px),
+            calc(var(--my, 0) * -3px),
+            0
+          );
+          will-change: transform;
+          transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), opacity 260ms var(--ease-gleasing);
+        }
+        [data-motion="running"] .wafer-bot {
+          transform: translate3d(
+            calc(var(--mx, 0) * -8px),
+            calc(var(--iso-explode, 0.35) * 36px + var(--my, 0) * 8px),
+            0
+          );
+          will-change: transform;
+          transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), opacity 260ms var(--ease-gleasing);
+        }
+      }
+
+      .iso-stage[data-focus="top"] .wafer-mid,
+      .iso-stage[data-focus="top"] .wafer-bot { opacity: 0.36; }
+      .iso-stage[data-focus="mid"] .wafer-top,
+      .iso-stage[data-focus="mid"] .wafer-bot { opacity: 0.36; }
+      .iso-stage[data-focus="bot"] .wafer-top,
+      .iso-stage[data-focus="bot"] .wafer-mid { opacity: 0.36; }
+
       @keyframes bus-flow {
-        from {
-          stroke-dashoffset: 48;
-        }
-        to {
-          stroke-dashoffset: 0;
-        }
+        from { stroke-dashoffset: 48; }
+        to { stroke-dashoffset: 0; }
+      }
+      @keyframes packet-drop {
+        0% { transform: translate3d(0, -28px, 0); opacity: 0; }
+        20% { opacity: 1; }
+        80% { opacity: 1; }
+        100% { transform: translate3d(0, 42px, 0); opacity: 0; }
       }
       @keyframes dot-pulse {
-        0%, 100% {
-          opacity: 1;
-          transform: scale(1);
-        }
-        50% {
-          opacity: 0.35;
-          transform: scale(0.82);
-        }
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.35; transform: scale(0.8); }
       }
-      @keyframes stage-1 { 0%, 18% { opacity: 1; } 20%, 100% { opacity: 0.28; } }
-      @keyframes stage-2 { 0%, 19% { opacity: 0.28; } 20%, 38% { opacity: 1; } 40%, 100% { opacity: 0.28; } }
-      @keyframes stage-3 { 0%, 39% { opacity: 0.28; } 40%, 58% { opacity: 1; } 60%, 100% { opacity: 0.28; } }
-      @keyframes stage-4 { 0%, 59% { opacity: 0.28; } 60%, 78% { opacity: 1; } 80%, 100% { opacity: 0.28; } }
-      @keyframes stage-5 { 0%, 79% { opacity: 0.28; } 80%, 98% { opacity: 1; } 100% { opacity: 0.28; } }
+      @keyframes cell-pulse {
+        0%, 100% { fill-opacity: 0.18; }
+        50% { fill-opacity: 0.85; }
+      }
 
       @media (prefers-reduced-motion: no-preference) {
         [data-motion="running"] .flow-stream {
-          stroke-dasharray: 6 18;
-          animation: bus-flow 1.35s linear infinite;
+          stroke-dasharray: 5 15;
+          animation: bus-flow 1.25s linear infinite;
           will-change: stroke-dashoffset;
         }
-        [data-motion="running"] .flow-stream-alt {
-          stroke-dasharray: 6 18;
-          animation: bus-flow 1.65s linear infinite;
-          will-change: stroke-dashoffset;
+        [data-motion="running"] .iso-packet-1 {
+          animation: packet-drop 2.1s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .iso-packet-2 {
+          animation: packet-drop 2.1s var(--ease-ui-out) 0.7s infinite;
+        }
+        [data-motion="running"] .iso-packet-3 {
+          animation: packet-drop 2.1s var(--ease-ui-out) 1.4s infinite;
         }
         [data-motion="running"] .telemetry-dot {
           animation: dot-pulse 2.2s var(--ease-ui-out) infinite;
         }
-        [data-motion="running"] .st-1 { animation: stage-1 4.5s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .st-2 { animation: stage-2 4.5s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .st-3 { animation: stage-3 4.5s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .st-4 { animation: stage-4 4.5s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .st-5 { animation: stage-5 4.5s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .cache-cell-1 { animation: cell-pulse 2.8s var(--ease-ui-out) infinite; }
+        [data-motion="running"] .cache-cell-2 { animation: cell-pulse 2.8s var(--ease-ui-out) 0.6s infinite; }
+        [data-motion="running"] .cache-cell-3 { animation: cell-pulse 2.8s var(--ease-ui-out) 1.2s infinite; }
+        [data-motion="running"] .cache-cell-4 { animation: cell-pulse 2.8s var(--ease-ui-out) 1.8s infinite; }
       }
 
       [data-motion="paused"] .flow-stream,
-      [data-motion="paused"] .flow-stream-alt {
+      [data-motion="paused"] .iso-packet-1,
+      [data-motion="paused"] .iso-packet-2,
+      [data-motion="paused"] .iso-packet-3 {
         opacity: 0;
       }
 
@@ -879,7 +1099,7 @@ const docsLinks = [
         transition: color 180ms var(--ease-gleasing), transform 200ms var(--ease-ui-out);
       }
       .inline-doc-link:hover {
-        transform: translate3d(3px, 0, 0);
+        transform: translate3d(4px, 0, 0);
       }
 
       /* Band 4: Comparison Table */
@@ -954,7 +1174,6 @@ const docsLinks = [
         }
       }
 
-      /* Live Account Relay Simulator */
       .relay-box {
         border: 1px solid var(--outline);
         background: var(--surface);
@@ -1002,7 +1221,7 @@ const docsLinks = [
         background: var(--primary);
         border-color: var(--primary);
         color: var(--on-primary);
-        transform: translate3d(0, -2px, 0);
+        transform: translate3d(0, -3px, 0);
       }
       .relay-node[data-state="active"] .relay-node-state {
         color: var(--on-primary);
@@ -1149,7 +1368,7 @@ const docsLinks = [
       }
       @media (min-width: 860px) {
         .host-layout {
-          grid-template-columns: 280px minmax(0, 1fr);
+          grid-template-columns: 300px minmax(0, 1fr);
         }
       }
       .host-list {
@@ -1166,7 +1385,7 @@ const docsLinks = [
         background: var(--surface);
         color: var(--ink);
         font: inherit;
-        font-size: 0.9rem;
+        font-size: 0.88rem;
         font-weight: 500;
         display: flex;
         justify-content: space-between;
@@ -1264,28 +1483,33 @@ const docsLinks = [
         transition: transform 220ms var(--ease-ui-out);
       }
       .doc-cell:hover .doc-path {
-        transform: translate3d(4px, 0, 0);
+        transform: translate3d(5px, 0, 0);
       }
 
-      /* Footer */
+      /* Footer + Trademark Disclaimer */
       footer.site-footer {
         max-width: var(--max-w);
         margin: 0 auto;
         padding: 20px 16px 36px;
         border-inline: 1px solid var(--outline);
         display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
+        flex-direction: column;
+        gap: 14px;
         font-family: var(--font-mono);
         font-size: 0.78rem;
         color: var(--ink-muted);
       }
       @media (min-width: 640px) {
         footer.site-footer {
-          padding: 20px 24px 36px;
+          padding: 22px 24px 40px;
         }
+      }
+      .footer-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
       }
       .footer-links {
         display: flex;
@@ -1304,6 +1528,15 @@ const docsLinks = [
       .footer-links a:hover {
         color: var(--accent-text);
       }
+      .trademark-disclaimer {
+        margin: 0;
+        padding-top: 12px;
+        border-top: 1px solid var(--outline);
+        font-family: var(--font-sans);
+        font-size: 0.74rem;
+        line-height: 1.5;
+        color: var(--ink-muted);
+      }
 
       @media (prefers-reduced-motion: reduce) {
         *,
@@ -1316,6 +1549,7 @@ const docsLinks = [
     </style>
   </head>
   <body>
+    <div class="scroll-beam" aria-hidden="true"></div>
     <a class="skip-link" href="#main-content">Skip to main content</a>
 
     <header class="topbar">
@@ -1329,7 +1563,7 @@ const docsLinks = [
           <a href={`${base}/getting-started/`}>Quickstart</a>
           <a href={`${base}/subscriptions-and-failover/`}>Failover</a>
           <a href={`${base}/connectors-and-artifacts/`}>Connectors</a>
-          <a href={`${base}/gcp-operations/`}>Deploy</a>
+          <a href="#deploy-section">Clouds</a>
           <a href="https://github.com/tntengineering/liftoff">GitHub</a>
           <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
             Dark theme
@@ -1339,10 +1573,10 @@ const docsLinks = [
     </header>
 
     <main id="main-content" class="grid-frame">
-      <!-- Band 1: Asymmetric Hero -->
-      <section class="band hero-grid" aria-label="Introduction">
+      <!-- Band 1: Asymmetric Hero + Live Execution Ticker + 10 Official Cloud Logos -->
+      <section class="band hero-grid" id="hero-section" aria-label="Introduction">
         <div class="hero-left">
-          <div>
+          <div class="hero-parallax-copy">
             <h1>Close your laptop. Your agents keep working.</h1>
             <p class="hero-summary">
               Open-source Node.js runtime, 90-day SQLite memory, and MCP server for running 24/7 cloud AI agents on Claude, Codex, and Gemini subscriptions or open-weight models.
@@ -1416,6 +1650,25 @@ const docsLinks = [
             <div class="copy-status" id="copy-install-status" aria-live="polite"></div>
           </div>
 
+          <div class="trace-feed" aria-label="Live runtime trace">
+            <div class="trace-line tl-0">
+              <span class="trace-pip" aria-hidden="true"></span>
+              <span>07:30:00  flock acquired -&gt; synced db/agent.db</span>
+            </div>
+            <div class="trace-line tl-1">
+              <span class="trace-pip" aria-hidden="true"></span>
+              <span>07:30:02  step_cache reused 19/22 items (SHA-256)</span>
+            </div>
+            <div class="trace-line tl-2">
+              <span class="trace-pip" aria-hidden="true"></span>
+              <span>07:30:04  codex:seat1 429 -&gt; resumed codex:seat2</span>
+            </div>
+            <div class="trace-line tl-3">
+              <span class="trace-pip" aria-hidden="true"></span>
+              <span>07:30:06  secret scan 0 leaks -&gt; published</span>
+            </div>
+          </div>
+
           <div class="spec-strip">
             <div class="spec-cell">$0.00 token billing</div>
             <div class="spec-cell">node:sqlite (Node &gt;= 22.13)</div>
@@ -1435,7 +1688,7 @@ const docsLinks = [
                   aria-label={`View ${c.label} deploy command`}
                 >
                   <img
-                    class:list={["brand-logo-img", { "logo-invert-dark": c.label === "Railway" || c.label === "AWS Lightsail" }]}
+                    class:list={["brand-logo-img", { "logo-chip-light": c.lightChip }]}
                     src={c.logo.src}
                     alt=""
                     width="22"
@@ -1449,126 +1702,128 @@ const docsLinks = [
         </div>
       </section>
 
-      <!-- Band 2: Live Animated Architecture Telemetry Blueprint (Inline Vector DOM, 0 stale image cache) -->
-      <section class="band band-canvas blueprint-wrap" aria-label="Live runtime architecture">
-        <div class="blueprint-bar">
-          <span class="telemetry-status">
-            <span class="telemetry-dot" aria-hidden="true"></span>
-            <span>Runtime dataflow (node:sqlite + stdio MCP)</span>
-          </span>
-          <button type="button" class="copy-btn" id="motion-toggle" aria-pressed="false">
+      <!-- Band 2: E2B-Inspired Scroll-Linked Isometric 3D Hardware & Isolation Stack -->
+      <section class="band iso-stage" id="iso-stage" data-focus="all" aria-labelledby="iso-heading">
+        <div class="iso-controls">
+          <div>
+            <h2 id="iso-heading" style="margin-bottom:14px;">Every agent gets an isolated machine</h2>
+            <div class="iso-layer-list" role="group" aria-label="Inspect architecture layers">
+              <button type="button" class="iso-layer-btn" data-layer="top" aria-pressed="false">
+                <span class="iso-layer-title">Model &amp; connector plane</span>
+                <span class="iso-layer-sub">claude, codex, gemini, ollama + 16 APIs</span>
+              </button>
+              <button type="button" class="iso-layer-btn" data-layer="mid" aria-pressed="false">
+                <span class="iso-layer-title">SQLite &amp; tmpfs isolation wafer</span>
+                <span class="iso-layer-sub">/run/agent RAM secrets + SHA-256 cache</span>
+              </button>
+              <button type="button" class="iso-layer-btn" data-layer="bot" aria-pressed="false">
+                <span class="iso-layer-title">Your cloud host chassis</span>
+                <span class="iso-layer-sub">AWS, Azure, GCP, DO, Linode, Cloudflare</span>
+              </button>
+            </div>
+          </div>
+
+          <button type="button" class="copy-btn" id="motion-toggle" aria-pressed="false" style="width:100%;">
             Pause motion
           </button>
         </div>
 
-        <svg
-          class="live-arch-svg"
-          viewBox="0 0 1200 400"
-          width="1200"
-          height="400"
-          role="img"
-          aria-labelledby="live-arch-title live-arch-desc"
-        >
-          <title id="live-arch-title">LiftOff runtime architecture</title>
-          <desc id="live-arch-desc">Model engines and 16+ inbound connectors flow into the cloud runner and embedded SQLite database, serving local MCP clients and the shared team workspace.</desc>
-          <defs>
-            <marker id="live-arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--primary)" />
-            </marker>
-            <marker id="live-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--ink-muted)" />
-            </marker>
-          </defs>
+        <div class="iso-viewport" id="iso-viewport">
+          <div class="blueprint-bar">
+            <span class="telemetry-status">
+              <span class="telemetry-dot" aria-hidden="true"></span>
+              <span>Scroll or move cursor to inspect layers</span>
+            </span>
+            <span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--ink-muted);">
+              API keys stripped • 90-day SQLite
+            </span>
+          </div>
 
-          <rect x="0" y="0" width="1200" height="400" fill="var(--surface)" />
-          <line x1="448" y1="0" x2="448" y2="400" stroke="var(--outline)" stroke-width="1" />
+          <svg
+            class="iso-svg live-arch-svg"
+            viewBox="0 0 820 430"
+            width="820"
+            height="430"
+            role="img"
+            aria-labelledby="iso-svg-title iso-svg-desc"
+          >
+            <title id="iso-svg-title">Exploded isometric LiftOff machine architecture</title>
+            <desc id="iso-svg-desc">Three isometric hardware layers separating on scroll: Model and Connector Plane at top, SQLite and RAM tmpfs Isolation Wafer in the middle, and Cloud Host Chassis at the bottom.</desc>
 
-          <!-- Left Architectural Spec Column -->
-          <g font-family="var(--font-sans)">
-            <text x="40" y="88" fill="var(--ink)" font-size="52" font-weight="300" letter-spacing="-1.4">LiftOff</text>
-            <text x="40" y="130" fill="var(--ink)" font-size="16.5" font-weight="500">Agents that run while your laptop</text>
-            <text x="40" y="154" fill="var(--ink)" font-size="16.5" font-weight="500">is closed.</text>
-
-            <line x1="40" y1="190" x2="408" y2="190" stroke="var(--outline)" stroke-width="1" />
-            <text x="40" y="220" fill="var(--ink)" font-family="var(--font-mono)" font-size="12.5">$0.00 token billing (API keys stripped)</text>
-
-            <line x1="40" y1="238" x2="408" y2="238" stroke="var(--outline)" stroke-width="1" />
-            <text x="40" y="268" fill="var(--ink)" font-family="var(--font-mono)" font-size="12.5">2 to 4+ account bounce-back chains</text>
-
-            <line x1="40" y1="286" x2="408" y2="286" stroke="var(--outline)" stroke-width="1" />
-            <text x="40" y="316" fill="var(--ink)" font-family="var(--font-mono)" font-size="12.5">90-day node:sqlite + local MCP sync</text>
-
-            <line x1="40" y1="334" x2="408" y2="334" stroke="var(--outline)" stroke-width="1" />
-            <text x="40" y="364" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="12">GCP / DO / Cloudflare / Fly / VPS</text>
-          </g>
-
-          <!-- Right Animated Telemetry Topology -->
-          <g font-family="var(--font-sans)">
-            <!-- Top Left: Model Engines -->
-            <rect x="488" y="28" width="320" height="98" fill="var(--surface-cell)" stroke="var(--outline)" stroke-width="1" />
-            <text x="508" y="60" fill="var(--ink)" font-size="15" font-weight="600">Model engines</text>
-            <text x="508" y="85" fill="var(--ink)" font-family="var(--font-mono)" font-size="12.5">claude, codex, gemini</text>
-            <text x="508" y="106" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="12">ollama / vllm / opencode</text>
-
-            <!-- Top Right: Inbound & Webhooks -->
-            <rect x="840" y="28" width="320" height="98" fill="var(--surface-cell)" stroke="var(--outline)" stroke-width="1" />
-            <text x="860" y="60" fill="var(--ink)" font-size="15" font-weight="600">Inbound &amp; webhooks</text>
-            <text x="860" y="85" fill="var(--ink)" font-family="var(--font-mono)" font-size="12.5">Slack, HubSpot, Clay, Jira</text>
-            <text x="860" y="106" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="12">Linear / GitHub / Read-only SQL</text>
-
-            <!-- Bus Lines + GPU Animated Signal Streams (Top -> Core) -->
-            <line x1="648" y1="126" x2="648" y2="162" stroke="var(--outline-strong)" stroke-width="1" marker-end="url(#live-arr-orange)" />
-            <line class="flow-stream" x1="648" y1="126" x2="648" y2="160" stroke="var(--primary)" stroke-width="2.5" />
-
-            <line x1="1000" y1="126" x2="1000" y2="162" stroke="var(--outline-strong)" stroke-width="1" marker-end="url(#live-arr-ink)" />
-            <line class="flow-stream-alt" x1="1000" y1="126" x2="1000" y2="160" stroke="var(--primary)" stroke-width="2.5" />
-
-            <!-- Middle Core: Cloud Runner + Embedded SQLite with Sequential Stage Sweep -->
-            <rect x="488" y="168" width="672" height="104" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.5" />
-            <text x="512" y="196" fill="var(--ink)" font-size="15" font-weight="600">Cloud runner &amp; embedded SQLite (agent.db)</text>
-
-            <!-- 5 Animated Pipeline Stage Pills -->
-            <g font-family="var(--font-mono)" font-size="11.5">
-              <rect class="st-1" x="512" y="210" width="96" height="24" rx="2" fill="var(--primary)" />
-              <text x="560" y="226" text-anchor="middle" fill="#FFFFFF" font-weight="700">sync</text>
-
-              <rect class="st-2" x="620" y="210" width="112" height="24" rx="2" fill="var(--primary)" />
-              <text x="676" y="226" text-anchor="middle" fill="#FFFFFF" font-weight="700">collect</text>
-
-              <rect class="st-3" x="744" y="210" width="144" height="24" rx="2" fill="var(--primary)" />
-              <text x="816" y="226" text-anchor="middle" fill="#FFFFFF" font-weight="700">evaluate (SHA)</text>
-
-              <rect class="st-4" x="900" y="210" width="124" height="24" rx="2" fill="var(--primary)" />
-              <text x="962" y="226" text-anchor="middle" fill="#FFFFFF" font-weight="700">secret scan</text>
-
-              <rect class="st-5" x="1036" y="210" width="100" height="24" rx="2" fill="var(--primary)" />
-              <text x="1086" y="226" text-anchor="middle" fill="#FFFFFF" font-weight="700">publish</text>
+            <!-- Vertical Isometric Signal Tethers & Dropping Data Packets -->
+            <g stroke="var(--outline-strong)" stroke-width="1" stroke-dasharray="3 4">
+              <line x1="250" y1="115" x2="250" y2="315" />
+              <line x1="390" y1="95" x2="390" y2="295" />
+              <line x1="530" y1="115" x2="530" y2="315" />
+            </g>
+            <g fill="var(--primary)">
+              <circle class="iso-packet-1" cx="250" cy="175" r="4" />
+              <circle class="iso-packet-2" cx="390" cy="155" r="4" />
+              <circle class="iso-packet-3" cx="530" cy="175" r="4" />
             </g>
 
-            <text x="512" y="256" fill="var(--ink-muted)" font-size="12">RAM tmpfs secrets (/run/agent) • 90-day snapshots in GCS, S3/R2, or local disk</text>
+            <!-- BOTTOM LAYER: Cloud Host Chassis -->
+            <g class="wafer-bot">
+              <!-- Isometric Side Extrusions -->
+              <polygon points="150,310 390,382 390,404 150,332" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
+              <polygon points="630,310 390,382 390,404 630,332" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
+              <!-- Isometric Top Deck -->
+              <polygon points="390,238 630,310 390,382 150,310" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.2" />
+              <!-- Chassis Vents (E2B _2VHvhG_vents tribute) -->
+              <line x1="186" y1="327" x2="186" y2="338" stroke="var(--outline-strong)" stroke-width="2" />
+              <line x1="198" y1="331" x2="198" y2="342" stroke="var(--outline-strong)" stroke-width="2" />
+              <line x1="210" y1="334" x2="210" y2="345" stroke="var(--outline-strong)" stroke-width="2" />
+              <line x1="222" y1="338" x2="222" y2="349" stroke="var(--outline-strong)" stroke-width="2" />
+              <!-- Inner Bay Grid -->
+              <polygon points="390,258 574,312 390,364 206,312" fill="var(--surface)" stroke="var(--outline)" stroke-width="1" />
+              <!-- Leader Callout -->
+              <line x1="600" y1="322" x2="652" y2="322" stroke="var(--outline-strong)" stroke-width="1" />
+              <text x="660" y="319" fill="var(--ink)" font-family="var(--font-mono)" font-size="11.5" font-weight="700">CLOUD CHASSIS</text>
+              <text x="660" y="336" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">GCS / S3 / R2 • systemd</text>
+            </g>
 
-            <!-- Bus Lines + GPU Animated Signal Streams (Core -> Outputs) -->
-            <line x1="648" y1="272" x2="648" y2="306" stroke="var(--outline-strong)" stroke-width="1" marker-end="url(#live-arr-orange)" />
-            <line class="flow-stream" x1="648" y1="272" x2="648" y2="304" stroke="var(--primary)" stroke-width="2.5" />
+            <!-- MIDDLE LAYER: LiftOff SQLite & RAM tmpfs Isolation Wafer -->
+            <g class="wafer-mid">
+              <polygon points="166,210 390,278 390,292 166,224" fill="var(--surface-low)" stroke="var(--primary)" stroke-width="1.2" />
+              <polygon points="614,210 390,278 390,292 614,224" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.2" />
+              <polygon points="390,142 614,210 390,278 166,210" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.5" />
+              <!-- Dashed Ownership Isolation Boundary -->
+              <polygon points="390,154 584,210 390,266 196,210" fill="none" stroke="var(--primary)" stroke-width="1" stroke-dasharray="4 4" />
+              <!-- Animated SHA-256 Cache Cells -->
+              <polygon class="cache-cell-1" points="390,170 442,186 390,202 338,186" fill="var(--primary)" />
+              <polygon class="cache-cell-2" points="456,190 508,206 456,222 404,206" fill="var(--primary)" />
+              <polygon class="cache-cell-3" points="324,190 376,206 324,222 272,206" fill="var(--primary)" />
+              <polygon class="cache-cell-4" points="390,210 442,226 390,242 338,226" fill="var(--primary)" />
+              <!-- Animated Circuit Trace -->
+              <polyline class="flow-stream" points="228,210 390,258 552,210" fill="none" stroke="var(--primary)" stroke-width="2" />
+              <!-- Leader Callout -->
+              <line x1="614" y1="210" x2="652" y2="210" stroke="var(--primary)" stroke-width="1" />
+              <text x="660" y="207" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="11.5" font-weight="700">ISOLATION WAFER</text>
+              <text x="660" y="224" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">agent.db + /run tmpfs</text>
+            </g>
 
-            <line x1="1000" y1="272" x2="1000" y2="306" stroke="var(--outline-strong)" stroke-width="1" marker-end="url(#live-arr-ink)" />
-            <line class="flow-stream-alt" x1="1000" y1="272" x2="1000" y2="304" stroke="var(--primary)" stroke-width="2.5" />
-
-            <!-- Bottom Left: Local AI MCP Bridge -->
-            <rect x="488" y="312" width="320" height="68" fill="var(--surface-cell)" stroke="var(--outline)" stroke-width="1" />
-            <text x="508" y="339" fill="var(--ink)" font-size="14" font-weight="600">Local AI MCP bridge</text>
-            <text x="508" y="361" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="12">Claude Desktop, Claude Code, Codex</text>
-
-            <!-- Bottom Right: Shared Team Workspace -->
-            <rect x="840" y="312" width="320" height="68" fill="var(--surface-cell)" stroke="var(--outline)" stroke-width="1" />
-            <text x="860" y="339" fill="var(--ink)" font-size="14" font-weight="600">Shared team workspace</text>
-            <text x="860" y="361" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="12">Playbook, Artifacts, Cost (/agents)</text>
-          </g>
-        </svg>
+            <!-- TOP LAYER: Model Engines & Inbound Connectors -->
+            <g class="wafer-top">
+              <polygon points="184,108 390,170 390,182 184,120" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
+              <polygon points="596,108 390,170 390,182 596,120" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
+              <polygon points="390,46 596,108 390,170 184,108" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.2" />
+              <!-- Split Bus Traces on Top Wafer -->
+              <line x1="287" y1="77" x2="493" y2="139" stroke="var(--outline)" stroke-width="1" />
+              <line x1="493" y1="77" x2="287" y2="139" stroke="var(--outline)" stroke-width="1" />
+              <circle cx="390" cy="108" r="5" fill="var(--primary)" />
+              <circle cx="320" cy="108" r="3.5" fill="var(--ink)" />
+              <circle cx="460" cy="108" r="3.5" fill="var(--ink)" />
+              <!-- Leader Callout -->
+              <line x1="596" y1="108" x2="652" y2="108" stroke="var(--outline-strong)" stroke-width="1" />
+              <text x="660" y="105" fill="var(--ink)" font-family="var(--font-mono)" font-size="11.5" font-weight="700">MODELS &amp; MCP</text>
+              <text x="660" y="122" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">2 to 4+ seat failover</text>
+            </g>
+          </svg>
+        </div>
       </section>
 
       <!-- Band 3: Interactive Surface Explorer (Content-hashed _astro/*.svg URLs) -->
-      <section class="band section-pad reveal-band" aria-labelledby="surfaces-heading">
+      <section class="band section-pad reveal-band parallax-band" aria-labelledby="surfaces-heading">
         <h2 id="surfaces-heading">One runtime across chat, browser, and cloud</h2>
 
         <div class="surface-tabs" role="tablist" aria-label="Product views">
@@ -1614,7 +1869,7 @@ const docsLinks = [
           </button>
         </div>
 
-        <div class="surface-panel" id="surf-panel-team" role="tabpanel" aria-labelledby="surf-tab-team">
+        <div class="surface-panel parallax-surface" id="surf-panel-team" role="tabpanel" aria-labelledby="surf-tab-team">
           <img
             src={dashboardSvg.src}
             alt="Shared team workspace showing prioritized items, evidence citations, owner assignments, and playbook controls"
@@ -1627,7 +1882,7 @@ const docsLinks = [
           </div>
         </div>
 
-        <div class="surface-panel" id="surf-panel-failover" role="tabpanel" aria-labelledby="surf-tab-failover" hidden>
+        <div class="surface-panel parallax-surface" id="surf-panel-failover" role="tabpanel" aria-labelledby="surf-tab-failover" hidden>
           <img
             src={failoverSvg.src}
             alt="Agents and cost view showing mid-task continuation checkpoint, multi-account bounce-back chain, and $0 extra server co-hosting"
@@ -1640,7 +1895,7 @@ const docsLinks = [
           </div>
         </div>
 
-        <div class="surface-panel" id="surf-panel-mcp" role="tabpanel" aria-labelledby="surf-tab-mcp" hidden>
+        <div class="surface-panel parallax-surface" id="surf-panel-mcp" role="tabpanel" aria-labelledby="surf-tab-mcp" hidden>
           <img
             src={sharedBrainSvg.src}
             alt="Local AI MCP bridge connecting Claude Desktop, Claude Code, and Codex directly to pre-analyzed SQLite findings"
@@ -1653,7 +1908,7 @@ const docsLinks = [
           </div>
         </div>
 
-        <div class="surface-panel" id="surf-panel-setup" role="tabpanel" aria-labelledby="surf-tab-setup" hidden>
+        <div class="surface-panel parallax-surface" id="surf-panel-setup" role="tabpanel" aria-labelledby="surf-tab-setup" hidden>
           <img
             src={setupWizardSvg.src}
             alt="Optional local Setup Studio bound to http://127.0.0.1:8080/setup"
@@ -1685,7 +1940,7 @@ const docsLinks = [
                 <td>Runs when laptop is closed</td>
                 <td>Consumer chat sandbox only</td>
                 <td>Stops on sleep or Wi-Fi drop</td>
-                <td>24/7 on a $0 to $7/mo cloud host</td>
+                <td>24/7 on a $0 to $7.59/mo cloud host</td>
               </tr>
               <tr>
                 <td>Private APIs, SQL &amp; MCPs</td>
@@ -1723,7 +1978,7 @@ const docsLinks = [
       </section>
 
       <!-- Band 5: 2-Column Interactive Failover Relay & Multi-Agent Split -->
-      <section class="band split-grid reveal-band" aria-label="Failover and multi-agent teams">
+      <section class="band split-grid reveal-band parallax-band" aria-label="Failover and multi-agent teams">
         <div class="split-cell">
           <div>
             <h2>2 to 4+ account bounce-back with mid-task continuation</h2>
@@ -1775,7 +2030,7 @@ const docsLinks = [
         </div>
 
         <div class="split-cell">
-          <div>
+          <div class="parallax-surface">
             <h2>Unattended multi-agent teams</h2>
             <img
               src={multiAgentSvg.src}
@@ -1818,9 +2073,10 @@ const docsLinks = [
 
         <div class="hairline-grid-4" id="connector-grid">
           {
-            connectors.map((c) => (
+            connectors.map((c, idx) => (
               <div
-                class="conn-cell"
+                class="conn-cell stagger-item"
+                style={`--stagger:${idx % 8}`}
                 data-category={c.category}
                 data-search={`${c.name} ${c.meta}`.toLowerCase()}
               >
@@ -1836,7 +2092,7 @@ const docsLinks = [
         </div>
       </section>
 
-      <!-- Band 7: Interactive Cloud Host Selector -->
+      <!-- Band 7: Interactive Cloud Host Selector (All 9 Clouds with Official Logos) -->
       <section class="band section-pad reveal-band" id="deploy-section" aria-labelledby="deploy-heading">
         <h2 id="deploy-heading">Our scripts, inside your cloud</h2>
 
@@ -1858,6 +2114,40 @@ const docsLinks = [
                 <span>Google Cloud</span>
               </span>
               <code>gcp</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cmd="./deploy/provision-lightsail.sh"
+              data-cost="$3.50 to $5.00/mo AWS Lightsail (+ optional S3 & SSM)"
+              data-storage="Ubuntu 24.04 + S3 state sync + SSM SecureString"
+            >
+              <span class="host-btn-label">
+                <span class="brand-logo-badge logo-chip-light">
+                  <img class="brand-logo-sm" src={awsLogo.src} alt="" width="18" height="18" />
+                </span>
+                <span>AWS (Lightsail / S3)</span>
+              </span>
+              <code>aws</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
+              data-cmd="./deploy/provision-azure.sh"
+              data-cost="$0.00/mo (12-mo free tier) or ~$7.59/mo Standard_B1s"
+              data-storage="Azure Ubuntu 24.04 LTS VM + NSG + systemd timers"
+            >
+              <span class="host-btn-label">
+                <span class="brand-logo-badge">
+                  <img class="brand-logo-sm" src={azureLogo.src} alt="" width="18" height="18" />
+                </span>
+                <span>Microsoft Azure</span>
+              </span>
+              <code>azure</code>
             </button>
             <button
               type="button"
@@ -1898,6 +2188,23 @@ const docsLinks = [
               class="host-btn"
               role="tab"
               aria-selected="false"
+              data-cmd="./deploy/provision-linode.sh"
+              data-cost="$5.00/mo Nanode 1 GB (shared across co-hosted agents)"
+              data-storage="Akamai / Linode Ubuntu 24.04 + Object Storage S3"
+            >
+              <span class="host-btn-label">
+                <span class="brand-logo-badge">
+                  <img class="brand-logo-sm" src={linodeLogo.src} alt="" width="18" height="18" />
+                </span>
+                <span>Linode (Akamai)</span>
+              </span>
+              <code>linode</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
               data-cmd="./deploy/provision-fly.sh"
               data-cost="$1.94 to $5.70/mo Fly Machine"
               data-storage="Fly Machines + Tigris S3 + token or Access auth"
@@ -1915,25 +2222,8 @@ const docsLinks = [
               class="host-btn"
               role="tab"
               aria-selected="false"
-              data-cmd="./deploy/provision-lightsail.sh"
-              data-cost="$3.50 to $5.00/mo Lightsail instance"
-              data-storage="Ubuntu 24.04 + optional S3 & SSM SecureString"
-            >
-              <span class="host-btn-label">
-                <span class="brand-logo-badge">
-                  <img class="brand-logo-sm" src={awsLogo.src} alt="" width="18" height="18" />
-                </span>
-                <span>AWS Lightsail</span>
-              </span>
-              <code>aws</code>
-            </button>
-            <button
-              type="button"
-              class="host-btn"
-              role="tab"
-              aria-selected="false"
               data-cmd="./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP"
-              data-cost="~$4.50/mo Hetzner / Linode / Vultr ($0 extra per co-hosted agent)"
+              data-cost="~$4.50/mo Hetzner / Vultr ($0 extra per co-hosted agent)"
               data-storage="Any Debian/Ubuntu SSH host + systemd timers"
             >
               <span class="host-btn-label">
@@ -1950,14 +2240,14 @@ const docsLinks = [
               role="tab"
               aria-selected="false"
               data-cmd="docker compose up -d --build"
-              data-cost="$0.00/mo on existing Docker / Render / Railway / Coolify host"
+              data-cost="$0.00/mo on existing Docker / Railway / Render / Coolify host"
               data-storage="Local volume or any S3-compatible bucket"
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
                   <img class="brand-logo-sm" src={dockerLogo.src} alt="" width="18" height="18" />
                 </span>
-                <span>Docker / Render / Railway</span>
+                <span>Docker / Railway / Render</span>
               </span>
               <code>docker</code>
             </button>
@@ -1993,8 +2283,8 @@ const docsLinks = [
         <h2 id="docs-heading">Documentation</h2>
         <div class="docs-grid">
           {
-            docsLinks.map((d) => (
-              <a class="doc-cell" href={d.href}>
+            docsLinks.map((d, idx) => (
+              <a class="doc-cell stagger-item" style={`--stagger:${idx % 6}`} href={d.href}>
                 <span class="doc-title">{d.title}</span>
                 <span class="doc-path">{d.path}</span>
               </a>
@@ -2005,18 +2295,22 @@ const docsLinks = [
     </main>
 
     <footer class="site-footer">
-      <span>LiftOff. MIT License. Inspired by production operations at TNT Growth.</span>
-      <div class="footer-links">
-        <a href={`${base}/overview/`}>Documentation</a>
-        <a href={`${base}/design-system/`}>Design system</a>
-        <a href={`${base}/llms.txt`}>llms.txt</a>
-        <a href="https://github.com/tntengineering/liftoff">GitHub</a>
+      <div class="footer-top">
+        <span>LiftOff. MIT License. Inspired by production operations at TNT Growth.</span>
+        <div class="footer-links">
+          <a href={`${base}/overview/`}>Documentation</a>
+          <a href={`${base}/design-system/`}>Design system</a>
+          <a href={`${base}/llms.txt`}>llms.txt</a>
+          <a href="https://github.com/tntengineering/liftoff">GitHub</a>
+        </div>
       </div>
+      <p class="trademark-disclaimer" id="trademark-disclaimer">
+        All third-party product names, logos, and brands (including AWS, Microsoft Azure, Google Cloud, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Docker, Anthropic Claude, OpenAI, and Google Gemini) are property of their respective owners and are used strictly to identify supported integrations and deployment targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
+      </p>
     </footer>
 
     <script is:inline>
       (() => {
-        // Helper to trigger GPU-only micro-transition class
         function replayAnimation(el, cls) {
           if (!el) return;
           el.classList.remove(cls);
@@ -2063,7 +2357,86 @@ const docsLinks = [
           });
         }
 
-        // 3. One-shot IntersectionObserver for zero-lag scroll entrance
+        // 3. 120fps rAF Scroll-Linked Parallax + Isometric 3D Explode + Pointer Depth Tilt
+        const rootEl = document.documentElement;
+        const isoStage = document.getElementById("iso-stage");
+        const isoViewport = document.getElementById("iso-viewport");
+        const parallaxBands = Array.from(document.querySelectorAll(".parallax-band"));
+        let rafPending = false;
+
+        function updateScrollChoreography() {
+          rafPending = false;
+          if (rootEl.getAttribute("data-motion") === "paused") return;
+
+          const scrollY = window.scrollY || 0;
+          const vh = window.innerHeight || 800;
+          const docH = Math.max(1, document.documentElement.scrollHeight - vh);
+          rootEl.style.setProperty("--page-scroll", Math.min(1, Math.max(0, scrollY / docH)).toFixed(4));
+          rootEl.style.setProperty("--hero-p", Math.min(1, Math.max(0, scrollY / (vh * 0.85))).toFixed(4));
+
+          if (isoStage) {
+            const rect = isoStage.getBoundingClientRect();
+            const centerOffset = (vh * 0.55 - rect.top) / Math.max(1, vh * 0.75);
+            const explode = Math.min(1.15, Math.max(0.15, centerOffset));
+            isoStage.style.setProperty("--iso-explode", explode.toFixed(3));
+          }
+
+          for (let i = 0; i < parallaxBands.length; i++) {
+            const b = parallaxBands[i];
+            const r = b.getBoundingClientRect();
+            if (r.bottom > -100 && r.top < vh + 100) {
+              const norm = (r.top + r.height * 0.5 - vh * 0.5) / vh;
+              b.style.setProperty("--band-offset", (norm * 14).toFixed(2));
+            }
+          }
+        }
+
+        function requestScrollTick() {
+          if (!rafPending) {
+            rafPending = true;
+            window.requestAnimationFrame(updateScrollChoreography);
+          }
+        }
+        window.addEventListener("scroll", requestScrollTick, { passive: true });
+        window.addEventListener("resize", requestScrollTick, { passive: true });
+        requestScrollTick();
+
+        if (isoViewport && isoStage) {
+          isoViewport.addEventListener(
+            "pointermove",
+            (e) => {
+              if (rootEl.getAttribute("data-motion") === "paused") return;
+              const r = isoViewport.getBoundingClientRect();
+              const nx = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
+              const ny = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
+              isoStage.style.setProperty("--mx", nx.toFixed(3));
+              isoStage.style.setProperty("--my", ny.toFixed(3));
+            },
+            { passive: true },
+          );
+          isoViewport.addEventListener("pointerleave", () => {
+            isoStage.style.setProperty("--mx", "0");
+            isoStage.style.setProperty("--my", "0");
+          });
+        }
+
+        // Interactive Isometric Layer Focus Controls
+        const layerBtns = Array.from(document.querySelectorAll(".iso-layer-btn"));
+        layerBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const layer = btn.getAttribute("data-layer") || "all";
+            const already = btn.getAttribute("aria-pressed") === "true";
+            layerBtns.forEach((b) => b.setAttribute("aria-pressed", "false"));
+            if (already) {
+              if (isoStage) isoStage.setAttribute("data-focus", "all");
+            } else {
+              btn.setAttribute("aria-pressed", "true");
+              if (isoStage) isoStage.setAttribute("data-focus", layer);
+            }
+          });
+        });
+
+        // 4. One-shot IntersectionObserver for staggered entrance
         const revealBands = Array.from(document.querySelectorAll(".reveal-band"));
         if ("IntersectionObserver" in window) {
           const io = new IntersectionObserver(
@@ -2082,7 +2455,7 @@ const docsLinks = [
           revealBands.forEach((el) => el.classList.add("is-visible"));
         }
 
-        // 4. Clipboard copy with tactile copied flash
+        // 5. Clipboard copy with tactile copied flash
         function bindCopy(btnId, codeId, statusId) {
           const btn = document.getElementById(btnId);
           const codeEl = document.getElementById(codeId);
@@ -2108,7 +2481,7 @@ const docsLinks = [
         bindCopy("copy-install-btn", "install-code", "copy-install-status");
         bindCopy("copy-host-btn", "host-cmd-code", "copy-host-status");
 
-        // 5. Hero install method switcher
+        // 6. Hero install method switcher
         const installTabs = Array.from(document.querySelectorAll('[id^="install-tab-"]'));
         const installCode = document.getElementById("install-code");
         const installStatus = document.getElementById("copy-install-status");
@@ -2132,7 +2505,7 @@ const docsLinks = [
           });
         });
 
-        // 6. Product surface tabs with smooth quintic panel entrance
+        // 7. Product surface tabs with quintic panel entrance
         const surfTabs = Array.from(document.querySelectorAll('[id^="surf-tab-"]'));
         function selectSurfTab(tab, moveFocus) {
           surfTabs.forEach((t) => {
@@ -2158,7 +2531,7 @@ const docsLinks = [
           });
         });
 
-        // 7. Interactive Multi-Account Failover Relay Simulator
+        // 8. Interactive Multi-Account Failover Relay Simulator
         const hopBtn = document.getElementById("simulate-hop-btn");
         const relayNodes = Array.from(document.querySelectorAll("#relay-nodes .relay-node"));
         const relayLog = document.getElementById("relay-log");
@@ -2195,7 +2568,7 @@ const docsLinks = [
           });
         }
 
-        // 8. Connector category + live search filter
+        // 9. Connector category + live search filter
         const filterBtns = Array.from(document.querySelectorAll(".conn-filter"));
         const searchInput = document.getElementById("connector-search");
         const connCells = Array.from(document.querySelectorAll("#connector-grid .conn-cell"));
@@ -2228,7 +2601,7 @@ const docsLinks = [
           searchInput.addEventListener("input", applyConnectorFilter);
         }
 
-        // 9. Cloud host selector with smooth detail transition
+        // 10. Cloud host selector with smooth detail transition
         const hostBtns = Array.from(document.querySelectorAll(".host-btn"));
         const hostCmd = document.getElementById("host-cmd-code");
         const hostCost = document.getElementById("host-cost-label");
@@ -2255,7 +2628,7 @@ const docsLinks = [
           });
         });
 
-        // 10. Hero cloud provider logos jump to #deploy-section and select matching host
+        // 11. Hero cloud provider logos jump to #deploy-section and select matching host
         const heroCloudBtns = Array.from(document.querySelectorAll(".hero-cloud-btn"));
         const deploySection = document.getElementById("deploy-section");
         heroCloudBtns.forEach((btn) => {

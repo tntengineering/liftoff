@@ -36,7 +36,7 @@
 - [**Multi-Account Bounce-Back, Usage Alerts & Mid-Task Resume**](#multi-account-failover): Chain 2, 3, or 4+ backup accounts across the same model (`codex:seat1 -> codex:seat2 -> codex:seat3`) or across models (`-> claude -> gemini -> ollama`) with rescued mid-task checkpoints, Slack/Teams alerts, and selectable **Automatic Cascade** or **Pause & Advise** policies.
 - [**16+ Zero-Code Connectors & Local MCP Sync**](#zero-code-connectors): Connect **Clay**, **Gmail**, **Outlook**, **Zendesk**, **ServiceNow**, **GitHub**, **Jira**, **Linear**, **Notion**, **Slack**, **Microsoft Teams**, **ClickUp**, **HubSpot**, read-only **Postgres/MySQL/SQLite**, and signed webhooks.
 - [**URL-First Artifact Replication**](#claude-artifacts): Paste a link to a `.html` or React `.jsx`/`.tsx` Artifact, Gist, or web prototype to host it behind Google Sign-In or Cloudflare Access with live SQLite state and 90-day history.
-- [**Deploy Anywhere**](#deploy-anywhere): 1-command provisioning for **Google Cloud**, **DigitalOcean**, **Cloudflare (R2 + Containers)**, **Fly.io**, **AWS Lightsail**, any **SSH Linux VPS**, or **Docker Compose**.
+- [**Deploy Anywhere**](#deploy-anywhere): 1-command provisioning for **Google Cloud**, **AWS Lightsail (+ S3)**, **Microsoft Azure**, **DigitalOcean**, **Cloudflare (R2 + Containers)**, **Linode (Akamai)**, **Fly.io**, **Hetzner / any SSH Linux VPS**, or **Docker Compose**.
 - [**Fleet Control & Live Infra Cost (`/cost`)**](#fleet-and-cost): Co-host additional agents on an existing server for **$0.00/mo extra compute**, check VM RAM headroom and exact next-tier price deltas, link cross-cloud peers over HTTPS, and stop idle GCP VMs to **$0.00/mo**.
 - [**Multi-Agent Teams (`Orchestrator -> Implementers -> QA`)**](#multi-agent-teams): Mix subscription and open-source models across isolated role sandboxes with an independent QA Reviewer and 1-pass targeted revisions.
 - [**Cross-Run Memory & Override Learning**](#memory-and-self-improvement): Bounded SQLite memory with auto-compaction plus rule learning from human dashboard overrides (`propose` approval or `autonomous` mode).
@@ -224,11 +224,13 @@ LiftOff uses **zero cloud SDKs** and **zero runtime npm dependencies**. Your age
 | Platform / Host | Provisioning & Storage | One-Line Deploy |
 |---|---|---|
 | **Google Cloud Platform (GCP)** | Always-Free eligible `e2-micro` VM + GCS backups + optional Cloud Run Google Sign-In (IAP) UI | `./deploy/provision-gcp.sh` |
+| **AWS (Lightsail + S3 & SSM)** | Provisions $3.50 to $5/mo Lightsail Ubuntu 24.04 instance + optional S3 & SSM SecureString | `./deploy/provision-lightsail.sh` |
+| **Microsoft Azure** | Provisions Ubuntu 24.04 LTS VM (`Standard_B1s` / `Standard_B1ms`) + NSG + scheduled runner | `./deploy/provision-azure.sh` |
 | **DigitalOcean** | Provisions Ubuntu 24.04 Droplet via `doctl` or `DIGITALOCEAN_ACCESS_TOKEN` REST API + systemd & UI | `./deploy/provision-digitalocean.sh` |
 | **Cloudflare (R2 + Containers)** | Creates zero-egress R2 bucket + deploys `wrangler.containers.toml` behind Cloudflare Access | `./deploy/provision-cloudflare.sh` |
+| **Linode (Akamai Cloud)** | Provisions $5/mo Nanode 1 GB Ubuntu 24.04 instance via Linode REST API v4 + systemd & UI | `./deploy/provision-linode.sh` |
 | **Fly.io (Machines + Tigris S3)** | Creates Fly App, provisions Tigris S3 (or Volume), imports secrets, and deploys `fly.toml` | `./deploy/provision-fly.sh` |
-| **AWS Lightsail (+ S3 & SSM)** | Provisions $3.50 to $5/mo Lightsail Ubuntu 24.04 instance + optional S3 & SSM SecureString | `./deploy/provision-lightsail.sh` |
-| **Hetzner / Linode / Any SSH VPS** | Installs scheduled runner + trigger watcher + optional UI onto any Ubuntu/Debian host | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
+| **Hetzner / Any SSH VPS** | Installs scheduled runner + trigger watcher + optional UI onto any Ubuntu/Debian host | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` |
 | **Docker / Coolify / Portainer / Railway** | Container + Compose stack running the dashboard and trigger watcher anywhere Docker runs | `docker compose up -d --build` |
 
 ---

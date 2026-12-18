@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { loadConfig } from "../src/config.ts";
+import { estimateAgentInfraCost } from "../src/onboarding/cost.ts";
 import { startUiServer } from "../src/server/serve.ts";
 
 function verifySvgZeroOverlaps(svgPath: string): void {
@@ -201,9 +202,15 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     }
 
     // 5. R-40 & R-39: Content-hashed Astro SVG imports + inline animated telemetry SVG with motion toggle
-    assert.ok(landingAstro.includes('class="live-arch-svg"'));
+    assert.ok(landingAstro.includes('class="iso-svg live-arch-svg"'));
     assert.ok(landingAstro.includes('id="motion-toggle"'));
     assert.ok(landingAstro.includes('id="simulate-hop-btn"'));
+    assert.ok(landingAstro.includes('id="trademark-disclaimer"'));
+    assert.ok(landingAstro.includes("./deploy/provision-azure.sh"));
+    assert.ok(landingAstro.includes("./deploy/provision-linode.sh"));
+    assert.ok(landingAstro.includes("./deploy/provision-lightsail.sh"));
+    assert.ok(fs.existsSync(path.join(root, "deploy", "provision-azure.sh")));
+    assert.ok(fs.existsSync(path.join(root, "deploy", "provision-linode.sh")));
 
     const svgImports = [...landingAstro.matchAll(/from\s+"\.\.\/assets\/([a-z0-9-]+\.svg)"/g)].map(
       (m) => m[1]!,
@@ -263,6 +270,18 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       } finally {
         await ui.close();
       }
+
+      const azureCost = estimateAgentInfraCost(tmpRepo, {
+        envOverrides: { DEPLOY_TARGET: "azure", AZURE_VM_SIZE: "Standard_B1s" },
+      });
+      assert.equal(azureCost.platform, "azure");
+      assert.equal(azureCost.standaloneMonthlyUsd, 7.59);
+
+      const linodeCost = estimateAgentInfraCost(tmpRepo, {
+        envOverrides: { DEPLOY_TARGET: "linode" },
+      });
+      assert.equal(linodeCost.platform, "linode");
+      assert.equal(linodeCost.standaloneMonthlyUsd, 5.0);
     } finally {
       fs.rmSync(tmpRepo, { recursive: true, force: true });
     }

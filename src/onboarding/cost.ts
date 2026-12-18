@@ -7,6 +7,7 @@ import { assessHostCapacityAndUpgrade, type HostCapacityAssessment } from "./cap
 
 export type InfraPlatform =
   | "gcp"
+  | "azure"
   | "digitalocean"
   | "hetzner"
   | "lightsail"
@@ -114,6 +115,7 @@ function classifyVpsVendor(rawHint: string): InfraPlatform {
   if (s.includes("lightsail") || s.includes("amazon") || s.includes("aws") || s.includes("ec2")) {
     return "lightsail";
   }
+  if (s.includes("azure") || s.includes("microsoft")) return "azure";
   if (s.includes("linode") || s.includes("akamai")) return "linode";
   if (s.includes("vultr") || s.includes("choopa")) return "vultr";
   return "vps";
@@ -141,6 +143,11 @@ function vpsMonthlyUsdFor(platform: InfraPlatform, ramMb: number): {
       if (effectiveRam <= 2500) return { usd: 10.0, tierLabel: "2 GB Lightsail" };
       if (effectiveRam <= 4600) return { usd: 20.0, tierLabel: "4 GB Lightsail" };
       return { usd: 40.0, tierLabel: "8 GB Lightsail" };
+    case "azure":
+      if (effectiveRam <= 1300) return { usd: 7.59, tierLabel: "Standard_B1s (1 GB)" };
+      if (effectiveRam <= 2500) return { usd: 15.18, tierLabel: "Standard_B1ms (2 GB)" };
+      if (effectiveRam <= 4600) return { usd: 30.37, tierLabel: "Standard_B2s (4 GB)" };
+      return { usd: 60.74, tierLabel: "Standard_B2ms (8 GB)" };
     case "linode":
       if (effectiveRam <= 1300) return { usd: 5.0, tierLabel: "Nanode 1 GB" };
       if (effectiveRam <= 2500) return { usd: 12.0, tierLabel: "Linode 2 GB" };
@@ -161,6 +168,7 @@ function vpsMonthlyUsdFor(platform: InfraPlatform, ramMb: number): {
 
 const PLATFORM_LABELS: Record<InfraPlatform, string> = {
   gcp: "Google Cloud Platform (GCP)",
+  azure: "Microsoft Azure VM",
   digitalocean: "DigitalOcean Droplet",
   hetzner: "Hetzner Cloud",
   lightsail: "AWS Lightsail / EC2",
@@ -267,7 +275,7 @@ export function estimateAgentInfraCost(
   } else if (rawTarget === "docker" || fs.existsSync("/.dockerenv")) {
     platform = "docker";
   } else if (
-    ["digitalocean", "hetzner", "lightsail", "linode", "vultr", "vps"].includes(rawTarget)
+    ["azure", "digitalocean", "hetzner", "lightsail", "linode", "vultr", "vps"].includes(rawTarget)
   ) {
     platform = rawTarget as InfraPlatform;
   } else if ((rawTarget === "gcp" || !rawTarget) && hasRealGcpProject) {
@@ -410,7 +418,7 @@ export function estimateAgentInfraCost(
       );
     }
   } else if (
-    ["digitalocean", "hetzner", "lightsail", "linode", "vultr", "vps"].includes(platform)
+    ["azure", "digitalocean", "hetzner", "lightsail", "linode", "vultr", "vps"].includes(platform)
   ) {
     let ramMb = Number.parseInt(cfg.VPS_RAM_MB || "0", 10) || 0;
     if (options?.probeLive && sshHost) {

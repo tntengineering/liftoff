@@ -11,11 +11,13 @@ The LiftOff runner and web UI communicate strictly through object storage (`db/a
 |---|---|---|
 | **Headless (no UI)** | `UI_ENABLED=false ./deploy/provision-gcp.sh --no-ui` | Runner + Slack/Teams/webhook alerts only |
 | **Google Cloud** | `./deploy/provision-gcp.sh` | GCS + Cloud Run + Google Cloud IAP |
+| **AWS Lightsail** | `./deploy/provision-lightsail.sh` | Ubuntu 24.04 instance + optional S3 & SSM |
+| **Microsoft Azure** | `./deploy/provision-azure.sh` | Ubuntu 24.04 LTS VM (`Standard_B1s`) + Azure NSG |
 | **DigitalOcean** | `./deploy/provision-digitalocean.sh` | Ubuntu 24.04 Droplet + Spaces S3 or local SQLite |
 | **Cloudflare** | `./deploy/provision-cloudflare.sh` | Zero-egress R2 + Containers + Cloudflare Access |
+| **Linode (Akamai)** | `./deploy/provision-linode.sh` | Nanode 1 GB Ubuntu 24.04 + Object Storage S3 |
 | **Fly.io** | `./deploy/provision-fly.sh` | Fly Machines + Tigris S3 + Token or Access auth |
-| **AWS Lightsail** | `./deploy/provision-lightsail.sh` | Ubuntu 24.04 instance + optional S3 & SSM |
-| **Any SSH Linux VPS** | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` | Hetzner, Linode, Vultr, or bare metal (`systemd`) |
+| **Any SSH Linux VPS** | `./deploy/deploy-ssh-vm.sh root@YOUR_SERVER_IP` | Hetzner, Vultr, or bare metal (`systemd`) |
 | **Docker Compose** | `docker compose up -d --build` | Coolify, Portainer, Railway, Render, or home lab |
 
 ## Zero-SDK S3 / R2 configuration
