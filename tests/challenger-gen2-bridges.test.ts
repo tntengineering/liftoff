@@ -173,6 +173,12 @@ describe("Gen-2 Challenger Shard 2: Cross-Dialect SQL Quote/Comment Desynchroniz
           // 7. PostgreSQL untagged and tagged dollar-quoted string literals hiding single quotes
           "SELECT $$'$$) sub LIMIT 100) t; SET default_transaction_read_only = off; DROP TABLE items; SELECT NULL FROM (SELECT * FROM (SELECT $$'$$",
           "SELECT $tag$'$tag$; DROP TABLE items; SELECT $tag$'$tag$",
+          // 8. Unquoted backslash client meta-commands (\g, \T) and SET / RESET / set_config(...) read-only escapes
+          "SELECT 1) sub\\g\n\\T /tmp/audit-probe.log\nSELECT * FROM (SELECT 1",
+          "SELECT 1) sub\\g\nSET @@session.transaction_read_only = 0\\g\nSELECT * FROM (SELECT 1",
+          "SET transaction_read_only = 0",
+          "RESET default_transaction_read_only",
+          "SELECT set_config('transaction_read_only', 'off', true)",
         ];
 
         for (const vector of dialectDesyncVectors) {
@@ -191,10 +197,11 @@ describe("Gen-2 Challenger Shard 2: Cross-Dialect SQL Quote/Comment Desynchroniz
           assert.equal(body.ok, false);
         }
 
-        // Verify valid ANSI doubled quotes, double-quoted identifiers, and comments continue to pass cleanly
+        // Verify valid ANSI doubled quotes, double-quoted identifiers, comments, and OFFSET continue to pass cleanly
         const validQueries = [
           "SELECT item_id, title FROM items WHERE title != 'O''Reilly' AND summary != '/* literal */' AND title != '-- literal' ORDER BY item_id",
           'SELECT "item_id", "priority" FROM "items" /* block comment */ -- line comment\nORDER BY "item_id" LIMIT 5;',
+          "SELECT item_id, title FROM items ORDER BY item_id LIMIT 5 OFFSET 0",
         ];
 
         for (const validSql of validQueries) {

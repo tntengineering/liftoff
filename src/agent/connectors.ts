@@ -464,7 +464,7 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
 };
 
 const FORBIDDEN_SQL_KEYWORD_RE =
-  /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|LOAD_EXTENSION|SET\s+(?:SESSION|GLOBAL|LOCAL|TRANSACTION|DEFAULT_TRANSACTION_READ_ONLY|ROLE|AUTHORIZATION|SEARCH_PATH))\b/i;
+  /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|LOAD_EXTENSION|SET|RESET|SET_CONFIG|LOCK|UNLOCK|FLUSH|KILL|HANDLER|DO|LO_(?:IMPORT|EXPORT|UNLINK|FROM_BYTEA|PUT)|PG_(?:READ_(?:BINARY_)?FILE|LS_DIR|STAT_FILE|EXECUTE_SERVER_PROGRAM))\b/i;
 
 /**
  * Strictly validates that a `sql-poll` or `vpc_sql_query` query is a single read-only `SELECT` or `WITH` statement.
@@ -704,6 +704,12 @@ export function assertReadOnlySqlQuery(rawQuery: string): string {
       scrubbedLiterals += " ";
       i = nlIdx === -1 ? len : nlIdx + 1;
       continue;
+    }
+
+    if (ch === "\\") {
+      throw new Error(
+        "Backslash characters and client meta-commands are rejected by the read-only SQL guard.",
+      );
     }
 
     cleaned += ch;
