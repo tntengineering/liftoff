@@ -1,14 +1,15 @@
 <script is:inline>
   (() => {
     try {
-      const stored = typeof localStorage !== "undefined" && localStorage.getItem("starlight-theme");
-      const theme = stored === "dark" || stored === "light" ? stored : "light";
-      if (!stored && typeof localStorage !== "undefined") {
-        localStorage.setItem("starlight-theme", "light");
+      const sessionChoice =
+        typeof sessionStorage !== "undefined" && sessionStorage.getItem("liftoff-session-theme");
+      const theme = sessionChoice === "light" || sessionChoice === "dark" ? sessionChoice : "dark";
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem("starlight-theme", theme);
       }
       document.documentElement.dataset.theme = theme;
     } catch {
-      document.documentElement.dataset.theme = "light";
+      document.documentElement.dataset.theme = "dark";
     }
 
     function applyRuntimeTab(rtKey) {

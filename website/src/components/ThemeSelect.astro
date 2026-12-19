@@ -1,8 +1,8 @@
 <button
   type="button"
   class="liftoff-theme-switch"
-  aria-label="Switch to dark theme"
-  aria-pressed="false"
+  aria-label="Switch to light theme"
+  aria-pressed="true"
   title="Switch light and dark theme"
 >
   <span class="theme-icon-slot theme-slot-sun" aria-hidden="true">
@@ -41,6 +41,7 @@
         const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
         document.documentElement.setAttribute("data-theme", next);
         try {
+          sessionStorage.setItem("liftoff-session-theme", next);
           localStorage.setItem("starlight-theme", next);
           localStorage.setItem("liftoff-theme", next);
         } catch {}

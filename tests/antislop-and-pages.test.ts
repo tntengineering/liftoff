@@ -326,6 +326,10 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(readme.includes('<a id="shareable-blueprints"></a>'), "README must include #shareable-blueprints section");
     assert.ok(fs.existsSync(path.join(root, "website", "src", "content", "docs", "computer-use.md")));
     assert.ok(fs.existsSync(path.join(root, "website", "src", "content", "docs", "blueprints-and-day2-ops.md")));
+    assert.ok(
+      landingAstro.includes('<html lang="en" data-theme="dark" data-motion="running">'),
+      "Landing page must default to dark theme out of the box",
+    );
     assert.ok(landingAstro.includes('id="blueprints-section"'), "Landing page must render Shareable Multi-Agent Blueprints section");
     assert.ok(
       landingAstro.includes('<h2 id="blueprints-heading">Shareable multi-agent blueprints ready to import or export</h2>'),

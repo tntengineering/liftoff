@@ -32,7 +32,7 @@ function pageShell(opts: {
   bodyHtml: string;
 }): string {
   return `<!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -41,10 +41,9 @@ function pageShell(opts: {
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("liftoff-theme") || localStorage.getItem("starlight-theme");
-        if (saved === "dark" || saved === "light") {
-          document.documentElement.setAttribute("data-theme", saved);
-        }
+        var saved = sessionStorage.getItem("liftoff-session-theme");
+        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        document.documentElement.setAttribute("data-theme", theme);
       } catch (e) {}
     })();
   </script>
@@ -378,6 +377,7 @@ function pageShell(opts: {
           var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
           document.documentElement.setAttribute("data-theme", next);
           try {
+            sessionStorage.setItem("liftoff-session-theme", next);
             localStorage.setItem("liftoff-theme", next);
             localStorage.setItem("starlight-theme", next);
           } catch (e) {}

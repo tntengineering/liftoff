@@ -291,19 +291,23 @@ jobs:
                 throw new Error(`Expected numeric GitHub star count on #github-nav-link, got: ${ghStarsText}`);
               }
 
-              // Theme toggle renders both Sun and Moon icons and switches cleanly between light and dark
+              // Theme defaults to dark out of the box; toggle renders Sun and Moon icons and switches cleanly to light and back to dark
+              const initialTheme = await page.getAttribute("html", "data-theme");
+              if (initialTheme !== "dark") {
+                throw new Error(`Expected default dark theme on initial load, got: ${initialTheme}`);
+              }
               if (!(await page.$("#theme-toggle .theme-icon-sun")) || !(await page.$("#theme-toggle .theme-icon-moon"))) {
                 throw new Error("Expected both .theme-icon-sun and .theme-icon-moon inside #theme-toggle");
               }
               await page.click("#theme-toggle");
-              const darkTheme = await page.getAttribute("html", "data-theme");
-              if (darkTheme !== "dark") throw new Error("Expected dark theme after click");
+              const lightTheme = await page.getAttribute("html", "data-theme");
+              if (lightTheme !== "light") throw new Error("Expected light theme after first click");
               if (!(await page.$("#theme-toggle .theme-icon-sun")) || !(await page.$("#theme-toggle .theme-icon-moon"))) {
                 throw new Error("Theme toggle overwrote sun/moon SVG icons on click");
               }
               await page.click("#theme-toggle");
-              const lightTheme = await page.getAttribute("html", "data-theme");
-              if (lightTheme !== "light") throw new Error("Expected light theme after second click");
+              const darkTheme = await page.getAttribute("html", "data-theme");
+              if (darkTheme !== "dark") throw new Error("Expected dark theme after second click");
 
               // Hero Browser Window (#hero-browser-window): Chat Prompt + CLI tabs + Live run tab + mathematical zero-overlap proof
               if (!(await page.isVisible("#hero-browser-window")) || !(await page.isVisible("#hero-prompt-code")) || !(await page.isVisible("#copy-prompt-btn"))) {
@@ -425,6 +429,17 @@ jobs:
                 throw new Error(`Blueprint Day-2 Ops CLI tab failed, got: ${bpDay2Cmd}`);
               }
               await page.click('#blueprints-section .bp-cli-tab[data-bp-rt="npx"]');
+              await page.click('#blueprints-section .bp-card-btn[data-bp-id="engineering-release-and-security-desk"]');
+              const bpBottomFlush = await page.evaluate(() => {
+                const cards = Array.from(document.querySelectorAll("#blueprints-section .bp-card-btn"));
+                const lastCard = cards[cards.length - 1]?.getBoundingClientRect();
+                const insp = document.getElementById("blueprint-inspector")?.getBoundingClientRect();
+                if (!lastCard || !insp) return { ok: false, gap: 999 };
+                return { ok: Math.abs(lastCard.bottom - insp.bottom) <= 2, gap: Math.abs(lastCard.bottom - insp.bottom) };
+              });
+              if (!bpBottomFlush.ok) {
+                throw new Error(`Expected zero empty space below 5th blueprint card on left rail, got bottom gap=${bpBottomFlush.gap}px`);
+              }
               for (const [tabSel, expectedSnippet] of [
                 ["#install-tab-uvx", "uvx --from git+https://github.com/tntengineering/liftoff"],
                 ["#install-tab-go", "go install github.com/tntengineering/liftoff/cmd/liftoff@latest"],
@@ -685,7 +700,7 @@ jobs:
               ) {
                 throw new Error(`Band 2 clean 3-slab / segmented bar audit failed: ${JSON.stringify(isoCleanAudit)}`);
               }
-              await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+              await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
               await page.locator("#footer-wordmark").scrollIntoViewIfNeeded();
               const wmAudit = await page.evaluate(() => {
                 const chars = Array.from(document.querySelectorAll("#footer-wordmark .wm-char"));
@@ -906,17 +921,23 @@ jobs:
               );
               if (bpDocOverflow) throw new Error("Horizontal overflow detected at 375px on blueprints-and-day2-ops");
 
-              // Verify redesigned localhost /setup Studio console shell (filter, cloud tabs, dark theme, 375px mobile)
+              // Verify redesigned localhost /setup Studio console shell (filter, cloud tabs, default dark theme, 375px mobile)
               await page.setViewportSize({ width: 1280, height: 860 });
               await page.goto("http://127.0.0.1:8788/setup", { waitUntil: "networkidle" });
+              if ((await page.getAttribute("html", "data-theme")) !== "dark") {
+                throw new Error("Expected /setup to default to dark theme on load");
+              }
               if (!(await page.$("#theme-toggle .theme-icon-sun")) || !(await page.$("#theme-toggle .theme-icon-moon"))) {
                 throw new Error("Expected sun and moon icons inside /setup #theme-toggle");
               }
               await page.click("#theme-toggle");
-              if ((await page.getAttribute("html", "data-theme")) !== "dark") {
-                throw new Error("Expected /setup #theme-toggle click to switch to dark theme");
+              if ((await page.getAttribute("html", "data-theme")) !== "light") {
+                throw new Error("Expected /setup #theme-toggle first click to switch to light theme");
               }
               await page.click("#theme-toggle");
+              if ((await page.getAttribute("html", "data-theme")) !== "dark") {
+                throw new Error("Expected /setup #theme-toggle second click to return to dark theme");
+              }
               await page.fill("#studio-filter-input", "zzzz-no-match-xyz");
               if (!(await page.isVisible("#studio-filter-empty"))) {
                 throw new Error("/setup filter empty state did not display");

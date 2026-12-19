@@ -742,7 +742,7 @@ try {
 ---
 
 <!doctype html>
-<html lang="en" data-theme="light" data-motion="running">
+<html lang="en" data-theme="dark" data-motion="running">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -779,16 +779,20 @@ try {
     <script is:inline>
       (() => {
         try {
-          const saved = typeof localStorage !== "undefined" && localStorage.getItem("starlight-theme");
-          const theme = saved === "dark" || saved === "light" ? saved : "light";
+          const sessionChoice =
+            typeof sessionStorage !== "undefined" && sessionStorage.getItem("liftoff-session-theme");
+          const theme = sessionChoice === "light" || sessionChoice === "dark" ? sessionChoice : "dark";
           document.documentElement.setAttribute("data-theme", theme);
+          if (typeof localStorage !== "undefined") {
+            localStorage.setItem("starlight-theme", theme);
+          }
           if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
             document.documentElement.setAttribute("data-motion", "paused");
           } else {
             document.documentElement.setAttribute("data-kinetic", "armed");
           }
         } catch {
-          document.documentElement.setAttribute("data-theme", "light");
+          document.documentElement.setAttribute("data-theme", "dark");
         }
       })();
     </script>
@@ -4706,13 +4710,14 @@ try {
       .bp-split-frame {
         display: grid;
         grid-template-columns: 1fr;
+        align-items: stretch;
         background: var(--outline);
         border: 1px solid var(--outline);
         gap: 1px;
       }
       @media (min-width: 1024px) {
         .bp-split-frame {
-          grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+          grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
         }
       }
       .bp-selector-rail {
@@ -4720,7 +4725,13 @@ try {
         grid-template-columns: 1fr;
         background: var(--outline);
         gap: 1px;
-        align-content: start;
+        align-content: stretch;
+        height: 100%;
+      }
+      @media (min-width: 1024px) {
+        .bp-selector-rail {
+          grid-template-rows: repeat(5, minmax(0, 1fr));
+        }
       }
       @media (min-width: 640px) and (max-width: 1023px) {
         .bp-selector-rail {
@@ -4732,8 +4743,9 @@ try {
       }
       .bp-card-btn {
         width: 100%;
-        min-height: 112px;
-        padding: 20px 22px;
+        height: 100%;
+        min-height: 108px;
+        padding: 18px 22px;
         border: none;
         border-radius: 0;
         background: var(--surface-cell);
@@ -4742,8 +4754,8 @@ try {
         cursor: pointer;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
-        gap: 8px;
+        justify-content: center;
+        gap: 7px;
         transition:
           background-color 180ms var(--ease-gleasing),
           color 180ms var(--ease-gleasing);
@@ -4792,19 +4804,27 @@ try {
         background: var(--surface-cell);
         display: flex;
         flex-direction: column;
+        justify-content: space-between;
+        height: 100%;
         min-width: 0;
       }
       .bp-insp-band {
-        padding: 22px 20px;
+        padding: 18px 20px;
         display: flex;
         flex-direction: column;
-        gap: 14px;
+        gap: 12px;
         min-width: 0;
       }
       @media (min-width: 640px) {
         .bp-insp-band {
-          padding: 24px 28px;
+          padding: 19px 26px;
         }
+      }
+      .bp-inspector .cmd-surface {
+        padding: 13px 16px;
+      }
+      .bp-inspector .launch-track-head {
+        margin-bottom: 0;
       }
       .bp-insp-band + .bp-insp-band {
         border-top: 1px solid var(--outline);
@@ -5672,8 +5692,8 @@ try {
             type="button"
             class="theme-toggle"
             id="theme-toggle"
-            aria-label="Switch to dark theme"
-            aria-pressed="false"
+            aria-label="Switch to light theme"
+            aria-pressed="true"
             title="Switch light and dark theme"
           >
             <span class="theme-icon-slot theme-slot-sun" aria-hidden="true">
@@ -8416,6 +8436,7 @@ try {
             const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
             document.documentElement.setAttribute("data-theme", next);
             try {
+              sessionStorage.setItem("liftoff-session-theme", next);
               localStorage.setItem("starlight-theme", next);
             } catch {}
             syncThemeLabel();

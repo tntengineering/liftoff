@@ -678,7 +678,7 @@ export function renderReauthPortalHtml(opts: {
     : `Paste refreshed ${safeTargetLabel} session token`;
 
   return `<!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -686,10 +686,9 @@ export function renderReauthPortalHtml(opts: {
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("liftoff-theme");
-        if (saved === "dark" || saved === "light") {
-          document.documentElement.setAttribute("data-theme", saved);
-        }
+        var saved = sessionStorage.getItem("liftoff-session-theme");
+        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        document.documentElement.setAttribute("data-theme", theme);
       } catch (e) {}
     })();
   </script>

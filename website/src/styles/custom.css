@@ -16,8 +16,9 @@
   --sl-shadow-lg: none;
 }
 
-/* Dark theme tokens (opt-in via theme switcher) */
-:root[data-theme="dark"] {
+/* Dark theme tokens (default industrial dark ground) */
+:root[data-theme="dark"],
+:root:not([data-theme="light"]) {
   --sl-color-white: #F5F5F3;
   --sl-color-gray-1: #F5F5F3;
   --sl-color-gray-2: #E2E2DE;
@@ -49,9 +50,8 @@
   --sl-shadow-lg: none;
 }
 
-/* Light theme tokens (default industrial blueprint ground) */
-:root[data-theme="light"],
-:root:not([data-theme="dark"]) {
+/* Light theme tokens (opt-in via theme switcher) */
+:root[data-theme="light"] {
   --sl-color-white: #111110;
   --sl-color-gray-1: #111110;
   --sl-color-gray-2: #242422;
@@ -203,10 +203,10 @@ header.header {
   height: auto;
   border: 1px solid var(--sl-color-hairline);
 }
-:root[data-theme="dark"] .liftoff-themed-diagram .diagram-light {
+:root:not([data-theme="light"]) .liftoff-themed-diagram .diagram-light {
   display: none !important;
 }
-:root:not([data-theme="dark"]) .liftoff-themed-diagram .diagram-dark {
+:root[data-theme="light"] .liftoff-themed-diagram .diagram-dark {
   display: none !important;
 }
 
