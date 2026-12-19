@@ -41,10 +41,13 @@ Once installed, manage everything conversationally or with slash commands:
 | Goal | What to say in chat | Slash / CLI command |
 |---|---|---|
 | Pick a ready-made Starter Recipe | *"Start from the Morning VIP Inbox or Website Competitor Watcher recipe."* | `liftoff recipes` |
+| Import or export a multi-agent Blueprint | *"Import the Paid Media Command Desk blueprint onto one $0.00/mo VM."* | `liftoff blueprint import paid-media-command-desk` |
 | Run a safe read-only Practice Preview | *"Show me a practice preview card before turning on my daily schedule."* | `liftoff preview` |
 | Create or deploy an agent | *"Create a cloud agent that checks Zendesk and Jira every weekday at 8am."* | `/launch` |
 | Configure schedule or rules | *"Change my schedule to every hour and disable the web dashboard."* | `liftoff_configure_agent` (MCP) |
-| Reply to approve, assign, or teach | *"Approve act-104"* or *"Learn: Always ignore staging alerts"* | `liftoff reply "Approve"` |
+| Reply to approve, undo, assign, or teach | *"Approve act-104"*, *"Undo act-104"*, or *"Learn: Always ignore staging alerts"* | `liftoff reply "Undo act-104"` |
+| Backtest a rule on 7 days of history | *"Replay 'Ignore weekend variance under $40' on the past 7 days before saving."* | `liftoff replay --rule "..." --days 7` |
+| Migrate clouds or check 7-day ROI | *"Move my agent to Cloudflare R2 and show my 7-day ROI ledger."* | `liftoff migrate-host -c cloudflare` / `liftoff roi --days 7` |
 | Set up backup accounts | *"When Seat 1 hits its limit, cascade to Seat 2, then Seat 3, then Claude."* | `/switch-account` |
 | Add a co-hosted agent (`$0` extra) | *"Add Churn Signal Radar on my existing server running every hour."* | `/agents` |
 | Check monthly server spend | *"How much are my agents costing me right now?"* | `/cost` |

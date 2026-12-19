@@ -6,6 +6,7 @@ import type { CliFailoverEvent } from "../cli-runner/failover.ts";
 import type { AgentConfig, CliProvider } from "../config.ts";
 import { scrubSecrets } from "../security/redact.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
+import { issueSignedReauthLink } from "../onboarding/reauth-links.ts";
 import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
 import { AgentDatabase } from "../storage/db.ts";
 import { loadConnectorsConfig } from "./connectors.ts";
@@ -24,6 +25,70 @@ export interface WatchdogIssue {
   severity: "warning" | "critical";
   summary: string;
   remediation: string;
+  reauthUrl?: string;
+  reauthSessionId?: string;
+  reauthExpiresAt?: string;
+}
+
+function inferConnectorProviderFromSummary(summary: string, fallbackCli: CliProvider): string {
+  const lower = summary.toLowerCase();
+  for (const candidate of ["slack", "teams", "gmail", "outlook", "hubspot", "linear", "github"]) {
+    if (lower.includes(candidate)) {
+      return candidate;
+    }
+  }
+  return fallbackCli;
+}
+
+/**
+ * Enriches `subscription_auth_expired` and `connector_auth_failed` watchdog issues with a
+ * 15-minute single-use browser renewal link alongside the CLI fallback remediation.
+ */
+export function attachReauthLinkToWatchdogIssue(
+  issue: WatchdogIssue,
+  dbPath: string,
+  config: AgentConfig,
+): WatchdogIssue {
+  if (
+    issue.kind !== "subscription_auth_expired" &&
+    issue.kind !== "connector_auth_failed"
+  ) {
+    return issue;
+  }
+  if (issue.reauthUrl) {
+    return issue;
+  }
+
+  try {
+    const resolvedDbPath = path.resolve(dbPath);
+    fs.mkdirSync(path.dirname(resolvedDbPath), { recursive: true });
+    const provider =
+      issue.kind === "subscription_auth_expired"
+        ? config.cli
+        : inferConnectorProviderFromSummary(issue.summary, config.cli);
+    const accountProfile =
+      issue.kind === "subscription_auth_expired" ? config.accountProfile : undefined;
+    const baseUrl =
+      process.env.LIFTOFF_PUBLIC_URL?.trim() ||
+      `http://127.0.0.1:${config.ui.port || 8080}`;
+    const issued = issueSignedReauthLink({
+      dbPath: resolvedDbPath,
+      baseUrl,
+      provider,
+      accountProfile,
+      ttlMinutes: 15,
+      actor: "watchdog",
+    });
+    return {
+      ...issue,
+      remediation: `${issue.remediation} | 1-tap browser renewal (valid 15m, no SSH): ${issued.url}`,
+      reauthUrl: issued.url,
+      reauthSessionId: issued.sessionId,
+      reauthExpiresAt: issued.expiresAt,
+    };
+  } catch {
+    return issue;
+  }
 }
 
 export interface WatchdogStatusReport {
@@ -112,7 +177,7 @@ export function classifyPipelineErrorToIssue(
       remediation:
         configuredChain.length > 0
           ? "Mid-task checkpoint is saved in CONTINUATION.md. Add or switch to a fresh account via 'liftoff switch-account <target> --resume'."
-          : 'Add 2–4 backup accounts in AGENT_FALLBACK_CLIS="codex:seat2,codex:seat3,claude,ollama" or switch now via \'liftoff switch-account <target> --resume\'.',
+          : 'Add 2-4 backup accounts in AGENT_FALLBACK_CLIS="codex:seat2,codex:seat3,claude,ollama" or switch now via \'liftoff switch-account <target> --resume\'.',
     };
   }
 
@@ -201,7 +266,7 @@ async function dispatchWatchdogAlert(opts: {
                 "@type": "MessageCard",
                 "@context": "http://schema.org/extensions",
                 themeColor: "E11D48",
-                title: `Watchdog Alert — ${config.name}`,
+                title: `Watchdog Alert: ${config.name}`,
                 text: alertText.replace(/\n/g, "<br/>"),
               }
             : {
@@ -267,7 +332,7 @@ export async function recordWatchdogRunSuccess(opts: {
     issues.push({
       kind: "quota_exhausted",
       severity: "warning",
-      summary: `Usage limit reached — automatically cascaded (${hopLabels.join(" -> ")}) across ${failoverEvents.length} hop(s) and completed run ${runId} on "${finalTarget}" without losing context.`,
+      summary: `Usage limit reached: automatically cascaded (${hopLabels.join(" -> ")}) across ${failoverEvents.length} hop(s) and completed run ${runId} on "${finalTarget}" without losing context.`,
       remediation: `Optional: refresh exhausted primary account or rotate order in /agents (AGENT_FALLBACK_CLIS).`,
     });
   }
@@ -323,7 +388,12 @@ export async function recordWatchdogRunFailure(opts: {
 }): Promise<WatchdogStatusReport> {
   const { config, storage, err } = opts;
   const prev = await readPreviousWatchdogStatus(storage);
-  const issue = classifyPipelineErrorToIssue(err, config);
+  const rawIssue = classifyPipelineErrorToIssue(err, config);
+  const issue = attachReauthLinkToWatchdogIssue(
+    rawIssue,
+    path.join(config.dataDir, "agent.db"),
+    config,
+  );
   const lastAlertSentAt = await dispatchWatchdogAlert({
     config,
     storage,
@@ -420,6 +490,9 @@ export async function runWatchdogHealthCheck(opts: {
   let lastRunFinishedAt: string | undefined = prev?.lastRunFinishedAt;
 
   const dbPath = path.join(config.dataDir, "agent.db");
+  for (let idx = 0; idx < issues.length; idx += 1) {
+    issues[idx] = attachReauthLinkToWatchdogIssue(issues[idx]!, dbPath, config);
+  }
   if (fs.existsSync(dbPath)) {
     const db = new AgentDatabase(dbPath, { readOnly: true });
     try {

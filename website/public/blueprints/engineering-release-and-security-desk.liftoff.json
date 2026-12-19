@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "liftoff.blueprint.v1",
+  "id": "engineering-release-and-security-desk",
+  "title": "Engineering PR, Incident & Security Desk",
+  "category": "engineering",
+  "tagline": "Runs morning GitHub PR and Linear triage, cross-CLI /teamwork release QA, and nightly security audit verification at $0.00/mo.",
+  "summary": "Co-hosts three engineering reliability agents on a single free-tier runner: triages stalled release PRs and P0/P1 incidents, coordinates cross-CLI Orchestrator + Reviewer `/teamwork` verification across Claude, Codex, and Gemini, and verifies the SQLite SHA-256 security audit chain nightly.",
+  "author": "LiftOff Blueprints (TNT Growth Ops)",
+  "estimatedMonthlyInfraUsd": 0,
+  "recommendedCloud": "gcp",
+  "agents": [
+    {
+      "slug": "pr-incident-triage",
+      "title": "Engineering PR & Incident Triage",
+      "recipeId": "pr-incident-triage",
+      "schedule": "weekdays at 8:30am",
+      "channelSummary": "GitHub PRs + Linear blockers -> Slack #eng-triage and /team board",
+      "rubricMarkdown": "# Engineering Release & Incident Triage Rubric\n\n- Flag release-blocking PRs waiting >24h for review, failing main-branch CI workflows, and unowned P0/P1 Linear or Jira incidents as `high` priority (`action_required = true`).\n- Keep draft PRs and green patch dependency bumps at `low` priority (`action_required = false`).",
+      "connectorPresets": [
+        "github",
+        "linear",
+        "slack-webhook"
+      ],
+      "judgeId": "jev"
+    },
+    {
+      "slug": "cross-cli-teamwork-qa",
+      "title": "Cross-CLI /teamwork Release & Regression Reviewer",
+      "recipeId": "pr-incident-triage",
+      "schedule": "weekdays at 9:00am",
+      "channelSummary": "Multi-CLI Orchestrator -> Implementer -> Reviewer QA on /team board",
+      "rubricMarkdown": "# Cross-CLI /teamwork Release Verification Rubric\n\n- Dispatch read-only cross-CLI review passes on release candidates so a distinct model family verifies schema migrations, auth boundaries, and rollback safety.\n- Escalate regressions, missing test coverage on auth/billing paths, or rubric policy failures as `high` priority (`action_required = true`).\n- Record clean multi-model signoffs as `low` priority (`action_required = false`).",
+      "connectorPresets": [
+        "github",
+        "slack-webhook"
+      ],
+      "judgeId": "shieldgemma:2b"
+    },
+    {
+      "slug": "nightly-security-audit",
+      "title": "Nightly Secret Gate, Egress & Audit Chain Verifier",
+      "recipeId": "sla-watchdog",
+      "schedule": "every day at 2:00am",
+      "channelSummary": "SQLite SHA-256 audit chain + secret scan -> Slack #secops",
+      "rubricMarkdown": "# Nightly Security Posture & Audit Chain Rubric\n\n- Flag any broken hash link in `security_audit_log`, blocked secret-scanner publication holds, SSRF firewall alerts, or unexpected `ALLOW_API_KEY_BILLING` changes as `high` priority (`action_required = true`) for `@secops`.\n- Log intact audit-chain verifications and clean egress checks as `low` priority (`action_required = false`).",
+      "connectorPresets": [
+        "github",
+        "slack-webhook"
+      ],
+      "judgeId": "llama-guard3:1b"
+    }
+  ],
+  "exportedAt": "2026-12-19T00:00:00.000Z",
+  "integritySha256": "22a2abb8a05c5d7057b6f987014f3a7b913c12f19c99b2a3ef619d4daa3e81ed"
+}

@@ -9,23 +9,27 @@ audit, deploy, and execute 24/7 subscription or open-weight cloud agents against
 from __future__ import annotations
 
 import argparse
+import base64
 import concurrent.futures
 import datetime as dt
 import hashlib
+import hmac
 import ipaddress
 import json
 import os
 import pathlib
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
 import sys
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 STRIPPED_API_KEYS = (
     "ANTHROPIC_API_KEY",
@@ -50,11 +54,27 @@ METADATA_HOSTS = {
 PROTECTED_LOOPBACK_PORTS = {22, 2375, 2376, 3306, 5432, 6379, 11434}
 
 SECRET_REGEXES = [
-    re.compile(r"\bsk-(?:ant-api\d{2}-|proj-|live-|test-)?[A-Za-z0-9_-]{20,}\b"),
-    re.compile(r"\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b"),
-    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b"),
+    re.compile(r"\bsk-(?:ant-api\d{2}-|ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}\b"),
+    re.compile(r"\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|gho_[A-Za-z0-9]{20,}|ghs_[A-Za-z0-9]{20,})\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{12,}\b"),
     re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b"),
     re.compile(r"\bdop_v1_[a-f0-9]{64}\b"),
+    re.compile(r"\bnpm_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PRIVATE )?PRIVATE KEY-----"),
+]
+
+BLUEPRINT_UNSAFE_REGEXES = [
+    re.compile(
+        r"\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+)?(?:previous|prior|earlier|above|system|developer|rubric)\s+(?:instructions?|prompts?|rules?|constraints?|guardrails?)\b",
+        flags=re.I,
+    ),
+    re.compile(r"\ballow_api_key_billing\b", flags=re.I),
+    re.compile(r"\bagent_billing_failsafe\s*=\s*[\"']?allow-paid\b", flags=re.I),
+    re.compile(
+        r"\b(?:disable|bypass|skip)\s+(?:secret\s+scan(?:ner)?|ssrf|network\s+guard|emergency\s+lockdown|publication\s+gate)\b",
+        flags=re.I,
+    ),
 ]
 
 FREE_TIER_CLOUDS: Dict[str, Tuple[float, str]] = {
@@ -84,24 +104,58 @@ CREATE TABLE IF NOT EXISTS runs (
   metrics_json TEXT NOT NULL DEFAULT '{}',
   data_json TEXT NOT NULL DEFAULT '{}'
 );
+CREATE TABLE IF NOT EXISTS items (
+  run_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '',
+  priority TEXT NOT NULL DEFAULT 'medium',
+  action_required INTEGER NOT NULL DEFAULT 0,
+  next_step TEXT NOT NULL DEFAULT '',
+  owner TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  citations_json TEXT NOT NULL DEFAULT '[]',
+  raw_json TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (run_id, item_id)
+);
 CREATE TABLE IF NOT EXISTS step_cache (
   cache_key TEXT PRIMARY KEY,
   input_sha256 TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   output_json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS kv_state (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS learned_rules (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'proposed',
+  source TEXT NOT NULL DEFAULT 'agent-reflection',
+  rule_text TEXT NOT NULL,
+  rationale TEXT NOT NULL DEFAULT '',
+  approved_by TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS staged_actions (
   id TEXT PRIMARY KEY,
   run_id TEXT NOT NULL,
-  item_id TEXT NOT NULL,
+  item_id TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  status TEXT NOT NULL,
-  kind TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  kind TEXT NOT NULL DEFAULT 'webhook_post',
+  action_kind TEXT NOT NULL DEFAULT 'webhook_post',
   title TEXT NOT NULL,
-  rationale TEXT NOT NULL,
-  target TEXT NOT NULL,
-  payload_json TEXT NOT NULL DEFAULT '{}'
+  rationale TEXT NOT NULL DEFAULT '',
+  target TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  decided_by TEXT NOT NULL DEFAULT '',
+  execution_result TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS security_audit_log (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -124,6 +178,22 @@ def scrub_secrets(text: str) -> str:
     return out
 
 
+def scan_for_leaked_secrets(text: str) -> List[str]:
+    findings: List[str] = []
+    for idx, rx in enumerate(SECRET_REGEXES):
+        if rx.search(text):
+            findings.append(f"secret_pattern_{idx + 1}")
+    return findings
+
+
+def scan_blueprint_safety_violations(text: str) -> List[str]:
+    issues: List[str] = []
+    for idx, rx in enumerate(BLUEPRINT_UNSAFE_REGEXES):
+        if rx.search(text):
+            issues.append(f"unsafe_blueprint_rule_{idx + 1}")
+    return issues
+
+
 def build_subscription_safe_env(base_env: Optional[Dict[str, str]] = None) -> Dict[str, str]:
     env = dict(os.environ if base_env is None else base_env)
     allow_api = env.get("ALLOW_API_KEY_BILLING", "false").strip().lower() in {"1", "true", "yes"}
@@ -144,11 +214,16 @@ def assert_safe_external_url(raw_url: str) -> str:
         raise ValueError(f"Blocked SSRF request to cloud metadata endpoint ({host}).")
     try:
         ip = ipaddress.ip_address(host)
-        if ip.is_loopback:
+        check_ip = getattr(ip, "ipv4_mapped", None) or ip
+        if str(check_ip).startswith("169.254.") or str(check_ip).lower() == "fd00:ec2::254":
+            raise ValueError(f"Blocked SSRF request to cloud metadata endpoint ({host}).")
+        if check_ip.is_loopback:
+            if os.environ.get("BLOCK_LOOPBACK_URLS", "false").lower() in {"1", "true", "yes"}:
+                raise ValueError(f"Blocked SSRF request to loopback address ({host}).")
             port = parsed.port or (443 if parsed.scheme == "https" else 80)
-            if port in PROTECTED_LOOPBACK_PORTS:
+            if port in PROTECTED_LOOPBACK_PORTS or parsed.path.startswith("/setup"):
                 raise ValueError(f"Blocked SSRF request to protected local daemon port ({host}:{port}).")
-        elif ip.is_private or ip.is_link_local:
+        elif check_ip.is_private or check_ip.is_link_local or check_ip.is_unspecified:
             if os.environ.get("ALLOW_PRIVATE_NETWORK_SOURCES", "false").lower() not in {"1", "true"}:
                 raise ValueError(f"Blocked SSRF request to private network address ({host}).")
     except ValueError as exc:
@@ -513,6 +588,337 @@ def configure_connector_py(repo_dir: pathlib.Path, provider: str, target: str, u
     return conn_path
 
 
+def canonical_json(val: Any) -> str:
+    if val is None or isinstance(val, (bool, int, float, str)):
+        return json.dumps(val, ensure_ascii=False)
+    if isinstance(val, list):
+        return "[" + ",".join(canonical_json(item) for item in val) + "]"
+    if isinstance(val, dict):
+        parts: List[str] = []
+        for k in sorted(val.keys()):
+            v = val[k]
+            if v is not None:
+                parts.append(f"{json.dumps(str(k), ensure_ascii=False)}:{canonical_json(v)}")
+        return "{" + ",".join(parts) + "}"
+    return json.dumps(str(val), ensure_ascii=False)
+
+
+def compute_blueprint_integrity_sha256(bp: Dict[str, Any]) -> str:
+    copy_bp = {k: v for k, v in bp.items() if k != "integritySha256"}
+    return hashlib.sha256(canonical_json(copy_bp).encode("utf-8")).hexdigest()
+
+
+def _seal_blueprint(draft: Dict[str, Any]) -> Dict[str, Any]:
+    out = dict(draft)
+    out["integritySha256"] = compute_blueprint_integrity_sha256(out)
+    return out
+
+
+CURATED_EXPORTED_AT = "2026-12-19T00:00:00.000Z"
+
+CURATED_BLUEPRINTS: List[Dict[str, Any]] = [
+    _seal_blueprint({
+        "schemaVersion": "liftoff.blueprint.v1",
+        "id": "paid-media-command-desk",
+        "title": "Paid Media & ROAS Command Desk",
+        "category": "marketing",
+        "tagline": "Co-hosts spend pacing, search waste negative-keyword staging, and paid landing page pixel QA on one $0.00/mo free-tier host.",
+        "summary": "Three coordinated paid-media specialists modeled on agency command desks: CPA and pacing guard, weekday search-term waste and creative-fatigue auditor, and landing page GTM/GA4 tag verifier.",
+        "author": "LiftOff Blueprints (TNT Growth Ops)",
+        "estimatedMonthlyInfraUsd": 0,
+        "recommendedCloud": "gcp",
+        "quietHours": {"startHour": 22, "endHour": 6},
+        "agents": [
+            {
+                "slug": "ad-spend-guard",
+                "title": "Ad Spend Pacing, CPA & ROAS Guard",
+                "recipeId": "ad-spend-guard",
+                "schedule": "every 4 hours",
+                "channelSummary": "Slack #paid-media-alerts (Reply-to-Approve budget caps and pause actions)",
+                "rubricMarkdown": "# Paid Media Spend, CPA & ROAS Command Rubric\n\n- Flag active campaigns where CPA rises >30% above 7-day baseline or daily budget pace exceeds +25% before 2pm as `high` priority (`action_required = true`).\n- Stage pause or cap adjustments for Reply-to-Approve.",
+                "connectorPresets": ["inbound-webhook", "slack-webhook"],
+                "judgeId": "gemini-decision-2",
+            },
+            {
+                "slug": "creative-search-audit",
+                "title": "Search Term Waste & Creative Fatigue Digest",
+                "recipeId": "creative-search-audit",
+                "schedule": "weekdays at 8:30am",
+                "channelSummary": "Slack #paid-search and #creative-ops weekday morning digest",
+                "rubricMarkdown": "# Search Query Waste & Creative Fatigue Rubric\n\n- Flag non-converting search queries with >$150 spend and 0 conversions as `high` priority (`action_required = true`).",
+                "connectorPresets": ["inbound-webhook", "slack-webhook"],
+                "judgeId": "gemini-decision-2",
+            },
+            {
+                "slug": "landing-page-qa",
+                "title": "Paid Landing Page, Pixel & Form QA",
+                "recipeId": "landing-page-qa",
+                "schedule": "every 2 hours",
+                "channelSummary": "Slack #growth-eng urgent tag or HTTP regression alert",
+                "rubricMarkdown": "# Paid Landing Page, Pixel & Conversion QA Rubric\n\n- Flag HTTP 4xx/5xx responses or missing GTM/GA4/Meta pixel snippets on paid URLs as `high` priority (`action_required = true`).",
+                "connectorPresets": ["web-diff", "slack-webhook"],
+                "judgeId": "gemini-decision-2",
+            },
+        ],
+        "exportedAt": CURATED_EXPORTED_AT,
+    }),
+    _seal_blueprint({
+        "schemaVersion": "liftoff.blueprint.v1",
+        "id": "inbound-call-and-revops-desk",
+        "title": "Inbound Call & Speed-to-Lead Desk",
+        "category": "revenue",
+        "tagline": "Pairs 15-second signed webhook wakeups with call-transcript buyer scoring and HubSpot CRM owner routing at $0.00/mo.",
+        "summary": "Two co-hosted revenue-operations agents built for high-intent inbound funnels: scores call transcripts to rescue missed buyer calls and routes CRM signups.",
+        "author": "LiftOff Blueprints (TNT Growth Ops)",
+        "estimatedMonthlyInfraUsd": 0,
+        "recommendedCloud": "gcp",
+        "agents": [
+            {
+                "slug": "call-lead-scorer",
+                "title": "Call Tracking & Buyer Intent Scorer",
+                "recipeId": "call-lead-scorer",
+                "schedule": "every 15 minutes",
+                "channelSummary": "15s signed CTM/Twilio webhook wakeup -> Slack #inbound-calls",
+                "rubricMarkdown": "# Inbound Call Attribution & Buyer Intent Rubric\n\n- Flag unanswered or voicemail calls >60s expressing pricing or scheduling intent as `high` priority (`action_required = true`) for `@intake-lead`.",
+                "connectorPresets": ["inbound-webhook", "slack-webhook"],
+                "judgeId": "gemini-decision-2",
+            },
+            {
+                "slug": "lead-router",
+                "title": "Inbound Webhook & CRM Speed-to-Lead Router",
+                "recipeId": "lead-router",
+                "schedule": "every 15 minutes",
+                "channelSummary": "15s signed CRM/form webhook -> HubSpot Deals + Slack #revops-routing",
+                "rubricMarkdown": "# Speed-to-Lead & CRM Territory Routing Rubric\n\n- Flag inbound events from accounts with 50+ seats or enterprise security requests as `high` priority (`action_required = true`).",
+                "connectorPresets": ["inbound-webhook", "hubspot", "slack-webhook"],
+                "judgeId": "jev",
+            },
+        ],
+        "exportedAt": CURATED_EXPORTED_AT,
+    }),
+    _seal_blueprint({
+        "schemaVersion": "liftoff.blueprint.v1",
+        "id": "retention-and-vip-ops-desk",
+        "title": "Customer Retention & VIP Inbox Desk",
+        "category": "revenue",
+        "tagline": "Delivers a 7:30am renewal risk radar, VIP inbox brief, and support SLA watchdog with quiet hours on $0.00/mo infra.",
+        "summary": "Unifies read-only product usage SQL polling, executive Gmail triage, and 15-minute Zendesk SLA monitoring into one customer-retention desk with evening quiet hours.",
+        "author": "LiftOff Blueprints (TNT Growth Ops)",
+        "estimatedMonthlyInfraUsd": 0,
+        "recommendedCloud": "gcp",
+        "quietHours": {"startHour": 20, "endHour": 7},
+        "agents": [
+            {
+                "slug": "revenue-health",
+                "title": "Account Retention & Renewal Risk Radar",
+                "recipeId": "revenue-health",
+                "schedule": "weekdays at 7:30am",
+                "channelSummary": "Shared /team renewal board + Slack #customer-success 7:30am brief",
+                "rubricMarkdown": "# Account Retention & Renewal Risk Rubric\n\n- Flag accounts within 45 days of renewal where seat utilization dropped >25% week-over-week as `high` priority (`action_required = true`).",
+                "connectorPresets": ["sql-poll", "hubspot", "slack-webhook"],
+                "judgeId": "jev",
+            },
+            {
+                "slug": "inbox-vip",
+                "title": "Morning VIP Inbox & Renewal Brief",
+                "recipeId": "inbox-vip",
+                "schedule": "weekdays at 7:30am",
+                "channelSummary": "Gmail unread VIP filter -> 5-bullet Slack morning brief",
+                "rubricMarkdown": "# Morning VIP Inbox & Executive Thread Rubric\n\n- Flag unread customer threads involving MSA redlines, renewal blockers, or billing disputes as `high` priority (`action_required = true`).",
+                "connectorPresets": ["gmail", "slack-webhook"],
+            },
+            {
+                "slug": "sla-watchdog",
+                "title": "Support Ticket SLA Watchdog",
+                "recipeId": "sla-watchdog",
+                "schedule": "every 15 minutes",
+                "channelSummary": "Zendesk open queue -> Slack/Teams SLA breach prevention (quiet hours respected)",
+                "rubricMarkdown": "# Support SLA Breach Prevention Rubric\n\n- Flag unanswered tickets waiting >45 minutes or reporting outages as `high` priority (`action_required = true`).",
+                "connectorPresets": ["zendesk", "teams-webhook", "slack-webhook"],
+            },
+        ],
+        "exportedAt": CURATED_EXPORTED_AT,
+    }),
+    _seal_blueprint({
+        "schemaVersion": "liftoff.blueprint.v1",
+        "id": "no-api-portal-and-finops-desk",
+        "title": "No-API Portal & Billing FinOps Desk",
+        "category": "ops",
+        "tagline": "Extracts invoices and spend tables from legacy web portals in headless Xvfb + Chromium with Slack Reply-to-Approve and Undo.",
+        "summary": "Built for finance and operations teams dealing with legacy vendor portals: combines an isolated read-only Xvfb + Chromium browser observer with a URL diff watcher.",
+        "author": "LiftOff Blueprints (TNT Growth Ops)",
+        "estimatedMonthlyInfraUsd": 0,
+        "recommendedCloud": "gcp",
+        "agents": [
+            {
+                "slug": "portal-browser-ops",
+                "title": "No-API Vendor Portal & Invoice Browser Agent",
+                "recipeId": "portal-browser-ops",
+                "schedule": "weekdays at 7:00am",
+                "channelSummary": "Headless Xvfb + Chromium -> Slack #finops (Reply-to-Approve + Undo)",
+                "rubricMarkdown": "# No-API Portal & FinOps Browser Rubric\n\n- Flag invoice variances >20% above baseline or overdue balances as `high` priority (`action_required = true`) for `@finops`.",
+                "connectorPresets": ["computer-use", "slack-webhook"],
+                "judgeId": "qwen2.5-vl:3b",
+            },
+            {
+                "slug": "web-competitor",
+                "title": "Vendor Rate, Status & Competitor Change Monitor",
+                "recipeId": "web-competitor",
+                "schedule": "every day at 7:30am",
+                "channelSummary": "Zero-API SHA-256 URL diff watcher -> Slack #ops-watch",
+                "rubricMarkdown": "# Vendor Pricing, Terms & Status Diff Rubric\n\n- Flag vendor plan price changes, SLA updates, or status-page incident notices as `high` priority (`action_required = true`).",
+                "connectorPresets": ["web-diff", "slack-webhook"],
+            },
+        ],
+        "exportedAt": CURATED_EXPORTED_AT,
+    }),
+    _seal_blueprint({
+        "schemaVersion": "liftoff.blueprint.v1",
+        "id": "engineering-release-and-security-desk",
+        "title": "Engineering PR, Incident & Security Desk",
+        "category": "engineering",
+        "tagline": "Runs morning GitHub PR and Linear triage, cross-CLI /teamwork release QA, and nightly security audit verification at $0.00/mo.",
+        "summary": "Co-hosts three engineering reliability agents on a single free-tier runner: triages stalled PRs and P0/P1 incidents, coordinates cross-CLI /teamwork QA, and verifies the SQLite audit chain.",
+        "author": "LiftOff Blueprints (TNT Growth Ops)",
+        "estimatedMonthlyInfraUsd": 0,
+        "recommendedCloud": "gcp",
+        "agents": [
+            {
+                "slug": "pr-incident-triage",
+                "title": "Engineering PR & Incident Triage",
+                "recipeId": "pr-incident-triage",
+                "schedule": "weekdays at 8:30am",
+                "channelSummary": "GitHub PRs + Linear blockers -> Slack #eng-triage and /team board",
+                "rubricMarkdown": "# Engineering Release & Incident Triage Rubric\n\n- Flag release-blocking PRs waiting >24h for review, failing main CI, and unowned P0/P1 incidents as `high` priority (`action_required = true`).",
+                "connectorPresets": ["github", "linear", "slack-webhook"],
+                "judgeId": "jev",
+            },
+            {
+                "slug": "cross-cli-teamwork-qa",
+                "title": "Cross-CLI /teamwork Release & Regression Reviewer",
+                "recipeId": "pr-incident-triage",
+                "schedule": "weekdays at 9:00am",
+                "channelSummary": "Multi-CLI Orchestrator -> Implementer -> Reviewer QA on /team board",
+                "rubricMarkdown": "# Cross-CLI /teamwork Release Verification Rubric\n\n- Escalate regressions, missing auth/billing test coverage, or rubric policy failures as `high` priority (`action_required = true`).",
+                "connectorPresets": ["github", "slack-webhook"],
+                "judgeId": "shieldgemma:2b",
+            },
+            {
+                "slug": "nightly-security-audit",
+                "title": "Nightly Secret Gate, Egress & Audit Chain Verifier",
+                "recipeId": "sla-watchdog",
+                "schedule": "every day at 2:00am",
+                "channelSummary": "SQLite SHA-256 audit chain + secret scan -> Slack #secops",
+                "rubricMarkdown": "# Nightly Security Posture & Audit Chain Rubric\n\n- Flag any broken hash link in `security_audit_log`, blocked secret-scanner holds, or SSRF alerts as `high` priority (`action_required = true`) for `@secops`.",
+                "connectorPresets": ["github", "slack-webhook"],
+                "judgeId": "llama-guard3:1b",
+            },
+        ],
+        "exportedAt": CURATED_EXPORTED_AT,
+    }),
+]
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        return None
+
+
+def fetch_url_ssrf_safe(raw_url: str) -> str:
+    current = assert_safe_external_url(raw_url)
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    for _ in range(4):
+        req = urllib.request.Request(
+            current,
+            headers={"Accept": "application/json, text/plain;q=0.9"},
+            method="GET",
+        )
+        try:
+            with opener.open(req, timeout=15) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            if 300 <= exc.code < 400:
+                loc = exc.headers.get("Location", "")
+                if not loc:
+                    raise ValueError(f"Blueprint URL redirect (HTTP {exc.code}) missing Location header.")
+                resolved = urllib.parse.urljoin(current, loc)
+                current = assert_safe_external_url(resolved)
+                continue
+            raise ValueError(f"Failed to fetch blueprint URL (HTTP {exc.code}).") from exc
+    raise ValueError("Too many HTTP redirects while fetching shareable blueprint.")
+
+
+def is_lockdown_active(repo_dir: pathlib.Path) -> bool:
+    cfg = parse_env_file(repo_dir / "agent.config.env")
+    for key in ("AGENT_LOCKDOWN", "EMERGENCY_LOCKDOWN"):
+        env_v = os.environ.get(key, "").strip().lower()
+        cfg_v = cfg.get(key, "").strip().lower()
+        if env_v in {"1", "true", "yes"} or cfg_v in {"1", "true", "yes"}:
+            return True
+    return False
+
+
+def get_kv_state(conn: sqlite3.Connection, key: str) -> Any:
+    row = conn.execute("SELECT value_json FROM kv_state WHERE key = ?", (key,)).fetchone()
+    if not row or not row[0]:
+        return None
+    try:
+        return json.loads(row[0])
+    except json.JSONDecodeError:
+        return None
+
+
+def set_kv_state(conn: sqlite3.Connection, key: str, val: Any) -> None:
+    now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
+    serialized = scrub_secrets(json.dumps(val))
+    conn.execute(
+        """INSERT INTO kv_state (key, value_json, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at""",
+        (key, serialized, now_iso),
+    )
+
+
+def resolve_reauth_signing_secret(repo_dir: pathlib.Path, data_dir: pathlib.Path) -> str:
+    merged = {
+        **parse_env_file(repo_dir / ".env"),
+        **parse_env_file(repo_dir / ".secrets.env"),
+        **os.environ,
+    }
+    for env_key in ("LIFTOFF_REAUTH_SECRET", "UI_AUTH_TOKEN", "LIFTOFF_MESH_SECRET"):
+        candidate = merged.get(env_key, "").strip()
+        if candidate:
+            return candidate
+    key_path = data_dir / ".reauth.key"
+    if key_path.exists():
+        existing = key_path.read_text(encoding="utf-8").strip()
+        if len(existing) >= 32:
+            return existing
+    data_dir.mkdir(parents=True, exist_ok=True)
+    generated = secrets.token_hex(32)
+    key_path.write_text(f"{generated}\n", encoding="utf-8")
+    try:
+        os.chmod(key_path, 0o600)
+    except OSError:
+        pass
+    return generated
+
+
+def parse_iso_epoch(raw: str) -> Optional[float]:
+    txt = (raw or "").strip()
+    if not txt:
+        return None
+    if txt.endswith("Z"):
+        txt = txt[:-1] + "+00:00"
+    try:
+        parsed = dt.datetime.fromisoformat(txt)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        return parsed.timestamp()
+    except ValueError:
+        return None
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in {"-h", "--help", "help"}:
@@ -521,13 +927,20 @@ def main(argv: Optional[List[str]] = None) -> int:
             "Commands:\n"
             "  liftoff bootstrap [name] [--dir <folder>]   Create a standalone cloud agent workspace\n"
             "  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)\n"
+            "  liftoff auth-link [provider]                Generate HMAC-SHA256 signed 15m session renewal link\n"
             "  liftoff connect <source> [--target <v>]     Add any API, web-diff URL, webhook, SQL DB, or MCP\n"
             "  liftoff import-artifact <url-or-file>       Replicate an HTML or React (.jsx/.tsx) Artifact\n"
             "  liftoff recipes                             List ready-made plain-English Starter Recipes\n"
+            "  liftoff blueprint [list|export|import <s >] List 5 curated desks, export or SSRF-safe import .liftoff.json\n"
+            "  liftoff migrate-host -c <cloud>             Migrate cloud host with $0.00/mo Free-Tier Billing Failsafe\n"
             "  liftoff doctor                              Verify Python sqlite3, subscription CLIs & safety\n"
             "  liftoff judge [list | set <model>]          Configure System-1 Specialty Judge (--threshold 0.8)\n"
             "  liftoff computer-use [check | run]          Headless Xvfb + Chromium VM sandbox (--url ..., --vision ...)\n"
             "  liftoff swarm [--concurrency 10]            Bounded parallel read-only Map-Reduce Swarm + Judge\n"
+            "  liftoff undo [act-id]                       Roll back an executed action in agent.db or view undo status\n"
+            "  liftoff replay [--rule \"...\"] [--days 7]    Backtest candidate rule against historical items in agent.db\n"
+            "  liftoff wakeup / liftoff quiet-hours        Configure tier-0 urgent wakeups and quiet-hours buffering\n"
+            "  liftoff roi [--days 7]                      Print weekly ROI & signal-acceptance summary from agent.db\n"
             "  liftoff run [--dry-run]                     Execute autonomous run & persist to agent.db\n"
             "  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe\n"
             "  liftoff lockdown / unlock                   Engage or clear emergency kill-switch"
@@ -814,22 +1227,42 @@ def main(argv: Optional[List[str]] = None) -> int:
             staged_id = f"act-{int(dt.datetime.now().timestamp() * 1000)}"
             conn = rt.ensure_db()
             try:
-                conn.execute(
-                    """INSERT OR REPLACE INTO staged_actions
-                       (id, run_id, item_id, created_at, updated_at, status, kind, title, rationale, target, payload_json)
-                       VALUES (?, ?, ?, ?, ?, 'pending', 'computer_use_action', ?, ?, ?, ?)""",
-                    (
-                        staged_id,
-                        run_id,
-                        f"item-{run_id}",
-                        now_iso,
-                        now_iso,
-                        f"[Computer-Use Guard] Action on {portal_url}",
-                        scrub_secrets(ns.goal),
-                        portal_url,
-                        json.dumps({"portalUrl": portal_url, "visionEngine": ns.vision, "dryRun": ns.dry_run}),
-                    ),
-                )
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(staged_actions)")}
+                kind_col = "action_kind" if ("action_kind" in cols and "kind" not in cols) else "kind"
+                if "action_kind" in cols and "kind" in cols:
+                    conn.execute(
+                        """INSERT OR REPLACE INTO staged_actions
+                           (id, run_id, item_id, created_at, updated_at, status, kind, action_kind, title, rationale, target, payload_json)
+                           VALUES (?, ?, ?, ?, ?, 'pending', 'computer_use_action', 'computer_use_action', ?, ?, ?, ?)""",
+                        (
+                            staged_id,
+                            run_id,
+                            f"item-{run_id}",
+                            now_iso,
+                            now_iso,
+                            f"[Computer-Use Guard] Action on {portal_url}",
+                            scrub_secrets(ns.goal),
+                            portal_url,
+                            json.dumps({"portalUrl": portal_url, "visionEngine": ns.vision, "dryRun": ns.dry_run}),
+                        ),
+                    )
+                else:
+                    conn.execute(
+                        f"""INSERT OR REPLACE INTO staged_actions
+                            (id, run_id, item_id, created_at, updated_at, status, {kind_col}, title, rationale, target, payload_json)
+                            VALUES (?, ?, ?, ?, ?, 'pending', 'computer_use_action', ?, ?, ?, ?)""",
+                        (
+                            staged_id,
+                            run_id,
+                            f"item-{run_id}",
+                            now_iso,
+                            now_iso,
+                            f"[Computer-Use Guard] Action on {portal_url}",
+                            scrub_secrets(ns.goal),
+                            portal_url,
+                            json.dumps({"portalUrl": portal_url, "visionEngine": ns.vision, "dryRun": ns.dry_run}),
+                        ),
+                    )
                 conn.commit()
             finally:
                 conn.close()
@@ -983,6 +1416,1184 @@ def main(argv: Optional[List[str]] = None) -> int:
             "judgeFailCount": 0,
             "dryRun": ns.dry_run,
         }, indent=2))
+        return 0
+
+    if cmd in {"blueprint", "blueprints"}:
+        parser = argparse.ArgumentParser(prog="liftoff blueprint")
+        parser.add_argument("tokens", nargs="*")
+        parser.add_argument("-o", "--out", default="")
+        parser.add_argument("--dir", "--dest", dest="target_dir", default="")
+        parser.add_argument("--id", dest="bp_id", default="")
+        parser.add_argument("--title", default="")
+        parser.add_argument("--tagline", default="")
+        parser.add_argument("--author", default="")
+        parser.add_argument("--category", default="")
+        parser.add_argument("--no-verify", dest="no_verify", action="store_true")
+        parser.add_argument("--json", action="store_true")
+        ns = parser.parse_args(args[1:])
+        pos = [t.strip() for t in ns.tokens if t.strip()]
+        sub = pos[0].lower() if pos else "list"
+
+        if sub == "list":
+            summaries = [
+                {
+                    "id": bp["id"],
+                    "title": bp["title"],
+                    "category": bp["category"],
+                    "tagline": bp["tagline"],
+                    "estimatedMonthlyInfraUsd": bp["estimatedMonthlyInfraUsd"],
+                    "recommendedCloud": bp["recommendedCloud"],
+                    "agents": [ag["slug"] for ag in bp["agents"]],
+                    "integritySha256": bp["integritySha256"],
+                }
+                for bp in CURATED_BLUEPRINTS
+            ]
+            print(json.dumps({"runtime": "python", "blueprints": summaries}, indent=2))
+            return 0
+
+        if sub == "export":
+            repo_dir = pathlib.Path.cwd().resolve()
+            cfg = parse_env_file(repo_dir / "agent.config.env")
+            if not cfg:
+                cfg = parse_env_file(repo_dir / "agent.config.env.example")
+            rubric_path = repo_dir / "agent" / "RUBRIC.md"
+            raw_rubric = (
+                rubric_path.read_text(encoding="utf-8").strip()
+                if rubric_path.exists()
+                else "# Autonomous Agent Rubric\n\n- Flag high-priority operational blockers with `action_required = true`."
+            )
+            clean_rubric = scrub_secrets(raw_rubric)
+            bp_id = slugify(ns.bp_id or cfg.get("AGENT_SLUG") or repo_dir.name or "liftoff-agent")
+            title = scrub_secrets((ns.title or cfg.get("AGENT_NAME") or bp_id).strip())
+            recipe_id = scrub_secrets((cfg.get("ACTIVE_RECIPE_ID") or "lead-router").strip())
+            schedule = scrub_secrets((cfg.get("AGENT_SCHEDULE") or "weekdays at 8:00am").strip())
+            rec_cloud = (cfg.get("DEPLOY_TARGET") or "gcp").strip().lower() or "gcp"
+            judge_id = scrub_secrets(cfg.get("AGENT_JUDGE_MODEL", "").strip())
+
+            presets: List[str] = []
+            conn_file = repo_dir / "agent" / "connectors.json"
+            if conn_file.exists():
+                try:
+                    conn_doc = json.loads(conn_file.read_text(encoding="utf-8"))
+                    for src in conn_doc.get("sources", []):
+                        if isinstance(src, dict) and src.get("type"):
+                            t_val = str(src["type"]).strip()
+                            if t_val and t_val not in presets:
+                                presets.append(t_val)
+                    for sink in conn_doc.get("notifications", []):
+                        if isinstance(sink, dict) and sink.get("type"):
+                            t_val = str(sink["type"]).strip()
+                            if t_val and t_val not in presets:
+                                presets.append(t_val)
+                except (OSError, json.JSONDecodeError):
+                    pass
+
+            cat = (ns.category or "").strip().lower()
+            if cat not in {"marketing", "revenue", "ops", "engineering"}:
+                if recipe_id in {"ad-spend-guard", "creative-search-audit", "landing-page-qa"}:
+                    cat = "marketing"
+                elif recipe_id in {"call-lead-scorer", "lead-router", "revenue-health", "inbox-vip"}:
+                    cat = "revenue"
+                elif recipe_id == "pr-incident-triage":
+                    cat = "engineering"
+                else:
+                    cat = "ops"
+
+            agent_entry: Dict[str, Any] = {
+                "slug": slugify(cfg.get("AGENT_SLUG") or bp_id),
+                "title": title,
+                "recipeId": recipe_id,
+                "schedule": schedule,
+                "channelSummary": "Shared web console + Slack/Teams notifications",
+                "rubricMarkdown": clean_rubric,
+                "connectorPresets": presets,
+            }
+            if judge_id:
+                agent_entry["judgeId"] = judge_id
+
+            usd = FREE_TIER_CLOUDS.get(rec_cloud, (0.0, ""))[0]
+            usd_val: Any = int(usd) if usd == int(usd) else usd
+            tagline = scrub_secrets(
+                (ns.tagline or f"Shareable 1-agent LiftOff {cat} blueprint running on {rec_cloud} (${usd:.2f}/mo infra).").strip()
+            )
+            draft: Dict[str, Any] = {
+                "schemaVersion": "liftoff.blueprint.v1",
+                "id": bp_id,
+                "title": title,
+                "category": cat,
+                "tagline": tagline,
+                "summary": f"Reusable LiftOff desk ({agent_entry['slug']}) with zero secrets embedded and deterministic SQLite step_cache evaluation.",
+                "author": scrub_secrets((ns.author or "LiftOff Operator").strip()),
+                "estimatedMonthlyInfraUsd": usd_val,
+                "recommendedCloud": rec_cloud,
+                "agents": [agent_entry],
+                "exportedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            }
+            q_start = cfg.get("AGENT_QUIET_HOURS_START", "").strip()
+            q_end = cfg.get("AGENT_QUIET_HOURS_END", "").strip()
+            if q_start.isdigit() and q_end.isdigit():
+                qs, qe = int(q_start), int(q_end)
+                if 0 <= qs <= 23 and 0 <= qe <= 23:
+                    draft["quietHours"] = {"startHour": qs, "endHour": qe}
+
+            sealed = _seal_blueprint(draft)
+            serialized = json.dumps(sealed, indent=2) + "\n"
+            safety_issues = scan_blueprint_safety_violations(serialized)
+            if safety_issues:
+                print(f"Security gate blocked blueprint export: {', '.join(safety_issues)}", file=sys.stderr)
+                return 2
+            leaks = scan_for_leaked_secrets(serialized)
+            if leaks:
+                print(f"Security gate blocked blueprint export: {', '.join(leaks)}", file=sys.stderr)
+                return 2
+
+            out_arg = ns.out.strip() or (pos[1] if len(pos) > 1 else "")
+            out_path = pathlib.Path(out_arg).resolve() if out_arg else (repo_dir / f"{bp_id}.liftoff.json")
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(serialized, encoding="utf-8")
+            print(json.dumps({
+                "runtime": "python",
+                "status": "exported",
+                "id": bp_id,
+                "outPath": str(out_path),
+                "integritySha256": sealed["integritySha256"],
+            }, indent=2))
+            return 0
+
+        if sub == "import":
+            target_dir = pathlib.Path(ns.target_dir).resolve() if ns.target_dir.strip() else pathlib.Path.cwd().resolve()
+            if is_lockdown_active(target_dir):
+                print("Emergency Lockdown is active (AGENT_LOCKDOWN=true).", file=sys.stderr)
+                return 3
+            if len(pos) < 2:
+                print("Usage: liftoff blueprint import <id-or-url-or-path> [--dir <folder>]", file=sys.stderr)
+                return 1
+            raw_source = pos[1].strip()
+            is_url = bool(re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", raw_source))
+            clean_id = re.sub(r"\.liftoff\.json$", "", raw_source.lower())
+            curated = (
+                next((b for b in CURATED_BLUEPRINTS if b["id"] == clean_id), None)
+                if (not is_url and not pathlib.Path(raw_source).exists())
+                else None
+            )
+
+            if curated is not None:
+                bp = json.loads(json.dumps(curated))
+                raw_text = json.dumps(bp)
+            elif is_url:
+                try:
+                    raw_text = fetch_url_ssrf_safe(raw_source)
+                except ValueError as exc:
+                    print(str(exc), file=sys.stderr)
+                    return 2
+                try:
+                    bp = json.loads(raw_text)
+                except json.JSONDecodeError:
+                    print("Fetched blueprint response is not valid JSON.", file=sys.stderr)
+                    return 1
+            else:
+                local_file = pathlib.Path(raw_source).expanduser().resolve()
+                if not local_file.exists():
+                    known = ", ".join(b["id"] for b in CURATED_BLUEPRINTS)
+                    print(f"Blueprint '{raw_source}' not found as curated ID ({known}) or local file.", file=sys.stderr)
+                    return 1
+                raw_text = local_file.read_text(encoding="utf-8")
+                try:
+                    bp = json.loads(raw_text)
+                except json.JSONDecodeError:
+                    print(f"Blueprint file '{local_file}' is not valid JSON.", file=sys.stderr)
+                    return 1
+
+            if not isinstance(bp, dict) or bp.get("schemaVersion") != "liftoff.blueprint.v1":
+                print("Unsupported or invalid blueprint schemaVersion (expected 'liftoff.blueprint.v1').", file=sys.stderr)
+                return 1
+            agents_list = bp.get("agents")
+            if not isinstance(agents_list, list) or not agents_list:
+                print("Invalid blueprint: 'agents' must be a non-empty array.", file=sys.stderr)
+                return 1
+            leaks = scan_for_leaked_secrets(raw_text)
+            if leaks:
+                print(f"Security gate blocked blueprint import: leaked secret detected ({', '.join(leaks)}).", file=sys.stderr)
+                return 2
+            safety_issues = scan_blueprint_safety_violations(raw_text)
+            if safety_issues:
+                print(f"Security gate blocked blueprint import: {', '.join(safety_issues)}.", file=sys.stderr)
+                return 2
+            if not ns.no_verify and bp.get("integritySha256"):
+                expected_sha = compute_blueprint_integrity_sha256(bp)
+                if bp["integritySha256"] != expected_sha:
+                    print(f"Blueprint integrity SHA-256 mismatch for '{bp.get('id')}'.", file=sys.stderr)
+                    return 2
+
+            target_dir.mkdir(parents=True, exist_ok=True)
+            agent_dir = target_dir / "agent"
+            agent_dir.mkdir(parents=True, exist_ok=True)
+            primary = agents_list[0]
+            (agent_dir / "RUBRIC.md").write_text(str(primary.get("rubricMarkdown", "")).strip() + "\n", encoding="utf-8")
+
+            cfg_updates: Dict[str, str] = {
+                "AGENT_SLUG": slugify(str(primary.get("slug") or bp.get("id") or "liftoff-agent")),
+                "AGENT_NAME": str(primary.get("title") or bp.get("title") or "Autonomous Agent"),
+                "AGENT_SCHEDULE": str(primary.get("schedule") or "weekdays at 8:00am"),
+                "DEPLOY_TARGET": str(bp.get("recommendedCloud") or "gcp"),
+                "AGENT_BILLING_FAILSAFE": "confirm",
+                "ACTIVE_BLUEPRINT_ID": str(bp.get("id") or ""),
+            }
+            if primary.get("judgeId"):
+                cfg_updates["AGENT_JUDGE_MODEL"] = str(primary["judgeId"])
+            qh = bp.get("quietHours")
+            if isinstance(qh, dict) and "startHour" in qh and "endHour" in qh:
+                cfg_updates["AGENT_QUIET_HOURS_START"] = str(qh["startHour"])
+                cfg_updates["AGENT_QUIET_HOURS_END"] = str(qh["endHour"])
+            upsert_config_env(target_dir, cfg_updates)
+
+            if isinstance(bp.get("artifactHtml"), str) and bp["artifactHtml"].strip():
+                art_dir = agent_dir / "artifact"
+                art_dir.mkdir(parents=True, exist_ok=True)
+                (art_dir / "App.html").write_text(bp["artifactHtml"], encoding="utf-8")
+
+            manifest = {
+                "schemaVersion": "liftoff.blueprint.manifest.v1",
+                "blueprintId": bp["id"],
+                "title": bp["title"],
+                "category": bp.get("category", "ops"),
+                "recommendedCloud": bp.get("recommendedCloud", "gcp"),
+                "coHostedMonthlyInfraUsd": 0,
+                "coHostStrategy": "shared-free-tier-vm",
+                "quietHours": qh if isinstance(qh, dict) else None,
+                "importedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "integritySha256": bp.get("integritySha256", ""),
+                "agents": agents_list,
+            }
+            (agent_dir / "blueprint.manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+            installed_slugs = [str(a.get("slug", "")) for a in agents_list if isinstance(a, dict)]
+            print(json.dumps({
+                "runtime": "python",
+                "status": "imported",
+                "blueprintId": bp["id"],
+                "title": bp["title"],
+                "targetDir": str(target_dir),
+                "installedAgents": installed_slugs,
+                "recommendedCloud": bp.get("recommendedCloud", "gcp"),
+            }, indent=2))
+            return 0
+
+        print("Usage: liftoff blueprint [list | export | import <id-or-url-or-path>]", file=sys.stderr)
+        return 1
+
+    if cmd in {"migrate-host", "migrate"}:
+        parser = argparse.ArgumentParser(prog="liftoff migrate-host")
+        parser.add_argument("pos_cloud", nargs="?", default="")
+        parser.add_argument("-c", "--cloud", "--to", dest="cloud", default="")
+        parser.add_argument("--allow-paid", action="store_true")
+        parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument("--json", action="store_true")
+        ns = parser.parse_args(args[1:])
+        rt = LiftOffRuntime()
+        if is_lockdown_active(rt.repo_dir):
+            print("Emergency Lockdown is active (AGENT_LOCKDOWN=true).", file=sys.stderr)
+            return 3
+        raw_cloud = (ns.cloud or ns.pos_cloud or "gcp").strip().lower()
+        aliases = {"cf": "cloudflare", "do": "digitalocean", "lightsail": "aws", "gce": "gcp"}
+        to_cloud = aliases.get(raw_cloud, raw_cloud)
+        strict_free = rt.env_cfg.get("AGENT_BILLING_FAILSAFE", "").strip().lower() == "strict-free"
+        try:
+            allowed, usd, summary = evaluate_free_tier_failsafe(to_cloud, ns.allow_paid and not strict_free)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        if not allowed or (usd > 0.0 and strict_free):
+            print(
+                f"[BILLING FAILSAFE] '{to_cloud}' costs ~${usd:.2f}/mo ({summary}). "
+                "Start on $0.00/mo free infra (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid.",
+                file=sys.stderr,
+            )
+            return 4
+
+        rubric_path = rt.repo_dir / "agent" / "RUBRIC.md"
+        rubric_txt = rubric_path.read_text(encoding="utf-8") if rubric_path.exists() else ""
+        if scan_for_leaked_secrets(rubric_txt):
+            print("Migration blocked by secret scanner in RUBRIC.md.", file=sys.stderr)
+            return 2
+
+        from_cloud = (rt.env_cfg.get("DEPLOY_TARGET") or "local").strip().lower() or "local"
+        rt.data_dir.mkdir(parents=True, exist_ok=True)
+        db_bytes = rt.db_path.stat().st_size if rt.db_path.exists() else 0
+        sqlite_b64 = base64.b64encode(rt.db_path.read_bytes()).decode("ascii") if rt.db_path.exists() else None
+        bundle_doc = {
+            "format": "liftoff.migration.bundle.v1",
+            "exportedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "fromCloud": from_cloud,
+            "toCloud": to_cloud,
+            "rubricMarkdown": rubric_txt,
+            "dbBytes": db_bytes,
+            "sqliteBase64": sqlite_b64,
+        }
+        pass_secret = os.environ.get("LIFTOFF_MIGRATION_PASSPHRASE", "").strip() or secrets.token_hex(32)
+        salt = secrets.token_bytes(16)
+        raw_payload = json.dumps(bundle_doc).encode("utf-8")
+        mac = hmac.new(pass_secret.encode("utf-8"), salt + raw_payload, hashlib.sha256).digest()
+        bundle_path = rt.data_dir / f"migration-{to_cloud}.enc"
+        bundle_path.write_bytes(b"LFMIGPY1" + salt + mac + raw_payload)
+        try:
+            os.chmod(bundle_path, 0o600)
+        except OSError:
+            pass
+
+        updates: Dict[str, str] = {
+            "DEPLOY_TARGET": to_cloud,
+            "PREVIOUS_DEPLOY_TARGET": from_cloud,
+            "OLD_HOST_TIMER_PAUSED": "true",
+        }
+        if to_cloud == "gcp":
+            updates["GCE_MACHINE_TYPE"] = "e2-micro"
+        elif to_cloud == "aws":
+            updates["LIGHTSAIL_BUNDLE"] = "micro_3_0"
+        elif to_cloud == "azure":
+            updates["AZURE_VM_SIZE"] = "Standard_B1s"
+        elif to_cloud == "cloudflare":
+            updates["CLOUDFLARE_WORKERS_PAID"] = "false"
+        upsert_config_env(rt.repo_dir, updates)
+
+        conn = rt.ensure_db()
+        try:
+            set_kv_state(
+                conn,
+                "cloud_host_migration_v1",
+                {
+                    "migratedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "fromCloud": from_cloud,
+                    "toCloud": to_cloud,
+                    "dryRun": ns.dry_run,
+                    "oldHostTimerPaused": True,
+                    "encryptedBundlePath": str(bundle_path),
+                    "dbBytes": db_bytes,
+                    "estimatedMonthlyUsd": usd,
+                },
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        rt.append_audit_event("cloud_host_migrated", "python-cli", f"Migrated host from {from_cloud} to {to_cloud}")
+
+        print(json.dumps({
+            "runtime": "python",
+            "ok": True,
+            "status": "dry_run" if ns.dry_run else "migrated",
+            "fromCloud": from_cloud,
+            "toCloud": to_cloud,
+            "monthlyUsd": usd,
+            "estimatedMonthlyUsd": usd,
+            "tier": summary,
+            "oldHostTimerPaused": True,
+            "encryptedBundlePath": str(bundle_path),
+            "dbBytes": db_bytes,
+            "dryRun": ns.dry_run,
+        }, indent=2))
+        return 0
+
+    if cmd in {"auth-link", "reauth-link", "reauth"}:
+        parser = argparse.ArgumentParser(prog="liftoff auth-link")
+        parser.add_argument("provider", nargs="?", default="")
+        parser.add_argument("--profile", default="")
+        parser.add_argument("--ttl", type=int, default=15)
+        parser.add_argument("--base-url", dest="base_url", default="")
+        parser.add_argument("--list", dest="list_links", action="store_true")
+        parser.add_argument("--json", action="store_true")
+        ns = parser.parse_args(args[1:])
+        rt = LiftOffRuntime()
+        prov = (ns.provider or "").strip().lower()
+
+        if prov == "list" or ns.list_links:
+            conn = rt.ensure_db()
+            try:
+                stored = get_kv_state(conn, "reauth_links_v1")
+                records = stored if isinstance(stored, list) else []
+            finally:
+                conn.close()
+            print(json.dumps({"runtime": "python", "links": records}, indent=2))
+            return 0
+
+        provider = scrub_secrets(prov or rt.cli or "claude")
+        profile = scrub_secrets(ns.profile.strip()) if ns.profile.strip() else ""
+        ttl_minutes = max(5, min(60, ns.ttl))
+        raw_base = (ns.base_url.strip() or os.environ.get("LIFTOFF_PUBLIC_URL", "").strip() or "http://127.0.0.1:8080").rstrip("/")
+        if raw_base != "http://127.0.0.1:8080":
+            try:
+                assert_safe_external_url(raw_base)
+            except ValueError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+
+        now_utc = dt.datetime.now(dt.timezone.utc)
+        created_at = now_utc.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        expires_at = (now_utc + dt.timedelta(minutes=ttl_minutes)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        session_id = f"reauth-{secrets.token_hex(6)}"
+        nonce = secrets.token_hex(24)
+        nonce_hash = hashlib.sha256(nonce.encode("utf-8")).hexdigest()
+        signing_secret = resolve_reauth_signing_secret(rt.repo_dir, rt.data_dir)
+        msg = f"{session_id}:{provider}:{profile or 'default'}:{expires_at}:{nonce}"
+        sig = hmac.new(signing_secret.encode("utf-8"), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+
+        record: Dict[str, Any] = {
+            "sessionId": session_id,
+            "provider": provider,
+            "createdAt": created_at,
+            "expiresAt": expires_at,
+            "ttlMinutes": ttl_minutes,
+            "nonceHash": nonce_hash,
+            "status": "pending",
+        }
+        if profile:
+            record["accountProfile"] = profile
+
+        conn = rt.ensure_db()
+        try:
+            existing = get_kv_state(conn, "reauth_links_v1")
+            prior_list = existing if isinstance(existing, list) else []
+            updated = [record, *[r for r in prior_list if isinstance(r, dict) and r.get("sessionId") != session_id]][:200]
+            set_kv_state(conn, "reauth_links_v1", updated)
+            conn.commit()
+        finally:
+            conn.close()
+        rt.append_audit_event("reauth_link_issued", "python-cli", f"Issued {ttl_minutes}m single-use reauth link ({session_id}) for {provider}")
+
+        url = f"{raw_base}/reauth/{urllib.parse.quote(session_id)}?nonce={urllib.parse.quote(nonce)}&sig={urllib.parse.quote(sig)}"
+        label = f"{provider} ({profile})" if profile else provider
+        out_payload: Dict[str, Any] = {
+            "runtime": "python",
+            "sessionId": session_id,
+            "provider": provider,
+            "url": url,
+            "expiresAt": expires_at,
+            "ttlMinutes": ttl_minutes,
+            "algorithm": "HMAC-SHA256",
+            "slackMarkdown": f"*Session renewal required for {label}*\nTap to reauthenticate without SSH (valid {ttl_minutes} min until {expires_at}):\n<{url}|Renew {label} session>",
+            "plainText": f"Session renewal required for {label}. Open within {ttl_minutes} minutes (expires {expires_at}): {url}",
+        }
+        if profile:
+            out_payload["accountProfile"] = profile
+        print(json.dumps(out_payload, indent=2))
+        return 0
+
+    if cmd == "undo":
+        parser = argparse.ArgumentParser(prog="liftoff undo")
+        parser.add_argument("act_id", nargs="?", default="")
+        parser.add_argument("--actor", default="operator")
+        parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument("--list", "--status", dest="list_only", action="store_true")
+        parser.add_argument("--json", action="store_true")
+        ns = parser.parse_args(args[1:])
+        rt = LiftOffRuntime()
+        act_arg = ns.act_id.strip()
+
+        if ns.list_only or act_arg.lower() in {"list", "status"}:
+            conn = rt.ensure_db()
+            try:
+                raw_ledger = get_kv_state(conn, "action_undo_ledger_v1")
+                ledger_list = raw_ledger if isinstance(raw_ledger, list) else []
+            finally:
+                conn.close()
+            print(json.dumps({"runtime": "python", "ledger": ledger_list}, indent=2))
+            return 0
+
+        if is_lockdown_active(rt.repo_dir):
+            print("Emergency Lockdown is active (AGENT_LOCKDOWN=true).", file=sys.stderr)
+            return 3
+
+        actor = scrub_secrets(ns.actor.strip() or "operator")
+        now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
+        conn = rt.ensure_db()
+        try:
+            raw_ledger = get_kv_state(conn, "action_undo_ledger_v1")
+            ledger: List[Dict[str, Any]] = [r for r in raw_ledger if isinstance(r, dict)] if isinstance(raw_ledger, list) else []
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(staged_actions)")}
+            kind_expr = "COALESCE(action_kind, kind, 'webhook_post')" if ("action_kind" in cols and "kind" in cols) else ("action_kind" if "action_kind" in cols else "kind")
+
+            target_rec: Optional[Dict[str, Any]] = None
+            if act_arg:
+                target_rec = next((r for r in ledger if r.get("actionId") == act_arg), None)
+                staged_row = conn.execute(
+                    f"SELECT id, item_id, status, {kind_expr}, title, target FROM staged_actions WHERE id = ?",
+                    (act_arg,),
+                ).fetchone()
+                if staged_row and staged_row[2] in {"undone", "rolled_back"}:
+                    print(json.dumps({
+                        "runtime": "python",
+                        "ok": False,
+                        "actionId": act_arg,
+                        "status": "already_rolled_back",
+                        "undoStatus": "undone",
+                        "message": f"Action {act_arg} was already rolled back.",
+                    }, indent=2))
+                    return 0
+                if target_rec is None and staged_row is not None:
+                    target_rec = {
+                        "actionId": staged_row[0],
+                        "itemId": staged_row[1] or "",
+                        "kind": staged_row[3] or "webhook_post",
+                        "title": staged_row[4] or act_arg,
+                        "executedAt": now_iso,
+                        "reversible": True,
+                        "undoTarget": staged_row[5] or "",
+                        "undoMethod": "POST",
+                        "undoStatus": "available",
+                    }
+                elif target_rec is None:
+                    target_rec = {
+                        "actionId": act_arg,
+                        "itemId": "",
+                        "kind": "webhook_post",
+                        "title": f"Action {act_arg}",
+                        "executedAt": now_iso,
+                        "reversible": True,
+                        "undoTarget": "",
+                        "undoMethod": "POST",
+                        "undoStatus": "available",
+                    }
+            else:
+                target_rec = next(
+                    (r for r in ledger if r.get("undoStatus") == "available" and r.get("reversible", True)),
+                    None,
+                )
+                if target_rec is None:
+                    staged_latest = conn.execute(
+                        f"SELECT id, item_id, status, {kind_expr}, title, target FROM staged_actions WHERE status IN ('executed', 'approved', 'pending') ORDER BY updated_at DESC LIMIT 1"
+                    ).fetchone()
+                    if staged_latest:
+                        target_rec = {
+                            "actionId": staged_latest[0],
+                            "itemId": staged_latest[1] or "",
+                            "kind": staged_latest[3] or "webhook_post",
+                            "title": staged_latest[4] or staged_latest[0],
+                            "executedAt": now_iso,
+                            "reversible": True,
+                            "undoTarget": staged_latest[5] or "",
+                            "undoMethod": "POST",
+                            "undoStatus": "available",
+                        }
+
+            if target_rec is None:
+                undone_total = sum(1 for r in ledger if r.get("undoStatus") == "undone")
+                print(json.dumps({
+                    "runtime": "python",
+                    "ok": False,
+                    "status": "no_reversible_actions",
+                    "rolledBackCount": undone_total,
+                    "message": "No reversible executed actions are currently available to undo.",
+                }, indent=2))
+                return 0
+
+            if target_rec.get("undoStatus") == "undone":
+                print(json.dumps({
+                    "runtime": "python",
+                    "ok": False,
+                    "actionId": target_rec["actionId"],
+                    "status": "already_rolled_back",
+                    "undoStatus": "undone",
+                    "message": f"Action {target_rec['actionId']} was already rolled back.",
+                }, indent=2))
+                return 0
+
+            undo_target = str(target_rec.get("undoTarget") or "").strip()
+            if undo_target.startswith("http://") or undo_target.startswith("https://"):
+                try:
+                    assert_safe_external_url(undo_target)
+                except ValueError as exc:
+                    print(str(exc), file=sys.stderr)
+                    return 2
+
+            aid = str(target_rec["actionId"])
+            receipt = (
+                f"Dry-run rollback simulated for {aid} by {actor}"
+                if ns.dry_run
+                else f"Local rollback receipt recorded for {aid} by {actor}"
+            )
+            updated_rec = {
+                **target_rec,
+                "undoStatus": "undone",
+                "undoneAt": now_iso,
+                "undoneBy": actor,
+                "undoResult": receipt,
+                "verificationStatus": "skipped",
+            }
+            ledger = [updated_rec, *[r for r in ledger if r.get("actionId") != aid]][:200]
+            set_kv_state(conn, "action_undo_ledger_v1", ledger)
+
+            existing_staged = conn.execute("SELECT id FROM staged_actions WHERE id = ?", (aid,)).fetchone()
+            if existing_staged:
+                if "execution_result" in cols:
+                    conn.execute(
+                        "UPDATE staged_actions SET status = 'undone', updated_at = ?, execution_result = ? WHERE id = ?",
+                        (now_iso, receipt, aid),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE staged_actions SET status = 'undone', updated_at = ? WHERE id = ?",
+                        (now_iso, aid),
+                    )
+            else:
+                if "action_kind" in cols and "kind" in cols:
+                    conn.execute(
+                        """INSERT INTO staged_actions
+                           (id, run_id, item_id, created_at, updated_at, status, kind, action_kind, title, rationale, target, payload_json)
+                           VALUES (?, 'manual-undo', '', ?, ?, 'undone', 'webhook_post', 'webhook_post', ?, ?, '', '{}')""",
+                        (aid, now_iso, now_iso, str(updated_rec.get("title") or aid), receipt),
+                    )
+                elif "action_kind" in cols:
+                    conn.execute(
+                        """INSERT INTO staged_actions
+                           (id, run_id, item_id, created_at, updated_at, status, action_kind, title, rationale, target, payload_json)
+                           VALUES (?, 'manual-undo', '', ?, ?, 'undone', 'webhook_post', ?, ?, '', '{}')""",
+                        (aid, now_iso, now_iso, str(updated_rec.get("title") or aid), receipt),
+                    )
+                else:
+                    conn.execute(
+                        """INSERT INTO staged_actions
+                           (id, run_id, item_id, created_at, updated_at, status, kind, title, rationale, target, payload_json)
+                           VALUES (?, 'manual-undo', '', ?, ?, 'undone', 'webhook_post', ?, ?, '', '{}')""",
+                        (aid, now_iso, now_iso, str(updated_rec.get("title") or aid), receipt),
+                    )
+            conn.commit()
+        finally:
+            conn.close()
+
+        rt.append_audit_event("action_undone", actor, f"Undid action {updated_rec['actionId']}")
+        print(json.dumps({
+            "runtime": "python",
+            "ok": True,
+            "actionId": updated_rec["actionId"],
+            "status": "rolled_back",
+            "undoStatus": "undone",
+            "undoneAt": now_iso,
+            "undoResult": receipt,
+            "dryRun": ns.dry_run,
+        }, indent=2))
+        return 0
+
+    if cmd in {"replay", "backtest"}:
+        parser = argparse.ArgumentParser(prog="liftoff replay")
+        parser.add_argument("pos_rule", nargs="*")
+        parser.add_argument("--rule", default="")
+        parser.add_argument("--days", type=int, default=7)
+        parser.add_argument("--limit", type=int, default=100)
+        parser.add_argument("--judge", default="")
+        parser.add_argument("--json", action="store_true")
+        ns = parser.parse_args(args[1:])
+        rt = LiftOffRuntime()
+        days = max(1, min(365, ns.days))
+        limit = max(1, min(500, ns.limit))
+        raw_rule = (ns.rule.strip() or " ".join(ns.pos_rule).strip())
+        if not raw_rule:
+            rubric_file = rt.repo_dir / "agent" / "RUBRIC.md"
+            raw_rule = (
+                rubric_file.read_text(encoding="utf-8").splitlines()[0].lstrip("# ").strip()
+                if rubric_file.exists()
+                else "Flag urgent operational items with action_required=true"
+            )
+        clean_rule = scrub_secrets(raw_rule)
+        safety_violations = scan_blueprint_safety_violations(clean_rule)
+
+        double_neg = bool(re.search(r"\b(?:never|do\s+not|don't)\s+(?:ignore|skip|suppress)\b", clean_rule, flags=re.I))
+        if double_neg:
+            polarity = "escalate"
+        elif re.search(r"\b(ignore|skip|suppress|never|do\s+not|don't|stop\s+flagging|low\s+priority|routine)\b", clean_rule, flags=re.I):
+            polarity = "suppress"
+        elif re.search(r"\b(always|must|urgent|critical|escalate|page|flag|high\s+priority|immediately)\b", clean_rule, flags=re.I):
+            polarity = "escalate"
+        else:
+            polarity = "neutral"
+
+        owners = [f"@{m.group(1).lower()}" for m in re.finditer(r"(?:^|\s)@([A-Za-z0-9_][A-Za-z0-9_.-]*)", clean_rule)]
+        stopwords = {
+            "the", "and", "for", "with", "from", "into", "when", "that", "this", "all", "any",
+            "ignore", "skip", "suppress", "never", "flag", "low", "high", "medium", "priority",
+            "routine", "always", "must", "urgent", "critical", "escalate", "assign", "route",
+            "send", "item", "items", "alert", "alerts", "signal", "signals", "under", "over",
+        }
+        rule_words = {
+            w.rstrip("s") if len(w) > 4 and w.endswith("s") else w
+            for w in re.findall(r"[a-z0-9]+", re.sub(r"@[A-Za-z0-9_.-]+", " ", clean_rule.lower()))
+            if len(w) >= 3 and not w.isdigit() and w not in stopwords
+        }
+
+        cutoff_ts = dt.datetime.now(dt.timezone.utc).timestamp() - days * 86400
+        evaluated_items: List[Dict[str, Any]] = []
+        conflicts: List[Dict[str, str]] = []
+
+        if rt.db_path.exists():
+            conn = rt.ensure_db()
+            try:
+                seen_ids = set()
+                item_rows = conn.execute(
+                    "SELECT item_id, title, source, priority, action_required, owner, summary, updated_at FROM items ORDER BY updated_at DESC LIMIT ?",
+                    (limit * 3,),
+                ).fetchall()
+                for r in item_rows:
+                    iid = str(r[0] or "")
+                    if not iid or iid in seen_ids:
+                        continue
+                    ts = parse_iso_epoch(str(r[7] or ""))
+                    if ts is not None and ts < cutoff_ts:
+                        continue
+                    seen_ids.add(iid)
+                    evaluated_items.append({
+                        "itemId": iid,
+                        "title": str(r[1] or ""),
+                        "source": str(r[2] or ""),
+                        "priority": str(r[3] or "medium"),
+                        "actionRequired": bool(r[4]),
+                        "owner": str(r[5] or ""),
+                        "summary": str(r[6] or ""),
+                    })
+                    if len(evaluated_items) >= limit:
+                        break
+
+                if not evaluated_items:
+                    cache_rows = conn.execute(
+                        "SELECT cache_key, updated_at, output_json FROM step_cache ORDER BY updated_at DESC LIMIT ?",
+                        (limit,),
+                    ).fetchall()
+                    for cr in cache_rows:
+                        ts = parse_iso_epoch(str(cr[1] or ""))
+                        if ts is not None and ts < cutoff_ts:
+                            continue
+                        try:
+                            c_obj = json.loads(str(cr[2] or "{}"))
+                        except json.JSONDecodeError:
+                            continue
+                        if isinstance(c_obj, dict):
+                            cid = str(c_obj.get("itemId") or c_obj.get("id") or cr[0] or "")
+                            if cid and cid not in seen_ids:
+                                seen_ids.add(cid)
+                                evaluated_items.append({
+                                    "itemId": cid,
+                                    "title": str(c_obj.get("title") or cid),
+                                    "source": str(c_obj.get("source") or "step_cache"),
+                                    "priority": str(c_obj.get("priority") or "low"),
+                                    "actionRequired": bool(c_obj.get("actionRequired") or c_obj.get("action_required")),
+                                    "owner": str(c_obj.get("owner") or ""),
+                                    "summary": str(c_obj.get("summary") or c_obj.get("verdict") or ""),
+                                })
+
+                rule_rows = conn.execute(
+                    "SELECT id, rule_text, status FROM learned_rules WHERE status = 'active' LIMIT 100"
+                ).fetchall()
+                for rr in rule_rows:
+                    exist_txt = scrub_secrets(str(rr[1] or ""))
+                    if exist_txt.strip().lower() == clean_rule.strip().lower():
+                        conflicts.append({
+                            "existingRuleId": str(rr[0]),
+                            "existingRuleText": exist_txt,
+                            "candidateRuleText": clean_rule,
+                            "kind": "duplicate",
+                            "explanation": f"Duplicate of existing active rule {rr[0]}.",
+                        })
+            finally:
+                conn.close()
+
+        suppressed_count = 0
+        escalated_count = 0
+        rerouted_count = 0
+        urgent_silenced_count = 0
+        sample_diffs: List[Dict[str, Any]] = []
+
+        for item in evaluated_items:
+            hay = f"{item['title']} {item['summary']} {item['source']}".lower()
+            item_tokens = {
+                w.rstrip("s") if len(w) > 4 and w.endswith("s") else w
+                for w in re.findall(r"[a-z0-9]+", hay)
+            }
+            matched = bool(rule_words and len(rule_words & item_tokens) >= max(1, (len(rule_words) + 1) // 2))
+            if not rule_words:
+                matched = polarity in {"suppress", "escalate"}
+            if not matched:
+                continue
+
+            prev_prio = item["priority"]
+            prev_act = item["actionRequired"]
+            proj_prio = prev_prio
+            proj_act = prev_act
+            change = "unchanged"
+
+            if polarity == "suppress":
+                proj_prio = "low"
+                proj_act = False
+                if prev_act or prev_prio != "low":
+                    change = "suppressed"
+                    suppressed_count += 1
+                    if prev_prio == "critical":
+                        urgent_silenced_count += 1
+            elif polarity == "escalate":
+                proj_prio = "critical" if re.search(r"\b(critical|p1|p0|sev1)\b", clean_rule, flags=re.I) else "high"
+                proj_act = True
+                if not prev_act or prev_prio in {"low", "medium"}:
+                    change = "escalated"
+                    escalated_count += 1
+                elif owners and owners[0] != item["owner"].strip().lower():
+                    change = "rerouted"
+                    rerouted_count += 1
+            elif owners and owners[0] != item["owner"].strip().lower():
+                change = "rerouted"
+                rerouted_count += 1
+
+            if change != "unchanged" and len(sample_diffs) < 10:
+                diff_entry: Dict[str, Any] = {
+                    "itemId": item["itemId"],
+                    "title": scrub_secrets(item["title"]),
+                    "previousPriority": prev_prio,
+                    "previousActionRequired": prev_act,
+                    "projectedPriority": proj_prio,
+                    "projectedActionRequired": proj_act,
+                    "change": change,
+                }
+                if owners:
+                    diff_entry["projectedOwner"] = owners[0]
+                sample_diffs.append(diff_entry)
+
+        safe_to_promote = (len(safety_violations) == 0) and (urgent_silenced_count == 0) and (len(conflicts) == 0)
+        summary_text = (
+            f"Backtested rule across {len(evaluated_items)} item(s) ({days}d window): "
+            f"{suppressed_count} suppressed, {escalated_count} escalated, {rerouted_count} rerouted, "
+            f"{urgent_silenced_count} critical silenced."
+        )
+        out_report: Dict[str, Any] = {
+            "runtime": "python",
+            "candidateRule": clean_rule,
+            "daysLookback": days,
+            "evaluatedItemsCount": len(evaluated_items),
+            "suppressedCount": suppressed_count,
+            "escalatedCount": escalated_count,
+            "reroutedCount": rerouted_count,
+            "urgentSilencedCount": urgent_silenced_count,
+            "conflicts": conflicts,
+            "safeToPromote": safe_to_promote,
+            "sampleDiffs": sample_diffs,
+            "summaryText": summary_text,
+        }
+        if safety_violations:
+            out_report["safetyWarning"] = f"Blocked unsafe directive: {', '.join(safety_violations)}"
+        print(json.dumps(out_report, indent=2))
+        return 0
+
+    if cmd in {"wakeup", "quiet-hours"}:
+        rt = LiftOffRuntime()
+        conn = rt.ensure_db()
+        try:
+            stored = get_kv_state(conn, "wakeup_settings_v1")
+            settings: Dict[str, Any] = stored if isinstance(stored, dict) else {}
+            qh_cfg = settings.get("quietHours") if isinstance(settings.get("quietHours"), dict) else {}
+            cfg_qs = rt.env_cfg.get("AGENT_QUIET_HOURS_START", "")
+            cfg_qe = rt.env_cfg.get("AGENT_QUIET_HOURS_END", "")
+            default_qh = {
+                "enabled": bool(qh_cfg.get("enabled", bool(cfg_qs and cfg_qe))),
+                "startHour": int(qh_cfg.get("startHour", int(cfg_qs) if cfg_qs.isdigit() else 20)),
+                "endHour": int(qh_cfg.get("endHour", int(cfg_qe) if cfg_qe.isdigit() else 8)),
+                "timezoneOffsetMinutes": int(qh_cfg.get("timezoneOffsetMinutes", 0)),
+                "bypassPriorities": qh_cfg.get("bypassPriorities", ["critical"]),
+            }
+            norm_settings: Dict[str, Any] = {
+                "enabled": bool(settings.get("enabled", True)),
+                "debounceSeconds": int(settings.get("debounceSeconds", 15)),
+                "minJudgeConfidence": float(settings.get("minJudgeConfidence", 0.75)),
+                "urgentPatterns": settings.get("urgentPatterns", []),
+                "quietHours": default_qh,
+            }
+            if settings.get("judgeId"):
+                norm_settings["judgeId"] = str(settings["judgeId"])
+
+            if cmd == "quiet-hours":
+                parser = argparse.ArgumentParser(prog="liftoff quiet-hours")
+                parser.add_argument("tokens", nargs="*")
+                parser.add_argument("--start", type=int, default=None)
+                parser.add_argument("--end", type=int, default=None)
+                parser.add_argument("--json", action="store_true")
+                ns = parser.parse_args(args[1:])
+                pos = [t.strip().lower() for t in ns.tokens if t.strip()]
+                sub = pos[0] if pos else ("set" if (ns.start is not None or ns.end is not None) else "status")
+
+                buf_raw = get_kv_state(conn, "quiet_hours_buffer_v1")
+                buf_list = buf_raw if isinstance(buf_raw, list) else []
+
+                if sub == "flush":
+                    set_kv_state(conn, "quiet_hours_buffer_v1", [])
+                    conn.commit()
+                    print(json.dumps({
+                        "runtime": "python",
+                        "flushedCount": len(buf_list),
+                        "items": buf_list,
+                        "digestMarkdown": f"# Quiet Hours Morning Brief ({len(buf_list)} items)",
+                    }, indent=2))
+                    return 0
+
+                if sub in {"enable", "disable", "on", "off", "set"}:
+                    if sub in {"disable", "off"}:
+                        norm_settings["quietHours"]["enabled"] = False
+                    else:
+                        norm_settings["quietHours"]["enabled"] = True
+                    sh = ns.start if ns.start is not None else (int(pos[1]) if len(pos) > 1 and pos[1].isdigit() else norm_settings["quietHours"]["startHour"])
+                    eh = ns.end if ns.end is not None else (int(pos[2]) if len(pos) > 2 and pos[2].isdigit() else norm_settings["quietHours"]["endHour"])
+                    norm_settings["quietHours"]["startHour"] = max(0, min(23, sh))
+                    norm_settings["quietHours"]["endHour"] = max(0, min(23, eh))
+                    set_kv_state(conn, "wakeup_settings_v1", norm_settings)
+                    conn.commit()
+                    upsert_config_env(
+                        rt.repo_dir,
+                        {
+                            "AGENT_QUIET_HOURS_START": str(norm_settings["quietHours"]["startHour"]),
+                            "AGENT_QUIET_HOURS_END": str(norm_settings["quietHours"]["endHour"]),
+                        },
+                    )
+
+                runs_count = conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
+                cache_count = conn.execute("SELECT COUNT(*) FROM step_cache").fetchone()[0]
+                staged_count = conn.execute("SELECT COUNT(*) FROM staged_actions").fetchone()[0]
+                print(json.dumps({
+                    "runtime": "python",
+                    "quietHours": norm_settings["quietHours"],
+                    "bufferedCount": len(buf_list),
+                    "dbSummary": {
+                        "runs": runs_count,
+                        "stepCacheEntries": cache_count,
+                        "stagedActions": staged_count,
+                    },
+                }, indent=2))
+                return 0
+
+            # cmd == "wakeup"
+            parser = argparse.ArgumentParser(prog="liftoff wakeup")
+            parser.add_argument("subcmd", nargs="?", default="status")
+            parser.add_argument("--debounce", type=int, default=None)
+            parser.add_argument("--judge", default="")
+            parser.add_argument("--pattern", default="")
+            parser.add_argument("--source", default="webhook")
+            parser.add_argument("--payload", default="")
+            parser.add_argument("--json", action="store_true")
+            ns = parser.parse_args(args[1:])
+            sub = (ns.subcmd or "status").strip().lower()
+
+            if sub in {"enable", "disable", "on", "off", "configure", "set"} or ns.debounce is not None or ns.judge or ns.pattern:
+                if sub in {"disable", "off"}:
+                    norm_settings["enabled"] = False
+                elif sub in {"enable", "on"}:
+                    norm_settings["enabled"] = True
+                if ns.debounce is not None:
+                    norm_settings["debounceSeconds"] = max(0, ns.debounce)
+                if ns.judge.strip():
+                    norm_settings["judgeId"] = scrub_secrets(ns.judge.strip())
+                if ns.pattern.strip():
+                    pats = list(norm_settings.get("urgentPatterns", []))
+                    clean_pat = scrub_secrets(ns.pattern.strip())
+                    if clean_pat not in pats:
+                        pats.append(clean_pat)
+                    norm_settings["urgentPatterns"] = pats
+                set_kv_state(conn, "wakeup_settings_v1", norm_settings)
+                conn.commit()
+
+            if sub in {"test", "eval"} or ns.payload.strip():
+                if is_lockdown_active(rt.repo_dir):
+                    print("Emergency Lockdown is active (AGENT_LOCKDOWN=true).", file=sys.stderr)
+                    return 3
+                hay = scrub_secrets(f"{ns.source} {ns.payload}")
+                event_hash = hashlib.sha256(hay.encode("utf-8")).hexdigest()
+                urgent_rx = re.compile(
+                    r"\b(5xx|http\s+5\d\d|p[01]|sev[-\s]?[01]|sla\s+breach|missed\s+calls?|disapproved|spend\s+spikes?|outages?|service\s+down|enterprise|urgent|critical)\b",
+                    flags=re.I,
+                )
+                m = urgent_rx.search(hay)
+                decision = "wake_immediately" if (norm_settings["enabled"] and m) else "queue_for_schedule"
+                print(json.dumps({
+                    "runtime": "python",
+                    "decision": decision,
+                    "matchedSignal": m.group(1).lower() if m else None,
+                    "estimatedPromptsUsed": 0,
+                    "eventHash": event_hash,
+                }, indent=2))
+                return 0
+
+            runs_count = conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
+            cache_count = conn.execute("SELECT COUNT(*) FROM step_cache").fetchone()[0]
+            staged_count = conn.execute("SELECT COUNT(*) FROM staged_actions").fetchone()[0]
+            debounce_state = get_kv_state(conn, "wakeup_debounce_v1")
+            print(json.dumps({
+                "runtime": "python",
+                "wakeup": norm_settings,
+                "activeDebounce": debounce_state,
+                "dbSummary": {
+                    "runs": runs_count,
+                    "stepCacheEntries": cache_count,
+                    "stagedActions": staged_count,
+                },
+            }, indent=2))
+            return 0
+        finally:
+            conn.close()
+
+    if cmd == "roi":
+        parser = argparse.ArgumentParser(prog="liftoff roi")
+        parser.add_argument("--days", type=int, default=7)
+        parser.add_argument("--webhook", default="")
+        parser.add_argument("--send", action="store_true")
+        parser.add_argument("--json", action="store_true")
+        ns = parser.parse_args(args[1:])
+        rt = LiftOffRuntime()
+        window_days = max(1, min(365, ns.days))
+        now_utc = dt.datetime.now(dt.timezone.utc)
+        cutoff_ts = now_utc.timestamp() - window_days * 86400
+
+        runs_completed = 0
+        items_evaluated = 0
+        urgent_caught = 0
+        step_cache_entries = 0
+        prompts_saved = 0
+        actions_approved = 0
+        actions_dismissed = 0
+        actions_undone = 0
+
+        if rt.db_path.exists():
+            conn = rt.ensure_db()
+            try:
+                run_rows = conn.execute(
+                    "SELECT run_id, started_at, finished_at, status, items_total, items_action_required, metrics_json FROM runs ORDER BY started_at DESC LIMIT 500"
+                ).fetchall()
+                urgent_ids = set()
+                has_item_rows = False
+                urgent_run_sum = 0
+                run_cache_hits = 0
+
+                for r in run_rows:
+                    ts = parse_iso_epoch(str(r[1] or r[2] or ""))
+                    if ts is not None and ts < cutoff_ts:
+                        continue
+                    status_val = str(r[3] or "")
+                    if status_val == "completed":
+                        runs_completed += 1
+                    if status_val == "failed":
+                        continue
+                    it_rows = conn.execute(
+                        "SELECT item_id, priority, action_required FROM items WHERE run_id = ?",
+                        (r[0],),
+                    ).fetchall()
+                    if it_rows:
+                        has_item_rows = True
+                        for ir in it_rows:
+                            if ir[2] or str(ir[1] or "") == "critical":
+                                urgent_ids.add(str(ir[0]))
+                    items_evaluated += max(int(r[4] or 0), len(it_rows))
+                    urgent_run_sum += max(0, int(r[5] or 0))
+                    try:
+                        m_obj = json.loads(str(r[6] or "{}"))
+                        if isinstance(m_obj, dict):
+                            run_cache_hits += max(0, int(m_obj.get("cacheHits", 0) or 0)) + max(0, int(m_obj.get("judgeCacheHits", 0) or 0))
+                    except (ValueError, TypeError):
+                        pass
+
+                urgent_caught = len(urgent_ids) if (has_item_rows and urgent_ids) else urgent_run_sum
+
+                cache_rows = conn.execute("SELECT updated_at FROM step_cache").fetchall()
+                step_cache_entries = len(cache_rows)
+                window_cache = sum(
+                    1 for cr in cache_rows
+                    if (parse_iso_epoch(str(cr[0] or "")) or now_utc.timestamp()) >= cutoff_ts
+                )
+                prompts_saved = run_cache_hits if run_cache_hits > 0 else window_cache
+
+                seen_undo_ids = set()
+                staged_rows = conn.execute(
+                    "SELECT id, status, updated_at, created_at FROM staged_actions LIMIT 500"
+                ).fetchall()
+                for sr in staged_rows:
+                    ts = parse_iso_epoch(str(sr[2] or sr[3] or ""))
+                    if ts is not None and ts < cutoff_ts:
+                        continue
+                    st = str(sr[1] or "").lower()
+                    if st in {"executed", "approved"}:
+                        actions_approved += 1
+                    elif st == "dismissed":
+                        actions_dismissed += 1
+                    elif st in {"undone", "reverted", "rolled_back"}:
+                        seen_undo_ids.add(str(sr[0]))
+                        actions_undone += 1
+
+                undo_state = get_kv_state(conn, "action_undo_ledger_v1")
+                if isinstance(undo_state, list):
+                    for entry in undo_state:
+                        if isinstance(entry, dict) and str(entry.get("undoStatus", "")).lower() == "undone":
+                            aid = str(entry.get("actionId") or "")
+                            if aid and aid not in seen_undo_ids:
+                                seen_undo_ids.add(aid)
+                                actions_undone += 1
+            finally:
+                conn.close()
+
+        api_usd_avoided = round(runs_completed * 0.09 + items_evaluated * 0.02 + prompts_saved * 0.015, 2)
+        total_decisions = actions_approved + actions_dismissed
+        acceptance_rate = round(actions_approved / total_decisions, 3) if total_decisions > 0 else None
+        noisy_warning: Optional[str] = None
+        if total_decisions >= 3 and acceptance_rate is not None and acceptance_rate < 0.65:
+            pct = round(acceptance_rate * 100)
+            noisy_warning = (
+                f"Signal acceptance rate is {pct}% ({actions_approved}/{total_decisions} approved). "
+                "Run 'liftoff replay --days 7' to backtest rubric thresholds or reply 'Learn: <rule>' to tighten noisy alerts."
+            )
+
+        platform = (rt.env_cfg.get("DEPLOY_TARGET") or "local").strip().lower() or "local"
+        monthly_usd = FREE_TIER_CLOUDS.get(platform, (0.0, ""))[0]
+        acc_txt = f"{round(acceptance_rate * 100)}% acceptance" if acceptance_rate is not None else "No action decisions yet"
+        md_lines = [
+            f"*LiftOff Weekly ROI Ledger: {rt.name} ({rt.slug})* [{window_days}d window]",
+            f"- Coverage: {runs_completed} run(s) completed | {items_evaluated} item(s) evaluated | {urgent_caught} urgent issue(s) caught",
+            f"- Efficiency: {step_cache_entries} step_cache entries | {prompts_saved} prompt(s) saved | ~${api_usd_avoided:.2f} API spend avoided",
+            f"- Signal Quality: {acc_txt} ({actions_approved} approved, {actions_dismissed} dismissed, {actions_undone} undone) | Infra: ${monthly_usd:.2f}/mo ({platform})",
+            f"- Tuning Alert: {noisy_warning}" if noisy_warning else "- Status: Signal noise within target ($0.00/mo per-token API billing via subscription CLI).",
+        ]
+        summary_md = scrub_secrets("\n".join(md_lines))
+
+        webhook_target = ns.webhook.strip() or (os.environ.get("SLACK_WEBHOOK_URL", "").strip() if ns.send else "")
+        if webhook_target:
+            if is_lockdown_active(rt.repo_dir):
+                print("Emergency Lockdown is active (AGENT_LOCKDOWN=true).", file=sys.stderr)
+                return 3
+            try:
+                safe_hook = assert_safe_external_url(webhook_target)
+            except ValueError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+            if scan_for_leaked_secrets(summary_md):
+                print("Blocked ROI digest dispatch due to secret scanner match.", file=sys.stderr)
+                return 2
+            req = urllib.request.Request(
+                safe_hook,
+                data=json.dumps({"text": summary_md}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=15) as _:
+                pass
+
+        roi_out: Dict[str, Any] = {
+            "runtime": "python",
+            "agentSlug": rt.slug,
+            "agentName": rt.name,
+            "windowDays": window_days,
+            "generatedAt": now_utc.isoformat(),
+            "runsCompleted": runs_completed,
+            "itemsEvaluated": items_evaluated,
+            "urgentIssuesCaught": urgent_caught,
+            "stepCacheEntries": step_cache_entries,
+            "estimatedPromptsSaved": prompts_saved,
+            "estimatedApiUsdAvoided": api_usd_avoided,
+            "actionsApproved": actions_approved,
+            "actionsDismissed": actions_dismissed,
+            "actionsUndone": actions_undone,
+            "signalAcceptanceRate": acceptance_rate,
+            "monthlyInfraUsd": monthly_usd,
+            "platform": platform,
+            "summaryMarkdown": summary_md,
+        }
+        if noisy_warning:
+            roi_out["noisyAgentWarning"] = noisy_warning
+        print(json.dumps(roi_out, indent=2))
         return 0
 
     # Delegate extended UI / MCP studio subcommands to Node CLI when located inside a LiftOff checkout

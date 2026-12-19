@@ -7,6 +7,11 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { decideAndExecuteStagedAction } from "./agent/action-queue.ts";
 import {
+  listActionUndoRecords,
+  runPostActionVerificationPass,
+  undoExecutedAction,
+} from "./agent/action-undo-verify.ts";
+import {
   configureBotBridge,
   normalizeBotBridgeProvider,
 } from "./agent/bot-bridges.ts";
@@ -16,7 +21,20 @@ import {
   normalizeComputerUseVisionEngine,
   runComputerUseAgent,
 } from "./agent/computer-use.ts";
+import {
+  evaluateTierZeroWakeupFilter,
+  flushQuietHoursMorningBrief,
+  loadWakeupSettings,
+  saveWakeupSettings,
+  type WakeupSettings,
+} from "./agent/event-wakeup.ts";
+import { backtestPlaybookRuleOnHistory } from "./agent/playbook-eval.ts";
 import { executeInboundReply } from "./agent/reply-router.ts";
+import {
+  computeWeeklyRoiLedger,
+  dispatchWeeklyRoiDigest,
+  formatWeeklyRoiDigestMarkdown,
+} from "./agent/roi-ledger.ts";
 import {
   addConnectorPreset,
   enableMcpPreset,
@@ -79,6 +97,14 @@ import {
   MissingPrerequisiteGuidedError,
   runGuidedSetupAction,
 } from "./onboarding/auto-setup.ts";
+import {
+  CURATED_BLUEPRINTS,
+  exportShareableBlueprint,
+  importShareableBlueprint,
+  type LiftoffBlueprintCategory,
+  migrateAgentCloudHost,
+} from "./onboarding/blueprints.ts";
+import { issueSignedReauthLink, listReauthLinks } from "./onboarding/reauth-links.ts";
 import {
   applyStarterRecipe,
   runPracticePreview,
@@ -156,7 +182,7 @@ import {
 import { createStorageAdapter, STORAGE_KEYS } from "./storage/index.ts";
 
 const HELP_TEXT = `
-LiftOff CLI — Autonomous Subscription Cloud Agents
+LiftOff CLI - Autonomous Subscription Cloud Agents
 
 Usage:
   liftoff <command> [options]
@@ -165,6 +191,15 @@ Easy Onboarding & Day-2 Commands:
   deploy -c <cloud>     Unified multi-cloud deploy (gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker)
                         Starts on $0.00/mo free infra; pauses & alerts before any paid host unless --allow-paid is passed.
                         Pass --model <tag> (e.g. qwen3:0.6b) to auto-install open-weight Ollama models on the VM.
+  migrate-host -c <cld> Zero-downtime cloud host migration with AES-256-GCM state bundle & free-tier failsafe (--allow-paid, --dry-run)
+  blueprint <subcmd>    Shareable zero-secret agent blueprints (list | export [--out <file>] | import <id-or-url-or-file> [--dir <path>])
+  auth-link [provider]  Issue a 15-minute HMAC-signed 1-tap browser session renewal link without SSH (--ttl 15, --profile <name>)
+  undo [act-id]         Revert the latest (or specified) executed action with SSRF & lockdown guards (--dry-run)
+  verify-actions        Run post-action outcome verification checks against current item health (--now)
+  replay                Backtest a candidate Playbook rule against historical SQLite runs (--rule "...", --days 7, --judge <id>)
+  wakeup [subcmd]       Tier-zero $0-prompt instant webhook wakeup filter (status | configure | test | flush-brief)
+  quiet-hours [subcmd]  Quiet-hours alert buffer with critical bypass & morning brief (status | set <start-end> | off | flush)
+  roi                   Factual weekly ROI, cache savings & signal-acceptance ledger (--days 7, --send, --json)
   models <subcommand>   Manage open-weight VM models (list | install <model> [--ssh user@ip | --gcp] [--dry-run])
   security-audit        Run 12-point defense-in-depth security, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
   lockdown / unlock     Engage or clear the 1-command Emergency Kill-Switch (freezes runs & outbound staged actions)
@@ -180,7 +215,7 @@ Easy Onboarding & Day-2 Commands:
   judge <subcommand>    Configure or run fast System-1 Specialty Judges (gemini-decision-2 | jev | shieldgemma:2b | llama-guard3:1b)
   computer-use [subcmd] Headless Xvfb + Chromium + Playwright VM sandbox (check | install | run --url <https://...> [--vision ...])
   swarm                 Bounded parallel Map-Reduce Swarm across 20-100+ items (--concurrency 10, --judge gemini-decision-2, --dry-run)
-  reply "<message>"     Two-way reply handler: Approve [act-id], Dismiss [act-id], Assign <id> to @owner, or Learn: <rule>
+  reply "<message>"     Two-way reply handler: Approve [act-id], Dismiss [act-id], Undo [act-id], Assign <id> to @owner, or Learn: <rule>
   create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
   connect <provider>    Add a zero-code connector, Slack/webhook alert, or MCP server (--target ..., --mcp)
@@ -279,7 +314,7 @@ async function cmdDoctor(overrides: Partial<NodeJS.ProcessEnv>): Promise<void> {
   ].filter((k) => Boolean(process.env[k]?.trim()));
   if (apiKeysPresent.length > 0) {
     console.log(
-      `[info] Detected ${apiKeysPresent.join(", ")} in shell environment — automatically stripped during CLI invocation so runs use your flat-rate subscription.`,
+      `[info] Detected ${apiKeysPresent.join(", ")} in shell environment: automatically stripped during CLI invocation so runs use your flat-rate subscription.`,
     );
   } else {
     console.log("[ok] Zero per-token LLM API keys in environment (subscription-only billing)");
@@ -618,10 +653,106 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
   }
 }
 
+function parseQuietHoursRange(raw: string): { startHour: number; endHour: number } {
+  const match = raw
+    .trim()
+    .match(/^(\d{1,2})(?::\d{2})?\s*(?:-|->|to)\s*(\d{1,2})(?::\d{2})?$/i);
+  if (!match) {
+    throw new Error(
+      `Invalid quiet-hours range "${raw}". Expected 24h <start-end> such as "20-8" or "22:00-06:00".`,
+    );
+  }
+  const startHour = Number.parseInt(match[1]!, 10);
+  const endHour = Number.parseInt(match[2]!, 10);
+  if (startHour < 0 || startHour > 23 || endHour < 0 || endHour > 23) {
+    throw new Error(`Quiet-hours start/end hours must be between 0 and 23 (got "${raw}").`);
+  }
+  return { startHour, endHour };
+}
+
+async function handleMigrateHostCli(rawArgv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: rawArgv,
+    allowPositionals: true,
+    options: {
+      cloud: { type: "string", short: "c" },
+      to: { type: "string" },
+      "allow-paid": { type: "boolean", default: false },
+      "dry-run": { type: "boolean" },
+      passphrase: { type: "string" },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "Usage: liftoff migrate-host -c <cloud> [--allow-paid] [--dry-run] [--json]",
+        "",
+        "Clouds (-c / --cloud / --to):",
+        "  gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const targetCloud = (values.cloud ?? values.to ?? positionals[1] ?? "").trim();
+  if (!targetCloud) {
+    throw new Error("Usage: liftoff migrate-host -c <cloud> [--allow-paid] [--dry-run] [--json]");
+  }
+
+  try {
+    const res = migrateAgentCloudHost({
+      repoDir: process.cwd(),
+      targetCloud,
+      allowPaid: values["allow-paid"],
+      dryRun: values["dry-run"] ?? true,
+      encryptionPassphrase: values.passphrase,
+    });
+    if (values.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `[MIGRATION READY] ${res.fromCloud} -> ${res.toCloud} ($${res.estimatedMonthlyUsd.toFixed(2)}/mo)`,
+      );
+      for (const step of res.steps) {
+        console.log(`  - ${step}`);
+      }
+    }
+  } catch (err) {
+    if (err instanceof BillingFailsafeBlockedError) {
+      if (values.json) {
+        console.log(
+          JSON.stringify(
+            {
+              ok: false,
+              status: "blocked_by_billing_failsafe",
+              failsafe: err.evaluation,
+              message: err.message,
+            },
+            null,
+            2,
+          ),
+        );
+      } else {
+        console.error(err.message);
+      }
+      process.exitCode = 4;
+      return;
+    }
+    throw err;
+  }
+}
+
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "deploy" || firstArg === "deply") {
     await handleUnifiedDeployCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "migrate-host" || firstArg === "migrate") {
+    await handleMigrateHostCli(process.argv.slice(2));
     return;
   }
 
@@ -694,6 +825,28 @@ async function main(): Promise<void> {
       save: { type: "boolean", default: false },
       "terse-alerts": { type: "boolean", default: false },
       "install-skill": { type: "boolean", default: false },
+      ttl: { type: "string" },
+      profile: { type: "string" },
+      now: { type: "boolean", default: false },
+      days: { type: "string" },
+      send: { type: "boolean", default: false },
+      webhook: { type: "string" },
+      out: { type: "string" },
+      dir: { type: "string" },
+      id: { type: "string" },
+      title: { type: "string" },
+      category: { type: "string" },
+      debounce: { type: "string" },
+      confidence: { type: "string" },
+      pattern: { type: "string" },
+      patterns: { type: "string" },
+      payload: { type: "string" },
+      source: { type: "string" },
+      enable: { type: "boolean" },
+      disable: { type: "boolean" },
+      "quiet-hours": { type: "string" },
+      "tz-offset": { type: "string" },
+      bypass: { type: "string" },
       status: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -850,7 +1003,7 @@ async function main(): Promise<void> {
       const replyText = positionals.slice(1).join(" ").trim();
       if (!replyText) {
         throw new Error(
-          'Usage: liftoff reply "<Approve [act-id] | Dismiss [act-id] | Assign <id> to @owner | Learn: <rule>>" [--from <actor>]',
+          'Usage: liftoff reply "<Approve [act-id] | Dismiss [act-id] | Undo [act-id] | Assign <id> to @owner | Learn: <rule>>" [--from <actor>]',
         );
       }
       const cfg = loadConfig(overrides);
@@ -876,6 +1029,443 @@ async function main(): Promise<void> {
       }
       if (!out.ok) {
         process.exitCode = 2;
+      }
+      break;
+    }
+    case "auth-link": {
+      const cfg = loadConfig(overrides);
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      const arg1 = (positionals[1] ?? "").trim();
+      if (arg1.toLowerCase() === "list") {
+        const links = listReauthLinks(dbPath);
+        console.log(JSON.stringify({ links }, null, 2));
+        break;
+      }
+      const provider = arg1 || values.cli || cfg.cli;
+      const ttlMinutes = values.ttl ? Number.parseInt(values.ttl, 10) : 15;
+      const accountProfile = values.profile ?? cfg.accountProfile;
+      const baseUrl =
+        values.url ?? process.env.LIFTOFF_PUBLIC_URL ?? `http://127.0.0.1:${cfg.ui.port}`;
+      const issued = issueSignedReauthLink({
+        dbPath,
+        baseUrl,
+        provider,
+        accountProfile,
+        ttlMinutes: Number.isFinite(ttlMinutes) ? ttlMinutes : 15,
+        actor: process.env.USER ?? "cli",
+      });
+      if (values.json) {
+        console.log(JSON.stringify(issued, null, 2));
+      } else {
+        console.log(issued.plainText);
+      }
+      break;
+    }
+    case "undo": {
+      const cfg = loadConfig(overrides);
+      const storage = createStorageAdapter(cfg);
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      if (storage.kind !== "none") {
+        await syncDatabaseFromStorage(dbPath, storage);
+      }
+      const actionId = positionals[1]?.trim() || values.id?.trim() || undefined;
+      const undoRes = await undoExecutedAction({
+        dbPath,
+        actionId,
+        actor: values.from ?? process.env.USER ?? "cli",
+        dryRun: values["dry-run"] ?? false,
+      });
+      if (undoRes.ok && !(values["dry-run"] ?? false) && undoRes.record && storage.kind !== "none") {
+        const db = new AgentDatabase(dbPath, { readOnly: true });
+        try {
+          const updatedStaged = db.getStagedAction(undoRes.record.actionId);
+          if (updatedStaged) {
+            await storage.putObject(
+              `${STORAGE_KEYS.actionDecisionsPrefix}/${updatedStaged.id}.json`,
+              JSON.stringify(updatedStaged, null, 2),
+              { contentType: "application/json" },
+            );
+          }
+        } finally {
+          db.close();
+        }
+      }
+      if (values.json) {
+        console.log(JSON.stringify(undoRes, null, 2));
+      } else {
+        console.log(undoRes.message);
+      }
+      if (!undoRes.ok) {
+        process.exitCode = 2;
+      }
+      break;
+    }
+    case "verify-actions": {
+      const cfg = loadConfig(overrides);
+      const storage = createStorageAdapter(cfg);
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      if (storage.kind !== "none") {
+        await syncDatabaseFromStorage(dbPath, storage);
+      }
+      const forceNow = Boolean(values.now || positionals[1]?.toLowerCase() === "now");
+      const verifyRes = runPostActionVerificationPass({
+        dbPath,
+        forceNow,
+      });
+      if (values.json) {
+        console.log(JSON.stringify(verifyRes, null, 2));
+      } else {
+        console.log(
+          `Checked ${verifyRes.checkedCount} action(s): ${verifyRes.verifiedCount} verified, ${verifyRes.degradedCount} degraded.`,
+        );
+        for (const r of verifyRes.receipts) {
+          console.log(`  - [${r.status.toUpperCase()}] ${r.actionId} (${r.itemId}): ${r.message}`);
+        }
+      }
+      if (verifyRes.degradedCount > 0) {
+        process.exitCode = 2;
+      }
+      break;
+    }
+    case "replay": {
+      const candidateRule = (values.rule ?? positionals.slice(1).join(" ")).trim();
+      if (!candidateRule) {
+        throw new Error(
+          'Usage: liftoff replay --rule "<candidate playbook rule>" [--days 7] [--judge <id>] [--json]',
+        );
+      }
+      const cfg = loadConfig(overrides);
+      const storage = createStorageAdapter(cfg);
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      if (storage.kind !== "none" && !fs.existsSync(dbPath)) {
+        await syncDatabaseFromStorage(dbPath, storage);
+      }
+      const daysParsed = values.days ? Number.parseInt(values.days, 10) : 7;
+      const limitParsed = values.limit ? Number.parseInt(values.limit, 10) : undefined;
+      const report = backtestPlaybookRuleOnHistory({
+        dbPath,
+        candidateRule,
+        days: Number.isFinite(daysParsed) ? daysParsed : 7,
+        limit: limitParsed !== undefined && Number.isFinite(limitParsed) ? limitParsed : undefined,
+        judgeId: values.judge ?? values.engine,
+      });
+      if (values.json) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(report.summaryText);
+        if (report.safetyWarning) {
+          console.log(`Warning: ${report.safetyWarning}`);
+        }
+      }
+      break;
+    }
+    case "wakeup": {
+      const cfg = loadConfig(overrides);
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      const sub = (positionals[1] ?? "status").trim().toLowerCase();
+
+      if (sub === "status") {
+        const settings = loadWakeupSettings(dbPath);
+        if (values.json) {
+          console.log(JSON.stringify(settings, null, 2));
+        } else {
+          console.log(
+            `Instant Wakeup: ${settings.enabled ? "ENABLED" : "DISABLED"} | debounce=${settings.debounceSeconds}s | judge=${settings.judgeId ?? "regex-only"} (minConfidence=${settings.minJudgeConfidence})`,
+          );
+          console.log(
+            `Quiet Hours: ${settings.quietHours.enabled ? `ENABLED (${settings.quietHours.startHour}:00 -> ${settings.quietHours.endHour}:00)` : "DISABLED"} | bypass=${settings.quietHours.bypassPriorities.join(",")}`,
+          );
+        }
+        break;
+      }
+
+      if (sub === "configure" || sub === "set") {
+        const current = loadWakeupSettings(dbPath);
+        const partial: Partial<WakeupSettings> = {};
+        if (values.enable) partial.enabled = true;
+        if (values.disable) partial.enabled = false;
+        if (values.debounce !== undefined) {
+          const parsedDebounce = Number.parseInt(values.debounce, 10);
+          if (Number.isFinite(parsedDebounce)) partial.debounceSeconds = parsedDebounce;
+        }
+        const confRaw = values.confidence ?? values.threshold;
+        if (confRaw !== undefined) {
+          const parsedConf = Number.parseFloat(confRaw);
+          if (Number.isFinite(parsedConf)) partial.minJudgeConfidence = parsedConf;
+        }
+        if (values.judge !== undefined) {
+          partial.judgeId = values.judge.trim() || undefined;
+        }
+        const rawPatterns = values.patterns ?? values.pattern;
+        if (rawPatterns !== undefined) {
+          partial.urgentPatterns = rawPatterns
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+        }
+        if (values["quiet-hours"]) {
+          const range = parseQuietHoursRange(values["quiet-hours"]);
+          partial.quietHours = {
+            ...current.quietHours,
+            enabled: true,
+            startHour: range.startHour,
+            endHour: range.endHour,
+          };
+        }
+        const saved = saveWakeupSettings(dbPath, partial);
+        if (values.json) {
+          console.log(JSON.stringify(saved, null, 2));
+        } else {
+          console.log(
+            `Saved wakeup settings: enabled=${saved.enabled}, debounce=${saved.debounceSeconds}s, judge=${saved.judgeId ?? "none"}.`,
+          );
+        }
+        break;
+      }
+
+      if (sub === "test") {
+        const rawPayloadStr = values.payload?.trim() || positionals.slice(2).join(" ").trim();
+        let payloadObj: Record<string, unknown> = { text: "Urgent HTTP 502 outage" };
+        if (rawPayloadStr) {
+          try {
+            const parsed = JSON.parse(rawPayloadStr) as unknown;
+            payloadObj =
+              parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+                ? (parsed as Record<string, unknown>)
+                : { value: parsed };
+          } catch {
+            payloadObj = { text: rawPayloadStr };
+          }
+        }
+        const decision = evaluateTierZeroWakeupFilter({
+          dbPath,
+          sourceId: values.source ?? "cli-test",
+          payload: payloadObj,
+        });
+        if (values.json) {
+          console.log(JSON.stringify(decision, null, 2));
+        } else {
+          console.log(`[${decision.decision}] ${decision.reason}`);
+        }
+        break;
+      }
+
+      if (sub === "flush-brief" || sub === "flush") {
+        const flushed = flushQuietHoursMorningBrief(dbPath);
+        if (values.json) {
+          console.log(JSON.stringify(flushed, null, 2));
+        } else {
+          console.log(flushed.digestMarkdown);
+        }
+        break;
+      }
+
+      throw new Error(
+        "Usage: liftoff wakeup [status | configure | test | flush-brief] [--debounce 15] [--judge <id>] [--patterns a,b] [--payload '{...}'] [--json]",
+      );
+    }
+    case "quiet-hours": {
+      const cfg = loadConfig(overrides);
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      const sub = (positionals[1] ?? "status").trim().toLowerCase();
+
+      if (sub === "status") {
+        const settings = loadWakeupSettings(dbPath);
+        if (values.json) {
+          console.log(JSON.stringify(settings.quietHours, null, 2));
+        } else {
+          const qh = settings.quietHours;
+          console.log(
+            `Quiet Hours: ${qh.enabled ? `ENABLED (${qh.startHour}:00 -> ${qh.endHour}:00, tzOffset=${qh.timezoneOffsetMinutes}m)` : "DISABLED"} | bypass=${qh.bypassPriorities.join(",")}`,
+          );
+        }
+        break;
+      }
+
+      if (sub === "set") {
+        const rangeArg = (positionals[2] ?? values["quiet-hours"] ?? "").trim();
+        if (!rangeArg) {
+          throw new Error("Usage: liftoff quiet-hours set <start-end> [--tz-offset -300] [--bypass critical,high] [--json]");
+        }
+        const { startHour, endHour } = parseQuietHoursRange(rangeArg);
+        const current = loadWakeupSettings(dbPath);
+        const tzOffset =
+          values["tz-offset"] !== undefined ? Number.parseInt(values["tz-offset"], 10) : undefined;
+        const bypassPriorities = values.bypass
+          ? values.bypass
+              .split(",")
+              .map((s) => s.trim().toLowerCase())
+              .filter((p): p is "critical" | "high" => p === "critical" || p === "high")
+          : current.quietHours.bypassPriorities;
+        const saved = saveWakeupSettings(dbPath, {
+          quietHours: {
+            ...current.quietHours,
+            enabled: true,
+            startHour,
+            endHour,
+            ...(tzOffset !== undefined && Number.isFinite(tzOffset)
+              ? { timezoneOffsetMinutes: tzOffset }
+              : {}),
+            bypassPriorities,
+          },
+        });
+        if (values.json) {
+          console.log(JSON.stringify(saved.quietHours, null, 2));
+        } else {
+          console.log(
+            `Enabled quiet hours (${saved.quietHours.startHour}:00 -> ${saved.quietHours.endHour}:00; bypass=${saved.quietHours.bypassPriorities.join(",")}).`,
+          );
+        }
+        break;
+      }
+
+      if (sub === "off" || sub === "disable") {
+        const current = loadWakeupSettings(dbPath);
+        const saved = saveWakeupSettings(dbPath, {
+          quietHours: {
+            ...current.quietHours,
+            enabled: false,
+          },
+        });
+        if (values.json) {
+          console.log(JSON.stringify(saved.quietHours, null, 2));
+        } else {
+          console.log("Disabled quiet hours; alerts will deliver immediately.");
+        }
+        break;
+      }
+
+      if (sub === "flush" || sub === "flush-brief") {
+        const flushed = flushQuietHoursMorningBrief(dbPath);
+        if (values.json) {
+          console.log(JSON.stringify(flushed, null, 2));
+        } else {
+          console.log(flushed.digestMarkdown);
+        }
+        break;
+      }
+
+      throw new Error("Usage: liftoff quiet-hours [status | set <start-end> | off | flush] [--json]");
+    }
+    case "blueprint":
+    case "blueprints": {
+      const sub = (positionals[1] ?? "list").trim().toLowerCase();
+      if (sub === "list") {
+        if (values.json) {
+          console.log(JSON.stringify({ blueprints: CURATED_BLUEPRINTS }, null, 2));
+        } else {
+          console.log("Curated Shareable LiftOff Blueprints ($0.00/mo co-hosted desks):\n");
+          for (const bp of CURATED_BLUEPRINTS) {
+            console.log(
+              `  - ${bp.id.padEnd(36)} [${bp.category}] ${bp.title} (${bp.agents.length} agents)`,
+            );
+            console.log(`    ${"".padEnd(36)} ${bp.tagline}\n`);
+          }
+          console.log("Import a blueprint: liftoff blueprint import <id-or-url-or-file> [--dir <target>]");
+        }
+        break;
+      }
+
+      if (sub === "export") {
+        const categoryVal = values.category?.trim().toLowerCase();
+        const validCategory: LiftoffBlueprintCategory | undefined =
+          categoryVal === "marketing" ||
+          categoryVal === "revenue" ||
+          categoryVal === "ops" ||
+          categoryVal === "engineering"
+            ? categoryVal
+            : undefined;
+        const exported = exportShareableBlueprint({
+          repoDir: process.cwd(),
+          outPath: values.out ?? positionals[2],
+          id: values.id,
+          title: values.title ?? values.name,
+          category: validCategory,
+        });
+        if (values.json) {
+          console.log(JSON.stringify(exported, null, 2));
+        } else {
+          console.log(
+            `Exported zero-secret blueprint "${exported.blueprint.id}" to ${exported.outPath} (SHA-256: ${exported.blueprint.integritySha256})`,
+          );
+        }
+        break;
+      }
+
+      if (sub === "import") {
+        const source = (positionals[2] ?? values.from ?? values.url ?? "").trim();
+        if (!source) {
+          throw new Error(
+            "Usage: liftoff blueprint import <curated-id | https://... | file.liftoff.json> [--dir <target-dir>] [--json]",
+          );
+        }
+        const targetDir = path.resolve(values.dir ?? values.dest ?? process.cwd());
+        const imported = await importShareableBlueprint({
+          source,
+          targetDir,
+        });
+        if (values.json) {
+          console.log(JSON.stringify(imported, null, 2));
+        } else {
+          console.log(imported.nextStepPrompt);
+        }
+        break;
+      }
+
+      throw new Error(
+        "Usage: liftoff blueprint [list | export [--out <file>] | import <id-or-url-or-file> [--dir <dir>]] [--json]",
+      );
+    }
+    case "roi": {
+      const cfg = loadConfig(overrides);
+      const storage = createStorageAdapter(cfg);
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      if (storage.kind !== "none" && !fs.existsSync(dbPath)) {
+        fs.mkdirSync(cfg.dataDir, { recursive: true });
+        await syncDatabaseFromStorage(dbPath, storage);
+      }
+      const daysParsed = values.days ? Number.parseInt(values.days, 10) : 7;
+      const report = computeWeeklyRoiLedger({
+        repoDir: cfg.repoDir,
+        dbPath,
+        days: Number.isFinite(daysParsed) ? daysParsed : 7,
+      });
+      const markdown = formatWeeklyRoiDigestMarkdown(report);
+      const dispatch = values.send
+        ? await dispatchWeeklyRoiDigest({
+            repoDir: cfg.repoDir,
+            report,
+            webhookUrl: values.webhook ?? values.url ?? values.target,
+          })
+        : undefined;
+
+      if (values.json) {
+        console.log(
+          JSON.stringify(
+            {
+              ...report,
+              markdown,
+              ...(dispatch ? { dispatch } : {}),
+            },
+            null,
+            2,
+          ),
+        );
+      } else {
+        console.log(markdown);
+        if (dispatch) {
+          console.log(
+            dispatch.sent
+              ? `\nDispatched Weekly ROI digest to ${dispatch.target}.`
+              : "\nSkipped webhook dispatch (configure SLACK_WEBHOOK_URL or pass --webhook <url>).",
+          );
+        }
       }
       break;
     }
@@ -1058,7 +1648,7 @@ async function main(): Promise<void> {
             onboardingPlaybook: path.join(scaffoldRes.destDir, "ONBOARDING.md"),
             installedSkillDirs: skillsRes.installedSkillDirs,
             connectedMcpClients: mcpClients.map((c) => c.client),
-            nextStep: `Prompt Claude Desktop, Claude Code, or Codex directly — or optionally run 'cd "${scaffoldRes.destDir}" && npm run setup' for the visual browser wizard.`,
+            nextStep: `Prompt Claude Desktop, Claude Code, or Codex directly, or optionally run 'cd "${scaffoldRes.destDir}" && npm run setup' for the visual browser wizard.`,
           },
           null,
           2,
@@ -1898,6 +2488,10 @@ async function main(): Promise<void> {
         }
         break;
       }
+      if (subAct === "undo-ledger") {
+        console.log(JSON.stringify(listActionUndoRecords(dbPath), null, 2));
+        break;
+      }
       if (subAct === "approve" || subAct === "dismiss") {
         const actionId = positionals[2];
         if (!actionId) {
@@ -2047,7 +2641,7 @@ async function main(): Promise<void> {
           for (const ag of fleet.agents) {
             const state = ag.paused ? "PAUSED" : "ACTIVE";
             console.log(
-              `• [${state}] ${ag.name} (${ag.slug}) — ${ag.cli}/${ag.mode} • ${ag.schedule} • $${ag.effectiveMonthlyUsd.toFixed(2)}/mo (${ag.hostSummary})`,
+              `• [${state}] ${ag.name} (${ag.slug}) - ${ag.cli}/${ag.mode} • ${ag.schedule} • $${ag.effectiveMonthlyUsd.toFixed(2)}/mo (${ag.hostSummary})`,
             );
           }
           console.log(

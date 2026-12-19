@@ -7,6 +7,11 @@ import readline from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
 import {
+  listActionUndoRecords,
+  runPostActionVerificationPass,
+  undoExecutedAction,
+} from "../agent/action-undo-verify.ts";
+import {
   configureBotBridge,
   normalizeBotBridgeProvider,
 } from "../agent/bot-bridges.ts";
@@ -16,7 +21,21 @@ import {
   normalizeComputerUseVisionEngine,
   runComputerUseAgent,
 } from "../agent/computer-use.ts";
+import {
+  evaluateTierZeroWakeupFilter,
+  flushQuietHoursMorningBrief,
+  loadWakeupSettings,
+  routeItemThroughQuietHours,
+  saveWakeupSettings,
+  type WakeupSettings,
+} from "../agent/event-wakeup.ts";
+import { backtestPlaybookRuleOnHistory } from "../agent/playbook-eval.ts";
 import { executeInboundReply } from "../agent/reply-router.ts";
+import {
+  computeWeeklyRoiLedger,
+  dispatchWeeklyRoiDigest,
+  formatWeeklyRoiDigestMarkdown,
+} from "../agent/roi-ledger.ts";
 import {
   addConnectorPreset,
   enableMcpPreset,
@@ -46,6 +65,14 @@ import {
   MissingPrerequisiteGuidedError,
   runGuidedSetupAction,
 } from "../onboarding/auto-setup.ts";
+import {
+  CURATED_BLUEPRINTS,
+  exportShareableBlueprint,
+  importShareableBlueprint,
+  type LiftoffBlueprintCategory,
+  migrateAgentCloudHost,
+} from "../onboarding/blueprints.ts";
+import { issueSignedReauthLink, listReauthLinks } from "../onboarding/reauth-links.ts";
 import {
   applyStarterRecipe,
   runPracticePreview,
@@ -721,7 +748,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_handle_reply",
       description:
-        "Two-way plain-English Reply-to-Approve, Assign & Train handler. Accepts natural-language replies ('Approve [act-id]', 'Dismiss [act-id]', 'Assign <item-id> to @name', 'Resolve <item-id>', or 'Learn: <new rule>') and updates SQLite + shared multiplayer memory immediately.",
+        "Two-way plain-English Reply-to-Approve, Undo, Assign & Train handler. Accepts natural-language replies ('Approve [act-id]', 'Dismiss [act-id]', 'Undo [act-id]', 'Assign <item-id> to @name', 'Resolve <item-id>', or 'Learn: <new rule>') and updates SQLite + shared multiplayer memory immediately.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -1020,7 +1047,280 @@ export const LIFTOFF_MCP_TOOLS = [
         },
       },
     },
+    {
+      name: "liftoff_create_reauth_link",
+      description:
+        "Issues a 15-minute HMAC-SHA256 signed, single-use browser session renewal link (`liftoff auth-link`) so operators can renew an expired Claude, Codex, Gemini, Slack, Teams, Gmail, HubSpot, Linear, or GitHub credential from mobile or desktop without SSH.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          provider: {
+            type: "string",
+            description:
+              "Target provider to renew (e.g. claude, codex, gemini, slack, teams, gmail, outlook, hubspot, linear, github).",
+          },
+          account_profile: {
+            type: "string",
+            description: "Optional account seat/profile name (e.g. 'seat2' or 'work').",
+          },
+          ttl_minutes: {
+            type: "number",
+            description: "Single-use link validity window in minutes (5..60, default 15).",
+          },
+          base_url: {
+            type: "string",
+            description: "Optional public dashboard base URL (defaults to LIFTOFF_PUBLIC_URL or http://127.0.0.1:8080).",
+          },
+          list_only: {
+            type: "boolean",
+            description: "When true, lists existing reauthentication session records instead of issuing a new link.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_undo_action",
+      description:
+        "Reverts a specific executed staged action by ID (or the most recent reversible executed action when `action_id` is omitted), or runs post-action outcome verification (`operation: 'verify'`) and undo ledger inspection (`operation: 'list'`).",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          operation: {
+            type: "string",
+            enum: ["undo", "verify", "list"],
+            description: "Defaults to 'undo'. Use 'verify' to run post-action outcome verification or 'list' to view the undo ledger.",
+          },
+          action_id: {
+            type: "string",
+            description: "Optional staged action ID (act-...). Omit to undo the latest reversible executed action.",
+          },
+          actor: {
+            type: "string",
+            description: "Optional operator email or handle.",
+          },
+          force_now: {
+            type: "boolean",
+            description: "For `operation: 'verify'`: check pending post-action outcomes immediately before their 4h window.",
+          },
+          dry_run: {
+            type: "boolean",
+            description: "Simulate rollback without sending external HTTP requests.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_backtest_rule",
+      description:
+        "Backtests a candidate Playbook rule (`liftoff replay --rule ...`) against historical SQLite items before promoting it: detects polarity/owner conflicts with active rules and warns if any critical or human-approved item would be silenced.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["candidate_rule"],
+        properties: {
+          candidate_rule: {
+            type: "string",
+            description: "Candidate natural-language Playbook rule to replay against historical runs.",
+          },
+          days: {
+            type: "number",
+            description: "Lookback window in days (default 7).",
+          },
+          limit: {
+            type: "number",
+            description: "Maximum historical items to evaluate (default 100).",
+          },
+          judge: {
+            type: "string",
+            description: "Optional specialty judge ID for borderline item refinement (e.g. 'gemini-decision-2' or 'jev').",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_configure_wakeup",
+      description:
+        "Configures or tests LiftOff's $0-prompt Tier-Zero Instant Webhook Wakeup filter and Quiet Hours buffer (`liftoff wakeup` / `liftoff quiet-hours`): sets debounce seconds, custom urgent patterns, optional specialty judge, quiet-hours start/end window with critical bypass, or flushes the morning brief.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["status", "configure", "evaluate", "route_quiet_hours", "flush_brief"],
+            description: "Operation to run (defaults to 'configure' when settings are supplied, 'evaluate' when `payload` is supplied, else 'status').",
+          },
+          enabled: {
+            type: "boolean",
+            description: "Enable or disable instant out-of-schedule webhook wakeups.",
+          },
+          debounce_seconds: {
+            type: "number",
+            description: "Coalescing debounce window in seconds (default 15).",
+          },
+          min_judge_confidence: {
+            type: "number",
+            description: "Minimum specialty judge confidence threshold (0..1, default 0.75).",
+          },
+          judge_id: {
+            type: "string",
+            description: "Optional specialty judge ID (e.g. 'gemini-decision-2').",
+          },
+          urgent_patterns: {
+            type: "array",
+            items: { type: "string" },
+            description: "Custom urgent phrases that trigger immediate wakeup at $0 prompt cost.",
+          },
+          quiet_hours_enabled: {
+            type: "boolean",
+            description: "Enable or disable quiet-hours alert buffering.",
+          },
+          quiet_hours_start: {
+            type: "number",
+            description: "Quiet-hours start hour in 24h time (0..23, e.g. 20 for 8pm).",
+          },
+          quiet_hours_end: {
+            type: "number",
+            description: "Quiet-hours end hour in 24h time (0..23, e.g. 8 for 8am).",
+          },
+          timezone_offset_minutes: {
+            type: "number",
+            description: "UTC offset in minutes for quiet-hours evaluation (e.g. -300 for EST).",
+          },
+          bypass_priorities: {
+            type: "array",
+            items: { type: "string", enum: ["critical", "high"] },
+            description: "Priorities that bypass quiet hours immediately (default ['critical']).",
+          },
+          source_id: {
+            type: "string",
+            description: "Webhook source ID when `action` is 'evaluate'.",
+          },
+          payload: {
+            type: "object",
+            description: "Sample inbound webhook JSON payload when `action` is 'evaluate'.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_manage_blueprint",
+      description:
+        "Lists curated $0.00/mo multi-agent Shareable Blueprints (`list`), exports the current desk as a zero-secret SHA-256 verified `.liftoff.json` file (`export`), imports a blueprint by curated ID, URL, or file (`import`), or migrates an agent across cloud hosts with an AES-256-GCM state bundle and free-tier billing failsafe (`migrate_host`).",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["action"],
+        properties: {
+          action: {
+            type: "string",
+            enum: ["list", "export", "import", "migrate_host"],
+            description: "Blueprint or host-migration operation: list | export | import | migrate_host.",
+          },
+          source: {
+            type: "string",
+            description: "For `import`: curated blueprint ID (e.g. 'paid-media-command-desk'), HTTPS URL, or `.liftoff.json` path.",
+          },
+          blueprint_id: {
+            type: "string",
+            description: "Optional blueprint ID override for `export` (or alias for `source` on `import`).",
+          },
+          target_dir: {
+            type: "string",
+            description: "Destination directory for `import` (defaults to current agent repo directory).",
+          },
+          out_path: {
+            type: "string",
+            description: "Optional output `.liftoff.json` path for `export`.",
+          },
+          title: {
+            type: "string",
+            description: "Optional human-readable title for `export`.",
+          },
+          tagline: {
+            type: "string",
+            description: "Optional one-line tagline for `export`.",
+          },
+          author: {
+            type: "string",
+            description: "Optional author label for `export`.",
+          },
+          category: {
+            type: "string",
+            enum: ["marketing", "revenue", "ops", "engineering"],
+            description: "Optional category override for `export`.",
+          },
+          target_cloud: {
+            type: "string",
+            description: "For `migrate_host`: destination cloud (gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker).",
+          },
+          cloud: {
+            type: "string",
+            description: "Alias for `target_cloud` when `action` is `migrate_host`.",
+          },
+          allow_paid: {
+            type: "boolean",
+            description: "For `migrate_host`: set true ONLY after explicit user approval to migrate onto a paid cloud tier.",
+          },
+          dry_run: {
+            type: "boolean",
+            description: "For `migrate_host`: prepare encrypted state bundle and config cutover in dry-run mode (default true).",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_get_roi_ledger",
+      description:
+        "Computes the factual Weekly ROI & Signal Quality Ledger (`liftoff roi`): completed runs, items evaluated, urgent issues caught, SQLite `step_cache` prompt savings, estimated API spend avoided, human approval/dismissal/undo acceptance rate, noisy-agent tuning alerts, and optional Slack/webhook digest dispatch.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          days: {
+            type: "number",
+            description: "Lookback window in days (default 7).",
+          },
+          send_digest: {
+            type: "boolean",
+            description: "When true, dispatches the formatted 5-line executive ROI card to `webhook_url` or SLACK_WEBHOOK_URL.",
+          },
+          webhook_url: {
+            type: "string",
+            description: "Optional outbound webhook URL override when `send_digest` is true.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
 ] as const;
+
+export const TOOLS = LIFTOFF_MCP_TOOLS;
 
 export interface McpServerContextOptions {
   cwd?: string;
@@ -1428,8 +1728,8 @@ export async function executeLiftoffMcpTool(
           quotaPolicy: saved.quotaPolicy,
           message:
             saved.quotaPolicy === "pause"
-              ? "Saved bounce-back chain with Pause & Advise policy — your agent will save progress, pause, and alert you before switching accounts."
-              : "Saved bounce-back chain with Automatic Cascade — your agent will switch through your backup accounts automatically without losing mid-task progress.",
+              ? "Saved bounce-back chain with Pause & Advise policy: your agent will save progress, pause, and alert you before switching accounts."
+              : "Saved bounce-back chain with Automatic Cascade: your agent will switch through your backup accounts automatically without losing mid-task progress.",
         });
       }
 
@@ -2213,12 +2513,440 @@ export async function executeLiftoffMcpTool(
       return mcpTextResult(res);
     }
 
+    if (toolName === "liftoff_create_reauth_link") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
+      const config = loadConfig({
+        ...rawMap,
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
+      });
+      fs.mkdirSync(config.dataDir, { recursive: true });
+      const dbPath = path.join(config.dataDir, "agent.db");
+
+      if (args.list_only === true) {
+        return mcpTextResult({
+          agent: config.slug,
+          links: listReauthLinks(dbPath),
+        });
+      }
+
+      const provider =
+        typeof args.provider === "string" && args.provider.trim()
+          ? args.provider.trim()
+          : config.cli;
+      const accountProfile =
+        typeof args.account_profile === "string" && args.account_profile.trim()
+          ? args.account_profile.trim()
+          : config.accountProfile;
+      const ttlMinutes =
+        typeof args.ttl_minutes === "number" && Number.isFinite(args.ttl_minutes)
+          ? args.ttl_minutes
+          : 15;
+      const baseUrl =
+        typeof args.base_url === "string" && args.base_url.trim()
+          ? args.base_url.trim()
+          : process.env.LIFTOFF_PUBLIC_URL?.trim() || `http://127.0.0.1:${config.ui.port}`;
+
+      const issued = issueSignedReauthLink({
+        dbPath,
+        baseUrl,
+        provider,
+        accountProfile,
+        ttlMinutes,
+        actor: `${process.env.USER || "local-chat"}@local-mcp`,
+      });
+      syncedCache.delete(`${repoDir}::${config.slug}`);
+      return mcpTextResult(issued);
+    }
+
+    if (toolName === "liftoff_undo_action") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
+      const config = loadConfig({
+        ...rawMap,
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
+      });
+      fs.mkdirSync(config.dataDir, { recursive: true });
+      const storage = createStorageAdapter(config);
+      const localDbPath = path.join(config.dataDir, "agent.db");
+      if (!fs.existsSync(localDbPath) && storage.kind !== "none") {
+        await syncDatabaseFromStorage(localDbPath, storage);
+      }
+
+      const op =
+        typeof args.operation === "string" ? args.operation.trim().toLowerCase() : "undo";
+      if (op === "list") {
+        return mcpTextResult({
+          agent: config.slug,
+          records: listActionUndoRecords(localDbPath),
+        });
+      }
+      if (op === "verify") {
+        const verified = runPostActionVerificationPass({
+          dbPath: localDbPath,
+          forceNow: Boolean(args.force_now),
+        });
+        syncedCache.delete(`${repoDir}::${config.slug}`);
+        return mcpTextResult(verified);
+      }
+
+      const actionId =
+        typeof args.action_id === "string" && args.action_id.trim()
+          ? args.action_id.trim()
+          : undefined;
+      const actor =
+        typeof args.actor === "string" && args.actor.trim()
+          ? args.actor.trim()
+          : `${process.env.USER || "local-chat"}@local-mcp`;
+      const dryRun = Boolean(args.dry_run);
+
+      const undoRes = await undoExecutedAction({
+        dbPath: localDbPath,
+        actionId,
+        actor,
+        dryRun,
+      });
+
+      if (undoRes.ok && !dryRun && undoRes.record && storage.kind !== "none") {
+        const db = new AgentDatabase(localDbPath, { readOnly: true });
+        try {
+          const updatedStaged = db.getStagedAction(undoRes.record.actionId);
+          if (updatedStaged) {
+            await storage.putObject(
+              `${STORAGE_KEYS.actionDecisionsPrefix}/${updatedStaged.id}.json`,
+              JSON.stringify(updatedStaged, null, 2),
+              { contentType: "application/json" },
+            );
+          }
+        } finally {
+          db.close();
+        }
+      }
+
+      syncedCache.delete(`${repoDir}::${config.slug}`);
+      return mcpTextResult(undoRes, !undoRes.ok);
+    }
+
+    if (toolName === "liftoff_backtest_rule") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
+      const config = loadConfig({
+        ...rawMap,
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
+      });
+      fs.mkdirSync(config.dataDir, { recursive: true });
+      const localDbPath = path.join(config.dataDir, "agent.db");
+      const storage = createStorageAdapter(config);
+      if (!fs.existsSync(localDbPath) && storage.kind !== "none") {
+        await syncDatabaseFromStorage(localDbPath, storage);
+      }
+
+      const candidateRule = String(args.candidate_rule ?? args.rule ?? "").trim();
+      if (!candidateRule) {
+        throw new Error("Provide `candidate_rule` to replay against historical SQLite runs.");
+      }
+
+      const report = backtestPlaybookRuleOnHistory({
+        dbPath: localDbPath,
+        candidateRule,
+        days: typeof args.days === "number" ? args.days : 7,
+        limit: typeof args.limit === "number" ? args.limit : undefined,
+        judgeId: typeof args.judge === "string" ? args.judge : undefined,
+      });
+      return mcpTextResult(report);
+    }
+
+    if (toolName === "liftoff_configure_wakeup") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
+      const config = loadConfig({
+        ...rawMap,
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
+      });
+      fs.mkdirSync(config.dataDir, { recursive: true });
+      const dbPath = path.join(config.dataDir, "agent.db");
+
+      const hasConfigFields =
+        args.enabled !== undefined ||
+        args.debounce_seconds !== undefined ||
+        args.min_judge_confidence !== undefined ||
+        args.judge_id !== undefined ||
+        args.urgent_patterns !== undefined ||
+        args.quiet_hours_enabled !== undefined ||
+        args.quiet_hours_start !== undefined ||
+        args.quiet_hours_end !== undefined ||
+        args.timezone_offset_minutes !== undefined ||
+        args.bypass_priorities !== undefined;
+
+      const act =
+        typeof args.action === "string" && args.action.trim()
+          ? args.action.trim().toLowerCase()
+          : args.payload !== undefined
+            ? "evaluate"
+            : hasConfigFields
+              ? "configure"
+              : "status";
+
+      if (act === "status") {
+        return mcpTextResult({
+          agent: config.slug,
+          settings: loadWakeupSettings(dbPath),
+        });
+      }
+
+      if (act === "flush_brief") {
+        const brief = flushQuietHoursMorningBrief(dbPath);
+        syncedCache.delete(`${repoDir}::${config.slug}`);
+        return mcpTextResult(brief);
+      }
+
+      if (act === "evaluate") {
+        const rawPayload =
+          args.payload !== null && typeof args.payload === "object" && !Array.isArray(args.payload)
+            ? (args.payload as Record<string, unknown>)
+            : {};
+        const decision = evaluateTierZeroWakeupFilter({
+          dbPath,
+          sourceId: typeof args.source_id === "string" ? args.source_id : "mcp-test",
+          payload: rawPayload,
+        });
+        syncedCache.delete(`${repoDir}::${config.slug}`);
+        return mcpTextResult(decision);
+      }
+
+      if (act === "route_quiet_hours") {
+        const itemObj =
+          args.payload !== null && typeof args.payload === "object" && !Array.isArray(args.payload)
+            ? (args.payload as Record<string, unknown>)
+            : {};
+        const prioRaw = String(itemObj.priority ?? "medium").toLowerCase();
+        const priority =
+          prioRaw === "critical" || prioRaw === "high" || prioRaw === "low" ? prioRaw : "medium";
+        const routed = routeItemThroughQuietHours({
+          dbPath,
+          item: {
+            itemId: String(itemObj.itemId ?? itemObj.id ?? "item-1"),
+            title: String(itemObj.title ?? "Operational alert"),
+            priority,
+            summary: String(itemObj.summary ?? ""),
+            owner: String(itemObj.owner ?? "unassigned"),
+          },
+        });
+        return mcpTextResult(routed);
+      }
+
+      const current = loadWakeupSettings(dbPath);
+      const partial: Partial<WakeupSettings> = {};
+      if (typeof args.enabled === "boolean") partial.enabled = args.enabled;
+      if (typeof args.debounce_seconds === "number") {
+        partial.debounceSeconds = args.debounce_seconds;
+      }
+      if (typeof args.min_judge_confidence === "number") {
+        partial.minJudgeConfidence = args.min_judge_confidence;
+      }
+      if (typeof args.judge_id === "string") {
+        partial.judgeId = args.judge_id.trim() || undefined;
+      }
+      if (Array.isArray(args.urgent_patterns)) {
+        partial.urgentPatterns = args.urgent_patterns.map((p) => String(p));
+      }
+      if (
+        args.quiet_hours_enabled !== undefined ||
+        args.quiet_hours_start !== undefined ||
+        args.quiet_hours_end !== undefined ||
+        args.timezone_offset_minutes !== undefined ||
+        args.bypass_priorities !== undefined
+      ) {
+        partial.quietHours = {
+          enabled:
+            typeof args.quiet_hours_enabled === "boolean"
+              ? args.quiet_hours_enabled
+              : current.quietHours.enabled,
+          startHour:
+            typeof args.quiet_hours_start === "number"
+              ? args.quiet_hours_start
+              : current.quietHours.startHour,
+          endHour:
+            typeof args.quiet_hours_end === "number"
+              ? args.quiet_hours_end
+              : current.quietHours.endHour,
+          timezoneOffsetMinutes:
+            typeof args.timezone_offset_minutes === "number"
+              ? args.timezone_offset_minutes
+              : current.quietHours.timezoneOffsetMinutes,
+          bypassPriorities: Array.isArray(args.bypass_priorities)
+            ? args.bypass_priorities.filter(
+                (p): p is "critical" | "high" => p === "critical" || p === "high",
+              )
+            : current.quietHours.bypassPriorities,
+        };
+      }
+
+      const saved = saveWakeupSettings(dbPath, partial);
+      syncedCache.delete(`${repoDir}::${config.slug}`);
+      return mcpTextResult({
+        agent: config.slug,
+        settings: saved,
+      });
+    }
+
+    if (toolName === "liftoff_manage_blueprint") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const act =
+        typeof args.action === "string" && args.action.trim()
+          ? args.action.trim().toLowerCase()
+          : "list";
+
+      if (act === "list") {
+        return mcpTextResult({
+          count: CURATED_BLUEPRINTS.length,
+          blueprints: CURATED_BLUEPRINTS,
+        });
+      }
+
+      if (act === "export") {
+        const rawCat = typeof args.category === "string" ? args.category.trim().toLowerCase() : "";
+        const category: LiftoffBlueprintCategory | undefined =
+          rawCat === "marketing" ||
+          rawCat === "revenue" ||
+          rawCat === "ops" ||
+          rawCat === "engineering"
+            ? rawCat
+            : undefined;
+        const exported = exportShareableBlueprint({
+          repoDir,
+          outPath: typeof args.out_path === "string" ? args.out_path : undefined,
+          id: typeof args.blueprint_id === "string" ? args.blueprint_id : undefined,
+          title: typeof args.title === "string" ? args.title : undefined,
+          tagline: typeof args.tagline === "string" ? args.tagline : undefined,
+          author: typeof args.author === "string" ? args.author : undefined,
+          category,
+        });
+        return mcpTextResult(exported);
+      }
+
+      if (act === "import") {
+        const source = String(args.source ?? args.blueprint_id ?? "").trim();
+        if (!source) {
+          throw new Error(
+            "Provide `source` (curated blueprint ID, URL, or `.liftoff.json` path) when calling `liftoff_manage_blueprint` with action: 'import'.",
+          );
+        }
+        const targetDir =
+          typeof args.target_dir === "string" && args.target_dir.trim()
+            ? path.resolve(args.target_dir.trim())
+            : repoDir;
+        const imported = await importShareableBlueprint({
+          source,
+          targetDir,
+        });
+        return mcpTextResult(imported);
+      }
+
+      if (act === "migrate_host") {
+        const targetCloud = String(args.target_cloud ?? args.cloud ?? "").trim();
+        if (!targetCloud) {
+          throw new Error(
+            "Provide `target_cloud` (e.g. 'gcp', 'cloudflare', 'aws', 'digitalocean') when calling `liftoff_manage_blueprint` with action: 'migrate_host'.",
+          );
+        }
+        try {
+          const migrated = migrateAgentCloudHost({
+            repoDir,
+            targetCloud,
+            allowPaid: Boolean(args.allow_paid),
+            dryRun: args.dry_run === undefined ? true : Boolean(args.dry_run),
+          });
+          return mcpTextResult(migrated);
+        } catch (err) {
+          if (err instanceof BillingFailsafeBlockedError) {
+            return mcpTextResult({
+              ok: false,
+              status: "billing_failsafe_confirmation_required",
+              failsafe: err.evaluation,
+              advisoryMessage: err.message,
+              instructionForAssistant:
+                "Explain the monthly cost difference and the $0.00/mo free-tier options to the user in plain English, and ask for explicit approval before calling liftoff_manage_blueprint with allow_paid: true.",
+            });
+          }
+          throw err;
+        }
+      }
+
+      throw new Error(`Unsupported action "${act}" for liftoff_manage_blueprint.`);
+    }
+
+    if (toolName === "liftoff_get_roi_ledger") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
+      const config = loadConfig({
+        ...rawMap,
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
+      });
+      const localDbPath = path.join(config.dataDir, "agent.db");
+      const storage = createStorageAdapter(config);
+      if (!fs.existsSync(localDbPath) && storage.kind !== "none") {
+        fs.mkdirSync(config.dataDir, { recursive: true });
+        await syncDatabaseFromStorage(localDbPath, storage);
+      }
+
+      const days = typeof args.days === "number" ? args.days : 7;
+      const report = computeWeeklyRoiLedger({
+        repoDir,
+        dbPath: localDbPath,
+        days,
+      });
+      const digestMarkdown = formatWeeklyRoiDigestMarkdown(report);
+      const dispatch =
+        args.send_digest === true
+          ? await dispatchWeeklyRoiDigest({
+              repoDir,
+              report,
+              webhookUrl: typeof args.webhook_url === "string" ? args.webhook_url : undefined,
+            })
+          : undefined;
+
+      return mcpTextResult({
+        ...report,
+        digestMarkdown,
+        ...(dispatch ? { dispatch } : {}),
+      });
+    }
+
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return mcpTextResult(`LiftOff MCP error: ${scrubSecrets(msg)}`, true);
   }
 }
+
+export const handleToolCall = executeLiftoffMcpTool;
 
 export async function handleMcpJsonRpcMessage(
   req: JsonRpcRequest,

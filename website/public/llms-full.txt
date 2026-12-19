@@ -1,6 +1,6 @@
 # LiftOff (@tntgrowth/liftoff) - Complete Technical & Product Reference
 
-> Free, MIT-licensed runtime for your subscription or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend checks, call scoring, VIP inbox briefs, and support SLA alerts with pluggable database memory, built-in token-saving mode, and a 22-tool Model Context Protocol (MCP) server across Node.js, Python, Go, and Rust (each with zero third-party runtime dependencies).
+> Free, MIT-licensed runtime for your subscription or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend checks, call scoring, VIP inbox briefs, support SLA alerts, and no-API web portals with Shareable `.liftoff.json` Multi-Agent Blueprints, Day-2 Operations (`migrate-host`, `auth-link`, 1-reply `Undo`, `replay`, 15s `$0` `wakeup`, and `roi`), pluggable database memory, built-in token-saving mode, and a 22-tool Model Context Protocol (MCP) server across Node.js, Python, Go, and Rust (each with zero third-party runtime dependencies).
 
 - Website & Documentation: https://tntengineering.github.io/liftoff/
 - npm Package: https://www.npmjs.com/package/@tntgrowth/liftoff
@@ -13,7 +13,7 @@
 
 Most teams already pay $20 to $200/month for Claude Pro/Max/Team, ChatGPT Plus/Pro (OpenAI Codex), Google Gemini, xAI Grok, or Meta Muse seats, yet their agents stop working the moment a laptop closes, hit single-account 429 rate caps mid-task, or lose context across isolated chat threads. Metered cloud agent frameworks require API keys that rack up unpredictable per-token bills, vendor-specific cloud lock-in, and large dependency trees.
 
-LiftOff runs local workflows and ready-to-run starter recipes on $0.00/month free-tier cloud VMs while keeping execution strictly on existing flat-rate CLI subscriptions or free open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode):
+LiftOff runs local workflows, 11 ready-to-run starter recipes, and 5 shareable multi-agent `.liftoff.json` desk blueprints on $0.00/month free-tier cloud VMs while keeping execution strictly on existing flat-rate CLI subscriptions or free open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode):
 
 - Marketing, growth, revenue, and operations teams install and manage 24/7 cloud agents in plain English inside Claude Desktop, Claude Code, Codex, or Gemini without touching GitHub or terminal flags. Every workflow starts with read-only Practice Preview Cards (`0` external messages sent, `$0.00` token spend) before enabling live schedules.
 - Software engineers and platform teams deploy deterministic, auditable `sync -> collect -> judge -> evaluate -> workspace -> gates -> publish` pipelines via Node.js (`npx @tntgrowth/liftoff`), Python (`uvx`), Go (`go install`), or Rust (`cargo install`) with zero runtime npm, PyPI, Go module, or Cargo crate dependencies.
@@ -23,7 +23,7 @@ LiftOff runs local workflows and ready-to-run starter recipes on $0.00/month fre
 ### Plain-English Chat Prompt (Claude, Codex, or Gemini)
 
 ```text
-Install @tntgrowth/liftoff, run a read-only preview on my workflow, and deploy it on a $0 free-tier VM.
+Install @tntgrowth/liftoff, import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json onto a $0 free-tier VM, and show a read-only preview.
 ```
 
 ### Terminal Runtimes (All Zero Third-Party Runtime Dependencies)
@@ -106,9 +106,25 @@ Unified deployment CLI (`liftoff deploy -c <cloud>`):
 - Browser OAuth first (`liftoff auth slack`, `liftoff auth teams`, `liftoff auth gmail`, `liftoff auth outlook`), with `--token` fallback for headless CI.
 - Zero-code connectors (`agent/connectors.json`): Slack, Microsoft Teams, Gmail, Outlook, HubSpot, Salesforce, ClickUp, Linear, Jira, GitHub, Zendesk, ServiceNow, Google & Meta Ads, CallTrackingMetrics & GA4, REST/GraphQL JSON APIs, signed inbound webhooks, read-only SQL, `web-diff` URL change watchers (zero API keys), `computer-use` headless browser portals, and 1-click local MCP sync (`liftoff connect sync-local`).
 - Claude Artifact URL replicator (`liftoff import-artifact <gist-or-raw-url>`) hosts HTML and React `.jsx`/`.tsx` artifacts as shared team apps backed by `window.__LIFTOFF_DATA__`.
-- Two-way chat approvals (`Approve <id>`, `Dismiss <id>`, `Assign <id> @owner`, `Learn: <rule>`) in Slack, Microsoft Teams, Email, Claude Duet, OpenAI Dots, or `/team` append durable routing rules to `agent/PLAYBOOK.md`.
+- Two-way chat approvals (`Approve <id>`, `Undo <id>`, `Dismiss <id>`, `Assign <id> @owner`, `Learn: <rule>`) in Slack, Microsoft Teams, Email, Claude Duet, OpenAI Dots, or `/team` append durable routing rules to `agent/PLAYBOOK.md`.
 
-## 4. Ten Ready-to-Run Starter Recipes (`liftoff recipes apply <id>`)
+### I. Shareable `.liftoff.json` Blueprints & Day-2 Operations (`src/onboarding/blueprints.ts`)
+
+1. **Shareable `.liftoff.json` Multi-Agent Blueprints (`liftoff blueprint list | import <url-or-id> | export --out <file>`):**
+   - Exports and imports multi-agent desks (`schemaVersion: "liftoff.blueprint.v1"`) with zero embedded secrets (`scanForLeakedSecrets()`), prompt-injection and `ALLOW_API_KEY_BILLING` escalation blocks, SSRF-checked URL redirects (`assertSafeExternalUrl()`), canonical key-sorted SHA-256 `integritySha256` verification, and `$0.00/mo` shared-VM co-hosting (`agent/blueprint.manifest.json`).
+   - Five official hosted blueprints:
+     - `https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json` (`ad-spend-guard`, `creative-search-audit`, `landing-page-qa`)
+     - `https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json` (`call-lead-scorer`, `lead-router`)
+     - `https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json` (`revenue-health`, `inbox-vip`, `sla-watchdog`)
+     - `https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json` (`portal-browser-ops`, `web-competitor`)
+     - `https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json` (`pr-incident-triage`, `cross-cli-teamwork-qa`, `nightly-security-audit`)
+2. **Zero-Downtime Cloud Host Migration (`liftoff migrate-host -c <cloud>`):** Enforces `$0.00/mo` billing failsafe (`BillingFailsafeBlockedError`), pauses the prior host timer (`OLD_HOST_TIMER_PAUSED="true"`), and seals `agent.db` + `RUBRIC.md` + `learned_rules` with `AES-256-GCM` (`scrypt` + 12B IV + 16B tag) into mode-`0600` `.agent-data/migration-<cloud>.enc`.
+3. **Tap-to-Reauthenticate Links (`liftoff auth-link <provider>`):** Issues single-use 15-minute `HMAC-SHA256` signed browser renewal URLs (`reauth_links_v1`, `timingSafeEqual`) for Slack, Teams, or Email that refresh credentials straight into `/run/<slug>` RAM `tmpfs`.
+4. **1-Reply Action Undo & `+4h` Outcome Verification (`Reply "Undo act-204"` / `liftoff undo <id>`):** Captures pre-action snapshots and rollback payloads in `action_undo_ledger_v1` and schedules a `+4h` (`240m`) post-action metric verification receipt (`verified` or `degraded`).
+5. **Playbook Backtesting & Conflict Guard (`liftoff replay --rule "..." --days 7`):** Simulates candidate rules read-only across trailing SQLite items and flags `polarity_conflict`, `owner_conflict`, `duplicate`, and `urgentSilencedCount > 0` before live promotion.
+6. **Instant Event Wakeups (`$0` Pre-Filter), Smart Quiet Hours & Weekly ROI Ledger (`liftoff wakeup`, `liftoff quiet-hours`, `liftoff roi --days 7`):** Coalesces signed webhooks with 10-minute SHA-256 dedup, 15s debounce, and `$0` zero-prompt pre-filtering (`estimatedPromptsUsed: 0`), holds non-critical overnight alerts in `quiet_hours_buffer_v1`, and computes factual 7-day operational ROI, `step_cache` savings, and `signalAcceptanceRate`.
+
+## 4. Eleven Ready-to-Run Starter Recipes (`liftoff recipes apply <id>`)
 
 Every starter recipe runs a read-only dry-run Practice Preview first (`0` external messages sent, `$0.00` token spend):
 
@@ -122,6 +138,7 @@ Every starter recipe runs a read-only dry-run Practice Preview first (`0` extern
 8. `web-competitor` (Website & Pricing Watcher): Tracks SHA-256 text diffs across competitor pricing, changelog, and status URLs daily with zero API keys.
 9. `sla-watchdog` (Support Ticket SLA Watchdog): Checks Zendesk, ServiceNow, Intercom, or Linear queues every 15 minutes and alerts Slack or Teams before 60-minute response SLAs breach.
 10. `pr-incident-triage` (Engineering PR & Incident Desk): Coordinates planner, specialist, and QA sub-agents across GitHub PRs, CI failures, and Linear/Jira incidents.
+11. `portal-browser-ops` (Portal & No-API Browser Agent): Extracts invoice, spend, and lead tables from legacy web portals inside an isolated read-only `Xvfb` + Chromium sandbox with `/actions` Reply-to-Approve gates.
 
 ## 5. 12-Layer Security Architecture (`liftoff security-audit`)
 
@@ -142,10 +159,12 @@ Every starter recipe runs a read-only dry-run Practice Preview first (`0` extern
 
 - Overview: https://tntengineering.github.io/liftoff/overview/
 - Quickstart & Onboarding: https://tntengineering.github.io/liftoff/getting-started/
+- Blueprints & Day-2 Ops: https://tntengineering.github.io/liftoff/blueprints-and-day2-ops/
 - Zero-GitHub Org Rollout: https://tntengineering.github.io/liftoff/zero-github-rollout/
 - Subscriptions & Multi-Account Failover: https://tntengineering.github.io/liftoff/subscriptions-and-failover/
 - Team Multiplayer & Playbook: https://tntengineering.github.io/liftoff/multiplayer/
 - Local AI MCP Bridge: https://tntengineering.github.io/liftoff/local-mcp/
+- Computer-Use Browser Agents: https://tntengineering.github.io/liftoff/computer-use/
 - Connectors, SQL & Artifacts: https://tntengineering.github.io/liftoff/connectors-and-artifacts/
 - Multi-Agent Teams & Cross-CLI Teamwork: https://tntengineering.github.io/liftoff/multi-agent-teams/
 - Fleet, Capacity & Cost: https://tntengineering.github.io/liftoff/fleet-and-cost/

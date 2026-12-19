@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "liftoff.blueprint.v1",
+  "id": "paid-media-command-desk",
+  "title": "Paid Media & ROAS Command Desk",
+  "category": "marketing",
+  "tagline": "Co-hosts spend pacing, search waste negative-keyword staging, and paid landing page pixel QA on one $0.00/mo free-tier host.",
+  "summary": "Three coordinated paid-media specialists modeled on agency command desks: an every-4-hour CPA and pacing guard, a weekday search-term waste and creative-fatigue auditor, and an every-2-hour zero-API landing page and GTM/GA4 tag verifier gated by Google Gemini Decision 2.",
+  "author": "LiftOff Blueprints (TNT Growth Ops)",
+  "estimatedMonthlyInfraUsd": 0,
+  "recommendedCloud": "gcp",
+  "quietHours": {
+    "startHour": 22,
+    "endHour": 6
+  },
+  "agents": [
+    {
+      "slug": "ad-spend-guard",
+      "title": "Ad Spend Pacing, CPA & ROAS Guard",
+      "recipeId": "ad-spend-guard",
+      "schedule": "every 4 hours",
+      "channelSummary": "Slack #paid-media-alerts (Reply-to-Approve budget caps and pause actions)",
+      "rubricMarkdown": "# Paid Media Spend, CPA & ROAS Command Rubric\n\n- Flag active Google Ads or Meta Ads campaigns where CPA rises >30% above trailing 7-day baseline, daily budget pace exceeds +25% before 2pm local time, or active ads enter disapproved status as `high` priority (`action_required = true`).\n- Stage pause or daily-cap adjustments in `/actions` for human Reply-to-Approve; never mutate live campaign budgets without operator confirmation.\n- Route paid search anomalies to `@paid-search` and paid social delivery drops to `@paid-social`.\n- Log steady on-target campaigns within baseline ROAS bands as `low` priority (`action_required = false`).",
+      "connectorPresets": [
+        "inbound-webhook",
+        "slack-webhook"
+      ],
+      "judgeId": "gemini-decision-2"
+    },
+    {
+      "slug": "creative-search-audit",
+      "title": "Search Term Waste & Creative Fatigue Digest",
+      "recipeId": "creative-search-audit",
+      "schedule": "weekdays at 8:30am",
+      "channelSummary": "Slack #paid-search and #creative-ops weekday morning digest",
+      "rubricMarkdown": "# Search Query Waste & Creative Fatigue Rubric\n\n- Flag non-converting search queries with >$150 spend and 0 qualified conversions as `high` priority (`action_required = true`) and stage negative-keyword additions.\n- Flag paid social video or static creatives where frequency exceeds 4.2 and week-over-week CTR drops >35% as `high` priority (`action_required = true`) for `@creative-strategist`.\n- Record stable control creatives and brand exact-match terms as `low` priority (`action_required = false`).",
+      "connectorPresets": [
+        "inbound-webhook",
+        "slack-webhook"
+      ],
+      "judgeId": "gemini-decision-2"
+    },
+    {
+      "slug": "landing-page-qa",
+      "title": "Paid Landing Page, Pixel & Form QA",
+      "recipeId": "landing-page-qa",
+      "schedule": "every 2 hours",
+      "channelSummary": "Slack #growth-eng urgent tag or HTTP regression alert",
+      "rubricMarkdown": "# Paid Landing Page, Pixel & Conversion QA Rubric\n\n- Flag HTTP 4xx/5xx responses, missing GTM/GA4/Meta pixel snippets, or removed lead-capture forms on active paid destination URLs as `high` priority (`action_required = true`).\n- Assign broken destination URLs immediately to `@growth-eng` and `@paid-search` so traffic is held until verified.\n- Keep unchanged 200 OK baseline snapshots at `low` priority (`action_required = false`).",
+      "connectorPresets": [
+        "web-diff",
+        "slack-webhook"
+      ],
+      "judgeId": "gemini-decision-2"
+    }
+  ],
+  "exportedAt": "2026-12-19T00:00:00.000Z",
+  "integritySha256": "e01f0a31b72b7c2a8d2d2461b13744a6830260fca6a3924c4c34e9fbf4094b20"
+}

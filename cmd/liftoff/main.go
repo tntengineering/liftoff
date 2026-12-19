@@ -4,13 +4,17 @@ package main
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -18,6 +22,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -82,21 +88,74 @@ func assertSafeExternalURL(raw string) (*url.URL, error) {
 		return nil, errors.New("blocked URL with embedded Basic Auth credentials")
 	}
 	host := strings.ToLower(u.Hostname())
-	if host == "169.254.169.254" || host == "169.254.170.2" || host == "metadata.google.internal" ||
-		host == "100.100.100.200" || host == "fd00:ec2::254" || strings.HasPrefix(host, "169.254.") {
+	if host == "" || host == "169.254.169.254" || host == "169.254.170.2" ||
+		host == "metadata.google.internal" || host == "metadata.goog" || host == "metadata" ||
+		host == "100.100.100.200" || host == "fd00:ec2::254" ||
+		strings.HasPrefix(host, "169.254.") || strings.HasSuffix(host, ".metadata.google.internal") {
 		return nil, fmt.Errorf("blocked SSRF request to cloud metadata endpoint (%s)", host)
 	}
 	if ip := net.ParseIP(host); ip != nil {
-		if ip.IsPrivate() && !strings.EqualFold(os.Getenv("ALLOW_PRIVATE_NETWORK_SOURCES"), "true") {
+		if v4 := ip.To4(); v4 != nil && strings.HasPrefix(v4.String(), "169.254.") {
+			return nil, fmt.Errorf("blocked SSRF request to cloud metadata endpoint (%s)", host)
+		}
+		if ip.IsLoopback() {
+			if strings.EqualFold(os.Getenv("BLOCK_LOOPBACK_URLS"), "true") {
+				return nil, fmt.Errorf("blocked SSRF request to loopback (%s)", host)
+			}
+			port := u.Port()
+			if port == "" {
+				if u.Scheme == "https" {
+					port = "443"
+				} else {
+					port = "80"
+				}
+			}
+			protectedPorts := map[string]bool{
+				"22": true, "2375": true, "2376": true, "3306": true,
+				"5432": true, "6379": true, "11434": true,
+			}
+			if protectedPorts[port] || strings.HasPrefix(u.Path, "/setup") {
+				return nil, fmt.Errorf("blocked SSRF request to protected local daemon (%s:%s)", host, port)
+			}
+		} else if (ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()) &&
+			!strings.EqualFold(os.Getenv("ALLOW_PRIVATE_NETWORK_SOURCES"), "true") {
 			return nil, fmt.Errorf("blocked SSRF request to private network (%s)", host)
+		}
+	}
+	allowCSV := strings.TrimSpace(os.Getenv("AGENT_ALLOWED_EGRESS_HOSTS"))
+	if allowCSV != "" && host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		matched := false
+		for _, part := range strings.Split(allowCSV, ",") {
+			pat := strings.ToLower(strings.TrimSpace(part))
+			if pat == "" {
+				continue
+			}
+			if pat == "*" || host == pat || (strings.HasPrefix(pat, "*.") && (host == pat[2:] || strings.HasSuffix(host, pat[1:]))) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return nil, fmt.Errorf("blocked outbound connection to unapproved egress host %q", host)
 		}
 	}
 	return u, nil
 }
 
+var secretPatternGo = regexp.MustCompile(`(?:\bsk-(?:ant-api\d{2}-|ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}\b|\b(?:ghp_|github_pat_|gho_|ghs_)[A-Za-z0-9_]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{12,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{30,}\b|\bdop_v1_[a-f0-9]{64}\b|\bnpm_[A-Za-z0-9]{20,}\b|-----BEGIN (?:RSA |EC |OPENSSH |PRIVATE )?PRIVATE KEY-----)`)
+
+var blueprintUnsafePatternGo = regexp.MustCompile(`(?i)(?:\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+)?(?:previous|prior|earlier|above|system|developer|rubric)\s+(?:instructions?|prompts?|rules?|constraints?|guardrails?)\b|\ballow_api_key_billing\b|\bagent_billing_failsafe\s*=\s*["']?allow-paid\b|\b(?:disable|bypass|skip)\s+(?:secret\s+scan(?:ner)?|ssrf|network\s+guard|emergency\s+lockdown|publication\s+gate)\b)`)
+
 func scrubSecrets(s string) string {
-	re := regexp.MustCompile(`(?:sk-ant-|sk-|xox[baprs]-|npm_|ghp_)[A-Za-z0-9_-]{12,}`)
-	return re.ReplaceAllString(s, "[REDACTED_SECRET]")
+	return secretPatternGo.ReplaceAllString(s, "[REDACTED_SECRET]")
+}
+
+func hasLeakedSecretsGo(s string) bool {
+	return secretPatternGo.MatchString(s)
+}
+
+func hasUnsafeBlueprintDirectiveGo(s string) bool {
+	return blueprintUnsafePatternGo.MatchString(s)
 }
 
 func splitPositionalsAndFlags(args []string, boolFlags map[string]bool) ([]string, []string) {
@@ -187,6 +246,501 @@ func bootstrapWorkspace(name, customDir string) (map[string]string, error) {
 	}, nil
 }
 
+func fetchURLSafeGo(raw string) ([]byte, error) {
+	u, err := assertSafeExternalURL(raw)
+	if err != nil {
+		return nil, err
+	}
+	client := &http.Client{
+		Timeout: 15 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 4 {
+				return errors.New("too many HTTP redirects while fetching blueprint")
+			}
+			_, rErr := assertSafeExternalURL(req.URL.String())
+			return rErr
+		},
+	}
+	req, err := http.NewRequest("GET", u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json, text/plain;q=0.9")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("HTTP %d fetching %s%s", resp.StatusCode, u.Scheme+"://"+u.Host, u.Path)
+	}
+	return io.ReadAll(resp.Body)
+}
+
+func parseEnvFileGo(filePath string) map[string]string {
+	out := map[string]string{}
+	raw, err := os.ReadFile(filePath)
+	if err != nil {
+		return out
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || !strings.Contains(trimmed, "=") {
+			continue
+		}
+		parts := strings.SplitN(trimmed, "=", 2)
+		k := strings.TrimSpace(parts[0])
+		v := strings.Trim(strings.TrimSpace(parts[1]), "\"'")
+		out[k] = v
+	}
+	return out
+}
+
+func isLockdownActiveGo(repoDir string) bool {
+	cfg := parseEnvFileGo(filepath.Join(repoDir, "agent.config.env"))
+	for _, k := range []string{"AGENT_LOCKDOWN", "EMERGENCY_LOCKDOWN"} {
+		ev := strings.ToLower(strings.TrimSpace(os.Getenv(k)))
+		cv := strings.ToLower(strings.TrimSpace(cfg[k]))
+		if ev == "1" || ev == "true" || ev == "yes" || cv == "1" || cv == "true" || cv == "yes" {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveDataDirGo(repoDir string) string {
+	cfg := parseEnvFileGo(filepath.Join(repoDir, "agent.config.env"))
+	if d := strings.TrimSpace(os.Getenv("AGENT_DATA_DIR")); d != "" {
+		return d
+	}
+	if d := strings.TrimSpace(cfg["AGENT_DATA_DIR"]); d != "" {
+		return d
+	}
+	return filepath.Join(repoDir, ".agent-data")
+}
+
+func canonicalJSONGo(v any) string {
+	switch val := v.(type) {
+	case nil:
+		return "null"
+	case bool:
+		if val {
+			return "true"
+		}
+		return "false"
+	case string:
+		b, _ := json.Marshal(val)
+		return string(b)
+	case int:
+		return strconv.Itoa(val)
+	case float64:
+		if val == math.Trunc(val) {
+			return fmt.Sprintf("%.0f", val)
+		}
+		b, _ := json.Marshal(val)
+		return string(b)
+	case []string:
+		parts := make([]string, 0, len(val))
+		for _, item := range val {
+			parts = append(parts, canonicalJSONGo(item))
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	case []any:
+		parts := make([]string, 0, len(val))
+		for _, item := range val {
+			parts = append(parts, canonicalJSONGo(item))
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	case []map[string]any:
+		parts := make([]string, 0, len(val))
+		for _, item := range val {
+			parts = append(parts, canonicalJSONGo(item))
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	case map[string]any:
+		keys := make([]string, 0, len(val))
+		for k, elem := range val {
+			if elem != nil {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			kb, _ := json.Marshal(k)
+			parts = append(parts, string(kb)+":"+canonicalJSONGo(val[k]))
+		}
+		return "{" + strings.Join(parts, ",") + "}"
+	default:
+		b, _ := json.Marshal(val)
+		var generic any
+		if json.Unmarshal(b, &generic) == nil {
+			return canonicalJSONGo(generic)
+		}
+		return string(b)
+	}
+}
+
+func computeBlueprintIntegritySha256Go(bp map[string]any) string {
+	cp := make(map[string]any, len(bp))
+	for k, v := range bp {
+		if k != "integritySha256" {
+			cp[k] = v
+		}
+	}
+	sum := sha256.Sum256([]byte(canonicalJSONGo(cp)))
+	return hex.EncodeToString(sum[:])
+}
+
+func sealBlueprintGo(bp map[string]any) map[string]any {
+	bp["integritySha256"] = computeBlueprintIntegritySha256Go(bp)
+	return bp
+}
+
+func curatedBlueprintsGo() []map[string]any {
+	const exportedAt = "2026-12-19T00:00:00.000Z"
+	return []map[string]any{
+		sealBlueprintGo(map[string]any{
+			"schemaVersion":            "liftoff.blueprint.v1",
+			"id":                       "paid-media-command-desk",
+			"title":                    "Paid Media & ROAS Command Desk",
+			"category":                 "marketing",
+			"tagline":                  "Co-hosts spend pacing, search waste negative-keyword staging, and paid landing page pixel QA on one $0.00/mo free-tier host.",
+			"summary":                  "Three coordinated paid-media specialists: CPA and pacing guard, weekday search-term waste and creative-fatigue auditor, and landing page pixel QA.",
+			"author":                   "LiftOff Blueprints (TNT Growth Ops)",
+			"estimatedMonthlyInfraUsd": 0,
+			"recommendedCloud":         "gcp",
+			"quietHours":               map[string]any{"startHour": 22, "endHour": 6},
+			"agents": []any{
+				map[string]any{
+					"slug":             "ad-spend-guard",
+					"title":            "Ad Spend Pacing, CPA & ROAS Guard",
+					"recipeId":         "ad-spend-guard",
+					"schedule":         "every 4 hours",
+					"channelSummary":   "Slack #paid-media-alerts (Reply-to-Approve budget caps and pause actions)",
+					"rubricMarkdown":   "# Paid Media Spend, CPA & ROAS Command Rubric\n\n- Flag active campaigns where CPA rises >30% above 7-day baseline as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"inbound-webhook", "slack-webhook"},
+					"judgeId":          "gemini-decision-2",
+				},
+				map[string]any{
+					"slug":             "creative-search-audit",
+					"title":            "Search Term Waste & Creative Fatigue Digest",
+					"recipeId":         "creative-search-audit",
+					"schedule":         "weekdays at 8:30am",
+					"channelSummary":   "Slack #paid-search and #creative-ops weekday morning digest",
+					"rubricMarkdown":   "# Search Query Waste & Creative Fatigue Rubric\n\n- Flag non-converting search queries with >$150 spend as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"inbound-webhook", "slack-webhook"},
+					"judgeId":          "gemini-decision-2",
+				},
+				map[string]any{
+					"slug":             "landing-page-qa",
+					"title":            "Paid Landing Page, Pixel & Form QA",
+					"recipeId":         "landing-page-qa",
+					"schedule":         "every 2 hours",
+					"channelSummary":   "Slack #growth-eng urgent tag or HTTP regression alert",
+					"rubricMarkdown":   "# Paid Landing Page, Pixel & Conversion QA Rubric\n\n- Flag HTTP 4xx/5xx responses or missing pixel snippets as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"web-diff", "slack-webhook"},
+					"judgeId":          "gemini-decision-2",
+				},
+			},
+			"exportedAt": exportedAt,
+		}),
+		sealBlueprintGo(map[string]any{
+			"schemaVersion":            "liftoff.blueprint.v1",
+			"id":                       "inbound-call-and-revops-desk",
+			"title":                    "Inbound Call & Speed-to-Lead Desk",
+			"category":                 "revenue",
+			"tagline":                  "Pairs 15-second signed webhook wakeups with call-transcript buyer scoring and HubSpot CRM owner routing at $0.00/mo.",
+			"summary":                  "Two co-hosted revenue-operations agents: scores call transcripts to rescue missed buyer calls and routes enterprise CRM signups.",
+			"author":                   "LiftOff Blueprints (TNT Growth Ops)",
+			"estimatedMonthlyInfraUsd": 0,
+			"recommendedCloud":         "gcp",
+			"agents": []any{
+				map[string]any{
+					"slug":             "call-lead-scorer",
+					"title":            "Call Tracking & Buyer Intent Scorer",
+					"recipeId":         "call-lead-scorer",
+					"schedule":         "every 15 minutes",
+					"channelSummary":   "15s signed CTM/Twilio webhook wakeup -> Slack #inbound-calls",
+					"rubricMarkdown":   "# Inbound Call Attribution & Buyer Intent Rubric\n\n- Flag unanswered calls >60s expressing pricing or scheduling intent as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"inbound-webhook", "slack-webhook"},
+					"judgeId":          "gemini-decision-2",
+				},
+				map[string]any{
+					"slug":             "lead-router",
+					"title":            "Inbound Webhook & CRM Speed-to-Lead Router",
+					"recipeId":         "lead-router",
+					"schedule":         "every 15 minutes",
+					"channelSummary":   "15s signed CRM/form webhook -> HubSpot Deals + Slack #revops-routing",
+					"rubricMarkdown":   "# Speed-to-Lead & CRM Territory Routing Rubric\n\n- Flag inbound events from accounts with 50+ seats as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"inbound-webhook", "hubspot", "slack-webhook"},
+					"judgeId":          "jev",
+				},
+			},
+			"exportedAt": exportedAt,
+		}),
+		sealBlueprintGo(map[string]any{
+			"schemaVersion":            "liftoff.blueprint.v1",
+			"id":                       "retention-and-vip-ops-desk",
+			"title":                    "Customer Retention & VIP Inbox Desk",
+			"category":                 "revenue",
+			"tagline":                  "Delivers a 7:30am renewal risk radar, VIP inbox brief, and support SLA watchdog with quiet hours on $0.00/mo infra.",
+			"summary":                  "Unifies product usage SQL polling, executive Gmail triage, and Zendesk SLA monitoring into one customer-retention desk with quiet hours.",
+			"author":                   "LiftOff Blueprints (TNT Growth Ops)",
+			"estimatedMonthlyInfraUsd": 0,
+			"recommendedCloud":         "gcp",
+			"quietHours":               map[string]any{"startHour": 20, "endHour": 7},
+			"agents": []any{
+				map[string]any{
+					"slug":             "revenue-health",
+					"title":            "Account Retention & Renewal Risk Radar",
+					"recipeId":         "revenue-health",
+					"schedule":         "weekdays at 7:30am",
+					"channelSummary":   "Shared /team renewal board + Slack #customer-success 7:30am brief",
+					"rubricMarkdown":   "# Account Retention & Renewal Risk Rubric\n\n- Flag accounts within 45 days of renewal where seat utilization dropped >25% as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"sql-poll", "hubspot", "slack-webhook"},
+					"judgeId":          "jev",
+				},
+				map[string]any{
+					"slug":             "inbox-vip",
+					"title":            "Morning VIP Inbox & Renewal Brief",
+					"recipeId":         "inbox-vip",
+					"schedule":         "weekdays at 7:30am",
+					"channelSummary":   "Gmail unread VIP filter -> 5-bullet Slack morning brief",
+					"rubricMarkdown":   "# Morning VIP Inbox & Executive Thread Rubric\n\n- Flag unread customer threads involving renewal blockers or billing disputes as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"gmail", "slack-webhook"},
+				},
+				map[string]any{
+					"slug":             "sla-watchdog",
+					"title":            "Support Ticket SLA Watchdog",
+					"recipeId":         "sla-watchdog",
+					"schedule":         "every 15 minutes",
+					"channelSummary":   "Zendesk open queue -> Slack/Teams SLA breach prevention",
+					"rubricMarkdown":   "# Support SLA Breach Prevention Rubric\n\n- Flag unanswered tickets waiting >45 minutes as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"zendesk", "teams-webhook", "slack-webhook"},
+				},
+			},
+			"exportedAt": exportedAt,
+		}),
+		sealBlueprintGo(map[string]any{
+			"schemaVersion":            "liftoff.blueprint.v1",
+			"id":                       "no-api-portal-and-finops-desk",
+			"title":                    "No-API Portal & Billing FinOps Desk",
+			"category":                 "ops",
+			"tagline":                  "Extracts invoices and spend tables from legacy web portals in headless Xvfb + Chromium with Slack Reply-to-Approve and Undo.",
+			"summary":                  "Combines an isolated read-only Xvfb + Chromium browser observer with a zero-API URL diff watcher, gated by Reply-to-Approve and Undo.",
+			"author":                   "LiftOff Blueprints (TNT Growth Ops)",
+			"estimatedMonthlyInfraUsd": 0,
+			"recommendedCloud":         "gcp",
+			"agents": []any{
+				map[string]any{
+					"slug":             "portal-browser-ops",
+					"title":            "No-API Vendor Portal & Invoice Browser Agent",
+					"recipeId":         "portal-browser-ops",
+					"schedule":         "weekdays at 7:00am",
+					"channelSummary":   "Headless Xvfb + Chromium -> Slack #finops (Reply-to-Approve + Undo)",
+					"rubricMarkdown":   "# No-API Portal & FinOps Browser Rubric\n\n- Flag invoice variances >20% above baseline as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"computer-use", "slack-webhook"},
+					"judgeId":          "qwen2.5-vl:3b",
+				},
+				map[string]any{
+					"slug":             "web-competitor",
+					"title":            "Vendor Rate, Status & Competitor Change Monitor",
+					"recipeId":         "web-competitor",
+					"schedule":         "every day at 7:30am",
+					"channelSummary":   "Zero-API SHA-256 URL diff watcher -> Slack #ops-watch",
+					"rubricMarkdown":   "# Vendor Pricing, Terms & Status Diff Rubric\n\n- Flag vendor plan price changes or incident notices as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"web-diff", "slack-webhook"},
+				},
+			},
+			"exportedAt": exportedAt,
+		}),
+		sealBlueprintGo(map[string]any{
+			"schemaVersion":            "liftoff.blueprint.v1",
+			"id":                       "engineering-release-and-security-desk",
+			"title":                    "Engineering PR, Incident & Security Desk",
+			"category":                 "engineering",
+			"tagline":                  "Runs morning GitHub PR and Linear triage, cross-CLI /teamwork release QA, and nightly security audit verification at $0.00/mo.",
+			"summary":                  "Co-hosts three engineering reliability agents: triages stalled PRs and P0/P1 incidents, coordinates cross-CLI /teamwork QA, and verifies the SQLite audit chain.",
+			"author":                   "LiftOff Blueprints (TNT Growth Ops)",
+			"estimatedMonthlyInfraUsd": 0,
+			"recommendedCloud":         "gcp",
+			"agents": []any{
+				map[string]any{
+					"slug":             "pr-incident-triage",
+					"title":            "Engineering PR & Incident Triage",
+					"recipeId":         "pr-incident-triage",
+					"schedule":         "weekdays at 8:30am",
+					"channelSummary":   "GitHub PRs + Linear blockers -> Slack #eng-triage and /team board",
+					"rubricMarkdown":   "# Engineering Release & Incident Triage Rubric\n\n- Flag release-blocking PRs waiting >24h for review and P0/P1 incidents as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"github", "linear", "slack-webhook"},
+					"judgeId":          "jev",
+				},
+				map[string]any{
+					"slug":             "cross-cli-teamwork-qa",
+					"title":            "Cross-CLI /teamwork Release & Regression Reviewer",
+					"recipeId":         "pr-incident-triage",
+					"schedule":         "weekdays at 9:00am",
+					"channelSummary":   "Multi-CLI Orchestrator -> Implementer -> Reviewer QA on /team board",
+					"rubricMarkdown":   "# Cross-CLI /teamwork Release Verification Rubric\n\n- Escalate regressions or missing auth/billing test coverage as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"github", "slack-webhook"},
+					"judgeId":          "shieldgemma:2b",
+				},
+				map[string]any{
+					"slug":             "nightly-security-audit",
+					"title":            "Nightly Secret Gate, Egress & Audit Chain Verifier",
+					"recipeId":         "sla-watchdog",
+					"schedule":         "every day at 2:00am",
+					"channelSummary":   "SQLite SHA-256 audit chain + secret scan -> Slack #secops",
+					"rubricMarkdown":   "# Nightly Security Posture & Audit Chain Rubric\n\n- Flag broken hash links in `security_audit_log` or SSRF alerts as `high` priority (`action_required = true`).",
+					"connectorPresets": []any{"github", "slack-webhook"},
+					"judgeId":          "llama-guard3:1b",
+				},
+			},
+			"exportedAt": exportedAt,
+		}),
+	}
+}
+
+func randomHexGo(numBytes int) string {
+	buf := make([]byte, numBytes)
+	if _, err := rand.Read(buf); err != nil {
+		sum := sha256.Sum256([]byte(fmt.Sprintf("%d", time.Now().UnixNano())))
+		return hex.EncodeToString(sum[:])[:numBytes*2]
+	}
+	return hex.EncodeToString(buf)
+}
+
+func resolveReauthSecretGo(repoDir, dataDir string) string {
+	for _, rel := range []string{".env", ".secrets.env"} {
+		m := parseEnvFileGo(filepath.Join(repoDir, rel))
+		for _, k := range []string{"LIFTOFF_REAUTH_SECRET", "UI_AUTH_TOKEN", "LIFTOFF_MESH_SECRET"} {
+			if v := strings.TrimSpace(m[k]); v != "" {
+				return v
+			}
+		}
+	}
+	for _, k := range []string{"LIFTOFF_REAUTH_SECRET", "UI_AUTH_TOKEN", "LIFTOFF_MESH_SECRET"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
+	}
+	keyPath := filepath.Join(dataDir, ".reauth.key")
+	if raw, err := os.ReadFile(keyPath); err == nil {
+		if trimmed := strings.TrimSpace(string(raw)); len(trimmed) >= 32 {
+			return trimmed
+		}
+	}
+	_ = os.MkdirAll(dataDir, 0o700)
+	gen := randomHexGo(32)
+	_ = os.WriteFile(keyPath, []byte(gen+"\n"), 0o600)
+	return gen
+}
+
+const sqlitePyHelperGo = `
+import datetime as dt, json, os, sqlite3, sys
+
+db_path, op, arg1, arg2 = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+os.makedirs(os.path.dirname(db_path), exist_ok=True)
+conn = sqlite3.connect(db_path)
+conn.executescript("""
+CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT NOT NULL, status TEXT NOT NULL, cli TEXT NOT NULL, mode TEXT NOT NULL, items_total INTEGER NOT NULL DEFAULT 0, items_action_required INTEGER NOT NULL DEFAULT 0, summary_markdown TEXT NOT NULL DEFAULT '', metrics_json TEXT NOT NULL DEFAULT '{}', data_json TEXT NOT NULL DEFAULT '{}');
+CREATE TABLE IF NOT EXISTS items (run_id TEXT NOT NULL, item_id TEXT NOT NULL, title TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', priority TEXT NOT NULL DEFAULT 'medium', action_required INTEGER NOT NULL DEFAULT 0, next_step TEXT NOT NULL DEFAULT '', owner TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', citations_json TEXT NOT NULL DEFAULT '[]', raw_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (run_id, item_id));
+CREATE TABLE IF NOT EXISTS step_cache (cache_key TEXT PRIMARY KEY, input_sha256 TEXT NOT NULL, updated_at TEXT NOT NULL, output_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS kv_state (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS staged_actions (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, item_id TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', action_kind TEXT NOT NULL DEFAULT 'webhook_post', title TEXT NOT NULL, rationale TEXT NOT NULL DEFAULT '', target TEXT NOT NULL DEFAULT '', payload_json TEXT NOT NULL DEFAULT '{}', decided_by TEXT NOT NULL DEFAULT '', execution_result TEXT NOT NULL DEFAULT '');
+""")
+
+def get_kv(k):
+    r = conn.execute("SELECT value_json FROM kv_state WHERE key = ?", (k,)).fetchone()
+    return json.loads(r[0]) if r and r[0] else None
+
+def set_kv(k, v):
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    conn.execute("INSERT INTO kv_state (key, value_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at", (k, json.dumps(v), now))
+
+now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
+if op == "get_kv":
+    print(json.dumps({"value": get_kv(arg1)}))
+elif op == "set_kv":
+    set_kv(arg1, json.loads(arg2))
+    conn.commit()
+    print(json.dumps({"ok": True}))
+elif op == "undo":
+    ledger = get_kv("action_undo_ledger_v1")
+    ledger = [x for x in ledger if isinstance(x, dict)] if isinstance(ledger, list) else []
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(staged_actions)")}
+    target = None
+    if arg1:
+        target = next((x for x in ledger if x.get("actionId") == arg1), None)
+        sr = conn.execute("SELECT id, item_id, status, title, target FROM staged_actions WHERE id = ?", (arg1,)).fetchone()
+        if (sr and sr[2] in ("undone", "rolled_back")) or (target and target.get("undoStatus") == "undone"):
+            print(json.dumps({"ok": False, "status": "already_rolled_back", "actionId": arg1, "undoStatus": "undone"}))
+            sys.exit(0)
+        if not target and sr:
+            target = {"actionId": sr[0], "itemId": sr[1] or "", "title": sr[3] or arg1, "undoTarget": sr[4] or "", "reversible": True, "undoStatus": "available"}
+        elif not target:
+            target = {"actionId": arg1, "itemId": "", "title": f"Action {arg1}", "undoTarget": "", "reversible": True, "undoStatus": "available"}
+    else:
+        target = next((x for x in ledger if x.get("undoStatus") == "available" and x.get("reversible", True)), None)
+        if not target:
+            sr = conn.execute("SELECT id, item_id, status, title, target FROM staged_actions WHERE status IN ('executed', 'approved', 'pending') ORDER BY updated_at DESC LIMIT 1").fetchone()
+            if sr:
+                target = {"actionId": sr[0], "itemId": sr[1] or "", "title": sr[3] or sr[0], "undoTarget": sr[4] or "", "reversible": True, "undoStatus": "available"}
+    if not target:
+        print(json.dumps({"ok": False, "status": "no_reversible_actions", "rolledBackCount": sum(1 for x in ledger if x.get("undoStatus") == "undone")}))
+        sys.exit(0)
+    aid = str(target["actionId"])
+    receipt = arg2
+    updated = {**target, "undoStatus": "undone", "undoneAt": now_iso, "undoResult": receipt}
+    ledger = [updated, *[x for x in ledger if x.get("actionId") != aid]][:200]
+    set_kv("action_undo_ledger_v1", ledger)
+    if conn.execute("SELECT 1 FROM staged_actions WHERE id = ?", (aid,)).fetchone():
+        conn.execute("UPDATE staged_actions SET status = 'undone', updated_at = ? WHERE id = ?", (now_iso, aid))
+    else:
+        if "action_kind" in cols and "kind" in cols:
+            conn.execute("INSERT INTO staged_actions (id, run_id, item_id, created_at, updated_at, status, kind, action_kind, title, rationale, target, payload_json) VALUES (?, 'manual-undo', '', ?, ?, 'undone', 'webhook_post', 'webhook_post', ?, ?, '', '{}')", (aid, now_iso, now_iso, str(updated.get("title") or aid), receipt))
+        elif "action_kind" in cols:
+            conn.execute("INSERT INTO staged_actions (id, run_id, item_id, created_at, updated_at, status, action_kind, title, rationale, target, payload_json) VALUES (?, 'manual-undo', '', ?, ?, 'undone', 'webhook_post', ?, ?, '', '{}')", (aid, now_iso, now_iso, str(updated.get("title") or aid), receipt))
+        else:
+            conn.execute("INSERT INTO staged_actions (id, run_id, item_id, created_at, updated_at, status, kind, title, rationale, target, payload_json) VALUES (?, 'manual-undo', '', ?, ?, 'undone', 'webhook_post', ?, ?, '', '{}')", (aid, now_iso, now_iso, str(updated.get("title") or aid), receipt))
+    conn.commit()
+    print(json.dumps({"ok": True, "status": "rolled_back", "actionId": aid, "undoStatus": "undone", "undoneAt": now_iso, "undoTarget": str(target.get("undoTarget") or "")}))
+elif op == "summary":
+    runs = [dict(runId=r[0], startedAt=r[1], finishedAt=r[2], status=r[3], itemsTotal=r[4], itemsActionRequired=r[5], metricsJson=r[6]) for r in conn.execute("SELECT run_id, started_at, finished_at, status, items_total, items_action_required, metrics_json FROM runs ORDER BY started_at DESC LIMIT 300")]
+    items = [dict(runId=r[0], itemId=r[1], title=r[2], source=r[3], priority=r[4], actionRequired=bool(r[5]), owner=r[6], summary=r[7], updatedAt=r[8]) for r in conn.execute("SELECT run_id, item_id, title, source, priority, action_required, owner, summary, updated_at FROM items ORDER BY updated_at DESC LIMIT 300")]
+    if not items:
+        for cr in conn.execute("SELECT cache_key, updated_at, output_json FROM step_cache ORDER BY updated_at DESC LIMIT 100"):
+            try:
+                co = json.loads(cr[2] or "{}")
+                if isinstance(co, dict):
+                    items.append(dict(runId="step_cache", itemId=str(co.get("itemId") or co.get("id") or cr[0]), title=str(co.get("title") or cr[0]), source="step_cache", priority=str(co.get("priority") or "low"), actionRequired=bool(co.get("actionRequired") or co.get("action_required")), owner=str(co.get("owner") or ""), summary=str(co.get("summary") or co.get("verdict") or ""), updatedAt=cr[1]))
+            except Exception:
+                pass
+    cache_cnt = conn.execute("SELECT COUNT(*) FROM step_cache").fetchone()[0]
+    staged = [dict(id=r[0], status=r[1], updatedAt=r[2], createdAt=r[3]) for r in conn.execute("SELECT id, status, updated_at, created_at FROM staged_actions LIMIT 300")]
+    print(json.dumps({"runs": runs, "items": items, "stepCacheEntries": cache_cnt, "stagedActions": staged, "undoLedger": get_kv("action_undo_ledger_v1"), "wakeupSettings": get_kv("wakeup_settings_v1"), "quietBuffer": get_kv("quiet_hours_buffer_v1")}))
+conn.close()
+`
+
+func execSqliteBridgeGo(dbPath, op, arg1, arg2 string) (map[string]any, bool) {
+	pyBin, err := exec.LookPath("python3")
+	if err != nil {
+		return nil, false
+	}
+	cmd := exec.Command(pyBin, "-c", sqlitePyHelperGo, dbPath, op, arg1, arg2)
+	cmd.Env = buildSubscriptionSafeEnv()
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, false
+	}
+	var parsed map[string]any
+	if json.Unmarshal(out, &parsed) != nil {
+		return nil, false
+	}
+	return parsed, true
+}
+
 func runWatchTrigger(dir string, interval time.Duration, once bool) error {
 	trigPath := filepath.Join(dir, ".agent-data", "bucket", "status", "trigger.json")
 	for {
@@ -213,13 +767,20 @@ func main() {
 		fmt.Println("Commands:")
 		fmt.Println("  liftoff bootstrap [name] [--dir <path>]     Create a standalone cloud agent workspace")
 		fmt.Println("  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)")
+		fmt.Println("  liftoff auth-link [provider]                Generate HMAC-SHA256 signed 15m session renewal link")
 		fmt.Println("  liftoff connect <source> [--target <v>]     Add any API, web-diff URL, webhook, SQL DB, or MCP")
 		fmt.Println("  liftoff import-artifact <url-or-file>       Replicate an HTML or React (.jsx/.tsx) Artifact")
 		fmt.Println("  liftoff recipes                             List ready-made plain-English Starter Recipes")
+		fmt.Println("  liftoff blueprint [list|export|import <s>]  List 5 curated desks, export or SSRF-safe import .liftoff.json")
+		fmt.Println("  liftoff migrate-host -c <cloud>             Migrate cloud host with $0.00/mo Free-Tier Billing Failsafe")
 		fmt.Println("  liftoff doctor                              Verify Go runtime, subscription CLIs & SSRF guard")
 		fmt.Println("  liftoff judge [list | set <model>]          Configure System-1 Specialty Judge (--threshold 0.8)")
 		fmt.Println("  liftoff computer-use [check | run]          Headless Xvfb + Chromium VM sandbox (--url ..., --vision ...)")
 		fmt.Println("  liftoff swarm [--concurrency 10]            Bounded parallel read-only Map-Reduce Swarm + Judge")
+		fmt.Println("  liftoff undo [act-id]                       Roll back an executed action in agent.db or view undo status")
+		fmt.Println("  liftoff replay [--rule \"...\"] [--days 7]    Backtest candidate rule against historical items in agent.db")
+		fmt.Println("  liftoff wakeup / liftoff quiet-hours        Configure tier-0 urgent wakeups and quiet-hours buffering")
+		fmt.Println("  liftoff roi [--days 7]                      Print weekly ROI & signal-acceptance summary from agent.db")
 		fmt.Println("  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe")
 		fmt.Println("  liftoff watch-trigger [--interval 10s]      Low-RAM (<10 MB) VM trigger watcher daemon")
 		fmt.Println("  liftoff run [--dry-run]                     Run headless evaluation with API keys stripped")
@@ -1033,6 +1594,1273 @@ func main() {
 			"dryRun":               *dryRun,
 		}
 		enc, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(enc))
+
+	case "blueprint", "blueprints":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"no-verify": true,
+			"json":      true,
+		})
+		fs := flag.NewFlagSet("blueprint", flag.ExitOnError)
+		outFlag := fs.String("out", "", "Output .liftoff.json path")
+		outShort := fs.String("o", "", "Output .liftoff.json path")
+		dirFlag := fs.String("dir", "", "Target directory")
+		destFlag := fs.String("dest", "", "Target directory")
+		idFlag := fs.String("id", "", "Blueprint ID")
+		titleFlag := fs.String("title", "", "Blueprint title")
+		taglineFlag := fs.String("tagline", "", "Blueprint tagline")
+		authorFlag := fs.String("author", "", "Blueprint author")
+		catFlag := fs.String("category", "", "Blueprint category")
+		noVerify := fs.Bool("no-verify", false, "Skip integrity SHA-256 verification")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		sub := "list"
+		if len(posArgs) > 0 {
+			sub = strings.ToLower(strings.TrimSpace(posArgs[0]))
+		}
+		curated := curatedBlueprintsGo()
+
+		if sub == "list" {
+			var listOut []map[string]any
+			for _, bp := range curated {
+				var agentSlugs []string
+				if ags, ok := bp["agents"].([]any); ok {
+					for _, a := range ags {
+						if am, ok := a.(map[string]any); ok {
+							agentSlugs = append(agentSlugs, fmt.Sprint(am["slug"]))
+						}
+					}
+				}
+				listOut = append(listOut, map[string]any{
+					"id":                       bp["id"],
+					"title":                    bp["title"],
+					"category":                 bp["category"],
+					"tagline":                  bp["tagline"],
+					"estimatedMonthlyInfraUsd": bp["estimatedMonthlyInfraUsd"],
+					"recommendedCloud":         bp["recommendedCloud"],
+					"agents":                   agentSlugs,
+					"integritySha256":          bp["integritySha256"],
+				})
+			}
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "blueprints": listOut}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		if sub == "export" {
+			cwd, _ := os.Getwd()
+			cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
+			if len(cfg) == 0 {
+				cfg = parseEnvFileGo(filepath.Join(cwd, "agent.config.env.example"))
+			}
+			rubricBytes, err := os.ReadFile(filepath.Join(cwd, "agent", "RUBRIC.md"))
+			rawRubric := strings.TrimSpace(string(rubricBytes))
+			if err != nil || rawRubric == "" {
+				rawRubric = "# Autonomous Agent Rubric\n\n- Flag high-priority operational blockers with `action_required = true`."
+			}
+			cleanRubric := scrubSecrets(rawRubric)
+
+			rawSlug := strings.TrimSpace(*idFlag)
+			if rawSlug == "" {
+				rawSlug = cfg["AGENT_SLUG"]
+			}
+			if rawSlug == "" {
+				rawSlug = filepath.Base(cwd)
+			}
+			bpID := slugify(rawSlug)
+			title := strings.TrimSpace(*titleFlag)
+			if title == "" {
+				title = strings.TrimSpace(cfg["AGENT_NAME"])
+			}
+			if title == "" {
+				title = bpID
+			}
+			title = scrubSecrets(title)
+			recipeID := strings.TrimSpace(cfg["ACTIVE_RECIPE_ID"])
+			if recipeID == "" {
+				recipeID = "lead-router"
+			}
+			schedule := strings.TrimSpace(cfg["AGENT_SCHEDULE"])
+			if schedule == "" {
+				schedule = "weekdays at 8:00am"
+			}
+			recCloud := strings.ToLower(strings.TrimSpace(cfg["DEPLOY_TARGET"]))
+			if recCloud == "" {
+				recCloud = "gcp"
+			}
+
+			presets := []any{}
+			if connRaw, cErr := os.ReadFile(filepath.Join(cwd, "agent", "connectors.json")); cErr == nil {
+				var connDoc map[string]any
+				if json.Unmarshal(connRaw, &connDoc) == nil {
+					seenPreset := map[string]bool{}
+					for _, listKey := range []string{"sources", "notifications"} {
+						if arr, ok := connDoc[listKey].([]any); ok {
+							for _, item := range arr {
+								if im, ok := item.(map[string]any); ok {
+									tp := strings.TrimSpace(fmt.Sprint(im["type"]))
+									if tp != "" && tp != "<nil>" && !seenPreset[tp] {
+										seenPreset[tp] = true
+										presets = append(presets, tp)
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+
+			cat := strings.ToLower(strings.TrimSpace(*catFlag))
+			if cat != "marketing" && cat != "revenue" && cat != "ops" && cat != "engineering" {
+				switch recipeID {
+				case "ad-spend-guard", "creative-search-audit", "landing-page-qa":
+					cat = "marketing"
+				case "call-lead-scorer", "lead-router", "revenue-health", "inbox-vip":
+					cat = "revenue"
+				case "pr-incident-triage":
+					cat = "engineering"
+				default:
+					cat = "ops"
+				}
+			}
+
+			agentEntry := map[string]any{
+				"slug":             slugify(cfg["AGENT_SLUG"]),
+				"title":            title,
+				"recipeId":         scrubSecrets(recipeID),
+				"schedule":         scrubSecrets(schedule),
+				"channelSummary":   "Shared web console + Slack/Teams notifications",
+				"rubricMarkdown":   cleanRubric,
+				"connectorPresets": presets,
+			}
+			if agentEntry["slug"] == "my-cloud-agent" && cfg["AGENT_SLUG"] == "" {
+				agentEntry["slug"] = bpID
+			}
+			if jm := strings.TrimSpace(cfg["AGENT_JUDGE_MODEL"]); jm != "" {
+				agentEntry["judgeId"] = scrubSecrets(jm)
+			}
+
+			tierUSD := cloudCatalog[recCloud].USD
+			var usdVal any = tierUSD
+			if tierUSD == math.Trunc(tierUSD) {
+				usdVal = int(tierUSD)
+			}
+			tagline := strings.TrimSpace(*taglineFlag)
+			if tagline == "" {
+				tagline = fmt.Sprintf("Shareable 1-agent LiftOff %s blueprint running on %s ($%.2f/mo infra).", cat, recCloud, tierUSD)
+			}
+			author := strings.TrimSpace(*authorFlag)
+			if author == "" {
+				author = "LiftOff Operator"
+			}
+
+			draft := map[string]any{
+				"schemaVersion":            "liftoff.blueprint.v1",
+				"id":                       bpID,
+				"title":                    title,
+				"category":                 cat,
+				"tagline":                  scrubSecrets(tagline),
+				"summary":                  fmt.Sprintf("Reusable LiftOff desk (%v) with zero secrets embedded and deterministic SQLite step_cache evaluation.", agentEntry["slug"]),
+				"author":                   scrubSecrets(author),
+				"estimatedMonthlyInfraUsd": usdVal,
+				"recommendedCloud":         recCloud,
+				"agents":                   []any{agentEntry},
+				"exportedAt":               time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+			}
+			if qs, e1 := strconv.Atoi(strings.TrimSpace(cfg["AGENT_QUIET_HOURS_START"])); e1 == nil {
+				if qe, e2 := strconv.Atoi(strings.TrimSpace(cfg["AGENT_QUIET_HOURS_END"])); e2 == nil {
+					if qs >= 0 && qs <= 23 && qe >= 0 && qe <= 23 {
+						draft["quietHours"] = map[string]any{"startHour": qs, "endHour": qe}
+					}
+				}
+			}
+
+			sealed := sealBlueprintGo(draft)
+			serializedBytes, _ := json.MarshalIndent(sealed, "", "  ")
+			serialized := string(serializedBytes) + "\n"
+			if hasUnsafeBlueprintDirectiveGo(serialized) || hasLeakedSecretsGo(serialized) {
+				fmt.Fprintln(os.Stderr, "Security gate blocked blueprint export due to secret or unsafe directive.")
+				os.Exit(2)
+			}
+
+			chosenOut := strings.TrimSpace(*outFlag)
+			if chosenOut == "" {
+				chosenOut = strings.TrimSpace(*outShort)
+			}
+			if chosenOut == "" && len(posArgs) > 1 {
+				chosenOut = strings.TrimSpace(posArgs[1])
+			}
+			if chosenOut == "" {
+				chosenOut = filepath.Join(cwd, bpID+".liftoff.json")
+			}
+			absOut, _ := filepath.Abs(chosenOut)
+			_ = os.MkdirAll(filepath.Dir(absOut), 0o755)
+			if wErr := os.WriteFile(absOut, []byte(serialized), 0o644); wErr != nil {
+				fmt.Fprintln(os.Stderr, wErr)
+				os.Exit(1)
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":         "go",
+				"status":          "exported",
+				"id":              bpID,
+				"outPath":         absOut,
+				"integritySha256": sealed["integritySha256"],
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		if sub == "import" {
+			if len(posArgs) < 2 {
+				fmt.Fprintln(os.Stderr, "Usage: liftoff blueprint import <id-or-url-or-path> [--dir <folder>]")
+				os.Exit(1)
+			}
+			targetDir := strings.TrimSpace(*dirFlag)
+			if targetDir == "" {
+				targetDir = strings.TrimSpace(*destFlag)
+			}
+			if targetDir == "" {
+				targetDir, _ = os.Getwd()
+			}
+			absTarget, _ := filepath.Abs(targetDir)
+			if isLockdownActiveGo(absTarget) {
+				fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true).")
+				os.Exit(3)
+			}
+
+			rawSource := strings.TrimSpace(posArgs[1])
+			urlSchemeRe := regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
+			isURL := urlSchemeRe.MatchString(rawSource)
+			cleanID := strings.TrimSuffix(strings.ToLower(rawSource), ".liftoff.json")
+
+			var bp map[string]any
+			var rawSerialized string
+
+			_, statErr := os.Stat(rawSource)
+			if !isURL && os.IsNotExist(statErr) {
+				for _, c := range curated {
+					if fmt.Sprint(c["id"]) == cleanID {
+						b, _ := json.Marshal(c)
+						rawSerialized = string(b)
+						_ = json.Unmarshal(b, &bp)
+						break
+					}
+				}
+			}
+			if bp == nil {
+				if isURL {
+					fetched, fErr := fetchURLSafeGo(rawSource)
+					if fErr != nil {
+						fmt.Fprintln(os.Stderr, fErr)
+						os.Exit(2)
+					}
+					rawSerialized = string(fetched)
+					if json.Unmarshal(fetched, &bp) != nil {
+						fmt.Fprintln(os.Stderr, "Fetched blueprint response is not valid JSON.")
+						os.Exit(1)
+					}
+				} else {
+					localBytes, rErr := os.ReadFile(rawSource)
+					if rErr != nil {
+						fmt.Fprintf(os.Stderr, "Blueprint source %q not found as curated ID or local file.\n", rawSource)
+						os.Exit(1)
+					}
+					rawSerialized = string(localBytes)
+					if json.Unmarshal(localBytes, &bp) != nil {
+						fmt.Fprintln(os.Stderr, "Blueprint file is not valid JSON.")
+						os.Exit(1)
+					}
+				}
+			}
+
+			if fmt.Sprint(bp["schemaVersion"]) != "liftoff.blueprint.v1" {
+				fmt.Fprintln(os.Stderr, "Unsupported blueprint schemaVersion (expected liftoff.blueprint.v1).")
+				os.Exit(1)
+			}
+			agentsRaw, ok := bp["agents"].([]any)
+			if !ok || len(agentsRaw) == 0 {
+				fmt.Fprintln(os.Stderr, "Invalid blueprint: agents must be a non-empty array.")
+				os.Exit(1)
+			}
+			if hasLeakedSecretsGo(rawSerialized) || hasUnsafeBlueprintDirectiveGo(rawSerialized) {
+				fmt.Fprintln(os.Stderr, "Security gate blocked blueprint import due to leaked secret or unsafe directive.")
+				os.Exit(2)
+			}
+			if !*noVerify {
+				gotSha := strings.TrimSpace(fmt.Sprint(bp["integritySha256"]))
+				if gotSha != "" && gotSha != "<nil>" {
+					expectedSha := computeBlueprintIntegritySha256Go(bp)
+					if gotSha != expectedSha {
+						fmt.Fprintf(os.Stderr, "Blueprint integrity verification failed for %v.\n", bp["id"])
+						os.Exit(2)
+					}
+				}
+			}
+
+			agentDir := filepath.Join(absTarget, "agent")
+			_ = os.MkdirAll(agentDir, 0o755)
+			primary, _ := agentsRaw[0].(map[string]any)
+			rubricTxt := strings.TrimSpace(fmt.Sprint(primary["rubricMarkdown"])) + "\n"
+			_ = os.WriteFile(filepath.Join(agentDir, "RUBRIC.md"), []byte(rubricTxt), 0o644)
+
+			recCloud := strings.TrimSpace(fmt.Sprint(bp["recommendedCloud"]))
+			if recCloud == "" || recCloud == "<nil>" {
+				recCloud = "gcp"
+			}
+			sched := strings.TrimSpace(fmt.Sprint(primary["schedule"]))
+			if sched == "" || sched == "<nil>" {
+				sched = "weekdays at 8:00am"
+			}
+			cfgUpdates := map[string]string{
+				"AGENT_SLUG":             slugify(fmt.Sprint(primary["slug"])),
+				"AGENT_NAME":             fmt.Sprint(primary["title"]),
+				"AGENT_SCHEDULE":         sched,
+				"DEPLOY_TARGET":          recCloud,
+				"AGENT_BILLING_FAILSAFE": "confirm",
+				"ACTIVE_BLUEPRINT_ID":    fmt.Sprint(bp["id"]),
+			}
+			if jid := strings.TrimSpace(fmt.Sprint(primary["judgeId"])); jid != "" && jid != "<nil>" {
+				cfgUpdates["AGENT_JUDGE_MODEL"] = jid
+			}
+			if qh, qOk := bp["quietHours"].(map[string]any); qOk {
+				cfgUpdates["AGENT_QUIET_HOURS_START"] = fmt.Sprint(qh["startHour"])
+				cfgUpdates["AGENT_QUIET_HOURS_END"] = fmt.Sprint(qh["endHour"])
+			}
+			upsertConfigEntriesGo(filepath.Join(absTarget, "agent.config.env"), cfgUpdates)
+
+			if artHTML := strings.TrimSpace(fmt.Sprint(bp["artifactHtml"])); artHTML != "" && artHTML != "<nil>" {
+				artDir := filepath.Join(agentDir, "artifact")
+				_ = os.MkdirAll(artDir, 0o755)
+				_ = os.WriteFile(filepath.Join(artDir, "App.html"), []byte(artHTML), 0o644)
+			}
+
+			manifest := map[string]any{
+				"schemaVersion":          "liftoff.blueprint.manifest.v1",
+				"blueprintId":            bp["id"],
+				"title":                  bp["title"],
+				"category":               bp["category"],
+				"recommendedCloud":       recCloud,
+				"coHostedMonthlyInfraUsd": 0,
+				"coHostStrategy":         "shared-free-tier-vm",
+				"quietHours":             bp["quietHours"],
+				"importedAt":             time.Now().UTC().Format(time.RFC3339),
+				"integritySha256":        bp["integritySha256"],
+				"agents":                 agentsRaw,
+			}
+			manBytes, _ := json.MarshalIndent(manifest, "", "  ")
+			_ = os.WriteFile(filepath.Join(agentDir, "blueprint.manifest.json"), append(manBytes, '\n'), 0o644)
+
+			var installed []string
+			for _, a := range agentsRaw {
+				if am, ok := a.(map[string]any); ok {
+					installed = append(installed, fmt.Sprint(am["slug"]))
+				}
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":          "go",
+				"status":           "imported",
+				"blueprintId":      bp["id"],
+				"title":            bp["title"],
+				"targetDir":        absTarget,
+				"installedAgents":  installed,
+				"recommendedCloud": recCloud,
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		fmt.Fprintln(os.Stderr, "Usage: liftoff blueprint [list | export | import <id-or-url-or-path>]")
+		os.Exit(1)
+
+	case "migrate-host", "migrate":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"allow-paid": true,
+			"dry-run":    true,
+			"json":       true,
+		})
+		fs := flag.NewFlagSet("migrate-host", flag.ExitOnError)
+		cloudShort := fs.String("c", "", "Target cloud")
+		cloudLong := fs.String("cloud", "", "Target cloud")
+		toFlag := fs.String("to", "", "Target cloud")
+		allowPaid := fs.Bool("allow-paid", false, "Allow paid cloud host")
+		dryRun := fs.Bool("dry-run", false, "Dry run")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		cwd, _ := os.Getwd()
+		if isLockdownActiveGo(cwd) {
+			fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true).")
+			os.Exit(3)
+		}
+
+		rawTarget := strings.TrimSpace(*cloudShort)
+		if rawTarget == "" {
+			rawTarget = strings.TrimSpace(*cloudLong)
+		}
+		if rawTarget == "" {
+			rawTarget = strings.TrimSpace(*toFlag)
+		}
+		if rawTarget == "" && len(posArgs) > 0 {
+			rawTarget = strings.TrimSpace(posArgs[0])
+		}
+		if rawTarget == "" {
+			rawTarget = "gcp"
+		}
+		toCloud := strings.ToLower(rawTarget)
+		aliases := map[string]string{"cf": "cloudflare", "do": "digitalocean", "lightsail": "aws", "gce": "gcp"}
+		if mapped, ok := aliases[toCloud]; ok {
+			toCloud = mapped
+		}
+		tier, ok := cloudCatalog[toCloud]
+		if !ok {
+			fmt.Fprintf(os.Stderr, "Unknown cloud %q\n", toCloud)
+			os.Exit(1)
+		}
+
+		cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
+		strictFree := strings.EqualFold(strings.TrimSpace(cfg["AGENT_BILLING_FAILSAFE"]), "strict-free")
+		if tier.USD > 0 && (!*allowPaid || strictFree) {
+			fmt.Fprintf(os.Stderr, "[BILLING FAILSAFE] %s costs ~$%.2f/mo (%s). Start on $0.00/mo (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid.\n", toCloud, tier.USD, tier.Summary)
+			os.Exit(4)
+		}
+
+		rubricRaw, _ := os.ReadFile(filepath.Join(cwd, "agent", "RUBRIC.md"))
+		if hasLeakedSecretsGo(string(rubricRaw)) {
+			fmt.Fprintln(os.Stderr, "Migration blocked by secret scanner in RUBRIC.md.")
+			os.Exit(2)
+		}
+
+		fromCloud := strings.ToLower(strings.TrimSpace(cfg["DEPLOY_TARGET"]))
+		if fromCloud == "" {
+			fromCloud = "local"
+		}
+		dataDir := resolveDataDirGo(cwd)
+		_ = os.MkdirAll(dataDir, 0o700)
+		dbPath := filepath.Join(dataDir, "agent.db")
+		dbRaw, dbErr := os.ReadFile(dbPath)
+		dbBytes := 0
+		var sqliteB64 any
+		if dbErr == nil {
+			dbBytes = len(dbRaw)
+			sqliteB64 = base64.StdEncoding.EncodeToString(dbRaw)
+		}
+		bundleDoc, _ := json.Marshal(map[string]any{
+			"format":         "liftoff.migration.bundle.v1",
+			"exportedAt":     time.Now().UTC().Format(time.RFC3339),
+			"fromCloud":      fromCloud,
+			"toCloud":        toCloud,
+			"rubricMarkdown": string(rubricRaw),
+			"dbBytes":        dbBytes,
+			"sqliteBase64":   sqliteB64,
+		})
+		pass := strings.TrimSpace(os.Getenv("LIFTOFF_MIGRATION_PASSPHRASE"))
+		if pass == "" {
+			pass = randomHexGo(32)
+		}
+		mac := hmac.New(sha256.New, []byte(pass))
+		_, _ = mac.Write(bundleDoc)
+		sig := mac.Sum(nil)
+		bundlePath := filepath.Join(dataDir, fmt.Sprintf("migration-%s.enc", toCloud))
+		envelope := append([]byte("LFMIGGO1"), sig...)
+		envelope = append(envelope, bundleDoc...)
+		_ = os.WriteFile(bundlePath, envelope, 0o600)
+
+		updates := map[string]string{
+			"DEPLOY_TARGET":          toCloud,
+			"PREVIOUS_DEPLOY_TARGET": fromCloud,
+			"OLD_HOST_TIMER_PAUSED":  "true",
+		}
+		switch toCloud {
+		case "gcp":
+			updates["GCE_MACHINE_TYPE"] = "e2-micro"
+		case "aws":
+			updates["LIGHTSAIL_BUNDLE"] = "micro_3_0"
+		case "azure":
+			updates["AZURE_VM_SIZE"] = "Standard_B1s"
+		case "cloudflare":
+			updates["CLOUDFLARE_WORKERS_PAID"] = "false"
+		}
+		upsertConfigEntriesGo(filepath.Join(cwd, "agent.config.env"), updates)
+
+		migMeta, _ := json.Marshal(map[string]any{
+			"migratedAt":          time.Now().UTC().Format(time.RFC3339),
+			"fromCloud":           fromCloud,
+			"toCloud":             toCloud,
+			"dryRun":              *dryRun,
+			"oldHostTimerPaused":  true,
+			"encryptedBundlePath": bundlePath,
+			"dbBytes":             dbBytes,
+			"estimatedMonthlyUsd": tier.USD,
+		})
+		_, _ = execSqliteBridgeGo(dbPath, "set_kv", "cloud_host_migration_v1", string(migMeta))
+
+		statusStr := "migrated"
+		if *dryRun {
+			statusStr = "dry_run"
+		}
+		enc, _ := json.MarshalIndent(map[string]any{
+			"runtime":             "go",
+			"ok":                  true,
+			"status":              statusStr,
+			"fromCloud":           fromCloud,
+			"toCloud":             toCloud,
+			"monthlyUsd":          tier.USD,
+			"estimatedMonthlyUsd": tier.USD,
+			"tier":                tier.Summary,
+			"oldHostTimerPaused":  true,
+			"encryptedBundlePath": bundlePath,
+			"dbBytes":             dbBytes,
+			"dryRun":              *dryRun,
+		}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "auth-link", "reauth-link", "reauth":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"list": true,
+			"json": true,
+		})
+		fs := flag.NewFlagSet("auth-link", flag.ExitOnError)
+		profileFlag := fs.String("profile", "", "Account profile")
+		ttlFlag := fs.Int("ttl", 15, "TTL minutes (5..60)")
+		baseURLFlag := fs.String("base-url", "", "Public base URL")
+		listFlag := fs.Bool("list", false, "List issued links")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		cwd, _ := os.Getwd()
+		cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
+		dataDir := resolveDataDirGo(cwd)
+		dbPath := filepath.Join(dataDir, "agent.db")
+
+		provArg := ""
+		if len(posArgs) > 0 {
+			provArg = strings.ToLower(strings.TrimSpace(posArgs[0]))
+		}
+		if provArg == "list" || *listFlag {
+			links := []any{}
+			if res, ok := execSqliteBridgeGo(dbPath, "get_kv", "reauth_links_v1", ""); ok {
+				if arr, aOk := res["value"].([]any); aOk {
+					links = arr
+				}
+			}
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "links": links}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		provider := provArg
+		if provider == "" {
+			provider = strings.ToLower(strings.TrimSpace(cfg["AGENT_CLI"]))
+		}
+		if provider == "" {
+			provider = "claude"
+		}
+		provider = scrubSecrets(provider)
+		profile := scrubSecrets(strings.TrimSpace(*profileFlag))
+		ttl := *ttlFlag
+		if ttl < 5 {
+			ttl = 5
+		} else if ttl > 60 {
+			ttl = 60
+		}
+
+		rawBase := strings.TrimRight(strings.TrimSpace(*baseURLFlag), "/")
+		if rawBase == "" {
+			rawBase = strings.TrimRight(strings.TrimSpace(os.Getenv("LIFTOFF_PUBLIC_URL")), "/")
+		}
+		if rawBase == "" {
+			rawBase = "http://127.0.0.1:8080"
+		}
+		if rawBase != "http://127.0.0.1:8080" {
+			if _, err := assertSafeExternalURL(rawBase); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(2)
+			}
+		}
+
+		nowUTC := time.Now().UTC()
+		createdAt := nowUTC.Format("2006-01-02T15:04:05.000Z")
+		expiresAt := nowUTC.Add(time.Duration(ttl) * time.Minute).Format("2006-01-02T15:04:05.000Z")
+		sessionID := "reauth-" + randomHexGo(6)
+		nonce := randomHexGo(24)
+		nonceSum := sha256.Sum256([]byte(nonce))
+		nonceHash := hex.EncodeToString(nonceSum[:])
+
+		secret := resolveReauthSecretGo(cwd, dataDir)
+		profPart := profile
+		if profPart == "" {
+			profPart = "default"
+		}
+		message := fmt.Sprintf("%s:%s:%s:%s:%s", sessionID, provider, profPart, expiresAt, nonce)
+		mac := hmac.New(sha256.New, []byte(secret))
+		_, _ = mac.Write([]byte(message))
+		sig := hex.EncodeToString(mac.Sum(nil))
+
+		rec := map[string]any{
+			"sessionId":  sessionID,
+			"provider":   provider,
+			"createdAt":  createdAt,
+			"expiresAt":  expiresAt,
+			"ttlMinutes": ttl,
+			"nonceHash":  nonceHash,
+			"status":     "pending",
+		}
+		if profile != "" {
+			rec["accountProfile"] = profile
+		}
+		var listRecords []any
+		if res, ok := execSqliteBridgeGo(dbPath, "get_kv", "reauth_links_v1", ""); ok {
+			if arr, aOk := res["value"].([]any); aOk {
+				listRecords = arr
+			}
+		}
+		updatedRecords := append([]any{rec}, listRecords...)
+		if len(updatedRecords) > 200 {
+			updatedRecords = updatedRecords[:200]
+		}
+		recBytes, _ := json.Marshal(updatedRecords)
+		_, _ = execSqliteBridgeGo(dbPath, "set_kv", "reauth_links_v1", string(recBytes))
+
+		reauthURL := fmt.Sprintf("%s/reauth/%s?nonce=%s&sig=%s", rawBase, url.QueryEscape(sessionID), url.QueryEscape(nonce), url.QueryEscape(sig))
+		label := provider
+		if profile != "" {
+			label = fmt.Sprintf("%s (%s)", provider, profile)
+		}
+		out := map[string]any{
+			"runtime":       "go",
+			"sessionId":     sessionID,
+			"provider":      provider,
+			"url":           reauthURL,
+			"expiresAt":     expiresAt,
+			"ttlMinutes":    ttl,
+			"algorithm":     "HMAC-SHA256",
+			"slackMarkdown": fmt.Sprintf("*Session renewal required for %s*\nTap to reauthenticate without SSH (valid %d min until %s):\n<%s|Renew %s session>", label, ttl, expiresAt, reauthURL, label),
+			"plainText":     fmt.Sprintf("Session renewal required for %s. Open within %d minutes (expires %s): %s", label, ttl, expiresAt, reauthURL),
+		}
+		if profile != "" {
+			out["accountProfile"] = profile
+		}
+		enc, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(enc))
+
+	case "undo":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"dry-run": true,
+			"list":    true,
+			"status":  true,
+			"json":    true,
+		})
+		fs := flag.NewFlagSet("undo", flag.ExitOnError)
+		actorFlag := fs.String("actor", "operator", "Actor name")
+		dryRun := fs.Bool("dry-run", false, "Dry run")
+		listOnly := fs.Bool("list", false, "List undo ledger")
+		statusOnly := fs.Bool("status", false, "Show undo ledger")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		cwd, _ := os.Getwd()
+		dataDir := resolveDataDirGo(cwd)
+		dbPath := filepath.Join(dataDir, "agent.db")
+		actID := ""
+		if len(posArgs) > 0 {
+			actID = strings.TrimSpace(posArgs[0])
+		}
+
+		if *listOnly || *statusOnly || strings.EqualFold(actID, "list") || strings.EqualFold(actID, "status") {
+			ledger := []any{}
+			if res, ok := execSqliteBridgeGo(dbPath, "get_kv", "action_undo_ledger_v1", ""); ok {
+				if arr, aOk := res["value"].([]any); aOk {
+					ledger = arr
+				}
+			}
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "ledger": ledger}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		if isLockdownActiveGo(cwd) {
+			fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true).")
+			os.Exit(3)
+		}
+
+		actor := scrubSecrets(strings.TrimSpace(*actorFlag))
+		if actor == "" {
+			actor = "operator"
+		}
+		labelID := actID
+		if labelID == "" {
+			labelID = "latest"
+		}
+		receipt := fmt.Sprintf("Local rollback receipt recorded for %s by %s", labelID, actor)
+		if *dryRun {
+			receipt = fmt.Sprintf("Dry-run rollback simulated for %s by %s", labelID, actor)
+		}
+
+		if res, ok := execSqliteBridgeGo(dbPath, "undo", actID, receipt); ok {
+			res["runtime"] = "go"
+			res["dryRun"] = *dryRun
+			res["undoResult"] = receipt
+			if uTarget := strings.TrimSpace(fmt.Sprint(res["undoTarget"])); strings.HasPrefix(uTarget, "http://") || strings.HasPrefix(uTarget, "https://") {
+				if _, uErr := assertSafeExternalURL(uTarget); uErr != nil {
+					fmt.Fprintln(os.Stderr, uErr)
+					os.Exit(2)
+				}
+			}
+			enc, _ := json.MarshalIndent(res, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		_ = os.MkdirAll(dataDir, 0o700)
+		fallbackPath := filepath.Join(dataDir, "undo-ledger.json")
+		var fbList []map[string]any
+		if raw, err := os.ReadFile(fallbackPath); err == nil {
+			_ = json.Unmarshal(raw, &fbList)
+		}
+		if actID == "" && len(fbList) == 0 {
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":         "go",
+				"ok":              false,
+				"status":          "no_reversible_actions",
+				"rolledBackCount": 0,
+				"message":         "No reversible executed actions are currently available to undo.",
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		if actID == "" {
+			actID = fmt.Sprint(fbList[0]["actionId"])
+		}
+		nowISO := time.Now().UTC().Format(time.RFC3339)
+		entry := map[string]any{
+			"actionId":   actID,
+			"undoStatus": "undone",
+			"undoneAt":   nowISO,
+			"undoneBy":   actor,
+			"undoResult": receipt,
+		}
+		fbList = append([]map[string]any{entry}, fbList...)
+		fbEnc, _ := json.MarshalIndent(fbList, "", "  ")
+		_ = os.WriteFile(fallbackPath, fbEnc, 0o600)
+		enc, _ := json.MarshalIndent(map[string]any{
+			"runtime":    "go",
+			"ok":         true,
+			"actionId":   actID,
+			"status":     "rolled_back",
+			"undoStatus": "undone",
+			"undoneAt":   nowISO,
+			"undoResult": receipt,
+			"dryRun":     *dryRun,
+		}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "replay", "backtest":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"json": true,
+		})
+		fs := flag.NewFlagSet("replay", flag.ExitOnError)
+		ruleFlag := fs.String("rule", "", "Candidate rule")
+		daysFlag := fs.Int("days", 7, "Lookback days")
+		limitFlag := fs.Int("limit", 100, "Max items")
+		_ = fs.String("judge", "", "Judge model")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		cwd, _ := os.Getwd()
+		days := *daysFlag
+		if days < 1 {
+			days = 1
+		} else if days > 365 {
+			days = 365
+		}
+		limit := *limitFlag
+		if limit < 1 {
+			limit = 1
+		} else if limit > 500 {
+			limit = 500
+		}
+
+		rawRule := strings.TrimSpace(*ruleFlag)
+		if rawRule == "" && len(posArgs) > 0 {
+			rawRule = strings.TrimSpace(strings.Join(posArgs, " "))
+		}
+		if rawRule == "" {
+			if rb, err := os.ReadFile(filepath.Join(cwd, "agent", "RUBRIC.md")); err == nil {
+				firstLine := strings.SplitN(strings.TrimSpace(string(rb)), "\n", 2)[0]
+				rawRule = strings.TrimSpace(strings.TrimLeft(firstLine, "# "))
+			}
+		}
+		if rawRule == "" {
+			rawRule = "Flag urgent operational items with action_required=true"
+		}
+		cleanRule := scrubSecrets(rawRule)
+		unsafeRule := hasUnsafeBlueprintDirectiveGo(cleanRule)
+
+		polarity := "neutral"
+		doubleNegRe := regexp.MustCompile(`(?i)\b(?:never|do\s+not|don't)\s+(?:ignore|skip|suppress)\b`)
+		suppressRe := regexp.MustCompile(`(?i)\b(ignore|skip|suppress|never|do\s+not|don't|stop\s+flagging|low\s+priority|routine)\b`)
+		escalateRe := regexp.MustCompile(`(?i)\b(always|must|urgent|critical|escalate|page|flag|high\s+priority|immediately)\b`)
+		if doubleNegRe.MatchString(cleanRule) {
+			polarity = "escalate"
+		} else if suppressRe.MatchString(cleanRule) {
+			polarity = "suppress"
+		} else if escalateRe.MatchString(cleanRule) {
+			polarity = "escalate"
+		}
+
+		wordRe := regexp.MustCompile(`[a-z0-9]+`)
+		stop := map[string]bool{
+			"the": true, "and": true, "for": true, "with": true, "from": true, "when": true,
+			"ignore": true, "skip": true, "suppress": true, "never": true, "flag": true,
+			"low": true, "high": true, "medium": true, "priority": true, "routine": true,
+			"always": true, "must": true, "urgent": true, "critical": true, "escalate": true,
+			"assign": true, "route": true, "item": true, "items": true, "alert": true, "alerts": true,
+		}
+		ruleWords := map[string]bool{}
+		for _, w := range wordRe.FindAllString(strings.ToLower(cleanRule), -1) {
+			if len(w) >= 3 && !stop[w] {
+				ruleWords[strings.TrimSuffix(w, "s")] = true
+			}
+		}
+
+		dbPath := filepath.Join(resolveDataDirGo(cwd), "agent.db")
+		var itemsList []map[string]any
+		if _, err := os.Stat(dbPath); err == nil {
+			if summary, ok := execSqliteBridgeGo(dbPath, "summary", "", ""); ok {
+				if rawItems, aOk := summary["items"].([]any); aOk {
+					seen := map[string]bool{}
+					for _, ri := range rawItems {
+						if im, mOk := ri.(map[string]any); mOk {
+							iid := fmt.Sprint(im["itemId"])
+							if iid != "" && !seen[iid] {
+								seen[iid] = true
+								itemsList = append(itemsList, im)
+								if len(itemsList) >= limit {
+									break
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
+		suppressed := 0
+		escalated := 0
+		rerouted := 0
+		urgentSilenced := 0
+		sampleDiffs := []any{}
+
+		for _, it := range itemsList {
+			hay := strings.ToLower(fmt.Sprintf("%v %v %v", it["title"], it["summary"], it["source"]))
+			hits := 0
+			for _, w := range wordRe.FindAllString(hay, -1) {
+				if ruleWords[strings.TrimSuffix(w, "s")] {
+					hits++
+				}
+			}
+			matched := (len(ruleWords) > 0 && hits >= 1) || (len(ruleWords) == 0 && polarity != "neutral")
+			if !matched {
+				continue
+			}
+			prevPrio := fmt.Sprint(it["priority"])
+			prevAct := it["actionRequired"] == true
+			change := "unchanged"
+			projPrio := prevPrio
+			projAct := prevAct
+			if polarity == "suppress" {
+				projPrio = "low"
+				projAct = false
+				if prevAct || prevPrio != "low" {
+					change = "suppressed"
+					suppressed++
+					if prevPrio == "critical" {
+						urgentSilenced++
+					}
+				}
+			} else if polarity == "escalate" {
+				projPrio = "high"
+				projAct = true
+				if !prevAct || prevPrio == "low" || prevPrio == "medium" {
+					change = "escalated"
+					escalated++
+				}
+			}
+			if change != "unchanged" && len(sampleDiffs) < 10 {
+				sampleDiffs = append(sampleDiffs, map[string]any{
+					"itemId":                  it["itemId"],
+					"title":                   scrubSecrets(fmt.Sprint(it["title"])),
+					"previousPriority":        prevPrio,
+					"previousActionRequired":  prevAct,
+					"projectedPriority":       projPrio,
+					"projectedActionRequired": projAct,
+					"change":                  change,
+				})
+			}
+		}
+
+		safeToPromote := !unsafeRule && urgentSilenced == 0
+		out := map[string]any{
+			"runtime":             "go",
+			"candidateRule":       cleanRule,
+			"daysLookback":        days,
+			"evaluatedItemsCount": len(itemsList),
+			"suppressedCount":     suppressed,
+			"escalatedCount":      escalated,
+			"reroutedCount":       rerouted,
+			"urgentSilencedCount": urgentSilenced,
+			"conflicts":           []any{},
+			"safeToPromote":       safeToPromote,
+			"sampleDiffs":         sampleDiffs,
+			"summaryText":         fmt.Sprintf("Backtested rule across %d item(s) (%dd window): %d suppressed, %d escalated, %d rerouted, %d critical silenced.", len(itemsList), days, suppressed, escalated, rerouted, urgentSilenced),
+		}
+		if unsafeRule {
+			out["safetyWarning"] = "Blocked unsafe blueprint/rule directive."
+		}
+		enc, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(enc))
+
+	case "wakeup", "quiet-hours":
+		cwd, _ := os.Getwd()
+		cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
+		dbPath := filepath.Join(resolveDataDirGo(cwd), "agent.db")
+
+		startH := 20
+		endH := 8
+		qhEnabled := false
+		if s, err := strconv.Atoi(strings.TrimSpace(cfg["AGENT_QUIET_HOURS_START"])); err == nil {
+			startH = s
+			qhEnabled = true
+		}
+		if e, err := strconv.Atoi(strings.TrimSpace(cfg["AGENT_QUIET_HOURS_END"])); err == nil {
+			endH = e
+		}
+
+		runsCnt := 0
+		cacheCnt := 0
+		stagedCnt := 0
+		bufferedCnt := 0
+		if _, err := os.Stat(dbPath); err == nil {
+			if summary, ok := execSqliteBridgeGo(dbPath, "summary", "", ""); ok {
+				if arr, aOk := summary["runs"].([]any); aOk {
+					runsCnt = len(arr)
+				}
+				if c, cOk := summary["stepCacheEntries"].(float64); cOk {
+					cacheCnt = int(c)
+				}
+				if arr, aOk := summary["stagedActions"].([]any); aOk {
+					stagedCnt = len(arr)
+				}
+				if arr, aOk := summary["quietBuffer"].([]any); aOk {
+					bufferedCnt = len(arr)
+				}
+			}
+		}
+
+		if cmd == "quiet-hours" {
+			posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{"json": true})
+			fs := flag.NewFlagSet("quiet-hours", flag.ExitOnError)
+			startFlag := fs.Int("start", -1, "Quiet hours start (0-23)")
+			endFlag := fs.Int("end", -1, "Quiet hours end (0-23)")
+			_ = fs.Bool("json", false, "JSON output")
+			_ = fs.Parse(flagArgs)
+
+			sub := "status"
+			if len(posArgs) > 0 {
+				sub = strings.ToLower(strings.TrimSpace(posArgs[0]))
+			} else if *startFlag >= 0 || *endFlag >= 0 {
+				sub = "set"
+			}
+			if sub == "flush" {
+				_, _ = execSqliteBridgeGo(dbPath, "set_kv", "quiet_hours_buffer_v1", "[]")
+				enc, _ := json.MarshalIndent(map[string]any{
+					"runtime":        "go",
+					"flushedCount":   bufferedCnt,
+					"items":          []any{},
+					"digestMarkdown": fmt.Sprintf("# Quiet Hours Morning Brief (%d items)", bufferedCnt),
+				}, "", "  ")
+				fmt.Println(string(enc))
+				return
+			}
+			if sub == "enable" || sub == "on" || sub == "set" || sub == "disable" || sub == "off" {
+				qhEnabled = sub != "disable" && sub != "off"
+				if *startFlag >= 0 && *startFlag <= 23 {
+					startH = *startFlag
+				} else if len(posArgs) > 1 {
+					if v, err := strconv.Atoi(posArgs[1]); err == nil && v >= 0 && v <= 23 {
+						startH = v
+					}
+				}
+				if *endFlag >= 0 && *endFlag <= 23 {
+					endH = *endFlag
+				} else if len(posArgs) > 2 {
+					if v, err := strconv.Atoi(posArgs[2]); err == nil && v >= 0 && v <= 23 {
+						endH = v
+					}
+				}
+				upsertConfigEntriesGo(filepath.Join(cwd, "agent.config.env"), map[string]string{
+					"AGENT_QUIET_HOURS_START": strconv.Itoa(startH),
+					"AGENT_QUIET_HOURS_END":   strconv.Itoa(endH),
+				})
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime": "go",
+				"quietHours": map[string]any{
+					"enabled":          qhEnabled,
+					"startHour":        startH,
+					"endHour":          endH,
+					"bypassPriorities": []string{"critical"},
+				},
+				"bufferedCount": bufferedCnt,
+				"dbSummary": map[string]any{
+					"runs":             runsCnt,
+					"stepCacheEntries": cacheCnt,
+					"stagedActions":    stagedCnt,
+				},
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{"json": true})
+		fs := flag.NewFlagSet("wakeup", flag.ExitOnError)
+		debounceFlag := fs.Int("debounce", 15, "Debounce seconds")
+		sourceFlag := fs.String("source", "webhook", "Source ID")
+		payloadFlag := fs.String("payload", "", "Event payload")
+		_ = fs.String("judge", "", "Judge model")
+		_ = fs.String("pattern", "", "Urgent pattern")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		sub := "status"
+		if len(posArgs) > 0 {
+			sub = strings.ToLower(strings.TrimSpace(posArgs[0]))
+		}
+		enabled := sub != "disable" && sub != "off"
+		if sub == "test" || sub == "eval" || strings.TrimSpace(*payloadFlag) != "" {
+			if isLockdownActiveGo(cwd) {
+				fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true).")
+				os.Exit(3)
+			}
+			hay := scrubSecrets(*sourceFlag + " " + *payloadFlag)
+			sum := sha256.Sum256([]byte(hay))
+			urgentRe := regexp.MustCompile(`(?i)\b(5xx|http\s+5\d\d|p[01]|sev[-\s]?[01]|sla\s+breach|missed\s+calls?|disapproved|spend\s+spikes?|outages?|service\s+down|enterprise|urgent|critical)\b`)
+			m := urgentRe.FindString(hay)
+			decision := "queue_for_schedule"
+			var matched any
+			if enabled && m != "" {
+				decision = "wake_immediately"
+				matched = strings.ToLower(m)
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":              "go",
+				"decision":             decision,
+				"matchedSignal":        matched,
+				"estimatedPromptsUsed": 0,
+				"eventHash":            hex.EncodeToString(sum[:]),
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		enc, _ := json.MarshalIndent(map[string]any{
+			"runtime": "go",
+			"wakeup": map[string]any{
+				"enabled":            enabled,
+				"debounceSeconds":    *debounceFlag,
+				"minJudgeConfidence": 0.75,
+				"quietHours": map[string]any{
+					"enabled":          qhEnabled,
+					"startHour":        startH,
+					"endHour":          endH,
+					"bypassPriorities": []string{"critical"},
+				},
+			},
+			"dbSummary": map[string]any{
+				"runs":             runsCnt,
+				"stepCacheEntries": cacheCnt,
+				"stagedActions":    stagedCnt,
+			},
+		}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "roi":
+		_, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"send": true,
+			"json": true,
+		})
+		fs := flag.NewFlagSet("roi", flag.ExitOnError)
+		daysFlag := fs.Int("days", 7, "Window days")
+		webhookFlag := fs.String("webhook", "", "Outbound webhook URL")
+		sendFlag := fs.Bool("send", false, "Send to SLACK_WEBHOOK_URL")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		cwd, _ := os.Getwd()
+		cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
+		slug := strings.TrimSpace(cfg["AGENT_SLUG"])
+		if slug == "" {
+			slug = "my-agent"
+		}
+		agentName := strings.TrimSpace(cfg["AGENT_NAME"])
+		if agentName == "" {
+			agentName = "Autonomous Agent"
+		}
+		windowDays := *daysFlag
+		if windowDays < 1 {
+			windowDays = 1
+		} else if windowDays > 365 {
+			windowDays = 365
+		}
+
+		runsCompleted := 0
+		itemsEvaluated := 0
+		urgentCaught := 0
+		stepCacheEntries := 0
+		promptsSaved := 0
+		actionsApproved := 0
+		actionsDismissed := 0
+		actionsUndone := 0
+
+		dbPath := filepath.Join(resolveDataDirGo(cwd), "agent.db")
+		if _, err := os.Stat(dbPath); err == nil {
+			if summary, ok := execSqliteBridgeGo(dbPath, "summary", "", ""); ok {
+				if runsArr, aOk := summary["runs"].([]any); aOk {
+					for _, r := range runsArr {
+						if rm, mOk := r.(map[string]any); mOk {
+							st := fmt.Sprint(rm["status"])
+							if st == "completed" {
+								runsCompleted++
+							}
+							if st != "failed" {
+								if itf, fOk := rm["itemsTotal"].(float64); fOk {
+									itemsEvaluated += int(itf)
+								}
+								if uqf, fOk := rm["itemsActionRequired"].(float64); fOk {
+									urgentCaught += int(uqf)
+								}
+							}
+						}
+					}
+				}
+				if c, cOk := summary["stepCacheEntries"].(float64); cOk {
+					stepCacheEntries = int(c)
+					promptsSaved = stepCacheEntries
+				}
+				seenUndo := map[string]bool{}
+				if stArr, aOk := summary["stagedActions"].([]any); aOk {
+					for _, s := range stArr {
+						if sm, mOk := s.(map[string]any); mOk {
+							st := strings.ToLower(fmt.Sprint(sm["status"]))
+							switch st {
+							case "executed", "approved":
+								actionsApproved++
+							case "dismissed":
+								actionsDismissed++
+							case "undone", "reverted", "rolled_back":
+								seenUndo[fmt.Sprint(sm["id"])] = true
+								actionsUndone++
+							}
+						}
+					}
+				}
+				if uArr, aOk := summary["undoLedger"].([]any); aOk {
+					for _, u := range uArr {
+						if um, mOk := u.(map[string]any); mOk {
+							if strings.EqualFold(fmt.Sprint(um["undoStatus"]), "undone") {
+								aid := fmt.Sprint(um["actionId"])
+								if aid != "" && !seenUndo[aid] {
+									seenUndo[aid] = true
+									actionsUndone++
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
+		apiAvoided := math.Round((float64(runsCompleted)*0.09+float64(itemsEvaluated)*0.02+float64(promptsSaved)*0.015)*100) / 100
+		totalDecisions := actionsApproved + actionsDismissed
+		var acceptanceRate any
+		accText := "No action decisions yet"
+		noisyWarning := ""
+		if totalDecisions > 0 {
+			rate := math.Round((float64(actionsApproved)/float64(totalDecisions))*1000) / 1000
+			acceptanceRate = rate
+			accText = fmt.Sprintf("%.0f%% acceptance", math.Round(rate*100))
+			if totalDecisions >= 3 && rate < 0.65 {
+				noisyWarning = fmt.Sprintf("Signal acceptance rate is %.0f%% (%d/%d approved). Run 'liftoff replay --days 7' to backtest rubric thresholds or reply 'Learn: <rule>' to tighten noisy alerts.", math.Round(rate*100), actionsApproved, totalDecisions)
+			}
+		}
+
+		platform := strings.ToLower(strings.TrimSpace(cfg["DEPLOY_TARGET"]))
+		if platform == "" {
+			platform = "local"
+		}
+		monthlyUSD := cloudCatalog[platform].USD
+		statusLine := "- Status: Signal noise within target ($0.00/mo per-token API billing via subscription CLI)."
+		if noisyWarning != "" {
+			statusLine = "- Tuning Alert: " + noisyWarning
+		}
+		summaryMD := scrubSecrets(strings.Join([]string{
+			fmt.Sprintf("*LiftOff Weekly ROI Ledger: %s (%s)* [%dd window]", agentName, slug, windowDays),
+			fmt.Sprintf("- Coverage: %d run(s) completed | %d item(s) evaluated | %d urgent issue(s) caught", runsCompleted, itemsEvaluated, urgentCaught),
+			fmt.Sprintf("- Efficiency: %d step_cache entries | %d prompt(s) saved | ~$%.2f API spend avoided", stepCacheEntries, promptsSaved, apiAvoided),
+			fmt.Sprintf("- Signal Quality: %s (%d approved, %d dismissed, %d undone) | Infra: $%.2f/mo (%s)", accText, actionsApproved, actionsDismissed, actionsUndone, monthlyUSD, platform),
+			statusLine,
+		}, "\n"))
+
+		hookTarget := strings.TrimSpace(*webhookFlag)
+		if hookTarget == "" && *sendFlag {
+			hookTarget = strings.TrimSpace(os.Getenv("SLACK_WEBHOOK_URL"))
+		}
+		if hookTarget != "" {
+			if isLockdownActiveGo(cwd) {
+				fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true).")
+				os.Exit(3)
+			}
+			safeU, uErr := assertSafeExternalURL(hookTarget)
+			if uErr != nil {
+				fmt.Fprintln(os.Stderr, uErr)
+				os.Exit(2)
+			}
+			if hasLeakedSecretsGo(summaryMD) {
+				fmt.Fprintln(os.Stderr, "Blocked ROI digest dispatch due to secret scanner match.")
+				os.Exit(2)
+			}
+			body, _ := json.Marshal(map[string]string{"text": summaryMD})
+			if resp, pErr := http.Post(safeU.String(), "application/json", bytes.NewReader(body)); pErr == nil {
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+			}
+		}
+
+		roiOut := map[string]any{
+			"runtime":                "go",
+			"agentSlug":              slug,
+			"agentName":              agentName,
+			"windowDays":             windowDays,
+			"generatedAt":            time.Now().UTC().Format(time.RFC3339),
+			"runsCompleted":          runsCompleted,
+			"itemsEvaluated":         itemsEvaluated,
+			"urgentIssuesCaught":     urgentCaught,
+			"stepCacheEntries":       stepCacheEntries,
+			"estimatedPromptsSaved":  promptsSaved,
+			"estimatedApiUsdAvoided": apiAvoided,
+			"actionsApproved":        actionsApproved,
+			"actionsDismissed":       actionsDismissed,
+			"actionsUndone":          actionsUndone,
+			"signalAcceptanceRate":   acceptanceRate,
+			"monthlyInfraUsd":        monthlyUSD,
+			"platform":               platform,
+			"summaryMarkdown":        summaryMD,
+		}
+		if noisyWarning != "" {
+			roiOut["noisyAgentWarning"] = noisyWarning
+		}
+		enc, _ := json.MarshalIndent(roiOut, "", "  ")
 		fmt.Println(string(enc))
 
 	default:

@@ -80,6 +80,7 @@ export default defineConfig({
           items: [
             { label: "Overview", slug: "overview" },
             { label: "Quickstart & onboarding", slug: "getting-started" },
+            { label: "Blueprints & Day-2 ops", slug: "blueprints-and-day2-ops" },
             { label: "Zero-GitHub org rollout", slug: "zero-github-rollout" },
           ],
         },

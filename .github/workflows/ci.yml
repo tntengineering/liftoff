@@ -74,6 +74,7 @@ jobs:
           test -f /tmp/py-agent/agent.config.env
           (cd /tmp/py-agent && PYTHONPATH="$GITHUB_WORKSPACE/python" python3 -m liftoff_runtime.cli connect web-diff --target "https://example.com" && PYTHONPATH="$GITHUB_WORKSPACE/python" python3 -m liftoff_runtime.cli auth slack --token "xoxb-dev-fallback" && PYTHONPATH="$GITHUB_WORKSPACE/python" python3 -m liftoff_runtime.cli recipes && PYTHONPATH="$GITHUB_WORKSPACE/python" python3 -m liftoff_runtime.cli persistence add qdrant && PYTHONPATH="$GITHUB_WORKSPACE/python" python3 -m liftoff_runtime.cli token-saver caveman && PYTHONPATH="$GITHUB_WORKSPACE/python" python3 -m liftoff_runtime.cli teamwork "Claude plan, Gemini research" && PYTHONPATH="$GITHUB_WORKSPACE/python" python3 -m liftoff_runtime.cli run --dry-run)
           test -f /tmp/py-agent/agent/connectors.json
+          PYTHONPATH=python python3 -m liftoff_runtime.cli blueprint list
           PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c cloudflare --dry-run
           if PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c digitalocean --dry-run; then exit 1; fi
 
@@ -85,6 +86,7 @@ jobs:
           test -f /tmp/go-agent/agent.config.env
           (cd /tmp/go-agent && /tmp/liftoff-go connect http-json --target "https://example.com/api" && /tmp/liftoff-go auth slack --token "xoxb-dev-fallback" && /tmp/liftoff-go recipes && /tmp/liftoff-go persistence add cosmosdb && /tmp/liftoff-go token-saver caveman && /tmp/liftoff-go teamwork "Claude plan, Gemini research" && /tmp/liftoff-go run --dry-run)
           test -f /tmp/go-agent/agent/connectors.json
+          /tmp/liftoff-go blueprint list
           /tmp/liftoff-go deploy -c aws --dry-run
           if /tmp/liftoff-go deploy -c hetzner --dry-run; then exit 1; fi
 
@@ -96,6 +98,9 @@ jobs:
           test -f /tmp/rust-agent/agent.config.env
           (cd /tmp/rust-agent && "$GITHUB_WORKSPACE/target/release/liftoff" connect inbound-webhook --target "events" && "$GITHUB_WORKSPACE/target/release/liftoff" auth slack --token "xoxb-dev-fallback" && "$GITHUB_WORKSPACE/target/release/liftoff" recipes && "$GITHUB_WORKSPACE/target/release/liftoff" persistence add dynamodb && "$GITHUB_WORKSPACE/target/release/liftoff" token-saver caveman && "$GITHUB_WORKSPACE/target/release/liftoff" teamwork "Claude plan, Gemini research")
           test -f /tmp/rust-agent/agent/connectors.json
+          ./target/release/liftoff blueprint list
+          ./target/release/liftoff migrate-host -c gcp
+          if ./target/release/liftoff migrate-host -c digitalocean; then exit 1; fi
           ./target/release/liftoff deploy -c azure --dry-run
           if ./target/release/liftoff deploy -c linode --dry-run; then exit 1; fi
 

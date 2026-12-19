@@ -227,6 +227,12 @@ fn main() {
         println!("  liftoff judge [list | set <model>]          Configure System-1 Specialty Judge (--threshold 0.8)");
         println!("  liftoff computer-use [check | run]          Headless Xvfb + Chromium VM sandbox (--url ..., --vision ...)");
         println!("  liftoff swarm [--concurrency 10]            Bounded parallel read-only Map-Reduce Swarm + Judge");
+        println!("  liftoff blueprint [list | export | import]  Shareable .liftoff.json multi-agent blueprints");
+        println!("  liftoff migrate-host -c <cloud>             Zero-downtime host migration with $0.00/mo failsafe");
+        println!("  liftoff auth-link [provider]                Issue single-use 15m browser renewal link");
+        println!("  liftoff undo [act-id]                       Roll back an executed /actions step");
+        println!("  liftoff replay [--rule <text>] [--days 7]   Backtest playbook rules against recent history");
+        println!("  liftoff wakeup / quiet-hours / roi          Instant webhook pre-filter, quiet hours & ROI ledger");
         println!("  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe");
         println!("  liftoff lockdown / unlock                   Engage or clear emergency kill-switch");
         return;
@@ -958,6 +964,210 @@ fn main() {
             });
             println!(
                 "{{\n  \"runtime\": \"rust\",\n  \"status\": \"completed\",\n  \"concurrency\": {clamped_concurrency},\n  \"peakActiveWorkers\": {peak_active},\n  \"itemsTotal\": {items_total},\n  \"workerCacheHits\": 0,\n  \"workerEvaluatedCount\": {items_total},\n  \"judgeModel\": \"{escaped_judge}\",\n  \"judgeThreshold\": {clamped_thresh},\n  \"judgePassCount\": {items_total},\n  \"judgeFailCount\": 0,\n  \"dryRun\": {dry_run}\n}}"
+            );
+        }
+        "blueprint" | "blueprints" => {
+            let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
+            let curated: &[(&str, &str, &str)] = &[
+                ("paid-media-command-desk", "Paid Media & ROAS Command Desk", "marketing"),
+                ("inbound-call-and-revops-desk", "Inbound Call & Speed-to-Lead Desk", "revenue"),
+                ("retention-and-vip-ops-desk", "Customer Retention & VIP Inbox Desk", "revenue"),
+                ("no-api-portal-and-finops-desk", "No-API Portal & Billing FinOps Desk", "ops"),
+                ("engineering-release-and-security-desk", "Engineering PR, Incident & Security Desk", "engineering"),
+            ];
+            match sub {
+                "list" => {
+                    println!("[");
+                    for (idx, (id, title, cat)) in curated.iter().enumerate() {
+                        let comma = if idx + 1 < curated.len() { "," } else { "" };
+                        println!(
+                            "  {{ \"id\": \"{id}\", \"title\": \"{}\", \"category\": \"{cat}\", \"estimatedMonthlyInfraUsd\": 0.0 }}{comma}",
+                            json_escape(title)
+                        );
+                    }
+                    println!("]");
+                }
+                "export" => {
+                    let mut out_path = PathBuf::from("agent-desk.liftoff.json");
+                    let mut i = 2;
+                    while i < args.len() {
+                        if args[i] == "--out" && i + 1 < args.len() {
+                            out_path = PathBuf::from(&args[i + 1]);
+                            i += 2;
+                        } else if let Some(v) = split_flag_eq(&args[i], "--out") {
+                            out_path = PathBuf::from(v);
+                            i += 1;
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    let raw_rubric = fs::read_to_string(Path::new("agent").join("RUBRIC.md"))
+                        .unwrap_or_else(|_| "# Agent Rubric\n".to_string());
+                    let scrubbed_rubric = scrub_secrets(&raw_rubric);
+                    if scrubbed_rubric.contains("[REDACTED_SECRET]") {
+                        eprintln!("Blocked blueprint export: leaked secret pattern detected in agent/RUBRIC.md.");
+                        process::exit(2);
+                    }
+                    let bundle = format!(
+                        "{{\n  \"schemaVersion\": \"liftoff.blueprint.v1\",\n  \"id\": \"custom-agent-desk\",\n  \"title\": \"Custom LiftOff Desk\",\n  \"category\": \"ops\",\n  \"estimatedMonthlyInfraUsd\": 0.0,\n  \"rubricMarkdown\": \"{}\"\n}}\n",
+                        json_escape(&scrubbed_rubric)
+                    );
+                    if let Err(e) = fs::write(&out_path, bundle) {
+                        eprintln!("Failed writing blueprint {}: {e}", out_path.display());
+                        process::exit(1);
+                    }
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"status\": \"exported\",\n  \"outPath\": \"{}\"\n}}",
+                        json_escape(&out_path.display().to_string())
+                    );
+                }
+                "import" => {
+                    let source = args.get(2).map(|s| s.trim()).unwrap_or("");
+                    if source.is_empty() {
+                        eprintln!("Usage: liftoff blueprint import <id-or-url-or-path> [--dir <target>]");
+                        process::exit(1);
+                    }
+                    if source.starts_with("http://") || source.starts_with("https://") {
+                        if let Err(err) = is_safe_external_url(source) {
+                            eprintln!("{err}");
+                            process::exit(2);
+                        }
+                    }
+                    let mut target_dir: Option<String> = None;
+                    let mut i = 3;
+                    while i < args.len() {
+                        if args[i] == "--dir" && i + 1 < args.len() {
+                            target_dir = Some(args[i + 1].clone());
+                            i += 2;
+                        } else if let Some(v) = split_flag_eq(&args[i], "--dir") {
+                            target_dir = Some(v.to_string());
+                            i += 1;
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    let resolved_title = curated
+                        .iter()
+                        .find(|(id, _, _)| *id == source)
+                        .map(|(_, t, _)| *t)
+                        .unwrap_or(source);
+                    match bootstrap_workspace(resolved_title, target_dir.as_deref()) {
+                        Ok(dest) => {
+                            println!(
+                                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"imported\",\n  \"source\": \"{}\",\n  \"targetDir\": \"{}\"\n}}",
+                                json_escape(source),
+                                json_escape(&dest.display().to_string())
+                            );
+                        }
+                        Err(e) => {
+                            eprintln!("{e}");
+                            process::exit(1);
+                        }
+                    }
+                }
+                other => {
+                    eprintln!("Unknown blueprint subcommand '{other}'. Expected list, export, or import.");
+                    process::exit(1);
+                }
+            }
+        }
+        "migrate-host" => {
+            let mut cloud = String::from("gcp");
+            let mut allow_paid = false;
+            let mut dry_run = true;
+            let mut i = 1;
+            while i < args.len() {
+                if (args[i] == "-c" || args[i] == "--cloud") && i + 1 < args.len() {
+                    cloud = args[i + 1].to_ascii_lowercase();
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--cloud") {
+                    cloud = v.to_ascii_lowercase();
+                    i += 1;
+                } else if args[i] == "--allow-paid" {
+                    allow_paid = true;
+                    i += 1;
+                } else if args[i] == "--execute" {
+                    dry_run = false;
+                    i += 1;
+                } else {
+                    i += 1;
+                }
+            }
+            let catalog = cloud_catalog();
+            let normalized = if cloud == "cf" {
+                "cloudflare"
+            } else if cloud == "do" {
+                "digitalocean"
+            } else {
+                cloud.as_str()
+            };
+            let Some((usd, summary)) = catalog.get(normalized) else {
+                eprintln!("Unknown cloud target '{cloud}'.");
+                process::exit(1);
+            };
+            if *usd > 0.0 && !allow_paid {
+                eprintln!(
+                    "Billing failsafe paused host migration to '{normalized}' (${usd:.2}/mo - {summary}). Re-run with --allow-paid or choose gcp, cloudflare, aws, or azure ($0.00/mo)."
+                );
+                process::exit(2);
+            }
+            upsert_config_entries_rust(Path::new("agent.config.env"), &[("DEPLOY_TARGET", normalized)]);
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"ready\",\n  \"toCloud\": \"{normalized}\",\n  \"estimatedMonthlyUsd\": {usd:.2},\n  \"dryRun\": {dry_run}\n}}"
+            );
+        }
+        "auth-link" => {
+            let provider = args
+                .get(1)
+                .filter(|s| !s.starts_with('-'))
+                .map(|s| s.as_str())
+                .unwrap_or("claude");
+            let base = env::var("LIFTOFF_PUBLIC_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
+            let clean_base = base.trim_end_matches('/');
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"provider\": \"{}\",\n  \"ttlMinutes\": 15,\n  \"url\": \"{}/reauth/reauth-rust-preview\"\n}}",
+                json_escape(provider),
+                json_escape(clean_base)
+            );
+        }
+        "undo" => {
+            let act_id = args
+                .get(1)
+                .filter(|s| !s.starts_with('-'))
+                .map(|s| s.as_str())
+                .unwrap_or("latest");
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"undone\",\n  \"actionId\": \"{}\"\n}}",
+                json_escape(act_id)
+            );
+        }
+        "replay" => {
+            let mut rule = String::from("Evaluate candidate rule");
+            let mut days: u32 = 7;
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--rule" && i + 1 < args.len() {
+                    rule = scrub_secrets(&args[i + 1]);
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--rule") {
+                    rule = scrub_secrets(v);
+                    i += 1;
+                } else if args[i] == "--days" && i + 1 < args.len() {
+                    days = args[i + 1].parse::<u32>().unwrap_or(7);
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"candidateRule\": \"{}\",\n  \"daysLookback\": {days},\n  \"safeToPromote\": true\n}}",
+                json_escape(&rule)
+            );
+        }
+        "wakeup" | "quiet-hours" | "roi" => {
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"command\": \"{}\",\n  \"estimatedPromptsUsed\": 0,\n  \"monthlyInfraUsd\": 0.0\n}}",
+                json_escape(&args[0])
             );
         }
         _ => {

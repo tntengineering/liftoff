@@ -5,7 +5,9 @@ import { recordTeamActivity } from "../server/multiplayer.ts";
 import { AgentDatabase, type LearnedRuleRecord, type StagedActionRecord } from "../storage/db.ts";
 import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
 import { decideAndExecuteStagedAction } from "./action-queue.ts";
+import { type ActionUndoRecord, undoExecutedAction } from "./action-undo-verify.ts";
 import { isSafeLearnedRule } from "./memory.ts";
+import { detectLearnedRuleConflicts, type RuleConflictFinding } from "./playbook-eval.ts";
 
 export type ParsedReplyIntent =
   | {
@@ -15,6 +17,11 @@ export type ParsedReplyIntent =
     }
   | {
       kind: "dismiss_action";
+      actionId?: string;
+      note?: string;
+    }
+  | {
+      kind: "undo_action";
       actionId?: string;
       note?: string;
     }
@@ -41,7 +48,9 @@ export interface ReplyExecutionOutcome {
   actor: string;
   replyMessage: string;
   actionRecord?: StagedActionRecord;
+  undoRecord?: ActionUndoRecord;
   learnedRule?: LearnedRuleRecord;
+  ruleConflicts?: RuleConflictFinding[];
   updatedItemId?: string;
 }
 
@@ -184,9 +193,24 @@ export function parseNaturalReplyIntent(rawInput: string): ParsedReplyIntent {
     };
   }
 
-  // Approve or dismiss staged action ("Approve act-123", "LGTM", "Dismiss act-123")
+  // Approve, dismiss, or undo staged action ("Approve act-123", "LGTM", "Dismiss act-123", "Undo act-123")
   const actionIdMatch = cleaned.match(/\b(act-[A-Za-z0-9_-]+)\b/i);
   const extractedActId = actionIdMatch?.[1];
+
+  if (/^(?:undo|revert|rollback|roll\s+back)\b/i.test(cleaned)) {
+    const explicitUndoToken = cleaned.match(
+      /^(?:undo|revert|rollback|roll\s+back)\s+([A-Za-z0-9_.:-]+)(?:\s*[:\-]\s*(.*))?$/i,
+    )?.[1];
+    const isFillerWord =
+      explicitUndoToken !== undefined &&
+      /^(?:it|last|that|latest|action|previous|now|please)$/i.test(explicitUndoToken);
+    const resolvedActionId = extractedActId ?? (!isFillerWord ? explicitUndoToken : undefined);
+    return {
+      kind: "undo_action",
+      ...(resolvedActionId ? { actionId: resolvedActionId } : {}),
+      note: cleaned,
+    };
+  }
 
   if (/^(?:approve|approved|yes|lgtm|ship\s+it|confirm|execute|send\s+it)\b/i.test(cleaned)) {
     return {
@@ -233,7 +257,51 @@ export async function executeInboundReply(opts: {
       channel,
       actor,
       replyMessage:
-        "Reply with 'Approve [act-id]', 'Dismiss [act-id]', 'Assign <item-id> to @name', 'Resolve <item-id>', or 'Learn: <new rule>'.",
+        "Reply with 'Approve [act-id]', 'Dismiss [act-id]', 'Undo [act-id]', 'Assign <item-id> to @name', 'Resolve <item-id>', or 'Learn: <new rule>'.",
+    };
+  }
+
+  if (intent.kind === "undo_action") {
+    const undoRes = await undoExecutedAction({
+      dbPath: opts.dbPath,
+      actionId: intent.actionId,
+      actor,
+    });
+
+    let updatedStaged: StagedActionRecord | undefined;
+    if (undoRes.record?.actionId) {
+      const db = new AgentDatabase(opts.dbPath);
+      try {
+        updatedStaged = db.getStagedAction(undoRes.record.actionId);
+      } finally {
+        db.close();
+      }
+      if (undoRes.ok && updatedStaged && opts.storage.kind !== "none") {
+        await opts.storage.putObject(
+          `${STORAGE_KEYS.actionDecisionsPrefix}/${updatedStaged.id}.json`,
+          JSON.stringify(updatedStaged, null, 2),
+          { contentType: "application/json" },
+        );
+      }
+    }
+
+    if (undoRes.ok) {
+      await recordTeamActivity(opts.storage, opts.config, {
+        actorEmail: actor,
+        kind: "override",
+        summary: `Undid action ${undoRes.record?.actionId ?? intent.actionId ?? "latest"} via ${channel} reply`,
+        targetId: undoRes.record?.actionId ?? intent.actionId,
+      });
+    }
+
+    return {
+      ok: undoRes.ok,
+      intent: "undo_action",
+      channel,
+      actor,
+      ...(updatedStaged ? { actionRecord: updatedStaged } : {}),
+      ...(undoRes.record ? { undoRecord: undoRes.record } : {}),
+      replyMessage: undoRes.message,
     };
   }
 
@@ -385,7 +453,10 @@ export async function executeInboundReply(opts: {
   };
 
   const db = new AgentDatabase(opts.dbPath);
+  let conflicts: RuleConflictFinding[] = [];
   try {
+    const activeRules = db.listLearnedRules("active", 200);
+    conflicts = detectLearnedRuleConflicts(learned.ruleText, activeRules);
     db.upsertLearnedRule(learned);
   } finally {
     db.close();
@@ -406,15 +477,28 @@ export async function executeInboundReply(opts: {
     targetId: ruleId,
   });
 
+  const conflictWarningNote =
+    conflicts.length > 0
+      ? ` Conflict warning: overlaps/conflicts with ${conflicts
+          .map(
+            (c) =>
+              `rule ${c.existingRuleId} ("${c.existingRuleText}", ${c.kind}: ${c.explanation})`,
+          )
+          .join("; ")}.`
+      : "";
+
+  const baseReplyMessage =
+    status === "active"
+      ? `Saved active Playbook rule (${ruleId}): "${learned.ruleText}". Tomorrow's run will follow it automatically.`
+      : `Queued Playbook rule (${ruleId}) for 1-click approval in /memory: "${learned.ruleText}".`;
+
   return {
     ok: true,
     intent: "learn_rule",
     channel,
     actor,
     learnedRule: learned,
-    replyMessage:
-      status === "active"
-        ? `Saved active Playbook rule (${ruleId}): "${learned.ruleText}". Tomorrow's run will follow it automatically.`
-        : `Queued Playbook rule (${ruleId}) for 1-click approval in /memory: "${learned.ruleText}".`,
+    ...(conflicts.length > 0 ? { ruleConflicts: conflicts } : {}),
+    replyMessage: `${baseReplyMessage}${conflictWarningNote}`,
   };
 }

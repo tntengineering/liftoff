@@ -18,6 +18,7 @@
   <a href="#multiplayer">Team Multiplayer</a> ·
   <a href="#local-mcp-brain">Local AI MCP</a> ·
   <a href="#computer-use-agents">Computer Use</a> ·
+  <a href="#shareable-blueprints">Blueprints &amp; Day-2 Ops</a> ·
   <a href="#zero-github-quickstart">Quickstart</a> ·
   <a href="#zero-code-connectors">Connectors</a> ·
   <a href="#claude-artifacts">Replicate Artifact</a> ·
@@ -34,6 +35,7 @@
 ### Core Capabilities
 
 - [**Zero-GitHub Onboarding & Starter Recipes**](#zero-github-quickstart): Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** in plain English, pick from 11 ready-made **Starter Recipes** (marketing, revenue, support, engineering, and no-API web portals) with a safe read-only **Practice Preview Card** (`liftoff recipes` / `liftoff preview`), push org-wide across your Claude Team, or open the optional local Setup Studio (`npm run setup`) with no coding or `git` required.
+- [**Shareable `.liftoff.json` Blueprints & Day-2 Ops**](#shareable-blueprints): Import or export secret-scrubbed, SHA-256-verified multi-agent desks (`liftoff blueprint`), migrate cloud hosts with AES-256-GCM state encryption (`liftoff migrate-host`), renew logins via single-use 15m HMAC links (`liftoff auth-link`), undo actions in one Slack reply (`Undo act-204`), backtest rules across 7 days of SQLite history (`liftoff replay`), gate 15s event wakeups at `$0` prompt cost (`liftoff wakeup` & `liftoff quiet-hours`), and audit weekly ROI (`liftoff roi --days 7`).
 - [**Computer-Use Browser Agents (`Xvfb + Chromium`)**](#computer-use-agents): Inspect legacy ad networks, call-tracking portals, and vendor billing dashboards that have no API inside an isolated read-only headless browser (`claude`, `gemini`, or `$0` local `qwen2.5-vl:3b`), while intercepting any spend or form click into `/actions` **Reply-to-Approve**.
 - [**True Team Multiplayer & Two-Way Chat Replies**](#multiplayer): Invite **Editors** and read-only **Viewers** in the browser (`/team`), or reply `"Approve"`, `"Assign <id> to @name"`, or `"Learn: <rule>"` directly inside Slack, Microsoft Teams, or Email (`POST /api/webhooks/reply`) without opening a browser.
 - [**Local AI SQLite Bridge (`liftoff mcp`)**](#local-mcp-brain): Local Claude Desktop, Claude Code, Codex, and Gemini sessions query your cloud agent's pre-analyzed SQLite database and team notes in milliseconds instead of re-polling external APIs.
@@ -202,6 +204,35 @@ When a legacy ad network, call-tracking dashboard, or vendor billing portal has 
    - Read-only steps (`navigate`, `screenshot`, `extract_text`, `scroll`, `wait`, `hover`) execute automatically and cache extracted rows in `agent.db`.
    - Any spend, credential, or form mutation (`submit_form`, `fill`, `Enter`, or clicks on *Purchase / Upgrade / Pay / Delete / Save / Submit*) is intercepted before touching the portal and staged in `/actions` so teammates can reply `"Approve <id>"` in Slack, Microsoft Teams, or `/team`.
    - Control-plane secrets are stripped from the Chromium child environment, `assertSafeExternalUrl()` blocks cloud metadata (`169.254.169.254`) and private LANs, and VM RAM headroom is verified before pulling local vision weights (`qwen2.5-vl:3b`).
+
+---
+
+<a id="shareable-blueprints"></a>
+## Shareable Multi-Agent Blueprints & Day-2 Operations
+
+Package an entire co-hosted multi-agent desk into a single secret-free `.liftoff.json` file (`schemaVersion: "liftoff.blueprint.v1"`), import community or agency desks onto one `$0.00/mo` free-tier VM, and run unattended Day-2 operations from chat or any terminal runtime ([hosted guide](https://tntengineering.github.io/liftoff/blueprints-and-day2-ops/)).
+
+### 1. Import or Export `.liftoff.json` Multi-Agent Blueprints
+Every blueprint strips credentials down to safe connector presets, rejects prompt-injection or API-key billing escalation, verifies canonical SHA-256 integrity (`integritySha256`), and co-hosts all included agents on one `$0.00/mo` VM (`agent/blueprint.manifest.json`):
+
+| Hosted Blueprint (`.liftoff.json`) | Co-Hosted Agents (`$0.00/mo` Shared VM) | 1-Command Terminal Install (`npx`, `uvx`, Go, or Rust) |
+|---|---|---|
+| [**Paid Media & ROAS Command Desk**](https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json) | `ad-spend-guard`, `creative-search-audit`, `landing-page-qa` | `npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json` |
+| [**Inbound Call & Speed-to-Lead Desk**](https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json) | `call-lead-scorer`, `lead-router` (15s webhook wakeups) | `npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json` |
+| [**Customer Retention & VIP Inbox Desk**](https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json) | `revenue-health`, `inbox-vip`, `sla-watchdog` (quiet hours) | `npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json` |
+| [**No-API Portal & Billing FinOps Desk**](https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json) | `portal-browser-ops`, `web-competitor` (`Xvfb` + Undo) | `npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json` |
+| [**Engineering PR, Incident & Security Desk**](https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json) | `pr-incident-triage`, `cross-cli-teamwork-qa`, `nightly-security-audit` | `npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json` |
+
+### 2. Six Day-2 Operations Controls (Plain-English Chat + Multi-Runtime CLI)
+
+| Day-2 Capability | Plain-English Chat Prompt (Claude, Codex, or Gemini) | Terminal CLI (`npx`, `uvx`, Go, or Rust) |
+|---|---|---|
+| **Shareable Blueprints (`blueprint`)** | *"Import the Paid Media Command Desk blueprint onto a $0 VM, or export my current desk to `my-desk.liftoff.json`."* | `liftoff blueprint list` / `liftoff blueprint export --out my-desk.liftoff.json` |
+| **Zero-Downtime Host Migration (`migrate-host`)** | *"Migrate my agent from AWS Lightsail to Google Cloud Free Tier with encrypted SQLite state and pause the old timer."* | `liftoff migrate-host -c gcp` (`AES-256-GCM` `.enc` bundle + `$0/mo` failsafe) |
+| **Tap-to-Reauthenticate Links (`auth-link`)** | *"Send a 15-minute tap-to-reauthenticate link to Slack so I can renew my Claude or Slack login from my browser."* | `liftoff auth-link claude` (single-use 15m `HMAC-SHA256` -> `/run` RAM `tmpfs`) |
+| **1-Reply Action Undo & `+4h` Verify** | *"Undo act-204"* (directly in Slack, Microsoft Teams, or Email) | `liftoff reply "Undo act-204"` / `liftoff undo act-204` / `liftoff verify-actions --now` |
+| **Playbook 7-Day Replay & Conflict Guard** | *"Replay 'Ignore weekend brand CPA variance under $40' on the past 7 days before promoting it live."* | `liftoff replay --rule "Ignore weekend brand CPA variance under $40" --days 7` |
+| **`$0` Event Wakeups, Quiet Hours & ROI** | *"Wake within 15s on urgent webhooks, hold routine pings from 10pm to 6am, and show my 7-day ROI ledger."* | `liftoff wakeup configure --debounce 15` / `liftoff quiet-hours set 22-6` / `liftoff roi --days 7` |
 
 ---
 
@@ -471,8 +502,14 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | `liftoff auth <provider>` | 1-click Browser OAuth 2.0 + PKCE sign-in for `slack`, `teams`, `gmail`, `outlook`, `hubspot`, `linear`, and `github` (or `--token` fallback for devs). |
 | `liftoff connect <source>` | Configures any REST/GraphQL API (`http-json`), web page watcher (`web-diff`), no-API browser portal (`computer-use`), signed webhook (`inbound-webhook`), SQL DB (`sql-postgres`), local MCP sync (`sync-local`), or MCP preset (`--mcp`). |
 | `liftoff computer-use <cmd>` | Checks/installs the `Xvfb` + Chromium sandbox and runs read-only portal agents (`check`, `install`, `configure`, `run --url <https://...> --vision claude\|gemini\|qwen2.5-vl:3b`) with `/actions` approval gates. |
+| `liftoff blueprint <cmd>` | Lists, imports, or exports secret-scrubbed, SHA-256-verified `.liftoff.json` multi-agent desk blueprints (`list`, `import <id\|url\|file>`, `export --out <file>`). |
+| `liftoff migrate-host -c <cloud>` | Zero-downtime cloud host migration (`AES-256-GCM` encrypted `agent.db` + `RUBRIC.md` + `learned_rules`, `$0/mo` billing failsafe, old timer pause). |
+| `liftoff auth-link <provider>` | Issues a single-use 15-minute `HMAC-SHA256` browser renewal link for Slack, Teams, or Email that writes straight into `/run` RAM `tmpfs`. |
+| `liftoff replay --rule "..."` | Backtests candidate Playbook rules across `--days 7` of historical SQLite items and flags polarity/owner conflicts before live promotion. |
+| `liftoff wakeup` / `quiet-hours` | Configures `$0` zero-prompt 15s webhook wakeups (`configure --debounce 15`) and overnight quiet-hours buffering (`set 22-6 --bypass critical`). |
+| `liftoff roi --days 7` | Factual 7-day operational ROI, `step_cache` prompt savings, action Undo/acceptance rate, and live monthly infra cost ledger. |
 | `liftoff recipes` / `liftoff preview` | Applies 11 ready-made Starter Recipes (including `portal-browser-ops`) and runs a 100% read-only Practice Preview Card before scheduling. |
-| `liftoff reply "<message>"` | Two-way command & webhook router: `Approve [act-id]`, `Assign <id> to @owner`, or `Learn: <rule>`. |
+| `liftoff reply "<message>"` | Two-way command & webhook router: `Approve [act-id]`, `Undo [act-id]`, `Assign <id> to @owner`, or `Learn: <rule>`. |
 | `liftoff import-artifact <url/file>` | Replicates an Artifact URL or local `.html`/`.jsx` file into `agent/artifact/`. |
 | `liftoff agents <cmd>` | Fleet and role manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`). |
 | `liftoff cost` | Monthly and month-to-date infrastructure cost report (`--fleet`, `--live`, `--json`). |
@@ -498,6 +535,7 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md) | API-key stripping, multi-account bounce-back chains, usage alerts, and mid-task continuation. |
 | [`docs/FLEET_AND_COST.md`](docs/FLEET_AND_COST.md) | Co-hosting at $0 extra, VM capacity checks, cross-cloud peer mesh, and `/cost` calculation. |
 | [`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md) | Connectors, signed webhooks, read-only SQL, local MCP sync, and Artifact replication. |
+| [`website/src/content/docs/blueprints-and-day2-ops.md`](website/src/content/docs/blueprints-and-day2-ops.md) | Shareable `.liftoff.json` blueprints, zero-downtime cloud migration, 15m HMAC re-auth links, 1-reply Undo, 7-day Playbook replay, 15s wakeups, and weekly ROI ledger. |
 | [`website/src/content/docs/computer-use.md`](website/src/content/docs/computer-use.md) | Headless `Xvfb` + Chromium computer-use agents for portals with no API and `/actions` approval gates. |
 | [`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md) | Configuring `Orchestrator -> Implementers -> QA Reviewer` teams across mixed models. |
 | [`docs/MIGRATING.md`](docs/MIGRATING.md) | Migrating existing local skill folders and data-pipeline scripts. |

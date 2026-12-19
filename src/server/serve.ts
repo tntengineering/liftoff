@@ -16,6 +16,11 @@ import {
   extractInboundReplyEnvelope,
   parseNaturalReplyIntent,
 } from "../agent/reply-router.ts";
+import { evaluateTierZeroWakeupFilter } from "../agent/event-wakeup.ts";
+import {
+  computeWeeklyRoiLedger,
+  formatWeeklyRoiDigestMarkdown,
+} from "../agent/roi-ledger.ts";
 import {
   addConnectorPreset,
   enableMcpPreset,
@@ -56,6 +61,12 @@ import {
 import { installLiftoffMcpToLocalClients } from "../mcp/install.ts";
 import { syncLocalMcpsToWorkspace } from "../mcp/sync-local.ts";
 import { runGuidedSetupAction } from "../onboarding/auto-setup.ts";
+import { CURATED_BLUEPRINTS } from "../onboarding/blueprints.ts";
+import {
+  listReauthLinks,
+  renderReauthPortalHtml,
+  verifyAndConsumeReauthLink,
+} from "../onboarding/reauth-links.ts";
 import {
   buildOAuthAuthorizationUrl,
   completeOAuthCallbackExchange,
@@ -256,10 +267,29 @@ export async function startUiServer(opts: {
   const listenHost = opts.host ?? "0.0.0.0";
   const corsOrigin = process.env.UI_CORS_ORIGIN?.trim();
 
+  const localAgentDbPath = path.join(config.dataDir, "agent.db");
   const serveDbPath =
     storage.kind === "none"
-      ? path.join(config.dataDir, "agent.db")
+      ? localAgentDbPath
       : path.join(os.tmpdir(), `agent-serve-${config.slug}-${process.pid}.db`);
+
+  const resolveReauthDbPath = async (sessionId: string): Promise<string> => {
+    if (fs.existsSync(localAgentDbPath)) {
+      const localRecords = listReauthLinks(localAgentDbPath);
+      if (localRecords.some((r) => r.sessionId === sessionId)) {
+        return localAgentDbPath;
+      }
+    }
+    const hasSynced = await ensureSyncedDb(true);
+    if (hasSynced && fs.existsSync(serveDbPath)) {
+      const syncedRecords = listReauthLinks(serveDbPath);
+      if (syncedRecords.some((r) => r.sessionId === sessionId)) {
+        return serveDbPath;
+      }
+    }
+    fs.mkdirSync(config.dataDir, { recursive: true });
+    return localAgentDbPath;
+  };
 
   let cachedVersion = "";
   let lastCheckedMs = 0;
@@ -327,6 +357,109 @@ export async function startUiServer(opts: {
       // Unauthenticated container readiness probe
       if (req.method === "GET" && pathname === "/healthz") {
         sendJson(res, 200, { ok: true, slug: config.slug, storage: storage.kind });
+        return;
+      }
+
+      // 1-Tap HMAC-Signed Session Reauthentication Portal & Single-Use Completion Endpoint
+      if (req.method === "GET" && pathname.startsWith("/reauth/")) {
+        const rawSeg = pathname.slice("/reauth/".length).replace(/\/+$/, "");
+        if (rawSeg && !rawSeg.includes("/")) {
+          const sessionId = decodeURIComponent(rawSeg);
+          const targetDbPath = await resolveReauthDbPath(sessionId);
+          const matched = listReauthLinks(targetDbPath).find((r) => r.sessionId === sessionId);
+          const nonce = (reqUrl.searchParams.get("nonce") ?? "").trim();
+          const sig = (reqUrl.searchParams.get("sig") ?? "").trim();
+          const html = renderReauthPortalHtml({
+            sessionId,
+            provider: matched?.provider ?? reqUrl.searchParams.get("provider") ?? config.cli,
+            accountProfile: matched?.accountProfile ?? config.accountProfile,
+            expiresAt:
+              matched?.expiresAt ?? new Date(Date.now() + 15 * 60_000).toISOString(),
+            nonce,
+            sig,
+          });
+          sendHtml(res, 200, html);
+          return;
+        }
+      }
+
+      const cleanPathname = pathname.replace(/\/+$/, "");
+      let reauthSessionId: string | undefined;
+      if (req.method === "POST") {
+        if (cleanPathname.startsWith("/api/reauth/") && cleanPathname.endsWith("/complete")) {
+          const inner = cleanPathname.slice("/api/reauth/".length, -"/complete".length);
+          if (inner && !inner.includes("/")) {
+            reauthSessionId = decodeURIComponent(inner);
+          }
+        } else if (cleanPathname.startsWith("/reauth/")) {
+          const inner = cleanPathname.slice("/reauth/".length);
+          if (inner && !inner.includes("/")) {
+            reauthSessionId = decodeURIComponent(inner);
+          }
+        }
+      }
+      if (reauthSessionId) {
+        const sessionId = reauthSessionId;
+        const rawBody = await readRequestBody(req);
+        const contentType = String(req.headers["content-type"] ?? "").toLowerCase();
+        const bodyFields: Record<string, unknown> = {};
+        if (contentType.includes("application/x-www-form-urlencoded")) {
+          const params = new URLSearchParams(rawBody);
+          params.forEach((v, k) => {
+            bodyFields[k] = v;
+          });
+        } else if (rawBody.trim()) {
+          try {
+            const parsed = JSON.parse(rawBody) as unknown;
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              Object.assign(bodyFields, parsed as Record<string, unknown>);
+            }
+          } catch {
+            sendJson(
+              res,
+              400,
+              { ok: false, status: "invalid", message: "Invalid JSON request body." },
+              corsOrigin,
+            );
+            return;
+          }
+        }
+
+        const nonce = String(bodyFields.nonce ?? reqUrl.searchParams.get("nonce") ?? "").trim();
+        const sig = String(bodyFields.sig ?? reqUrl.searchParams.get("sig") ?? "").trim();
+        const refreshedCredential =
+          typeof bodyFields.refreshedCredential === "string"
+            ? bodyFields.refreshedCredential
+            : typeof bodyFields.credential === "string"
+              ? bodyFields.credential
+              : typeof bodyFields.token === "string"
+                ? bodyFields.token
+                : undefined;
+        const envVarName =
+          typeof bodyFields.envVarName === "string" ? bodyFields.envVarName : undefined;
+        const actor = typeof bodyFields.actor === "string" ? bodyFields.actor : undefined;
+
+        const targetDbPath = await resolveReauthDbPath(sessionId);
+        const verification = verifyAndConsumeReauthLink({
+          dbPath: targetDbPath,
+          sessionId,
+          nonce,
+          sig,
+          refreshedCredential,
+          envVarName,
+          actor,
+        });
+        if (verification.ok) {
+          lastCheckedMs = 0;
+        }
+        const statusCode = verification.ok
+          ? 200
+          : verification.status === "replayed"
+            ? 409
+            : verification.status === "expired"
+              ? 410
+              : 401;
+        sendJson(res, statusCode, verification, corsOrigin);
         return;
       }
 
@@ -485,12 +618,32 @@ export async function startUiServer(opts: {
           payload: parsedPayload,
         });
 
+        const wakeupPayload: Record<string, unknown> =
+          parsedPayload !== null &&
+          typeof parsedPayload === "object" &&
+          !Array.isArray(parsedPayload)
+            ? (parsedPayload as Record<string, unknown>)
+            : { payload: parsedPayload };
+        fs.mkdirSync(config.dataDir, { recursive: true });
+        const wakeupDecision = evaluateTierZeroWakeupFilter({
+          dbPath: localAgentDbPath,
+          sourceId,
+          payload: wakeupPayload,
+        });
+
         let triggered = false;
-        if (reqUrl.searchParams.get("trigger") === "1" && storage.kind !== "none") {
+        if (
+          (reqUrl.searchParams.get("trigger") === "1" ||
+            wakeupDecision.decision === "wake_immediately") &&
+          storage.kind !== "none"
+        ) {
           const trig: PipelineTriggerRequest = {
             requestId: `wh-trig-${Date.now()}`,
             requestedAt: new Date().toISOString(),
             requestedBy: `webhook:${sourceId}`,
+            ...(wakeupDecision.decision === "wake_immediately"
+              ? { reason: wakeupDecision.reason }
+              : {}),
             handled: false,
           };
           await storage.putObject(STORAGE_KEYS.pipelineTrigger, JSON.stringify(trig, null, 2), {
@@ -508,6 +661,7 @@ export async function startUiServer(opts: {
             sourceId: stored.sourceId,
             verifiedScheme: stored.verifiedScheme,
             triggeredRun: triggered,
+            wakeupDecision,
           },
           corsOrigin,
         );
@@ -1256,13 +1410,13 @@ export async function startUiServer(opts: {
             "Content-Type": "application/json; charset=utf-8",
             ...buildHardenedSecurityHeaders(),
           });
-          res.end(JSON.stringify({ error: "Unauthorized — valid UI_AUTH_TOKEN required" }));
+          res.end(JSON.stringify({ error: "Unauthorized: valid UI_AUTH_TOKEN required" }));
           return;
         }
         sendJson(
           res,
           401,
-          { error: `Unauthorized — ${config.ui.authMode} identity header missing or invalid` },
+          { error: `Unauthorized: ${config.ui.authMode} identity header missing or invalid` },
           corsOrigin,
         );
         return;
@@ -1311,6 +1465,52 @@ export async function startUiServer(opts: {
           {
             agent: currentCost,
             fleet: fleetCost,
+          },
+          corsOrigin,
+        );
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/roi") {
+        const hasDb = await ensureSyncedDb(true);
+        const hasRemoteDb =
+          storage.kind !== "none" ? Boolean(await storage.statObject(STORAGE_KEYS.db)) : false;
+        const roiDbPath =
+          !hasRemoteDb && fs.existsSync(localAgentDbPath)
+            ? localAgentDbPath
+            : hasDb
+              ? serveDbPath
+              : localAgentDbPath;
+        const daysParam = reqUrl.searchParams.get("days");
+        const daysParsed = daysParam ? Number.parseInt(daysParam, 10) : 7;
+        const report = computeWeeklyRoiLedger({
+          repoDir: config.repoDir,
+          dbPath: roiDbPath,
+          days: Number.isFinite(daysParsed) ? daysParsed : 7,
+        });
+        sendJson(
+          res,
+          200,
+          {
+            ...report,
+            digestMarkdown: formatWeeklyRoiDigestMarkdown(report),
+          },
+          corsOrigin,
+        );
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/blueprints") {
+        const categoryFilter = reqUrl.searchParams.get("category")?.trim().toLowerCase();
+        const blueprints = categoryFilter
+          ? CURATED_BLUEPRINTS.filter((bp) => bp.category === categoryFilter)
+          : CURATED_BLUEPRINTS;
+        sendJson(
+          res,
+          200,
+          {
+            count: blueprints.length,
+            blueprints,
           },
           corsOrigin,
         );
@@ -1374,7 +1574,7 @@ export async function startUiServer(opts: {
 
       if (req.method === "POST" && pathname === "/actions/decide") {
         if (!viewer.canEdit) {
-          sendJson(res, 403, { error: "Forbidden — editor or admin role required" }, corsOrigin);
+          sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
           return;
         }
         await ensureSyncedDb(true);
@@ -1561,7 +1761,7 @@ export async function startUiServer(opts: {
       // --- Write Routes: On-Demand Run Trigger & Concurrency-Safe Annotations ---
       if (req.method === "POST" && pathname === "/trigger") {
         if (!viewer.canEdit) {
-          sendJson(res, 403, { error: "Forbidden — editor or admin role required" }, corsOrigin);
+          sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
           return;
         }
         const triggerReq: PipelineTriggerRequest = {
@@ -1592,7 +1792,7 @@ export async function startUiServer(opts: {
 
       if (req.method === "POST" && pathname === "/pause") {
         if (!viewer.isAdmin) {
-          sendJson(res, 403, { error: "Forbidden — operator admin email required" }, corsOrigin);
+          sendJson(res, 403, { error: "Forbidden: operator admin email required" }, corsOrigin);
           return;
         }
         const rawBody = await readRequestBody(req);
@@ -1620,7 +1820,7 @@ export async function startUiServer(opts: {
 
       if (req.method === "POST" && pathname === "/agents/action") {
         if (!viewer.isAdmin) {
-          sendJson(res, 403, { error: "Forbidden — operator admin email required" }, corsOrigin);
+          sendJson(res, 403, { error: "Forbidden: operator admin email required" }, corsOrigin);
           return;
         }
         const params = new URLSearchParams(await readRequestBody(req));
@@ -1644,7 +1844,7 @@ export async function startUiServer(opts: {
             );
             const capWarning = alertHost ? ` | Safety Check: ${alertHost.summary}` : "";
             flash = `Created new agent "${added.name}" (${added.destDir})${
-              added.sharedHostSummary ? ` — ${added.sharedHostSummary}` : ""
+              added.sharedHostSummary ? ` - ${added.sharedHostSummary}` : ""
             }${capWarning}`;
           } else if (action === "link-peer") {
             const peerSlug = (params.get("peer_slug") ?? "").trim();
@@ -1798,7 +1998,7 @@ export async function startUiServer(opts: {
             sendJson(
               res,
               403,
-              { error: "Forbidden — editor or admin role required to write shared storage" },
+              { error: "Forbidden: editor or admin role required to write shared storage" },
               corsOrigin,
             );
             return;
@@ -1817,7 +2017,7 @@ export async function startUiServer(opts: {
             sendJson(
               res,
               403,
-              { error: "Forbidden — editor or admin role required to delete shared storage" },
+              { error: "Forbidden: editor or admin role required to delete shared storage" },
               corsOrigin,
             );
             return;
@@ -1861,7 +2061,7 @@ export async function startUiServer(opts: {
 
       if (req.method === "POST" && pathname === "/team/members") {
         if (!viewer.isAdmin) {
-          sendJson(res, 403, { error: "Forbidden — owner/admin role required to manage members" }, corsOrigin);
+          sendJson(res, 403, { error: "Forbidden: owner/admin role required to manage members" }, corsOrigin);
           return;
         }
         const params = new URLSearchParams(await readRequestBody(req));
@@ -1888,7 +2088,7 @@ export async function startUiServer(opts: {
           try {
             shareCloudUiAccess(config.repoDir, member.email, false);
           } catch {
-            // Non-GCP or local environment — multiplayer role saved cleanly in storage
+            // Non-GCP or local environment: multiplayer role saved cleanly in storage
           }
           redirect(
             res,
@@ -1905,7 +2105,7 @@ export async function startUiServer(opts: {
 
       if (req.method === "POST" && pathname === "/team/playbook") {
         if (!viewer.canEdit) {
-          sendJson(res, 403, { error: "Forbidden — editor or admin role required" }, corsOrigin);
+          sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
           return;
         }
         const params = new URLSearchParams(await readRequestBody(req));
@@ -1930,7 +2130,7 @@ export async function startUiServer(opts: {
           redirect(
             res,
             `/team?flash=${encodeURIComponent(
-              `Saved Shared Playbook v${ver.versionNumber} — active for your whole team & next AI run!`,
+              `Saved Shared Playbook v${ver.versionNumber}: active for your whole team & next AI run!`,
             )}`,
           );
         } catch (err) {
@@ -1942,7 +2142,7 @@ export async function startUiServer(opts: {
 
       if (req.method === "POST" && pathname === "/team/view") {
         if (!viewer.canEdit) {
-          sendJson(res, 403, { error: "Forbidden — editor or admin role required" }, corsOrigin);
+          sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
           return;
         }
         const params = new URLSearchParams(await readRequestBody(req));
@@ -2005,7 +2205,7 @@ export async function startUiServer(opts: {
 
       if (req.method === "POST" && pathname === "/annotations") {
         if (!viewer.canEdit) {
-          sendJson(res, 403, { error: "Forbidden — editor or admin role required" }, corsOrigin);
+          sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
           return;
         }
         const rawBody = await readRequestBody(req);
@@ -2072,7 +2272,7 @@ export async function startUiServer(opts: {
         const activitySummary =
           ann.formKind === "item_override"
             ? `${ann.payload.owner ? `Assigned ${ann.targetId} to ${String(ann.payload.owner)}` : `Updated ${ann.targetId}`}${
-                ann.note ? ` — "${ann.note.slice(0, 80)}"` : ""
+                ann.note ? ` - "${ann.note.slice(0, 80)}"` : ""
               }`
             : ann.formKind === "manual_rule"
               ? `Taught team rule: "${ann.note.slice(0, 90)}"`

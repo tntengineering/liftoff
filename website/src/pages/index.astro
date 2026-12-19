@@ -470,9 +470,188 @@ const starterRecipes = [
   },
 ];
 
+const shareableBlueprints = [
+  {
+    id: "paid-media-command-desk",
+    category: "MARKETING",
+    title: "Paid Media & ROAS Command Desk",
+    tagline:
+      "Co-hosts spend pacing, search waste negative-keyword staging, and paid landing page pixel QA on one $0.00/mo free-tier host.",
+    quietLabel: "Quiet hours 22:00-06:00",
+    shaShort: "sha256:e01f0a31..094b20",
+    url: "https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json",
+    downloadHref: `${base}/blueprints/paid-media-command-desk.liftoff.json`,
+    prompt:
+      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json onto a $0.00/mo free-tier VM, then show a read-only preview.",
+    safeguards: [
+      "1-Reply Undo + 4h Verify",
+      "15s VIP Wakeups",
+      "Playbook Replay",
+      "Tap-to-Reauth",
+      "Weekly ROI Ledger",
+    ],
+    agents: [
+      {
+        slug: "ad-spend-guard",
+        title: "Ad Spend Pacing, CPA & ROAS Guard",
+        meta: "every 4 hours · Slack #paid-media-alerts · gemini-decision-2",
+      },
+      {
+        slug: "creative-search-audit",
+        title: "Search Term Waste & Creative Fatigue Digest",
+        meta: "weekdays 8:30am · Slack #paid-search & #creative-ops · gemini-decision-2",
+      },
+      {
+        slug: "landing-page-qa",
+        title: "Paid Landing Page, Pixel & Form QA",
+        meta: "every 2 hours · zero-API web-diff -> #growth-eng · gemini-decision-2",
+      },
+    ],
+  },
+  {
+    id: "inbound-call-and-revops-desk",
+    category: "REVENUE",
+    title: "Inbound Call & Speed-to-Lead Desk",
+    tagline:
+      "Pairs 15-second signed webhook wakeups with call-transcript buyer scoring and HubSpot CRM owner routing at $0.00/mo.",
+    quietLabel: "15s $0 Webhook Pre-Filter",
+    shaShort: "sha256:9b244fdb..923b85",
+    url: "https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json",
+    downloadHref: `${base}/blueprints/inbound-call-and-revops-desk.liftoff.json`,
+    prompt:
+      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json onto a $0.00/mo free-tier VM, then show a read-only preview.",
+    safeguards: [
+      "15s VIP Wakeups",
+      "1-Reply Undo + 4h Verify",
+      "Playbook Replay",
+      "Tap-to-Reauth",
+      "Weekly ROI Ledger",
+    ],
+    agents: [
+      {
+        slug: "call-lead-scorer",
+        title: "Call Tracking & Buyer Intent Scorer",
+        meta: "15s CTM/Twilio webhook wakeup -> Slack #inbound-calls · gemini-decision-2",
+      },
+      {
+        slug: "lead-router",
+        title: "Inbound Webhook & CRM Speed-to-Lead Router",
+        meta: "15s CRM webhook -> HubSpot Deals + Slack #revops-routing · jev",
+      },
+    ],
+  },
+  {
+    id: "retention-and-vip-ops-desk",
+    category: "REVENUE",
+    title: "Customer Retention & VIP Inbox Desk",
+    tagline:
+      "Delivers a 7:30am renewal risk radar, VIP inbox brief, and support SLA watchdog with quiet hours on $0.00/mo infra.",
+    quietLabel: "Quiet hours 20:00-07:00",
+    shaShort: "sha256:f372a63f..58bdc6",
+    url: "https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json",
+    downloadHref: `${base}/blueprints/retention-and-vip-ops-desk.liftoff.json`,
+    prompt:
+      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json onto a $0.00/mo free-tier VM, then show a read-only preview.",
+    safeguards: [
+      "Quiet Hours 20:00-07:00",
+      "15s VIP Wakeups",
+      "1-Reply Undo + 4h Verify",
+      "Playbook Replay",
+      "Tap-to-Reauth + ROI Ledger",
+    ],
+    agents: [
+      {
+        slug: "revenue-health",
+        title: "Account Retention & Renewal Risk Radar",
+        meta: "weekdays 7:30am · read-only SQL + HubSpot -> /team · jev",
+      },
+      {
+        slug: "inbox-vip",
+        title: "Morning VIP Inbox & Renewal Brief",
+        meta: "weekdays 7:30am · Gmail OAuth -> 5-bullet Slack brief",
+      },
+      {
+        slug: "sla-watchdog",
+        title: "Support Ticket SLA Watchdog",
+        meta: "every 15 minutes · Zendesk queue -> Slack/Teams SLA guard",
+      },
+    ],
+  },
+  {
+    id: "no-api-portal-and-finops-desk",
+    category: "OPS",
+    title: "No-API Portal & Billing FinOps Desk",
+    tagline:
+      "Extracts invoices and spend tables from legacy web portals in headless Xvfb + Chromium with Slack Reply-to-Approve and Undo.",
+    quietLabel: "Read-Only Xvfb + Undo",
+    shaShort: "sha256:58919d45..69be53",
+    url: "https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json",
+    downloadHref: `${base}/blueprints/no-api-portal-and-finops-desk.liftoff.json`,
+    prompt:
+      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json onto a $0.00/mo free-tier VM, then show a read-only preview.",
+    safeguards: [
+      "1-Reply Undo + 4h Verify",
+      "Xvfb Spend Click Guard",
+      "Playbook Replay",
+      "Tap-to-Reauth",
+      "Weekly ROI Ledger",
+    ],
+    agents: [
+      {
+        slug: "portal-browser-ops",
+        title: "No-API Vendor Portal & Invoice Browser Agent",
+        meta: "weekdays 7:00am · headless Xvfb + Chromium -> Slack #finops · qwen2.5-vl:3b",
+      },
+      {
+        slug: "web-competitor",
+        title: "Vendor Rate, Status & Competitor Change Monitor",
+        meta: "every day 7:30am · zero-API SHA-256 URL diff -> Slack #ops-watch",
+      },
+    ],
+  },
+  {
+    id: "engineering-release-and-security-desk",
+    category: "ENGINEERING",
+    title: "Engineering PR, Incident & Security Desk",
+    tagline:
+      "Runs morning GitHub PR and Linear triage, cross-CLI /teamwork release QA, and nightly security audit verification at $0.00/mo.",
+    quietLabel: "Nightly SHA-256 Chain",
+    shaShort: "sha256:22a2abb8..3e81ed",
+    url: "https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json",
+    downloadHref: `${base}/blueprints/engineering-release-and-security-desk.liftoff.json`,
+    prompt:
+      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json onto a $0.00/mo free-tier VM, then show a read-only preview.",
+    safeguards: [
+      "15s P0/5xx Wakeups",
+      "1-Reply Undo + 4h Verify",
+      "Playbook Replay",
+      "AES-256-GCM Host Migrate",
+      "Weekly ROI Ledger",
+    ],
+    agents: [
+      {
+        slug: "pr-incident-triage",
+        title: "Engineering PR & Incident Triage",
+        meta: "weekdays 8:30am · GitHub PRs + Linear -> Slack #eng-triage · jev",
+      },
+      {
+        slug: "cross-cli-teamwork-qa",
+        title: "Cross-CLI /teamwork Release & Regression Reviewer",
+        meta: "weekdays 9:00am · Claude + Codex + Gemini QA -> /team · shieldgemma:2b",
+      },
+      {
+        slug: "nightly-security-audit",
+        title: "Nightly Secret Gate, Egress & Audit Chain Verifier",
+        meta: "every day 2:00am · SHA-256 audit chain -> Slack #secops · llama-guard3:1b",
+      },
+    ],
+  },
+];
+
 const docsLinks = [
   { title: "Overview", href: `${base}/overview/`, path: "/overview/" },
   { title: "Quickstart & onboarding", href: `${base}/getting-started/`, path: "/getting-started/" },
+  { title: "Blueprints & Day-2 ops", href: `${base}/blueprints-and-day2-ops/`, path: "/blueprints-and-day2-ops/" },
   { title: "Zero-GitHub org rollout", href: `${base}/zero-github-rollout/`, path: "/zero-github-rollout/" },
   { title: "Subscriptions & failover", href: `${base}/subscriptions-and-failover/`, path: "/subscriptions-and-failover/" },
   { title: "Team multiplayer & playbook", href: `${base}/multiplayer/`, path: "/multiplayer/" },
@@ -812,24 +991,37 @@ try {
       nav.primary-nav {
         display: none;
         align-items: center;
-        gap: 6px;
+        gap: 4px;
       }
       @media (min-width: 960px) {
         nav.primary-nav {
           display: flex;
         }
       }
+      @media (min-width: 1120px) {
+        nav.primary-nav {
+          gap: 6px;
+        }
+      }
       nav.primary-nav a {
         min-height: 44px;
-        padding: 0 10px;
+        min-width: 44px;
+        padding: 0 8px;
         display: inline-flex;
         align-items: center;
-        font-size: 0.88rem;
+        justify-content: center;
+        font-size: 0.86rem;
         font-weight: 500;
         color: var(--ink);
         text-decoration: none;
         border-radius: 2px;
         transition: background-color 200ms var(--ease-gleasing), color 200ms var(--ease-gleasing);
+      }
+      @media (min-width: 1120px) {
+        nav.primary-nav a {
+          padding: 0 10px;
+          font-size: 0.88rem;
+        }
       }
       nav.primary-nav a:hover {
         background: var(--surface-low);
@@ -4492,6 +4684,276 @@ try {
         font-weight: 700;
       }
 
+      /* Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section)
+         Composition & Hierarchy reason (R-05 / R-14 / R-31): Contrasts the 4-column single-agent tile grid above with an asymmetric architectural split ledger: 5 full-desk .liftoff.json blueprints stacked on the left rail, paired with a live manifest, Day-2 safeguards, chat/CLI import-export dock, and direct .liftoff.json download on the right. */
+      .bp-head-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px 28px;
+        margin-bottom: 28px;
+      }
+      .bp-head-copy {
+        max-width: 68ch;
+      }
+      .bp-head-copy h2 {
+        margin: 0 0 12px;
+      }
+      .bp-head-copy .section-lead {
+        margin: 0;
+      }
+      .bp-split-frame {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 1024px) {
+        .bp-split-frame {
+          grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+        }
+      }
+      .bp-selector-rail {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        gap: 1px;
+        align-content: start;
+      }
+      @media (min-width: 640px) and (max-width: 1023px) {
+        .bp-selector-rail {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .bp-selector-rail .bp-card-btn:last-child {
+          grid-column: 1 / -1;
+        }
+      }
+      .bp-card-btn {
+        width: 100%;
+        min-height: 112px;
+        padding: 20px 22px;
+        border: none;
+        border-radius: 0;
+        background: var(--surface-cell);
+        color: var(--ink);
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 8px;
+        transition:
+          background-color 180ms var(--ease-gleasing),
+          color 180ms var(--ease-gleasing);
+      }
+      .bp-card-btn:hover {
+        background: var(--surface-low);
+      }
+      .bp-card-btn[aria-selected="true"] {
+        background: var(--primary);
+        color: var(--on-primary);
+      }
+      .bp-card-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        color: var(--ink-muted);
+      }
+      .bp-card-cat {
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        color: var(--accent-text);
+      }
+      .bp-card-title {
+        font-size: 1.02rem;
+        font-weight: 600;
+        line-height: 1.28;
+        color: var(--ink);
+      }
+      .bp-card-tagline {
+        font-size: 0.85rem;
+        line-height: 1.5;
+        color: var(--ink-muted);
+      }
+      .bp-card-btn[aria-selected="true"] .bp-card-top,
+      .bp-card-btn[aria-selected="true"] .bp-card-cat,
+      .bp-card-btn[aria-selected="true"] .bp-card-title,
+      .bp-card-btn[aria-selected="true"] .bp-card-tagline {
+        color: var(--on-primary);
+      }
+      .bp-inspector {
+        background: var(--surface-cell);
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .bp-insp-band {
+        padding: 22px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-width: 0;
+      }
+      @media (min-width: 640px) {
+        .bp-insp-band {
+          padding: 24px 28px;
+        }
+      }
+      .bp-insp-band + .bp-insp-band {
+        border-top: 1px solid var(--outline);
+      }
+      .bp-insp-band-low {
+        background: var(--surface);
+      }
+      .bp-insp-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .bp-insp-title-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .bp-insp-title {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .bp-insp-sub {
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--ink-muted);
+      }
+      .bp-agent-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 1px;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+      }
+      :global(.bp-agent-row) {
+        background: var(--surface);
+        padding: 12px 15px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      :global(.bp-agent-main) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      :global(.bp-agent-title) {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      :global(.bp-agent-slug) {
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        color: var(--accent-text);
+        font-weight: 600;
+      }
+      :global(.bp-agent-meta) {
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        line-height: 1.45;
+        color: var(--ink-muted);
+      }
+      .bp-safeguards-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .bp-safeguards-label {
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        font-weight: 600;
+        color: var(--ink-muted);
+      }
+      .bp-safeguards-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      :global(.bp-safeguard-tag) {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        font-weight: 500;
+        padding: 4px 9px;
+        border-radius: 2px;
+        border: 1px solid var(--outline);
+        background: var(--surface);
+        color: var(--ink);
+      }
+      .bp-cli-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .bp-cli-tabs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .bp-cli-tab {
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 12px;
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        cursor: pointer;
+      }
+      .bp-cli-tab:hover {
+        border-color: var(--ink);
+        color: var(--ink);
+      }
+      .bp-cli-tab[aria-selected="true"] {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--surface-cell);
+        font-weight: 700;
+      }
+      .bp-download-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-top: 4px;
+      }
+      .bp-download-meta {
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--ink-muted);
+      }
+
       /* Band 8: E2B-Inspired Continuous-Scroll 12-Layer Security Showcase & Story-Driven Animated Scenes
          UX purpose (R-04 / R-19 / R-22 / R-31): Replaces stacked boxes and abstract polygons with a single calm, constant-scrolling horizontal card track (pausing smoothly on hover/focus with Prev/Next step controls) where each of the 6 cards illustrates 2 real security layers using recognizable system icons (keys, shields, padlocks, network ports, human approval cursor, RAM chips, SHA-256 chain) and choreographed step-by-step SVG animations. */
       .sec-head-row {
@@ -4916,7 +5378,7 @@ try {
       }
       @media (min-width: 1024px) {
         .docs-grid {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
         }
       }
       .doc-cell {
@@ -5182,6 +5644,7 @@ try {
         <div class="topbar-right">
           <nav class="primary-nav" aria-label="Primary">
             <a href="#recipes-section">Recipes</a>
+            <a href="#blueprints-section">Blueprints</a>
             <a href={`${base}/overview/`}>Docs</a>
             <a href={`${base}/getting-started/`}>Quickstart</a>
             <a href={`${base}/deploy/`}>Deploy</a>
@@ -5253,12 +5716,13 @@ try {
         <div class="mobile-drawer-inner">
           <nav class="mobile-nav-list" aria-label="Mobile primary">
             <a href="#recipes-section" style="--m-idx:0"><span>Starter Recipes</span><span class="mobile-nav-meta">#recipes</span></a>
-            <a href={`${base}/overview/`} style="--m-idx:1"><span>Docs</span><span class="mobile-nav-meta">/overview</span></a>
-            <a href={`${base}/getting-started/`} style="--m-idx:2"><span>Quickstart</span><span class="mobile-nav-meta">/getting-started</span></a>
-            <a href={`${base}/deploy/`} style="--m-idx:3"><span>Deploy</span><span class="mobile-nav-meta">/deploy</span></a>
-            <a href={`${base}/security/`} style="--m-idx:4"><span>Security</span><span class="mobile-nav-meta">/security</span></a>
-            <a href={`${base}/connectors-and-artifacts/`} style="--m-idx:5"><span>Connectors</span><span class="mobile-nav-meta">/connectors</span></a>
-            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:6">
+            <a href="#blueprints-section" style="--m-idx:1"><span>Shareable Blueprints</span><span class="mobile-nav-meta">#blueprints</span></a>
+            <a href={`${base}/overview/`} style="--m-idx:2"><span>Docs</span><span class="mobile-nav-meta">/overview</span></a>
+            <a href={`${base}/getting-started/`} style="--m-idx:3"><span>Quickstart</span><span class="mobile-nav-meta">/getting-started</span></a>
+            <a href={`${base}/deploy/`} style="--m-idx:4"><span>Deploy</span><span class="mobile-nav-meta">/deploy</span></a>
+            <a href={`${base}/security/`} style="--m-idx:5"><span>Security</span><span class="mobile-nav-meta">/security</span></a>
+            <a href={`${base}/connectors-and-artifacts/`} style="--m-idx:6"><span>Connectors</span><span class="mobile-nav-meta">/connectors</span></a>
+            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:7">
               <span>GitHub</span>
               <span class="gh-star-pill" aria-hidden="true">
                 <svg class="gh-star-svg" viewBox="0 0 16 16" width="11" height="11">
@@ -5722,6 +6186,124 @@ try {
               </div>
               <pre class="cmd-surface" id="recipe-cmd-code" role="tabpanel">npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard</pre>
               <div class="copy-status" id="copy-recipe-cmd-status" aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 1.75: Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section) -->
+      <section class="band band-canvas section-pad reveal-band" id="blueprints-section" aria-labelledby="blueprints-heading">
+        <div class="bp-head-row">
+          <div class="bp-head-copy">
+            <h2 id="blueprints-heading">Shareable multi-agent blueprints ready to import or export</h2>
+            <p class="section-lead">
+              Import a complete multi-agent desk onto one $0.00/mo free-tier VM with zero embedded secrets and SHA-256 verification, or export your own setup as a single .liftoff.json bundle.
+            </p>
+          </div>
+          <a class="inline-doc-link" href={`${base}/blueprints-and-day2-ops/`}>Blueprints &amp; Day-2 ops guide</a>
+        </div>
+
+        <div class="bp-split-frame">
+          <div class="bp-selector-rail" role="tablist" aria-label="Curated multi-agent blueprints">
+            {
+              shareableBlueprints.map((bp, idx) => (
+                <button
+                  type="button"
+                  class="bp-card-btn"
+                  role="tab"
+                  aria-selected={idx === 0 ? "true" : "false"}
+                  data-bp-id={bp.id}
+                  data-bp-title={bp.title}
+                  data-bp-quiet={bp.quietLabel}
+                  data-bp-sha={bp.shaShort}
+                  data-bp-url={bp.url}
+                  data-bp-download={bp.downloadHref}
+                  data-bp-prompt={bp.prompt}
+                  data-bp-agents={JSON.stringify(bp.agents)}
+                  data-bp-safeguards={JSON.stringify(bp.safeguards)}
+                >
+                  <span class="bp-card-top">
+                    <span class="bp-card-cat">{bp.category}</span>
+                    <span>{bp.agents.length} agents &middot; $0.00/mo VM</span>
+                  </span>
+                  <span class="bp-card-title">{bp.title}</span>
+                  <span class="bp-card-tagline">{bp.tagline}</span>
+                </button>
+              ))
+            }
+          </div>
+
+          <div class="bp-inspector" id="blueprint-inspector" role="tabpanel" aria-live="polite">
+            <div class="bp-insp-band">
+              <div class="bp-insp-head">
+                <div class="bp-insp-title-wrap">
+                  <h3 class="bp-insp-title" id="bp-active-title">{shareableBlueprints[0]!.title}</h3>
+                  <span class="bp-insp-sub">
+                    Co-hosted on 1 VM ($0.00/mo) &middot; <span id="bp-active-quiet">{shareableBlueprints[0]!.quietLabel}</span>
+                  </span>
+                </div>
+                <a
+                  class="btn btn-secondary"
+                  id="blueprint-download-link"
+                  href={shareableBlueprints[0]!.downloadHref}
+                  download
+                >
+                  Download .liftoff.json
+                </a>
+              </div>
+
+              <ul class="bp-agent-list" id="bp-agent-list">
+                {
+                  shareableBlueprints[0]!.agents.map((ag) => (
+                    <li class="bp-agent-row">
+                      <span class="bp-agent-main">
+                        <span class="bp-agent-title">{ag.title}</span>
+                        <span class="bp-agent-slug">{ag.slug}</span>
+                      </span>
+                      <span class="bp-agent-meta">{ag.meta}</span>
+                    </li>
+                  ))
+                }
+              </ul>
+
+              <div class="bp-safeguards-wrap">
+                <span class="bp-safeguards-label">Included Day-2 operational safeguards</span>
+                <ul class="bp-safeguards-list" id="bp-safeguards-list">
+                  {
+                    shareableBlueprints[0]!.safeguards.map((sg) => (
+                      <li class="bp-safeguard-tag">{sg}</li>
+                    ))
+                  }
+                </ul>
+              </div>
+            </div>
+
+            <div class="bp-insp-band bp-insp-band-low">
+              <div class="launch-track-head">
+                <span class="launch-track-title">1-prompt chat install (Claude, Codex, or Gemini)</span>
+                <button type="button" class="copy-btn copy-btn-primary" id="copy-bp-prompt-btn">Copy prompt</button>
+              </div>
+              <pre class="cmd-surface" id="bp-prompt-code">{shareableBlueprints[0]!.prompt}</pre>
+              <div class="copy-status" id="copy-bp-prompt-status" aria-live="polite"></div>
+            </div>
+
+            <div class="bp-insp-band">
+              <div class="bp-cli-head">
+                <div class="bp-cli-tabs" role="tablist" aria-label="Blueprint CLI runtime and export">
+                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="npx" aria-selected="true">npx</button>
+                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="python" aria-selected="false">Python</button>
+                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="native" aria-selected="false">Go / Rust</button>
+                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="day2" aria-selected="false">Day-2 Ops</button>
+                </div>
+                <button type="button" class="copy-btn" id="copy-bp-cmd-btn">Copy</button>
+              </div>
+              <pre class="cmd-surface" id="bp-cmd-code">{`npx --yes @tntgrowth/liftoff blueprint import ${shareableBlueprints[0]!.url}\n# Export your own secret-scrubbed desk:\nnpx --yes @tntgrowth/liftoff blueprint export --out my-desk.liftoff.json`}</pre>
+              <div class="copy-status" id="copy-bp-cmd-status" aria-live="polite"></div>
+              <div class="bp-download-bar">
+                <span class="bp-download-meta">
+                  liftoff.blueprint.v1 &middot; 0 secrets &middot; <span id="bp-active-sha">{shareableBlueprints[0]!.shaShort}</span>
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -8175,6 +8757,7 @@ try {
           const decodePhrases = [
             "Zero API token bills.",
             "Ready-to-run agents",
+            "multi-agent blueprints",
             "persistent memory",
             "from chat or browser",
             "laptop cron jobs",
@@ -8663,6 +9246,128 @@ try {
         bindCopy("copy-stack-prompt-btn", "stack-prompt-code", "");
         bindCopy("copy-stack-btn", "stack-cmd-code", "");
         bindCopy("copy-recipe-cmd-btn", "recipe-cmd-code", "copy-recipe-cmd-status");
+        bindCopy("copy-bp-prompt-btn", "bp-prompt-code", "copy-bp-prompt-status");
+        bindCopy("copy-bp-cmd-btn", "bp-cmd-code", "copy-bp-cmd-status");
+
+        // 5a. Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section)
+        const bpBtns = Array.from(document.querySelectorAll(".bp-card-btn"));
+        const bpCliTabs = Array.from(document.querySelectorAll(".bp-cli-tab"));
+        const bpInspectorEl = document.getElementById("blueprint-inspector");
+        const bpTitleEl = document.getElementById("bp-active-title");
+        const bpQuietEl = document.getElementById("bp-active-quiet");
+        const bpShaEl = document.getElementById("bp-active-sha");
+        const bpDownloadLink = document.getElementById("blueprint-download-link");
+        const bpAgentListEl = document.getElementById("bp-agent-list");
+        const bpSafeguardsEl = document.getElementById("bp-safeguards-list");
+        const bpPromptEl = document.getElementById("bp-prompt-code");
+        const bpCmdEl = document.getElementById("bp-cmd-code");
+        let activeBpBtn = bpBtns[0] || null;
+        let activeBpRt = "npx";
+
+        function formatBlueprintCommand(btn, rt) {
+          const bpUrl =
+            btn?.getAttribute("data-bp-url") ||
+            "https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json";
+          const bpId = btn?.getAttribute("data-bp-id") || "paid-media-command-desk";
+          if (rt === "python") {
+            return `uvx --from git+https://github.com/tntengineering/liftoff liftoff blueprint import ${bpUrl}\n# Export your own secret-scrubbed desk:\nuvx --from git+https://github.com/tntengineering/liftoff liftoff blueprint export --out ${bpId}.liftoff.json`;
+          }
+          if (rt === "native") {
+            return `liftoff blueprint import ${bpUrl}\n# Export your own secret-scrubbed desk:\nliftoff blueprint export --out ${bpId}.liftoff.json`;
+          }
+          if (rt === "day2") {
+            return `liftoff replay --rule "Ignore weekend variance under $40" --days 7\nliftoff reply "Undo act-204"\nliftoff auth-link claude\nliftoff migrate-host -c cloudflare\nliftoff roi --days 7`;
+          }
+          return `npx --yes @tntgrowth/liftoff blueprint import ${bpUrl}\n# Export your own secret-scrubbed desk:\nnpx --yes @tntgrowth/liftoff blueprint export --out my-desk.liftoff.json`;
+        }
+
+        function selectBlueprintCard(btn, moveFocus) {
+          if (!btn) return;
+          activeBpBtn = btn;
+          bpBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
+          if (bpTitleEl) bpTitleEl.textContent = btn.getAttribute("data-bp-title") || "";
+          if (bpQuietEl) bpQuietEl.textContent = btn.getAttribute("data-bp-quiet") || "";
+          if (bpShaEl) bpShaEl.textContent = btn.getAttribute("data-bp-sha") || "";
+          if (bpDownloadLink) {
+            bpDownloadLink.setAttribute("href", btn.getAttribute("data-bp-download") || "");
+          }
+          if (bpPromptEl) bpPromptEl.textContent = btn.getAttribute("data-bp-prompt") || "";
+          if (bpCmdEl) bpCmdEl.textContent = formatBlueprintCommand(btn, activeBpRt);
+          if (bpAgentListEl) {
+            try {
+              const agents = JSON.parse(btn.getAttribute("data-bp-agents") || "[]");
+              bpAgentListEl.innerHTML = "";
+              agents.forEach((ag) => {
+                const li = document.createElement("li");
+                li.className = "bp-agent-row";
+                const main = document.createElement("span");
+                main.className = "bp-agent-main";
+                const titleSpan = document.createElement("span");
+                titleSpan.className = "bp-agent-title";
+                titleSpan.textContent = ag.title || "";
+                const slugSpan = document.createElement("span");
+                slugSpan.className = "bp-agent-slug";
+                slugSpan.textContent = ag.slug || "";
+                main.appendChild(titleSpan);
+                main.appendChild(slugSpan);
+                const metaSpan = document.createElement("span");
+                metaSpan.className = "bp-agent-meta";
+                metaSpan.textContent = ag.meta || "";
+                li.appendChild(main);
+                li.appendChild(metaSpan);
+                bpAgentListEl.appendChild(li);
+              });
+            } catch {}
+          }
+          if (bpSafeguardsEl) {
+            try {
+              const safeguards = JSON.parse(btn.getAttribute("data-bp-safeguards") || "[]");
+              bpSafeguardsEl.innerHTML = "";
+              safeguards.forEach((sg) => {
+                const li = document.createElement("li");
+                li.className = "bp-safeguard-tag";
+                li.textContent = String(sg || "");
+                bpSafeguardsEl.appendChild(li);
+              });
+            } catch {}
+          }
+          replayAnimation(bpInspectorEl, "cmd-animate");
+          if (moveFocus) btn.focus();
+        }
+
+        bpBtns.forEach((btn, idx) => {
+          btn.addEventListener("click", () => selectBlueprintCard(btn, false));
+          btn.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const delta = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : bpBtns.length - 1;
+              const nextIdx = (idx + delta) % bpBtns.length;
+              selectBlueprintCard(bpBtns[nextIdx], true);
+            }
+          });
+        });
+
+        bpCliTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => {
+            activeBpRt = tab.getAttribute("data-bp-rt") || "npx";
+            bpCliTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+            if (bpCmdEl) {
+              bpCmdEl.textContent = formatBlueprintCommand(activeBpBtn, activeBpRt);
+              replayAnimation(bpCmdEl, "cmd-animate");
+            }
+          });
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : bpCliTabs.length - 1)) % bpCliTabs.length;
+              const nextTab = bpCliTabs[nextIdx];
+              if (nextTab) {
+                nextTab.focus();
+                nextTab.click();
+              }
+            }
+          });
+        });
 
         // 5b. Starter Recipes (10-tile filterable grid + compact single-bar inspector)
         const recipeBtns = Array.from(document.querySelectorAll(".recipe-pick-btn"));

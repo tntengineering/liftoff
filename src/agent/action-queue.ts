@@ -19,6 +19,7 @@ import {
   getComputerUseApprovalExecutor,
   PlaywrightXvfbSandboxRunner,
 } from "./computer-use.ts";
+import { captureActionUndoSnapshot } from "./action-undo-verify.ts";
 
 export const STAGED_ACTIONS_PROPOSAL_SCHEMA: JsonSchema = {
   type: "object",
@@ -287,6 +288,15 @@ export async function decideAndExecuteStagedAction(opts: {
       executionResult,
     };
     await persistActionRecord(opts.dbPath, opts.storage, updated);
+    if (updated.status === "executed") {
+      captureActionUndoSnapshot({
+        dbPath: opts.dbPath,
+        action: updated,
+        ...(typeof updated.payload.verifyAfterMinutes === "number"
+          ? { verifyAfterMinutes: updated.payload.verifyAfterMinutes }
+          : {}),
+      });
+    }
     return updated;
   }
 
@@ -363,6 +373,15 @@ export async function decideAndExecuteStagedAction(opts: {
     executionResult,
   };
   await persistActionRecord(opts.dbPath, opts.storage, updated);
+  if (updated.status === "executed") {
+    captureActionUndoSnapshot({
+      dbPath: opts.dbPath,
+      action: updated,
+      ...(typeof updated.payload.verifyAfterMinutes === "number"
+        ? { verifyAfterMinutes: updated.payload.verifyAfterMinutes }
+        : {}),
+    });
+  }
   return updated;
 }
 

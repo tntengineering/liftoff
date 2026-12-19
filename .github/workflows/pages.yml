@@ -43,6 +43,7 @@ jobs:
           cd website
           npm install --no-audit --no-fund
           npm run build
+          test -f dist/blueprints/paid-media-command-desk.liftoff.json
           touch dist/.nojekyll
 
       - name: Check with Design Slop Cop & Interactive Playwright Audit
@@ -151,6 +152,7 @@ jobs:
               "http://127.0.0.1:4321/liftoff/deploy/",
               "http://127.0.0.1:4321/liftoff/security/",
               "http://127.0.0.1:4321/liftoff/getting-started/",
+              "http://127.0.0.1:4321/liftoff/blueprints-and-day2-ops/",
               "http://127.0.0.1:4321/liftoff/computer-use/",
               "http://127.0.0.1:4321/liftoff/connectors-and-artifacts/",
               "http://127.0.0.1:8788/setup",
@@ -209,12 +211,23 @@ jobs:
                 throw new Error(`Expected 1200x630 og-preview.png, got ${ogDims.w}x${ogDims.h}`);
               }
 
-              // Verify llms.txt, llms-full.txt, and "Ask AI about LiftOff" 5-assistant widget
+              // Verify llms.txt, llms-full.txt, hosted .liftoff.json blueprints, and "Ask AI about LiftOff" 5-assistant widget
               const llmsRes = await fetch("http://127.0.0.1:4321/liftoff/llms.txt");
               const llmsFullRes = await fetch("http://127.0.0.1:4321/liftoff/llms-full.txt");
               const llmsFullBody = await llmsFullRes.text();
               if (llmsRes.status !== 200 || llmsFullRes.status !== 200 || !llmsFullBody.includes("@tntgrowth/liftoff")) {
                 throw new Error(`Expected 200 for llms.txt and llms-full.txt, got llms=${llmsRes.status}, llmsFull=${llmsFullRes.status}`);
+              }
+              const bpFetchRes = await fetch("http://127.0.0.1:4321/liftoff/blueprints/paid-media-command-desk.liftoff.json");
+              const bpFetchJson = await bpFetchRes.json();
+              if (
+                bpFetchRes.status !== 200 ||
+                bpFetchJson?.schemaVersion !== "liftoff.blueprint.v1" ||
+                bpFetchJson?.id !== "paid-media-command-desk" ||
+                !Array.isArray(bpFetchJson?.agents) ||
+                bpFetchJson.agents.length !== 3
+              ) {
+                throw new Error(`Expected 200 valid liftoff.blueprint.v1 JSON for paid-media-command-desk, got status=${bpFetchRes.status}`);
               }
               const askAiCheck = await page.evaluate(() => {
                 const widget = document.getElementById("ask-ai-widget");
@@ -370,6 +383,48 @@ jobs:
               if (!recipeNpxCmd?.includes("npx --yes @tntgrowth/liftoff recipes apply web-competitor")) {
                 throw new Error(`Expected npx recipe runtime tab to use @tntgrowth/liftoff, got: ${recipeNpxCmd}`);
               }
+
+              // Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section): card switch + download link + prompt/CLI tabs
+              const initBpHref = await page.getAttribute("#blueprint-download-link", "href");
+              const dlRect = await page.$eval("#blueprint-download-link", (el) => {
+                const r = el.getBoundingClientRect();
+                return { w: Math.round(r.width), h: Math.round(r.height) };
+              });
+              if (
+                initBpHref !== "/liftoff/blueprints/paid-media-command-desk.liftoff.json" ||
+                dlRect.w < 44 ||
+                dlRect.h < 44
+              ) {
+                throw new Error(`Initial #blueprint-download-link check failed: href=${initBpHref}, rect=${JSON.stringify(dlRect)}`);
+              }
+              await page.click('#blueprints-section .bp-card-btn[data-bp-id="no-api-portal-and-finops-desk"]');
+              const switchedBpTitle = await page.textContent("#bp-active-title");
+              const switchedBpHref = await page.getAttribute("#blueprint-download-link", "href");
+              const switchedBpPrompt = await page.textContent("#bp-prompt-code");
+              const switchedBpCmd = await page.textContent("#bp-cmd-code");
+              const bpDynamicPad = await page.$eval("#bp-agent-list .bp-agent-row", (el) => getComputedStyle(el).paddingLeft);
+              if (
+                !switchedBpTitle?.includes("No-API Portal & Billing FinOps Desk") ||
+                switchedBpHref !== "/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json" ||
+                !switchedBpPrompt?.includes("no-api-portal-and-finops-desk.liftoff.json") ||
+                !switchedBpCmd?.includes("no-api-portal-and-finops-desk.liftoff.json") ||
+                bpDynamicPad === "0px"
+              ) {
+                throw new Error(
+                  `Blueprint card switch failed: title=${switchedBpTitle}, href=${switchedBpHref}, pad=${bpDynamicPad}`,
+                );
+              }
+              await page.click('#blueprints-section .bp-cli-tab[data-bp-rt="python"]');
+              const bpPyCmd = await page.textContent("#bp-cmd-code");
+              if (!bpPyCmd?.includes("uvx --from git+https://github.com/tntengineering/liftoff liftoff blueprint import")) {
+                throw new Error(`Blueprint Python CLI tab failed, got: ${bpPyCmd}`);
+              }
+              await page.click('#blueprints-section .bp-cli-tab[data-bp-rt="day2"]');
+              const bpDay2Cmd = await page.textContent("#bp-cmd-code");
+              if (!bpDay2Cmd?.includes("liftoff replay") || !bpDay2Cmd?.includes("Undo act-204")) {
+                throw new Error(`Blueprint Day-2 Ops CLI tab failed, got: ${bpDay2Cmd}`);
+              }
+              await page.click('#blueprints-section .bp-cli-tab[data-bp-rt="npx"]');
               for (const [tabSel, expectedSnippet] of [
                 ["#install-tab-uvx", "uvx --from git+https://github.com/tntengineering/liftoff"],
                 ["#install-tab-go", "go install github.com/tntengineering/liftoff/cmd/liftoff@latest"],
@@ -829,6 +884,27 @@ jobs:
                 () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
               );
               if (connOverflow) throw new Error("Horizontal overflow detected at 375px on connectors-and-artifacts");
+
+              // Verify /liftoff/blueprints-and-day2-ops/ runtime tabs and 375px mobile reflow
+              await page.setViewportSize({ width: 1280, height: 860 });
+              await page.goto("http://127.0.0.1:4321/liftoff/blueprints-and-day2-ops/", { waitUntil: "networkidle" });
+              for (const [rtKey, expectedSnippet] of [
+                ["python", "uvx --from git+https://github.com/tntengineering/liftoff liftoff blueprint"],
+                ["node", "npx --yes @tntgrowth/liftoff blueprint"],
+                ["chat", "paid-media-command-desk.liftoff.json"],
+                ["cli", "liftoff blueprint list"],
+              ]) {
+                await page.click(`.runtime-tabs .rt-tab[data-rt="${rtKey}"]`);
+                const visiblePanelText = await page.textContent(`.runtime-tabs .rt-panel[data-rt="${rtKey}"]`);
+                if (!visiblePanelText || !visiblePanelText.includes(expectedSnippet)) {
+                  throw new Error(`Runtime tab ${rtKey} failed on blueprints-and-day2-ops, got: ${visiblePanelText}`);
+                }
+              }
+              await page.setViewportSize({ width: 375, height: 860 });
+              const bpDocOverflow = await page.evaluate(
+                () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+              );
+              if (bpDocOverflow) throw new Error("Horizontal overflow detected at 375px on blueprints-and-day2-ops");
 
               // Verify redesigned localhost /setup Studio console shell (filter, cloud tabs, dark theme, 375px mobile)
               await page.setViewportSize({ width: 1280, height: 860 });

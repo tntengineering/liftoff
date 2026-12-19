@@ -1,0 +1,182 @@
+---
+title: Blueprints & Day-2 ops
+description: Import, export, and verify secret-free .liftoff.json multi-agent desk blueprints, migrate cloud hosts with zero downtime, renew logins from Slack, undo approved actions, backtest playbook rules, gate 15-second event wakeups, and audit weekly ROI across Node, Python, Go, and Rust.
+---
+
+Shipping your first cloud agent is Day 1. Running a multi-agent desk unattended for months requires safe sharing, host portability, credential renewal without SSH, reversible actions, rule testing before promotion, webhook noise filtering, and clear weekly ROI tracking.
+
+Every workflow on this page runs from plain-English chat inside **Claude Desktop**, **Claude Code**, **OpenAI Codex**, or **Google Gemini**, or from your terminal across **Node.js (`npx`)**, **Python (`uvx`)**, **Go**, and **Rust** with zero third-party runtime dependencies.
+
+## Shareable `.liftoff.json` multi-agent blueprints
+
+A `.liftoff.json` blueprint (`schemaVersion: "liftoff.blueprint.v1"`) packages an entire multi-agent desk (co-hosted agent schedules, evaluation rubrics, safe connector type presets, Specialty Judge assignments, quiet-hours windows, and optional custom Artifact HTML) into one secret-free JSON bundle.
+
+<div class="runtime-tabs" data-runtime-tabs>
+  <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
+    <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
+  </div>
+  <div class="rt-panel" data-rt="cli"><pre><code># Browse built-in curated multi-agent desk blueprints:
+liftoff blueprint list
+
+# Import by curated ID, hosted HTTPS URL, or local .liftoff.json file:
+liftoff blueprint import paid-media-command-desk
+liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json
+
+# Export your current setup into a secret-scrubbed, SHA-256-sealed bundle:
+liftoff blueprint export --out my-desk.liftoff.json</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Install @tntgrowth/liftoff, import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json onto a $0.00/mo free-tier VM, and show me a read-only preview."</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff blueprint list
+npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json
+npx --yes @tntgrowth/liftoff blueprint export --out my-desk.liftoff.json</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff blueprint list
+uvx --from git+https://github.com/tntengineering/liftoff liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json
+uvx --from git+https://github.com/tntengineering/liftoff liftoff blueprint export --out my-desk.liftoff.json</code></pre></div>
+  <div class="rt-panel" data-rt="go" hidden><pre><code># Install ~4 MB Go binary once: go install github.com/tntengineering/liftoff/cmd/liftoff@latest
+liftoff blueprint list
+liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json
+liftoff blueprint export --out my-desk.liftoff.json</code></pre></div>
+  <div class="rt-panel" data-rt="rust" hidden><pre><code># Install native Rust binary once: cargo install --git https://github.com/tntengineering/liftoff
+liftoff blueprint list
+liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json
+liftoff blueprint export --out my-desk.liftoff.json</code></pre></div>
+</div>
+
+### Security & integrity checks on every export and import
+
+Both `exportShareableBlueprint()` and `importShareableBlueprint()` enforce four deterministic checks before touching disk:
+
+1. **Zero embedded secrets:** Strips raw webhook URLs and query tokens down to connector preset identifiers (`slack-webhook`, `inbound-webhook`, `hubspot`, `sql-poll`) and runs `scanForLeakedSecrets()` across the entire serialized JSON. Any leaked token aborts export or import immediately.
+2. **Canonical SHA-256 integrity seal (`integritySha256`):** Computes a key-sorted canonical JSON SHA-256 digest over every blueprint field. Tampered or truncated files fail verification on import.
+3. **Prompt-injection & billing-escalation block:** Scans every rubric, title, and preset with `scanInboundPromptInjection()` and blocks untrusted blueprints that attempt to set `ALLOW_API_KEY_BILLING`, force `AGENT_BILLING_FAILSAFE=allow-paid`, or disable security gates.
+4. **SSRF-safe URL fetching & `$0.00/mo` co-hosting:** Remote URLs validate every redirect hop with `assertSafeExternalUrl()` (`169.254.169.254` and private LANs blocked) and write `agent/blueprint.manifest.json` (`coHostStrategy: "shared-free-tier-vm"`, `$0.00/mo` incremental server spend).
+
+### Hosted multi-agent desk blueprints
+
+Download, inspect, or import any of the five official blueprints directly over HTTPS:
+
+| Blueprint ID & direct JSON bundle | Co-hosted agents (`$0.00/mo` shared VM) | Judges & schedule |
+|---|---|---|
+| [`paid-media-command-desk`](https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json) | `ad-spend-guard`, `creative-search-audit`, `landing-page-qa` | `gemini-decision-2`, every 2h to 4h + weekday 8:30am (quiet hours `22:00` to `06:00`) |
+| [`inbound-call-and-revops-desk`](https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json) | `call-lead-scorer`, `lead-router` | `gemini-decision-2` & `jev`, 15s signed webhook wakeups + 15m cursor poll |
+| [`retention-and-vip-ops-desk`](https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json) | `revenue-health`, `inbox-vip`, `sla-watchdog` | `jev`, weekday 7:30am briefs + 15m Zendesk SLA watch (quiet hours `20:00` to `07:00`) |
+| [`no-api-portal-and-finops-desk`](https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json) | `portal-browser-ops`, `web-competitor` | `qwen2.5-vl:3b` headless `Xvfb` + Chromium portal reader + daily SHA-256 diff |
+| [`engineering-release-and-security-desk`](https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json) | `pr-incident-triage`, `cross-cli-teamwork-qa`, `nightly-security-audit` | `jev`, `shieldgemma:2b`, `llama-guard3:1b`, weekday PR/release QA + 2:00am audit chain |
+
+## Zero-downtime cloud host migration (`liftoff migrate-host`)
+
+Move an active agent desk between clouds (for example from AWS Lightsail's 90-day trial to Google Cloud Always-Free or Cloudflare R2, or onto a larger Hetzner VPS for local vision models) without losing SQLite run history, learned rules, or double-firing schedules:
+
+<div class="runtime-tabs" data-runtime-tabs>
+  <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
+    <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
+  </div>
+  <div class="rt-panel" data-rt="cli"><pre><code># Migrate state to another $0.00/mo free-tier cloud (dry-run cutover check first):
+liftoff migrate-host -c gcp --dry-run
+liftoff migrate-host -c cloudflare
+
+# Moving to a paid VPS pauses with exact monthly USD delta unless --allow-paid is passed:
+liftoff migrate-host -c hetzner --allow-paid</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Migrate my cloud agent from AWS Lightsail to Google Cloud on the $0.00/mo free tier without losing my SQLite history or learned rules."</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff migrate-host -c gcp
+npx --yes @tntgrowth/liftoff migrate-host -c cloudflare</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff migrate-host -c gcp</code></pre></div>
+  <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff migrate-host -c gcp</code></pre></div>
+  <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff migrate-host -c gcp</code></pre></div>
+</div>
+
+How `migrateAgentCloudHost()` protects cutovers:
+
+- **`$0.00/mo` billing failsafe:** Evaluates target cloud pricing via `evaluateFreeTierFailsafe()`. Paid-only targets (`digitalocean`, `linode`, `hetzner`, `fly`) halt with `BillingFailsafeBlockedError` unless `--allow-paid` is explicitly approved.
+- **AES-256-GCM encrypted state bundle:** Runs `db.scanForSecrets()` and `scanForLeakedSecrets()` on `RUBRIC.md`, compacts `agent.db` alongside up to 500 `learned_rules`, and encrypts the bundle with `AES-256-GCM` (`scrypt` 32-byte key + 16-byte salt + 12-byte IV + 16-byte authentication tag, header `LFMIGV01`) into mode-`0600` `.agent-data/migration-<cloud>.enc`.
+- **Single-writer timer cutover:** Marks `OLD_HOST_TIMER_PAUSED="true"` before activating the destination target so two VMs never double-poll or send duplicate digests, and appends a hash-chained `cloud_host_migrated` event to `security_audit_log`.
+
+## Tap-to-reauthenticate links (`liftoff auth-link`)
+
+When a flat-rate subscription login (`claude`, `codex`, `gemini`) or workspace OAuth token (`slack`, `teams`, `gmail`, `outlook`, `hubspot`, `linear`, `github`) expires weeks later, operators should never have to open an SSH terminal to fix it.
+
+```bash
+# Generate a single-use, 15-minute HMAC-signed browser renewal link:
+liftoff auth-link claude
+liftoff auth-link slack --ttl 15
+```
+
+Or ask in chat: *"Send a tap-to-reauthenticate link to Slack so I can renew my Claude session from my phone."*
+
+- **Single-use 15-minute HMAC token:** Signs `sessionId:provider:profile:expiresAt:nonce` with `HMAC-SHA256`, stores only the `SHA-256` nonce hash in `reauth_links_v1`, and verifies callbacks with constant-time `crypto.timingSafeEqual`.
+- **Delivered to Slack, Microsoft Teams, or Email:** Tapping the link completes OAuth or token renewal in your browser and writes refreshed credentials straight into volatile `/run/<slug>` RAM `tmpfs` (or `0600` `.secrets.env`), immediately invalidating the one-time nonce.
+
+## 1-reply action undo & `+4h` outcome verification
+
+Approving a staged budget cap, webhook dispatch, or portal update in Slack stays reversible and audited after execution:
+
+```bash
+# Revert an executed action from Slack, Microsoft Teams, or CLI:
+liftoff reply "Undo act-204"
+liftoff undo act-204
+
+# Inspect the undo ledger or run +4h post-action outcome verification checks:
+liftoff actions undo-ledger
+liftoff verify-actions --now
+```
+
+1. **Pre-action snapshot (`action_undo_ledger_v1`):** Before executing any approved `/actions` item, LiftOff scrubs secrets (`scrubJsonValue` + `scanForLeakedSecrets`) and records `beforeSnapshot`, `undoTarget`, `undoMethod`, and a rollback payload in SQLite.
+2. **1-reply rollback:** Replying `"Undo act-204"` in Slack or Microsoft Teams checks `assertNotInEmergencyLockdown()` and `assertSafeExternalUrl()`, executes the rollback payload, and marks `undoStatus = "undone"` with operator attribution.
+3. **`+4h` outcome verification receipt:** Every executed action schedules a follow-up check (`verifyAfterMinutes = 240` by default). Four hours later, LiftOff inspects downstream item health and records a `verified` or `degraded` receipt so silent regressions surface automatically.
+
+## Playbook backtesting & conflict guard (`liftoff replay`)
+
+Before promoting a new `RUBRIC.md` criterion or `/learn` rule into production, backtest it read-only against your real historical SQLite signals:
+
+```bash
+# Replay a candidate rule across the past 7 days of items before promoting live:
+liftoff replay --rule "Ignore weekend brand CPA variance under $40" --days 7
+
+# Once safeToPromote is true (0 urgent alerts silenced, 0 conflicts), save it live:
+liftoff learn --rule "Route enterprise security questionnaires to @ae-enterprise"
+```
+
+- **Historical diff projection:** Evaluates trailing `N` days of SQLite `items` (`--days 7`) and reports exact `suppressedCount`, `escalatedCount`, `reroutedCount`, and `sampleDiffs` without mutating live state or sending external alerts.
+- **Conflict & safety guard:** Detects `polarity_conflict` (a new `ignore/suppress` rule colliding with an active `always/escalate` rule on the same domain keywords), `owner_conflict` (competing `@owner` assignments), and `duplicate` rules, and sets `safeToPromote: false` whenever `urgentSilencedCount > 0`.
+
+## Instant event wakeups (`$0` quota pre-filter) & smart quiet hours
+
+Polling every 4 hours is too slow for missed buyer calls or `5xx` outages, yet waking a full reasoning model on every noisy webhook quickly exhausts subscription prompt quotas. LiftOff solves both with `$0` local pre-filtering and quiet-hours buffering:
+
+```bash
+# Configure 15-second event wakeups with $0 pre-filter + 15s burst debounce:
+liftoff wakeup configure --debounce 15 --judge gemini-decision-2 --threshold 0.75
+liftoff wakeup test '{"text":"Urgent HTTP 502 outage"}'
+
+# Hold non-critical pings overnight while letting critical outages break through:
+liftoff quiet-hours set 22-6 --bypass critical
+liftoff quiet-hours flush
+```
+
+- **`$0` zero-prompt webhook pre-filter (`estimatedPromptsUsed: 0`):** Drops duplicate payloads inside a 10-minute `SHA-256` window (`drop_duplicate`), coalesces bursts across a 15-second debounce window, and matches high-priority patterns (`5xx`, `p1`, `sev1`, `sla breach`, `missed call`, `disapproved`, `spend spike`, `outage`, `enterprise`, `urgent`) plus optional ~100ms System-1 Judge scoring (`gemini-decision-2` or `jev`). Routine webhooks return `queue_for_schedule` at `$0` prompt cost.
+- **Smart quiet hours (`quiet_hours_buffer_v1`):** Buffers `low`, `medium`, and routine `high` items during configured evening hours for your morning digest while allowing `critical` outages through immediately.
+
+## Weekly ROI & signal-quality ledger (`liftoff roi`)
+
+Audit whether each agent desk is earning its keep with zero fabricated metrics:
+
+```bash
+# Print 7-day operational ROI, cache savings, and signal acceptance rate:
+liftoff roi --days 7
+liftoff roi --days 30 --json
+```
+
+`computeWeeklyRoiLedger()` reads factual counts directly from `agent.db` (`runs`, `items`, `step_cache`, `staged_actions`, and `action_undo_ledger_v1`) alongside `estimateAgentInfraCost()`:
+
+- **Throughput & catch rate:** `runsCompleted`, `itemsEvaluated`, and deduplicated `urgentIssuesCaught`.
+- **Quota & API savings:** `stepCacheEntries`, `estimatedPromptsSaved` from `SHA-256` cache hits, and `estimatedApiUsdAvoided` compared to metered token billing.
+- **Signal quality & noise guard:** Tracks `actionsApproved`, `actionsDismissed`, `actionsUndone`, and `signalAcceptanceRate`. If operators dismiss or undo a high share of staged actions, `liftoff roi` emits a `noisyAgentWarning` recommending a `liftoff replay` threshold tune.

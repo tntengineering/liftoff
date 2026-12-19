@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "liftoff.blueprint.v1",
+  "id": "retention-and-vip-ops-desk",
+  "title": "Customer Retention & VIP Inbox Desk",
+  "category": "revenue",
+  "tagline": "Delivers a 7:30am renewal risk radar, VIP inbox brief, and support SLA watchdog with quiet hours on $0.00/mo infra.",
+  "summary": "Unifies read-only product usage SQL polling, executive Gmail triage, and 15-minute Zendesk SLA monitoring into one calm customer-retention desk with enforced evening quiet hours so non-critical pings wait until morning.",
+  "author": "LiftOff Blueprints (TNT Growth Ops)",
+  "estimatedMonthlyInfraUsd": 0,
+  "recommendedCloud": "gcp",
+  "quietHours": {
+    "startHour": 20,
+    "endHour": 7
+  },
+  "agents": [
+    {
+      "slug": "revenue-health",
+      "title": "Account Retention & Renewal Risk Radar",
+      "recipeId": "revenue-health",
+      "schedule": "weekdays at 7:30am",
+      "channelSummary": "Shared /team renewal board + Slack #customer-success 7:30am brief",
+      "rubricMarkdown": "# Account Retention & Renewal Risk Rubric\n\n- Flag accounts within 45 days of renewal where active seat utilization dropped >25% week-over-week or executive champions changed roles as `high` priority (`action_required = true`).\n- Cross-check CSM context notes on the shared `/team` board before escalating so known seasonal pauses are not re-paged.\n- Record steady or expanding renewals (>85% seat utilization) as `low` priority (`action_required = false`).",
+      "connectorPresets": [
+        "sql-poll",
+        "hubspot",
+        "slack-webhook"
+      ],
+      "judgeId": "jev"
+    },
+    {
+      "slug": "inbox-vip",
+      "title": "Morning VIP Inbox & Renewal Brief",
+      "recipeId": "inbox-vip",
+      "schedule": "weekdays at 7:30am",
+      "channelSummary": "Gmail unread VIP filter -> 5-bullet Slack morning brief",
+      "rubricMarkdown": "# Morning VIP Inbox & Executive Thread Rubric\n\n- Flag unread customer threads involving MSA redlines, renewal blockers, billing disputes, or production integration errors as `high` priority (`action_required = true`).\n- Hold routine non-urgent threads during quiet hours (8:00pm to 7:00am) for the 7:30am weekday digest.\n- Ignore cold outbound pitches, marketing newsletters, and automated calendar receipts (`action_required = false`).",
+      "connectorPresets": [
+        "gmail",
+        "slack-webhook"
+      ]
+    },
+    {
+      "slug": "sla-watchdog",
+      "title": "Support Ticket SLA Watchdog",
+      "recipeId": "sla-watchdog",
+      "schedule": "every 15 minutes",
+      "channelSummary": "Zendesk open queue -> Slack/Teams SLA breach prevention (quiet hours respected)",
+      "rubricMarkdown": "# Support SLA Breach Prevention Rubric\n\n- Flag unanswered customer tickets waiting >45 minutes or reporting SSO, billing, or API outages as `high` priority (`action_required = true`) for `@support-tier2`.\n- Respect configured quiet hours for low-severity how-to questions while allowing critical outage alerts through.\n- Keep pending-customer and resolved tickets at `low` priority (`action_required = false`).",
+      "connectorPresets": [
+        "zendesk",
+        "teams-webhook",
+        "slack-webhook"
+      ]
+    }
+  ],
+  "exportedAt": "2026-12-19T00:00:00.000Z",
+  "integritySha256": "f372a63f088e62f8bc6fb4351db55e7fe0f2a786015f90ccdc34607b0258bdc6"
+}

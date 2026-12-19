@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "liftoff.blueprint.v1",
+  "id": "inbound-call-and-revops-desk",
+  "title": "Inbound Call & Speed-to-Lead Desk",
+  "category": "revenue",
+  "tagline": "Pairs 15-second signed webhook wakeups with call-transcript buyer scoring and HubSpot CRM owner routing at $0.00/mo.",
+  "summary": "Two co-hosted revenue-operations agents built for high-intent inbound funnels: scores CallTrackingMetrics and Twilio call transcripts to rescue missed buyer calls, and routes enterprise webhook/CRM signups to the right rep within seconds.",
+  "author": "LiftOff Blueprints (TNT Growth Ops)",
+  "estimatedMonthlyInfraUsd": 0,
+  "recommendedCloud": "gcp",
+  "agents": [
+    {
+      "slug": "call-lead-scorer",
+      "title": "Call Tracking & Buyer Intent Scorer",
+      "recipeId": "call-lead-scorer",
+      "schedule": "every 15 minutes",
+      "channelSummary": "15s signed CTM/Twilio webhook wakeup -> Slack #inbound-calls",
+      "rubricMarkdown": "# Inbound Call Attribution & Buyer Intent Rubric\n\n- Wake immediately on signed inbound call webhooks (15s trigger watcher) and evaluate call duration, UTM source, and transcript intent.\n- Flag unanswered or voicemail calls >60s expressing pricing, multi-location, or scheduling intent as `high` priority (`action_required = true`) for `@intake-lead`.\n- Filter robo-dialers, vendor pitches, wrong numbers, and IVR hangups under 15s as `low` priority (`action_required = false`).",
+      "connectorPresets": [
+        "inbound-webhook",
+        "slack-webhook"
+      ],
+      "judgeId": "gemini-decision-2"
+    },
+    {
+      "slug": "lead-router",
+      "title": "Inbound Webhook & CRM Speed-to-Lead Router",
+      "recipeId": "lead-router",
+      "schedule": "every 15 minutes",
+      "channelSummary": "15s signed CRM/form webhook -> HubSpot Deals + Slack #revops-routing",
+      "rubricMarkdown": "# Speed-to-Lead & CRM Territory Routing Rubric\n\n- Flag inbound form, product, or HubSpot deal events from accounts with 50+ seats, multi-clinic footprints, or enterprise security requests as `high` priority (`action_required = true`).\n- Route enterprise opportunities to `@ae-enterprise` and mid-market evaluations to `@ae-growth`, staging a Reply-to-Approve Slack handoff card.\n- Suppress disposable sandbox signups and internal QA test submissions (`action_required = false`).",
+      "connectorPresets": [
+        "inbound-webhook",
+        "hubspot",
+        "slack-webhook"
+      ],
+      "judgeId": "jev"
+    }
+  ],
+  "exportedAt": "2026-12-19T00:00:00.000Z",
+  "integritySha256": "9b244fdbc514b2e12ece413248e8b4c9b7bee2da03c04cc9fc43a639d4923b85"
+}

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "liftoff.blueprint.v1",
+  "id": "no-api-portal-and-finops-desk",
+  "title": "No-API Portal & Billing FinOps Desk",
+  "category": "ops",
+  "tagline": "Extracts invoices and spend tables from legacy web portals in headless Xvfb + Chromium with Slack Reply-to-Approve and Undo.",
+  "summary": "Built for finance and operations teams dealing with legacy vendor portals that expose zero APIs: combines an isolated read-only Xvfb + Chromium browser observer with a zero-API public pricing and vendor status diff watcher, gated by Reply-to-Approve and reversible Undo.",
+  "author": "LiftOff Blueprints (TNT Growth Ops)",
+  "estimatedMonthlyInfraUsd": 0,
+  "recommendedCloud": "gcp",
+  "agents": [
+    {
+      "slug": "portal-browser-ops",
+      "title": "No-API Vendor Portal & Invoice Browser Agent",
+      "recipeId": "portal-browser-ops",
+      "schedule": "weekdays at 7:00am",
+      "channelSummary": "Headless Xvfb + Chromium -> Slack #finops (Reply-to-Approve + Undo)",
+      "rubricMarkdown": "# No-API Portal & FinOps Browser Rubric\n\n- Observe vendor billing tables, ad-network spend balances, and statement banners inside the isolated read-only Xvfb + Chromium sandbox.\n- Flag invoice variances >20% above contracted baseline, overdue balances, or stalled exports as `high` priority (`action_required = true`) for `@finops`.\n- Never submit portal forms or mutate spend unprompted; stage proposed actions in `/actions` for Slack Reply-to-Approve with reversible Undo tracking.\n- Log unchanged baseline statements as `low` priority (`action_required = false`).",
+      "connectorPresets": [
+        "computer-use",
+        "slack-webhook"
+      ],
+      "judgeId": "qwen2.5-vl:3b"
+    },
+    {
+      "slug": "web-competitor",
+      "title": "Vendor Rate, Status & Competitor Change Monitor",
+      "recipeId": "web-competitor",
+      "schedule": "every day at 7:30am",
+      "channelSummary": "Zero-API SHA-256 URL diff watcher -> Slack #ops-watch",
+      "rubricMarkdown": "# Vendor Pricing, Terms & Status Diff Rubric\n\n- Flag vendor plan price changes, SLA/terms updates, subprocessor additions, or status-page incident notices as `high` priority (`action_required = true`).\n- Ignore cosmetic footer, copyright, or unchanged baseline hashes (`action_required = false`).",
+      "connectorPresets": [
+        "web-diff",
+        "slack-webhook"
+      ]
+    }
+  ],
+  "exportedAt": "2026-12-19T00:00:00.000Z",
+  "integritySha256": "58919d451ed6243fa7f743e057c0aae9c1d699bd640eecad6414bbc52769be53"
+}

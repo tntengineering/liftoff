@@ -4,6 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { loadConfig } from "../src/config.ts";
+import {
+  computeBlueprintIntegritySha256,
+  CURATED_BLUEPRINTS,
+} from "../src/onboarding/blueprints.ts";
 import { estimateAgentInfraCost } from "../src/onboarding/cost.ts";
 import { startUiServer } from "../src/server/serve.ts";
 
@@ -193,7 +197,13 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     for (const docFile of docFiles) {
       const content = fs.readFileSync(path.join(docsDir, docFile), "utf8");
       assert.ok(!content.includes("\u2014"), `${docFile} must not contain em-dashes (R-02)`);
+      assert.ok(!content.includes("\u2013"), `${docFile} must not contain en-dashes (R-02)`);
     }
+    assert.ok(docSlugs.has("blueprints-and-day2-ops"), "Starlight docs must include blueprints-and-day2-ops.md");
+    assert.ok(
+      astroConfig.includes('slug: "blueprints-and-day2-ops"'),
+      "website/astro.config.mjs sidebar must wire blueprints-and-day2-ops",
+    );
 
     assert.ok(
       !/https:\/\/github\.com\/[^\s"')]+?\.md/.test(landingAstro),
@@ -202,7 +212,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
 
     for (const m of landingAstro.matchAll(/\$\{base\}\/([a-z0-9-]+)\//g)) {
       const slug = m[1]!;
-      if (slug !== "assets") {
+      if (slug !== "assets" && slug !== "blueprints") {
         assert.ok(docSlugs.has(slug), `Landing page links to missing Starlight doc slug: ${slug}`);
       }
     }
@@ -312,7 +322,39 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id: "portal-browser-ops"'), "Landing page starterRecipes must include portal-browser-ops");
     assert.ok(readme.includes('href="#computer-use-agents"'), "README top anchor bar must link to #computer-use-agents");
     assert.ok(readme.includes('<a id="computer-use-agents"></a>'), "README must include #computer-use-agents section");
+    assert.ok(readme.includes('href="#shareable-blueprints"'), "README top anchor bar must link to #shareable-blueprints");
+    assert.ok(readme.includes('<a id="shareable-blueprints"></a>'), "README must include #shareable-blueprints section");
     assert.ok(fs.existsSync(path.join(root, "website", "src", "content", "docs", "computer-use.md")));
+    assert.ok(fs.existsSync(path.join(root, "website", "src", "content", "docs", "blueprints-and-day2-ops.md")));
+    assert.ok(landingAstro.includes('id="blueprints-section"'), "Landing page must render Shareable Multi-Agent Blueprints section");
+    assert.ok(
+      landingAstro.includes('<h2 id="blueprints-heading">Shareable multi-agent blueprints ready to import or export</h2>'),
+      "Landing page must render #blueprints-heading",
+    );
+    assert.ok(landingAstro.includes('id="blueprint-inspector"'), "Landing page must render live #blueprint-inspector");
+    assert.ok(landingAstro.includes('id="blueprint-download-link"'), "Landing page must render direct .liftoff.json #blueprint-download-link");
+    assert.ok(landingAstro.includes('href="#blueprints-section"'), "Topbar and mobile nav must link to #blueprints-section");
+    assert.ok(landingAstro.includes('"multi-agent blueprints"'), "Kinetic headings decodePhrases must include 'multi-agent blueprints'");
+
+    const expectedBlueprintIds = [
+      "paid-media-command-desk",
+      "inbound-call-and-revops-desk",
+      "retention-and-vip-ops-desk",
+      "no-api-portal-and-finops-desk",
+      "engineering-release-and-security-desk",
+    ];
+    assert.equal(CURATED_BLUEPRINTS.length, 5, "Expected 5 curated shareable blueprints");
+    for (const bpId of expectedBlueprintIds) {
+      assert.ok(landingAstro.includes(`id: "${bpId}"`), `Landing page must render blueprint ${bpId}`);
+      const pubPath = path.join(root, "website", "public", "blueprints", `${bpId}.liftoff.json`);
+      assert.ok(fs.existsSync(pubPath), `Missing public hosted blueprint JSON: ${pubPath}`);
+      const rawBp = fs.readFileSync(pubPath, "utf8");
+      assert.ok(!rawBp.includes("\u2014") && !rawBp.includes("\u2013"), `${bpId}.liftoff.json must not contain em/en-dashes`);
+      const parsedBp = JSON.parse(rawBp);
+      assert.equal(parsedBp.schemaVersion, "liftoff.blueprint.v1");
+      assert.equal(parsedBp.id, bpId);
+      assert.equal(parsedBp.integritySha256, computeBlueprintIntegritySha256(parsedBp));
+    }
     assert.ok(landingAstro.includes('id="lp-practice-preview"'), "Landing page must show live Practice Preview Card");
     assert.ok(landingAstro.includes("npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard"));
     assert.ok(!landingAstro.includes("buildout-selfserve-note"), "Redundant bottom self-serve note must be removed");
@@ -353,6 +395,12 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(llmsFullTxt.includes("@tntgrowth/liftoff"), "llms-full.txt must reference @tntgrowth/liftoff");
     assert.ok(llmsFullTxt.includes("liftoff computer-use"), "llms-full.txt must document liftoff computer-use");
     assert.ok(llmsFullTxt.includes("liftoff swarm"), "llms-full.txt must document liftoff swarm");
+    assert.ok(llmsTxt.includes("/liftoff/blueprints-and-day2-ops/"), "llms.txt must link to blueprints-and-day2-ops guide");
+    assert.ok(llmsTxt.includes("paid-media-command-desk.liftoff.json"), "llms.txt must index hosted .liftoff.json blueprints");
+    assert.ok(llmsFullTxt.includes("liftoff blueprint"), "llms-full.txt must document liftoff blueprint");
+    assert.ok(llmsFullTxt.includes("liftoff migrate-host"), "llms-full.txt must document liftoff migrate-host");
+    assert.ok(llmsFullTxt.includes("liftoff replay"), "llms-full.txt must document liftoff replay");
+    assert.ok(llmsFullTxt.includes("liftoff roi"), "llms-full.txt must document liftoff roi");
 
     // R1: Math-verified outer website background (#page-ambient-bg), Hero Browser Window (#hero-browser-window),
     // E2B-inspired scroll runway (#iso-scroll-runway), and interactive outlined footer wordmark (#footer-wordmark)
