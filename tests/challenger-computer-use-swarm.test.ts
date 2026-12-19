@@ -736,8 +736,9 @@ describe("Challenger Gate-2: Bounded Map-Reduce Swarm Stress, Cache Invalidation
                 maxActive = active;
               }
               try {
-                const idMatch = /--- SWARM ITEM (\S+) ---/.exec(req.prompt);
+                const idMatch = /--- SWARM ITEM (\S+) ---\n([\s\S]*)$/.exec(req.prompt);
                 const itemId = idMatch?.[1] ?? "ad-url-001";
+                const packetBody = idMatch?.[2] ?? req.prompt;
                 const numMatch = /(\d+)$/.exec(itemId);
                 const seq = numMatch ? Number.parseInt(numMatch[1]!, 10) : 1;
                 const delayMs =
@@ -747,7 +748,7 @@ describe("Challenger Gate-2: Bounded Map-Reduce Swarm Stress, Cache Invalidation
                   leakedAfterSettled += 1;
                 }
 
-                const evMatch = /\[(ev-[A-Za-z0-9_.:-]+)\]/.exec(req.prompt);
+                const evMatch = /\[(ev-[A-Za-z0-9][A-Za-z0-9_.:-]*)\]/.exec(packetBody);
                 const cite = evMatch?.[1] ?? "ev-swarm-001";
                 const priority: SwarmWorkerOutput["priority"] =
                   seq % 15 === 0
@@ -918,9 +919,10 @@ describe("Challenger Gate-2: Bounded Map-Reduce Swarm Stress, Cache Invalidation
           },
           async executeStructured(req: StructuredExecutionRequest): Promise<SwarmWorkerOutput> {
             mapCalls += 1;
-            const idMatch = /--- SWARM ITEM (\S+) ---/.exec(req.prompt);
+            const idMatch = /--- SWARM ITEM (\S+) ---\n([\s\S]*)$/.exec(req.prompt);
             const itemId = idMatch?.[1] ?? "ad-url-001";
-            const evMatch = /\[(ev-[A-Za-z0-9_.:-]+)\]/.exec(req.prompt);
+            const packetBody = idMatch?.[2] ?? req.prompt;
+            const evMatch = /\[(ev-[A-Za-z0-9][A-Za-z0-9_.:-]*)\]/.exec(packetBody);
             const cite = evMatch?.[1] ?? "ev-swarm-001";
             return {
               id: itemId,

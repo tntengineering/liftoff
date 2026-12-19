@@ -464,11 +464,12 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
 };
 
 const FORBIDDEN_SQL_KEYWORD_RE =
-  /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|LOAD_FILE|LOAD_EXTENSION)\b/i;
+  /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|LOAD_EXTENSION|SET\s+(?:SESSION|GLOBAL|LOCAL|TRANSACTION|DEFAULT_TRANSACTION_READ_ONLY|ROLE|AUTHORIZATION|SEARCH_PATH))\b/i;
 
 /**
  * Strictly validates that a `sql-poll` or `vpc_sql_query` query is a single read-only `SELECT` or `WITH` statement.
- * Strips block/line comments using a quote-aware scanner so quoted `'/*'` or `'--'` literals cannot hide `;` or DDL/DML keywords.
+ * Strips block/line comments and normalizes dialect-specific quotes/identifiers using a quote-aware scanner so
+ * SQLite, PostgreSQL, and MySQL never desynchronize on quote or comment boundaries.
  */
 export function assertReadOnlySqlQuery(rawQuery: string): string {
   let cleaned = "";
@@ -481,6 +482,16 @@ export function assertReadOnlySqlQuery(rawQuery: string): string {
     if (ch === undefined) break;
     const next = rawQuery[i + 1];
 
+    if (
+      (ch === "u" || ch === "U") &&
+      next === "&" &&
+      /^\s*['"]/.test(rawQuery.slice(i + 2))
+    ) {
+      throw new Error(
+        "Unicode-escaped SQL literals (U&'...') are rejected by the read-only SQL guard.",
+      );
+    }
+
     if (ch === "'") {
       cleaned += ch;
       scrubbedLiterals += "'str'";
@@ -489,6 +500,11 @@ export function assertReadOnlySqlQuery(rawQuery: string): string {
       while (i < len) {
         const c = rawQuery[i];
         if (c === undefined) break;
+        if (c === "\\") {
+          throw new Error(
+            "Backslash escapes inside SQL quotes are rejected by the read-only SQL guard (use doubled quotes).",
+          );
+        }
         cleaned += c;
         if (c === "'") {
           if (rawQuery[i + 1] === "'") {
@@ -516,6 +532,11 @@ export function assertReadOnlySqlQuery(rawQuery: string): string {
       while (i < len) {
         const c = rawQuery[i];
         if (c === undefined) break;
+        if (c === "\\") {
+          throw new Error(
+            "Backslash escapes inside SQL quotes are rejected by the read-only SQL guard (use doubled quotes).",
+          );
+        }
         cleaned += c;
         if (c === '"') {
           if (rawQuery[i + 1] === '"') {
@@ -535,10 +556,113 @@ export function assertReadOnlySqlQuery(rawQuery: string): string {
       continue;
     }
 
+    if (ch === "`") {
+      cleaned += ch;
+      scrubbedLiterals += '"ident"';
+      i += 1;
+      const spanStart = i;
+      let closed = false;
+      while (i < len) {
+        const c = rawQuery[i];
+        if (c === undefined) break;
+        const cNext = rawQuery[i + 1];
+        if (
+          c === "'" ||
+          c === '"' ||
+          c === "\\" ||
+          c === ";" ||
+          c === "\r" ||
+          c === "\n" ||
+          c === "$" ||
+          c === "#" ||
+          (c === "-" && cNext === "-") ||
+          (c === "/" && cNext === "*")
+        ) {
+          throw new Error(
+            "Unsafe quote, comment, or delimiter inside SQL identifier/subscript rejected by the read-only SQL guard.",
+          );
+        }
+        cleaned += c;
+        if (c === "`") {
+          if (i === spanStart || cNext === "`") {
+            throw new Error(
+              "Unsafe quote, comment, or delimiter inside SQL identifier/subscript rejected by the read-only SQL guard.",
+            );
+          }
+          i += 1;
+          closed = true;
+          break;
+        }
+        i += 1;
+      }
+      if (!closed) {
+        throw new Error("Unclosed SQL backtick identifier rejected by the read-only SQL guard.");
+      }
+      continue;
+    }
+
+    if (ch === "[") {
+      cleaned += ch;
+      scrubbedLiterals += '"ident"';
+      i += 1;
+      let closed = false;
+      while (i < len) {
+        const c = rawQuery[i];
+        if (c === undefined) break;
+        const cNext = rawQuery[i + 1];
+        if (
+          c === "'" ||
+          c === '"' ||
+          c === "`" ||
+          c === "\\" ||
+          c === ";" ||
+          c === "\r" ||
+          c === "\n" ||
+          c === "[" ||
+          c === "$" ||
+          c === "#" ||
+          (c === "-" && cNext === "-") ||
+          (c === "/" && cNext === "*")
+        ) {
+          throw new Error(
+            "Unsafe quote, comment, or delimiter inside SQL identifier/subscript rejected by the read-only SQL guard.",
+          );
+        }
+        cleaned += c;
+        if (c === "]") {
+          i += 1;
+          closed = true;
+          break;
+        }
+        i += 1;
+      }
+      if (!closed) {
+        throw new Error("Unclosed SQL bracket identifier rejected by the read-only SQL guard.");
+      }
+      continue;
+    }
+
+    if (
+      ch === "$" &&
+      /^(?:\$|[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*\$)/.test(rawQuery.slice(i + 1))
+    ) {
+      throw new Error("Dollar-quoted SQL strings are rejected by the read-only SQL guard.");
+    }
+
     if (ch === "/" && next === "*") {
       const endIdx = rawQuery.indexOf("*/", i + 2);
       if (endIdx === -1) {
         throw new Error("Unclosed SQL block comment rejected by the read-only SQL guard.");
+      }
+      const commentBody = rawQuery.slice(i + 2, endIdx);
+      if (
+        commentBody.includes("/*") ||
+        rawQuery[i + 2] === "!" ||
+        (rawQuery[i + 2] === "M" && rawQuery[i + 3] === "!")
+      ) {
+        throw new Error(
+          "Nested or conditional SQL block comments are rejected by the read-only SQL guard.",
+        );
       }
       cleaned += " ";
       scrubbedLiterals += " ";
@@ -546,8 +670,36 @@ export function assertReadOnlySqlQuery(rawQuery: string): string {
       continue;
     }
 
+    if (ch === "#") {
+      throw new Error(
+        "Ambiguous '#' SQL comment or operator is rejected by the read-only SQL guard (use ANSI '-- ' or '/* */' comments).",
+      );
+    }
+
     if (ch === "-" && next === "-") {
+      const afterDash = rawQuery[i + 2];
+      if (
+        afterDash !== undefined &&
+        afterDash !== " " &&
+        afterDash !== "\t" &&
+        afterDash !== "\n" &&
+        afterDash !== "\r"
+      ) {
+        throw new Error(
+          "Ambiguous '--' without trailing whitespace is rejected by the read-only SQL guard.",
+        );
+      }
       const nlIdx = rawQuery.indexOf("\n", i + 2);
+      const lineCommentBody = rawQuery.slice(i + 2, nlIdx === -1 ? len : nlIdx);
+      const bodyWithoutCrlf =
+        nlIdx !== -1 && lineCommentBody.endsWith("\r")
+          ? lineCommentBody.slice(0, -1)
+          : lineCommentBody;
+      if (bodyWithoutCrlf.includes("\r")) {
+        throw new Error(
+          "Ambiguous '--' without trailing whitespace is rejected by the read-only SQL guard.",
+        );
+      }
       cleaned += " ";
       scrubbedLiterals += " ";
       i = nlIdx === -1 ? len : nlIdx + 1;

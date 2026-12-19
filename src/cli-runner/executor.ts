@@ -1361,7 +1361,7 @@ export class MockSubscriptionCliExecutor implements SubscriptionCliExecutor {
     // Deterministic mock support for Optional Human-in-the-Loop Action Queue schema
     if (req.schema.properties?.proposed_actions) {
       const itemLines = [
-        ...req.prompt.matchAll(/^- \[([A-Z]+)\] (\S+) \((.+?)\) — nextStep=(.+)$/gm),
+        ...req.prompt.matchAll(/^- \[([A-Z]+)\] (\S+) \((.+?)\) (?:\u2014|-) nextStep=(.+)$/gm),
       ];
       const proposed_actions = itemLines.slice(0, 3).map((m) => ({
         item_id: m[2] ?? "item-1",

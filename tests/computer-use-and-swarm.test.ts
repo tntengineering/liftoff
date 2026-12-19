@@ -730,11 +730,12 @@ describe("Bounded Map-Reduce Swarm (liftoff swarm --concurrency 10, SQLite step_
             try {
               assert.match(req.prompt, /<untrusted_signal_[a-f0-9]+[^>]*>/);
               await new Promise((resolve) => setTimeout(resolve, 25));
-              const idMatch = /--- SWARM ITEM (\S+) ---/.exec(req.prompt);
+              const idMatch = /--- SWARM ITEM (\S+) ---\n([\s\S]*)$/.exec(req.prompt);
               const itemId = idMatch?.[1] ?? "ad-url-001";
-              const evMatch = /\[(ev-[A-Za-z0-9_.:-]+)\]/.exec(req.prompt);
+              const packetBody = idMatch?.[2] ?? req.prompt;
+              const evMatch = /\[(ev-[A-Za-z0-9][A-Za-z0-9_.:-]*)\]/.exec(packetBody);
               const cite = evMatch?.[1] ?? "ev-swarm-001";
-              const isUrgent = /CPA \+48%|CTR dropped|128% of cap/i.test(req.prompt);
+              const isUrgent = /CPA \+48%|CTR dropped|128% of cap/i.test(packetBody);
               return {
                 id: itemId,
                 priority: isUrgent ? "high" : "low",
@@ -941,9 +942,10 @@ describe("Bounded Map-Reduce Swarm (liftoff swarm --concurrency 10, SQLite step_
             return { cli, authenticated: true, detail: "ok", loginHint: "" };
           },
           async executeStructured(req: StructuredExecutionRequest): Promise<SwarmWorkerOutput> {
-            const idMatch = /--- SWARM ITEM (\S+) ---/.exec(req.prompt);
+            const idMatch = /--- SWARM ITEM (\S+) ---\n([\s\S]*)$/.exec(req.prompt);
             const itemId = idMatch?.[1] ?? "ad-url-001";
-            const evMatch = /\[(ev-[A-Za-z0-9_.:-]+)\]/.exec(req.prompt);
+            const packetBody = idMatch?.[2] ?? req.prompt;
+            const evMatch = /\[(ev-[A-Za-z0-9][A-Za-z0-9_.:-]*)\]/.exec(packetBody);
             const cite = evMatch?.[1] ?? "ev-swarm-001";
             return {
               id: itemId,
@@ -1015,15 +1017,16 @@ describe("Bounded Map-Reduce Swarm (liftoff swarm --concurrency 10, SQLite step_
             return { cli, authenticated: true, detail: "ok", loginHint: "" };
           },
           async executeStructured(req: StructuredExecutionRequest): Promise<SwarmWorkerOutput> {
-            const idMatch = /--- SWARM ITEM (\S+) ---/.exec(req.prompt);
+            const idMatch = /--- SWARM ITEM (\S+) ---\n([\s\S]*)$/.exec(req.prompt);
             const itemId = idMatch?.[1] ?? "iso-item-1";
+            const packetBody = idMatch?.[2] ?? req.prompt;
             if (itemId === "iso-item-2") {
               await new Promise((resolve) => setTimeout(resolve, 5));
               throw new Error("Simulated upstream CLI worker crash");
             }
             await new Promise((resolve) => setTimeout(resolve, 30));
             siblingCompleted += 1;
-            const evMatch = /\[(ev-[A-Za-z0-9_.:-]+)\]/.exec(req.prompt);
+            const evMatch = /\[(ev-[A-Za-z0-9][A-Za-z0-9_.:-]*)\]/.exec(packetBody);
             const cite = evMatch?.[1] ?? "ev-swarm-001";
             return {
               id: itemId,
