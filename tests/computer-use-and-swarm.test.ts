@@ -735,7 +735,7 @@ describe("Bounded Map-Reduce Swarm (liftoff swarm --concurrency 10, SQLite step_
               const packetBody = idMatch?.[2] ?? req.prompt;
               const evMatch = /\[(ev-[A-Za-z0-9][A-Za-z0-9_.:-]*)\]/.exec(packetBody);
               const cite = evMatch?.[1] ?? "ev-swarm-001";
-              const isUrgent = /CPA \+48%|CTR dropped|128% of cap/i.test(packetBody);
+              const isUrgent = /CPA \+(?:48|62)%|CTR dropped|128% of cap/i.test(packetBody);
               return {
                 id: itemId,
                 priority: isUrgent ? "high" : "low",
