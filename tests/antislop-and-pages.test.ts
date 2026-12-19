@@ -522,15 +522,21 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(ogCardAstro.includes("Pluggable database memory"));
     assert.ok(!/caveman/i.test(ogCardAstro));
 
-    const connectorsArrayMatch = landingAstro.match(/const connectors = \[([\s\S]*?)\n\];/);
+    const connectorsArrayMatch = landingAstro.match(/const connectors(?:\s*:[^=]+)?\s*=\s*\[([\s\S]*?)\n\];/);
     assert.ok(connectorsArrayMatch, "Landing page must define connectors array for #connector-grid");
     const connectorsBlock = connectorsArrayMatch[1]!;
     const connectorCount = (connectorsBlock.match(/\bcategory:\s*"/g) ?? []).length;
-    assert.equal(connectorCount, 30, "Expected 30 connectors (2 two-col featured + 28 single-col = 8 flush 4-col rows)");
+    assert.equal(connectorCount, 34, "Expected 34 connectors (2 two-col featured + 32 single-col = 9 flush 4-col rows)");
     assert.ok(connectorsBlock.includes('name: "Built-in Token-Saver"'));
     assert.ok(!connectorsBlock.includes("Caveman Token-Saver"));
     assert.ok(connectorsBlock.includes('name: "Computer-Use Portals"'));
     assert.ok(connectorsBlock.includes('name: "Map-Reduce Swarm"'));
+    assert.ok(connectorsBlock.includes('name: "OpenBot Workspace Bridge"'));
+    assert.ok(connectorsBlock.includes('name: "GLM & Kimi Coding Plans"'));
+    assert.ok(connectorsBlock.includes('name: "Nous Hermes & Amazon Ergo"'));
+    assert.ok(connectorsBlock.includes('name: "OpenClaw Safe Importer"'));
+    assert.ok(connectorsBlock.includes('brandLogo: "postgresql"'));
+    assert.ok(connectorsBlock.includes('brandLogo: "cloudflare"'));
 
     const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
     assert.ok(imgTags.length >= 14);
