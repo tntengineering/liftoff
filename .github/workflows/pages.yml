@@ -152,6 +152,7 @@ jobs:
               "http://127.0.0.1:4321/liftoff/deploy/",
               "http://127.0.0.1:4321/liftoff/security/",
               "http://127.0.0.1:4321/liftoff/getting-started/",
+              "http://127.0.0.1:4321/liftoff/claude-web-and-team-brain/",
               "http://127.0.0.1:4321/liftoff/blueprints-and-day2-ops/",
               "http://127.0.0.1:4321/liftoff/computer-use/",
               "http://127.0.0.1:4321/liftoff/connectors-and-artifacts/",
@@ -341,6 +342,10 @@ jobs:
               if (!bgNonOverlap.ok) {
                 throw new Error(`Mathematical non-overlap check failed: ${JSON.stringify(bgNonOverlap)}`);
               }
+              await page.click("#hb-tab-webai");
+              if (await page.isHidden("#hb-panel-webai") || !(await page.isVisible("#cloud-shell-launch-btn"))) {
+                throw new Error("Expected clicking #hb-tab-webai in hero browser window to reveal #hb-panel-webai + Cloud Shell button");
+              }
               await page.click("#hb-tab-live");
               if (await page.isHidden("#hb-panel-live")) {
                 throw new Error("Expected clicking #hb-tab-live in hero browser window to reveal #hb-panel-live");
@@ -348,6 +353,25 @@ jobs:
               await page.click("#hb-tab-launch");
               if (await page.isHidden("#hb-panel-launch")) {
                 throw new Error("Expected clicking #hb-tab-launch to restore #hb-panel-launch");
+              }
+
+              // Verify continuous 1-row seamless Hero Engine Ticker (#hero-engine-ticker)
+              const tickerAudit = await page.evaluate(() => {
+                const track = document.getElementById("hero-engine-ticker");
+                const groups = Array.from(document.querySelectorAll("#hero-engine-ticker .engine-ticker-group"));
+                if (!track || groups.length !== 2) return { ok: false };
+                const cs = getComputedStyle(track);
+                const w0 = Math.round(groups[0].getBoundingClientRect().width);
+                const w1 = Math.round(groups[1].getBoundingClientRect().width);
+                return {
+                  ok: cs.animationName.includes("engine-ticker-scroll") && cs.animationIterationCount === "infinite" && Math.abs(w0 - w1) <= 2,
+                  anim: cs.animationName,
+                  w0,
+                  w1,
+                };
+              });
+              if (!tickerAudit.ok) {
+                throw new Error(`Hero continuous engine ticker audit failed: ${JSON.stringify(tickerAudit)}`);
               }
 
               // Starter Recipes 10-tile grid + category filter + compact Live Inspector on Landing Page

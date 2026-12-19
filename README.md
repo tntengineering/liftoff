@@ -8,8 +8,13 @@
 <h1 align="center">LiftOff</h1>
 
 <p align="center">
-  <strong>Run your AI agents 24/7 on any cloud. Zero API token bills.</strong><br/>
-  Move working <strong>Claude</strong>, <strong>ChatGPT Codex</strong>, <strong>Gemini</strong>, or open-weight (<strong>Ollama</strong>, <strong>Llama</strong>, <strong>Qwen</strong>, <strong>DeepSeek</strong>, <strong>vLLM</strong>, <strong>OpenCode</strong>) agents off your laptop onto $0 free-tier VMs, backed by persistent SQLite or Postgres/Turso memory, multi-account failover, and a shared team console.
+  <strong>Turn solo AI plans into one shared, 24/7 team brain. Zero API token bills.</strong><br/>
+  Scheduled prompts in Claude and ChatGPT trap context in one person's tab, burn usage caps re-reading unchanged data, and stall on rate limits. LiftOff runs on your own $0/mo cloud VM, wakes AI only when data changes, shares one live database memory across <strong>claude.ai</strong>, <strong>ChatGPT / Custom GPTs</strong>, <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>Gemini</strong>, <strong>Grok</strong>, <strong>GLM</strong>, <strong>Kimi</strong>, <strong>Amazon Ergo</strong>, <strong>Nous Hermes</strong>, <strong>OpenBot</strong>, and <strong>Slack</strong>, and stages risky writes for 1-click team approval.
+</p>
+
+<p align="center">
+  <a href="https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff&amp;cloudshell_tutorial=CLOUD_SHELL_TUTORIAL.md&amp;cloudshell_workspace=."><strong>Launch in Browser (Free Google Cloud Shell, Zero Terminal Install)</strong></a> ·
+  <a href="https://tntengineering.github.io/liftoff/claude-web-and-team-brain/"><strong>Connect claude.ai &amp; Custom GPTs (/mcp &amp; /openapi.json)</strong></a>
 </p>
 
 <p align="center">
@@ -34,6 +39,8 @@
 
 ### Core Capabilities
 
+- [**Zero-Terminal Browser Launch, `claude.ai` `/mcp` & Custom GPT `/openapi.json`**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Launch a `$0/mo` VM from your browser via 1-click Google Cloud Shell (`liftoff autopilot enable`), then paste `https://<your-vm>/mcp` into **`claude.ai` Connectors / ChatGPT Web / Gemini / OpenBot** or `https://<your-vm>/openapi.json` into **Custom GPT Actions / Microsoft Copilot Studio**. Includes **OAuth 2.1 Dynamic Client Registration** and a **Zero-Knowledge MCP Proxy (`liftoff-mcp-proxy`)** so cloud agents share Canva, HubSpot, and Linear 24/7 without ever exposing raw tokens to the LLM.
+- [**Two-Plane Hybrid Team Brain & 2-Model Consensus Gate**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Keep vetted Markdown playbooks in Git (`canon_chunks` FTS5) while storing live client/project facts (`[CANON | LIVE | INFERENCE]` `atomic_facts` with per-client ACLs) and team verdicts in shared SQLite/Postgres (`liftoff brain`), plus optional 2-model consensus verification before high-stakes writes.
 - [**Zero-GitHub Onboarding & Starter Recipes**](#zero-github-quickstart): Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** in plain English, pick from 11 ready-made **Starter Recipes** (marketing, revenue, support, engineering, and no-API web portals) with a safe read-only **Practice Preview Card** (`liftoff recipes` / `liftoff preview`), push org-wide across your Claude Team, or open the optional local Setup Studio (`npm run setup`) with no coding or `git` required.
 - [**Shareable `.liftoff.json` Blueprints & Day-2 Ops**](#shareable-blueprints): Import or export secret-scrubbed, SHA-256-verified multi-agent desks (`liftoff blueprint`), migrate cloud hosts with AES-256-GCM state encryption (`liftoff migrate-host`), renew logins via single-use 15m HMAC links (`liftoff auth-link`), undo actions in one Slack reply (`Undo act-204`), backtest rules across 7 days of SQLite history (`liftoff replay`), gate 15s event wakeups at `$0` prompt cost (`liftoff wakeup` & `liftoff quiet-hours`), and audit weekly ROI (`liftoff roi --days 7`).
 - [**Computer-Use Browser Agents (`Xvfb + Chromium`)**](#computer-use-agents): Inspect legacy ad networks, call-tracking portals, and vendor billing dashboards that have no API inside an isolated read-only headless browser (`claude`, `gemini`, or `$0` local `qwen2.5-vl:3b`), while intercepting any spend or form click into `/actions` **Reply-to-Approve**.

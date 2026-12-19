@@ -175,3 +175,13 @@ Every starter recipe runs a read-only dry-run Practice Preview first (`0` extern
 - Portable UI & Multi-Cloud: https://tntengineering.github.io/liftoff/ui-deployment/
 - Runtimes, Security & 12-Backend Persistence: https://tntengineering.github.io/liftoff/architecture/
 - Design System: https://tntengineering.github.io/liftoff/design-system/
+
+## Online AI Connectors (Streamable HTTP `/mcp` & OpenAPI 3.1 `/openapi.json`), Zero-Knowledge Proxy & Team Brain
+
+- **Zero-Terminal Browser Launch & 3-Step Autopilot (`liftoff autopilot`)**:
+  - 1-click Google Cloud Shell browser launch (`CLOUD_SHELL_TUTORIAL.md`) and `liftoff autopilot enable` turn on SHA-256 delta skips, `lite` token-saving mode, quiet hours, and `/actions` Reply-to-Approve with zero terminal flags.
+  - `GET /openapi.json` exposes an OpenAPI 3.1.0 schema for **ChatGPT Custom GPT Actions**, **Microsoft Copilot Studio**, and **Gemini Extensions**; `POST /mcp` and `GET /mcp` (+ `GET /.well-known/oauth-protected-resource`) expose 2026 **Streamable HTTP MCP** for **`claude.ai` Connectors**, **ChatGPT Web**, **Perplexity**, and **OpenBot**.
+- **Host-Side Zero-Knowledge MCP Proxy (`liftoff-mcp-proxy` / `liftoff proxy`)**:
+  - Discovers remote MCPs (`https://mcp.canva.com/mcp`, Linear, HubSpot, Notion) without copying macOS Keychain refresh tokens (avoiding OAuth 2.1 token-reuse revocation), performs independent OAuth 2.1 Dynamic Client Registration (RFC 7591 + PKCE S256), keeps tokens in `0600` RAM `tmpfs` (`/run/liftoff-vault`), writes secret-free `127.0.0.1` loopback URLs into `agent/workspace/.mcp.json`, blocks `delete_*` tools, stages write tools into `/actions` Reply-to-Approve, and scrubs responses before the LLM sees them.
+- **Two-Plane Hybrid Team Brain (`liftoff brain` / `/api/brain`)**:
+  - Combines Git `.md` Gold/Silver playbooks (`canon_chunks` FTS5) with live SQLite/Postgres `brain_entities` (per-client email ACLs), `[CANON | LIVE | INFERENCE]` `atomic_facts`, `decisions_and_verdicts`, and a 2-Model Consensus Gate.

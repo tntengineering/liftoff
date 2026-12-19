@@ -37,6 +37,26 @@ import {
   formatWeeklyRoiDigestMarkdown,
 } from "../agent/roi-ledger.ts";
 import {
+  ensureTeamBrainSchema,
+  evaluateTwoModelConsensusGate,
+  ingestCanonMarkdownFolder,
+  queryTeamBrain,
+  recordAtomicFact,
+  recordBrainVerdict,
+  upsertBrainEntity,
+} from "../agent/team-brain.ts";
+import {
+  buildDelegatedOAuthStart,
+  buildZeroTerminalLaunchBundle,
+  configureAutopilotMode,
+} from "../onboarding/browser-launch.ts";
+import {
+  discoverLocalMcpConnectorsForCloud,
+  listVaultedMcpGrants,
+  resolveZeroLeakageVaultDir,
+  writeSanitizedWorkspaceMcpProxyConfig,
+} from "../security/mcp-proxy.ts";
+import {
   addConnectorPreset,
   enableMcpPreset,
   loadConnectorsConfig,
@@ -1315,6 +1335,82 @@ export const LIFTOFF_MCP_TOOLS = [
             type: "string",
             description: "Optional agent slug.",
           },
+        },
+      },
+    },
+    {
+      name: "liftoff_team_brain",
+      description:
+        "Two-Plane Hybrid Team Brain (`liftoff brain`): query or record shared `[CANON | LIVE | INFERENCE]` atomic facts, client entities with per-email ACLs, team verdicts, Git `.md` Gold/Silver canon ingestion, and 2-model consensus verification across claude.ai, ChatGPT, Codex, Gemini, and Slack.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["query", "record_fact", "record_verdict", "ingest_canon", "consensus_check"],
+            description: "Default 'query'.",
+          },
+          query: { type: "string", description: "Search query for 'query'." },
+          entity_id: { type: "string", description: "Client, project, or ad-account entity ID." },
+          entity_name: { type: "string", description: "Optional display name when creating/updating an entity." },
+          acl_emails: {
+            type: "array",
+            items: { type: "string" },
+            description: "Optional allowed viewer emails for entity-scoped ACL.",
+          },
+          provenance: {
+            type: "string",
+            enum: ["CANON", "LIVE", "INFERENCE"],
+            description: "Fact provenance tier (CANON requires verified_by).",
+          },
+          claim: { type: "string", description: "Atomic fact claim or proposed action summary." },
+          verified_by: { type: "string", description: "Verifier email or actor (required for CANON)." },
+          verdict: { type: "string", description: "Verdict body for 'record_verdict'." },
+          title: { type: "string", description: "Verdict or action title." },
+          canon_folder: { type: "string", description: "Markdown folder path for 'ingest_canon'." },
+          proposer_cli: { type: "string", description: "Model A proposer for 'consensus_check'." },
+          verifier_cli: { type: "string", description: "Model B verifier for 'consensus_check'." },
+          agent: { type: "string", description: "Optional agent slug." },
+        },
+      },
+    },
+    {
+      name: "liftoff_mcp_proxy",
+      description:
+        "Host-side Zero-Knowledge MCP Proxy (`liftoff proxy`): discovers local `.mcp.json` / `~/.claude.json` connectors (like Canva, Linear, HubSpot, Notion) without copying macOS Keychain refresh tokens, writes secret-free `127.0.0.1` loopback proxy entries, and inspects vaulted `0600` OAuth 2.1 grants.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["discover_local", "list_grants", "write_proxy_config"],
+            description: "Default 'discover_local'.",
+          },
+          proxy_port: { type: "number", description: "Loopback proxy port (default 43119)." },
+          agent: { type: "string", description: "Optional agent slug." },
+        },
+      },
+    },
+    {
+      name: "liftoff_autopilot",
+      description:
+        "Zero-Terminal Browser Launch, Delegated OAuth & 3-Step Autopilot Mode (`liftoff autopilot`): returns 1-click Google Cloud Shell / Codespaces launch URLs, `claude.ai` Streamable HTTP `/mcp` + ChatGPT `/openapi.json` connection links, 1-click delegated/DCR OAuth start URLs (zero manual Client IDs), or enables 3-step Autopilot defaults.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["links", "enable", "oauth_start"],
+            description: "Default 'links'.",
+          },
+          recipe_id: { type: "string", description: "Optional Starter Recipe ID when action is 'enable'." },
+          provider: { type: "string", description: "OAuth provider (e.g. canva, slack, linear) for 'oauth_start'." },
+          public_base_url: { type: "string", description: "Optional public VM URL for '/mcp' and '/openapi.json'." },
+          two_model_consensus: { type: "boolean", description: "Enable 2-model consensus gate in Autopilot." },
+          agent: { type: "string", description: "Optional agent slug." },
         },
       },
     },
@@ -2936,6 +3032,141 @@ export async function executeLiftoffMcpTool(
         ...report,
         digestMarkdown,
         ...(dispatch ? { dispatch } : {}),
+      });
+    }
+
+    if (toolName === "liftoff_team_brain") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const dbDir = path.join(repoDir, ".agent-data");
+      fs.mkdirSync(dbDir, { recursive: true });
+      const dbPath = path.join(dbDir, "agent.db");
+      ensureTeamBrainSchema(dbPath);
+
+      const act = String(args.action ?? "query").trim();
+      if (act === "ingest_canon") {
+        const folderPath =
+          typeof args.canon_folder === "string" && args.canon_folder.trim()
+            ? path.resolve(repoDir, args.canon_folder.trim())
+            : path.join(repoDir, "agent");
+        return mcpTextResult(ingestCanonMarkdownFolder({ dbPath, folderPath }));
+      }
+      if (act === "consensus_check") {
+        const res = await evaluateTwoModelConsensusGate({
+          actionTitle: String(args.title ?? "Staged write action"),
+          rationale: String(args.claim ?? ""),
+          proposerCli: String(args.proposer_cli ?? "claude"),
+          verifierCli: String(args.verifier_cli ?? "gemini"),
+        });
+        return mcpTextResult(res);
+      }
+      const entityId = String(args.entity_id ?? "general").trim() || "general";
+      if (typeof args.entity_name === "string" && args.entity_name.trim()) {
+        upsertBrainEntity({
+          dbPath,
+          entityId,
+          kind: "client",
+          name: args.entity_name.trim(),
+          aclEmails: Array.isArray(args.acl_emails) ? args.acl_emails.map(String) : [],
+        });
+      }
+      if (act === "record_verdict") {
+        return mcpTextResult(
+          recordBrainVerdict({
+            dbPath,
+            entityId,
+            title: String(args.title ?? "Team Verdict"),
+            verdict: String(args.verdict ?? args.claim ?? ""),
+            decidedBy: String(args.verified_by ?? "mcp-operator"),
+          }),
+        );
+      }
+      if (act === "record_fact") {
+        const rawProv = String(args.provenance ?? "LIVE").toUpperCase();
+        const provenance = rawProv === "CANON" || rawProv === "INFERENCE" ? rawProv : "LIVE";
+        return mcpTextResult(
+          recordAtomicFact({
+            dbPath,
+            entityId,
+            provenance,
+            claim: String(args.claim ?? ""),
+            verifiedBy: typeof args.verified_by === "string" ? args.verified_by : undefined,
+            sourceRef: "mcp",
+          }),
+        );
+      }
+      return mcpTextResult(
+        queryTeamBrain({
+          dbPath,
+          query: String(args.query ?? ""),
+          entityId: typeof args.entity_id === "string" ? args.entity_id : undefined,
+          isAdmin: true,
+        }),
+      );
+    }
+
+    if (toolName === "liftoff_mcp_proxy") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const wsDir = path.join(repoDir, "agent", "workspace");
+      const home = ctx?.homeDir ?? os.homedir();
+      const candidateFiles = [
+        path.join(repoDir, ".mcp.json"),
+        path.join(wsDir, ".mcp.json"),
+        path.join(home, ".claude.json"),
+      ].filter((p) => fs.existsSync(p));
+      const act = String(args.action ?? "discover_local").trim();
+      const vaultDir = resolveZeroLeakageVaultDir(path.join(repoDir, ".agent-data", "vault"));
+      if (act === "list_grants") {
+        return mcpTextResult({ vaultDir, grants: listVaultedMcpGrants(vaultDir) });
+      }
+      const discovered = discoverLocalMcpConnectorsForCloud(candidateFiles);
+      if (act === "write_proxy_config") {
+        const port = typeof args.proxy_port === "number" ? args.proxy_port : 43119;
+        const portable = discovered.filter((d) => d.kind !== "laptop-hardware-only");
+        const written = writeSanitizedWorkspaceMcpProxyConfig(
+          wsDir,
+          portable.map((d) => ({
+            connectorId: d.connectorId,
+            proxyUrl: `http://127.0.0.1:${port}/mcp/${d.connectorId}`,
+          })),
+        );
+        return mcpTextResult({ writtenMcpJsonPath: written, proxiedConnectors: portable });
+      }
+      return mcpTextResult({ discovered });
+    }
+
+    if (toolName === "liftoff_autopilot") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const act = String(args.action ?? "links").trim();
+      if (act === "enable") {
+        return mcpTextResult(
+          configureAutopilotMode({
+            repoDir,
+            recipeId: typeof args.recipe_id === "string" ? args.recipe_id : undefined,
+            enableTwoModelConsensus: args.two_model_consensus === true,
+          }),
+        );
+      }
+      if (act === "oauth_start") {
+        const provider = String(args.provider ?? "canva").trim();
+        const base = typeof args.public_base_url === "string" && args.public_base_url.trim()
+          ? args.public_base_url.trim().replace(/\/+$/, "")
+          : "http://127.0.0.1:8080";
+        return mcpTextResult(
+          buildDelegatedOAuthStart({
+            provider,
+            callbackUrl: `${base}/setup/oauth-callback`,
+          }),
+        );
+      }
+      const bundle = buildZeroTerminalLaunchBundle({
+        publicBaseUrl: typeof args.public_base_url === "string" ? args.public_base_url : undefined,
+      });
+      return mcpTextResult({
+        ...bundle,
+        openApiSchemaExample: bundle.remoteMcpEndpointExample.replace(/\/mcp$/, "/openapi.json"),
       });
     }
 

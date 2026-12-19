@@ -36,6 +36,21 @@ import {
   formatWeeklyRoiDigestMarkdown,
 } from "./agent/roi-ledger.ts";
 import {
+  ensureTeamBrainSchema,
+  ingestCanonMarkdownFolder,
+  queryTeamBrain,
+  recordAtomicFact,
+} from "./agent/team-brain.ts";
+import {
+  buildZeroTerminalLaunchBundle,
+  configureAutopilotMode,
+} from "./onboarding/browser-launch.ts";
+import {
+  discoverLocalMcpConnectorsForCloud,
+  listVaultedMcpGrants,
+  resolveZeroLeakageVaultDir,
+} from "./security/mcp-proxy.ts";
+import {
   addConnectorPreset,
   enableMcpPreset,
   loadConnectorsConfig,
@@ -1467,6 +1482,72 @@ async function main(): Promise<void> {
           );
         }
       }
+      break;
+    }
+    case "autopilot": {
+      const sub = (positionals[1] ?? "links").trim().toLowerCase();
+      if (sub === "enable" || values.enable) {
+        const res = configureAutopilotMode({
+          repoDir: process.cwd(),
+          recipeId: values.recipe ?? positionals[2],
+        });
+        console.log(JSON.stringify(res, null, 2));
+        break;
+      }
+      const bundle = buildZeroTerminalLaunchBundle({ publicBaseUrl: values.url });
+      console.log(
+        JSON.stringify(
+          {
+            ...bundle,
+            openApiSchemaUrl: bundle.remoteMcpEndpointExample.replace(/\/mcp$/, "/openapi.json"),
+          },
+          null,
+          2,
+        ),
+      );
+      break;
+    }
+    case "brain": {
+      const cfg = loadConfig(overrides);
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      ensureTeamBrainSchema(dbPath);
+      const sub = (positionals[1] ?? "query").trim().toLowerCase();
+      if (sub === "ingest") {
+        const folderPath = path.resolve(process.cwd(), values.dir ?? positionals[2] ?? "agent");
+        console.log(JSON.stringify(ingestCanonMarkdownFolder({ dbPath, folderPath }), null, 2));
+        break;
+      }
+      if (sub === "fact") {
+        const claim = positionals.slice(2).join(" ").trim();
+        const fact = recordAtomicFact({
+          dbPath,
+          entityId: values.id ?? "general",
+          provenance: "LIVE",
+          claim,
+          sourceRef: "cli",
+        });
+        console.log(JSON.stringify(fact, null, 2));
+        break;
+      }
+      const q = positionals.slice(sub === "query" ? 2 : 1).join(" ").trim();
+      console.log(JSON.stringify(queryTeamBrain({ dbPath, query: q, isAdmin: true }), null, 2));
+      break;
+    }
+    case "proxy": {
+      const cfg = loadConfig(overrides);
+      const vaultDir = resolveZeroLeakageVaultDir(path.join(cfg.dataDir, "vault"));
+      const sub = (positionals[1] ?? "discover").trim().toLowerCase();
+      if (sub === "grants") {
+        console.log(JSON.stringify({ vaultDir, grants: listVaultedMcpGrants(vaultDir) }, null, 2));
+        break;
+      }
+      const files = [
+        path.join(cfg.repoDir, ".mcp.json"),
+        path.join(cfg.workspaceDir, ".mcp.json"),
+        path.join(process.env.HOME ?? ".", ".claude.json"),
+      ].filter((p) => fs.existsSync(p));
+      console.log(JSON.stringify({ discovered: discoverLocalMcpConnectorsForCloud(files) }, null, 2));
       break;
     }
     case "auth":

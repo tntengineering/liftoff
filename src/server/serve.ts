@@ -22,6 +22,19 @@ import {
   formatWeeklyRoiDigestMarkdown,
 } from "../agent/roi-ledger.ts";
 import {
+  ensureTeamBrainSchema,
+  queryTeamBrain,
+  recordAtomicFact,
+  recordBrainVerdict,
+  upsertBrainEntity,
+} from "../agent/team-brain.ts";
+import {
+  buildOAuthProtectedResourceMetadata,
+  buildOnlineAiOpenApiSpec,
+  handleStreamableHttpMcpRequest,
+} from "../mcp/streamable-http.ts";
+import { buildZeroTerminalLaunchBundle } from "../onboarding/browser-launch.ts";
+import {
   addConnectorPreset,
   enableMcpPreset,
   loadConnectorsConfig,
@@ -823,6 +836,47 @@ export async function startUiServer(opts: {
         return;
       }
 
+      // RFC 9728 OAuth Protected Resource discovery + OpenAPI 3.1 schema + Streamable HTTP /mcp
+      // Enables claude.ai Web Connectors, ChatGPT Custom GPT Actions, Gemini, Copilot, and OpenBot
+      const reqProto =
+        (typeof req.headers["x-forwarded-proto"] === "string"
+          ? req.headers["x-forwarded-proto"].split(",")[0]?.trim()
+          : undefined) || "http";
+      const reqHost =
+        (typeof req.headers["x-forwarded-host"] === "string"
+          ? req.headers["x-forwarded-host"].split(",")[0]?.trim()
+          : undefined) ||
+        req.headers.host ||
+        `127.0.0.1:${config.ui.port}`;
+      const inferredBaseUrl = `${reqProto}://${reqHost}`;
+
+      if (req.method === "GET" && pathname === "/.well-known/oauth-protected-resource") {
+        sendJson(res, 200, buildOAuthProtectedResourceMetadata(inferredBaseUrl), corsOrigin ?? "*");
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/openapi.json") {
+        sendJson(
+          res,
+          200,
+          buildOnlineAiOpenApiSpec(inferredBaseUrl, config.name),
+          corsOrigin ?? "*",
+        );
+        return;
+      }
+
+      if (pathname === "/mcp") {
+        const rawMcpBody = req.method === "POST" ? await readRequestBody(req) : undefined;
+        await handleStreamableHttpMcpRequest({
+          req,
+          res,
+          rawBody: rawMcpBody,
+          config,
+          mcpCtx: { cwd: config.repoDir },
+        });
+        return;
+      }
+
       // Signed HMAC Bidirectional Bot Bridges for Claude Duet, OpenAI Dots & OpenBot (`GET` & `POST`)
       if (
         (req.method === "GET" || req.method === "POST") &&
@@ -1521,6 +1575,76 @@ export async function startUiServer(opts: {
           },
           corsOrigin,
         );
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/autopilot") {
+        const bundle = buildZeroTerminalLaunchBundle({ publicBaseUrl: inferredBaseUrl });
+        sendJson(
+          res,
+          200,
+          {
+            ...bundle,
+            openApiSchemaUrl: `${inferredBaseUrl}/openapi.json`,
+            oauthProtectedResourceUrl: `${inferredBaseUrl}/.well-known/oauth-protected-resource`,
+          },
+          corsOrigin,
+        );
+        return;
+      }
+
+      if (pathname === "/api/brain" && (req.method === "GET" || req.method === "POST")) {
+        await ensureSyncedDb(true);
+        const brainDbPath = fs.existsSync(localAgentDbPath) ? localAgentDbPath : serveDbPath;
+        fs.mkdirSync(path.dirname(brainDbPath), { recursive: true });
+        ensureTeamBrainSchema(brainDbPath);
+        if (req.method === "GET") {
+          const q = reqUrl.searchParams.get("q") ?? "";
+          const entityId = reqUrl.searchParams.get("entity") ?? undefined;
+          const result = queryTeamBrain({
+            dbPath: brainDbPath,
+            query: q,
+            viewerEmail: viewer.email,
+            isAdmin: viewer.isAdmin,
+            entityId,
+          });
+          sendJson(res, 200, result, corsOrigin);
+          return;
+        }
+        const body = JSON.parse((await readRequestBody(req)) || "{}") as Record<string, unknown>;
+        const entityId = String(body.entityId ?? "general").trim() || "general";
+        if (typeof body.entityName === "string" && body.entityName.trim()) {
+          upsertBrainEntity({
+            dbPath: brainDbPath,
+            entityId,
+            kind: "client",
+            name: body.entityName.trim(),
+            aclEmails: Array.isArray(body.aclEmails) ? body.aclEmails.map(String) : [],
+          });
+        }
+        if (typeof body.verdict === "string" && body.verdict.trim()) {
+          const v = recordBrainVerdict({
+            dbPath: brainDbPath,
+            entityId,
+            title: String(body.title ?? "Team Verdict"),
+            verdict: body.verdict.trim(),
+            decidedBy: viewer.email,
+          });
+          sendJson(res, 200, { ok: true, verdict: v }, corsOrigin);
+          return;
+        }
+        const rawProv = String(body.provenance ?? "LIVE").toUpperCase();
+        const provenance =
+          rawProv === "CANON" || rawProv === "INFERENCE" ? rawProv : "LIVE";
+        const fact = recordAtomicFact({
+          dbPath: brainDbPath,
+          entityId,
+          provenance,
+          claim: String(body.claim ?? ""),
+          verifiedBy: provenance === "CANON" ? viewer.email : undefined,
+          sourceRef: String(body.sourceRef ?? "online-ai-api"),
+        });
+        sendJson(res, 200, { ok: true, fact }, corsOrigin);
         return;
       }
 

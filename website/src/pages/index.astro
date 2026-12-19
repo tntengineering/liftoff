@@ -782,6 +782,7 @@ const shareableBlueprints = [
 const docsLinks = [
   { title: "Overview", href: `${base}/overview/`, path: "/overview/" },
   { title: "Quickstart & onboarding", href: `${base}/getting-started/`, path: "/getting-started/" },
+  { title: "claude.ai Web & Team Brain", href: `${base}/claude-web-and-team-brain/`, path: "/claude-web-and-team-brain/" },
   { title: "Blueprints & Day-2 ops", href: `${base}/blueprints-and-day2-ops/`, path: "/blueprints-and-day2-ops/" },
   { title: "Zero-GitHub org rollout", href: `${base}/zero-github-rollout/`, path: "/zero-github-rollout/" },
   { title: "Subscriptions & failover", href: `${base}/subscriptions-and-failover/`, path: "/subscriptions-and-failover/" },
@@ -1966,6 +1967,10 @@ try {
         display: flex;
         flex-direction: column;
       }
+      .launch-tracks[hidden],
+      .hb-live-panel[hidden] {
+        display: none !important;
+      }
       .install-box {
         padding: 22px 18px;
         display: flex;
@@ -2233,22 +2238,87 @@ try {
         margin-top: 8px;
       }
 
-      /* Official Model & Cloud Provider Full-Color Brand Marks */
+      /* Official Model & Cloud Provider Full-Color Brand Marks + Seamless 1-Row Edge-Faded Ticker (R-19: keeps 11+ engines on one compact line above the fold without orphaned wrapping; pauses on hover/focus) */
       .engine-inline-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 16px;
+        position: relative;
+        width: 100%;
+        max-width: 100%;
+        overflow: hidden;
         margin-top: 22px;
+        padding: 6px 0;
         font-family: var(--font-mono);
         font-size: 0.78rem;
         color: var(--ink-muted);
+        -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+        mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+      }
+      .engine-ticker-track {
+        display: flex;
+        width: max-content;
+        align-items: center;
+        gap: 0;
+      }
+      .engine-ticker-group {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        padding-right: 24px;
+        flex-shrink: 0;
+      }
+      @keyframes engine-ticker-scroll {
+        from {
+          transform: translate3d(0, 0, 0);
+        }
+        to {
+          transform: translate3d(-50%, 0, 0);
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .engine-ticker-track {
+          animation: engine-ticker-scroll 30s linear infinite;
+          will-change: transform;
+        }
+        html:not([data-motion="paused"]) .engine-inline-row:hover .engine-ticker-track,
+        html:not([data-motion="paused"]) .engine-inline-row:focus-within .engine-ticker-track {
+          animation-play-state: paused;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .engine-inline-row {
+          -webkit-mask-image: none;
+          mask-image: none;
+        }
+        .engine-ticker-track {
+          width: 100%;
+        }
+        .engine-ticker-group {
+          flex-wrap: wrap;
+          gap: 14px;
+          padding-right: 0;
+        }
+        .engine-ticker-group[data-ticker-clone="1"] {
+          display: none;
+        }
+      }
+      html[data-motion="paused"] .engine-inline-row {
+        -webkit-mask-image: none;
+        mask-image: none;
+      }
+      html[data-motion="paused"] .engine-ticker-group {
+        flex-wrap: wrap;
+        gap: 14px;
+        padding-right: 0;
+      }
+      html[data-motion="paused"] .engine-ticker-group[data-ticker-clone="1"] {
+        display: none;
       }
       .engine-chip {
         display: inline-flex;
         align-items: center;
         gap: 7px;
         color: var(--ink);
+        white-space: nowrap;
+        flex-shrink: 0;
       }
       .brand-logo-img {
         width: 22px;
@@ -5907,8 +5977,8 @@ try {
           <div class="hero-parallax-copy">
             <h1 class="kinetic-heading">
               {
-                "Run your AI agents 24/7 on any cloud. Zero API token bills.".split(" ").map((w, idx, arr) => {
-                  const decode = idx >= 8;
+                "Turn solo AI plans into one shared 24/7 team brain. Zero API token bills.".split(" ").map((w, idx, arr) => {
+                  const decode = idx >= 10;
                   return (
                     <>
                       <span class="hw-mask" style={`z-index:${(arr.length - idx) * 2};--hw-col:${idx};`}>
@@ -5925,53 +5995,65 @@ try {
               }
             </h1>
             <p class="hero-summary">
-              Free, MIT-licensed runtime for your subscription or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend checks, call scoring, VIP inbox briefs, and support SLA alerts with pluggable database memory and built-in token-saving mode.
+              Scheduled chat prompts trap context in one person's tab, burn your usage cap re-reading unchanged data, and stall on rate limits. LiftOff runs on your own $0/mo cloud VM, wakes AI only when data changes, shares one live pluggable database memory across claude.ai, ChatGPT, Codex, Gemini, and Slack, and pairs built-in token-saving mode with 1-click team approvals.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
-              <span class="engine-chip">
-                <img class="brand-logo-sm" src={claudeLogo.src} alt="" width="18" height="18" />
-                <span>Claude</span>
-              </span>
-              <span class="engine-chip">
-                <img class="brand-logo-sm logo-invert-dark" src={openaiLogo.src} alt="" width="18" height="18" />
-                <span>OpenAI Codex</span>
-              </span>
-              <span class="engine-chip">
-                <img class="brand-logo-sm" src={geminiLogo.src} alt="" width="18" height="18" />
-                <span>Gemini</span>
-              </span>
-              <span class="engine-chip">
-                <img class="brand-logo-sm logo-invert-dark" src={grokLogo.src} alt="" width="18" height="18" />
-                <span>xAI Grok</span>
-              </span>
-              <span class="engine-chip">
-                <img class="brand-logo-sm" src={museLogo.src} alt="" width="18" height="18" />
-                <span>Meta Muse</span>
-              </span>
-              <span class="engine-chip">
-                <img class="brand-logo-sm logo-invert-dark" src={zaiLogo.src} alt="" width="18" height="18" />
-                <span>Z.ai GLM</span>
-              </span>
-              <span class="engine-chip">
-                <img class="brand-logo-sm" src={kimiLogo.src} alt="" width="18" height="18" />
-                <span>Kimi</span>
-              </span>
-              <span class="engine-chip">
-                <img class="brand-logo-sm" src={bedrockLogo.src} alt="" width="18" height="18" />
-                <span>Amazon Ergo</span>
-              </span>
-              <span class="engine-chip">
-                <img class="brand-logo-sm logo-invert-dark" src={nousLogo.src} alt="" width="18" height="18" />
-                <span>Nous Hermes</span>
-              </span>
-              <span class="engine-chip">
-                <img class="brand-logo-sm" src={copilotkitLogo.src} alt="" width="18" height="18" />
-                <span>OpenBot</span>
-              </span>
-              <span class="engine-chip">
-                <img class="brand-logo-sm logo-invert-dark" src={ollamaLogo.src} alt="" width="18" height="18" />
-                <span>Ollama &amp; vLLM</span>
-              </span>
+              <div class="engine-ticker-track" id="hero-engine-ticker">
+                {
+                  [false, true].map((isClone) => (
+                    <div
+                      class="engine-ticker-group"
+                      data-ticker-clone={isClone ? "1" : "0"}
+                      aria-hidden={isClone ? "true" : undefined}
+                    >
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm" src={claudeLogo.src} alt="" width="18" height="18" />
+                        <span>Claude</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm logo-invert-dark" src={openaiLogo.src} alt="" width="18" height="18" />
+                        <span>OpenAI &amp; GPT</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm" src={geminiLogo.src} alt="" width="18" height="18" />
+                        <span>Gemini</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm logo-invert-dark" src={grokLogo.src} alt="" width="18" height="18" />
+                        <span>xAI Grok</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm" src={museLogo.src} alt="" width="18" height="18" />
+                        <span>Meta Muse</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm logo-invert-dark" src={zaiLogo.src} alt="" width="18" height="18" />
+                        <span>Z.ai GLM</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm" src={kimiLogo.src} alt="" width="18" height="18" />
+                        <span>Kimi</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm" src={bedrockLogo.src} alt="" width="18" height="18" />
+                        <span>Amazon Ergo</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm logo-invert-dark" src={nousLogo.src} alt="" width="18" height="18" />
+                        <span>Nous Hermes</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm" src={copilotkitLogo.src} alt="" width="18" height="18" />
+                        <span>OpenBot</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm logo-invert-dark" src={ollamaLogo.src} alt="" width="18" height="18" />
+                        <span>Ollama &amp; vLLM</span>
+                      </span>
+                    </div>
+                  ))
+                }
+              </div>
             </div>
           </div>
           <div class="cta-row">
@@ -6013,6 +6095,16 @@ try {
                   aria-controls="hb-panel-launch"
                 >
                   Launch
+                </button>
+                <button
+                  type="button"
+                  class="hb-view-tab"
+                  role="tab"
+                  id="hb-tab-webai"
+                  aria-selected="false"
+                  aria-controls="hb-panel-webai"
+                >
+                  Web AI
                 </button>
                 <button
                   type="button"
@@ -6100,6 +6192,36 @@ try {
                 </div>
                 <pre class="cmd-surface" id="install-code">npx --yes @tntgrowth/liftoff init</pre>
                 <div class="copy-status" id="copy-install-status" aria-live="polite"></div>
+              </div>
+            </div>
+
+            <div class="launch-tracks" id="hb-panel-webai" role="tabpanel" aria-labelledby="hb-tab-webai" hidden>
+              <div class="install-box install-box-chat">
+                <div class="launch-track-head">
+                  <span class="launch-track-title">Zero-terminal browser launch (no CLI needed)</span>
+                  <a
+                    class="copy-btn copy-btn-primary"
+                    id="cloud-shell-launch-btn"
+                    href="https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff&amp;cloudshell_tutorial=CLOUD_SHELL_TUTORIAL.md&amp;cloudshell_workspace=."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style="text-decoration:none;display:inline-flex;align-items:center;"
+                  >
+                    Open Cloud Shell
+                  </a>
+                </div>
+                <pre class="cmd-surface" id="webai-mcp-code"># claude.ai, ChatGPT Web, Gemini, Perplexity &amp; OpenBot (Remote MCP):
+https://&lt;your-vm-host&gt;/mcp
+
+# Custom GPT Actions &amp; Microsoft Copilot (OpenAPI 3.1):
+https://&lt;your-vm-host&gt;/openapi.json</pre>
+              </div>
+              <div class="install-box install-box-cli">
+                <div class="launch-track-head" style="margin-bottom:6px;">
+                  <span class="launch-track-title">Zero-leakage Canva &amp; SaaS MCP Vault</span>
+                  <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Read guide</a>
+                </div>
+                <pre class="cmd-surface">liftoff autopilot enable &amp;&amp; liftoff proxy discover</pre>
               </div>
             </div>
 
