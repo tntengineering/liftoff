@@ -24,7 +24,6 @@ import museLogo from "../assets/logos/muse.svg";
 import ollamaLogo from "../assets/logos/ollama.svg";
 
 const base = "/liftoff";
-const leadWebhookUrl = import.meta.env.PUBLIC_LEAD_WEBHOOK_URL ?? "";
 
 const heroCloudButtons = [
   { label: "Google Cloud", logo: gcpLogo, cloudId: "gcp", lightChip: false },
@@ -630,6 +629,7 @@ try {
         --my: 0;
         --bg-mx: 0;
         --bg-my: 0;
+        --iso-dim-opacity: 0.58;
       }
 
       [data-theme="dark"] {
@@ -650,6 +650,7 @@ try {
         --ok-fg: #86EFAC;
         --warn-bg: #291811;
         --warn-fg: #FDBA74;
+        --iso-dim-opacity: 0.5;
       }
 
       *,
@@ -1128,6 +1129,44 @@ try {
         transform: none !important;
       }
 
+      /* Top-of-Page Animated Telemetry Glyph Wave (Airbyte-inspired, layered alongside #page-ambient-bg)
+         UX & Contrast purpose (R-07 / R-19 / R-25 / R-31): Anchors the top of the page with a gentle 60fps monospace crosshair/hex interference field that carves mathematical 0-alpha quiet pockets behind hero copy, CTAs, and the browser window while fading smoothly downward into the page background. */
+      .top-glyph-stage {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 780px;
+        pointer-events: none;
+        z-index: 0;
+        overflow: hidden;
+        -webkit-mask-image: linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0.96) 0%,
+          rgba(0, 0, 0, 0.88) 46%,
+          rgba(0, 0, 0, 0.28) 78%,
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0.96) 0%,
+          rgba(0, 0, 0, 0.88) 46%,
+          rgba(0, 0, 0, 0.28) 78%,
+          transparent 100%
+        );
+      }
+      .top-glyph-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .top-glyph-stage {
+          transform: translate3d(0, calc(var(--hero-p, 0) * -24px), 0);
+          will-change: transform;
+        }
+      }
+
       /* Outer continuous structural grid frame */
       main.grid-frame {
         position: relative;
@@ -1325,10 +1364,11 @@ try {
       }
 
       /* Band 1: Asymmetric Hero + Clean Architectural Browser Window
-         Zero-overlap guarantee: .hero-left sits on solid var(--surface-cell), and #hero-browser-window sits on solid var(--surface-cell) inside .hero-right's padded bezel, so zero background lines ever intersect text or interactive controls. */
+         Zero-overlap guarantee: #top-glyph-canvas carves an exact 0-alpha safe pocket around .hero-parallax-copy and .cta-row, while #hero-browser-window and .hero-cloud-rail sit on solid var(--surface-cell) at z-index: 2. */
       #hero-section {
         position: relative;
         isolation: isolate;
+        background: transparent;
       }
 
       .hero-grid {
@@ -1345,8 +1385,10 @@ try {
       }
 
       .hero-left {
+        position: relative;
+        z-index: 2;
         padding: 44px 20px;
-        background: var(--surface-cell);
+        background: transparent;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -1431,13 +1473,14 @@ try {
 
       .hero-right {
         position: relative;
+        z-index: 2;
         border-top: 1px solid var(--outline);
         padding: 24px 16px;
         display: flex;
         flex-direction: column;
         justify-content: center;
         min-width: 0;
-        background: var(--surface);
+        background: transparent;
         overflow: hidden;
       }
       @media (min-width: 640px) {
@@ -1872,6 +1915,8 @@ try {
       }
 
       .hero-cloud-rail {
+        position: relative;
+        z-index: 2;
         grid-column: 1 / -1;
         border-top: 1px solid var(--outline);
         background: var(--surface-cell);
@@ -2022,6 +2067,9 @@ try {
         background: var(--surface);
         min-width: 0;
         border-bottom: 1px solid var(--outline);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
       }
       @media (min-width: 1024px) {
         .iso-viewport {
@@ -2029,25 +2077,28 @@ try {
         }
       }
       .iso-sticky-deck {
-        padding: 28px 18px 32px;
+        width: 100%;
+        padding: 36px 20px;
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        align-items: center;
+        justify-content: center;
       }
       @media (min-width: 640px) {
         .iso-sticky-deck {
-          padding: 36px 36px 40px;
+          padding: 48px 40px;
         }
       }
       @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
         html:not([data-motion="paused"]) .iso-sticky-deck {
           position: sticky;
-          top: 64px;
+          top: max(68px, calc(50vh - 275px));
+          bottom: max(24px, calc(50vh - 275px));
         }
       }
 
       .iso-controls {
-        background: var(--surface-cell);
+        background: var(--surface);
         display: flex;
         flex-direction: column;
         min-width: 0;
@@ -2061,12 +2112,13 @@ try {
         position: relative;
         overflow: hidden;
         flex: 1 1 auto;
-        padding: 32px 20px 36px;
+        padding: 36px 22px 40px;
         border: none;
         border-bottom: 1px solid var(--outline);
         border-radius: 0;
-        background: var(--surface-cell);
+        background: var(--surface);
         color: var(--ink);
+        opacity: var(--iso-dim-opacity, 0.54);
         text-align: left;
         font: inherit;
         display: flex;
@@ -2074,6 +2126,7 @@ try {
         justify-content: center;
         gap: 14px;
         transition:
+          opacity 260ms var(--ease-gleasing),
           background-color 220ms var(--ease-gleasing),
           color 220ms var(--ease-gleasing);
       }
@@ -2082,18 +2135,19 @@ try {
       }
       @media (min-width: 640px) {
         .iso-layer-btn {
-          padding: 40px 40px 44px;
+          padding: 50px 42px 54px;
         }
       }
-      .iso-layer-btn:hover {
-        background: var(--surface);
+      .iso-layer-btn:hover,
+      .iso-layer-btn:focus-visible {
+        opacity: 0.84;
+        background: var(--surface-cell);
       }
-      .iso-layer-btn.is-scroll-active:not([aria-pressed="true"]) {
-        background: var(--surface);
-      }
+      .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active,
       .iso-layer-btn[aria-pressed="true"] {
-        background: var(--inverse-bg);
-        color: var(--inverse-fg);
+        opacity: 1;
+        background: var(--surface-cell);
+        color: var(--ink);
       }
       .iso-layer-meter {
         position: absolute;
@@ -2103,10 +2157,11 @@ try {
         height: 2px;
         background: var(--primary);
         transform-origin: 0 50%;
-        transform: scaleX(var(--layer-p, 0));
-        transition: transform 120ms linear;
+        transform: scaleX(0);
+        transition: transform 240ms var(--ease-ui-out);
         pointer-events: none;
       }
+      .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-layer-meter,
       .iso-layer-btn[aria-pressed="true"] .iso-layer-meter {
         background: var(--primary);
         transform: scaleX(1);
@@ -2118,9 +2173,11 @@ try {
         font-weight: 500;
         line-height: 1.22;
         letter-spacing: -0.018em;
-        color: inherit;
+        color: var(--ink);
+        transition: color 220ms var(--ease-gleasing);
       }
-      .iso-layer-btn.is-scroll-active:not([aria-pressed="true"]) .iso-layer-title {
+      .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-layer-title,
+      .iso-layer-btn[aria-pressed="true"] .iso-layer-title {
         color: var(--accent-text);
       }
       .iso-layer-desc {
@@ -2128,12 +2185,12 @@ try {
         font-family: var(--font-sans);
         font-size: 1rem;
         line-height: 1.6;
-        color: var(--ink-muted);
+        color: var(--ink);
         max-width: 48ch;
       }
+      .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-layer-desc,
       .iso-layer-btn[aria-pressed="true"] .iso-layer-desc {
-        color: var(--inverse-fg);
-        opacity: 0.88;
+        color: var(--ink-muted);
       }
       .iso-layer-specs {
         display: grid;
@@ -2142,6 +2199,7 @@ try {
         border-top: 1px solid var(--outline);
         width: 100%;
       }
+      .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-layer-specs,
       .iso-layer-btn[aria-pressed="true"] .iso-layer-specs {
         border-top-color: var(--outline-strong);
       }
@@ -2157,73 +2215,16 @@ try {
       .iso-spec-key {
         font-family: var(--font-sans);
         font-weight: 600;
-        color: inherit;
+        color: var(--ink);
       }
       .iso-spec-val {
         font-family: var(--font-mono);
         font-size: 0.85rem;
-        color: var(--ink-muted);
+        color: var(--ink);
       }
+      .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-spec-val,
       .iso-layer-btn[aria-pressed="true"] .iso-spec-val {
-        color: var(--inverse-fg);
-        opacity: 0.9;
-      }
-
-      /* Interactive 5-Store Persistence Switcher beneath 3D Machine */
-      .iso-store-dock {
-        border: 1px solid var(--outline-strong);
-        border-radius: 2px;
-        background: var(--surface-cell);
-        display: flex;
-        flex-direction: column;
-      }
-      .iso-store-tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        padding: 6px;
-        border-bottom: 1px solid var(--outline);
-        background: var(--surface-low);
-      }
-      .iso-store-tab {
-        min-height: 44px;
-        padding: 0 12px;
-        border: 1px solid transparent;
-        border-radius: 2px;
-        background: transparent;
         color: var(--ink-muted);
-        font-family: var(--font-mono);
-        font-size: 0.8rem;
-        font-weight: 500;
-        transition:
-          background-color 180ms var(--ease-gleasing),
-          border-color 180ms var(--ease-gleasing),
-          color 180ms var(--ease-gleasing);
-      }
-      .iso-store-tab:hover {
-        color: var(--ink);
-        border-color: var(--outline-strong);
-      }
-      .iso-store-tab[aria-selected="true"] {
-        background: var(--primary);
-        border-color: var(--primary);
-        color: var(--on-primary);
-        font-weight: 700;
-      }
-      .iso-store-status {
-        padding: 11px 14px;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        font-family: var(--font-mono);
-        font-size: 0.82rem;
-        color: var(--ink);
-      }
-      .iso-store-cmd {
-        color: var(--accent-text);
-        font-weight: 600;
       }
 
       .blueprint-bar {
@@ -4378,188 +4379,6 @@ try {
         transform: translate3d(5px, 0, 0);
       }
 
-      /* Band 9: Custom Buildout & Lead-Magnet Scoping Form */
-      .buildout-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        background: var(--outline);
-      }
-      @media (min-width: 960px) {
-        .buildout-grid {
-          grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
-          gap: 1px;
-        }
-      }
-      .buildout-left {
-        background: var(--surface-cell);
-        padding: 40px 20px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 28px;
-        min-width: 0;
-      }
-      .buildout-form-pane {
-        background: var(--surface);
-        padding: 40px 20px 56px;
-        border-top: 1px solid var(--outline);
-        min-width: 0;
-      }
-      @media (min-width: 640px) {
-        .buildout-left {
-          padding: 56px 44px;
-        }
-        .buildout-form-pane {
-          padding: 56px 44px 64px;
-        }
-      }
-      @media (min-width: 960px) {
-        .buildout-form-pane {
-          border-top: none;
-        }
-      }
-      .buildout-lead {
-        margin: 14px 0 0;
-        font-size: 0.98rem;
-        color: var(--ink-muted);
-        line-height: 1.62;
-        max-width: 58ch;
-      }
-      .buildout-scope-list {
-        display: grid;
-        gap: 1px;
-        background: var(--outline);
-        border: 1px solid var(--outline);
-      }
-      .buildout-scope-row {
-        background: var(--surface);
-        padding: 16px 18px;
-        display: grid;
-        gap: 4px;
-      }
-      .buildout-scope-row strong {
-        font-size: 0.92rem;
-        font-weight: 600;
-        color: var(--ink);
-      }
-      .buildout-scope-row span {
-        font-size: 0.86rem;
-        color: var(--ink-muted);
-        line-height: 1.5;
-      }
-      .buildout-form-head {
-        margin-bottom: 20px;
-      }
-      .buildout-form-head h3 {
-        margin: 0;
-        font-size: 1.24rem;
-        font-weight: 500;
-        letter-spacing: -0.015em;
-        color: var(--ink);
-      }
-      .buildout-form-head p {
-        margin: 6px 0 0;
-        font-size: 0.88rem;
-        color: var(--ink-muted);
-      }
-      .lead-form {
-        display: grid;
-        gap: 14px;
-      }
-      .lead-row-2 {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 14px;
-      }
-      @media (min-width: 560px) {
-        .lead-row-2 {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
-      .lead-field {
-        display: grid;
-        gap: 6px;
-        min-width: 0;
-      }
-      .lead-field label {
-        font-family: var(--font-mono);
-        font-size: 0.76rem;
-        font-weight: 600;
-        color: var(--ink);
-      }
-      .lead-input,
-      .lead-select,
-      .lead-textarea {
-        width: 100%;
-        min-height: 44px;
-        padding: 10px 12px;
-        border: 1px solid var(--outline-strong);
-        border-radius: 2px;
-        background: var(--surface-cell);
-        color: var(--ink);
-        font-family: var(--font-sans);
-        font-size: 0.92rem;
-        line-height: 1.45;
-        scroll-margin-bottom: 140px;
-        transition: border-color 180ms var(--ease-gleasing);
-      }
-      .lead-textarea {
-        min-height: 92px;
-        resize: vertical;
-      }
-      .lead-input::placeholder,
-      .lead-textarea::placeholder {
-        color: var(--ink-muted);
-        opacity: 0.78;
-      }
-      .lead-input:hover,
-      .lead-select:hover,
-      .lead-textarea:hover {
-        border-color: var(--ink);
-      }
-      .lead-input[aria-invalid="true"],
-      .lead-select[aria-invalid="true"],
-      .lead-textarea[aria-invalid="true"] {
-        border-color: var(--primary);
-      }
-      .lead-actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 12px;
-        margin-top: 4px;
-      }
-      .lead-feedback {
-        padding: 10px 12px;
-        border: 1px solid var(--primary);
-        border-radius: 2px;
-        background: var(--warn-bg);
-        color: var(--warn-fg);
-        font-size: 0.84rem;
-        line-height: 1.45;
-      }
-      .lead-feedback[hidden],
-      .lead-result[hidden] {
-        display: none;
-      }
-      .lead-result:not([hidden]) {
-        margin-top: 14px;
-        padding: 16px;
-        border: 1px solid var(--outline-strong);
-        border-radius: 2px;
-        background: var(--surface-cell);
-        display: grid;
-        gap: 12px;
-      }
-      .lead-result-head {
-        font-size: 0.88rem;
-        font-weight: 600;
-        color: var(--ok-fg);
-        background: var(--ok-bg);
-        padding: 6px 10px;
-        border-radius: 2px;
-      }
-
       /* Footer + Ask AI Grounded Deep Links + Trademark Disclaimer */
       footer.site-footer {
         position: relative;
@@ -4735,6 +4554,9 @@ try {
   </head>
   <body>
     <div class="scroll-beam" aria-hidden="true"></div>
+    <div class="top-glyph-stage" id="top-glyph-stage" aria-hidden="true">
+      <canvas class="top-glyph-canvas" id="top-glyph-canvas"></canvas>
+    </div>
     <div class="page-ambient-bg" id="page-ambient-bg" aria-hidden="true">
       <div class="page-bg-wing page-bg-left">
         <svg class="page-bg-svg" viewBox="0 0 240 900" preserveAspectRatio="xMaxYMid slice" focusable="false">
@@ -4795,7 +4617,6 @@ try {
             <a href={`${base}/deploy/`}>Deploy</a>
             <a href={`${base}/security/`}>Security</a>
             <a href={`${base}/connectors-and-artifacts/`}>Connectors</a>
-            <a href="#work-with-us">Work with us</a>
             <a
               href="https://github.com/tntengineering/liftoff"
               class="gh-nav-link"
@@ -4867,8 +4688,7 @@ try {
             <a href={`${base}/deploy/`} style="--m-idx:3"><span>Deploy</span><span class="mobile-nav-meta">/deploy</span></a>
             <a href={`${base}/security/`} style="--m-idx:4"><span>Security</span><span class="mobile-nav-meta">/security</span></a>
             <a href={`${base}/connectors-and-artifacts/`} style="--m-idx:5"><span>Connectors</span><span class="mobile-nav-meta">/connectors</span></a>
-            <a href="#work-with-us" style="--m-idx:6"><span>Work with us</span><span class="mobile-nav-meta">#work-with-us</span></a>
-            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:7">
+            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:6">
               <span>GitHub</span>
               <span class="gh-star-pill" aria-hidden="true">
                 <svg class="gh-star-svg" viewBox="0 0 16 16" width="11" height="11">
@@ -5444,70 +5264,6 @@ try {
                   <text x="492" y="137" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="14">Claude, Codex, Gemini + 30</text>
                 </g>
               </svg>
-
-              <div class="iso-store-dock" id="iso-store-bar">
-                <div class="iso-store-tabs" role="tablist" aria-label="Memory store preview">
-                  <button
-                    type="button"
-                    class="iso-store-tab"
-                    role="tab"
-                    aria-selected="true"
-                    data-iso-store="sqlite"
-                    data-svg-label="SQLite default (agent.db)"
-                    data-store-cmd="Built-in db/agent.db (zero setup)"
-                  >
-                    SQLite (default)
-                  </button>
-                  <button
-                    type="button"
-                    class="iso-store-tab"
-                    role="tab"
-                    aria-selected="false"
-                    data-iso-store="postgres"
-                    data-svg-label="Postgres read/write mirror"
-                    data-store-cmd="liftoff persistence add postgres"
-                  >
-                    Postgres
-                  </button>
-                  <button
-                    type="button"
-                    class="iso-store-tab"
-                    role="tab"
-                    aria-selected="false"
-                    data-iso-store="cosmos"
-                    data-svg-label="Cosmos &amp; MongoDB docs"
-                    data-store-cmd="liftoff persistence add cosmosdb"
-                  >
-                    Cosmos &amp; Mongo
-                  </button>
-                  <button
-                    type="button"
-                    class="iso-store-tab"
-                    role="tab"
-                    aria-selected="false"
-                    data-iso-store="redis"
-                    data-svg-label="Redis sub-ms hot state"
-                    data-store-cmd="liftoff persistence add redis"
-                  >
-                    Redis
-                  </button>
-                  <button
-                    type="button"
-                    class="iso-store-tab"
-                    role="tab"
-                    aria-selected="false"
-                    data-iso-store="qdrant"
-                    data-svg-label="Qdrant vectors &amp; R2 sync"
-                    data-store-cmd="liftoff persistence add qdrant"
-                  >
-                    Qdrant &amp; R2
-                  </button>
-                </div>
-                <div class="iso-store-status">
-                  <span>Active memory target</span>
-                  <span class="iso-store-cmd" id="iso-store-cmd">Built-in db/agent.db (zero setup)</span>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -6972,143 +6728,6 @@ try {
           }
         </div>
       </section>
-
-      <!-- Band 9: Done-For-You Custom Agent Buildout & Scoping Form -->
-      <section class="band reveal-band" id="work-with-us" aria-labelledby="work-with-us-heading">
-        <div class="buildout-grid">
-          <div class="buildout-left">
-            <div>
-              <h2 id="work-with-us-heading">Short on time? Have our team build and run it with you.</h2>
-              <p class="buildout-lead">
-                LiftOff is free, MIT-licensed, and yours to self-host forever. When you would rather skip the plumbing and have senior engineers connect your CRM, call-tracking data, read-only SQL, and approval queues inside your own cloud, reach out to the operators at TNT Growth.
-              </p>
-            </div>
-
-            <div class="buildout-scope-list">
-              <div class="buildout-scope-row">
-                <strong>Custom connectors, SQL models &amp; rubrics</strong>
-                <span>We map your real CRM stages, call-tracking and ad APIs, Postgres or Snowflake tables, and support queues into deterministic collectors and playbooks.</span>
-              </div>
-              <div class="buildout-scope-row">
-                <strong>Hardened deployment inside your cloud</strong>
-                <span>Provisioned in your AWS, GCP, Azure, or Cloudflare account with RAM tmpfs secrets, SSO access, multi-seat failover chains, and chat approval gates.</span>
-              </div>
-              <div class="buildout-scope-row">
-                <strong>100% open-source ownership from day one</strong>
-                <span>No black-box lock-in or recurring platform markup. Your team owns every repository, SQLite or Postgres database, playbook rule, and run log under the MIT license.</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="buildout-form-pane">
-            <div class="buildout-form-head">
-              <h3>Scope a custom agent buildout</h3>
-              <p>Tell us what you want running 24/7. Prepare your stack brief below and book a 30-minute scoping call with TNT Growth.</p>
-            </div>
-
-            <form
-              class="lead-form"
-              id="lead-inquiry-form"
-              action="https://tntgrowth.com/book-a-call"
-              method="get"
-              data-webhook-url={leadWebhookUrl}
-              novalidate
-            >
-              <input type="hidden" name="utm_source" value="liftoff" />
-              <input type="hidden" name="utm_campaign" value="custom_agent_buildout" />
-
-              <div class="lead-row-2">
-                <div class="lead-field">
-                  <label for="lead-name">Your name</label>
-                  <input
-                    class="lead-input"
-                    id="lead-name"
-                    name="firstName"
-                    type="text"
-                    autocomplete="name"
-                    placeholder="Your name"
-                    required
-                  />
-                </div>
-                <div class="lead-field">
-                  <label for="lead-email">Work email</label>
-                  <input
-                    class="lead-input"
-                    id="lead-email"
-                    name="email"
-                    type="email"
-                    autocomplete="email"
-                    placeholder="you@company.com"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div class="lead-row-2">
-                <div class="lead-field">
-                  <label for="lead-company">Company or website</label>
-                  <input
-                    class="lead-input"
-                    id="lead-company"
-                    name="website"
-                    type="text"
-                    autocomplete="organization"
-                    placeholder="yourcompany.com"
-                    required
-                  />
-                </div>
-                <div class="lead-field">
-                  <label for="lead-focus">Workflow to hand off</label>
-                  <select class="lead-select" id="lead-focus" name="focus" required>
-                    <option value="">Select a workflow focus</option>
-                    <option value="Lead routing, CRM & call-tracking automation">Lead routing, CRM &amp; call-tracking automation</option>
-                    <option value="Account retention, read-only SQL & support SLAs">Account retention, read-only SQL &amp; support SLAs</option>
-                    <option value="VIP inbox briefs & Slack/Teams approvals">VIP inbox briefs &amp; Slack/Teams approvals</option>
-                    <option value="Engineering PRs, QA & multi-agent pipelines">Engineering PRs, QA &amp; multi-agent pipelines</option>
-                    <option value="Full custom agent stack inside our cloud">Full custom agent stack inside our cloud</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="lead-field">
-                <label for="lead-notes">Tools &amp; what you want off your plate</label>
-                <textarea
-                  class="lead-textarea"
-                  id="lead-notes"
-                  name="notes"
-                  rows="3"
-                  placeholder="Example: HubSpot, CallTrackingMetrics, read-only Postgres, and Slack. Route inbound leads in under 5 minutes and flag renewal drops early."
-                  required
-                ></textarea>
-              </div>
-
-              <div class="lead-feedback" id="lead-form-feedback" role="alert" hidden></div>
-
-              <div class="lead-actions">
-                <button type="submit" class="btn btn-primary" id="lead-submit-btn">Prepare brief &amp; book a call</button>
-                <a class="inline-doc-link" href="https://tntgrowth.com/ai" target="_blank" rel="noopener noreferrer">See how TNT Growth runs AI</a>
-              </div>
-            </form>
-
-            <div class="lead-result" id="lead-form-result" role="status" aria-live="polite" hidden>
-              <div class="lead-result-head" id="lead-result-status">Stack brief ready and copied to clipboard.</div>
-              <pre class="cmd-surface" id="lead-brief-preview" style="min-height:0;font-size:0.78rem;"></pre>
-              <div class="lead-actions">
-                <a
-                  class="btn btn-primary"
-                  id="lead-schedule-link"
-                  href="https://tntgrowth.com/book-a-call?utm_source=liftoff"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open 30-min call scheduler on tntgrowth.com
-                </a>
-                <button type="button" class="copy-btn" id="copy-lead-brief-btn">Copy brief</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
     </main>
 
     <footer class="site-footer">
@@ -7147,7 +6766,6 @@ try {
         <div class="footer-links">
           <a href={`${base}/overview/`}>Documentation</a>
           <a href={`${base}/design-system/`}>Design system</a>
-          <a href="#work-with-us">Work with us</a>
           <a href="https://www.npmjs.com/package/@tntgrowth/liftoff" target="_blank" rel="noopener noreferrer">npm</a>
           <a href={`${base}/llms.txt`}>llms.txt</a>
           <a href={`${base}/llms-full.txt`}>llms-full.txt</a>
@@ -7286,14 +6904,236 @@ try {
         const rootEl = document.documentElement;
         const isoStage = document.getElementById("iso-stage");
         const isoViewport = document.getElementById("iso-viewport");
-        const isoStoreTabs = Array.from(document.querySelectorAll(".iso-store-tab"));
-        const isoStoreCmd = document.getElementById("iso-store-cmd");
-        const isoSvgStoreLabel = document.getElementById("iso-svg-store-label");
         const layerBtns = Array.from(document.querySelectorAll(".iso-layer-btn"));
         let isoManualLock = false;
+        let isoLockScrollY = 0;
         const parallaxBands = Array.from(document.querySelectorAll(".parallax-band"));
         const kineticHeadings = [];
         let rafPending = false;
+
+        // 1b. Airbyte-inspired Top-of-Page Animated Glyph Wave Canvas (fading downward, quiet-masked behind copy)
+        (function initTopGlyphField() {
+          const stage = document.getElementById("top-glyph-stage");
+          const canvas = document.getElementById("top-glyph-canvas");
+          if (!(canvas instanceof HTMLCanvasElement) || !stage) return;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+
+          const HEX_SPARKS = "0124589acf";
+          const STEP = 13;
+          let width = 0;
+          let height = 0;
+          let dpr = 1;
+          let quietBoxes = [];
+          let inView = true;
+          let rafId = 0;
+
+          function smoothstep(edge0, edge1, x) {
+            const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
+            return t * t * (3 - 2 * t);
+          }
+
+          function boxSignedOutsideDist(px, py, b) {
+            const dx = Math.max(b.x0 - px, 0, px - b.x1);
+            const dy = Math.max(b.y0 - py, 0, py - b.y1);
+            return Math.hypot(dx, dy);
+          }
+
+          function measureStage() {
+            const sr = stage.getBoundingClientRect();
+            width = Math.max(1, Math.round(sr.width));
+            height = Math.max(1, Math.round(sr.height));
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            quietBoxes = [];
+            const h1El = document.querySelector("#hero-section h1");
+            const sumEl = document.querySelector("#hero-section .hero-summary");
+            const engEl = document.querySelector("#hero-section .engine-inline-row");
+            const ctaEl = document.querySelector("#hero-section .cta-row");
+            const winEl = document.getElementById("hero-browser-window");
+            for (const [el, pad, feather] of [
+              [h1El, 14, 38],
+              [sumEl, 14, 36],
+              [engEl, 12, 32],
+              [ctaEl, 14, 34],
+              [winEl, 4, 26],
+            ]) {
+              if (!el) continue;
+              const r = el.getBoundingClientRect();
+              quietBoxes.push({
+                x0: r.left - sr.left - pad,
+                y0: r.top - sr.top - pad,
+                x1: r.right - sr.left + pad,
+                y1: r.bottom - sr.top + pad,
+                feather,
+              });
+            }
+          }
+
+          function drawFrame(nowMs) {
+            rafId = 0;
+            if (!width || !height) return;
+            ctx.clearRect(0, 0, width, height);
+            ctx.font = '500 10px "Commit Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+
+            const isDark = rootEl.getAttribute("data-theme") === "dark";
+            const palette = isDark
+              ? [
+                  "rgba(245, 245, 243, 0.14)",
+                  "rgba(227, 42, 1, 0.34)",
+                  "rgba(227, 42, 1, 0.58)",
+                  "rgba(255, 104, 62, 0.84)",
+                  "rgba(245, 245, 243, 0.9)",
+                ]
+              : [
+                  "rgba(17, 17, 16, 0.14)",
+                  "rgba(194, 37, 0, 0.28)",
+                  "rgba(194, 37, 0, 0.48)",
+                  "rgba(227, 42, 1, 0.72)",
+                  "rgba(17, 17, 16, 0.82)",
+                ];
+
+            const buckets = [[], [], [], [], []];
+            const t = nowMs * 0.001;
+            const cols = Math.ceil(width / STEP);
+            const rows = Math.ceil(height / STEP);
+
+            for (let row = 0; row < rows; row++) {
+              const py = row * STEP + STEP * 0.5;
+              const ny = py / height;
+              const fadeDown = 1 - smoothstep(0.46, 0.98, ny);
+              if (fadeDown <= 0.02) continue;
+
+              for (let col = 0; col < cols; col++) {
+                const px = col * STEP + STEP * 0.5;
+                let quiet = 1;
+                for (let b = 0; b < quietBoxes.length; b++) {
+                  const qb = quietBoxes[b];
+                  const dist = boxSignedOutsideDist(px, py, qb);
+                  if (dist <= 0) {
+                    quiet = 0;
+                    break;
+                  }
+                  if (dist < qb.feather) {
+                    quiet = Math.min(quiet, smoothstep(0, qb.feather, dist));
+                  }
+                }
+                if (quiet <= 0.02) continue;
+
+                const nx = px / width;
+                const leftLobe = Math.exp(-Math.pow((nx - 0.1) / 0.27, 2));
+                const rightLobe = Math.exp(-Math.pow((nx - 0.9) / 0.27, 2));
+                const seamLobe = 0.42 * Math.exp(-Math.pow((nx - 0.53) / 0.13, 2));
+                const crownLobe = 0.46 * (1 - smoothstep(0.0, 0.52, ny));
+                const envelope = Math.min(1, leftLobe + rightLobe + seamLobe + crownLobe);
+
+                const w1 = Math.sin(nx * 7.4 + t * 0.74 + Math.cos(ny * 4.8 - t * 0.46) * 1.3);
+                const w2 = Math.cos(ny * 6.2 - t * 0.56 + Math.sin(nx * 5.2 + t * 0.36) * 1.15);
+                const w3 = Math.sin((nx * 4.6 - ny * 5.1) + t * 0.5);
+                const wave = 0.5 + 0.5 * (0.46 * w1 + 0.34 * w2 + 0.2 * w3);
+                const val = wave * envelope * fadeDown * quiet;
+
+                if (val < 0.12) continue;
+                if (val < 0.25) {
+                  buckets[0].push(px, py, "\u00B7");
+                } else if (val < 0.42) {
+                  buckets[1].push(px, py, "+");
+                } else if (val < 0.62) {
+                  buckets[2].push(px, py, "\u00D7");
+                } else {
+                  const sparkHash = ((col * 73856093) ^ (row * 19349663) ^ Math.floor(t * 1.4 + col * 0.13)) >>> 0;
+                  if (sparkHash % 26 === 0) {
+                    buckets[4].push(px, py, HEX_SPARKS[sparkHash % HEX_SPARKS.length]);
+                  } else {
+                    buckets[3].push(px, py, "\u00D7");
+                  }
+                }
+              }
+            }
+
+            for (let k = 0; k < 5; k++) {
+              const arr = buckets[k];
+              if (!arr.length) continue;
+              ctx.fillStyle = palette[k];
+              for (let i = 0; i < arr.length; i += 3) {
+                ctx.fillText(arr[i + 2], arr[i], arr[i + 1]);
+              }
+            }
+
+            const paused =
+              rootEl.getAttribute("data-motion") === "paused" ||
+              (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+            if (!paused && inView) {
+              rafId = window.requestAnimationFrame(drawFrame);
+            }
+          }
+
+          function scheduleLoop() {
+            const paused =
+              rootEl.getAttribute("data-motion") === "paused" ||
+              (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+            if (paused) {
+              if (rafId) {
+                window.cancelAnimationFrame(rafId);
+                rafId = 0;
+              }
+              drawFrame(1800);
+              return;
+            }
+            if (inView && !rafId) {
+              rafId = window.requestAnimationFrame(drawFrame);
+            }
+          }
+
+          measureStage();
+          scheduleLoop();
+
+          if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(() => {
+              measureStage();
+              if (!rafId) drawFrame(performance.now());
+            }).catch(() => {});
+          }
+
+          window.addEventListener(
+            "resize",
+            () => {
+              measureStage();
+              if (!rafId) drawFrame(performance.now());
+            },
+            { passive: true },
+          );
+
+          if ("MutationObserver" in window) {
+            const mo = new MutationObserver(() => {
+              if (!rafId) drawFrame(performance.now());
+            });
+            mo.observe(rootEl, { attributes: true, attributeFilter: ["data-theme", "data-motion"] });
+          }
+
+          if ("IntersectionObserver" in window) {
+            const gio = new IntersectionObserver(
+              (entries) => {
+                entries.forEach((entry) => {
+                  inView = entry.isIntersecting;
+                  if (inView) {
+                    scheduleLoop();
+                  } else if (rafId) {
+                    window.cancelAnimationFrame(rafId);
+                    rafId = 0;
+                  }
+                });
+              },
+              { threshold: 0.01 },
+            );
+            gio.observe(stage);
+          }
+        })();
 
         // 2. E2B Baseline-Masked Line Rise + LiftOff Ignition Rail & Telemetry Lock-On Spin
         (function initKineticHeadings() {
@@ -7304,7 +7144,6 @@ try {
           const accentPhrases = [
             "Zero API token bills.",
             "$0.00/mo,",
-            "build and run it with you.",
           ];
           const decodePhrases = [
             "Zero API token bills.",
@@ -7318,7 +7157,6 @@ try {
             "$0.00/mo,",
             "security review",
             "architecture specs",
-            "build and run it with you.",
           ];
 
           function runTelemetryLockOn(heading, masks) {
@@ -7563,6 +7401,11 @@ try {
               const cardP = Math.min(1, Math.max(0, (vh * 0.68 - br.top) / Math.max(1, br.height)));
               btn.style.setProperty("--layer-p", cardP.toFixed(3));
             });
+            if (isoManualLock && Math.abs(scrollY - isoLockScrollY) > 90) {
+              isoManualLock = false;
+              layerBtns.forEach((b) => b.setAttribute("aria-pressed", "false"));
+              isoStage.setAttribute("data-focus", "all");
+            }
             isoStage.setAttribute("data-scroll-stage", activeStage);
             layerBtns.forEach((btn) => {
               btn.classList.toggle("is-scroll-active", btn.getAttribute("data-layer") === activeStage);
@@ -7705,31 +7548,6 @@ try {
           });
         }
 
-        function selectIsoStoreTab(tab, moveFocus) {
-          if (!tab || !isoStage) return;
-          const storeKey = tab.getAttribute("data-iso-store") || "sqlite";
-          const svgLbl = tab.getAttribute("data-svg-label") || "SQLite default (agent.db)";
-          const cmdLbl = tab.getAttribute("data-store-cmd") || "";
-          isoStoreTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
-          isoStage.setAttribute("data-store", storeKey);
-          if (isoSvgStoreLabel) isoSvgStoreLabel.textContent = svgLbl;
-          if (isoStoreCmd) {
-            isoStoreCmd.textContent = cmdLbl;
-            replayAnimation(isoStoreCmd, "cmd-animate");
-          }
-          if (moveFocus) tab.focus();
-        }
-        isoStoreTabs.forEach((tab, idx) => {
-          tab.addEventListener("click", () => selectIsoStoreTab(tab, false));
-          tab.addEventListener("keydown", (e) => {
-            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-              e.preventDefault();
-              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : isoStoreTabs.length - 1)) % isoStoreTabs.length;
-              selectIsoStoreTab(isoStoreTabs[nextIdx], true);
-            }
-          });
-        });
-
         // Interactive Isometric Layer Focus Controls
         layerBtns.forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -7741,6 +7559,7 @@ try {
               if (isoStage) isoStage.setAttribute("data-focus", "all");
             } else {
               isoManualLock = true;
+              isoLockScrollY = window.scrollY || 0;
               btn.setAttribute("aria-pressed", "true");
               if (isoStage) isoStage.setAttribute("data-focus", layer);
             }
@@ -7797,7 +7616,6 @@ try {
         bindCopy("copy-stack-prompt-btn", "stack-prompt-code", "");
         bindCopy("copy-stack-btn", "stack-cmd-code", "");
         bindCopy("copy-recipe-cmd-btn", "recipe-cmd-code", "copy-recipe-cmd-status");
-        bindCopy("copy-lead-brief-btn", "lead-brief-preview", "");
 
         // 5b. Starter Recipes (10-tile filterable grid + compact single-bar inspector)
         const recipeBtns = Array.from(document.querySelectorAll(".recipe-pick-btn"));
@@ -8269,144 +8087,6 @@ try {
             }
           });
         });
-
-        // 12. Custom Agent Buildout Scoping Form (validation + optional webhook POST + pre-filled TNT Growth call scheduler)
-        const leadForm = document.getElementById("lead-inquiry-form");
-        const leadName = document.getElementById("lead-name");
-        const leadEmail = document.getElementById("lead-email");
-        const leadCompany = document.getElementById("lead-company");
-        const leadFocus = document.getElementById("lead-focus");
-        const leadNotes = document.getElementById("lead-notes");
-        const leadFeedback = document.getElementById("lead-form-feedback");
-        const leadResult = document.getElementById("lead-form-result");
-        const leadResultStatus = document.getElementById("lead-result-status");
-        const leadBriefPreview = document.getElementById("lead-brief-preview");
-        const leadScheduleLink = document.getElementById("lead-schedule-link");
-        const leadSubmitBtn = document.getElementById("lead-submit-btn");
-
-        if (leadForm) {
-          const fields = [leadName, leadEmail, leadCompany, leadFocus, leadNotes].filter(Boolean);
-          fields.forEach((f) => {
-            f.addEventListener("input", () => f.removeAttribute("aria-invalid"));
-            f.addEventListener("change", () => f.removeAttribute("aria-invalid"));
-          });
-
-          leadForm.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            const nameVal = (leadName?.value || "").trim();
-            const emailVal = (leadEmail?.value || "").trim();
-            const companyVal = (leadCompany?.value || "").trim();
-            const focusVal = (leadFocus?.value || "").trim();
-            const notesVal = (leadNotes?.value || "").trim();
-            const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal);
-
-            const missing = [];
-            if (!nameVal && leadName) {
-              leadName.setAttribute("aria-invalid", "true");
-              missing.push({ el: leadName, msg: "your name" });
-            }
-            if (!emailOk && leadEmail) {
-              leadEmail.setAttribute("aria-invalid", "true");
-              missing.push({ el: leadEmail, msg: "a valid work email" });
-            }
-            if (!companyVal && leadCompany) {
-              leadCompany.setAttribute("aria-invalid", "true");
-              missing.push({ el: leadCompany, msg: "your company or website" });
-            }
-            if (!focusVal && leadFocus) {
-              leadFocus.setAttribute("aria-invalid", "true");
-              missing.push({ el: leadFocus, msg: "a workflow focus" });
-            }
-            if (!notesVal && leadNotes) {
-              leadNotes.setAttribute("aria-invalid", "true");
-              missing.push({ el: leadNotes, msg: "a short note on your tools and goals" });
-            }
-
-            if (missing.length > 0) {
-              if (leadResult) leadResult.hidden = true;
-              if (leadFeedback) {
-                leadFeedback.textContent = `Please enter ${missing.map((m) => m.msg).join(", ")} before continuing.`;
-                leadFeedback.hidden = false;
-              }
-              missing[0].el.focus();
-              return;
-            }
-
-            if (leadFeedback) {
-              leadFeedback.hidden = true;
-              leadFeedback.textContent = "";
-            }
-            if (leadSubmitBtn) {
-              leadSubmitBtn.disabled = true;
-              leadSubmitBtn.textContent = "Preparing brief...";
-            }
-
-            const nameParts = nameVal.split(/\s+/);
-            const firstName = nameParts[0] || nameVal;
-            const lastName = nameParts.slice(1).join(" ");
-            const params = new URLSearchParams();
-            params.set("firstName", firstName);
-            if (lastName) params.set("lastName", lastName);
-            params.set("email", emailVal);
-            params.set("website", companyVal);
-            params.set("utm_source", "liftoff");
-            params.set("utm_campaign", "custom_agent_buildout");
-            const bookingUrl = `https://tntgrowth.com/book-a-call?${params.toString()}`;
-
-            const briefText = [
-              `LiftOff Custom Buildout Brief`,
-              `Contact: ${nameVal} <${emailVal}> (${companyVal})`,
-              `Focus: ${focusVal}`,
-              `Stack & Goals: ${notesVal}`,
-            ].join("\n");
-
-            if (leadBriefPreview) leadBriefPreview.textContent = briefText;
-            if (leadScheduleLink) leadScheduleLink.setAttribute("href", bookingUrl);
-            if (leadResultStatus) {
-              leadResultStatus.textContent = "Stack brief ready below. Open the scheduler to pick a 30-minute slot.";
-            }
-            if (leadResult) leadResult.hidden = false;
-
-            let copied = false;
-            try {
-              if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(briefText);
-                copied = true;
-              }
-            } catch {}
-
-            const webhookUrl = (leadForm.getAttribute("data-webhook-url") || "").trim();
-            let webhookDelivered = false;
-            if (webhookUrl) {
-              try {
-                const resp = await fetch(webhookUrl, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    source: "liftoff-landing-page",
-                    name: nameVal,
-                    email: emailVal,
-                    website: companyVal,
-                    focus: focusVal,
-                    notes: notesVal,
-                  }),
-                });
-                webhookDelivered = resp.ok;
-              } catch {}
-            }
-
-            if (leadResultStatus && (webhookDelivered || copied)) {
-              leadResultStatus.textContent = webhookDelivered
-                ? "Stack brief sent to TNT Growth and copied to your clipboard."
-                : "Stack brief copied to your clipboard. Open the scheduler below to pick a time.";
-            }
-            if (leadSubmitBtn) {
-              leadSubmitBtn.disabled = false;
-              leadSubmitBtn.textContent = "Update brief";
-            }
-            if (leadScheduleLink) leadScheduleLink.focus();
-          });
-        }
       })();
     </script>
   </body>

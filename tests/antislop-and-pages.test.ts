@@ -305,13 +305,9 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="lp-practice-preview"'), "Landing page must show live Practice Preview Card");
     assert.ok(landingAstro.includes("npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard"));
     assert.ok(!landingAstro.includes("buildout-selfserve-note"), "Redundant bottom self-serve note must be removed");
-    assert.ok(landingAstro.includes('id="work-with-us"'), "Landing page must include custom buildout lead-magnet section");
-    assert.ok(landingAstro.includes('id="lead-inquiry-form"'), "Landing page must include functional inquiry form");
-    assert.ok(landingAstro.includes('for="lead-name"'), "Lead form fields must have explicit <label for> (R-39)");
-    assert.ok(landingAstro.includes('for="lead-email"'));
-    assert.ok(landingAstro.includes('for="lead-company"'));
-    assert.ok(landingAstro.includes('for="lead-focus"'));
-    assert.ok(landingAstro.includes('for="lead-notes"'));
+    assert.ok(!landingAstro.includes('id="work-with-us"'), "Custom buildout section must be removed");
+    assert.ok(!landingAstro.includes('id="lead-inquiry-form"'), "Lead inquiry form must be removed");
+    assert.ok(!landingAstro.includes('href="#work-with-us"'), "No dead anchor links to removed #work-with-us (R-24)");
     assert.ok(landingAstro.includes(".kinetic-heading"), "Landing page must include E2B-style kinetic heading masks");
     assert.ok(landingAstro.includes(".hw-mask"));
     assert.ok(landingAstro.includes('id="ask-ai-widget"'), "Landing page must include Ask AI about LiftOff widget");
@@ -349,7 +345,9 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
 
     // R1: Math-verified outer website background (#page-ambient-bg), Hero Browser Window (#hero-browser-window),
     // E2B-inspired scroll runway (#iso-scroll-runway), and interactive outlined footer wordmark (#footer-wordmark)
-    assert.ok(landingAstro.includes('id="page-ambient-bg"'), "Landing page must render #page-ambient-bg outer website background");
+    assert.ok(landingAstro.includes('id="page-ambient-bg"'), "Landing page must keep #page-ambient-bg outer website parallax background");
+    assert.ok(landingAstro.includes('id="top-glyph-stage"'), "Landing page must render Airbyte-inspired top-of-page glyph wave stage");
+    assert.ok(landingAstro.includes('id="top-glyph-canvas"'), "Landing page must render #top-glyph-canvas fading downward");
     assert.ok(!landingAstro.includes('id="hero-ambient-stage"'), "Cluttered hero-internal SVG overlay must be removed");
     assert.ok(landingAstro.includes("right: calc(50% + 620px);"), "Left website background wing must be mathematically clamped outside 1240px frame");
     assert.ok(landingAstro.includes("left: calc(50% + 620px);"), "Right website background wing must be mathematically clamped outside 1240px frame");
@@ -357,7 +355,11 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="hb-tab-launch"'), "Hero browser window must render #hb-tab-launch");
     assert.ok(landingAstro.includes('id="hb-tab-live"'), "Hero browser window must render #hb-tab-live");
     assert.ok(landingAstro.includes('id="iso-scroll-runway"'), "Band 2 must render #iso-scroll-runway flush sticky stage");
-    assert.ok(landingAstro.includes('id="iso-store-bar"'), "Band 2 must render interactive 5-store persistence switcher");
+    assert.ok(!landingAstro.includes('id="iso-store-bar"'), "Cluttered store switcher div under Band 2 illustration must be removed");
+    assert.ok(
+      !/\.iso-layer-btn\[aria-pressed="true"\][\s\S]{0,90}var\(--inverse-bg\)/.test(landingAstro),
+      "Band 2 chapter selection must not invert to white background in dark mode",
+    );
     assert.ok(landingAstro.includes("Dedicated VM isolation with persistent memory"), "Band 2 heading must be persistence-agnostic");
     assert.ok(landingAstro.includes("Persistent memory (SQLite default)"), "Band 2 must note SQLite as the zero-setup default");
     assert.ok(

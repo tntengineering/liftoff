@@ -511,8 +511,9 @@ jobs:
                 throw new Error(`Expected hovered .sec-card-iso opacity >= 0.85, got ${hoveredSecIsoOpacity}`);
               }
 
-              // Isometric 3D flush sticky split + persistence switcher + typography size + zero bottom void check
+              // Isometric 3D flush sticky split + centered illustration + dimmed non-active chapters + dark-mode selection surface check
               await page.locator("#iso-scroll-runway").scrollIntoViewIfNeeded();
+              await page.waitForTimeout(340);
               const isoLayoutAudit = await page.evaluate(() => {
                 const vp = document.getElementById("iso-viewport")?.getBoundingClientRect();
                 const ctrls = document.querySelector("#iso-stage .iso-controls")?.getBoundingClientRect();
@@ -520,14 +521,25 @@ jobs:
                 const descEl = document.querySelector(".iso-layer-desc");
                 const titleFs = titleEl ? Number.parseFloat(getComputedStyle(titleEl).fontSize) : 0;
                 const descFs = descEl ? Number.parseFloat(getComputedStyle(descEl).fontSize) : 0;
+                const btns = Array.from(document.querySelectorAll("#iso-stage .iso-layer-btn"));
+                const opacities = btns.map((b) => Number.parseFloat(getComputedStyle(b).opacity || "1"));
+                const hasStoreBar = Boolean(document.getElementById("iso-store-bar"));
                 return {
                   bottomDiff: vp && ctrls ? Math.abs(vp.bottom - ctrls.bottom) : 999,
                   titleFs,
                   descFs,
+                  opacities,
+                  hasStoreBar,
                 };
               });
-              if (isoLayoutAudit.bottomDiff > 2 || isoLayoutAudit.titleFs < 20 || isoLayoutAudit.descFs < 15.5) {
-                throw new Error(`Band 2 flush layout / typography audit failed: ${JSON.stringify(isoLayoutAudit)}`);
+              if (
+                isoLayoutAudit.bottomDiff > 2 ||
+                isoLayoutAudit.titleFs < 20 ||
+                isoLayoutAudit.descFs < 15.5 ||
+                isoLayoutAudit.hasStoreBar ||
+                isoLayoutAudit.opacities.filter((o) => o < 0.7).length < 2
+              ) {
+                throw new Error(`Band 2 flush layout / dimming audit failed: ${JSON.stringify(isoLayoutAudit)}`);
               }
               await page.mouse.wheel(0, 420);
               await page.waitForTimeout(90);
@@ -535,16 +547,20 @@ jobs:
               if (!(isoExplodeVal > 0.16)) {
                 throw new Error(`Expected #iso-scroll-runway scroll to advance --iso-explode > 0.16, got ${isoExplodeVal}`);
               }
-              await page.click('.iso-store-tab[data-iso-store="postgres"]');
-              const pgStoreCmd = await page.textContent("#iso-store-cmd");
-              if ((await page.getAttribute("#iso-stage", "data-store")) !== "postgres" || !pgStoreCmd?.includes("liftoff persistence add postgres")) {
-                throw new Error(`Expected clicking Postgres store tab to update #iso-stage and #iso-store-cmd, got: ${pgStoreCmd}`);
-              }
-              await page.click('.iso-store-tab[data-iso-store="sqlite"]');
+              await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
               await page.click('.iso-layer-btn[data-layer="mid"]');
               if ((await page.getAttribute("#iso-stage", "data-focus")) !== "mid") {
                 throw new Error("Isometric layer focus did not activate");
               }
+              const darkSelectedBg = await page.$eval(
+                '.iso-layer-btn[data-layer="mid"]',
+                (el) => getComputedStyle(el).backgroundColor,
+              );
+              const rgbNums = (darkSelectedBg.match(/\d+/g) || []).map(Number);
+              if (rgbNums.length < 3 || rgbNums[0] > 60 || rgbNums[1] > 60 || rgbNums[2] > 60) {
+                throw new Error(`Expected dark surface background on selected .iso-layer-btn in dark mode, got: ${darkSelectedBg}`);
+              }
+              await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
               await page.locator("#footer-wordmark").scrollIntoViewIfNeeded();
               const wmAudit = await page.evaluate(() => {
                 const chars = Array.from(document.querySelectorAll("#footer-wordmark .wm-char"));
@@ -580,41 +596,65 @@ jobs:
               if (!h1SettledTxt.endsWith("Zero API token bills.")) {
                 throw new Error(`Expected hero h1 telemetry lock-on to settle to 'Zero API token bills.', got: ${h1SettledTxt}`);
               }
-              await page.locator("#work-with-us-heading").scrollIntoViewIfNeeded();
+              // Verify top-of-page glyph wave canvas + preserved #page-ambient-bg + removed #work-with-us section
+              await page.evaluate(() => window.scrollTo(0, 0));
               await page.waitForTimeout(120);
-              const buildoutHeadingRevealed = await page.$eval(
-                "#work-with-us-heading",
+              const topGlyphAudit = await page.evaluate(() => {
+                const stage = document.getElementById("top-glyph-stage");
+                const canvas = document.getElementById("top-glyph-canvas");
+                const ambientBg = document.getElementById("page-ambient-bg");
+                const workWithUs = document.getElementById("work-with-us");
+                const leadForm = document.getElementById("lead-inquiry-form");
+                const deadLinks = document.querySelectorAll('a[href="#work-with-us"]').length;
+                if (!(canvas instanceof HTMLCanvasElement) || !stage || !ambientBg) {
+                  return { ok: false, reason: "missing canvas, stage, or ambientBg" };
+                }
+                const ctx = canvas.getContext("2d");
+                if (!ctx) return { ok: false, reason: "no 2d ctx" };
+                const data = ctx.getImageData(0, 0, canvas.width, Math.min(canvas.height, 420)).data;
+                let nonZeroAlphaPixels = 0;
+                for (let i = 3; i < data.length; i += 16) {
+                  if (data[i] > 0) nonZeroAlphaPixels++;
+                }
+                const h1Rect = document.querySelector("#hero-section h1")?.getBoundingClientRect();
+                const stageRect = stage.getBoundingClientRect();
+                let h1CenterAlpha = 0;
+                if (h1Rect) {
+                  const dpr = canvas.width / Math.max(1, stageRect.width);
+                  const cx = Math.round((h1Rect.left + h1Rect.width * 0.35 - stageRect.left) * dpr);
+                  const cy = Math.round((h1Rect.top + h1Rect.height * 0.5 - stageRect.top) * dpr);
+                  if (cx >= 0 && cy >= 0 && cx < canvas.width && cy < canvas.height) {
+                    h1CenterAlpha = ctx.getImageData(cx, cy, 1, 1).data[3];
+                  }
+                }
+                const maskImg = getComputedStyle(stage).maskImage || getComputedStyle(stage).webkitMaskImage || "";
+                return {
+                  ok: true,
+                  nonZeroAlphaPixels,
+                  h1CenterAlpha,
+                  hasMaskFade: maskImg.includes("gradient"),
+                  workWithUsExists: Boolean(workWithUs || leadForm),
+                  deadLinks,
+                };
+              });
+              if (
+                !topGlyphAudit.ok ||
+                topGlyphAudit.nonZeroAlphaPixels < 25 ||
+                topGlyphAudit.h1CenterAlpha !== 0 ||
+                !topGlyphAudit.hasMaskFade ||
+                topGlyphAudit.workWithUsExists ||
+                topGlyphAudit.deadLinks !== 0
+              ) {
+                throw new Error(`Top glyph wave / cleanup audit failed: ${JSON.stringify(topGlyphAudit)}`);
+              }
+              await page.locator("#docs-heading").scrollIntoViewIfNeeded();
+              await page.waitForTimeout(120);
+              const docsHeadingRevealed = await page.$eval(
+                "#docs-heading",
                 (el) => el.classList.contains("kinetic-heading") && el.classList.contains("is-revealed"),
               );
-              if (!buildoutHeadingRevealed) {
-                throw new Error("Expected #work-with-us-heading kinetic heading to reveal when scrolled into view");
-              }
-
-              // Verify bottom custom-buildout lead form: hidden result before submit, validation alert on empty submit + pre-filled tntgrowth.com scheduler on valid submit
-              if (!(await page.isHidden("#lead-form-result"))) {
-                throw new Error("Expected #lead-form-result to start hidden before form submission");
-              }
-              await page.click("#lead-submit-btn");
-              if (!(await page.isVisible("#lead-form-feedback")) || (await page.getAttribute("#lead-name", "aria-invalid")) !== "true") {
-                throw new Error("Expected empty #lead-inquiry-form submit to show #lead-form-feedback and mark #lead-name aria-invalid");
-              }
-              await page.fill("#lead-name", "Taylor Morgan");
-              await page.fill("#lead-email", "taylor@northstar.example");
-              await page.fill("#lead-company", "northstar.example");
-              await page.selectOption("#lead-focus", "Lead routing, CRM & call-tracking automation");
-              await page.fill("#lead-notes", "Connect HubSpot + CallTrackingMetrics + Postgres and route high-intent leads in Slack.");
-              await page.click("#lead-submit-btn");
-              if (!(await page.isHidden("#lead-form-feedback")) || !(await page.isVisible("#lead-form-result"))) {
-                throw new Error("Expected valid #lead-inquiry-form submit to reveal #lead-form-result");
-              }
-              const schedHref = await page.getAttribute("#lead-schedule-link", "href");
-              const briefTxt = await page.textContent("#lead-brief-preview");
-              if (
-                !schedHref?.startsWith("https://tntgrowth.com/book-a-call?") ||
-                !schedHref.includes("utm_source=liftoff") ||
-                !briefTxt?.includes("CallTrackingMetrics")
-              ) {
-                throw new Error(`Unexpected lead form output: href=${schedHref}, brief=${briefTxt}`);
+              if (!docsHeadingRevealed) {
+                throw new Error("Expected #docs-heading kinetic heading to reveal when scrolled into view");
               }
 
               // Responsive horizontal overflow + animated mobile burger menu check across 375px, 768px, and 1280px
