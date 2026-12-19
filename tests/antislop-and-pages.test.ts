@@ -296,12 +296,18 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="wt-stage-failover"'));
     assert.ok(landingAstro.includes('id="wt-stage-mcp"'));
     assert.ok(landingAstro.includes('id="wt-stage-setup"'));
+    assert.ok(landingAstro.includes('id="wt-stage-computer"'), "Band 3 must include interactive Computer Use walkthrough stage");
+    assert.ok(landingAstro.includes('id="surf-tab-computer"'), "Band 3 must include Computer-use browser tab");
     assert.ok(landingAstro.includes('class="wt-camera"'));
     assert.ok(landingAstro.includes('class="wt-pointer-rig"'));
     assert.ok(landingAstro.includes('class="wt-replay-btn"'));
     assert.ok(landingAstro.includes("Persistent node:sqlite + Postgres/Turso sync"));
     assert.ok(landingAstro.includes('id="recipes-section"'), "Landing page must highlight Starter Recipes");
-    assert.ok(landingAstro.includes('id="recipe-tile-grid"'), "Landing page must use balanced 10-tile recipe grid");
+    assert.ok(landingAstro.includes('id="recipe-tile-grid"'), "Landing page must use balanced 11-tile recipe grid");
+    assert.ok(landingAstro.includes('id: "portal-browser-ops"'), "Landing page starterRecipes must include portal-browser-ops");
+    assert.ok(readme.includes('href="#computer-use-agents"'), "README top anchor bar must link to #computer-use-agents");
+    assert.ok(readme.includes('<a id="computer-use-agents"></a>'), "README must include #computer-use-agents section");
+    assert.ok(fs.existsSync(path.join(root, "website", "src", "content", "docs", "computer-use.md")));
     assert.ok(landingAstro.includes('id="lp-practice-preview"'), "Landing page must show live Practice Preview Card");
     assert.ok(landingAstro.includes("npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard"));
     assert.ok(!landingAstro.includes("buildout-selfserve-note"), "Redundant bottom self-serve note must be removed");
@@ -406,7 +412,16 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     }
     assert.match(
       landingAstro,
-      /html\[data-motion="paused"\][\s\S]*?\.pbg-pulse[\s\S]*?animation:\s*none\s*!important/,
+      /html\[data-motion="paused"\][\s\S]*?\.pbg-inner-draw[\s\S]*?animation:\s*none\s*!important/,
+    );
+    const ambientBgMarkup = landingAstro.match(/<div class="page-ambient-bg"[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? "";
+    assert.ok(
+      ambientBgMarkup.length > 0 && !ambientBgMarkup.includes("var(--primary)"),
+      "#page-ambient-bg gutter diamonds must be gray and see-through with zero red strokes or fills",
+    );
+    assert.ok(
+      !landingAstro.includes('class:list={["hw-word", accent && "hw-word-accent"]}'),
+      "Hero h1 must keep red strictly off headline words so primary and launch buttons stand out",
     );
 
     // R2: De-jargoned hero tagline, meta descriptions, OG card, and 30-entry #connector-grid

@@ -16,6 +16,7 @@
 - [Subscriptions & Multi-Account Failover](https://tntengineering.github.io/liftoff/subscriptions-and-failover/)
 - [Team Multiplayer & Playbook](https://tntengineering.github.io/liftoff/multiplayer/)
 - [Local AI MCP Bridge](https://tntengineering.github.io/liftoff/local-mcp/)
+- [Computer-Use Browser Agents](https://tntengineering.github.io/liftoff/computer-use/)
 - [Connectors, SQL & Artifacts](https://tntengineering.github.io/liftoff/connectors-and-artifacts/)
 - [Multi-Agent Teams](https://tntengineering.github.io/liftoff/multi-agent-teams/)
 - [Fleet, Capacity & Cost](https://tntengineering.github.io/liftoff/fleet-and-cost/)

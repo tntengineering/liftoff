@@ -688,7 +688,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_starter_recipes",
       description:
-        "Browse or apply 1-click plain-English Starter Recipes (`inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, `pr-incident-triage`) and run a 100% read-only Practice Preview Card (`preview`) so users see what their agent found, what tomorrow's digest looks like, and the exact $0.00/mo cost before turning on the 24/7 schedule.",
+        "Browse or apply 1-click plain-English Starter Recipes (`ad-spend-guard`, `call-lead-scorer`, `landing-page-qa`, `creative-search-audit`, `inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, `pr-incident-triage`, `portal-browser-ops`) and run a 100% read-only Practice Preview Card (`preview`) so users see what their agent found, what tomorrow's digest looks like, and the exact $0.00/mo cost before turning on the 24/7 schedule.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -701,7 +701,7 @@ export const LIFTOFF_MCP_TOOLS = [
           recipe_id: {
             type: "string",
             description:
-              "Recipe ID for 'apply' or 'preview': inbox-vip | lead-router | sla-watchdog | web-competitor | revenue-health | pr-incident-triage.",
+              "Recipe ID for 'apply' or 'preview': ad-spend-guard | call-lead-scorer | landing-page-qa | creative-search-audit | inbox-vip | lead-router | sla-watchdog | web-competitor | revenue-health | pr-incident-triage | portal-browser-ops.",
           },
           agent_name: {
             type: "string",

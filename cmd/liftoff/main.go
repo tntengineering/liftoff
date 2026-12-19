@@ -664,7 +664,7 @@ func main() {
 	case "recipes":
 		recipes := []string{
 			"ad-spend-guard", "call-lead-scorer", "landing-page-qa", "creative-search-audit",
-			"inbox-vip", "lead-router", "sla-watchdog", "web-competitor", "revenue-health", "pr-incident-triage",
+			"inbox-vip", "lead-router", "sla-watchdog", "web-competitor", "revenue-health", "pr-incident-triage", "portal-browser-ops",
 		}
 		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "recipes": recipes}, "", "  ")
 		fmt.Println(string(enc))

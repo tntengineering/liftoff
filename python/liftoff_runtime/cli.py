@@ -671,6 +671,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "web-competitor",
             "revenue-health",
             "pr-incident-triage",
+            "portal-browser-ops",
         ]
         print(json.dumps({"runtime": "python", "recipes": recipes}, indent=2))
         return 0

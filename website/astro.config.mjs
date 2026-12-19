@@ -89,6 +89,7 @@ export default defineConfig({
             { label: "Subscriptions & failover", slug: "subscriptions-and-failover" },
             { label: "Team multiplayer & playbook", slug: "multiplayer" },
             { label: "Local AI MCP bridge", slug: "local-mcp" },
+            { label: "Computer-use browser agents", slug: "computer-use" },
             { label: "Connectors, SQL & Artifacts", slug: "connectors-and-artifacts" },
             { label: "Multi-agent teams", slug: "multi-agent-teams" },
             { label: "Fleet, capacity & cost", slug: "fleet-and-cost" },

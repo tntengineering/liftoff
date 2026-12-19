@@ -50,19 +50,20 @@ Once installed, manage everything conversationally or with slash commands:
 | Check monthly server spend | *"How much are my agents costing me right now?"* | `/cost` |
 | Pause or resume an agent | *"Pause my Morning Triage agent while I am out next week."* | `/pause` |
 | Connect Browser OAuth, APIs, or URLs | *"Connect Slack and Gmail via Browser OAuth, and watch https://competitor.com/pricing."* | `liftoff auth slack` / `/connect` |
+| Inspect a portal with no API | *"Start from Portal & No-API Browser Agent and inspect my vendor billing portal in read-only mode."* | `liftoff computer-use run` |
 | Share with teammates | *"Give alex@company.com Editor access and leadership Viewer access."* | `/share` |
 | Trigger an immediate run | *"Run my cloud agent right now."* | `/run-now` |
 
 ## 1-click Starter Recipes & Practice Preview Card
 
-Not sure what rubric or connectors to start with? Pick one of six built-in plain-English Starter Recipes (`inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, or `pr-incident-triage`) and inspect a 100% read-only **Practice Preview Card** before turning on a 24/7 schedule:
+Not sure what rubric or connectors to start with? Pick one of 11 built-in plain-English Starter Recipes across marketing, revenue, support, engineering, and no-API web portals (`ad-spend-guard`, `call-lead-scorer`, `landing-page-qa`, `creative-search-audit`, `inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, `pr-incident-triage`, or `portal-browser-ops`) and inspect a 100% read-only **Practice Preview Card** before turning on a 24/7 schedule:
 
 ```bash
-# Browse all 6 plain-English Starter Recipes:
+# Browse all 11 plain-English Starter Recipes:
 liftoff recipes
 
 # Apply a recipe and inspect tomorrow's sample digest + $0.00/mo cost preview:
-liftoff recipes apply web-competitor
+liftoff recipes apply portal-browser-ops
 liftoff preview
 ```
 

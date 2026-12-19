@@ -151,6 +151,7 @@ jobs:
               "http://127.0.0.1:4321/liftoff/deploy/",
               "http://127.0.0.1:4321/liftoff/security/",
               "http://127.0.0.1:4321/liftoff/getting-started/",
+              "http://127.0.0.1:4321/liftoff/computer-use/",
               "http://127.0.0.1:4321/liftoff/connectors-and-artifacts/",
               "http://127.0.0.1:8788/setup",
               "http://127.0.0.1:8788/setup?preview=1&recipe=inbox-vip",
@@ -332,8 +333,13 @@ jobs:
               }
               await page.click('.recipe-cat-btn[data-recipe-cat="all"]');
               const isoSvgCount = await page.$$eval(".recipe-pick-btn .recipe-iso-art", (els) => els.length);
-              if (isoSvgCount !== 10) {
-                throw new Error(`Expected 10 bespoke .recipe-iso-art SVGs across starter recipe cards, got ${isoSvgCount}`);
+              if (isoSvgCount !== 11) {
+                throw new Error(`Expected 11 bespoke .recipe-iso-art SVGs across starter recipe cards, got ${isoSvgCount}`);
+              }
+              await page.click('.recipe-pick-btn[data-recipe-id="portal-browser-ops"]');
+              const portalRecipeTitle = await page.textContent("#recipe-active-title");
+              if (!portalRecipeTitle?.includes("Portal & No-API Browser Agent")) {
+                throw new Error(`Expected clicking portal-browser-ops recipe to update preview title, got ${portalRecipeTitle}`);
               }
               await page.hover('.recipe-pick-btn[data-recipe-id="call-lead-scorer"]');
               await page.waitForTimeout(260);
@@ -384,6 +390,7 @@ jobs:
                 ["#surf-tab-failover", "#surf-panel-failover", "#wt-stage-failover"],
                 ["#surf-tab-mcp", "#surf-panel-mcp", "#wt-stage-mcp"],
                 ["#surf-tab-setup", "#surf-panel-setup", "#wt-stage-setup"],
+                ["#surf-tab-computer", "#surf-panel-computer", "#wt-stage-computer"],
               ]) {
                 await page.click(tabSel);
                 if (await page.isHidden(panelSel)) {
@@ -580,18 +587,22 @@ jobs:
               if (!h1SettledTxt.endsWith("Zero API token bills.")) {
                 throw new Error(`Expected hero h1 telemetry lock-on to settle to 'Zero API token bills.', got: ${h1SettledTxt}`);
               }
-              // Verify top-of-page glyph wave canvas + preserved #page-ambient-bg + removed #work-with-us section
+              // Verify outer gutter fading dot field + centered mirrored concentric gray diamonds + removed #work-with-us section
+              await page.setViewportSize({ width: 1520, height: 860 });
               await page.evaluate(() => window.scrollTo(0, 0));
-              await page.waitForTimeout(120);
+              await page.waitForTimeout(140);
               const topGlyphAudit = await page.evaluate(() => {
                 const stage = document.getElementById("top-glyph-stage");
                 const canvas = document.getElementById("top-glyph-canvas");
                 const ambientBg = document.getElementById("page-ambient-bg");
+                const mainRect = document.getElementById("main-content")?.getBoundingClientRect();
+                const leftSvg = document.querySelector("#page-ambient-bg .page-bg-left .page-bg-svg")?.getBoundingClientRect();
+                const rightSvg = document.querySelector("#page-ambient-bg .page-bg-right .page-bg-svg")?.getBoundingClientRect();
                 const workWithUs = document.getElementById("work-with-us");
                 const leadForm = document.getElementById("lead-inquiry-form");
                 const deadLinks = document.querySelectorAll('a[href="#work-with-us"]').length;
-                if (!(canvas instanceof HTMLCanvasElement) || !stage || !ambientBg) {
-                  return { ok: false, reason: "missing canvas, stage, or ambientBg" };
+                if (!(canvas instanceof HTMLCanvasElement) || !stage || !ambientBg || !mainRect || !leftSvg || !rightSvg) {
+                  return { ok: false, reason: "missing canvas, stage, ambientBg, mainRect, or diamond SVGs" };
                 }
                 const ctx = canvas.getContext("2d");
                 if (!ctx) return { ok: false, reason: "no 2d ctx" };
@@ -602,20 +613,31 @@ jobs:
                 }
                 const h1Rect = document.querySelector("#hero-section h1")?.getBoundingClientRect();
                 const stageRect = stage.getBoundingClientRect();
+                const dpr = canvas.width / Math.max(1, stageRect.width);
                 let h1CenterAlpha = 0;
                 if (h1Rect) {
-                  const dpr = canvas.width / Math.max(1, stageRect.width);
                   const cx = Math.round((h1Rect.left + h1Rect.width * 0.35 - stageRect.left) * dpr);
                   const cy = Math.round((h1Rect.top + h1Rect.height * 0.5 - stageRect.top) * dpr);
                   if (cx >= 0 && cy >= 0 && cx < canvas.width && cy < canvas.height) {
                     h1CenterAlpha = ctx.getImageData(cx, cy, 1, 1).data[3];
                   }
                 }
+                const borderEdgeX = Math.max(0, Math.round((mainRect.left - 3 - stageRect.left) * dpr));
+                const borderEdgeAlpha = ctx.getImageData(borderEdgeX, Math.round(180 * dpr), 1, 1).data[3];
                 const maskImg = getComputedStyle(stage).maskImage || getComputedStyle(stage).webkitMaskImage || "";
+                const sameDiamondHeight = Math.abs(leftSvg.top - rightSvg.top) <= 1;
+                const diamondsClearOfBorder =
+                  leftSvg.left >= 16 &&
+                  leftSvg.right <= mainRect.left - 16 &&
+                  rightSvg.left >= mainRect.right + 16 &&
+                  rightSvg.right <= window.innerWidth - 16;
                 return {
                   ok: true,
                   nonZeroAlphaPixels,
                   h1CenterAlpha,
+                  borderEdgeAlpha,
+                  sameDiamondHeight,
+                  diamondsClearOfBorder,
                   hasMaskFade: maskImg.includes("gradient"),
                   workWithUsExists: Boolean(workWithUs || leadForm),
                   deadLinks,
@@ -623,14 +645,18 @@ jobs:
               });
               if (
                 !topGlyphAudit.ok ||
-                topGlyphAudit.nonZeroAlphaPixels < 25 ||
+                topGlyphAudit.nonZeroAlphaPixels < 20 ||
                 topGlyphAudit.h1CenterAlpha !== 0 ||
+                topGlyphAudit.borderEdgeAlpha !== 0 ||
+                !topGlyphAudit.sameDiamondHeight ||
+                !topGlyphAudit.diamondsClearOfBorder ||
                 !topGlyphAudit.hasMaskFade ||
                 topGlyphAudit.workWithUsExists ||
                 topGlyphAudit.deadLinks !== 0
               ) {
-                throw new Error(`Top glyph wave / cleanup audit failed: ${JSON.stringify(topGlyphAudit)}`);
+                throw new Error(`Top glyph wave / gutter diamond audit failed: ${JSON.stringify(topGlyphAudit)}`);
               }
+              await page.setViewportSize({ width: 1280, height: 860 });
               await page.locator("#docs-heading").scrollIntoViewIfNeeded();
               await page.waitForTimeout(120);
               const docsHeadingRevealed = await page.$eval(

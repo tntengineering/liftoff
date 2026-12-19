@@ -454,6 +454,20 @@ const starterRecipes = [
       { label: "PR #421: Bump docs devDependencies (checks passing)", owner: "none", urgent: false },
     ],
   },
+  {
+    id: "portal-browser-ops",
+    cat: "ops",
+    badge: "NO-API PORTAL",
+    title: "Portal & No-API Browser Agent",
+    schedule: "weekdays 7:00am",
+    channel: "Read-only Xvfb + Chromium -> Reply-to-Approve",
+    blurb: "Extract spend, invoice, and lead tables from web portals with no API.",
+    prompt: "Install @tntgrowth/liftoff, start from Portal & No-API Browser Agent, and inspect my portal in read-only mode.",
+    findings: [
+      { label: "Regional Display Portal invoice #INV-9042 +38% ($4,820 -> staged in /actions)", owner: "@finops", urgent: true },
+      { label: "Carrier Telecom Portal December statement settled ($1,120 baseline)", owner: "none", urgent: false },
+    ],
+  },
 ];
 
 const docsLinks = [
@@ -463,11 +477,13 @@ const docsLinks = [
   { title: "Subscriptions & failover", href: `${base}/subscriptions-and-failover/`, path: "/subscriptions-and-failover/" },
   { title: "Team multiplayer & playbook", href: `${base}/multiplayer/`, path: "/multiplayer/" },
   { title: "Local AI MCP bridge", href: `${base}/local-mcp/`, path: "/local-mcp/" },
+  { title: "Computer-use browser agents", href: `${base}/computer-use/`, path: "/computer-use/" },
   { title: "Connectors, SQL & Artifacts", href: `${base}/connectors-and-artifacts/`, path: "/connectors-and-artifacts/" },
   { title: "Multi-agent teams", href: `${base}/multi-agent-teams/`, path: "/multi-agent-teams/" },
   { title: "Fleet, capacity & cost", href: `${base}/fleet-and-cost/`, path: "/fleet-and-cost/" },
   { title: "Multi-cloud deploy & failsafe", href: `${base}/deploy/`, path: "/deploy/" },
   { title: "Security & secret isolation", href: `${base}/security/`, path: "/security/" },
+  { title: "Portable UI & multi-cloud", href: `${base}/ui-deployment/`, path: "/ui-deployment/" },
   { title: "Migrating a local agent", href: `${base}/migrating/`, path: "/migrating/" },
   { title: "SQLite runtime architecture", href: `${base}/architecture/`, path: "/architecture/" },
 ];
@@ -1015,16 +1031,19 @@ try {
         color: var(--inverse-fg);
       }
 
-      /* Animated Website Background in Outer Architectural Margins
-         Mathematical non-overlap (R-07 / R-19 / R-31): main.grid-frame and footer.site-footer occupy [50% - 620px, 50% + 620px] with 100% opaque surfaces at z-index: 1. Left and right ambient gutters are strictly clamped to [0, 50% - 620px] and [50% + 620px, 100%], guaranteeing 0.0px intersection with any text or control. Ignition strokes settle in <= 3.4s (1 iteration) and respond to scroll/pointer parallax. */
+      /* Mirrored Concentric Gray Gutter Diamonds in Outer Architectural Margins
+         Mathematical non-overlap (R-07 / R-19 / R-31): main.grid-frame occupies [50% - 620px, 50% + 620px] with 100% opaque surfaces at z-index: 1. Each outer gutter ([0, 50% - 620px] and [50% + 620px, 100%]) centers a single mirrored concentric gray outline diamond at the exact same height with generous side padding so nothing ever touches the content border. */
       .page-ambient-bg {
         display: none;
       }
       @media (min-width: 1260px) {
         .page-ambient-bg {
           display: block;
-          position: fixed;
-          inset: 0;
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 760px;
           pointer-events: none;
           z-index: 0;
           overflow: hidden;
@@ -1034,6 +1053,11 @@ try {
           top: 0;
           bottom: 0;
           overflow: hidden;
+          display: flex;
+          justify-content: center;
+          align-items: flex-start;
+          padding-top: 234px;
+          padding-inline: clamp(18px, 22%, 52px);
         }
         .page-bg-left {
           left: 0;
@@ -1044,115 +1068,113 @@ try {
           right: 0;
         }
         .page-bg-svg {
-          position: absolute;
-          top: 0;
-          height: 100%;
-          width: 240px;
+          width: 100%;
+          max-width: 148px;
+          height: auto;
+          aspect-ratio: 148 / 84;
           display: block;
-        }
-        .page-bg-left .page-bg-svg {
-          right: 0;
-        }
-        .page-bg-right .page-bg-svg {
-          left: 0;
+          overflow: visible;
         }
       }
-      .pbg-draw {
+      @media (min-width: 1260px) and (max-width: 1379px) {
+        .page-bg-svg {
+          opacity: 0;
+        }
+      }
+      .pbg-draw,
+      .pbg-inner-draw {
         stroke-dasharray: 1;
         stroke-dashoffset: 0;
-      }
-      .pbg-pulse {
-        stroke-dasharray: 16 140;
-        stroke-dashoffset: -92;
-        opacity: 0.42;
       }
       @keyframes pbg-line-draw {
         0% {
           stroke-dashoffset: 1;
-          opacity: 0.12;
+          opacity: 0;
         }
         100% {
           stroke-dashoffset: 0;
           opacity: 1;
         }
       }
-      @keyframes pbg-pulse-sweep {
-        0% {
-          stroke-dashoffset: 16;
-          opacity: 0;
-        }
-        18% {
-          opacity: 0.9;
-        }
-        82% {
-          opacity: 0.9;
-        }
-        100% {
-          stroke-dashoffset: -92;
-          opacity: 0.42;
-        }
-      }
       @media (min-width: 1260px) and (prefers-reduced-motion: no-preference) {
-        html:not([data-motion="paused"]) .pbg-far {
+        html:not([data-motion="paused"]) .page-bg-left .pbg-far {
           transform: translate3d(
-            calc(var(--bg-mx, 0) * -4px),
-            calc(var(--page-scroll, 0) * -44px + var(--bg-my, 0) * -4px),
+            calc(var(--bg-mx, 0) * -3px),
+            calc(var(--hero-p, 0) * -22px + var(--bg-my, 0) * -3px),
             0
           );
           will-change: transform;
-          transition: transform 160ms var(--ease-ui-out);
+          transition: transform 180ms var(--ease-ui-out);
         }
-        html:not([data-motion="paused"]) .pbg-near {
+        html:not([data-motion="paused"]) .page-bg-right .pbg-far {
           transform: translate3d(
-            calc(var(--bg-mx, 0) * 6px),
-            calc(var(--page-scroll, 0) * -82px + var(--bg-my, 0) * 6px),
+            calc(var(--bg-mx, 0) * 3px),
+            calc(var(--hero-p, 0) * -22px + var(--bg-my, 0) * -3px),
             0
           );
           will-change: transform;
-          transition: transform 160ms var(--ease-ui-out);
+          transition: transform 180ms var(--ease-ui-out);
         }
-        html:not([data-motion="paused"]) .pbg-draw {
-          animation: pbg-line-draw 1500ms cubic-bezier(0.23, 1, 0.32, 1) 120ms 1 both;
+        html:not([data-motion="paused"]) .page-bg-left .pbg-near {
+          transform: translate3d(
+            calc(var(--bg-mx, 0) * -5px),
+            calc(var(--hero-p, 0) * -36px + var(--bg-my, 0) * -5px),
+            0
+          );
+          will-change: transform;
+          transition: transform 180ms var(--ease-ui-out);
         }
-        html:not([data-motion="paused"]) .pbg-pulse-1 {
-          animation: pbg-pulse-sweep 2400ms cubic-bezier(0.23, 1, 0.32, 1) 420ms 1 both;
+        html:not([data-motion="paused"]) .page-bg-right .pbg-near {
+          transform: translate3d(
+            calc(var(--bg-mx, 0) * 5px),
+            calc(var(--hero-p, 0) * -36px + var(--bg-my, 0) * -5px),
+            0
+          );
+          will-change: transform;
+          transition: transform 180ms var(--ease-ui-out);
         }
-        html:not([data-motion="paused"]) .pbg-pulse-2 {
-          animation: pbg-pulse-sweep 2400ms cubic-bezier(0.23, 1, 0.32, 1) 760ms 1 both;
+        html:not([data-motion="paused"]) .pbg-outer-left {
+          animation: pbg-line-draw 1350ms cubic-bezier(0.23, 1, 0.32, 1) 120ms 1 both;
+        }
+        html:not([data-motion="paused"]) .pbg-outer-right {
+          animation: pbg-line-draw 1350ms cubic-bezier(0.23, 1, 0.32, 1) 120ms 1 both;
+        }
+        html:not([data-motion="paused"]) .pbg-inner-draw {
+          animation: pbg-line-draw 1500ms cubic-bezier(0.23, 1, 0.32, 1) 280ms 1 both;
         }
       }
       html[data-motion="paused"] .pbg-far,
       html[data-motion="paused"] .pbg-near,
       html[data-motion="paused"] .pbg-draw,
-      html[data-motion="paused"] .pbg-pulse {
+      html[data-motion="paused"] .pbg-inner-draw {
         animation: none !important;
         transform: none !important;
       }
 
-      /* Top-of-Page Animated Telemetry Glyph Wave (Airbyte-inspired, layered alongside #page-ambient-bg)
-         UX & Contrast purpose (R-07 / R-19 / R-25 / R-31): Anchors the top of the page with a gentle 60fps monospace crosshair/hex interference field that carves mathematical 0-alpha quiet pockets behind hero copy, CTAs, and the browser window while fading smoothly downward into the page background. */
+      /* Top-of-Page Fading Outer Gutter Dot Field (fades smoothly downward AND inward toward the content border)
+         UX & Contrast purpose (R-07 / R-19 / R-25 / R-31): Quiet see-through gray marks live strictly in the outer hero gutters and fade smoothly toward the bottom and toward main.grid-frame instead of stopping in a hard line, keeping red strictly on the two hero action buttons. */
       .top-glyph-stage {
         position: absolute;
         top: 0;
         left: 0;
         right: 0;
-        height: 780px;
+        height: 760px;
         pointer-events: none;
         z-index: 0;
         overflow: hidden;
         -webkit-mask-image: linear-gradient(
           to bottom,
-          rgba(0, 0, 0, 0.96) 0%,
-          rgba(0, 0, 0, 0.88) 46%,
-          rgba(0, 0, 0, 0.28) 78%,
-          transparent 100%
+          rgba(0, 0, 0, 0.94) 0%,
+          rgba(0, 0, 0, 0.78) 36%,
+          rgba(0, 0, 0, 0.22) 72%,
+          transparent 98%
         );
         mask-image: linear-gradient(
           to bottom,
-          rgba(0, 0, 0, 0.96) 0%,
-          rgba(0, 0, 0, 0.88) 46%,
-          rgba(0, 0, 0, 0.28) 78%,
-          transparent 100%
+          rgba(0, 0, 0, 0.94) 0%,
+          rgba(0, 0, 0, 0.78) 36%,
+          rgba(0, 0, 0, 0.22) 72%,
+          transparent 98%
         );
       }
       .top-glyph-canvas {
@@ -1282,6 +1304,9 @@ try {
         padding-top: 0.15em;
         padding-bottom: 0.22em;
       }
+      #hero-section h1 :global(.hw-mask)::after {
+        background: var(--outline-strong);
+      }
       section.band h2 :global(.hw-word-accent) {
         color: var(--accent-text);
         font-weight: 500;
@@ -1364,11 +1389,11 @@ try {
       }
 
       /* Band 1: Asymmetric Hero + Clean Architectural Browser Window
-         Zero-overlap guarantee: #top-glyph-canvas carves an exact 0-alpha safe pocket around .hero-parallax-copy and .cta-row, while #hero-browser-window and .hero-cloud-rail sit on solid var(--surface-cell) at z-index: 2. */
+         Zero-overlap & red discipline: main.grid-frame hero cells use solid opaque surfaces while red appears exclusively on the main CTA button (.btn-primary) and the browser launch prompt button (#copy-prompt-btn). */
       #hero-section {
         position: relative;
         isolation: isolate;
-        background: transparent;
+        background: var(--surface-cell);
       }
 
       .hero-grid {
@@ -1388,7 +1413,7 @@ try {
         position: relative;
         z-index: 2;
         padding: 44px 20px;
-        background: transparent;
+        background: var(--surface-cell);
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -1480,7 +1505,7 @@ try {
         flex-direction: column;
         justify-content: center;
         min-width: 0;
-        background: transparent;
+        background: var(--surface);
         overflow: hidden;
       }
       @media (min-width: 640px) {
@@ -1545,8 +1570,8 @@ try {
         display: inline-block;
       }
       .hb-win-sq-accent {
-        border-color: var(--primary);
-        background: var(--primary);
+        border-color: var(--outline-strong);
+        background: var(--outline-strong);
       }
       .hb-urlbar {
         display: inline-flex;
@@ -1564,7 +1589,7 @@ try {
       .hb-url-lock {
         width: 6px;
         height: 6px;
-        background: var(--primary);
+        background: var(--outline-strong);
         display: inline-block;
         flex-shrink: 0;
       }
@@ -1673,6 +1698,16 @@ try {
         color: var(--accent-text);
         font-weight: 700;
         flex-shrink: 0;
+      }
+      #hero-section .hb-live-ts {
+        color: var(--ink-muted);
+      }
+      #hero-section .cli-tab::after {
+        background: var(--ink);
+      }
+      #hero-section .copy-status,
+      #hero-section .inline-doc-link {
+        color: var(--ink);
       }
       .hb-statusbar {
         padding: 9px 16px;
@@ -1992,19 +2027,20 @@ try {
         width: 4px;
         height: 4px;
         border-radius: 50%;
-        background: var(--primary);
-        opacity: 0.55;
+        background: var(--outline-strong);
+        opacity: 0.42;
         transition: transform 240ms var(--ease-ui-out), opacity 200ms var(--ease-gleasing);
       }
       .hero-cloud-btn:hover {
-        color: var(--accent-text);
+        color: var(--ink);
         transform: translate3d(0, -3px, 0);
       }
       .hero-cloud-btn:hover .brand-logo-img {
         transform: scale(1.08);
       }
       .hero-cloud-btn:hover .hero-cloud-pip {
-        opacity: 1;
+        background: var(--ink);
+        opacity: 0.95;
         transform: scale(1.6);
       }
       .hero-cloud-btn:active {
@@ -3623,7 +3659,7 @@ try {
           grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 20px;
         }
-        .recipe-tile-grid[data-count="10"] .recipe-pick-btn[data-featured-span="2"] {
+        .recipe-tile-grid[data-count="11"] .recipe-pick-btn[data-featured-span="2"] {
           grid-column: span 2;
         }
         .recipe-tile-grid[data-count="4"] {
@@ -3708,7 +3744,7 @@ try {
         max-width: 26ch;
       }
       @media (min-width: 1080px) {
-        .recipe-tile-grid[data-count="10"] .recipe-pick-btn[data-featured-span="2"] .recipe-pick-title {
+        .recipe-tile-grid[data-count="11"] .recipe-pick-btn[data-featured-span="2"] .recipe-pick-title {
           font-size: 1.16rem;
           max-width: 34ch;
         }
@@ -3721,7 +3757,7 @@ try {
         padding-right: 54px;
       }
       @media (min-width: 1080px) {
-        .recipe-tile-grid[data-count="10"] .recipe-pick-btn[data-featured-span="2"] .recipe-pick-blurb {
+        .recipe-tile-grid[data-count="11"] .recipe-pick-btn[data-featured-span="2"] .recipe-pick-blurb {
           max-width: 44ch;
           padding-right: 96px;
         }
@@ -3742,7 +3778,7 @@ try {
           transform 260ms var(--ease-ui-out);
       }
       @media (min-width: 1080px) {
-        .recipe-tile-grid[data-count="10"] .recipe-pick-btn[data-featured-span="2"] .recipe-iso-art {
+        .recipe-tile-grid[data-count="11"] .recipe-pick-btn[data-featured-span="2"] .recipe-iso-art {
           width: 136px;
           height: 108px;
           right: 16px;
@@ -4646,45 +4682,47 @@ try {
     </div>
     <div class="page-ambient-bg" id="page-ambient-bg" aria-hidden="true">
       <div class="page-bg-wing page-bg-left">
-        <svg class="page-bg-svg" viewBox="0 0 240 900" preserveAspectRatio="xMaxYMid slice" focusable="false">
-          <g class="pbg-far" fill="none" stroke="var(--outline)" stroke-width="1">
-            <line class="pbg-draw" pathLength="1" x1="216" y1="24" x2="216" y2="876" stroke-opacity="0.7" />
-            <line class="pbg-draw" pathLength="1" x1="156" y1="60" x2="156" y2="840" stroke-opacity="0.45" stroke-dasharray="3 5" />
-            <line x1="204" y1="110" x2="226" y2="110" />
-            <line x1="208" y1="230" x2="224" y2="230" />
-            <line x1="202" y1="350" x2="228" y2="350" />
-            <line x1="208" y1="470" x2="224" y2="470" />
-            <line x1="202" y1="590" x2="228" y2="590" />
-            <line x1="208" y1="710" x2="224" y2="710" />
-            <polygon class="pbg-draw" pathLength="1" points="148,180 204,208 148,236 92,208" stroke="var(--outline-strong)" stroke-opacity="0.34" />
-            <polygon class="pbg-draw" pathLength="1" points="148,540 204,568 148,596 92,568" stroke="var(--outline-strong)" stroke-opacity="0.34" />
-          </g>
-          <g class="pbg-near" fill="none">
-            <polyline class="pbg-pulse pbg-pulse-1" pathLength="100" points="156,120 156,208 216,238 216,420" stroke="var(--primary)" stroke-width="1.4" />
-            <polygon points="216,344 222,350 216,356 210,350" fill="var(--surface)" stroke="var(--primary)" stroke-opacity="0.7" stroke-width="1.1" />
-            <polygon points="148,201 162,208 148,215 134,208" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-opacity="0.6" stroke-width="1" />
-          </g>
+        <svg class="page-bg-svg" viewBox="0 0 148 84" preserveAspectRatio="xMidYMid meet" focusable="false">
+          <polygon
+            class="pbg-far pbg-draw pbg-outer-left"
+            pathLength="1"
+            points="74,6 140,42 74,78 8,42"
+            fill="none"
+            stroke="var(--ink)"
+            stroke-opacity="0.24"
+            stroke-width="1.15"
+          />
+          <polygon
+            class="pbg-near pbg-inner-draw pbg-inner-left"
+            pathLength="1"
+            points="74,22 110,42 74,62 38,42"
+            fill="none"
+            stroke="var(--ink)"
+            stroke-opacity="0.14"
+            stroke-width="1"
+          />
         </svg>
       </div>
       <div class="page-bg-wing page-bg-right">
-        <svg class="page-bg-svg" viewBox="0 0 240 900" preserveAspectRatio="xMinYMid slice" focusable="false">
-          <g class="pbg-far" fill="none" stroke="var(--outline)" stroke-width="1">
-            <line class="pbg-draw" pathLength="1" x1="24" y1="24" x2="24" y2="876" stroke-opacity="0.7" />
-            <line class="pbg-draw" pathLength="1" x1="84" y1="60" x2="84" y2="840" stroke-opacity="0.45" stroke-dasharray="3 5" />
-            <line x1="14" y1="140" x2="36" y2="140" />
-            <line x1="16" y1="260" x2="32" y2="260" />
-            <line x1="12" y1="380" x2="38" y2="380" />
-            <line x1="16" y1="500" x2="32" y2="500" />
-            <line x1="12" y1="620" x2="38" y2="620" />
-            <line x1="16" y1="740" x2="32" y2="740" />
-            <polygon class="pbg-draw" pathLength="1" points="92,290 148,318 92,346 36,318" stroke="var(--outline-strong)" stroke-opacity="0.34" />
-            <polygon class="pbg-draw" pathLength="1" points="92,650 148,678 92,706 36,678" stroke="var(--outline-strong)" stroke-opacity="0.34" />
-          </g>
-          <g class="pbg-near" fill="none">
-            <polyline class="pbg-pulse pbg-pulse-2" pathLength="100" points="84,220 84,318 24,348 24,540" stroke="var(--primary)" stroke-width="1.4" />
-            <polygon points="24,614 30,620 24,626 18,620" fill="var(--surface)" stroke="var(--primary)" stroke-opacity="0.7" stroke-width="1.1" />
-            <polygon points="92,311 106,318 92,325 78,318" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-opacity="0.6" stroke-width="1" />
-          </g>
+        <svg class="page-bg-svg" viewBox="0 0 148 84" preserveAspectRatio="xMidYMid meet" focusable="false">
+          <polygon
+            class="pbg-far pbg-draw pbg-outer-right"
+            pathLength="1"
+            points="74,6 140,42 74,78 8,42"
+            fill="none"
+            stroke="var(--ink)"
+            stroke-opacity="0.24"
+            stroke-width="1.15"
+          />
+          <polygon
+            class="pbg-near pbg-inner-draw pbg-inner-right"
+            pathLength="1"
+            points="74,22 110,42 74,62 38,42"
+            fill="none"
+            stroke="var(--ink)"
+            stroke-opacity="0.14"
+            stroke-width="1"
+          />
         </svg>
       </div>
     </div>
@@ -4797,14 +4835,14 @@ try {
             <h1 class="kinetic-heading">
               {
                 "Run your AI agents 24/7 on any cloud. Zero API token bills.".split(" ").map((w, idx, arr) => {
-                  const accent = idx >= 8;
+                  const decode = idx >= 8;
                   return (
                     <>
                       <span class="hw-mask" style={`z-index:${(arr.length - idx) * 2};--hw-col:${idx};`}>
                         <span
-                          class:list={["hw-word", accent && "hw-word-accent"]}
+                          class="hw-word"
                           data-orig={w}
-                          data-decode={accent ? "1" : undefined}
+                          data-decode={decode ? "1" : undefined}
                         >{w}</span>
                       </span>
                       {idx < arr.length - 1 ? " " : ""}
@@ -4995,7 +5033,7 @@ try {
                   <span>Staged budget cap in /actions -&gt; awaiting Slack Approve reply</span>
                 </li>
               </ul>
-              <a class="inline-doc-link" href="#recipes-section">Explore all 10 starter agents</a>
+              <a class="inline-doc-link" href="#recipes-section">Explore all 11 starter agents</a>
             </div>
 
             <div class="hb-statusbar">
@@ -5036,22 +5074,22 @@ try {
         </div>
       </section>
 
-      <!-- Band 1.5: Starter Recipes (Zero-Dead-Space 10-Recipe Grid + Compact Live Inspector) -->
+      <!-- Band 1.5: Starter Recipes (Zero-Dead-Space 11-Recipe Grid + Compact Live Inspector) -->
       <section class="band section-pad reveal-band" id="recipes-section" aria-labelledby="recipes-heading">
-        <h2 id="recipes-heading">Ten ready-to-run agents for marketing, revenue, and engineering</h2>
+        <h2 id="recipes-heading">Eleven ready-to-run agents for marketing, revenue, and engineering</h2>
         <p class="section-lead">
           Select a starter agent to preview sample dry-run findings ($0.00 token spend, zero messages sent), then launch in chat or terminal.
         </p>
 
         <div class="recipe-filter-bar" role="group" aria-label="Recipe category">
-          <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="all" aria-selected="true">All (10)</button>
+          <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="all" aria-selected="true">All (11)</button>
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="marketing" aria-selected="false">Marketing &amp; Paid Ads (4)</button>
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="revenue" aria-selected="false">Revenue &amp; Inbox (3)</button>
-          <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="ops" aria-selected="false">Support &amp; Engineering (3)</button>
+          <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="ops" aria-selected="false">Support, Portals &amp; Engineering (4)</button>
         </div>
 
         <div class="recipe-frame">
-          <div class="recipe-tile-grid" id="recipe-tile-grid" role="tablist" aria-label="Starter recipes" data-count="10">
+          <div class="recipe-tile-grid" id="recipe-tile-grid" role="tablist" aria-label="Starter recipes" data-count="11">
             {
               starterRecipes.map((r, idx) => (
                 <button
@@ -5059,7 +5097,7 @@ try {
                   class="recipe-pick-btn"
                   role="tab"
                   aria-selected={idx === 0 ? "true" : "false"}
-                  data-featured-span={idx < 2 ? "2" : "1"}
+                  data-featured-span={idx === 0 ? "2" : "1"}
                   data-recipe-id={r.id}
                   data-recipe-cat={r.cat}
                   data-recipe-title={r.title}
@@ -5187,6 +5225,19 @@ try {
                       <polygon class="iso-float iso-accent-fill" points="90,42 112,52 90,62 68,52" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.35" />
                       <polyline class="iso-stream" points="52,35 70,44 76,48" fill="none" stroke="currentColor" stroke-width="1.35" />
                       <polyline class="iso-stream" points="52,69 70,60 76,56" fill="none" stroke="currentColor" stroke-width="1.35" />
+                    </svg>
+                  )}
+                  {r.id === "portal-browser-ops" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="62,28 112,50 68,84 18,62" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.25" />
+                      <line x1="28" y1="54" x2="78" y2="76" stroke="currentColor" stroke-width="1.15" />
+                      <g class="iso-float">
+                        <polygon class="iso-accent-fill" points="62,22 98,38 82,50 46,34" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.3" />
+                      </g>
+                      <g class="iso-scan-wafer">
+                        <polygon class="iso-accent-fill" points="88,52 96,74 100,66 108,64" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.25" />
+                        <circle class="iso-ping" cx="88" cy="52" r="4" fill="none" stroke="currentColor" stroke-width="1.3" />
+                      </g>
                     </svg>
                   )}
                 </button>
@@ -5528,6 +5579,16 @@ try {
             aria-controls="surf-panel-setup"
           >
             Setup Studio (/setup)
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="surf-tab-computer"
+            aria-selected="false"
+            aria-controls="surf-panel-computer"
+          >
+            Computer-use browser
           </button>
         </div>
 
@@ -5871,6 +5932,91 @@ try {
           <div class="surface-footer">
             <span>Import a local agent folder or replicate a React/HTML Artifact URL from 127.0.0.1 (strictly 404-disabled on production hosts).</span>
             <a class="inline-doc-link" href={`${base}/getting-started/`}>Open quickstart guide</a>
+          </div>
+        </div>
+
+        <!-- Panel 5: Computer-Use Browser Sandbox (Xvfb + Chromium + /actions Approval Gate) -->
+        <div class="surface-panel parallax-surface" id="surf-panel-computer" role="tabpanel" aria-labelledby="surf-tab-computer" hidden>
+          <div class="wt-bar">
+            <span class="wt-bar-status">
+              <span class="wt-bar-dot" aria-hidden="true"></span>
+              <span>xvfb-run &middot; 1280x800 Chromium sandbox (read-only)</span>
+            </span>
+            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-computer">Replay</button>
+          </div>
+          <div class="wt-stage" id="wt-stage-computer" style="--cam-x: 76%; --cam-y: 48%;" aria-hidden="true">
+            <div class="wt-camera">
+              <div class="wt-console">
+                <div class="wt-rail">
+                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Browser Ops</span></div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Session Steps</div>
+                    <div class="wt-rail-item"><span>Observe DOM</span><span>200 OK</span></div>
+                    <div class="wt-rail-item"><span>Extract Table</span><span>3 rows</span></div>
+                    <div class="wt-rail-item is-current"><span>Click Guard</span><span>/actions</span></div>
+                  </div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Isolation</div>
+                    <div class="wt-rail-item"><span>SSRF &amp; LAN</span><span>Blocked</span></div>
+                    <div class="wt-rail-item"><span>Env Secrets</span><span>0 exposed</span></div>
+                  </div>
+                </div>
+                <div class="wt-main">
+                  <div class="wt-topbar">
+                    <div class="wt-search-mock">https://portal.vendor-ads.example/billing/invoices</div>
+                    <div class="wt-topbar-meta">
+                      <span class="wt-pill wt-pill-ok">Vision: qwen2.5-vl:3b</span>
+                      <span class="wt-pill">Read-only</span>
+                    </div>
+                  </div>
+                  <div class="wt-body">
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-row-title">Portal Action: &ldquo;Submit Dispute &amp; Cap Monthly Spend ($3,500)&rdquo;</div>
+                        <div class="wt-row-sub">classifyComputerUseStep() intercepts spend &amp; form clicks before touching the portal</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <div class="wt-click-target">
+                          <span class="wt-swap">
+                            <span class="wt-before">Click &ldquo;Cap Spend&rdquo;</span>
+                            <span class="wt-after">Staged -&gt; /actions</span>
+                          </span>
+                          <span class="wt-pointer-rig">
+                            <span class="wt-click-ring"></span>
+                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
+                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="wt-swap">
+                      <div class="wt-outcome-box wt-before">
+                        Extracted Invoice #INV-9042 ($4,820, +38% vs baseline) into agent.db; checking portal spend controls.
+                      </div>
+                      <div class="wt-outcome-box wt-outcome-active wt-after">
+                        Intercepted live form submit -&gt; staged act-409 in /actions (Reply &lsquo;Approve act-409&rsquo; in Slack or /team).
+                      </div>
+                    </div>
+
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-row-title">Claude, Gemini, or $0 Local Vision (qwen2.5-vl:3b)</div>
+                        <div class="wt-row-sub">Strips control-plane tokens from Chromium env and checks VM RAM headroom before pulling weights</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <span class="wt-pill">liftoff computer-use run</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="surface-footer">
+            <span>Inspect legacy ad networks, call-tracking portals, and vendor billing dashboards with no API while routing every form or spend click through Reply-to-Approve.</span>
+            <a class="inline-doc-link" href={`${base}/computer-use/`}>Computer-use browser guide</a>
           </div>
         </div>
       </section>
@@ -7098,24 +7244,19 @@ try {
           const ctx = canvas.getContext("2d");
           if (!ctx) return;
 
-          const HEX_SPARKS = "0124589acf";
-          const STEP = 13;
+          const STEP = 14;
           let width = 0;
           let height = 0;
           let dpr = 1;
-          let quietBoxes = [];
+          let frameLeft = 0;
+          let frameRight = 0;
+          let topbarBottom = 62;
           let inView = true;
           let rafId = 0;
 
           function smoothstep(edge0, edge1, x) {
             const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
             return t * t * (3 - 2 * t);
-          }
-
-          function boxSignedOutsideDist(px, py, b) {
-            const dx = Math.max(b.x0 - px, 0, px - b.x1);
-            const dy = Math.max(b.y0 - py, 0, py - b.y1);
-            return Math.hypot(dx, dy);
           }
 
           function measureStage() {
@@ -7127,115 +7268,90 @@ try {
             canvas.height = Math.round(height * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-            quietBoxes = [];
-            const h1El = document.querySelector("#hero-section h1");
-            const sumEl = document.querySelector("#hero-section .hero-summary");
-            const engEl = document.querySelector("#hero-section .engine-inline-row");
-            const ctaEl = document.querySelector("#hero-section .cta-row");
-            const winEl = document.getElementById("hero-browser-window");
-            for (const [el, pad, feather] of [
-              [h1El, 14, 38],
-              [sumEl, 14, 36],
-              [engEl, 12, 32],
-              [ctaEl, 14, 34],
-              [winEl, 4, 26],
-            ]) {
-              if (!el) continue;
-              const r = el.getBoundingClientRect();
-              quietBoxes.push({
-                x0: r.left - sr.left - pad,
-                y0: r.top - sr.top - pad,
-                x1: r.right - sr.left + pad,
-                y1: r.bottom - sr.top + pad,
-                feather,
-              });
+            const mainEl = document.getElementById("main-content");
+            if (mainEl) {
+              const mr = mainEl.getBoundingClientRect();
+              frameLeft = mr.left - sr.left;
+              frameRight = mr.right - sr.left;
+            } else {
+              frameLeft = Math.max(0, (width - 1240) * 0.5);
+              frameRight = width - frameLeft;
             }
+            const tbEl = document.getElementById("site-topbar");
+            topbarBottom = tbEl ? Math.max(0, tbEl.getBoundingClientRect().bottom - sr.top) : 62;
           }
 
           function drawFrame(nowMs) {
             rafId = 0;
             if (!width || !height) return;
             ctx.clearRect(0, 0, width, height);
-            ctx.font = '500 10px "Commit Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.font = '400 9.5px "Commit Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
 
             const isDark = rootEl.getAttribute("data-theme") === "dark";
             const palette = isDark
               ? [
-                  "rgba(245, 245, 243, 0.14)",
-                  "rgba(227, 42, 1, 0.34)",
-                  "rgba(227, 42, 1, 0.58)",
-                  "rgba(255, 104, 62, 0.84)",
-                  "rgba(245, 245, 243, 0.9)",
+                  "rgba(245, 245, 243, 0.055)",
+                  "rgba(245, 245, 243, 0.105)",
+                  "rgba(245, 245, 243, 0.165)",
+                  "rgba(245, 245, 243, 0.235)",
                 ]
               : [
-                  "rgba(17, 17, 16, 0.14)",
-                  "rgba(194, 37, 0, 0.28)",
-                  "rgba(194, 37, 0, 0.48)",
-                  "rgba(227, 42, 1, 0.72)",
-                  "rgba(17, 17, 16, 0.82)",
+                  "rgba(17, 17, 16, 0.045)",
+                  "rgba(17, 17, 16, 0.085)",
+                  "rgba(17, 17, 16, 0.135)",
+                  "rgba(17, 17, 16, 0.195)",
                 ];
 
-            const buckets = [[], [], [], [], []];
+            const buckets = [[], [], [], []];
             const t = nowMs * 0.001;
             const cols = Math.ceil(width / STEP);
             const rows = Math.ceil(height / STEP);
+            const fieldSpanY = Math.max(1, height - topbarBottom);
 
             for (let row = 0; row < rows; row++) {
               const py = row * STEP + STEP * 0.5;
-              const ny = py / height;
-              const fadeDown = 1 - smoothstep(0.46, 0.98, ny);
-              if (fadeDown <= 0.02) continue;
+              if (py <= topbarBottom + 6) continue;
+              const ny = (py - topbarBottom) / fieldSpanY;
+              const fadeDown = Math.pow(1 - smoothstep(0.04, 0.86, ny), 1.35);
+              if (fadeDown <= 0.025) continue;
 
               for (let col = 0; col < cols; col++) {
                 const px = col * STEP + STEP * 0.5;
-                let quiet = 1;
-                for (let b = 0; b < quietBoxes.length; b++) {
-                  const qb = quietBoxes[b];
-                  const dist = boxSignedOutsideDist(px, py, qb);
-                  if (dist <= 0) {
-                    quiet = 0;
-                    break;
-                  }
-                  if (dist < qb.feather) {
-                    quiet = Math.min(quiet, smoothstep(0, qb.feather, dist));
-                  }
-                }
-                if (quiet <= 0.02) continue;
+                if (px >= frameLeft && px <= frameRight) continue;
 
-                const nx = px / width;
-                const leftLobe = Math.exp(-Math.pow((nx - 0.1) / 0.27, 2));
-                const rightLobe = Math.exp(-Math.pow((nx - 0.9) / 0.27, 2));
-                const seamLobe = 0.42 * Math.exp(-Math.pow((nx - 0.53) / 0.13, 2));
-                const crownLobe = 0.46 * (1 - smoothstep(0.0, 0.52, ny));
-                const envelope = Math.min(1, leftLobe + rightLobe + seamLobe + crownLobe);
+                const isLeft = px < frameLeft;
+                const distToContent = isLeft ? frameLeft - px : px - frameRight;
+                const gutterW = isLeft ? frameLeft : width - frameRight;
+                if (gutterW < 20 || distToContent <= 8) continue;
 
-                const w1 = Math.sin(nx * 7.4 + t * 0.74 + Math.cos(ny * 4.8 - t * 0.46) * 1.3);
-                const w2 = Math.cos(ny * 6.2 - t * 0.56 + Math.sin(nx * 5.2 + t * 0.36) * 1.15);
-                const w3 = Math.sin((nx * 4.6 - ny * 5.1) + t * 0.5);
-                const wave = 0.5 + 0.5 * (0.46 * w1 + 0.34 * w2 + 0.2 * w3);
-                const val = wave * envelope * fadeDown * quiet;
+                const inwardSpan = Math.min(132, Math.max(32, gutterW * 0.78));
+                const fadeTowardContent = smoothstep(8, inwardSpan, distToContent);
+                if (fadeTowardContent <= 0.025) continue;
 
-                if (val < 0.12) continue;
-                if (val < 0.25) {
+                const gx = distToContent / Math.max(1, gutterW);
+                const wave =
+                  0.78 +
+                  0.22 *
+                    Math.sin(gx * 4.2 - ny * 3.6 + t * 0.55) *
+                    Math.cos(ny * 4.4 - t * 0.38);
+                const val = wave * fadeDown * fadeTowardContent;
+
+                if (val < 0.09) continue;
+                if (val < 0.22) {
                   buckets[0].push(px, py, "\u00B7");
-                } else if (val < 0.42) {
-                  buckets[1].push(px, py, "+");
-                } else if (val < 0.62) {
+                } else if (val < 0.38) {
+                  buckets[1].push(px, py, "\u00B7");
+                } else if (val < 0.58) {
                   buckets[2].push(px, py, "\u00D7");
                 } else {
-                  const sparkHash = ((col * 73856093) ^ (row * 19349663) ^ Math.floor(t * 1.4 + col * 0.13)) >>> 0;
-                  if (sparkHash % 26 === 0) {
-                    buckets[4].push(px, py, HEX_SPARKS[sparkHash % HEX_SPARKS.length]);
-                  } else {
-                    buckets[3].push(px, py, "\u00D7");
-                  }
+                  buckets[3].push(px, py, "\u00D7");
                 }
               }
             }
 
-            for (let k = 0; k < 5; k++) {
+            for (let k = 0; k < 4; k++) {
               const arr = buckets[k];
               if (!arr.length) continue;
               ctx.fillStyle = palette[k];
@@ -7321,7 +7437,6 @@ try {
             (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
           const TELEMETRY_GLYPHS = "0123456789ABCDEF/<>[]+$#";
           const accentPhrases = [
-            "Zero API token bills.",
             "$0.00/mo,",
           ];
           const decodePhrases = [

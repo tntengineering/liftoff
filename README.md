@@ -17,6 +17,7 @@
   <a href="#why-liftoff">Why LiftOff</a> ·
   <a href="#multiplayer">Team Multiplayer</a> ·
   <a href="#local-mcp-brain">Local AI MCP</a> ·
+  <a href="#computer-use-agents">Computer Use</a> ·
   <a href="#zero-github-quickstart">Quickstart</a> ·
   <a href="#zero-code-connectors">Connectors</a> ·
   <a href="#claude-artifacts">Replicate Artifact</a> ·
@@ -32,7 +33,8 @@
 
 ### Core Capabilities
 
-- [**Zero-GitHub Onboarding & Starter Recipes**](#zero-github-quickstart): Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** in plain English, pick from 6 ready-made **Starter Recipes** with a safe read-only **Practice Preview Card** (`liftoff recipes` / `liftoff preview`), push org-wide across your Claude Team, or open the optional local Setup Studio (`npm run setup`) with no coding or `git` required.
+- [**Zero-GitHub Onboarding & Starter Recipes**](#zero-github-quickstart): Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** in plain English, pick from 11 ready-made **Starter Recipes** (marketing, revenue, support, engineering, and no-API web portals) with a safe read-only **Practice Preview Card** (`liftoff recipes` / `liftoff preview`), push org-wide across your Claude Team, or open the optional local Setup Studio (`npm run setup`) with no coding or `git` required.
+- [**Computer-Use Browser Agents (`Xvfb + Chromium`)**](#computer-use-agents): Inspect legacy ad networks, call-tracking portals, and vendor billing dashboards that have no API inside an isolated read-only headless browser (`claude`, `gemini`, or `$0` local `qwen2.5-vl:3b`), while intercepting any spend or form click into `/actions` **Reply-to-Approve**.
 - [**True Team Multiplayer & Two-Way Chat Replies**](#multiplayer): Invite **Editors** and read-only **Viewers** in the browser (`/team`), or reply `"Approve"`, `"Assign <id> to @name"`, or `"Learn: <rule>"` directly inside Slack, Microsoft Teams, or Email (`POST /api/webhooks/reply`) without opening a browser.
 - [**Local AI SQLite Bridge (`liftoff mcp`)**](#local-mcp-brain): Local Claude Desktop, Claude Code, Codex, and Gemini sessions query your cloud agent's pre-analyzed SQLite database and team notes in milliseconds instead of re-polling external APIs.
 - [**Subscriptions or Open-Source Models ($0 Token Bills)**](#subscription-only-billing): Run on flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** browser sign-ins (with per-token API keys stripped at runtime), or run self-hosted models via **Ollama**, **vLLM**, **LM Studio**, **llama.cpp**, or **OpenCode**.
@@ -175,6 +177,31 @@ Turn an existing **Claude Artifact**, GitHub Gist, or web prototype into an auth
 2. **Replicates Both UI and Backend Rules:**
    - **Hosted UI (`agent/artifact/`):** Serves `.html` or React `.jsx`/`.tsx` at `/`, injects SQLite snapshots into `window.__LIFTOFF_DATA__`, adds a historical run selector + **"Run Now"** bar, and bridges `window.storage` into persistent cloud storage.
    - **Synthesized Rules & Connectors:** Generates matching evaluation criteria in `agent/RUBRIC.md` and pre-wires detected connectors in `agent/connectors.json`.
+
+---
+
+<a id="computer-use-agents"></a>
+## Computer-Use Browser Agents for Portals With No API
+
+When a legacy ad network, call-tracking dashboard, or vendor billing portal has no API or webhook export, LiftOff runs a read-only headless browser (`Xvfb` + Chromium + Playwright) inside your cloud VM ([hosted guide](https://tntengineering.github.io/liftoff/computer-use/)).
+
+1. **Ask in Plain English (Claude Desktop, Codex, Claude Code, or Gemini):**
+   - *"Start from the Portal & No-API Browser Agent recipe and show me a read-only preview."*
+   - *"Open https://portal.vendor.example/billing every weekday at 7am, extract open invoice balances into SQLite, and ask me in Slack before clicking any form or spend button."*
+2. **Or Run From Any Terminal Runtime (`npx`, `Python`, `Go`, `Rust`):**
+   ```bash
+   # Apply the built-in no-API portal starter recipe + dry-run preview:
+   npx --yes @tntgrowth/liftoff recipes apply portal-browser-ops
+   npx --yes @tntgrowth/liftoff preview
+
+   # Check sandbox readiness and run a read-only portal pass (claude | gemini | qwen2.5-vl:3b):
+   liftoff computer-use check
+   liftoff computer-use run --url "https://portal.vendor.example/billing" --vision qwen2.5-vl:3b --max-steps 6
+   ```
+3. **Read-Only By Default + Reply-to-Approve Gate:**
+   - Read-only steps (`navigate`, `screenshot`, `extract_text`, `scroll`, `wait`, `hover`) execute automatically and cache extracted rows in `agent.db`.
+   - Any spend, credential, or form mutation (`submit_form`, `fill`, `Enter`, or clicks on *Purchase / Upgrade / Pay / Delete / Save / Submit*) is intercepted before touching the portal and staged in `/actions` so teammates can reply `"Approve <id>"` in Slack, Microsoft Teams, or `/team`.
+   - Control-plane secrets are stripped from the Chromium child environment, `assertSafeExternalUrl()` blocks cloud metadata (`169.254.169.254`) and private LANs, and VM RAM headroom is verified before pulling local vision weights (`qwen2.5-vl:3b`).
 
 ---
 
@@ -442,8 +469,9 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 |---|---|
 | `liftoff deploy -c <cloud>` | Unified multi-cloud provisioner (`gcp`, `cloudflare`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `ssh`, `docker`) with `$0` Free-Tier Failsafe and `--model <tag>` VM auto-install. |
 | `liftoff auth <provider>` | 1-click Browser OAuth 2.0 + PKCE sign-in for `slack`, `teams`, `gmail`, `outlook`, `hubspot`, `linear`, and `github` (or `--token` fallback for devs). |
-| `liftoff connect <source>` | Configures any REST/GraphQL API (`http-json`), web page watcher (`web-diff`), signed webhook (`inbound-webhook`), SQL DB (`sql-postgres`), local MCP sync (`sync-local`), or MCP preset (`--mcp`). |
-| `liftoff recipes` / `liftoff preview` | Applies ready-made Starter Recipes and runs a 100% read-only Practice Preview Card before scheduling. |
+| `liftoff connect <source>` | Configures any REST/GraphQL API (`http-json`), web page watcher (`web-diff`), no-API browser portal (`computer-use`), signed webhook (`inbound-webhook`), SQL DB (`sql-postgres`), local MCP sync (`sync-local`), or MCP preset (`--mcp`). |
+| `liftoff computer-use <cmd>` | Checks/installs the `Xvfb` + Chromium sandbox and runs read-only portal agents (`check`, `install`, `configure`, `run --url <https://...> --vision claude\|gemini\|qwen2.5-vl:3b`) with `/actions` approval gates. |
+| `liftoff recipes` / `liftoff preview` | Applies 11 ready-made Starter Recipes (including `portal-browser-ops`) and runs a 100% read-only Practice Preview Card before scheduling. |
 | `liftoff reply "<message>"` | Two-way command & webhook router: `Approve [act-id]`, `Assign <id> to @owner`, or `Learn: <rule>`. |
 | `liftoff import-artifact <url/file>` | Replicates an Artifact URL or local `.html`/`.jsx` file into `agent/artifact/`. |
 | `liftoff agents <cmd>` | Fleet and role manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`). |
@@ -470,6 +498,7 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md) | API-key stripping, multi-account bounce-back chains, usage alerts, and mid-task continuation. |
 | [`docs/FLEET_AND_COST.md`](docs/FLEET_AND_COST.md) | Co-hosting at $0 extra, VM capacity checks, cross-cloud peer mesh, and `/cost` calculation. |
 | [`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md) | Connectors, signed webhooks, read-only SQL, local MCP sync, and Artifact replication. |
+| [`website/src/content/docs/computer-use.md`](website/src/content/docs/computer-use.md) | Headless `Xvfb` + Chromium computer-use agents for portals with no API and `/actions` approval gates. |
 | [`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md) | Configuring `Orchestrator -> Implementers -> QA Reviewer` teams across mixed models. |
 | [`docs/MIGRATING.md`](docs/MIGRATING.md) | Migrating existing local skill folders and data-pipeline scripts. |
 | [`docs/GCP_OPERATIONS.md`](docs/GCP_OPERATIONS.md) | GCP IAM, Secret Manager `tmpfs` mounting, Cloud Run IAP, and SQLite backup restores. |

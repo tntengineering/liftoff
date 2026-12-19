@@ -24,7 +24,8 @@ export type StarterRecipeId =
   | "sla-watchdog"
   | "web-competitor"
   | "revenue-health"
-  | "pr-incident-triage";
+  | "pr-incident-triage"
+  | "portal-browser-ops";
 
 export type StarterRecipeCategory = "marketing" | "revenue" | "ops";
 
@@ -854,6 +855,84 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       },
     ],
   },
+  {
+    id: "portal-browser-ops",
+    category: "ops",
+    title: "Portal & No-API Browser Agent",
+    tagline:
+      "Inspects legacy ad networks, call-tracking portals, and vendor billing dashboards in a read-only headless browser.",
+    plainEnglishWhatItDoes:
+      "Opens web portals that have no API inside an isolated read-only Xvfb and Chromium sandbox, extracts spend, invoice, or lead tables into SQLite, and stages any form submission or spend change for Reply-to-Approve.",
+    defaultAgentName: "Portal Browser Agent",
+    scheduleInput: "weekdays at 7:00am",
+    mode: "hybrid",
+    uiEnabled: true,
+    actionQueueEnabled: true,
+    rubricMarkdown: [
+      "# Portal & No-API Browser Agent Rubric",
+      "",
+      "- Flag unexpected invoice spikes (>20% over baseline), overdue vendor balances, stalled CSV exports, or paused portal campaigns as `high` priority (`action_required = true`).",
+      "- Never submit forms or modify spend directly in the browser; stage recommended portal actions in `/actions` for human approval.",
+      "- Log settled statements and unchanged portal tables as `low` priority (`action_required = false`).",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "legacy-vendor-portal",
+          type: "computer-use",
+          enabled: true,
+          portalUrl: "https://example.com",
+          goal: "Extract open invoice balances, campaign spend rows, and portal alert banners without submitting forms.",
+          visionEngine: "qwen2.5-vl:3b",
+          maxSteps: 6,
+        },
+      ],
+      notifications: [
+        {
+          id: "ops-portal-slack",
+          type: "slack-webhook",
+          enabled: true,
+          webhookEnvVar: "SLACK_WEBHOOK_URL",
+          onlyWhenActionRequired: true,
+        },
+      ],
+    },
+    sampleSignals: [
+      {
+        id: "portal-301",
+        title: "Regional Display Portal invoice #INV-9042 spike +38% ($4,820 vs $3,490 baseline)",
+        source: "computer-use",
+        status: "changed",
+        updatedAt: "2026-12-18T12:00:00Z",
+        ownerHint: "@finops",
+        evidence: [
+          {
+            id: "ev-portal-301",
+            timestamp: "2026-12-18T12:00:00Z",
+            author: "xvfb-chromium-observer",
+            text: "Urgent billing spike extracted from read-only portal table; staged spend cap review in /actions.",
+          },
+        ],
+      },
+      {
+        id: "portal-302",
+        title: "Carrier Telecom Portal December statement settled ($1,120 baseline)",
+        source: "computer-use",
+        status: "routine",
+        updatedAt: "2026-12-18T12:02:00Z",
+        ownerHint: "none",
+        evidence: [
+          {
+            id: "ev-portal-302",
+            timestamp: "2026-12-18T12:02:00Z",
+            author: "xvfb-chromium-observer",
+            text: "Routine monthly statement matches baseline contract rate; no portal changes.",
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 export function getStarterRecipe(idRaw: string): StarterRecipe {
@@ -982,8 +1061,12 @@ export async function runPracticePreview(opts: {
   const enabledSources = connCfg.sources.filter((s) => s.enabled !== false);
   const onlyPlaceholderWebUrl =
     enabledSources.length === 1 &&
-    enabledSources[0]?.type === "web-diff" &&
-    enabledSources[0].urls.every((u) => /^https?:\/\/example\.com\/?$/i.test(u.trim()));
+    ((enabledSources[0]?.type === "web-diff" &&
+      enabledSources[0].urls.every((u) => /^https?:\/\/example\.com\/?$/i.test(u.trim()))) ||
+      (enabledSources[0]?.type === "computer-use" &&
+        /^https?:\/\/(?:portal\.)?example\.com(?:\/.*)?$/i.test(
+          enabledSources[0].portalUrl.trim(),
+        )));
 
   // Run read-only live connectors in an ephemeral temp DB when real sources are configured.
   if (!opts.skipLiveFetch && enabledSources.length > 0 && !onlyPlaceholderWebUrl) {

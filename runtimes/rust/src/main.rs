@@ -565,7 +565,7 @@ fn main() {
             println!("{{\n  \"status\": \"ok\",\n  \"artifactPath\": \"{}\"\n}}", dest.display());
         }
         "recipes" => {
-            println!("{{\n  \"runtime\": \"rust\",\n  \"recipes\": [\"ad-spend-guard\", \"call-lead-scorer\", \"landing-page-qa\", \"creative-search-audit\", \"inbox-vip\", \"lead-router\", \"sla-watchdog\", \"web-competitor\", \"revenue-health\", \"pr-incident-triage\"]\n}}");
+            println!("{{\n  \"runtime\": \"rust\",\n  \"recipes\": [\"ad-spend-guard\", \"call-lead-scorer\", \"landing-page-qa\", \"creative-search-audit\", \"inbox-vip\", \"lead-router\", \"sla-watchdog\", \"web-competitor\", \"revenue-health\", \"pr-incident-triage\", \"portal-browser-ops\"]\n}}");
         }
         "persistence" => {
             let sub = args.get(1).map(|s| s.trim().to_ascii_lowercase()).unwrap_or_else(|| "list".to_string());

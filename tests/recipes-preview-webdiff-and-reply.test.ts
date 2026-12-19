@@ -41,8 +41,9 @@ import {
 import { createStorageAdapter } from "../src/storage/index.ts";
 
 describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way Reply Router", () => {
-  it("applies all 10 Starter Recipes (including 4 marketing recipes) cleanly and builds Practice Preview Cards", async () => {
-    assert.equal(STARTER_RECIPES.length, 10);
+  it("applies all 11 Starter Recipes (including 4 marketing recipes and portal-browser-ops) cleanly and builds Practice Preview Cards", async () => {
+    assert.equal(STARTER_RECIPES.length, 11);
+    assert.ok(STARTER_RECIPES.some((r) => r.id === "portal-browser-ops"));
     const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-recipes-test-"));
     try {
       for (const recipe of STARTER_RECIPES) {
