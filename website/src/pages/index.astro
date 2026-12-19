@@ -530,6 +530,8 @@ try {
           document.documentElement.setAttribute("data-theme", theme);
           if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
             document.documentElement.setAttribute("data-motion", "paused");
+          } else {
+            document.documentElement.setAttribute("data-kinetic", "armed");
           }
         } catch {
           document.documentElement.setAttribute("data-theme", "light");
@@ -1029,12 +1031,13 @@ try {
         }
       }
 
-      /* E2B-Inspired Masked Line & Word Kinetic Heading Reveal */
+      /* E2B Baseline-Masked Line Rise + LiftOff Ignition Rail Shutter & Telemetry Lock-On
+         UX purpose (R-19 / R-31): Guides initial eye-track from the primary headline into supporting copy and controls on load/scroll using E2B's descender-safe baseline clip (cubic-bezier(0.23, 1, 0.32, 1)), paired with LiftOff's 2px terracotta launch-rail sweep and 320ms punchline telemetry lock-on so core metrics register sharpest. */
       .kinetic-heading {
         position: relative;
         isolation: isolate;
       }
-      .hw-mask {
+      :global(.hw-mask) {
         position: relative;
         display: inline-block;
         overflow: hidden;
@@ -1043,29 +1046,98 @@ try {
         margin-top: -0.15em;
         margin-bottom: -0.22em;
       }
-      .hw-word {
+      :global(.hw-mask)::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0.16em;
+        height: 2px;
+        background: var(--primary);
+        transform: scaleX(0);
+        transform-origin: left center;
+        opacity: 0;
+        pointer-events: none;
+      }
+      :global(.hw-word) {
         display: inline-block;
         padding-top: 0.15em;
         padding-bottom: 0.22em;
       }
-      .hw-word-accent {
+      :global(.hw-word-accent) {
         color: var(--accent-text);
         font-weight: 500;
       }
-      @media (prefers-reduced-motion: no-preference) {
-        html:not([data-motion="paused"]) .kinetic-heading.is-primed:not(.is-revealed) .hw-word {
+      :global(.hw-word.is-decoding) {
+        color: var(--accent-text);
+      }
+      @keyframes liftoff-word-rise {
+        0% {
           transform: translate3d(0, 112%, 0);
-          opacity: 0.01;
+          opacity: 0;
         }
-        html:not([data-motion="paused"]) .kinetic-heading.is-primed .hw-word {
-          will-change: transform, opacity;
-          transition:
-            transform 680ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--hw-line, 0) * 95ms + var(--hw-col, 0) * 20ms),
-            opacity 380ms cubic-bezier(0.25, 0.46, 0.45, 0.94) calc(var(--hw-line, 0) * 95ms + var(--hw-col, 0) * 20ms);
+        28% {
+          opacity: 1;
         }
-        html:not([data-motion="paused"]) .kinetic-heading.is-revealed .hw-word {
+        100% {
           transform: translate3d(0, 0, 0);
           opacity: 1;
+        }
+      }
+      @keyframes liftoff-rail-sweep {
+        0% {
+          transform: scaleX(0);
+          transform-origin: left center;
+          opacity: 0.92;
+        }
+        46% {
+          transform: scaleX(1);
+          transform-origin: left center;
+          opacity: 0.92;
+        }
+        47% {
+          transform: scaleX(1);
+          transform-origin: right center;
+          opacity: 0.92;
+        }
+        100% {
+          transform: scaleX(0);
+          transform-origin: right center;
+          opacity: 0;
+        }
+      }
+      @keyframes liftoff-hero-follow {
+        0% {
+          opacity: 0;
+          transform: translate3d(0, 14px, 0);
+        }
+        100% {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html[data-kinetic="armed"]:not([data-motion="paused"]) .kinetic-heading:not(.is-revealed) :global(.hw-word) {
+          transform: translate3d(0, 112%, 0);
+          opacity: 0;
+        }
+        html:not([data-motion="paused"]) .kinetic-heading.is-revealed :global(.hw-word) {
+          will-change: transform, opacity;
+          animation: liftoff-word-rise 500ms cubic-bezier(0.23, 1, 0.32, 1)
+            calc(var(--hw-line, 0) * 84ms + var(--hw-col, 0) * 24ms) both;
+        }
+        html:not([data-motion="paused"]) .kinetic-heading.is-revealed :global(.hw-mask)::after {
+          animation: liftoff-rail-sweep 520ms cubic-bezier(0.23, 1, 0.32, 1)
+            calc(var(--hw-line, 0) * 84ms + var(--hw-col, 0) * 24ms) both;
+        }
+        html[data-kinetic="armed"]:not([data-motion="paused"]) #hero-section .hero-summary {
+          animation: liftoff-hero-follow 520ms cubic-bezier(0.23, 1, 0.32, 1) 210ms both;
+        }
+        html[data-kinetic="armed"]:not([data-motion="paused"]) #hero-section .engine-inline-row {
+          animation: liftoff-hero-follow 520ms cubic-bezier(0.23, 1, 0.32, 1) 290ms both;
+        }
+        html[data-kinetic="armed"]:not([data-motion="paused"]) #hero-section .cta-row {
+          animation: liftoff-hero-follow 520ms cubic-bezier(0.23, 1, 0.32, 1) 360ms both;
         }
         html:not([data-motion="paused"]) section.band h2.kinetic-heading {
           transform: translate3d(0, calc(var(--heading-drift, 0) * 1px), 0);
@@ -3807,7 +3879,35 @@ try {
       <section class="band hero-grid" id="hero-section" aria-label="Introduction">
         <div class="hero-left">
           <div class="hero-parallax-copy">
-            <h1>Run your AI agents 24/7 on any cloud. Zero API token bills.</h1>
+            <h1 class="kinetic-heading">
+              {
+                [
+                  { w: "Run", accent: false },
+                  { w: "your", accent: false },
+                  { w: "AI", accent: false },
+                  { w: "agents", accent: false },
+                  { w: "24/7", accent: false },
+                  { w: "on", accent: false },
+                  { w: "any", accent: false },
+                  { w: "cloud.", accent: false },
+                  { w: "Zero", accent: true },
+                  { w: "API", accent: true },
+                  { w: "token", accent: true },
+                  { w: "bills.", accent: true },
+                ].map((tok, idx, arr) => (
+                  <>
+                    <span class="hw-mask" style={`z-index:${(arr.length - idx) * 2};--hw-col:${idx};`}>
+                      <span
+                        class:list={["hw-word", tok.accent && "hw-word-accent"]}
+                        data-orig={tok.w}
+                        data-decode={tok.accent ? "1" : undefined}
+                      >{tok.w}</span>
+                    </span>
+                    {idx < arr.length - 1 ? " " : ""}
+                  </>
+                ))
+              }
+            </h1>
             <p class="hero-summary">
               Free, MIT-licensed runtime for running Claude, Codex, Gemini, Grok, Muse, or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend guards, call scoring, VIP inbox briefs, and SLA watchdogs with pluggable SQLite, Postgres, Cosmos DB, MongoDB, Redis, or Qdrant memory and Caveman token-saving mode.
             </p>
@@ -5783,18 +5883,106 @@ try {
         const kineticHeadings = [];
         let rafPending = false;
 
-        // 2. E2B-Inspired Masked Line & Word Kinetic Heading Reveal
+        // 2. E2B Baseline-Masked Line Rise + LiftOff Ignition Rail & Telemetry Lock-On Spin
         (function initKineticHeadings() {
           const reduced =
             rootEl.getAttribute("data-motion") === "paused" ||
             (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+          const TELEMETRY_GLYPHS = "0123456789ABCDEF/<>[]+$#";
           const accentPhrases = [
             "Zero API token bills.",
             "$0.00/mo,",
             "build and run it with you.",
           ];
+          const decodePhrases = [
+            "Zero API token bills.",
+            "ready-to-run agents",
+            "persistent SQLite memory",
+            "from chat or browser",
+            "laptop cron jobs",
+            "429 usage caps",
+            "cross-model QA",
+            "two-way approvals",
+            "$0.00/mo,",
+            "security review",
+            "architecture specs",
+            "build and run it with you.",
+          ];
+
+          function runTelemetryLockOn(heading, masks) {
+            if (reduced || heading.getAttribute("data-decoded") === "1") return;
+            heading.setAttribute("data-decoded", "1");
+            const decodeEntries = [];
+            masks.forEach((m) => {
+              const wordEl = m.querySelector(".hw-word[data-decode='1']");
+              if (!wordEl) return;
+              const orig = wordEl.getAttribute("data-orig") || wordEl.textContent || "";
+              const lineIdx = Number.parseInt(m.style.getPropertyValue("--hw-line") || "0", 10) || 0;
+              const colIdx = Number.parseInt(m.style.getPropertyValue("--hw-col") || "0", 10) || 0;
+              decodeEntries.push({
+                el: wordEl,
+                orig,
+                startMs: lineIdx * 84 + colIdx * 24 + 35,
+              });
+            });
+            if (!decodeEntries.length) return;
+
+            const t0 = performance.now();
+            const durationMs = 310;
+            const maxEndMs = Math.max(...decodeEntries.map((d) => d.startMs)) + durationMs;
+
+            function tick(now) {
+              const elapsed = now - t0;
+              let anyActive = false;
+              for (let i = 0; i < decodeEntries.length; i++) {
+                const item = decodeEntries[i];
+                const local = elapsed - item.startMs;
+                if (local < 0) {
+                  anyActive = true;
+                  continue;
+                }
+                if (local >= durationMs) {
+                  if (item.el.textContent !== item.orig) {
+                    item.el.textContent = item.orig;
+                  }
+                  item.el.classList.remove("is-decoding");
+                  continue;
+                }
+                anyActive = true;
+                item.el.classList.add("is-decoding");
+                const progress = local / durationMs;
+                const lockCount = Math.floor(progress * (item.orig.length + 1));
+                let nextStr = "";
+                for (let c = 0; c < item.orig.length; c++) {
+                  const ch = item.orig[c];
+                  if (c < lockCount || ch === "." || ch === "," || ch === "/" || ch === "-") {
+                    nextStr += ch;
+                  } else {
+                    const gIdx = (Math.floor(local / 26) + c * 7 + i * 3) % TELEMETRY_GLYPHS.length;
+                    nextStr += TELEMETRY_GLYPHS[gIdx];
+                  }
+                }
+                item.el.textContent = nextStr;
+              }
+              if (anyActive && elapsed < maxEndMs + 40) {
+                window.requestAnimationFrame(tick);
+              } else {
+                for (let i = 0; i < decodeEntries.length; i++) {
+                  decodeEntries[i].el.textContent = decodeEntries[i].orig;
+                  decodeEntries[i].el.classList.remove("is-decoding");
+                }
+              }
+            }
+            window.requestAnimationFrame(tick);
+          }
+
           const targets = Array.from(document.querySelectorAll("#hero-section h1, section.band h2"));
           targets.forEach((heading) => {
+            const preBuiltMasks = Array.from(heading.querySelectorAll(".hw-mask"));
+            if (preBuiltMasks.length > 0) {
+              kineticHeadings.push({ heading, masks: preBuiltMasks });
+              return;
+            }
             const rawText = (heading.textContent || "").replace(/\s+/g, " ").trim();
             if (!rawText) return;
             let accentStart = -1;
@@ -5804,6 +5992,16 @@ try {
               if (idx !== -1) {
                 accentStart = idx;
                 accentEnd = idx + phrase.length;
+                break;
+              }
+            }
+            let decodeStart = -1;
+            let decodeEnd = -1;
+            for (const phrase of decodePhrases) {
+              const idx = rawText.indexOf(phrase);
+              if (idx !== -1) {
+                decodeStart = idx;
+                decodeEnd = idx + phrase.length;
                 break;
               }
             }
@@ -5817,11 +6015,14 @@ try {
               const wordEnd = wordStart + word.length;
               charCursor = wordEnd + 1;
               const isAccent = accentStart !== -1 && wordStart >= accentStart && wordEnd <= accentEnd;
+              const isDecode = decodeStart !== -1 && wordStart >= decodeStart && wordEnd <= decodeEnd;
               const mask = document.createElement("span");
               mask.className = "hw-mask";
               mask.style.zIndex = String((words.length - wIdx) * 2);
               const inner = document.createElement("span");
               inner.className = isAccent ? "hw-word hw-word-accent" : "hw-word";
+              inner.setAttribute("data-orig", word);
+              if (isDecode) inner.setAttribute("data-decode", "1");
               inner.textContent = word;
               mask.appendChild(inner);
               heading.appendChild(mask);
@@ -5877,30 +6078,41 @@ try {
             return;
           }
 
-          kineticHeadings.forEach(({ heading }) => heading.classList.add("is-primed"));
+          function revealHeadingEntry(entryObj) {
+            if (entryObj.heading.classList.contains("is-revealed")) return;
+            entryObj.heading.classList.add("is-revealed");
+            runTelemetryLockOn(entryObj.heading, entryObj.masks);
+          }
+
           const vhNow = window.innerHeight || 800;
           if ("IntersectionObserver" in window) {
+            const headingMap = new Map(kineticHeadings.map((kh) => [kh.heading, kh]));
             const hio = new IntersectionObserver(
               (entries) => {
                 entries.forEach((entry) => {
                   if (entry.isIntersecting) {
-                    entry.target.classList.add("is-revealed");
+                    const kh = headingMap.get(entry.target);
+                    if (kh) revealHeadingEntry(kh);
                     hio.unobserve(entry.target);
                   }
                 });
               },
-              { rootMargin: "0px 0px -6% 0px", threshold: 0.2 },
+              { rootMargin: "0px 0px -6% 0px", threshold: 0.18 },
             );
-            kineticHeadings.forEach(({ heading }) => {
-              const r = heading.getBoundingClientRect();
-              if (r.top < vhNow * 0.9) {
-                window.requestAnimationFrame(() => heading.classList.add("is-revealed"));
+            kineticHeadings.forEach((kh) => {
+              const r = kh.heading.getBoundingClientRect();
+              if (r.top < vhNow * 0.92) {
+                // Force initial paint below baseline mask, then trigger 60fps @keyframes rise + telemetry lock-on
+                void kh.heading.offsetHeight;
+                window.requestAnimationFrame(() => {
+                  window.requestAnimationFrame(() => revealHeadingEntry(kh));
+                });
               } else {
-                hio.observe(heading);
+                hio.observe(kh.heading);
               }
             });
           } else {
-            kineticHeadings.forEach(({ heading }) => heading.classList.add("is-revealed"));
+            kineticHeadings.forEach((kh) => revealHeadingEntry(kh));
           }
         })();
 

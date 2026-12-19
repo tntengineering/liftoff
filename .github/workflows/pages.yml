@@ -394,10 +394,16 @@ jobs:
               const disclaimerVisible = await page.isVisible("#trademark-disclaimer");
               if (!disclaimerVisible) throw new Error("Footer trademark disclaimer missing");
 
-              // Verify E2B-inspired masked word/line kinetic heading animations + scroll reveal
+              // Verify E2B-inspired masked word/line kinetic heading animations + LiftOff ignition shutter & telemetry lock-on
               const h1MaskCount = await page.$$eval("#hero-section h1.kinetic-heading.is-revealed .hw-mask .hw-word", (els) => els.length);
-              if (h1MaskCount < 8) {
-                throw new Error(`Expected hero h1 to split into masked .hw-word spans and reveal, got ${h1MaskCount}`);
+              const h1DecodeCount = await page.$$eval("#hero-section h1.kinetic-heading .hw-word[data-decode='1']", (els) => els.length);
+              if (h1MaskCount < 8 || h1DecodeCount < 3) {
+                throw new Error(`Expected hero h1 masked .hw-word spans + telemetry decode words, got masks=${h1MaskCount}, decode=${h1DecodeCount}`);
+              }
+              await page.waitForTimeout(450);
+              const h1SettledTxt = (await page.textContent("#hero-section h1"))?.replace(/\s+/g, " ").trim() || "";
+              if (!h1SettledTxt.endsWith("Zero API token bills.")) {
+                throw new Error(`Expected hero h1 telemetry lock-on to settle to 'Zero API token bills.', got: ${h1SettledTxt}`);
               }
               await page.locator("#work-with-us-heading").scrollIntoViewIfNeeded();
               await page.waitForTimeout(120);
