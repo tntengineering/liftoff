@@ -295,9 +295,37 @@ jobs:
               const lightTheme = await page.getAttribute("html", "data-theme");
               if (lightTheme !== "light") throw new Error("Expected light theme after second click");
 
-              // Hero dual-track launch card: first-class Chat Prompt + Node, Python, Go, Rust & curl CLI tabs
-              if (!(await page.isVisible("#hero-prompt-code")) || !(await page.isVisible("#copy-prompt-btn"))) {
-                throw new Error("Expected first-class chat prompt track (#hero-prompt-code + #copy-prompt-btn) visible in hero");
+              // Hero Browser Window (#hero-browser-window): Chat Prompt + CLI tabs + Live run tab + mathematical zero-overlap proof
+              if (!(await page.isVisible("#hero-browser-window")) || !(await page.isVisible("#hero-prompt-code")) || !(await page.isVisible("#copy-prompt-btn"))) {
+                throw new Error("Expected #hero-browser-window with visible #hero-prompt-code + #copy-prompt-btn");
+              }
+              const bgNonOverlap = await page.evaluate(() => {
+                const mainRect = document.getElementById("main-content")?.getBoundingClientRect();
+                const leftWing = document.querySelector("#page-ambient-bg .page-bg-left")?.getBoundingClientRect();
+                const rightWing = document.querySelector("#page-ambient-bg .page-bg-right")?.getBoundingClientRect();
+                const chatBox = document.querySelector("#hero-browser-window .install-box-chat")?.getBoundingClientRect();
+                const cliBox = document.querySelector("#hero-browser-window .install-box-cli")?.getBoundingClientRect();
+                if (!mainRect || !leftWing || !rightWing || !chatBox || !cliBox) return { ok: false, reason: "missing-el" };
+                return {
+                  ok:
+                    leftWing.right <= mainRect.left + 0.5 &&
+                    rightWing.left >= mainRect.right - 0.5 &&
+                    chatBox.bottom <= cliBox.top + 1.5,
+                  leftGap: mainRect.left - leftWing.right,
+                  rightGap: rightWing.left - mainRect.right,
+                  boxOrder: cliBox.top - chatBox.bottom,
+                };
+              });
+              if (!bgNonOverlap.ok) {
+                throw new Error(`Mathematical non-overlap check failed: ${JSON.stringify(bgNonOverlap)}`);
+              }
+              await page.click("#hb-tab-live");
+              if (await page.isHidden("#hb-panel-live")) {
+                throw new Error("Expected clicking #hb-tab-live in hero browser window to reveal #hb-panel-live");
+              }
+              await page.click("#hb-tab-launch");
+              if (await page.isHidden("#hb-panel-launch")) {
+                throw new Error("Expected clicking #hb-tab-launch to restore #hb-panel-launch");
               }
 
               // Starter Recipes 10-tile grid + category filter + compact Live Inspector on Landing Page
@@ -429,13 +457,39 @@ jobs:
                 throw new Error("Clicking isometric security gate did not select ssrf threat");
               }
 
-              // Isometric 3D layer focus + scroll parallax + footer disclaimer check
+              // Isometric 3D scroll runway parallax + layer focus + interactive footer wordmark + disclaimer check
+              await page.locator("#iso-scroll-runway").scrollIntoViewIfNeeded();
+              await page.mouse.wheel(0, 420);
+              await page.waitForTimeout(90);
+              const isoExplodeVal = await page.$eval("#iso-stage", (el) => Number.parseFloat(el.style.getPropertyValue("--iso-explode") || "0"));
+              if (!(isoExplodeVal > 0.14)) {
+                throw new Error(`Expected #iso-scroll-runway scroll to advance --iso-explode > 0.14, got ${isoExplodeVal}`);
+              }
               await page.click('.iso-layer-btn[data-layer="mid"]');
               if ((await page.getAttribute("#iso-stage", "data-focus")) !== "mid") {
                 throw new Error("Isometric layer focus did not activate");
               }
-              await page.evaluate(() => window.scrollTo(0, 500));
+              await page.locator("#footer-wordmark").scrollIntoViewIfNeeded();
+              const wmAudit = await page.evaluate(() => {
+                const chars = Array.from(document.querySelectorAll("#footer-wordmark .wm-char"));
+                const rects = chars.map((c) => {
+                  const r = c.getBoundingClientRect();
+                  return { ch: c.textContent, left: r.left, right: r.right, w: r.width };
+                });
+                let nonOverlapping = rects.length === 7;
+                for (let i = 1; i < rects.length; i++) {
+                  if (rects[i].left < rects[i - 1].right - 4) nonOverlapping = false;
+                }
+                return { text: chars.map((c) => c.textContent).join(""), nonOverlapping, firstRect: rects[0] };
+              });
+              if (wmAudit.text !== "LiftOff" || !wmAudit.nonOverlapping) {
+                throw new Error(`Footer wordmark layout audit failed: ${JSON.stringify(wmAudit)}`);
+              }
+              await page.hover('#footer-wordmark .wm-char[data-wm-idx="4"]');
               await page.waitForTimeout(80);
+              if ((await page.getAttribute('#footer-wordmark .wm-char[data-wm-idx="4"]', "data-lit")) !== "1") {
+                throw new Error("Expected hovering #footer-wordmark letter O to set data-lit='1'");
+              }
               const disclaimerVisible = await page.isVisible("#trademark-disclaimer");
               if (!disclaimerVisible) throw new Error("Footer trademark disclaimer missing");
 

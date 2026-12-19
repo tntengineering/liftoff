@@ -339,46 +339,34 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(llmsFullTxt.includes("liftoff computer-use"), "llms-full.txt must document liftoff computer-use");
     assert.ok(llmsFullTxt.includes("liftoff swarm"), "llms-full.txt must document liftoff swarm");
 
-    // R1: Animated hero telemetry background invariants (Design Slop Cop + antislop R-07, R-19, R-39)
-    assert.ok(landingAstro.includes('id="hero-ambient-stage"'), "Hero must render #hero-ambient-stage");
-    assert.match(landingAstro, /<svg[\s\S]*?class="hero-telemetry-svg"/);
-    assert.match(landingAstro, /<rect\s+class="ht-right-pane-bg"/);
-    assert.match(
-      landingAstro,
-      /@media\s*\(min-width:\s*960px\)\s*\{\s*\.hero-right\s*\{[\s\S]*?background:\s*transparent\s*;/,
-      "Desktop .hero-right must use background: transparent so .hero-telemetry-svg traces remain visible",
-    );
-
-    const heroSvgMatch = landingAstro.match(
-      /<svg[\s\S]*?class="hero-telemetry-svg"[\s\S]*?>([\s\S]*?)<\/svg>/,
-    );
-    assert.ok(heroSvgMatch, "Must locate .hero-telemetry-svg markup");
-    assert.ok(
-      !/<text\b/i.test(heroSvgMatch[1]!),
-      ".hero-telemetry-svg must not contain <text> elements above h1",
-    );
+    // R1: Math-verified outer website background (#page-ambient-bg), Hero Browser Window (#hero-browser-window),
+    // E2B-inspired scroll runway (#iso-scroll-runway), and interactive outlined footer wordmark (#footer-wordmark)
+    assert.ok(landingAstro.includes('id="page-ambient-bg"'), "Landing page must render #page-ambient-bg outer website background");
+    assert.ok(!landingAstro.includes('id="hero-ambient-stage"'), "Cluttered hero-internal SVG overlay must be removed");
+    assert.ok(landingAstro.includes("right: calc(50% + 620px);"), "Left website background wing must be mathematically clamped outside 1240px frame");
+    assert.ok(landingAstro.includes("left: calc(50% + 620px);"), "Right website background wing must be mathematically clamped outside 1240px frame");
+    assert.ok(landingAstro.includes('id="hero-browser-window"'), "Hero right pane must render #hero-browser-window");
+    assert.ok(landingAstro.includes('id="hb-tab-launch"'), "Hero browser window must render #hb-tab-launch");
+    assert.ok(landingAstro.includes('id="hb-tab-live"'), "Hero browser window must render #hb-tab-live");
+    assert.ok(landingAstro.includes('id="iso-scroll-runway"'), "Band 2 must render #iso-scroll-runway scroll-linked parallax stage");
+    assert.ok(landingAstro.includes("Dedicated VM isolation with persistent memory"), "Band 2 heading must be persistence-agnostic");
+    assert.ok(landingAstro.includes("Persistent memory (SQLite default)"), "Band 2 must note SQLite as the zero-setup default");
+    assert.ok(landingAstro.includes('id="footer-wordmark"'), "Footer must render #footer-wordmark outlined LiftOff wordmark");
     assert.ok(
       !/body::before\b/i.test(landingAstro),
       "Landing page must not use body::before CSS background gradients or patterns",
     );
     assert.ok(!landingAstro.includes('id="motion-toggle"'), "Landing page must not add #motion-toggle");
 
-    // Verify all .ht-* autonomous animations are gated inside prefers-reduced-motion: no-preference
+    // Verify all .pbg-* autonomous website background animations are gated inside prefers-reduced-motion: no-preference
     // + html:not([data-motion="paused"]), run once (non-infinite), and settle in < 5000ms (R-39).
-    const reducedMotionHeroBlock = landingAstro.match(
-      /@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{\s*html:not\(\[data-motion="paused"\]\)\s*\.ht-layer-far[\s\S]*?\n\s{6}\}/,
-    );
-    assert.ok(
-      reducedMotionHeroBlock,
-      ".ht-* animations must be wrapped inside @media (prefers-reduced-motion: no-preference) and html:not([data-motion=\"paused\"])",
-    );
-    const htAnimMatches = [
+    const pbgAnimMatches = [
       ...landingAstro.matchAll(
-        /([^{}\n]*\.ht-[a-z0-9-]+)\s*\{\s*animation:\s*([^;]+);/gi,
+        /([^{}\n]*\.pbg-[a-z0-9-]+)\s*\{\s*animation:\s*([^;]+);/gi,
       ),
     ].filter((m) => !/^\s*none\b/i.test(m[2]!));
-    assert.ok(htAnimMatches.length >= 6, "Expected .ht-* ignition animation rules");
-    for (const m of htAnimMatches) {
+    assert.ok(pbgAnimMatches.length >= 3, "Expected .pbg-* website background ignition animation rules");
+    for (const m of pbgAnimMatches) {
       const selector = m[1]!.trim();
       const animSpec = m[2]!.trim();
       assert.ok(
@@ -387,7 +375,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       );
       assert.ok(
         !/\binfinite\b/i.test(animSpec),
-        `Hero background animation "${animSpec}" on "${selector}" must not loop infinitely`,
+        `Website background animation "${animSpec}" on "${selector}" must not loop infinitely`,
       );
       const timeTokensMs = [...animSpec.matchAll(/(\d+(?:\.\d+)?)(ms|s)\b/gi)].map((tm) =>
         tm[2]!.toLowerCase() === "s" ? Number(tm[1]) * 1000 : Number(tm[1]),
@@ -396,12 +384,12 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       const delayMs = timeTokensMs[1] ?? 0;
       assert.ok(
         durationMs > 0 && durationMs + delayMs < 5000,
-        `Hero animation "${animSpec}" must settle in < 5000ms (got ${durationMs + delayMs}ms)`,
+        `Website background animation "${animSpec}" must settle in < 5000ms (got ${durationMs + delayMs}ms)`,
       );
     }
     assert.match(
       landingAstro,
-      /html\[data-motion="paused"\][\s\S]*?\.ht-layer-near[\s\S]*?animation:\s*none\s*!important/,
+      /html\[data-motion="paused"\][\s\S]*?\.pbg-pulse[\s\S]*?animation:\s*none\s*!important/,
     );
 
     // R2: De-jargoned hero tagline, meta descriptions, OG card, and 30-entry #connector-grid
