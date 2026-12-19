@@ -901,7 +901,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
     sampleSignals: [
       {
         id: "portal-301",
-        title: "Regional Display Portal invoice #INV-9042 spike +38% ($4,820 vs $3,490 baseline)",
+        title: "Regional Display Portal invoice #INV-9042 spike +38% ($4,820 vs $3,490 contract)",
         source: "computer-use",
         status: "changed",
         updatedAt: "2026-12-18T12:00:00Z",

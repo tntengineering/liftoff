@@ -42,7 +42,7 @@ const connectors = [
   {
     name: "Local MCP Sync",
     category: "mcp",
-    icon: "mcp",
+    icon: "mcp-bridge",
     mode: "1-click import",
     prompt: "Sync my local Claude and Codex MCP servers into my cloud agent.",
     cmd: "liftoff connect sync-local",
@@ -61,7 +61,7 @@ const connectors = [
   {
     name: "PostgreSQL",
     category: "sql",
-    icon: "postgres",
+    icon: "sql-cylinder",
     mode: "SELECT + mirror",
     prompt: "Mirror my cloud agent's SQLite history into Supabase / PostgreSQL.",
     cmd: "liftoff db-sync --engine postgres",
@@ -70,7 +70,7 @@ const connectors = [
   {
     name: "Turso / libSQL",
     category: "sql",
-    icon: "turso",
+    icon: "edge-db",
     mode: "HTTP DB mirror",
     prompt: "Sync my cloud agent's run history to Turso over HTTPS.",
     cmd: "liftoff db-sync --engine turso",
@@ -79,7 +79,7 @@ const connectors = [
   {
     name: "MySQL",
     category: "sql",
-    icon: "mysql",
+    icon: "sql-cylinder",
     mode: "SELECT + mirror",
     prompt: "Connect read-only MySQL or sync run snapshots to MariaDB / MySQL.",
     cmd: "liftoff db-sync --engine mysql",
@@ -97,7 +97,7 @@ const connectors = [
   {
     name: "Slack",
     category: "inbound",
-    icon: "slack",
+    icon: "chat-thread",
     mode: "OAuth + reply-to-approve",
     prompt: "Connect Slack via Browser OAuth and let us reply 'Approve' or 'Learn:' in thread.",
     cmd: "liftoff auth slack",
@@ -106,7 +106,7 @@ const connectors = [
   {
     name: "Microsoft Teams",
     category: "outbound",
-    icon: "teams",
+    icon: "chat-thread",
     mode: "OAuth + Adaptive Card",
     prompt: "Connect Microsoft Teams via Browser OAuth with two-way reply approval.",
     cmd: "liftoff auth teams",
@@ -115,7 +115,7 @@ const connectors = [
   {
     name: "Any REST, GraphQL & Webhook",
     category: "inbound",
-    icon: "clay",
+    icon: "webhook",
     mode: "JSON / HMAC / Events",
     prompt: "Connect any REST API, GraphQL endpoint, or signed HMAC webhook to my cloud agent.",
     cmd: 'liftoff connect inbound-webhook --target "events"',
@@ -124,7 +124,7 @@ const connectors = [
   {
     name: "HubSpot",
     category: "inbound",
-    icon: "hubspot",
+    icon: "crm-graph",
     mode: "cursor poll",
     prompt: "Poll HubSpot deals and support tickets incrementally every hour.",
     cmd: 'liftoff connect hubspot --target "deals"',
@@ -133,7 +133,7 @@ const connectors = [
   {
     name: "GitHub",
     category: "inbound",
-    icon: "github",
+    icon: "git-branch",
     mode: "PRs + webhooks",
     prompt: "Monitor open pull requests and issues on owner/repo.",
     cmd: 'liftoff connect github --target "owner/repo"',
@@ -142,7 +142,7 @@ const connectors = [
   {
     name: "Linear",
     category: "inbound",
-    icon: "linear",
+    icon: "issue-queue",
     mode: "GraphQL cursor",
     prompt: "Track active Linear issues in team ENG on schedule.",
     cmd: 'liftoff connect linear --target "ENG"',
@@ -151,7 +151,7 @@ const connectors = [
   {
     name: "Jira",
     category: "inbound",
-    icon: "jira",
+    icon: "issue-queue",
     mode: "JQL cursor",
     prompt: "Poll Jira issues matching project = ENG AND statusCategory != Done.",
     cmd: 'liftoff connect jira --target "project = ENG"',
@@ -160,7 +160,7 @@ const connectors = [
   {
     name: "Gmail & Outlook",
     category: "inbound",
-    icon: "mail",
+    icon: "mail-oauth",
     mode: "Browser OAuth threads",
     prompt: "Connect Gmail or Microsoft 365 Outlook via Browser OAuth and check unread VIP threads.",
     cmd: "liftoff auth gmail",
@@ -169,7 +169,7 @@ const connectors = [
   {
     name: "Zendesk & ServiceNow",
     category: "inbound",
-    icon: "zendesk",
+    icon: "issue-queue",
     mode: "SLA watchdog",
     prompt: "Monitor Zendesk and ServiceNow queues before SLAs breach.",
     cmd: "liftoff connect zendesk",
@@ -178,7 +178,7 @@ const connectors = [
   {
     name: "Web Page Watcher & Hooks",
     category: "inbound",
-    icon: "stripe",
+    icon: "web-diff",
     mode: "zero-API SHA-256 diff",
     prompt: "Watch https://competitor.com/pricing every morning with zero API keys and alert me only when text changes.",
     cmd: 'liftoff connect web-diff --target "https://competitor.com/pricing"',
@@ -187,7 +187,7 @@ const connectors = [
   {
     name: "Google & Meta Ads",
     category: "inbound",
-    icon: "stripe",
+    icon: "ad-metrics",
     mode: "spend, CPA & ROAS",
     prompt: "Monitor Google Ads and Meta Ads daily pacing, CPA spikes, and disapproved ads.",
     cmd: "liftoff connect google-ads --mcp",
@@ -196,7 +196,7 @@ const connectors = [
   {
     name: "CallTrackingMetrics & GA4",
     category: "inbound",
-    icon: "clay",
+    icon: "ad-metrics",
     mode: "call & UTM scoring",
     prompt: "Connect CallTrackingMetrics and GA4 to score inbound calls and flag missed qualified leads.",
     cmd: "liftoff connect ctm",
@@ -205,7 +205,7 @@ const connectors = [
   {
     name: "Qdrant & Mem0",
     category: "sql",
-    icon: "turso",
+    icon: "vector-cube",
     mode: "vector & semantic memory",
     prompt: "Add Qdrant vector search or Mem0 semantic memory to my cloud agent on the $0 free tier.",
     cmd: "liftoff persistence add qdrant",
@@ -214,7 +214,7 @@ const connectors = [
   {
     name: "Azure Cosmos & DynamoDB",
     category: "sql",
-    icon: "postgres",
+    icon: "nosql-shards",
     mode: "$0 free-tier NoSQL",
     prompt: "Mirror my cloud agent's memory into Azure Cosmos DB or AWS DynamoDB on the free tier.",
     cmd: "liftoff persistence add cosmosdb",
@@ -223,7 +223,7 @@ const connectors = [
   {
     name: "MongoDB & Redis",
     category: "sql",
-    icon: "mysql",
+    icon: "nosql-shards",
     mode: "Atlas M0 & Upstash",
     prompt: "Add MongoDB Atlas M0 or Upstash Redis persistence and backfill my agent's SQLite history.",
     cmd: "liftoff persistence add mongodb",
@@ -232,7 +232,7 @@ const connectors = [
   {
     name: "Cloudflare R2 & GCS",
     category: "sql",
-    icon: "sqlite",
+    icon: "object-bucket",
     mode: "$0 snapshot buckets",
     prompt: "Store my cloud agent snapshots in Cloudflare R2 or Google Cloud Storage for $0.00/mo.",
     cmd: "liftoff persistence add r2",
@@ -241,7 +241,7 @@ const connectors = [
   {
     name: "Built-in Token-Saver",
     category: "mcp",
-    icon: "mcp",
+    icon: "token-compress",
     mode: "-65% to -75% tokens",
     prompt: "Turn on built-in token-saving mode so my Claude, Codex, and Gemini quotas last 3x longer.",
     cmd: "liftoff token-saver caveman --install-skill",
@@ -250,7 +250,7 @@ const connectors = [
   {
     name: "Cross-CLI /teamwork",
     category: "mcp",
-    icon: "artifact",
+    icon: "teamwork-mesh",
     mode: "Claude + Gemini + Codex + Grok",
     prompt: "Use teamwork: have Claude plan the campaign audit, Gemini research landing pages, and Codex check scripts.",
     cmd: 'liftoff teamwork "Claude plan, Gemini research, Codex check" --save',
@@ -259,7 +259,7 @@ const connectors = [
   {
     name: "xAI Grok & Meta Muse",
     category: "mcp",
-    icon: "mcp",
+    icon: "teamwork-mesh",
     mode: "Grok Build + Muse Code",
     prompt: "Run my cloud agent or specialist teamwork roles on xAI Grok Build or Meta Muse Code.",
     cmd: 'liftoff teamwork "Grok research, Muse implement, Gemini review" --save',
@@ -268,7 +268,7 @@ const connectors = [
   {
     name: "Claude Duet & OpenAI Dots",
     category: "mcp",
-    icon: "artifact",
+    icon: "bot-bridge",
     mode: "proactive bot bridge",
     prompt: "Bridge my cloud agent's SQLite memory and approval queue into Claude Duet or OpenAI Dots.",
     cmd: "liftoff connect claude-duet",
@@ -277,7 +277,7 @@ const connectors = [
   {
     name: "Gemini Decision 2 & Jev",
     category: "mcp",
-    icon: "mcp",
+    icon: "judge-scale",
     mode: "~100ms System-1 Judges",
     prompt: "Pair my Gemini agent with a second Judge agent running Google Gemini Decision 2 or TypeSafe Jev.",
     cmd: "liftoff judge set gemini-decision-2 --threshold 0.8",
@@ -286,7 +286,7 @@ const connectors = [
   {
     name: "ShieldGemma & Vision QA",
     category: "mcp",
-    icon: "artifact",
+    icon: "judge-scale",
     mode: "$0 VM safety & GUI judges",
     prompt: "Auto-install ShieldGemma 2B or Qwen 2.5 VL on my cloud VM as a $0 local safety and landing-page judge.",
     cmd: "liftoff judge set shieldgemma:2b --install",
@@ -295,7 +295,7 @@ const connectors = [
   {
     name: "Computer-Use Portals",
     category: "inbound",
-    icon: "artifact",
+    icon: "browser-cu",
     mode: "read-only Xvfb + Chromium",
     prompt: "Inspect my legacy ad or billing portal in a read-only headless browser and route any spend or form changes to Reply-to-Approve.",
     cmd: 'liftoff computer-use run --url "https://portal.example.com" --vision qwen2.5-vl:3b',
@@ -304,7 +304,7 @@ const connectors = [
   {
     name: "Map-Reduce Swarm",
     category: "mcp",
-    icon: "mcp",
+    icon: "swarm-fanout",
     mode: "parallel workers + judge",
     prompt: "Fan out 50 parallel read-only workers across my ad landing URLs with SQLite caching and score results with Gemini Decision 2.",
     cmd: "liftoff swarm --concurrency 10 --judge gemini-decision-2",
@@ -1053,11 +1053,10 @@ try {
           top: 0;
           bottom: 0;
           overflow: hidden;
+          padding: 0;
           display: flex;
           justify-content: center;
           align-items: flex-start;
-          padding-top: 234px;
-          padding-inline: clamp(18px, 22%, 52px);
         }
         .page-bg-left {
           left: 0;
@@ -1068,8 +1067,9 @@ try {
           right: 0;
         }
         .page-bg-svg {
-          width: 100%;
+          width: calc(100% - 44px);
           max-width: 148px;
+          margin-top: 234px;
           height: auto;
           aspect-ratio: 148 / 84;
           display: block;
@@ -3023,7 +3023,182 @@ try {
         transform: translate3d(4px, 0, 0);
       }
 
-      /* Band 4: Comparison Table */
+      /* Chat-OnlyConversational Walkthrough Stage (#wt-stage-chat) */
+      .wt-chat-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        min-height: 356px;
+        background: var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 820px) {
+        .wt-chat-grid {
+          grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+        }
+      }
+      .wt-chat-col {
+        background: var(--surface-cell);
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .wt-chat-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--outline);
+        background: var(--surface);
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        font-weight: 700;
+        color: var(--ink);
+      }
+      .wt-chat-feed {
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        flex: 1 1 auto;
+        justify-content: space-between;
+        min-width: 0;
+      }
+      .wt-chat-msg {
+        border: 1px solid var(--outline);
+        background: var(--surface);
+        padding: 12px 14px;
+        border-radius: 3px;
+        display: grid;
+        gap: 5px;
+        min-width: 0;
+      }
+      .wt-chat-msg-user {
+        background: var(--surface-cell);
+        border-color: var(--outline-strong);
+      }
+      .wt-chat-sender {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.71rem;
+        font-weight: 700;
+        color: var(--ink-muted);
+      }
+      .wt-chat-sender strong {
+        color: var(--ink);
+      }
+      .wt-chat-text {
+        font-size: 0.85rem;
+        line-height: 1.5;
+        color: var(--ink);
+      }
+      .wt-chat-composer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 6px;
+        border-top: 1px solid var(--outline);
+      }
+      .wt-chat-composer-hint {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        color: var(--ink-muted);
+      }
+
+      /* Band 4: High-Conviction Outgrow Proof Grid + Comparison Matrix */
+      .outgrow-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+        margin-bottom: 28px;
+      }
+      @media (min-width: 820px) {
+        .outgrow-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .outgrow-card {
+        background: var(--surface-cell);
+        padding: 28px 24px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 20px;
+        min-width: 0;
+      }
+      @media (min-width: 640px) {
+        .outgrow-card {
+          padding: 34px 34px;
+        }
+      }
+      .outgrow-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .outgrow-title {
+        margin: 0;
+        font-size: 1.14rem;
+        font-weight: 600;
+        line-height: 1.3;
+        letter-spacing: -0.015em;
+        color: var(--ink);
+      }
+      .outgrow-iso {
+        width: 56px;
+        height: 46px;
+        flex-shrink: 0;
+        color: var(--ink);
+      }
+      .outgrow-versus {
+        display: grid;
+        gap: 12px;
+      }
+      .outgrow-old,
+      .outgrow-new {
+        padding: 13px 15px;
+        border-radius: 2px;
+        font-size: 0.88rem;
+        line-height: 1.55;
+      }
+      .outgrow-old {
+        background: var(--surface);
+        border: 1px solid var(--outline);
+        color: var(--ink-muted);
+      }
+      .outgrow-new {
+        background: var(--surface-cell);
+        border: 1px solid var(--primary);
+        color: var(--ink);
+      }
+      .outgrow-label {
+        display: block;
+        font-family: var(--font-mono);
+        font-size: 0.71rem;
+        font-weight: 700;
+        margin-bottom: 4px;
+        color: var(--ink-muted);
+      }
+      .outgrow-new .outgrow-label {
+        color: var(--accent-text);
+      }
+      .comparison-cta-bar {
+        margin-top: 22px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
       .table-scroll {
         overflow-x: auto;
         border: 1px solid var(--outline);
@@ -3314,14 +3489,14 @@ try {
         background: var(--surface-cell);
       }
       .ledger-toolbar {
-        padding: 16px 20px;
+        padding: 20px 24px;
         border-bottom: 1px solid var(--outline);
         background: var(--surface);
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 14px;
+        gap: 16px;
       }
       .filter-buttons {
         display: flex;
@@ -3386,8 +3561,8 @@ try {
 
       .ledger-cell {
         position: relative;
-        min-height: 76px;
-        padding: 16px 18px;
+        min-height: 108px;
+        padding: 24px 24px;
         border: none;
         background: var(--surface-cell);
         color: var(--ink);
@@ -3395,12 +3570,18 @@ try {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: 16px;
         text-align: left;
         cursor: pointer;
         transition:
           background-color 180ms var(--ease-gleasing),
           color 180ms var(--ease-gleasing);
+      }
+      @media (min-width: 640px) {
+        .ledger-cell {
+          min-height: 114px;
+          padding: 26px 28px;
+        }
       }
       .ledger-cell[hidden] {
         display: none;
@@ -3408,47 +3589,78 @@ try {
       .ledger-cell-main {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 16px;
         min-width: 0;
       }
+      /* Functional 30-deg Isometric Protocol Icon: visually classifies the integration mechanism and physically elevates + energizes its active top wafer when selected into the live prompt/CLI dock below (R-04 / R-22 / R-26). */
       .ledger-icon {
-        width: 22px;
-        height: 22px;
+        width: 44px;
+        height: 44px;
         flex-shrink: 0;
+        border: 1px solid var(--outline);
+        border-radius: 3px;
+        background: var(--surface);
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        color: var(--ink-muted);
-        transition: color 180ms var(--ease-gleasing);
+        color: var(--ink);
+        transition:
+          color 200ms var(--ease-gleasing),
+          background-color 200ms var(--ease-gleasing),
+          border-color 200ms var(--ease-gleasing),
+          transform 220ms var(--ease-ui-out);
+      }
+      .ledger-icon svg {
+        display: block;
+        overflow: visible;
+      }
+      .ledger-icon .iso-ic-lift {
+        transition:
+          transform 220ms var(--ease-ui-out),
+          fill-opacity 200ms var(--ease-gleasing),
+          stroke 200ms var(--ease-gleasing);
+      }
+      .ledger-icon .iso-ic-flow {
+        transition: stroke 200ms var(--ease-gleasing), opacity 200ms var(--ease-gleasing);
       }
       .ledger-text {
         display: grid;
-        gap: 2px;
+        gap: 5px;
         min-width: 0;
       }
       .ledger-name {
-        font-size: 0.88rem;
+        font-size: 0.95rem;
         font-weight: 600;
+        line-height: 1.3;
         color: var(--ink);
       }
       .ledger-mode {
         font-family: var(--font-mono);
-        font-size: 0.72rem;
+        font-size: 0.74rem;
+        line-height: 1.4;
         color: var(--ink-muted);
       }
       .ledger-pip {
-        width: 7px;
-        height: 7px;
+        width: 8px;
+        height: 8px;
         background: transparent;
         border: 1px solid var(--outline-strong);
         flex-shrink: 0;
-        transition: background-color 180ms var(--ease-gleasing), border-color 180ms var(--ease-gleasing);
+        transition: background-color 180ms var(--ease-gleasing), border-color 180ms var(--ease-gleasing), transform 200ms var(--ease-ui-out);
       }
       .ledger-cell:hover {
         background: var(--surface);
       }
-      .ledger-cell:hover .ledger-icon {
-        color: var(--ink);
+      .ledger-cell:hover .ledger-icon,
+      .ledger-cell:focus-visible .ledger-icon {
+        border-color: var(--ink);
+        background: var(--surface-cell);
+        color: var(--primary);
+        transform: translate3d(0, -2px, 0);
+      }
+      .ledger-cell:hover .ledger-icon .iso-ic-lift,
+      .ledger-cell:focus-visible .ledger-icon .iso-ic-lift {
+        transform: translate3d(0, -2.5px, 0);
       }
       .ledger-cell[aria-selected="true"] {
         background: var(--surface);
@@ -3457,15 +3669,70 @@ try {
         z-index: 2;
       }
       .ledger-cell[aria-selected="true"] .ledger-icon {
-        color: var(--accent-text);
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+        transform: translate3d(0, -2px, 0);
+      }
+      .ledger-cell[aria-selected="true"] .ledger-icon .iso-ic-lift {
+        transform: translate3d(0, -2.5px, 0);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .ledger-cell[aria-selected="true"] .ledger-icon .iso-ic-lift {
+          animation: rec-iso-float 1.8s var(--ease-ui-out) infinite;
+        }
       }
       .ledger-cell[aria-selected="true"] .ledger-pip {
         background: var(--primary);
         border-color: var(--primary);
+        transform: rotate(45deg);
+      }
+      .ledger-dock-bar {
+        grid-column: 1 / -1;
+        background: var(--surface-cell);
+        padding: 12px 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .ledger-dock-selected {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .ledger-dock-iso {
+        width: 34px;
+        height: 34px;
+        border: 1px solid var(--primary);
+        border-radius: 3px;
+        background: var(--surface);
+        color: var(--primary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .ledger-dock-iso svg {
+        width: 22px;
+        height: 22px;
+        display: block;
+      }
+      .ledger-dock-title {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .ledger-dock-mode {
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--ink-muted);
       }
 
       .ledger-inspector {
-        border-top: 1px solid var(--outline);
+        border-top: 1px solid var(--outline-strong);
         display: grid;
         grid-template-columns: 1fr;
         background: var(--outline);
@@ -3473,16 +3740,19 @@ try {
       }
       @media (min-width: 780px) {
         .ledger-inspector {
+          position: sticky;
+          bottom: 0;
+          z-index: 4;
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
       }
       .ledger-inspector-pane {
         background: var(--surface);
-        padding: 16px 20px;
+        padding: 20px 24px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 10px;
+        gap: 12px;
         min-width: 0;
       }
       .ledger-inspector-pane .cmd-surface {
@@ -5544,8 +5814,18 @@ try {
             type="button"
             class="tab-btn"
             role="tab"
-            id="surf-tab-team"
+            id="surf-tab-chat"
             aria-selected="true"
+            aria-controls="surf-panel-chat"
+          >
+            Chat-only (Slack, Teams &amp; Claude)
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="surf-tab-team"
+            aria-selected="false"
             aria-controls="surf-panel-team"
           >
             Team workspace (/team)
@@ -5592,8 +5872,105 @@ try {
           </button>
         </div>
 
+        <!-- Panel 0: Pure Chat-Only Mode (Slack / Teams Thread Reply + Claude Desktop MCP, Zero Browser) -->
+        <div class="surface-panel parallax-surface" id="surf-panel-chat" role="tabpanel" aria-labelledby="surf-tab-chat">
+          <div class="wt-bar">
+            <span class="wt-bar-status">
+              <span class="wt-bar-dot" aria-hidden="true"></span>
+              <span>Headless chat mode (UI_ENABLED=false) &middot; Slack, Teams &amp; Claude Desktop</span>
+            </span>
+            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-chat">Replay</button>
+          </div>
+          <div class="wt-stage" id="wt-stage-chat" style="--cam-x: 42%; --cam-y: 58%;" aria-hidden="true">
+            <div class="wt-camera">
+              <div class="wt-chat-grid">
+                <div class="wt-chat-col">
+                  <div class="wt-chat-head">
+                    <span>#growth-alerts &middot; Slack / Microsoft Teams</span>
+                    <span class="wt-pill wt-pill-ok">No browser required</span>
+                  </div>
+                  <div class="wt-chat-feed">
+                    <div class="wt-chat-msg">
+                      <div class="wt-chat-sender"><strong>LiftOff Agent</strong><span>08:00 AM</span></div>
+                      <div class="wt-chat-text">
+                        Brand-Competitor CPA jumped +64% ($218 vs $133 target). Staged <code>act-204</code>: cap daily budget at $450/day.
+                      </div>
+                    </div>
+
+                    <div class="wt-chat-msg wt-chat-msg-user">
+                      <div class="wt-chat-sender"><strong>@maya (in thread)</strong><span>08:01 AM</span></div>
+                      <div class="wt-chat-text">
+                        &ldquo;Approve act-204 and Learn: ignore weekend brand variance under $40&rdquo;
+                      </div>
+                      <div class="wt-chat-composer">
+                        <span class="wt-chat-composer-hint">HMAC-SHA256 signed reply</span>
+                        <div class="wt-click-target">
+                          <span class="wt-swap">
+                            <span class="wt-before">Send reply</span>
+                            <span class="wt-after">Approved + Learned</span>
+                          </span>
+                          <span class="wt-pointer-rig">
+                            <span class="wt-click-ring"></span>
+                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
+                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="wt-swap">
+                      <div class="wt-outcome-box wt-before">
+                        Waiting for plain-English reply (&ldquo;Approve&rdquo;, &ldquo;Assign @owner&rdquo;, or &ldquo;Learn: &lt;rule&gt;&rdquo;)...
+                      </div>
+                      <div class="wt-outcome-box wt-outcome-active wt-after">
+                        LiftOff &middot; 08:01 AM: Applied $450/day cap (act-204) and saved permanent Playbook rule #15 to agent.db.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="wt-chat-col">
+                  <div class="wt-chat-head">
+                    <span>Claude Desktop / Codex &middot; Local Chat</span>
+                    <span class="wt-pill">11ms SQLite MCP</span>
+                  </div>
+                  <div class="wt-chat-feed">
+                    <div class="wt-chat-msg wt-chat-msg-user">
+                      <div class="wt-chat-sender"><strong>You (local chat)</strong><span>09:15 AM</span></div>
+                      <div class="wt-chat-text">
+                        &ldquo;What happened while my laptop was closed, did Maya handle it, and what is our monthly server bill?&rdquo;
+                      </div>
+                    </div>
+
+                    <div class="wt-swap">
+                      <div class="wt-outcome-box wt-before">
+                        Reading cloud-synced agent.db via liftoff_get_briefing (0 external API calls)...
+                      </div>
+                      <div class="wt-outcome-box wt-outcome-active wt-after">
+                        Claude: Maya approved act-204 in Slack at 08:01 AM ($450 cap live) and taught rule #15. All 3 cloud agents run at $0.00/mo on GCP Free Tier + $0.00 token bills.
+                      </div>
+                    </div>
+
+                    <div class="wt-chat-msg">
+                      <div class="wt-chat-sender"><strong>Plain-English Controls</strong><span>/cost &middot; /pause &middot; /agents</span></div>
+                      <div class="wt-chat-text">
+                        Add another co-hosted agent, pause a schedule, or rotate seats from chat without touching a web UI.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="surface-footer">
+            <span>Run 100% from chat with UI_ENABLED=false: approve staged actions and teach permanent rules inside Slack, Teams, or Email, and ask follow-up questions in Claude or Codex.</span>
+            <a class="inline-doc-link" href={`${base}/multiplayer/`}>Two-way chat &amp; multiplayer guide</a>
+          </div>
+        </div>
+
         <!-- Panel 1: Team Workspace (/team) Live Console Walkthrough -->
-        <div class="surface-panel parallax-surface" id="surf-panel-team" role="tabpanel" aria-labelledby="surf-tab-team">
+        <div class="surface-panel parallax-surface" id="surf-panel-team" role="tabpanel" aria-labelledby="surf-tab-team" hidden>
           <div class="wt-bar">
             <span class="wt-bar-status">
               <span class="wt-bar-dot" aria-hidden="true"></span>
@@ -6021,17 +6398,109 @@ try {
         </div>
       </section>
 
-      <!-- Band 4: Comparison Matrix -->
-      <section class="band section-pad reveal-band" aria-labelledby="comparison-heading">
+      <!-- Band 4: High-Conviction Day-2 Reality Check + Comparison Matrix -->
+      <section class="band section-pad reveal-band" id="comparison-section" aria-labelledby="comparison-heading">
         <h2 id="comparison-heading">Why teams outgrow scheduled chat prompts and laptop cron jobs</h2>
+        <p class="section-lead">
+          Scheduled tasks in Claude or ChatGPT work for solo reminders. They hit four operational walls the moment a workflow needs private data, survives quota limits, or serves a whole team.
+        </p>
+
+        <div class="outgrow-grid">
+          <article class="outgrow-card">
+            <div class="outgrow-head">
+              <h3 class="outgrow-title">Reaches private SQL, webhooks, and portals with no API</h3>
+              <svg class="outgrow-iso" viewBox="0 0 56 46" aria-hidden="true">
+                <polygon points="28,4 52,15 28,26 4,15" fill="var(--primary)" fill-opacity="0.16" stroke="var(--primary)" stroke-width="1.3" />
+                <polygon points="4,15 28,26 28,40 4,29" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1.2" />
+                <polygon points="52,15 28,26 28,40 52,29" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.2" />
+              </svg>
+            </div>
+            <div class="outgrow-versus">
+              <div class="outgrow-old">
+                <span class="outgrow-label">Scheduled chat session</span>
+                Locked inside a consumer web sandbox. Cannot receive incoming webhooks, query private read-only databases, or inspect legacy billing and ad portals that lack APIs.
+              </div>
+              <div class="outgrow-new">
+                <span class="outgrow-label">With LiftOff</span>
+                Runs inside your own $0/mo cloud VM with RAM-only <code>tmpfs</code> credentials, 30+ OAuth/SQL/webhook connectors, and a read-only <code>Xvfb</code> + Chromium browser.
+              </div>
+            </div>
+          </article>
+
+          <article class="outgrow-card">
+            <div class="outgrow-head">
+              <h3 class="outgrow-title">Corrections today permanently train tomorrow&rsquo;s run</h3>
+              <svg class="outgrow-iso" viewBox="0 0 56 46" aria-hidden="true">
+                <ellipse cx="28" cy="12" rx="18" ry="7" fill="var(--primary)" fill-opacity="0.18" stroke="var(--primary)" stroke-width="1.3" />
+                <path d="M10,12 v20 c0,4 8,7 18,7 s18,-3 18,-7 v-20" fill="none" stroke="var(--ink)" stroke-width="1.25" />
+                <path d="M10,22 c0,4 8,7 18,7 s18,-3 18,-7" fill="none" stroke="var(--ink)" stroke-width="1.15" />
+              </svg>
+            </div>
+            <div class="outgrow-versus">
+              <div class="outgrow-old">
+                <span class="outgrow-label">Scheduled chat &amp; Artifacts</span>
+                Every scheduled thread wakes up with amnesia, and clicking <em>Remix</em> on a shared Artifact forks a disconnected copy so four teammates see four different numbers.
+              </div>
+              <div class="outgrow-new">
+                <span class="outgrow-label">With LiftOff</span>
+                Replying <code>Learn: ignore weekend variance under $40</code> in Slack or overriding an item in <code>/team</code> writes to persistent <code>agent.db</code> memory for every future run.
+              </div>
+            </div>
+          </article>
+
+          <article class="outgrow-card">
+            <div class="outgrow-head">
+              <h3 class="outgrow-title">Survives closed laptops and mid-batch 429 usage caps</h3>
+              <svg class="outgrow-iso" viewBox="0 0 56 46" aria-hidden="true">
+                <polygon points="16,10 28,16 16,22 4,16" fill="var(--surface-low)" stroke="var(--outline-strong)" stroke-width="1.15" />
+                <polygon points="40,22 52,28 40,34 28,28" fill="var(--primary)" fill-opacity="0.2" stroke="var(--primary)" stroke-width="1.3" />
+                <path d="M22,19 L34,25" stroke="var(--primary)" stroke-width="1.5" stroke-dasharray="2.5 2" />
+              </svg>
+            </div>
+            <div class="outgrow-versus">
+              <div class="outgrow-old">
+                <span class="outgrow-label">Laptop cron &amp; single-login chat</span>
+                Laptop cron dies the second your MacBook closes on a flight. Cloud chat tasks stop cold when one employee&rsquo;s 5-hour subscription window hits a <code>429</code> limit.
+              </div>
+              <div class="outgrow-new">
+                <span class="outgrow-label">With LiftOff</span>
+                SHA-256 <code>step_cache</code> skips unchanged items at $0 token spend, and mid-run checkpoints automatically cascade across 2 to 4+ Claude, Codex, Gemini, Grok, or Ollama seats.
+              </div>
+            </div>
+          </article>
+
+          <article class="outgrow-card">
+            <div class="outgrow-head">
+              <h3 class="outgrow-title">One shared brain across Slack, web, and local AI</h3>
+              <svg class="outgrow-iso" viewBox="0 0 56 46" aria-hidden="true">
+                <polygon points="28,16 42,23 28,30 14,23" fill="var(--primary)" fill-opacity="0.2" stroke="var(--primary)" stroke-width="1.3" />
+                <circle cx="8" cy="10" r="3" fill="none" stroke="var(--ink)" stroke-width="1.2" />
+                <circle cx="48" cy="10" r="3" fill="none" stroke="var(--ink)" stroke-width="1.2" />
+                <circle cx="28" cy="41" r="3" fill="none" stroke="var(--ink)" stroke-width="1.2" />
+                <path d="M11,12 L22,19 M45,12 L34,19 M28,30 L28,38" stroke="var(--ink)" stroke-width="1.15" />
+              </svg>
+            </div>
+            <div class="outgrow-versus">
+              <div class="outgrow-old">
+                <span class="outgrow-label">Single-player chat sessions</span>
+                Results stay trapped in one person&rsquo;s account, and asking Claude Desktop locally forces it to re-scrape Slack, Jira, and CRMs from scratch.
+              </div>
+              <div class="outgrow-new">
+                <span class="outgrow-label">With LiftOff</span>
+                Updates Slack/Teams, serves one shared app (<code>Editor</code> &amp; <code>Viewer</code> roles, zero extra AI seats), and answers local Claude/Codex queries in ~11ms via <code>liftoff mcp</code>.
+              </div>
+            </div>
+          </article>
+        </div>
+
         <div class="table-scroll">
           <table class="comp-table">
             <thead>
               <tr>
-                <th scope="col">Capability</th>
-                <th scope="col">Chat scheduled tasks &amp; Artifacts</th>
+                <th scope="col">Operational requirement</th>
+                <th scope="col">Claude / ChatGPT scheduled tasks &amp; Artifacts</th>
                 <th scope="col">Local laptop cron</th>
-                <th scope="col">LiftOff</th>
+                <th scope="col">LiftOff (24/7 Cloud VM)</th>
               </tr>
             </thead>
             <tbody>
@@ -6039,40 +6508,47 @@ try {
                 <td>Runs when laptop is closed</td>
                 <td>Consumer chat sandbox only</td>
                 <td>Stops on sleep or Wi-Fi drop</td>
-                <td>24/7 on a $0 to $7.59/mo cloud host</td>
+                <td>24/7 on a $0.00 to $7.59/mo cloud VM you own</td>
               </tr>
               <tr>
-                <td>Private APIs, SQL &amp; MCPs</td>
-                <td>Consumer connectors only</td>
-                <td>Plain .env files on one disk</td>
-                <td>Scripts, read-only SQL &amp; RAM tmpfs secrets</td>
+                <td>Private SQL, webhooks &amp; no-API portals</td>
+                <td>Consumer connectors only; no inbound webhooks</td>
+                <td>Plain .env files on one laptop disk</td>
+                <td>30+ connectors, read-only SQL, RAM tmpfs secrets &amp; Xvfb browser</td>
               </tr>
               <tr>
                 <td>Memory &amp; database choice</td>
-                <td>window.storage trapped in browser UI</td>
+                <td>window.storage trapped in one browser UI</td>
                 <td>Ad-hoc local files</td>
                 <td>Persistent node:sqlite + Postgres/Turso sync + SHA-256 step_cache</td>
               </tr>
               <tr>
-                <td>Human overrides</td>
-                <td>Forgotten in tomorrow's thread</td>
-                <td>Static prompt files</td>
-                <td>Playbook &amp; override rule learning</td>
+                <td>Approvals &amp; rule learning</td>
+                <td>Forgotten in tomorrow&rsquo;s scheduled thread</td>
+                <td>Static prompt files edited by hand</td>
+                <td>Reply &ldquo;Approve&rdquo; or &ldquo;Learn:&rdquo; in Slack/Teams -&gt; permanent Playbook</td>
               </tr>
               <tr>
-                <td>Quota caps &amp; crashes</td>
-                <td>Locked to one login</td>
-                <td>Kills active run</td>
-                <td>2 to 4+ account bounce-back + checkpoints</td>
+                <td>5-hour usage caps &amp; crashes</td>
+                <td>Halts when one login hits a 429 limit</td>
+                <td>Kills active run with zero checkpoint</td>
+                <td>2 to 4+ account bounce-back + mid-batch CONTINUATION.md resume</td>
               </tr>
               <tr>
-                <td>Team collaboration</td>
-                <td>Remix forks disconnected copies</td>
-                <td>Localhost only</td>
-                <td>Shared app (Editor &amp; Viewer roles)</td>
+                <td>Team &amp; local AI sharing</td>
+                <td>Remix forks disconnected copies per user</td>
+                <td>Localhost on one machine</td>
+                <td>Shared /team app (Editor &amp; Viewer) + ~11ms local MCP bridge</td>
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <div class="comparison-cta-bar">
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#recipes-section">Preview a starter recipe ($0.00)</a>
+            <a class="inline-doc-link" href={`${base}/overview/`}>Read how LiftOff compares</a>
+          </div>
         </div>
       </section>
 
@@ -6305,99 +6781,164 @@ try {
                 >
                   <span class="ledger-cell-main">
                     <span class="ledger-icon" aria-hidden="true">
-                      {c.icon === "mcp" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <rect x="3.5" y="8.5" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <rect x="14.5" y="8.5" width="6" height="7" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <line x1="9.5" y1="12" x2="14.5" y2="12" stroke="currentColor" stroke-width="1.6" />
+                      {c.icon === "mcp-bridge" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="12,18 20,22 12,26 4,22" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.4" />
+                          <polygon class="iso-ic-lift" points="28,12 36,16 28,20 20,16" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4" />
+                          <line class="iso-ic-flow" x1="16" y1="20" x2="24" y2="17" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2" />
                         </svg>
                       )}
                       {c.icon === "artifact" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <rect x="3.5" y="4.5" width="17" height="15" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <line x1="3.5" y1="9" x2="20.5" y2="9" stroke="currentColor" stroke-width="1.6" />
-                          <line x1="9.5" y1="9" x2="9.5" y2="19.5" stroke="currentColor" stroke-width="1.6" />
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="20,21 34,27 20,34 6,27" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.35" />
+                          <g class="iso-ic-lift">
+                            <polygon points="20,8 34,15 20,22 6,15" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.4" />
+                            <line x1="12" y1="15" x2="22" y2="19.5" stroke="currentColor" stroke-width="1.3" />
+                          </g>
                         </svg>
                       )}
-                      {c.icon === "slack" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <path d="M9 4v16M15 4v16M4 9h16M4 15h16" stroke="currentColor" stroke-width="1.8" />
+                      {c.icon === "sql-cylinder" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <path d="M9,14 v13 c0,3.2 4.9,5.8 11,5.8 s11,-2.6 11,-5.8 v-13" fill="none" stroke="currentColor" stroke-width="1.4" />
+                          <path d="M9,20.5 c0,3.2 4.9,5.8 11,5.8 s11,-2.6 11,-5.8" fill="none" stroke="currentColor" stroke-width="1.3" />
+                          <ellipse class="iso-ic-lift" cx="20" cy="13.5" rx="11" ry="5.2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.45" />
                         </svg>
                       )}
-                      {c.icon === "teams" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <rect x="3.5" y="6" width="11" height="12" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <rect x="14.5" y="8" width="6" height="8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                        </svg>
-                      )}
-                      {(c.icon === "postgres" || c.icon === "mysql") && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <ellipse cx="12" cy="6.5" rx="7" ry="2.8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                        </svg>
-                      )}
-                      {c.icon === "turso" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <polygon points="12,3 20,12 12,21 4,12" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <circle cx="12" cy="12" r="2.4" fill="currentColor" />
+                      {c.icon === "edge-db" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="20,18 35,25 20,33 5,25" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="20,8 29,16 20,24 11,16" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.45" />
                         </svg>
                       )}
                       {c.icon === "sqlite" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <rect x="4.5" y="4.5" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <rect x="8.5" y="8.5" width="7" height="7" fill="currentColor" />
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="7,17 20,23.5 20,33 7,26.5" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.35" />
+                          <polygon points="33,17 20,23.5 20,33 33,26.5" fill="none" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="20,10.5 33,17 20,23.5 7,17" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.45" />
                         </svg>
                       )}
-                      {c.icon === "clay" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <path d="M6 18L18 6" stroke="currentColor" stroke-width="1.6" />
+                      {c.icon === "chat-thread" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="22,20 35,26 22,33 9,26" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.35" />
+                          <g class="iso-ic-lift">
+                            <polygon points="18,9 32,16 19,23 5,16" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4" />
+                            <polyline points="15,16 18.5,18 24,14" fill="none" stroke="currentColor" stroke-width="1.5" />
+                          </g>
                         </svg>
                       )}
-                      {c.icon === "hubspot" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <circle cx="18.5" cy="6.5" r="2" fill="currentColor" />
-                          <circle cx="5.5" cy="17.5" r="2" fill="currentColor" />
-                          <path d="M14.4 9.8l2.8-2.2M9.6 14.2l-2.8 2.2" stroke="currentColor" stroke-width="1.6" />
+                      {c.icon === "webhook" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="8,12 32,12 24,23 24,32 16,29 16,23" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+                          <polygon class="iso-ic-lift" points="20,6 27,9.5 20,13 13,9.5" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.4" />
                         </svg>
                       )}
-                      {c.icon === "github" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <circle cx="7" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <circle cx="7" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <circle cx="17" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <path d="M7 8.2v7.6M9.2 6h4.3c2 0 3.5 1.5 3.5 3.8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      {c.icon === "crm-graph" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <line x1="12" y1="26" x2="20" y2="15" stroke="currentColor" stroke-width="1.35" />
+                          <line x1="28" y1="26" x2="20" y2="15" stroke="currentColor" stroke-width="1.35" />
+                          <polygon points="12,22 18,25 12,28 6,25" fill="none" stroke="currentColor" stroke-width="1.35" />
+                          <polygon points="28,22 34,25 28,28 22,25" fill="none" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="20,9 28,13 20,17 12,13" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.45" />
                         </svg>
                       )}
-                      {c.icon === "linear" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <path d="M5.5 14.5l4 4M4.8 10.5l8.7 8.7M8 6.5l9.5 9.5" stroke="currentColor" stroke-width="1.5" />
+                      {c.icon === "git-branch" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <path d="M12,12 v16 M12,18 c8,0 16,2 16,8" fill="none" stroke="currentColor" stroke-width="1.45" />
+                          <polygon points="12,8 17,10.5 12,13 7,10.5" fill="none" stroke="currentColor" stroke-width="1.35" />
+                          <polygon points="12,26 17,28.5 12,31 7,28.5" fill="none" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="28,23 34,26 28,29 22,26" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.4" />
                         </svg>
                       )}
-                      {c.icon === "jira" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <path d="M6 12l6-6 6 6-6 6-6-6Z" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <path d="M9.5 12L12 9.5 14.5 12 12 14.5 9.5 12Z" fill="currentColor" />
+                      {c.icon === "issue-queue" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="20,23 34,29 20,35 6,29" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.3" />
+                          <polygon points="20,17 34,23 20,29 6,23" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.3" />
+                          <polygon class="iso-ic-lift" points="20,9 34,15 20,21 6,15" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.45" />
                         </svg>
                       )}
-                      {c.icon === "mail" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <rect x="3.5" y="6" width="17" height="12" fill="none" stroke="currentColor" stroke-width="1.6" />
-                          <path d="M3.5 7l8.5 6 8.5-6" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      {c.icon === "mail-oauth" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="6,17 20,24 34,17 34,29 20,34 6,29" fill="currentColor" fill-opacity="0.09" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+                          <polygon class="iso-ic-lift" points="20,9 34,17 20,23 6,17" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
                         </svg>
                       )}
-                      {c.icon === "zendesk" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <polygon points="4,6 11,6 4,18" fill="currentColor" />
-                          <polygon points="20,18 13,18 20,6" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      {c.icon === "web-diff" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="16,11 29,17 17,25 4,19" fill="currentColor" fill-opacity="0.09" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="24,16 36,22 24,30 12,24" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.45" />
                         </svg>
                       )}
-                      {c.icon === "stripe" && (
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                          <polygon points="4,8 20,4.5 20,16 4,19.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      {c.icon === "ad-metrics" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="20,24 35,30 20,36 5,30" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+                          <rect x="11" y="19" width="4.5" height="9" fill="none" stroke="currentColor" stroke-width="1.35" />
+                          <rect x="18" y="14" width="4.5" height="14" fill="none" stroke="currentColor" stroke-width="1.35" />
+                          <rect class="iso-ic-lift" x="25" y="9" width="5" height="19" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.45" />
+                        </svg>
+                      )}
+                      {c.icon === "vector-cube" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="8,16 20,22 20,34 8,28" fill="none" stroke="currentColor" stroke-width="1.35" />
+                          <polygon points="32,16 20,22 20,34 32,28" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="20,10 32,16 20,22 8,16" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.45" />
+                          <circle cx="20" cy="22" r="2.2" fill="currentColor" />
+                        </svg>
+                      )}
+                      {c.icon === "nosql-shards" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="12,22 20,26 12,30 4,26" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.35" />
+                          <polygon points="28,22 36,26 28,30 20,26" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="20,11 29,15.5 20,20 11,15.5" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.45" />
+                        </svg>
+                      )}
+                      {c.icon === "object-bucket" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="7,17 20,23 33,17 30,31 20,35 10,31" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+                          <polygon class="iso-ic-lift" points="20,10 33,16 20,22 7,16" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.45" />
+                        </svg>
+                      )}
+                      {c.icon === "token-compress" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <line x1="20" y1="6" x2="20" y2="13" stroke="currentColor" stroke-width="1.5" />
+                          <polyline points="16.5,10.5 20,14 23.5,10.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+                          <polygon class="iso-ic-lift" points="20,17 33,23 20,29 7,23" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.45" />
+                          <line x1="11" y1="33" x2="29" y2="33" stroke="currentColor" stroke-width="1.4" />
+                        </svg>
+                      )}
+                      {c.icon === "teamwork-mesh" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="11,12 18,15.5 11,19 4,15.5" fill="none" stroke="currentColor" stroke-width="1.3" />
+                          <polygon points="29,12 36,15.5 29,19 22,15.5" fill="none" stroke="currentColor" stroke-width="1.3" />
+                          <polygon class="iso-ic-lift" points="20,21 30,26 20,31 10,26" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.45" />
+                          <path d="M14,17.5 L18,22 M26,17.5 L22,22" stroke="currentColor" stroke-width="1.35" />
+                        </svg>
+                      )}
+                      {c.icon === "bot-bridge" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="11,16 18,20 11,24 4,20" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="29,16 36,20 29,24 22,20" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.45" />
+                          <path d="M15,17 Q20,10 25,17" fill="none" stroke="currentColor" stroke-width="1.5" />
+                        </svg>
+                      )}
+                      {c.icon === "judge-scale" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon class="iso-ic-lift" points="20,7 31,14 31,24 20,33 9,24 9,14" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" />
+                          <polyline points="15,20 18.5,23.5 25.5,16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      )}
+                      {c.icon === "browser-cu" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="19,10 34,17 19,26 4,19" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="24,20 28,33 30.5,28 35,26.5" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+                        </svg>
+                      )}
+                      {c.icon === "swarm-fanout" && (
+                        <svg viewBox="0 0 40 40" width="28" height="28">
+                          <polygon points="10,16 16,19.5 10,23 4,19.5" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.35" />
+                          <path d="M16,19.5 L26,11 M16,19.5 L27,19.5 M16,19.5 L26,28" stroke="currentColor" stroke-width="1.3" />
+                          <polygon class="iso-ic-lift" points="31,8.5 36,11 31,13.5 26,11" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="31,17 36,19.5 31,22 26,19.5" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.35" />
+                          <polygon class="iso-ic-lift" points="31,25.5 36,28 31,30.5 26,28" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.35" />
                         </svg>
                       )}
                     </span>
@@ -6417,6 +6958,24 @@ try {
           </div>
 
           <div class="ledger-inspector" id="stack-cmd-dock">
+            <div class="ledger-dock-bar">
+              <div class="ledger-dock-selected">
+                <span class="ledger-dock-iso" id="stack-active-iso" aria-hidden="true">
+                  <svg viewBox="0 0 40 40" width="22" height="22">
+                    <polygon points="12,18 20,22 12,26 4,22" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.4" />
+                    <polygon points="28,12 36,16 28,20 20,16" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4" />
+                    <line x1="16" y1="20" x2="24" y2="17" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2" />
+                  </svg>
+                </span>
+                <span>
+                  <span class="ledger-dock-title" id="stack-active-name">Local MCP Sync</span>
+                  <span class="ledger-dock-mode"> &middot; <span id="stack-active-mode">1-click import</span></span>
+                </span>
+              </div>
+              <button type="button" class="tab-btn" id="stack-filter-same-btn" data-target-cat="mcp">
+                Show similar (MCP, Bots &amp; Judges)
+              </button>
+            </div>
             <div class="ledger-inspector-pane">
               <div class="deploy-pane-head">
                 <span class="deploy-pane-label">Ask in Claude, Codex, or Gemini</span>
@@ -8355,15 +8914,43 @@ try {
           });
         });
 
-        // 9. Signal & Integration Ledger (select cell -> update Chat Prompt + CLI inspector + category/search filter)
+        // 9. Signal & Integration Ledger (select cell -> update active isometric module + Chat Prompt + CLI inspector + category/search filter)
         const allLedgerCells = Array.from(document.querySelectorAll("#connector-grid .ledger-cell"));
         const stackPromptCode = document.getElementById("stack-prompt-code");
         const stackCmdCode = document.getElementById("stack-cmd-code");
+        const stackActiveIso = document.getElementById("stack-active-iso");
+        const stackActiveName = document.getElementById("stack-active-name");
+        const stackActiveMode = document.getElementById("stack-active-mode");
+        const stackFilterSameBtn = document.getElementById("stack-filter-same-btn");
+        const stackCmdDock = document.getElementById("stack-cmd-dock");
+        const catLabels = {
+          inbound: "Inbound APIs",
+          sql: "Databases & Memory",
+          outbound: "Digests & Hooks",
+          mcp: "MCP, Bots & Judges",
+        };
+        function updateSameCatBtnLabel(cat) {
+          if (!stackFilterSameBtn) return;
+          const label = catLabels[cat] || cat;
+          stackFilterSameBtn.setAttribute("data-target-cat", cat);
+          stackFilterSameBtn.textContent =
+            activeCat === cat ? "Show all 30 connectors" : `Show similar (${label})`;
+        }
         allLedgerCells.forEach((cell) => {
           cell.addEventListener("click", () => {
             const promptTxt = cell.getAttribute("data-stack-prompt") || "";
             const cmd = cell.getAttribute("data-stack-cmd") || "";
+            const nameTxt = cell.getAttribute("data-stack-name") || "";
+            const modeTxt = cell.querySelector(".ledger-mode")?.textContent || "";
+            const cat = cell.getAttribute("data-category") || "mcp";
+            const svgEl = cell.querySelector(".ledger-icon svg");
             allLedgerCells.forEach((c) => c.setAttribute("aria-selected", c === cell ? "true" : "false"));
+            if (stackActiveIso && svgEl) {
+              stackActiveIso.innerHTML = svgEl.outerHTML;
+            }
+            if (stackActiveName && nameTxt) stackActiveName.textContent = nameTxt;
+            if (stackActiveMode && modeTxt) stackActiveMode.textContent = modeTxt;
+            updateSameCatBtnLabel(cat);
             if (stackPromptCode && promptTxt) {
               stackPromptCode.textContent = promptTxt;
               replayAnimation(stackPromptCode, "cmd-animate");
@@ -8371,6 +8958,13 @@ try {
             if (stackCmdCode && cmd) {
               stackCmdCode.textContent = cmd;
               replayAnimation(stackCmdCode, "cmd-animate");
+            }
+            if (stackCmdDock && window.innerWidth < 780) {
+              const dockRect = stackCmdDock.getBoundingClientRect();
+              if (dockRect.top > window.innerHeight - 60) {
+                const reduced = rootEl.getAttribute("data-motion") === "paused";
+                stackCmdDock.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+              }
             }
           });
         });
@@ -8405,8 +8999,20 @@ try {
             activeCat = btn.getAttribute("data-cat") || "all";
             filterBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
             applyConnectorFilter();
+            if (stackFilterSameBtn) {
+              const curCat = stackFilterSameBtn.getAttribute("data-target-cat") || "mcp";
+              updateSameCatBtnLabel(curCat);
+            }
           });
         });
+        if (stackFilterSameBtn) {
+          stackFilterSameBtn.addEventListener("click", () => {
+            const targetCat = stackFilterSameBtn.getAttribute("data-target-cat") || "mcp";
+            const nextCat = activeCat === targetCat ? "all" : targetCat;
+            const matchingBtn = filterBtns.find((b) => b.getAttribute("data-cat") === nextCat);
+            if (matchingBtn) matchingBtn.click();
+          });
+        }
         if (searchInput) {
           searchInput.addEventListener("input", applyConnectorFilter);
         }

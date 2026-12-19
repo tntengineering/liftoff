@@ -292,12 +292,17 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       "Band 3 must render live animated Console walkthroughs instead of static screenshot SVG imports",
     );
     assert.ok(landingAstro.includes("Run your AI agents 24/7 on any cloud. Zero API token bills."));
+    assert.ok(landingAstro.includes('id="surf-tab-chat"'), "Band 3 must include pure Chat-only walkthrough tab");
+    assert.ok(landingAstro.includes('id="wt-stage-chat"'), "Band 3 must include pure Chat-only walkthrough stage");
     assert.ok(landingAstro.includes('id="wt-stage-team"'));
     assert.ok(landingAstro.includes('id="wt-stage-failover"'));
     assert.ok(landingAstro.includes('id="wt-stage-mcp"'));
     assert.ok(landingAstro.includes('id="wt-stage-setup"'));
     assert.ok(landingAstro.includes('id="wt-stage-computer"'), "Band 3 must include interactive Computer Use walkthrough stage");
     assert.ok(landingAstro.includes('id="surf-tab-computer"'), "Band 3 must include Computer-use browser tab");
+    assert.ok(landingAstro.includes('class="outgrow-grid"'), "Band 4 must render high-conviction .outgrow-grid proof cards");
+    assert.ok(landingAstro.includes('id="stack-active-iso"'), "Integration dock must mirror active card's functional isometric icon");
+    assert.ok(landingAstro.includes('id="stack-filter-same-btn"'), "Integration dock must provide functional category filter action");
     assert.ok(landingAstro.includes('class="wt-camera"'));
     assert.ok(landingAstro.includes('class="wt-pointer-rig"'));
     assert.ok(landingAstro.includes('class="wt-replay-btn"'));

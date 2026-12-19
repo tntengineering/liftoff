@@ -384,8 +384,9 @@ jobs:
                 }
               }
 
-              // Product surface tabs switch live animated Console walkthrough panels + replay button works
+              // Product surface tabs switch live animated Chat-only & Console walkthrough panels + replay button works
               for (const [tabSel, panelSel, stageSel] of [
+                ["#surf-tab-chat", "#surf-panel-chat", "#wt-stage-chat"],
                 ["#surf-tab-team", "#surf-panel-team", "#wt-stage-team"],
                 ["#surf-tab-failover", "#surf-panel-failover", "#wt-stage-failover"],
                 ["#surf-tab-mcp", "#surf-panel-mcp", "#wt-stage-mcp"],
@@ -403,20 +404,58 @@ jobs:
                 }
                 await page.click(`${panelSel} .wt-replay-btn`);
               }
-              await page.click("#surf-tab-team");
+              await page.click("#surf-tab-chat");
 
-              // Original integration ledger cell selection (updates both Chat Prompt + CLI command) + search + empty state
+              // Verify Band 4 outgrow proof grid (4 cards contrasting scheduled chat sessions vs LiftOff)
+              const outgrowCount = await page.$$eval("#comparison-section .outgrow-card", (els) => els.length);
+              if (outgrowCount !== 4) {
+                throw new Error(`Expected 4 .outgrow-card proof cards in #comparison-section, got ${outgrowCount}`);
+              }
+
+              // Integration ledger: spacious padding + functional 3D isometric icons + live dock mirror + category filter toggle
+              const ledgerCardAudit = await page.evaluate(() => {
+                const cells = Array.from(document.querySelectorAll("#connector-grid .ledger-cell"));
+                const first = cells[0]?.getBoundingClientRect();
+                const cs = cells[0] ? getComputedStyle(cells[0]) : null;
+                const isoCount = document.querySelectorAll("#connector-grid .ledger-cell .ledger-icon svg .iso-ic-lift").length;
+                return {
+                  count: cells.length,
+                  isoCount,
+                  minH: first ? Math.round(first.height) : 0,
+                  padTop: cs ? Number.parseFloat(cs.paddingTop) : 0,
+                  padLeft: cs ? Number.parseFloat(cs.paddingLeft) : 0,
+                };
+              });
+              if (
+                ledgerCardAudit.count !== 30 ||
+                ledgerCardAudit.isoCount < 30 ||
+                ledgerCardAudit.minH < 104 ||
+                ledgerCardAudit.padTop < 22 ||
+                ledgerCardAudit.padLeft < 22
+              ) {
+                throw new Error(`Integration ledger spacious padding / isometric icon audit failed: ${JSON.stringify(ledgerCardAudit)}`);
+              }
               await page.click('#connector-grid .ledger-cell[data-stack-name="PostgreSQL"]');
               const stackPromptTxt = await page.textContent("#stack-prompt-code");
               const stackCmdTxt = await page.textContent("#stack-cmd-code");
+              const stackActiveNameTxt = await page.textContent("#stack-active-name");
+              const hasActiveIsoSvg = Boolean(await page.$("#stack-active-iso svg ellipse.iso-ic-lift"));
               if (
                 !stackPromptTxt ||
                 !stackPromptTxt.includes("PostgreSQL") ||
                 !stackCmdTxt ||
-                !stackCmdTxt.includes("liftoff db-sync --engine postgres")
+                !stackCmdTxt.includes("liftoff db-sync --engine postgres") ||
+                stackActiveNameTxt?.trim() !== "PostgreSQL" ||
+                !hasActiveIsoSvg
               ) {
-                throw new Error(`Expected clicking PostgreSQL ledger cell to update prompt & CLI, got: prompt=${stackPromptTxt}, cmd=${stackCmdTxt}`);
+                throw new Error(`Expected clicking PostgreSQL ledger cell to update isometric dock, prompt & CLI, got: name=${stackActiveNameTxt}, iso=${hasActiveIsoSvg}, prompt=${stackPromptTxt}, cmd=${stackCmdTxt}`);
               }
+              await page.click("#stack-filter-same-btn");
+              const sqlVisibleCount = await page.$$eval("#connector-grid .conn-cell:not([hidden])", (els) => els.length);
+              if (sqlVisibleCount < 4 || sqlVisibleCount >= 30) {
+                throw new Error(`Expected #stack-filter-same-btn to filter to SQL/memory connectors, got ${sqlVisibleCount}`);
+              }
+              await page.click("#stack-filter-same-btn");
               await page.fill("#connector-search", "zzzz-nonexistent-xyz");
               const emptyVisible = await page.isVisible("#connector-empty");
               if (!emptyVisible) throw new Error("Connector empty state did not display");
