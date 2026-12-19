@@ -38,6 +38,7 @@ jobs:
           cp docs/assets/*.svg website/src/assets/
           cp docs/assets/*.svg website/public/assets/
           cp llms.txt website/public/llms.txt
+          cp llms-full.txt website/public/llms-full.txt
           cp install.sh website/public/install.sh
           cd website
           npm install --no-audit --no-fund
@@ -205,6 +206,41 @@ jobs:
               });
               if (ogDims.w !== 1200 || ogDims.h !== 630) {
                 throw new Error(`Expected 1200x630 og-preview.png, got ${ogDims.w}x${ogDims.h}`);
+              }
+
+              // Verify llms.txt, llms-full.txt, and "Ask AI about LiftOff" 5-assistant widget
+              const llmsRes = await fetch("http://127.0.0.1:4321/liftoff/llms.txt");
+              const llmsFullRes = await fetch("http://127.0.0.1:4321/liftoff/llms-full.txt");
+              const llmsFullBody = await llmsFullRes.text();
+              if (llmsRes.status !== 200 || llmsFullRes.status !== 200 || !llmsFullBody.includes("@tntgrowth/liftoff")) {
+                throw new Error(`Expected 200 for llms.txt and llms-full.txt, got llms=${llmsRes.status}, llmsFull=${llmsFullRes.status}`);
+              }
+              const askAiCheck = await page.evaluate(() => {
+                const widget = document.getElementById("ask-ai-widget");
+                const label = document.getElementById("ask-ai-label")?.textContent?.trim() || "";
+                const links = Array.from(document.querySelectorAll("#ask-ai-widget a.ask-ai-link"));
+                return {
+                  exists: Boolean(widget),
+                  label,
+                  items: links.map((a) => {
+                    const rect = a.getBoundingClientRect();
+                    return {
+                      id: a.id,
+                      href: a.getAttribute("href") || "",
+                      ariaLabel: a.getAttribute("aria-label") || "",
+                      w: Math.round(rect.width),
+                      h: Math.round(rect.height),
+                    };
+                  }),
+                };
+              });
+              if (
+                !askAiCheck.exists ||
+                askAiCheck.label !== "Ask AI about LiftOff" ||
+                askAiCheck.items.length !== 5 ||
+                askAiCheck.items.some((i) => i.w < 44 || i.h < 44 || !i.ariaLabel || !i.href.includes("llms-full.txt"))
+              ) {
+                throw new Error(`Ask AI widget verification failed: ${JSON.stringify(askAiCheck)}`);
               }
 
               // Verify all <img> tags use content-hashed /_astro/ URLs (cache-busted)

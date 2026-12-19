@@ -306,6 +306,19 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('for="lead-notes"'));
     assert.ok(landingAstro.includes(".kinetic-heading"), "Landing page must include E2B-style kinetic heading masks");
     assert.ok(landingAstro.includes(".hw-mask"));
+    assert.ok(landingAstro.includes('id="ask-ai-widget"'), "Landing page must include Ask AI about LiftOff widget");
+    assert.ok(landingAstro.includes("https://chatgpt.com/?q="));
+    assert.ok(landingAstro.includes("https://claude.ai/new?q="));
+    assert.ok(landingAstro.includes("https://www.perplexity.ai/search?q="));
+    assert.ok(landingAstro.includes("https://www.google.com/search?udm=50&q="));
+    assert.ok(landingAstro.includes("https://grok.com/?q="));
+
+    const llmsTxt = fs.readFileSync(path.join(root, "llms.txt"), "utf8");
+    const llmsFullTxt = fs.readFileSync(path.join(root, "llms-full.txt"), "utf8");
+    assert.ok(!llmsTxt.includes("\u2014"), "llms.txt must not contain em-dashes (R-02)");
+    assert.ok(!llmsFullTxt.includes("\u2014"), "llms-full.txt must not contain em-dashes (R-02)");
+    assert.ok(llmsFullTxt.includes("@tntgrowth/liftoff"), "llms-full.txt must reference @tntgrowth/liftoff");
+    assert.ok(fs.existsSync(path.join(root, "website", "public", "llms-full.txt")));
 
     const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
     assert.ok(imgTags.length >= 14);
