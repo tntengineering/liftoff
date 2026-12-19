@@ -518,6 +518,7 @@ jobs:
               }
               await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
               await page.click('.iso-layer-btn[data-layer="mid"]');
+              await page.waitForTimeout(280);
               if ((await page.getAttribute("#iso-stage", "data-focus")) !== "mid") {
                 throw new Error("Isometric layer focus did not activate");
               }
