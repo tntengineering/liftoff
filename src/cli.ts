@@ -135,6 +135,11 @@ import {
   assertValidTeamCli,
   runCrossCliTeamwork,
 } from "./agent/teamwork.ts";
+import {
+  configureSpecialtyJudge,
+  evaluateWithSpecialtyJudge,
+  SPECIALTY_JUDGE_CATALOG,
+} from "./agent/specialty-judges.ts";
 import { createStorageAdapter, STORAGE_KEYS } from "./storage/index.ts";
 
 const HELP_TEXT = `
@@ -158,7 +163,8 @@ Easy Onboarding & Day-2 Commands:
   persistence <subcmd>  Choose or add persistence (sqlite | r2 | gcs | postgres | turso | mysql | cosmosdb | mongodb | dynamodb | redis | qdrant | mem0)
                         Works upfront (--persistence <id> on init/create) or after the fact (list | add <id> | provision <id> | backfill)
   token-saver [mode]    Toggle Caveman token-saving compression (off | lite | caveman | ultra) to stretch subscription limits 3-4x
-  teamwork "<prompt>"   Cross-CLI multi-agent teamwork across Claude, Gemini, Codex, and Ollama (--save to schedule 24/7)
+  teamwork "<prompt>"   Cross-CLI multi-agent teamwork across Claude, Gemini, Codex, Grok, Muse & Ollama (--save)
+  judge <subcommand>    Configure or run fast System-1 Specialty Judges (gemini-decision-2 | jev | shieldgemma:2b | llama-guard3:1b)
   reply "<message>"     Two-way reply handler: Approve [act-id], Dismiss [act-id], Assign <id> to @owner, or Learn: <rule>
   create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
@@ -253,6 +259,8 @@ async function cmdDoctor(overrides: Partial<NodeJS.ProcessEnv>): Promise<void> {
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
     "GOOGLE_GENAI_USE_VERTEXAI",
+    "XAI_API_KEY",
+    "META_API_KEY",
   ].filter((k) => Boolean(process.env[k]?.trim()));
   if (apiKeysPresent.length > 0) {
     console.log(
@@ -657,6 +665,9 @@ async function main(): Promise<void> {
       researcher: { type: "string" },
       implementer: { type: "string" },
       reviewer: { type: "string" },
+      threshold: { type: "string" },
+      endpoint: { type: "string" },
+      candidate: { type: "string" },
       save: { type: "boolean", default: false },
       "terse-alerts": { type: "boolean", default: false },
       "install-skill": { type: "boolean", default: false },
@@ -1171,6 +1182,52 @@ async function main(): Promise<void> {
       console.log(JSON.stringify(res, null, 2));
       break;
     }
+    case "judge": {
+      const sub = (positionals[1] ?? "list").trim().toLowerCase();
+      if (sub === "list") {
+        console.log(JSON.stringify({ judges: SPECIALTY_JUDGE_CATALOG }, null, 2));
+        break;
+      }
+      if (sub === "eval" || sub === "evaluate") {
+        const rubricText =
+          values.rule?.trim() ||
+          (fs.existsSync(path.join(process.cwd(), "agent", "RUBRIC.md"))
+            ? fs.readFileSync(path.join(process.cwd(), "agent", "RUBRIC.md"), "utf8")
+            : "Verify factual citations and flag operational risk.");
+        const candidateText =
+          values.candidate?.trim() || positionals.slice(2).join(" ").trim() || "Sample item [ev-101]";
+        const verdict = await evaluateWithSpecialtyJudge({
+          repoDir: process.cwd(),
+          model: values.engine,
+          rubric: rubricText,
+          candidateText,
+          threshold: values.threshold ? Number.parseFloat(values.threshold) : undefined,
+          endpoint: values.endpoint,
+          apiKey: values["api-key"],
+          dryRun: values["dry-run"] ?? false,
+        });
+        console.log(JSON.stringify(verdict, null, 2));
+        break;
+      }
+      const targetModel =
+        sub === "set" || sub === "use" || sub === "configure"
+          ? positionals[2] ?? ""
+          : sub;
+      const configured = configureSpecialtyJudge({
+        repoDir: process.cwd(),
+        model: targetModel,
+        threshold: values.threshold ? Number.parseFloat(values.threshold) : undefined,
+        endpoint: values.endpoint,
+        apiKey: values["api-key"],
+        autoInstall: values.install ?? false,
+        wireAsTeamJudge: values.save ?? true,
+        sshTarget: values.ssh,
+        gcpVm: values.gcp ?? false,
+        dryRun: values["dry-run"] ?? false,
+      });
+      console.log(JSON.stringify(configured, null, 2));
+      break;
+    }
     case "setup": {
       const config = loadConfig({
         ...overrides,
@@ -1257,7 +1314,11 @@ async function main(): Promise<void> {
         values.mcp ||
         provider === "notion" ||
         provider === "gdrive" ||
-        provider === "stripe"
+        provider === "stripe" ||
+        provider === "claude-duet" ||
+        provider === "dots" ||
+        provider === "grok" ||
+        provider === "muse"
       ) {
         const { mcpJsonPath, preset } = enableMcpPreset(
           config.repoDir,

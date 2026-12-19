@@ -13,6 +13,8 @@ const VALID_CLIS: readonly CliProvider[] = [
   "claude",
   "codex",
   "gemini",
+  "grok",
+  "muse",
   "ollama",
   "openai-compat",
   "opencode",

@@ -19,6 +19,8 @@ const SUPPORTED_TEAM_CLIS: readonly CliProvider[] = [
   "claude",
   "codex",
   "gemini",
+  "grok",
+  "muse",
   "ollama",
   "openai-compat",
   "opencode",
@@ -31,6 +33,8 @@ function matchCliToken(word: string): CliProvider | undefined {
   if (lower === "claude" || lower === "anthropic") return "claude";
   if (lower === "codex" || lower === "openai" || lower === "gpt" || lower === "chatgpt") return "codex";
   if (lower === "gemini" || lower === "google") return "gemini";
+  if (lower === "grok" || lower === "xai") return "grok";
+  if (lower === "muse" || lower === "meta") return "muse";
   if (lower === "ollama" || lower === "llama" || lower === "qwen") return "ollama";
   if (lower === "opencode") return "opencode";
   if (lower === "agy" || lower === "antigravity") return "agy";

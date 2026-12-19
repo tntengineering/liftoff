@@ -81,6 +81,11 @@ import {
   assertValidTeamCli,
   runCrossCliTeamwork,
 } from "../agent/teamwork.ts";
+import {
+  configureSpecialtyJudge,
+  evaluateWithSpecialtyJudge,
+  SPECIALTY_JUDGE_CATALOG,
+} from "../agent/specialty-judges.ts";
 
 const MCP_PROTOCOL_VERSION = "2024-11-05";
 const SYNC_TTL_MS = 45_000;
@@ -823,7 +828,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_teamwork",
       description:
-        "Cross-CLI multi-agent teamwork orchestrator: lets a user inside Gemini, Claude, or Codex dispatch a 3-stage `Orchestrator -> Specialists -> QA Reviewer` run across multiple AI CLIs (`claude`, `gemini`, `codex`, `ollama`) sharing one SQLite database, and optionally save the team for 24/7 cloud runs.",
+        "Cross-CLI multi-agent teamwork orchestrator: lets a user inside Gemini, Claude, Codex, Grok, or Muse dispatch a 3-stage `Orchestrator -> Specialists -> QA Reviewer` run across multiple AI CLIs (`claude`, `gemini`, `codex`, `grok`, `muse`, `ollama`) sharing one SQLite database, and optionally save the team for 24/7 cloud runs.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -834,7 +839,7 @@ export const LIFTOFF_MCP_TOOLS = [
             description:
               "Plain-English task and optional role assignments (e.g. 'Have Claude plan the campaign audit, Gemini research landing pages, and Codex check tracking scripts').",
           },
-          orchestrator_cli: { type: "string", description: "Optional CLI override (claude | gemini | codex | ollama)." },
+          orchestrator_cli: { type: "string", description: "Optional CLI override (claude | gemini | codex | grok | muse | ollama)." },
           researcher_cli: { type: "string", description: "Optional researcher CLI override." },
           implementer_cli: { type: "string", description: "Optional implementer CLI override." },
           reviewer_cli: { type: "string", description: "Optional QA reviewer CLI override." },
@@ -846,6 +851,45 @@ export const LIFTOFF_MCP_TOOLS = [
             type: "boolean",
             description: "Preview parsed cross-CLI role assignments without spawning subprocesses.",
           },
+          agent: { type: "string", description: "Optional agent slug." },
+        },
+      },
+    },
+    {
+      name: "liftoff_configure_judge",
+      description:
+        "Configures, auto-installs, or evaluates fast System-1 Specialty Judge & Safety Models (`gemini-decision-2`, `jev`, `shieldgemma:2b`, `llama-guard3:1b`, `bge-reranker`, `qwen2.5-vl:3b`, or any custom Ollama/HTTP judge) alongside your primary Gemini, Claude, Codex, Grok, or Muse agent.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["list", "configure", "evaluate"],
+            description: "Defaults to `list`.",
+          },
+          model: {
+            type: "string",
+            description:
+              "Specialty judge ID: `gemini-decision-2`, `jev`, `shieldgemma:2b`, `llama-guard3:1b`, `bge-reranker`, `qwen2.5-vl:3b`, or `ollama:<tag>`.",
+          },
+          threshold: {
+            type: "number",
+            description: "Calibrated pass confidence threshold between 0 and 1 (default 0.75).",
+          },
+          endpoint: { type: "string", description: "Optional custom HTTPS endpoint." },
+          api_key: { type: "string", description: "Optional API key saved to mode-0600 .secrets.env." },
+          auto_install: {
+            type: "boolean",
+            description: "Auto-install open-weight Ollama judge model on the host when true.",
+          },
+          wire_as_team_judge: {
+            type: "boolean",
+            description: "Wire this model into agent/team.json reviewer role (default true).",
+          },
+          rubric: { type: "string", description: "Rubric text when action is `evaluate`." },
+          candidate_text: { type: "string", description: "Candidate output to score when action is `evaluate`." },
+          dry_run: { type: "boolean", description: "Run offline dry-run preview without external calls." },
           agent: { type: "string", description: "Optional agent slug." },
         },
       },
@@ -1285,7 +1329,11 @@ export async function executeLiftoffMcpTool(
               ? `CODEX_HOME="${dir}" codex login --device-auth`
               : cliPart === "gemini"
                 ? `GEMINI_CLI_HOME="${dir}" gemini`
-                : `CLAUDE_CONFIG_DIR="${dir}" claude auth login`,
+                : cliPart === "grok"
+                  ? `GROK_HOME="${dir}" grok login`
+                  : cliPart === "muse"
+                    ? `MUSE_HOME="${dir}" muse login`
+                    : `CLAUDE_CONFIG_DIR="${dir}" claude auth login`,
         });
       }
 
@@ -1825,6 +1873,44 @@ export async function executeLiftoffMcpTool(
         dryRun: Boolean(args.dry_run),
       });
       return mcpTextResult(res);
+    }
+
+    if (toolName === "liftoff_configure_judge") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const act = typeof args.action === "string" ? args.action : "list";
+      if (act === "list") {
+        return mcpTextResult({ judges: SPECIALTY_JUDGE_CATALOG });
+      }
+      if (act === "evaluate") {
+        const verdict = await evaluateWithSpecialtyJudge({
+          repoDir,
+          model: typeof args.model === "string" ? args.model : undefined,
+          rubric:
+            typeof args.rubric === "string" && args.rubric.trim()
+              ? args.rubric
+              : "Verify factual citations and flag operational risk.",
+          candidateText: String(args.candidate_text ?? "Sample output [ev-101]"),
+          threshold: typeof args.threshold === "number" ? args.threshold : undefined,
+          endpoint: typeof args.endpoint === "string" ? args.endpoint : undefined,
+          apiKey: typeof args.api_key === "string" ? args.api_key : undefined,
+          dryRun: Boolean(args.dry_run),
+        });
+        return mcpTextResult(verdict);
+      }
+      const configured = configureSpecialtyJudge({
+        repoDir,
+        model: String(args.model ?? "gemini-decision-2"),
+        threshold: typeof args.threshold === "number" ? args.threshold : undefined,
+        endpoint: typeof args.endpoint === "string" ? args.endpoint : undefined,
+        apiKey: typeof args.api_key === "string" ? args.api_key : undefined,
+        autoInstall: Boolean(args.auto_install),
+        wireAsTeamJudge: args.wire_as_team_judge === undefined ? true : Boolean(args.wire_as_team_judge),
+        dryRun: Boolean(args.dry_run),
+      });
+      return mcpTextResult(configured);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

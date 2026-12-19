@@ -8,7 +8,14 @@ import { describe, it } from "node:test";
 import { collectConfiguredConnectorSignals, enableMcpPreset, saveConnectorsConfig } from "../src/agent/connectors.ts";
 import { buildEffectiveRubricAndContext } from "../src/agent/memory.ts";
 import { parseCrossCliTeamworkSpec, runCrossCliTeamwork } from "../src/agent/teamwork.ts";
+import {
+  configureSpecialtyJudge,
+  evaluateWithSpecialtyJudge,
+  SPECIALTY_JUDGE_CATALOG,
+} from "../src/agent/specialty-judges.ts";
 import { setAgentTokenSaverMode } from "../src/agent/token-saver.ts";
+import { parseAccountCandidateTarget } from "../src/cli-runner/accounts.ts";
+import { buildSubscriptionSafeEnv } from "../src/cli-runner/executor.ts";
 import { collectWebDiffSignals } from "../src/agent/web-watcher.ts";
 import { loadConfig } from "../src/config.ts";
 import { handleMcpJsonRpcMessage } from "../src/mcp/server.ts";
@@ -621,12 +628,66 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
       assert.equal(twDry.teamSpec.orchestrator.cli, "gemini");
       assert.ok(twDry.savedTeamFile && fs.existsSync(twDry.savedTeamFile));
 
-      // 5. Marketing MCP presets (google-ads, meta-ads, ga4, ctm) write cleanly
+      // 5. Marketing & Bot-Bridge MCP presets (google-ads, meta-ads, ga4, ctm, claude-duet, dots, grok, muse) write cleanly
       const wsDir = path.join(tmpRepo, "agent", "workspace");
-      for (const preset of ["google-ads", "meta-ads", "ga4", "ctm"]) {
+      for (const preset of ["google-ads", "meta-ads", "ga4", "ctm", "claude-duet", "dots", "grok", "muse"]) {
         const mcpRes = enableMcpPreset(tmpRepo, wsDir, preset);
         assert.ok(fs.existsSync(mcpRes.mcpJsonPath));
       }
+
+      // 6. Grok & Muse engines + XAI_API_KEY / META_API_KEY stripping + Specialty Judges (Gemini Decision 2, Jev, ShieldGemma)
+      const grokTarget = parseAccountCandidateTarget("grok:supergrok");
+      assert.equal(grokTarget.cli, "grok");
+      assert.equal(grokTarget.accountProfile, "supergrok");
+      const museTarget = parseAccountCandidateTarget("muse:team");
+      assert.equal(museTarget.cli, "muse");
+      assert.equal(museTarget.accountProfile, "team");
+
+      const safeEnv = buildSubscriptionSafeEnv({
+        PATH: "/usr/bin",
+        XAI_API_KEY: "xai-test-key",
+        META_API_KEY: "meta-test-key",
+      });
+      assert.equal(safeEnv.XAI_API_KEY, undefined);
+      assert.equal(safeEnv.META_API_KEY, undefined);
+
+      const grokMuseTeam = parseCrossCliTeamworkSpec({
+        prompt: "Have Grok plan the research, Muse implement the code check, and Gemini review",
+      });
+      assert.equal(grokMuseTeam.orchestrator.cli, "grok");
+      assert.equal(grokMuseTeam.implementers.implementer?.cli, "muse");
+      assert.equal(grokMuseTeam.reviewer.cli, "gemini");
+
+      assert.ok(SPECIALTY_JUDGE_CATALOG.some((j) => j.id === "gemini-decision-2"));
+      assert.ok(SPECIALTY_JUDGE_CATALOG.some((j) => j.id === "jev"));
+      const judgeCfg = configureSpecialtyJudge({
+        repoDir: tmpRepo,
+        model: "gemini-decision-2",
+        threshold: 0.8,
+        wireAsTeamJudge: true,
+        dryRun: true,
+      });
+      assert.equal(judgeCfg.descriptor.id, "gemini-decision-2");
+      assert.ok(judgeCfg.teamFilePath && fs.existsSync(judgeCfg.teamFilePath));
+
+      const jevVerdict = await evaluateWithSpecialtyJudge({
+        repoDir: tmpRepo,
+        model: "jev",
+        rubric: "Require [ev-...] citation and zero unverified claims.",
+        candidateText: "Verified campaign pacing normal [ev-404]",
+        threshold: 0.75,
+        dryRun: true,
+      });
+      assert.equal(jevVerdict.verdict, "pass");
+      assert.ok(jevVerdict.confidence >= 0.75);
+
+      const autoJudge = configureSpecialtyJudge({
+        repoDir: tmpRepo,
+        model: "shieldgemma:2b",
+        autoInstall: true,
+        dryRun: true,
+      });
+      assert.equal(autoJudge.installedModel?.model.id, "shieldgemma:2b");
     } finally {
       fs.rmSync(tmpRepo, { recursive: true, force: true });
     }

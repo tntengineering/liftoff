@@ -31,6 +31,8 @@ STRIPPED_API_KEYS = (
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
     "GOOGLE_GENAI_USE_VERTEXAI",
+    "XAI_API_KEY",
+    "META_API_KEY",
 )
 
 METADATA_HOSTS = {
@@ -620,6 +622,23 @@ def main(argv: Optional[List[str]] = None) -> int:
             "prompt": scrub_secrets(prompt_text),
             "roles": {"orchestrator": "claude", "researcher": "gemini", "implementer": "codex", "reviewer": "claude"},
         }, indent=2))
+        return 0
+
+    if cmd == "judge":
+        sub = args[1].strip().lower() if len(args) > 1 else "list"
+        if sub == "list":
+            print(json.dumps({
+                "runtime": "python",
+                "judges": ["gemini-decision-2", "jev", "shieldgemma:2b", "llama-guard3:1b", "bge-reranker", "qwen2.5-vl:3b"],
+            }, indent=2))
+            return 0
+        model = args[2].strip().lower() if sub in {"set", "use"} and len(args) > 2 else sub
+        cfg_path = pathlib.Path.cwd() / "agent.config.env"
+        txt = cfg_path.read_text(encoding="utf-8") if cfg_path.exists() else ""
+        pat = re.compile(r"^#?\s*AGENT_JUDGE_MODEL=.*$", flags=re.M)
+        txt = pat.sub(f'AGENT_JUDGE_MODEL="{model}"', txt) if pat.search(txt) else f'{txt.rstrip()}\nAGENT_JUDGE_MODEL="{model}"\n'
+        cfg_path.write_text(txt.lstrip("\n"), encoding="utf-8")
+        print(json.dumps({"runtime": "python", "judgeModel": model}, indent=2))
         return 0
 
     # Delegate extended UI / MCP studio subcommands to Node CLI when located inside a LiftOff checkout

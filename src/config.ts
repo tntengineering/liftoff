@@ -10,6 +10,8 @@ export type CliProvider =
   | "claude"
   | "codex"
   | "gemini"
+  | "grok"
+  | "muse"
   | "ollama"
   | "openai-compat"
   | "opencode"
@@ -182,6 +184,10 @@ const NON_SECRET_ENV_KEYS = new Set([
   "DYNAMODB_REGION",
   "AGENT_TOKEN_SAVER",
   "AGENT_TERSE_ALERTS",
+  "AGENT_JUDGE_MODEL",
+  "AGENT_JUDGE_PROVIDER",
+  "AGENT_JUDGE_ENDPOINT",
+  "AGENT_JUDGE_THRESHOLD",
   "TURSO_DATABASE_URL",
   "UI_ENABLED",
   "PORT",
@@ -314,6 +320,8 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     "claude",
     "codex",
     "gemini",
+    "grok",
+    "muse",
     "ollama",
     "openai-compat",
     "opencode",

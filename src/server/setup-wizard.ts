@@ -1309,6 +1309,8 @@ export function renderSetupWizardPage(opts: {
                   <option value="claude" ${currentCli === "claude" ? "selected" : ""}>Claude subscription (Pro / Max / Team)</option>
                   <option value="codex" ${currentCli === "codex" ? "selected" : ""}>ChatGPT Codex subscription (Plus / Pro / Team)</option>
                   <option value="gemini" ${currentCli === "gemini" ? "selected" : ""}>Google Gemini subscription (Workspace / AI Pro)</option>
+                  <option value="grok" ${currentCli === "grok" ? "selected" : ""}>xAI Grok Build subscription (SuperGrok / X Premium+)</option>
+                  <option value="muse" ${currentCli === "muse" ? "selected" : ""}>Meta Muse Code subscription (Muse Spark)</option>
                   <option value="ollama" ${currentCli === "ollama" ? "selected" : ""}>Ollama open-weight VM model (qwen3, gemma3, llama3)</option>
                   <option value="openai-compat" ${currentCli === "openai-compat" ? "selected" : ""}>OpenAI-compatible server (vLLM, LM Studio, llama.cpp)</option>
                   <option value="opencode" ${currentCli === "opencode" ? "selected" : ""}>OpenCode CLI</option>

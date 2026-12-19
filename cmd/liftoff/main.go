@@ -28,6 +28,8 @@ var strippedAPIKeys = []string{
 	"GEMINI_API_KEY",
 	"GOOGLE_API_KEY",
 	"GOOGLE_GENAI_USE_VERTEXAI",
+	"XAI_API_KEY",
+	"META_API_KEY",
 }
 
 type cloudTier struct {
@@ -597,6 +599,36 @@ func main() {
 			"prompt":  scrubSecrets(prompt),
 			"roles":   map[string]string{"orchestrator": "claude", "researcher": "gemini", "implementer": "codex", "reviewer": "claude"},
 		}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "judge":
+		sub := "list"
+		if len(os.Args) > 2 {
+			sub = strings.ToLower(strings.TrimSpace(os.Args[2]))
+		}
+		if sub == "list" {
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime": "go",
+				"judges":  []string{"gemini-decision-2", "jev", "shieldgemma:2b", "llama-guard3:1b", "bge-reranker", "qwen2.5-vl:3b"},
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		model := sub
+		if (sub == "set" || sub == "use") && len(os.Args) > 3 {
+			model = strings.ToLower(strings.TrimSpace(os.Args[3]))
+		}
+		cfgPath := "agent.config.env"
+		raw, _ := os.ReadFile(cfgPath)
+		txt := string(raw)
+		re := regexp.MustCompile(`(?m)^#?\s*AGENT_JUDGE_MODEL=.*$`)
+		if re.MatchString(txt) {
+			txt = re.ReplaceAllString(txt, fmt.Sprintf("AGENT_JUDGE_MODEL=%q", model))
+		} else {
+			txt = strings.TrimSpace(txt) + fmt.Sprintf("\nAGENT_JUDGE_MODEL=%q\n", model)
+		}
+		_ = os.WriteFile(cfgPath, []byte(strings.TrimLeft(txt, "\n")), 0o644)
+		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "judgeModel": model}, "", "  ")
 		fmt.Println(string(enc))
 
 	default:

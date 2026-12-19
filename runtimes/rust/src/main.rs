@@ -13,7 +13,31 @@ const STRIPPED_KEYS: &[&str] = &[
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
     "GOOGLE_GENAI_USE_VERTEXAI",
+    "XAI_API_KEY",
+    "META_API_KEY",
 ];
+
+fn scrub_secrets(raw: &str) -> String {
+    raw.split_whitespace()
+        .map(|tok| {
+            let trimmed = tok.trim_matches(|c: char| matches!(c, '"' | '\'' | ',' | ';'));
+            if (trimmed.starts_with("sk-")
+                || trimmed.starts_with("ghp_")
+                || trimmed.starts_with("github_pat_")
+                || trimmed.starts_with("xoxb-")
+                || trimmed.starts_with("xoxp-")
+                || trimmed.starts_with("AKIA")
+                || trimmed.starts_with("npm_"))
+                && trimmed.len() >= 18
+            {
+                "[REDACTED_SECRET]".to_string()
+            } else {
+                tok.to_string()
+            }
+        })
+        .collect::<Vec<String>>()
+        .join(" ")
+}
 
 fn build_subscription_safe_env() -> Vec<(String, String)> {
     let allow_api = env::var("ALLOW_API_KEY_BILLING")
@@ -484,6 +508,37 @@ fn main() {
             }
             let prompt = scrub_secrets(&args[1..].join(" ")).replace('\\', "\\\\").replace('"', "\\\"");
             println!("{{\n  \"runtime\": \"rust\",\n  \"mode\": \"cross-cli-teamwork\",\n  \"prompt\": \"{prompt}\"\n}}");
+        }
+        "judge" => {
+            let sub = args.get(1).map(|s| s.trim().to_ascii_lowercase()).unwrap_or_else(|| "list".to_string());
+            if sub == "list" {
+                println!("{{\n  \"runtime\": \"rust\",\n  \"judges\": [\"gemini-decision-2\", \"jev\", \"shieldgemma:2b\", \"llama-guard3:1b\", \"bge-reranker\", \"qwen2.5-vl:3b\"]\n}}");
+                return;
+            }
+            let model = if (sub == "set" || sub == "use") && args.len() > 2 {
+                args[2].trim().to_ascii_lowercase()
+            } else {
+                sub
+            };
+            let cfg_path = Path::new("agent.config.env");
+            let existing = fs::read_to_string(cfg_path).unwrap_or_default();
+            let mut found = false;
+            let mut lines: Vec<String> = existing
+                .lines()
+                .map(|l| {
+                    if l.trim_start().starts_with("AGENT_JUDGE_MODEL=") {
+                        found = true;
+                        format!("AGENT_JUDGE_MODEL=\"{model}\"")
+                    } else {
+                        l.to_string()
+                    }
+                })
+                .collect();
+            if !found {
+                lines.push(format!("AGENT_JUDGE_MODEL=\"{model}\""));
+            }
+            let _ = fs::write(cfg_path, format!("{}\n", lines.join("\n")));
+            println!("{{\n  \"runtime\": \"rust\",\n  \"judgeModel\": \"{model}\"\n}}");
         }
         _ => {
             let ts_cli = Path::new("src").join("cli.ts");

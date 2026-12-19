@@ -1145,6 +1145,8 @@ export function renderAgentsAndCostPage(opts: {
               <option value="claude">Claude Subscription</option>
               <option value="codex">ChatGPT Codex Subscription</option>
               <option value="gemini">Google Gemini Subscription</option>
+              <option value="grok">xAI Grok Build Subscription</option>
+              <option value="muse">Meta Muse Code Subscription</option>
               <option value="ollama">Open-Source via Ollama (Llama / Qwen / DeepSeek)</option>
               <option value="openai-compat">OpenAI-Compatible (vLLM / LM Studio / LocalAI)</option>
               <option value="opencode">OpenCode CLI</option>
@@ -1207,6 +1209,8 @@ export function renderAgentsAndCostPage(opts: {
           <option value="claude">Claude</option>
           <option value="codex">ChatGPT Codex</option>
           <option value="gemini">Google Gemini</option>
+          <option value="grok">xAI Grok Build</option>
+          <option value="muse">Meta Muse Code</option>
           <option value="ollama">Ollama (Open-Source)</option>
           <option value="openai-compat">vLLM / LM Studio / OpenAI-Compat</option>
           <option value="opencode">OpenCode</option>

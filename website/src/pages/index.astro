@@ -19,6 +19,8 @@ import dockerLogo from "../assets/logos/docker.svg";
 import claudeLogo from "../assets/logos/claude.svg";
 import openaiLogo from "../assets/logos/openai.svg";
 import geminiLogo from "../assets/logos/gemini.svg";
+import grokLogo from "../assets/logos/grok.svg";
+import museLogo from "../assets/logos/muse.svg";
 import ollamaLogo from "../assets/logos/ollama.svg";
 
 const base = "/liftoff";
@@ -250,10 +252,46 @@ const connectors = [
     name: "Cross-CLI /teamwork",
     category: "mcp",
     icon: "artifact",
-    mode: "Claude + Gemini + Codex",
+    mode: "Claude + Gemini + Codex + Grok",
     prompt: "Use teamwork: have Claude plan the campaign audit, Gemini research landing pages, and Codex check scripts.",
     cmd: 'liftoff teamwork "Claude plan, Gemini research, Codex check" --save',
-    search: "teamwork multi model gemini claude codex orchestrator",
+    search: "teamwork multi model gemini claude codex grok muse orchestrator",
+  },
+  {
+    name: "xAI Grok & Meta Muse",
+    category: "mcp",
+    icon: "mcp",
+    mode: "Grok Build + Muse Code",
+    prompt: "Run my cloud agent or specialist teamwork roles on xAI Grok Build or Meta Muse Code.",
+    cmd: 'liftoff teamwork "Grok research, Muse implement, Gemini review" --save',
+    search: "grok xai supergrok muse meta muse spark code subscription",
+  },
+  {
+    name: "Claude Duet & OpenAI Dots",
+    category: "mcp",
+    icon: "artifact",
+    mode: "proactive bot bridge",
+    prompt: "Bridge my cloud agent's SQLite memory and approval queue into Claude Duet or OpenAI Dots.",
+    cmd: "liftoff connect claude-duet",
+    search: "claude duet anthropic openai dots bot bridge chief of staff",
+  },
+  {
+    name: "Gemini Decision 2 & Jev",
+    category: "mcp",
+    icon: "mcp",
+    mode: "~100ms System-1 Judges",
+    prompt: "Pair my Gemini agent with a second Judge agent running Google Gemini Decision 2 or TypeSafe Jev.",
+    cmd: "liftoff judge set gemini-decision-2 --threshold 0.8",
+    search: "gemini decision 2 jev typesafe judge rubric evaluator system one",
+  },
+  {
+    name: "ShieldGemma & Vision QA",
+    category: "mcp",
+    icon: "artifact",
+    mode: "$0 VM safety & GUI judges",
+    prompt: "Auto-install ShieldGemma 2B or Qwen 2.5 VL on my cloud VM as a $0 local safety and landing-page judge.",
+    cmd: "liftoff judge set shieldgemma:2b --install",
+    search: "shieldgemma llama guard qwen vl vision computer use judge",
   },
 ];
 
@@ -3662,7 +3700,7 @@ try {
           <div class="hero-parallax-copy">
             <h1>Run your AI agents 24/7 on any cloud. Zero API token bills.</h1>
             <p class="hero-summary">
-              Free, MIT-licensed runtime for running Claude, Codex, Gemini, or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend guards, call scoring, VIP inbox briefs, and SLA watchdogs with pluggable SQLite, Postgres, Cosmos DB, MongoDB, Redis, or Qdrant memory and Caveman token-saving mode.
+              Free, MIT-licensed runtime for running Claude, Codex, Gemini, Grok, Muse, or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend guards, call scoring, VIP inbox briefs, and SLA watchdogs with pluggable SQLite, Postgres, Cosmos DB, MongoDB, Redis, or Qdrant memory and Caveman token-saving mode.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <span class="engine-chip">
@@ -3676,6 +3714,14 @@ try {
               <span class="engine-chip">
                 <img class="brand-logo-sm" src={geminiLogo.src} alt="" width="18" height="18" />
                 <span>Gemini</span>
+              </span>
+              <span class="engine-chip">
+                <img class="brand-logo-sm logo-invert-dark" src={grokLogo.src} alt="" width="18" height="18" />
+                <span>xAI Grok</span>
+              </span>
+              <span class="engine-chip">
+                <img class="brand-logo-sm" src={museLogo.src} alt="" width="18" height="18" />
+                <span>Meta Muse</span>
               </span>
               <span class="engine-chip">
                 <img class="brand-logo-sm logo-invert-dark" src={ollamaLogo.src} alt="" width="18" height="18" />
@@ -4609,7 +4655,7 @@ try {
           <div class="policy-grid">
             <div class="policy-cell">
               <strong>Right model per role</strong>
-              Pair frontier planners (Claude or Codex) with fast open-weight specialists (Ollama or vLLM) and an independent QA reviewer.
+              Pair frontier planners (Claude, Codex, Gemini, Grok, or Muse) with open-weight specialists and ~100ms System-1 Judges (Gemini Decision 2 or Jev).
             </div>
             <div class="policy-cell">
               <strong>Read-only QA &amp; revision loop</strong>
@@ -4634,7 +4680,7 @@ try {
               <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="inbound">Inbound APIs</button>
               <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="sql">Databases &amp; Memory</button>
               <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="outbound">Digests &amp; Hooks</button>
-              <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="mcp">MCP &amp; Artifacts</button>
+              <button type="button" class="tab-btn conn-filter" aria-selected="false" data-cat="mcp">MCP, Bots &amp; Judges</button>
             </div>
             <div class="search-group">
               <label for="connector-search">Filter connectors</label>
@@ -5404,7 +5450,7 @@ try {
         </div>
       </div>
       <p class="trademark-disclaimer" id="trademark-disclaimer">
-        All third-party product names, logos, and brands (including AWS, Microsoft Azure, Google Cloud, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Docker, Anthropic Claude, OpenAI, and Google Gemini) are property of their respective owners and are used strictly to identify supported integrations and deployment targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
+        All third-party product names, logos, and brands (including AWS, Microsoft Azure, Google Cloud, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Docker, Anthropic Claude, OpenAI, Google Gemini, xAI Grok, and Meta Muse) are property of their respective owners and are used strictly to identify supported integrations and deployment targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
       </p>
     </footer>
 

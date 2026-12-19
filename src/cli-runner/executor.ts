@@ -99,6 +99,8 @@ export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.en
     delete env.GEMINI_API_KEY;
     delete env.GOOGLE_API_KEY;
     delete env.GOOGLE_GENAI_USE_VERTEXAI;
+    delete env.XAI_API_KEY;
+    delete env.META_API_KEY;
   }
   return env;
 }
@@ -133,6 +135,10 @@ export function buildProfileAwareEnv(
     }
   } else if (cli === "gemini") {
     env.GEMINI_CLI_HOME = profDir;
+  } else if (cli === "grok") {
+    env.GROK_HOME = profDir;
+  } else if (cli === "muse") {
+    env.MUSE_HOME = profDir;
   }
   return env;
 }
@@ -440,6 +446,88 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       }
     }
 
+    if (cli === "grok") {
+      if (profileEnv.GROK_OAUTH_TOKEN?.trim()) {
+        return {
+          cli,
+          accountProfile,
+          authenticated: true,
+          detail: `GROK_OAUTH_TOKEN configured${accountProfile ? ` (profile: ${accountProfile})` : ""}`,
+          loginHint: "Run `grok login` to switch SuperGrok / X Premium+ accounts.",
+        };
+      }
+      const grokHome = profileEnv.GROK_HOME?.trim() || path.join(os.homedir(), ".grok");
+      const hasSession =
+        fs.existsSync(path.join(grokHome, "auth.json")) ||
+        fs.existsSync(path.join(grokHome, "credentials.json"));
+      try {
+        const res = await runCommandWithStdin("grok", ["--version"], {
+          cwd: process.cwd(),
+          timeoutMs: 10_000,
+          env: profileEnv,
+        });
+        return {
+          cli,
+          accountProfile,
+          authenticated: res.exitCode === 0 && (hasSession || res.stdout.trim().length > 0),
+          detail:
+            `${res.stdout}\n${res.stderr}`.trim().slice(0, 200) ||
+            (hasSession ? "Grok Build CLI authenticated" : "Grok Build CLI installed"),
+          loginHint:
+            "Install xAI Grok Build (`npm install -g @xai-official/grok`) and run `grok login`.",
+        };
+      } catch (err) {
+        return {
+          cli,
+          accountProfile,
+          authenticated: false,
+          detail: err instanceof Error ? err.message : String(err),
+          loginHint:
+            "Install xAI Grok Build (`npm install -g @xai-official/grok`) and run `grok login`.",
+        };
+      }
+    }
+
+    if (cli === "muse") {
+      if (profileEnv.MUSE_OAUTH_TOKEN?.trim()) {
+        return {
+          cli,
+          accountProfile,
+          authenticated: true,
+          detail: `MUSE_OAUTH_TOKEN configured${accountProfile ? ` (profile: ${accountProfile})` : ""}`,
+          loginHint: "Run `muse login` to switch Meta Muse Code accounts.",
+        };
+      }
+      const museHome = profileEnv.MUSE_HOME?.trim() || path.join(os.homedir(), ".muse");
+      const hasSession =
+        fs.existsSync(path.join(museHome, "auth.json")) ||
+        fs.existsSync(path.join(museHome, "credentials.json"));
+      try {
+        const res = await runCommandWithStdin("muse", ["--version"], {
+          cwd: process.cwd(),
+          timeoutMs: 10_000,
+          env: profileEnv,
+        });
+        return {
+          cli,
+          accountProfile,
+          authenticated: res.exitCode === 0 && (hasSession || res.stdout.trim().length > 0),
+          detail:
+            `${res.stdout}\n${res.stderr}`.trim().slice(0, 200) ||
+            (hasSession ? "Meta Muse Code CLI authenticated" : "Meta Muse Code CLI installed"),
+          loginHint: "Install Meta Muse Code CLI (`muse`) and run `muse login`.",
+        };
+      } catch (err) {
+        return {
+          cli,
+          accountProfile,
+          authenticated: false,
+          detail: err instanceof Error ? err.message : String(err),
+          loginHint: "Install Meta Muse Code CLI (`muse`) and run `muse login`.",
+        };
+      }
+    }
+
     if (cli === "opencode") {
       try {
         const res = await runCommandWithStdin("opencode", ["--version"], {
@@ -711,6 +799,56 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           choices?: Array<{ message?: { content?: string } }>;
         };
         return extractJsonFromCliOutput(body.choices?.[0]?.message?.content ?? "");
+      }
+
+      if (req.cli === "grok") {
+        const promptWithSchema = `${req.prompt}\n\nIMPORTANT: Respond ONLY with valid JSON conforming strictly to this JSON Schema (no markdown prose): ${JSON.stringify(req.schema)}`;
+        const args = ["--always-approve"];
+        if (req.model) {
+          args.push("-m", req.model);
+        }
+        args.push("-p", promptWithSchema);
+        const res = await runCommandWithStdin("grok", args, {
+          cwd: req.workDir,
+          timeoutMs,
+          env: buildProfileAwareEnv("grok", req.accountProfile),
+        });
+        if (res.exitCode !== 0) {
+          throw new CliExecutionError({
+            message: `grok -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "grok",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
+        }
+        return extractJsonFromCliOutput(res.stdout);
+      }
+
+      if (req.cli === "muse") {
+        const promptWithSchema = `${req.prompt}\n\nIMPORTANT: Respond ONLY with valid JSON conforming strictly to this JSON Schema (no markdown prose): ${JSON.stringify(req.schema)}`;
+        const args = ["--yolo"];
+        if (req.model) {
+          args.push("-m", req.model);
+        }
+        args.push("-p", promptWithSchema);
+        const res = await runCommandWithStdin("muse", args, {
+          cwd: req.workDir,
+          timeoutMs,
+          env: buildProfileAwareEnv("muse", req.accountProfile),
+        });
+        if (res.exitCode !== 0) {
+          throw new CliExecutionError({
+            message: `muse -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "muse",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
+        }
+        return extractJsonFromCliOutput(res.stdout);
       }
 
       if (req.cli === "opencode") {
@@ -997,6 +1135,66 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         return {
           summaryText,
           structuredOutput,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      if (req.cli === "grok") {
+        const promptText = req.outputSchema
+          ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
+          : req.prompt;
+        const args = ["--always-approve"];
+        if (req.model) args.push("-m", req.model);
+        args.push("-p", promptText);
+        const res = await runCommandWithStdin("grok", args, {
+          cwd: req.workspaceDir,
+          timeoutMs,
+          env: buildProfileAwareEnv("grok", req.accountProfile),
+        });
+        if (res.exitCode !== 0) {
+          throw new CliExecutionError({
+            message: `grok workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "grok",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
+        }
+        const summaryText = res.stdout.trim();
+        return {
+          summaryText,
+          structuredOutput: req.outputSchema ? extractJsonFromCliOutput(summaryText) : undefined,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      if (req.cli === "muse") {
+        const promptText = req.outputSchema
+          ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
+          : req.prompt;
+        const args = ["--yolo"];
+        if (req.model) args.push("-m", req.model);
+        args.push("-p", promptText);
+        const res = await runCommandWithStdin("muse", args, {
+          cwd: req.workspaceDir,
+          timeoutMs,
+          env: buildProfileAwareEnv("muse", req.accountProfile),
+        });
+        if (res.exitCode !== 0) {
+          throw new CliExecutionError({
+            message: `muse workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "muse",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
+        }
+        const summaryText = res.stdout.trim();
+        return {
+          summaryText,
+          structuredOutput: req.outputSchema ? extractJsonFromCliOutput(summaryText) : undefined,
           durationMs: Date.now() - started,
         };
       }

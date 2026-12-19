@@ -374,6 +374,56 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
       },
     },
   },
+  "claude-duet": {
+    id: "claude-duet",
+    label: "Anthropic Claude Duet Proactive Brief & Approval Bridge",
+    requiredEnvVars: ["REPLY_WEBHOOK_SECRET"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        LIFTOFF_BRIDGE_CLIENT: "claude-duet",
+        REPLY_WEBHOOK_SECRET: "${REPLY_WEBHOOK_SECRET}",
+      },
+    },
+  },
+  dots: {
+    id: "dots",
+    label: "OpenAI Dots Background Agent & Shared Memory Bridge",
+    requiredEnvVars: ["REPLY_WEBHOOK_SECRET"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        LIFTOFF_BRIDGE_CLIENT: "openai-dots",
+        REPLY_WEBHOOK_SECRET: "${REPLY_WEBHOOK_SECRET}",
+      },
+    },
+  },
+  grok: {
+    id: "grok",
+    label: "xAI Grok Build Workspace & SQLite Bridge",
+    requiredEnvVars: [],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        LIFTOFF_BRIDGE_CLIENT: "grok-build",
+      },
+    },
+  },
+  muse: {
+    id: "muse",
+    label: "Meta Muse Code Workspace & SQLite Bridge",
+    requiredEnvVars: [],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        LIFTOFF_BRIDGE_CLIENT: "meta-muse",
+      },
+    },
+  },
 };
 
 const FORBIDDEN_SQL_KEYWORD_RE =
