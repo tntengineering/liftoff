@@ -2853,75 +2853,112 @@ try {
         min-height: 74px;
       }
 
-      /* Starter Recipes: Zero-Dead-Space 10-Tile Architectural Grid + Compact Live Inspector */
+      /* Starter Recipes: Spacious Architectural Card Grid + Faint Bottom-Right Isometric Art + Live Inspector
+         Hierarchy reason (R-14): Top two paid-media & call-scoring flagship recipes span 2 columns in the 4-column desktop grid (2+2 on Row 1, 4 on Row 2, 4 on Row 3 = 10 cards, zero empty slots).
+         Illustration connection (R-22): Each card renders a bespoke 30-deg isometric line drawing depicting its specific workflow (ROAS columns, call waveform, viewport pixel lens, search funnel, VIP tray, webhook router, retention radar, page diff slabs, SLA gate, PR merge graph). */
+      #recipes-section.section-pad {
+        padding-top: 64px;
+        padding-bottom: 72px;
+      }
+      @media (min-width: 960px) {
+        #recipes-section.section-pad {
+          padding-top: 96px;
+          padding-bottom: 104px;
+        }
+      }
       .recipe-filter-bar {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px;
-        margin-bottom: 14px;
+        gap: 10px;
+        margin: 12px 0 30px;
       }
       .recipe-frame {
-        border: 1px solid var(--outline);
-        background: var(--outline);
-        display: grid;
-        gap: 1px;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
       }
       .recipe-tile-grid {
         display: grid;
         grid-template-columns: 1fr;
-        background: var(--outline);
-        gap: 1px;
+        gap: 16px;
       }
-      @media (min-width: 600px) {
+      @media (min-width: 640px) {
         .recipe-tile-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 18px;
         }
       }
       @media (min-width: 1080px) {
         .recipe-tile-grid {
-          grid-template-columns: repeat(5, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 20px;
+        }
+        .recipe-tile-grid[data-count="10"] .recipe-pick-btn[data-featured-span="2"] {
+          grid-column: span 2;
         }
         .recipe-tile-grid[data-count="4"] {
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
         .recipe-tile-grid[data-count="3"] {
           grid-template-columns: repeat(3, minmax(0, 1fr));
         }
       }
       .recipe-pick-btn {
+        position: relative;
+        overflow: hidden;
         width: 100%;
-        min-height: 112px;
-        padding: 15px 16px;
-        border: none;
+        min-height: 184px;
+        padding: 24px 24px 36px;
+        border: 1px solid var(--outline);
+        border-radius: 3px;
         background: var(--surface-cell);
         color: var(--ink);
         text-align: left;
         cursor: pointer;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
-        gap: 8px;
+        justify-content: flex-start;
         transition:
           background-color 180ms var(--ease-gleasing),
-          color 180ms var(--ease-gleasing);
+          border-color 180ms var(--ease-gleasing),
+          color 180ms var(--ease-gleasing),
+          transform 200ms var(--ease-ui-out);
+      }
+      @media (min-width: 640px) {
+        .recipe-pick-btn {
+          min-height: 196px;
+          padding: 26px 26px 40px;
+        }
       }
       .recipe-pick-btn[hidden] {
         display: none;
       }
       .recipe-pick-btn:hover {
         background: var(--surface-low);
+        border-color: var(--ink);
+        transform: translate3d(0, -2px, 0);
       }
       .recipe-pick-btn[aria-selected="true"] {
         background: var(--primary);
+        border-color: var(--primary);
         color: var(--on-primary);
+      }
+      .recipe-card-body {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: 100%;
       }
       .recipe-tile-top {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 6px;
+        gap: 10px;
+        margin-bottom: 2px;
         font-family: var(--font-mono);
-        font-size: 0.68rem;
+        font-size: 0.72rem;
         color: var(--ink-muted);
       }
       .recipe-chip-cat {
@@ -2935,51 +2972,104 @@ try {
         color: var(--on-primary);
       }
       .recipe-pick-title {
-        font-size: 0.94rem;
+        font-size: 1.04rem;
         font-weight: 600;
-        line-height: 1.25;
+        line-height: 1.3;
+        max-width: 26ch;
+      }
+      @media (min-width: 1080px) {
+        .recipe-tile-grid[data-count="10"] .recipe-pick-btn[data-featured-span="2"] .recipe-pick-title {
+          font-size: 1.16rem;
+          max-width: 34ch;
+        }
       }
       .recipe-pick-blurb {
-        font-size: 0.8rem;
-        line-height: 1.4;
+        font-size: 0.86rem;
+        line-height: 1.55;
         color: var(--ink-muted);
+        max-width: 34ch;
+        padding-right: 54px;
+      }
+      @media (min-width: 1080px) {
+        .recipe-tile-grid[data-count="10"] .recipe-pick-btn[data-featured-span="2"] .recipe-pick-blurb {
+          max-width: 44ch;
+          padding-right: 96px;
+        }
+      }
+      .recipe-iso-art {
+        position: absolute;
+        right: 8px;
+        bottom: 4px;
+        width: 108px;
+        height: 86px;
+        pointer-events: none;
+        z-index: 0;
+        color: var(--ink);
+        opacity: 0.13;
+        transition:
+          opacity 220ms var(--ease-gleasing),
+          transform 240ms var(--ease-ui-out);
+      }
+      @media (min-width: 1080px) {
+        .recipe-tile-grid[data-count="10"] .recipe-pick-btn[data-featured-span="2"] .recipe-iso-art {
+          width: 136px;
+          height: 108px;
+          right: 16px;
+          bottom: 6px;
+        }
+      }
+      .recipe-pick-btn:hover .recipe-iso-art {
+        opacity: 0.23;
+        transform: translate3d(-3px, -3px, 0);
+      }
+      .recipe-pick-btn[aria-selected="true"] .recipe-iso-art {
+        color: #111110;
+        opacity: 0.25;
       }
       .recipe-inspector {
         display: grid;
         grid-template-columns: 1fr;
         background: var(--outline);
+        border: 1px solid var(--outline);
+        border-radius: 3px;
+        overflow: hidden;
         gap: 1px;
       }
       @media (min-width: 960px) {
         .recipe-inspector {
-          grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+          grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
         }
       }
       .lp-preview-card {
         background: var(--surface);
-        padding: 20px 22px;
+        padding: 26px 24px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 12px;
+        gap: 16px;
         min-width: 0;
+      }
+      @media (min-width: 640px) {
+        .lp-preview-card {
+          padding: 28px 30px;
+        }
       }
       .lp-preview-bar {
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
         justify-content: space-between;
-        gap: 8px;
+        gap: 10px;
       }
       .recipe-preview-title {
         margin: 0;
-        font-size: 1.05rem;
+        font-size: 1.1rem;
         font-weight: 600;
         color: var(--ink);
       }
       .lp-preview-meta {
         font-family: var(--font-mono);
-        font-size: 0.73rem;
+        font-size: 0.75rem;
         color: var(--ink-muted);
       }
       .lp-finding-list {
@@ -2991,41 +3081,60 @@ try {
         background: var(--outline);
         border: 1px solid var(--outline);
       }
-      .lp-finding-row {
+      :global(.lp-finding-row) {
         background: var(--surface-cell);
-        padding: 9px 12px;
+        padding: 13px 16px;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        font-size: 0.83rem;
+        gap: 12px;
+        font-size: 0.86rem;
+        line-height: 1.45;
       }
-      .lp-finding-status {
+      :global(.lp-finding-left) {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px;
+        min-width: 0;
+      }
+      :global(.lp-finding-owner) {
         font-family: var(--font-mono);
-        font-size: 0.7rem;
+        font-size: 0.75rem;
+        color: var(--ink-muted);
+      }
+      :global(.lp-finding-status) {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
         font-weight: 600;
-        padding: 2px 7px;
+        padding: 3px 9px;
         border-radius: 2px;
         border: 1px solid var(--outline-strong);
+        white-space: nowrap;
       }
-      .lp-finding-status.is-urgent {
+      :global(.lp-finding-status.is-urgent) {
         background: var(--primary);
         border-color: var(--primary);
         color: var(--on-primary);
       }
-      .lp-finding-status.is-routine {
+      :global(.lp-finding-status.is-routine) {
         background: var(--surface);
         color: var(--ink-muted);
       }
       .recipe-launch-pane {
         background: var(--surface-cell);
-        padding: 20px 22px;
+        padding: 26px 24px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 12px;
+        gap: 16px;
         min-width: 0;
+      }
+      @media (min-width: 640px) {
+        .recipe-launch-pane {
+          padding: 28px 30px;
+        }
       }
       .recipe-launch-head {
         display: flex;
@@ -3867,6 +3976,7 @@ try {
                   class="recipe-pick-btn"
                   role="tab"
                   aria-selected={idx === 0 ? "true" : "false"}
+                  data-featured-span={idx < 2 ? "2" : "1"}
                   data-recipe-id={r.id}
                   data-recipe-cat={r.cat}
                   data-recipe-title={r.title}
@@ -3875,12 +3985,115 @@ try {
                   data-recipe-prompt={r.prompt}
                   data-recipe-findings={JSON.stringify(r.findings)}
                 >
-                  <span class="recipe-tile-top">
-                    <span class="recipe-chip-cat">{r.badge}</span>
-                    <span>{r.schedule}</span>
+                  <span class="recipe-card-body">
+                    <span class="recipe-tile-top">
+                      <span class="recipe-chip-cat">{r.badge}</span>
+                      <span>{r.schedule}</span>
+                    </span>
+                    <span class="recipe-pick-title">{r.title}</span>
+                    <span class="recipe-pick-blurb">{r.blurb}</span>
                   </span>
-                  <span class="recipe-pick-title">{r.title}</span>
-                  <span class="recipe-pick-blurb">{r.blurb}</span>
+
+                  {/* Bespoke 30-degree isometric line art matching each card's specific domain */}
+                  {r.id === "ad-spend-guard" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="62,56 112,76 76,92 26,72" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="44,44 56,49 56,73 44,68" fill="none" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="56,49 66,44 66,68 56,73" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="44,44 54,39 66,44 56,49" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="72,26 84,31 84,75 72,70" fill="none" stroke="currentColor" stroke-width="1.3" />
+                      <polygon points="84,31 94,26 94,70 84,75" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.3" />
+                      <polygon points="72,26 82,21 94,26 84,31" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.3" />
+                      <line x1="28" y1="36" x2="112" y2="20" stroke="currentColor" stroke-width="1.3" stroke-dasharray="3 3" />
+                      <polygon points="98,10 108,15 98,20 88,15" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.25" />
+                    </svg>
+                  )}
+                  {r.id === "call-lead-scorer" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="64,46 114,68 74,90 24,68" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.25" />
+                      <line x1="44" y1="68" x2="44" y2="48" stroke="currentColor" stroke-width="2.2" />
+                      <line x1="56" y1="71" x2="56" y2="34" stroke="currentColor" stroke-width="2.2" />
+                      <line x1="68" y1="74" x2="68" y2="22" stroke="currentColor" stroke-width="2.4" />
+                      <line x1="80" y1="71" x2="80" y2="38" stroke="currentColor" stroke-width="2.2" />
+                      <line x1="92" y1="67" x2="92" y2="50" stroke="currentColor" stroke-width="2.2" />
+                      <polygon points="92,16 112,25 92,34 72,25" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.25" />
+                      <circle cx="92" cy="25" r="3" fill="currentColor" />
+                    </svg>
+                  )}
+                  {r.id === "landing-page-qa" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="64,36 114,58 70,88 20,66" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.25" />
+                      <line x1="30" y1="61" x2="74" y2="81" stroke="currentColor" stroke-width="1.15" />
+                      <polygon points="58,52 78,61 68,68 48,59" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.2" />
+                      <polygon points="78,16 110,30 86,46 54,32" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.3" />
+                      <line x1="82" y1="46" x2="82" y2="66" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2.5 2.5" />
+                      <circle cx="82" cy="31" r="4" fill="none" stroke="currentColor" stroke-width="1.3" />
+                    </svg>
+                  )}
+                  {r.id === "creative-search-audit" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="56,18 108,40 72,62 20,40" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="62,27 78,34 62,41 46,34" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.2" />
+                      <polygon points="44,52 94,72 72,88 22,68" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.25" />
+                      <polyline points="42,50 58,68 78,56" fill="none" stroke="currentColor" stroke-width="1.4" />
+                    </svg>
+                  )}
+                  {r.id === "inbox-vip" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="64,48 112,70 72,90 24,68" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.2" />
+                      <polygon points="64,34 112,56 72,76 24,54" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.2" />
+                      <polygon points="64,18 112,40 72,60 24,38" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.35" />
+                      <polyline points="24,38 70,46 112,40" fill="none" stroke="currentColor" stroke-width="1.25" />
+                    </svg>
+                  )}
+                  {r.id === "lead-router" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="48,34 68,43 48,52 28,43" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.3" />
+                      <polygon points="28,43 48,52 48,66 28,57" fill="none" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="68,43 48,52 48,66 68,57" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.25" />
+                      <line x1="68" y1="46" x2="98" y2="26" stroke="currentColor" stroke-width="1.3" />
+                      <line x1="68" y1="50" x2="104" y2="54" stroke="currentColor" stroke-width="1.3" />
+                      <line x1="58" y1="61" x2="92" y2="80" stroke="currentColor" stroke-width="1.3" />
+                      <polygon points="100,18 112,24 100,30 88,24" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.2" />
+                      <polygon points="104,48 116,54 104,60 92,54" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.2" />
+                      <polygon points="94,74 106,80 94,86 82,80" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.2" />
+                    </svg>
+                  )}
+                  {r.id === "revenue-health" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="68,26 116,52 68,78 20,52" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.2" />
+                      <polygon points="68,36 100,52 68,68 36,52" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2.5" />
+                      <polygon points="68,44 84,52 68,60 52,52" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.3" />
+                      <line x1="68" y1="52" x2="102" y2="34" stroke="currentColor" stroke-width="1.5" />
+                      <circle cx="90" cy="40" r="3.2" fill="currentColor" />
+                    </svg>
+                  )}
+                  {r.id === "web-competitor" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="48,22 86,39 54,60 16,43" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="74,40 112,57 80,78 42,61" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.3" />
+                      <line x1="52" y1="40" x2="78" y2="58" stroke="currentColor" stroke-width="1.25" stroke-dasharray="2.5 2.5" />
+                      <line x1="66" y1="34" x2="92" y2="52" stroke="currentColor" stroke-width="1.25" stroke-dasharray="2.5 2.5" />
+                    </svg>
+                  )}
+                  {r.id === "sla-watchdog" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="36,56 54,64 40,73 22,65" fill="currentColor" fill-opacity="0.09" stroke="currentColor" stroke-width="1.2" />
+                      <polygon points="56,46 74,54 60,63 42,55" fill="currentColor" fill-opacity="0.13" stroke="currentColor" stroke-width="1.2" />
+                      <polygon points="78,20 110,35 110,72 78,57" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.35" />
+                      <circle cx="94" cy="46" r="8" fill="none" stroke="currentColor" stroke-width="1.3" />
+                      <polyline points="94,41 94,46 98,49" fill="none" stroke="currentColor" stroke-width="1.4" />
+                    </svg>
+                  )}
+                  {r.id === "pr-incident-triage" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="36,28 52,35 36,42 20,35" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="36,62 52,69 36,76 20,69" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="90,42 112,52 90,62 68,52" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.35" />
+                      <polyline points="52,35 70,44 76,48" fill="none" stroke="currentColor" stroke-width="1.35" />
+                      <polyline points="52,69 70,60 76,56" fill="none" stroke="currentColor" stroke-width="1.35" />
+                    </svg>
+                  )}
                 </button>
               ))
             }
@@ -3898,9 +4111,9 @@ try {
                 {
                   starterRecipes[0]!.findings.map((f) => (
                     <li class="lp-finding-row">
-                      <span>
-                        <strong>{f.label}</strong>{" "}
-                        <span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--ink-muted);">({f.owner})</span>
+                      <span class="lp-finding-left">
+                        <strong>{f.label}</strong>
+                        <span class="lp-finding-owner">({f.owner})</span>
                       </span>
                       <span class:list={["lp-finding-status", f.urgent ? "is-urgent" : "is-routine"]}>
                         {f.urgent ? "Needs action" : "Routine"}
@@ -5872,11 +6085,12 @@ try {
                 const li = document.createElement("li");
                 li.className = "lp-finding-row";
                 const left = document.createElement("span");
+                left.className = "lp-finding-left";
                 const strong = document.createElement("strong");
                 strong.textContent = f.label || "";
                 const own = document.createElement("span");
-                own.style.cssText = "font-family:var(--font-mono);font-size:0.75rem;color:var(--ink-muted);";
-                own.textContent = ` (${f.owner || "none"})`;
+                own.className = "lp-finding-owner";
+                own.textContent = `(${f.owner || "none"})`;
                 left.appendChild(strong);
                 left.appendChild(own);
                 const badge = document.createElement("span");

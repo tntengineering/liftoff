@@ -1,8 +1,9 @@
-# LiftOff
+# LiftOff (@tntgrowth/liftoff)
 
-> Open-source Node.js (>= 22.13, built-in node:sqlite), Python (>= 3.10, stdlib sqlite3), Go (>= 1.22, static binary), and Rust (native std) runtime, MCP server, and skill platform for running 24/7 cloud AI agents on flat-rate subscriptions (Claude, ChatGPT Codex, Google Gemini) or open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode) with zero third-party runtime dependencies.
+> Open-source multi-runtime platform (Node.js, Python, Go, and Rust, each with zero third-party runtime dependencies), 20-tool MCP server, and skill kit for running 24/7 cloud AI agents on flat-rate subscriptions (Claude, OpenAI Codex, Google Gemini, xAI Grok, Meta Muse) or open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode), paired with ~100ms System-1 Specialty Judges (Google Gemini Decision 2, TypeSafe Jev, ShieldGemma, Llama Guard), 12 persistence and vector memory backends, Caveman token-saving mode, and bridges for Claude Duet and OpenAI Dots.
 
 - Website: https://tntengineering.github.io/liftoff/
+- npm Package: https://www.npmjs.com/package/@tntgrowth/liftoff
 - Repository: https://github.com/tntengineering/liftoff
 - License: MIT
 
@@ -22,24 +23,24 @@
 - [Migrating a Local Agent](https://tntengineering.github.io/liftoff/migrating/)
 - [Google Cloud Operations](https://tntengineering.github.io/liftoff/gcp-operations/)
 - [Portable UI & Multi-Cloud](https://tntengineering.github.io/liftoff/ui-deployment/)
-- [Security & SQLite Architecture](https://tntengineering.github.io/liftoff/architecture/)
+- [Runtimes, Security & 12-Backend Persistence](https://tntengineering.github.io/liftoff/architecture/)
 - [Design System](https://tntengineering.github.io/liftoff/design-system/)
 
 ## Bootstrap Commands
 
 ```bash
-# Node.js (npx):
-npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
+# Node.js (npm):
+npx --yes @tntgrowth/liftoff init "My Cloud Agent"
 
-# Python (uvx):
-uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"
+# Python (zero PyPI deps):
+uvx --from git+https://github.com/tntengineering/liftoff liftoff init "My Cloud Agent"
 
-# Go:
-go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff bootstrap "My Cloud Agent"
+# Go (static binary):
+go install github.com/tntengineering/liftoff/cmd/liftoff@latest
 
-# Rust:
-cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"
+# Rust (pure std, zero external crates):
+cargo install --git https://github.com/tntengineering/liftoff
 
-# Universal shell installer:
+# Shell installer:
 curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"
 ```

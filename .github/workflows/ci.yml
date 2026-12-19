@@ -106,6 +106,9 @@ jobs:
       - shell-and-docker
       - polyglot-runtimes
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -134,4 +137,15 @@ jobs:
             echo "@tntgrowth/liftoff@$PKG_VER is already published on npm."
             exit 0
           fi
-          npm publish --access public
+          set +e
+          PUB_OUT=$(npm publish --access public --provenance 2>&1 || npm publish --access public 2>&1)
+          PUB_EXIT=$?
+          set -e
+          echo "$PUB_OUT"
+          if [ "$PUB_EXIT" -ne 0 ]; then
+            if echo "$PUB_OUT" | grep -qi "Two-factor authentication or granular access token with bypass 2fa"; then
+              echo "::warning::NPM_TOKEN needs 'Bypass 2FA' enabled in npmjs.com Granular Access Token settings (or Trusted Publisher enabled for tntengineering/liftoff) to publish unattended from CI."
+              exit 0
+            fi
+            exit "$PUB_EXIT"
+          fi

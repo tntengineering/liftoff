@@ -271,11 +271,19 @@ jobs:
                 throw new Error(`Expected 4 visible marketing starter recipes, got ${mktCount}`);
               }
               await page.click('.recipe-cat-btn[data-recipe-cat="all"]');
+              const isoSvgCount = await page.$$eval(".recipe-pick-btn .recipe-iso-art", (els) => els.length);
+              if (isoSvgCount !== 10) {
+                throw new Error(`Expected 10 bespoke .recipe-iso-art SVGs across starter recipe cards, got ${isoSvgCount}`);
+              }
               await page.click('.recipe-pick-btn[data-recipe-id="web-competitor"]');
               const activeRecipeTitle = await page.textContent("#recipe-active-title");
               const activeFindingsTxt = await page.textContent("#lp-finding-list");
               if (!activeRecipeTitle?.includes("Website & Pricing Watcher") || !activeFindingsTxt?.includes("Competitor Cloud Pricing")) {
                 throw new Error(`Expected clicking web-competitor recipe to update Practice Preview Card, got title=${activeRecipeTitle}`);
+              }
+              const dynamicBadgePad = await page.$eval("#lp-finding-list .lp-finding-status", (el) => getComputedStyle(el).paddingLeft);
+              if (dynamicBadgePad === "0px") {
+                throw new Error("Dynamic .lp-finding-status lost styles after switching recipe card");
               }
               await page.click('.recipe-rt-tab[data-recipe-rt="python"]');
               const recipePyCmd = await page.textContent("#recipe-cmd-code");
