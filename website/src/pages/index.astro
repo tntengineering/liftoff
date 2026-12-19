@@ -1064,11 +1064,11 @@ try {
         padding-top: 0.15em;
         padding-bottom: 0.22em;
       }
-      :global(.hw-word-accent) {
+      section.band h2 :global(.hw-word-accent) {
         color: var(--accent-text);
         font-weight: 500;
       }
-      :global(.hw-word.is-decoding) {
+      section.band h2 :global(.hw-word.is-decoding) {
         color: var(--accent-text);
       }
       @keyframes liftoff-word-rise {
@@ -3881,31 +3881,21 @@ try {
           <div class="hero-parallax-copy">
             <h1 class="kinetic-heading">
               {
-                [
-                  { w: "Run", accent: false },
-                  { w: "your", accent: false },
-                  { w: "AI", accent: false },
-                  { w: "agents", accent: false },
-                  { w: "24/7", accent: false },
-                  { w: "on", accent: false },
-                  { w: "any", accent: false },
-                  { w: "cloud.", accent: false },
-                  { w: "Zero", accent: true },
-                  { w: "API", accent: true },
-                  { w: "token", accent: true },
-                  { w: "bills.", accent: true },
-                ].map((tok, idx, arr) => (
-                  <>
-                    <span class="hw-mask" style={`z-index:${(arr.length - idx) * 2};--hw-col:${idx};`}>
-                      <span
-                        class:list={["hw-word", tok.accent && "hw-word-accent"]}
-                        data-orig={tok.w}
-                        data-decode={tok.accent ? "1" : undefined}
-                      >{tok.w}</span>
-                    </span>
-                    {idx < arr.length - 1 ? " " : ""}
-                  </>
-                ))
+                "Run your AI agents 24/7 on any cloud. Zero API token bills.".split(" ").map((w, idx, arr) => {
+                  const accent = idx >= 8;
+                  return (
+                    <>
+                      <span class="hw-mask" style={`z-index:${(arr.length - idx) * 2};--hw-col:${idx};`}>
+                        <span
+                          class:list={["hw-word", accent && "hw-word-accent"]}
+                          data-orig={w}
+                          data-decode={accent ? "1" : undefined}
+                        >{w}</span>
+                      </span>
+                      {idx < arr.length - 1 ? " " : ""}
+                    </>
+                  );
+                })
               }
             </h1>
             <p class="hero-summary">
