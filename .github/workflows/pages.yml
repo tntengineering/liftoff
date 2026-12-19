@@ -443,6 +443,7 @@ jobs:
                 throw new Error(`Security Lockdown tab failed, got: ${lockCmdTxt}`);
               }
               await page.locator("#security-section").scrollIntoViewIfNeeded();
+              await page.mouse.move(2, 2);
               await page.waitForTimeout(180);
               const secTrackT0 = await page.$eval("#sec-scroll-track", (el) => el.style.transform || "");
               await page.waitForTimeout(360);
@@ -479,8 +480,8 @@ jobs:
               }
 
               // Isometric 3D flush sticky split + centered illustration + dimmed non-active chapters + dark-mode selection surface check
-              await page.mouse.move(2, 2);
               await page.locator("#iso-scroll-runway").scrollIntoViewIfNeeded();
+              await page.mouse.move(2, 2);
               await page.waitForTimeout(340);
               const isoLayoutAudit = await page.evaluate(() => {
                 const vp = document.getElementById("iso-viewport")?.getBoundingClientRect();
