@@ -115,7 +115,7 @@ describe("Day-2 Operational Capabilities: Reauth, Action Undo/Verify, Rule Repla
       const checkDb = new AgentDatabase(dbPath, { readOnly: true });
       try {
         assert.equal(checkDb.scanForSecrets().length, 0);
-        assert.equal(checkDb.verifyAuditChain().valid, true);
+        assert.equal(checkDb.verifySecurityAuditChain().valid, true);
       } finally {
         checkDb.close();
       }
