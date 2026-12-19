@@ -404,6 +404,22 @@ jobs:
                 }
                 await page.click(`${panelSel} .wt-replay-btn`);
               }
+              await page.click("#surf-tab-computer");
+              const cuVisualAudit = await page.evaluate(() => {
+                const browserWin = document.querySelector("#wt-stage-computer .wt-cu-browser")?.getBoundingClientRect();
+                const gatePane = document.querySelector("#wt-stage-computer .wt-cu-gate")?.getBoundingClientRect();
+                const scanBeam = document.querySelector("#wt-stage-computer .wt-cu-scan-beam");
+                const spikeRow = document.querySelector("#wt-stage-computer .wt-cu-trow-spike")?.textContent || "";
+                return {
+                  hasBrowser: Boolean(browserWin && browserWin.width > 200),
+                  hasGate: Boolean(gatePane && gatePane.width > 160),
+                  hasScanBeam: Boolean(scanBeam),
+                  hasSpikeRow: spikeRow.includes("#INV-9042"),
+                };
+              });
+              if (!cuVisualAudit.hasBrowser || !cuVisualAudit.hasGate || !cuVisualAudit.hasScanBeam || !cuVisualAudit.hasSpikeRow) {
+                throw new Error(`Computer-use visual browser walkthrough audit failed: ${JSON.stringify(cuVisualAudit)}`);
+              }
               await page.click("#surf-tab-chat");
 
               // Verify Band 4 outgrow proof grid (4 cards contrasting scheduled chat sessions vs LiftOff)
@@ -434,6 +450,20 @@ jobs:
                 ledgerCardAudit.padLeft < 22
               ) {
                 throw new Error(`Integration ledger spacious padding / isometric icon audit failed: ${JSON.stringify(ledgerCardAudit)}`);
+              }
+              const slackCellLoc = page.locator('#connector-grid .ledger-cell[data-stack-name="Slack"]');
+              await slackCellLoc.scrollIntoViewIfNeeded();
+              await slackCellLoc.hover();
+              await page.waitForTimeout(120);
+              const hoveredLedgerAnim = await page.$eval(
+                '#connector-grid .ledger-cell[data-stack-name="Slack"] .ledger-icon .iso-ic-lift',
+                (el) => {
+                  const cs = getComputedStyle(el);
+                  return { name: cs.animationName, count: cs.animationIterationCount };
+                },
+              );
+              if (!hoveredLedgerAnim.name.includes("ledger-iso-hover-lift") || hoveredLedgerAnim.count !== "infinite") {
+                throw new Error(`Expected continuous hover animation on #connector-grid icon, got: ${JSON.stringify(hoveredLedgerAnim)}`);
               }
               await page.click('#connector-grid .ledger-cell[data-stack-name="PostgreSQL"]');
               const stackPromptTxt = await page.textContent("#stack-prompt-code");
@@ -478,6 +508,10 @@ jobs:
               }
 
               // Security audit tab switcher (Prompt -> CLI -> Lockdown) + E2B-style Constant-Scroll 6-Card Security Track
+              const secHeadingTxt = (await page.textContent("#security-heading"))?.replace(/\s+/g, " ").trim() || "";
+              if (secHeadingTxt !== "Defense layers built to clear engineering security review") {
+                throw new Error(`Expected #security-heading without 'Twelve', got: ${secHeadingTxt}`);
+              }
               await page.click("#sec-tab-cli");
               const secCmdTxt = await page.textContent("#sec-cmd-code");
               if (!secCmdTxt || !secCmdTxt.includes("liftoff security-audit")) {
@@ -632,7 +666,7 @@ jobs:
               if (!h1SettledTxt.endsWith("Zero API token bills.")) {
                 throw new Error(`Expected hero h1 telemetry lock-on to settle to 'Zero API token bills.', got: ${h1SettledTxt}`);
               }
-              // Verify outer gutter fading dot field + centered mirrored concentric gray diamonds + removed #work-with-us section
+              // Verify restored animated glyph wave + gradual bottom fade + removed #work-with-us section
               await page.evaluate(() => window.scrollTo(0, 0));
               await page.setViewportSize({ width: 1520, height: 860 });
               await page.waitForTimeout(160);
@@ -640,21 +674,26 @@ jobs:
                 const stage = document.getElementById("top-glyph-stage");
                 const canvas = document.getElementById("top-glyph-canvas");
                 const ambientBg = document.getElementById("page-ambient-bg");
-                const mainRect = document.getElementById("main-content")?.getBoundingClientRect();
-                const leftSvg = document.querySelector("#page-ambient-bg .page-bg-left .page-bg-svg")?.getBoundingClientRect();
-                const rightSvg = document.querySelector("#page-ambient-bg .page-bg-right .page-bg-svg")?.getBoundingClientRect();
                 const workWithUs = document.getElementById("work-with-us");
                 const leadForm = document.getElementById("lead-inquiry-form");
                 const deadLinks = document.querySelectorAll('a[href="#work-with-us"]').length;
-                if (!(canvas instanceof HTMLCanvasElement) || !stage || !ambientBg || !mainRect || !leftSvg || !rightSvg) {
-                  return { ok: false, reason: "missing canvas, stage, ambientBg, mainRect, or diamond SVGs" };
+                if (!(canvas instanceof HTMLCanvasElement) || !stage || !ambientBg) {
+                  return { ok: false, reason: "missing canvas, stage, or ambientBg" };
                 }
                 const ctx = canvas.getContext("2d");
                 if (!ctx) return { ok: false, reason: "no 2d ctx" };
-                const data = ctx.getImageData(0, 0, canvas.width, Math.min(canvas.height, 420)).data;
-                let nonZeroAlphaPixels = 0;
-                for (let i = 3; i < data.length; i += 4) {
-                  if (data[i] > 0) nonZeroAlphaPixels++;
+                const topSliceH = Math.min(canvas.height, 360);
+                const topData = ctx.getImageData(0, 0, canvas.width, topSliceH).data;
+                let topAlphaPixels = 0;
+                for (let i = 3; i < topData.length; i += 4) {
+                  if (topData[i] > 0) topAlphaPixels++;
+                }
+                const botStart = Math.floor(canvas.height * 0.78);
+                const botH = Math.max(1, canvas.height - botStart);
+                const botData = ctx.getImageData(0, botStart, canvas.width, botH).data;
+                let botAlphaPixels = 0;
+                for (let i = 3; i < botData.length; i += 4) {
+                  if (botData[i] > 0) botAlphaPixels++;
                 }
                 const h1Rect = document.querySelector("#hero-section h1")?.getBoundingClientRect();
                 const stageRect = stage.getBoundingClientRect();
@@ -667,39 +706,30 @@ jobs:
                     h1CenterAlpha = ctx.getImageData(cx, cy, 1, 1).data[3];
                   }
                 }
-                const borderEdgeX = Math.max(0, Math.round((mainRect.left - 3 - stageRect.left) * dpr));
-                const borderEdgeAlpha = ctx.getImageData(borderEdgeX, Math.round(180 * dpr), 1, 1).data[3];
                 const maskImg = getComputedStyle(stage).maskImage || getComputedStyle(stage).webkitMaskImage || "";
-                const sameDiamondHeight = Math.abs(leftSvg.top - rightSvg.top) <= 1;
-                const diamondsClearOfBorder =
-                  leftSvg.left >= 16 &&
-                  leftSvg.right <= mainRect.left - 16 &&
-                  rightSvg.left >= mainRect.right + 16 &&
-                  rightSvg.right <= window.innerWidth - 16;
+                const heroCloudBg = getComputedStyle(document.querySelector(".hero-cloud-rail") || stage).backgroundColor;
                 return {
                   ok: true,
-                  nonZeroAlphaPixels,
+                  topAlphaPixels,
+                  botAlphaPixels,
                   h1CenterAlpha,
-                  borderEdgeAlpha,
-                  sameDiamondHeight,
-                  diamondsClearOfBorder,
                   hasMaskFade: maskImg.includes("gradient"),
+                  cloudRailTransparent: heroCloudBg === "rgba(0, 0, 0, 0)" || heroCloudBg === "transparent",
                   workWithUsExists: Boolean(workWithUs || leadForm),
                   deadLinks,
                 };
               });
               if (
                 !topGlyphAudit.ok ||
-                topGlyphAudit.nonZeroAlphaPixels < 20 ||
+                topGlyphAudit.topAlphaPixels < 40 ||
+                topGlyphAudit.botAlphaPixels >= topGlyphAudit.topAlphaPixels * 0.15 ||
                 topGlyphAudit.h1CenterAlpha !== 0 ||
-                topGlyphAudit.borderEdgeAlpha !== 0 ||
-                !topGlyphAudit.sameDiamondHeight ||
-                !topGlyphAudit.diamondsClearOfBorder ||
                 !topGlyphAudit.hasMaskFade ||
+                !topGlyphAudit.cloudRailTransparent ||
                 topGlyphAudit.workWithUsExists ||
                 topGlyphAudit.deadLinks !== 0
               ) {
-                throw new Error(`Top glyph wave / gutter diamond audit failed: ${JSON.stringify(topGlyphAudit)}`);
+                throw new Error(`Top glyph wave / bottom fade audit failed: ${JSON.stringify(topGlyphAudit)}`);
               }
               await page.setViewportSize({ width: 1280, height: 860 });
               await page.locator("#docs-heading").scrollIntoViewIfNeeded();

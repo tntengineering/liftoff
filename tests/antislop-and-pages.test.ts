@@ -424,12 +424,20 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     }
     assert.match(
       landingAstro,
-      /html\[data-motion="paused"\][\s\S]*?\.pbg-inner-draw[\s\S]*?animation:\s*none\s*!important/,
+      /html\[data-motion="paused"\][\s\S]*?\.pbg-pulse[\s\S]*?animation:\s*none\s*!important/,
     );
-    const ambientBgMarkup = landingAstro.match(/<div class="page-ambient-bg"[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? "";
     assert.ok(
-      ambientBgMarkup.length > 0 && !ambientBgMarkup.includes("var(--primary)"),
-      "#page-ambient-bg gutter diamonds must be gray and see-through with zero red strokes or fills",
+      landingAstro.includes('<h2 id="security-heading">Defense layers built to clear engineering security review</h2>'),
+      "#security-heading must say 'Defense layers built to clear engineering security review' without hardcoded Twelve",
+    );
+    assert.ok(
+      landingAstro.includes('class="wt-cu-grid"'),
+      "#wt-stage-computer must render live simulated headless browser + click-guard approval grid (.wt-cu-grid)",
+    );
+    assert.ok(
+      landingAstro.includes("ledger-iso-hover-lift") &&
+        /\.ledger-cell:hover\s+\.ledger-icon\s+\.iso-ic-lift[\s\S]{0,220}infinite/.test(landingAstro),
+      "Integration icons in #connector-grid must animate continuously (infinite) while hovered",
     );
     assert.ok(
       !landingAstro.includes('class:list={["hw-word", accent && "hw-word-accent"]}'),

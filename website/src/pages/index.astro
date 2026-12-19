@@ -1031,32 +1031,39 @@ try {
         color: var(--inverse-fg);
       }
 
-      /* Mirrored Concentric Gray Gutter Diamonds in Outer Architectural Margins
-         Mathematical non-overlap (R-07 / R-19 / R-31): main.grid-frame occupies [50% - 620px, 50% + 620px] with 100% opaque surfaces at z-index: 1. Each outer gutter ([0, 50% - 620px] and [50% + 620px, 100%]) centers a single mirrored concentric gray outline diamond at the exact same height with generous side padding so nothing ever touches the content border. */
+      /* Animated Website Background in Outer Architectural Margins
+         Mathematical non-overlap (R-07 / R-19 / R-31): main.grid-frame and footer.site-footer occupy [50% - 620px, 50% + 620px] at z-index: 1. Left and right ambient gutters are strictly clamped to [0, 50% - 620px] and [50% + 620px, 100%], guaranteeing 0.0px intersection with any text or control while fading softly toward the bottom. */
       .page-ambient-bg {
         display: none;
       }
       @media (min-width: 1260px) {
         .page-ambient-bg {
           display: block;
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          height: 760px;
+          position: fixed;
+          inset: 0;
           pointer-events: none;
           z-index: 0;
           overflow: hidden;
+          -webkit-mask-image: linear-gradient(
+            to bottom,
+            rgba(0, 0, 0, 1) 0%,
+            rgba(0, 0, 0, 0.84) 54%,
+            rgba(0, 0, 0, 0.24) 84%,
+            transparent 100%
+          );
+          mask-image: linear-gradient(
+            to bottom,
+            rgba(0, 0, 0, 1) 0%,
+            rgba(0, 0, 0, 0.84) 54%,
+            rgba(0, 0, 0, 0.24) 84%,
+            transparent 100%
+          );
         }
         .page-bg-wing {
           position: absolute;
           top: 0;
           bottom: 0;
           overflow: hidden;
-          padding: 0;
-          display: flex;
-          justify-content: center;
-          align-items: flex-start;
         }
         .page-bg-left {
           left: 0;
@@ -1067,114 +1074,119 @@ try {
           right: 0;
         }
         .page-bg-svg {
-          width: calc(100% - 44px);
-          max-width: 148px;
-          margin-top: 234px;
-          height: auto;
-          aspect-ratio: 148 / 84;
+          position: absolute;
+          top: 0;
+          height: 100%;
+          width: 240px;
           display: block;
-          overflow: visible;
+        }
+        .page-bg-left .page-bg-svg {
+          right: 0;
+        }
+        .page-bg-right .page-bg-svg {
+          left: 0;
         }
       }
-      @media (min-width: 1260px) and (max-width: 1379px) {
-        .page-bg-svg {
-          opacity: 0;
-        }
-      }
-      .pbg-draw,
-      .pbg-inner-draw {
+      .pbg-draw {
         stroke-dasharray: 1;
         stroke-dashoffset: 0;
+      }
+      .pbg-pulse {
+        stroke-dasharray: 16 140;
+        stroke-dashoffset: -92;
+        opacity: 0.42;
       }
       @keyframes pbg-line-draw {
         0% {
           stroke-dashoffset: 1;
-          opacity: 0;
+          opacity: 0.12;
         }
         100% {
           stroke-dashoffset: 0;
           opacity: 1;
         }
       }
+      @keyframes pbg-pulse-sweep {
+        0% {
+          stroke-dashoffset: 16;
+          opacity: 0;
+        }
+        18% {
+          opacity: 0.9;
+        }
+        82% {
+          opacity: 0.9;
+        }
+        100% {
+          stroke-dashoffset: -92;
+          opacity: 0.42;
+        }
+      }
       @media (min-width: 1260px) and (prefers-reduced-motion: no-preference) {
-        html:not([data-motion="paused"]) .page-bg-left .pbg-far {
+        html:not([data-motion="paused"]) .pbg-far {
           transform: translate3d(
-            calc(var(--bg-mx, 0) * -3px),
-            calc(var(--hero-p, 0) * -22px + var(--bg-my, 0) * -3px),
+            calc(var(--bg-mx, 0) * -4px),
+            calc(var(--page-scroll, 0) * -44px + var(--bg-my, 0) * -4px),
             0
           );
           will-change: transform;
-          transition: transform 180ms var(--ease-ui-out);
+          transition: transform 160ms var(--ease-ui-out);
         }
-        html:not([data-motion="paused"]) .page-bg-right .pbg-far {
+        html:not([data-motion="paused"]) .pbg-near {
           transform: translate3d(
-            calc(var(--bg-mx, 0) * 3px),
-            calc(var(--hero-p, 0) * -22px + var(--bg-my, 0) * -3px),
+            calc(var(--bg-mx, 0) * 6px),
+            calc(var(--page-scroll, 0) * -82px + var(--bg-my, 0) * 6px),
             0
           );
           will-change: transform;
-          transition: transform 180ms var(--ease-ui-out);
+          transition: transform 160ms var(--ease-ui-out);
         }
-        html:not([data-motion="paused"]) .page-bg-left .pbg-near {
-          transform: translate3d(
-            calc(var(--bg-mx, 0) * -5px),
-            calc(var(--hero-p, 0) * -36px + var(--bg-my, 0) * -5px),
-            0
-          );
-          will-change: transform;
-          transition: transform 180ms var(--ease-ui-out);
+        html:not([data-motion="paused"]) .pbg-draw {
+          animation: pbg-line-draw 1500ms cubic-bezier(0.23, 1, 0.32, 1) 120ms 1 both;
         }
-        html:not([data-motion="paused"]) .page-bg-right .pbg-near {
-          transform: translate3d(
-            calc(var(--bg-mx, 0) * 5px),
-            calc(var(--hero-p, 0) * -36px + var(--bg-my, 0) * -5px),
-            0
-          );
-          will-change: transform;
-          transition: transform 180ms var(--ease-ui-out);
+        html:not([data-motion="paused"]) .pbg-pulse-1 {
+          animation: pbg-pulse-sweep 2400ms cubic-bezier(0.23, 1, 0.32, 1) 420ms 1 both;
         }
-        html:not([data-motion="paused"]) .pbg-outer-left {
-          animation: pbg-line-draw 1350ms cubic-bezier(0.23, 1, 0.32, 1) 120ms 1 both;
-        }
-        html:not([data-motion="paused"]) .pbg-outer-right {
-          animation: pbg-line-draw 1350ms cubic-bezier(0.23, 1, 0.32, 1) 120ms 1 both;
-        }
-        html:not([data-motion="paused"]) .pbg-inner-draw {
-          animation: pbg-line-draw 1500ms cubic-bezier(0.23, 1, 0.32, 1) 280ms 1 both;
+        html:not([data-motion="paused"]) .pbg-pulse-2 {
+          animation: pbg-pulse-sweep 2400ms cubic-bezier(0.23, 1, 0.32, 1) 760ms 1 both;
         }
       }
       html[data-motion="paused"] .pbg-far,
       html[data-motion="paused"] .pbg-near,
       html[data-motion="paused"] .pbg-draw,
-      html[data-motion="paused"] .pbg-inner-draw {
+      html[data-motion="paused"] .pbg-pulse {
         animation: none !important;
         transform: none !important;
       }
 
-      /* Top-of-Page Fading Outer Gutter Dot Field (fades smoothly downward AND inward toward the content border)
-         UX & Contrast purpose (R-07 / R-19 / R-25 / R-31): Quiet see-through gray marks live strictly in the outer hero gutters and fade smoothly toward the bottom and toward main.grid-frame instead of stopping in a hard line, keeping red strictly on the two hero action buttons. */
+      /* Top-of-Page Animated Telemetry Glyph Wave (Airbyte-inspired, layered alongside #page-ambient-bg)
+         UX & Contrast purpose (R-07 / R-19 / R-25 / R-31): Anchors the top of the page with a gentle 60fps monospace crosshair/hex interference field that carves mathematical 0-alpha quiet pockets behind hero copy, CTAs, browser window, and cloud logos while tapering and fading gradually downward into the page background. */
       .top-glyph-stage {
         position: absolute;
         top: 0;
         left: 0;
         right: 0;
-        height: 760px;
+        height: 920px;
         pointer-events: none;
         z-index: 0;
         overflow: hidden;
         -webkit-mask-image: linear-gradient(
           to bottom,
-          rgba(0, 0, 0, 0.94) 0%,
-          rgba(0, 0, 0, 0.78) 36%,
-          rgba(0, 0, 0, 0.22) 72%,
-          transparent 98%
+          rgba(0, 0, 0, 0.96) 0%,
+          rgba(0, 0, 0, 0.80) 22%,
+          rgba(0, 0, 0, 0.46) 46%,
+          rgba(0, 0, 0, 0.16) 68%,
+          rgba(0, 0, 0, 0.03) 86%,
+          transparent 100%
         );
         mask-image: linear-gradient(
           to bottom,
-          rgba(0, 0, 0, 0.94) 0%,
-          rgba(0, 0, 0, 0.78) 36%,
-          rgba(0, 0, 0, 0.22) 72%,
-          transparent 98%
+          rgba(0, 0, 0, 0.96) 0%,
+          rgba(0, 0, 0, 0.80) 22%,
+          rgba(0, 0, 0, 0.46) 46%,
+          rgba(0, 0, 0, 0.16) 68%,
+          rgba(0, 0, 0, 0.03) 86%,
+          transparent 100%
         );
       }
       .top-glyph-canvas {
@@ -1388,12 +1400,11 @@ try {
         }
       }
 
-      /* Band 1: Asymmetric Hero + Clean Architectural Browser Window
-         Zero-overlap & red discipline: main.grid-frame hero cells use solid opaque surfaces while red appears exclusively on the main CTA button (.btn-primary) and the browser launch prompt button (#copy-prompt-btn). */
+      /* Band 1: Asymmetric Hero + Clean Architectural Browser Window */
       #hero-section {
         position: relative;
         isolation: isolate;
-        background: var(--surface-cell);
+        background: transparent;
       }
 
       .hero-grid {
@@ -1413,7 +1424,7 @@ try {
         position: relative;
         z-index: 2;
         padding: 44px 20px;
-        background: var(--surface-cell);
+        background: transparent;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -1505,7 +1516,7 @@ try {
         flex-direction: column;
         justify-content: center;
         min-width: 0;
-        background: var(--surface);
+        background: transparent;
         overflow: hidden;
       }
       @media (min-width: 640px) {
@@ -1954,8 +1965,8 @@ try {
         z-index: 2;
         grid-column: 1 / -1;
         border-top: 1px solid var(--outline);
-        background: var(--surface-cell);
-        padding: 48px 20px 56px;
+        background: transparent;
+        padding: 44px 20px 52px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -2466,8 +2477,9 @@ try {
         flex-shrink: 0;
       }
       .wt-replay-btn {
-        min-height: 36px;
-        padding: 4px 12px;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 6px 14px;
         border: 1px solid var(--outline-strong);
         border-radius: 3px;
         background: var(--surface-cell);
@@ -2479,11 +2491,6 @@ try {
           background-color 180ms var(--ease-gleasing),
           border-color 180ms var(--ease-gleasing),
           transform 160ms var(--ease-ui-out);
-      }
-      @media (max-width: 639px) {
-        .wt-replay-btn {
-          min-height: 44px;
-        }
       }
       .wt-replay-btn:hover {
         background: var(--surface);
@@ -2904,7 +2911,250 @@ try {
         transform: translate3d(4px, 0, 0);
       }
 
-      /* Chat-OnlyConversational Walkthrough Stage (#wt-stage-chat) */
+      /* Computer-Use Headless Browser + Intercept Gate Walkthrough (#wt-stage-computer)
+         UX purpose (R-19 / R-22 / R-31): Visually demonstrates the 3-beat Computer-Use sequence on legacy no-API portals: (1) Vision scanline extracts invoice row into agent.db, (2) pointer clicks portal spend-cap submit, (3) click guard intercepts before form POST and stages Reply-to-Approve in Slack. */
+      .wt-cu-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        min-height: 364px;
+        background: var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 860px) {
+        .wt-cu-grid {
+          grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.78fr);
+        }
+      }
+      .wt-cu-browser {
+        background: var(--surface-cell);
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .wt-cu-urlbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 14px;
+        background: var(--surface-low);
+        border-bottom: 1px solid var(--outline);
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        color: var(--ink);
+      }
+      .wt-cu-url-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .wt-cu-url-txt {
+        padding: 3px 8px;
+        background: var(--surface-cell);
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        color: var(--ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .wt-cu-webpage {
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 14px;
+        flex: 1 1 auto;
+        background: var(--surface);
+        min-width: 0;
+      }
+      .wt-cu-portal-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.84rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .wt-cu-portal-sub {
+        font-family: var(--font-mono);
+        font-size: 0.71rem;
+        font-weight: 400;
+        color: var(--ink-muted);
+      }
+      .wt-cu-table-wrap {
+        position: relative;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        overflow: hidden;
+      }
+      .wt-cu-scan-beam {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 2px;
+        background: var(--primary);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 3;
+      }
+      .wt-cu-trow {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) auto auto;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 12px;
+        border-bottom: 1px solid var(--outline);
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--ink);
+      }
+      .wt-cu-trow:last-child {
+        border-bottom: none;
+      }
+      .wt-cu-thead {
+        background: var(--surface-low);
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: var(--ink-muted);
+      }
+      .wt-cu-trow-spike {
+        position: relative;
+        outline: 1.5px dashed var(--primary);
+        outline-offset: -2px;
+        background: var(--surface);
+      }
+      .wt-cu-spike-val {
+        color: var(--accent-text);
+        font-weight: 700;
+      }
+      .wt-cu-extract-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 12px;
+        background: var(--surface-low);
+        border-top: 1px solid var(--outline);
+        font-family: var(--font-mono);
+        font-size: 0.71rem;
+        color: var(--ink-muted);
+      }
+      .wt-cu-extract-tag {
+        padding: 2px 7px;
+        border-radius: 2px;
+        background: var(--ok-bg);
+        color: var(--ok-fg);
+        font-weight: 700;
+      }
+      .wt-cu-form-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 11px 13px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface-cell);
+      }
+      .wt-cu-input-mock {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--ink);
+      }
+      .wt-cu-input-box {
+        padding: 4px 9px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface);
+        font-weight: 700;
+      }
+      .wt-cu-gate {
+        background: var(--surface-cell);
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .wt-cu-gate-body {
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        flex: 1 1 auto;
+      }
+      .wt-cu-step {
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        background: var(--surface);
+        padding: 10px 12px;
+        display: grid;
+        gap: 4px;
+      }
+      .wt-cu-step-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: var(--ink);
+      }
+      .wt-cu-step-desc {
+        font-size: 0.8rem;
+        line-height: 1.45;
+        color: var(--ink-muted);
+      }
+      @keyframes wt-cu-scan {
+        0%, 4% {
+          opacity: 0;
+          transform: translate3d(0, 4px, 0);
+        }
+        8% {
+          opacity: 0.95;
+        }
+        28% {
+          opacity: 0.95;
+          transform: translate3d(0, 72px, 0);
+        }
+        36%, 100% {
+          opacity: 0;
+          transform: translate3d(0, 44px, 0);
+        }
+      }
+      @keyframes wt-cu-tag-pop {
+        0%, 18% {
+          opacity: 0.35;
+        }
+        25%, 90% {
+          opacity: 1;
+        }
+        96%, 100% {
+          opacity: 0.35;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        [data-motion="running"] #wt-stage-computer .wt-cu-scan-beam {
+          animation: wt-cu-scan 8.4s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] #wt-stage-computer .wt-cu-extract-tag {
+          animation: wt-cu-tag-pop 8.4s var(--ease-ui-out) infinite;
+        }
+      }
+
+      /* Chat-Only Conversational Walkthrough Stage (#wt-stage-chat) */
       .wt-chat-grid {
         display: grid;
         grid-template-columns: 1fr;
@@ -3543,6 +3793,37 @@ try {
       .ledger-cell:focus-visible .ledger-icon .iso-ic-lift {
         transform: translate3d(0, -2.5px, 0);
       }
+      .ledger-cell:hover .ledger-pip,
+      .ledger-cell:focus-visible .ledger-pip {
+        border-color: var(--primary);
+        transform: rotate(45deg);
+      }
+      @keyframes ledger-iso-hover-lift {
+        0%, 100% {
+          transform: translate3d(0, -1px, 0);
+        }
+        50% {
+          transform: translate3d(0, -5px, 0);
+        }
+      }
+      @keyframes ledger-iso-base-breathe {
+        0%, 100% {
+          transform: translate3d(0, 0.4px, 0);
+          opacity: 0.78;
+        }
+        50% {
+          transform: translate3d(0, 2px, 0);
+          opacity: 1;
+        }
+      }
+      @keyframes ledger-iso-flow-dash {
+        from {
+          stroke-dashoffset: 12;
+        }
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
       .ledger-cell[aria-selected="true"] {
         background: var(--surface);
         outline: 1px solid var(--primary);
@@ -3561,6 +3842,21 @@ try {
       @media (prefers-reduced-motion: no-preference) {
         html:not([data-motion="paused"]) .ledger-cell[aria-selected="true"] .ledger-icon .iso-ic-lift {
           animation: rec-iso-float 1.8s var(--ease-ui-out) infinite;
+        }
+        html:not([data-motion="paused"]) .ledger-cell:hover .ledger-icon .iso-ic-lift,
+        html:not([data-motion="paused"]) .ledger-cell:focus-visible .ledger-icon .iso-ic-lift {
+          animation: ledger-iso-hover-lift 1.05s ease-in-out infinite;
+          will-change: transform;
+        }
+        html:not([data-motion="paused"]) .ledger-cell:hover .ledger-icon svg > :not(.iso-ic-lift):not(.iso-ic-flow),
+        html:not([data-motion="paused"]) .ledger-cell:focus-visible .ledger-icon svg > :not(.iso-ic-lift):not(.iso-ic-flow) {
+          animation: ledger-iso-base-breathe 1.05s ease-in-out infinite;
+          will-change: transform, opacity;
+        }
+        html:not([data-motion="paused"]) .ledger-cell:hover .ledger-icon .iso-ic-flow,
+        html:not([data-motion="paused"]) .ledger-cell:focus-visible .ledger-icon .iso-ic-flow {
+          stroke-dasharray: 3 3;
+          animation: ledger-iso-flow-dash 0.72s linear infinite;
         }
       }
       .ledger-cell[aria-selected="true"] .ledger-pip {
@@ -4833,47 +5129,45 @@ try {
     </div>
     <div class="page-ambient-bg" id="page-ambient-bg" aria-hidden="true">
       <div class="page-bg-wing page-bg-left">
-        <svg class="page-bg-svg" viewBox="0 0 148 84" preserveAspectRatio="xMidYMid meet" focusable="false">
-          <polygon
-            class="pbg-far pbg-draw pbg-outer-left"
-            pathLength="1"
-            points="74,6 140,42 74,78 8,42"
-            fill="none"
-            stroke="var(--ink)"
-            stroke-opacity="0.24"
-            stroke-width="1.15"
-          />
-          <polygon
-            class="pbg-near pbg-inner-draw pbg-inner-left"
-            pathLength="1"
-            points="74,22 110,42 74,62 38,42"
-            fill="none"
-            stroke="var(--ink)"
-            stroke-opacity="0.14"
-            stroke-width="1"
-          />
+        <svg class="page-bg-svg" viewBox="0 0 240 900" preserveAspectRatio="xMaxYMid slice" focusable="false">
+          <g class="pbg-far" fill="none" stroke="var(--outline)" stroke-width="1">
+            <line class="pbg-draw" pathLength="1" x1="216" y1="24" x2="216" y2="876" stroke-opacity="0.7" />
+            <line class="pbg-draw" pathLength="1" x1="156" y1="60" x2="156" y2="840" stroke-opacity="0.45" stroke-dasharray="3 5" />
+            <line x1="204" y1="110" x2="226" y2="110" />
+            <line x1="208" y1="230" x2="224" y2="230" />
+            <line x1="202" y1="350" x2="228" y2="350" />
+            <line x1="208" y1="470" x2="224" y2="470" />
+            <line x1="202" y1="590" x2="228" y2="590" />
+            <line x1="208" y1="710" x2="224" y2="710" />
+            <polygon class="pbg-draw" pathLength="1" points="148,180 204,208 148,236 92,208" stroke="var(--outline-strong)" stroke-opacity="0.34" />
+            <polygon class="pbg-draw" pathLength="1" points="148,540 204,568 148,596 92,568" stroke="var(--outline-strong)" stroke-opacity="0.34" />
+          </g>
+          <g class="pbg-near" fill="none">
+            <polyline class="pbg-pulse pbg-pulse-1" pathLength="100" points="156,120 156,208 216,238 216,420" stroke="var(--primary)" stroke-width="1.4" />
+            <polygon points="216,344 222,350 216,356 210,350" fill="var(--surface)" stroke="var(--primary)" stroke-opacity="0.7" stroke-width="1.1" />
+            <polygon points="148,201 162,208 148,215 134,208" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-opacity="0.6" stroke-width="1" />
+          </g>
         </svg>
       </div>
       <div class="page-bg-wing page-bg-right">
-        <svg class="page-bg-svg" viewBox="0 0 148 84" preserveAspectRatio="xMidYMid meet" focusable="false">
-          <polygon
-            class="pbg-far pbg-draw pbg-outer-right"
-            pathLength="1"
-            points="74,6 140,42 74,78 8,42"
-            fill="none"
-            stroke="var(--ink)"
-            stroke-opacity="0.24"
-            stroke-width="1.15"
-          />
-          <polygon
-            class="pbg-near pbg-inner-draw pbg-inner-right"
-            pathLength="1"
-            points="74,22 110,42 74,62 38,42"
-            fill="none"
-            stroke="var(--ink)"
-            stroke-opacity="0.14"
-            stroke-width="1"
-          />
+        <svg class="page-bg-svg" viewBox="0 0 240 900" preserveAspectRatio="xMinYMid slice" focusable="false">
+          <g class="pbg-far" fill="none" stroke="var(--outline)" stroke-width="1">
+            <line class="pbg-draw" pathLength="1" x1="24" y1="24" x2="24" y2="876" stroke-opacity="0.7" />
+            <line class="pbg-draw" pathLength="1" x1="84" y1="60" x2="84" y2="840" stroke-opacity="0.45" stroke-dasharray="3 5" />
+            <line x1="14" y1="140" x2="36" y2="140" />
+            <line x1="16" y1="260" x2="32" y2="260" />
+            <line x1="12" y1="380" x2="38" y2="380" />
+            <line x1="16" y1="500" x2="32" y2="500" />
+            <line x1="12" y1="620" x2="38" y2="620" />
+            <line x1="16" y1="740" x2="32" y2="740" />
+            <polygon class="pbg-draw" pathLength="1" points="92,290 148,318 92,346 36,318" stroke="var(--outline-strong)" stroke-opacity="0.34" />
+            <polygon class="pbg-draw" pathLength="1" points="92,650 148,678 92,706 36,678" stroke="var(--outline-strong)" stroke-opacity="0.34" />
+          </g>
+          <g class="pbg-near" fill="none">
+            <polyline class="pbg-pulse pbg-pulse-2" pathLength="100" points="84,220 84,318 24,348 24,540" stroke="var(--primary)" stroke-width="1.4" />
+            <polygon points="24,614 30,620 24,626 18,620" fill="var(--surface)" stroke="var(--primary)" stroke-opacity="0.7" stroke-width="1.1" />
+            <polygon points="92,311 106,318 92,325 78,318" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-opacity="0.6" stroke-width="1" />
+          </g>
         </svg>
       </div>
     </div>
@@ -5188,16 +5482,13 @@ try {
             </div>
 
             <div class="hb-statusbar">
-              <span>SQLite default (12 stores)</span>
-              <span>$0.00 API token spend &middot; RAM tmpfs vault</span>
+              <span>Node &middot; Python &middot; Go &middot; Rust</span>
+              <span>Read-only preview ready</span>
             </div>
           </div>
         </div>
 
         <div class="hero-cloud-rail" role="group" aria-label="Supported cloud providers">
-          <div class="hero-cloud-label">
-            Self-host on your cloud. Starts at $0.00/mo on free tiers with hard spend guards.
-          </div>
           <div class="hero-cloud-grid">
             {
               heroCloudButtons.map((c) => (
@@ -5228,9 +5519,6 @@ try {
       <!-- Band 1.5: Starter Recipes (Zero-Dead-Space Recipe Grid + Compact Live Inspector) -->
       <section class="band section-pad reveal-band" id="recipes-section" aria-labelledby="recipes-heading">
         <h2 id="recipes-heading">Ready-to-run agents for marketing, revenue, and engineering</h2>
-        <p class="section-lead">
-          Select a starter agent to preview sample dry-run findings ($0.00 token spend, zero messages sent), then launch in chat or terminal.
-        </p>
 
         <div class="recipe-filter-bar" role="group" aria-label="Recipe category">
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="all" aria-selected="true">All (11)</button>
@@ -5900,7 +6188,7 @@ try {
                     <div class="wt-rail-heading">Infrastructure</div>
                     <div class="wt-rail-item is-current"><span>Agents &amp; Cost</span><span>$0.00</span></div>
                     <div class="wt-rail-item"><span>Failover Pool</span><span>4 seats</span></div>
-                    <div class="wt-rail-item"><span>Security Audit</span><span>12/12</span></div>
+                    <div class="wt-rail-item"><span>Security Audit</span><span>Pass</span></div>
                   </div>
                 </div>
                 <div class="wt-main">
@@ -6121,83 +6409,123 @@ try {
             </div>
           </div>
           <div class="surface-footer">
-            <span>Import a local agent folder or replicate a React/HTML Artifact URL from 127.0.0.1 (strictly 404-disabled on production hosts).</span>
-            <a class="inline-doc-link" href={`${base}/getting-started/`}>Open quickstart guide</a>
+            <span>Import a local agent folder or replicate a React/HTML Artifact URL from 127.0.0.1 (404-disabled on production hosts).</span>
+            <a class="inline-doc-link" href={`${base}/migrating/`}>Local import &amp; Artifact guide</a>
           </div>
         </div>
 
-        <!-- Panel 5: Computer-Use Browser Sandbox (Xvfb + Chromium + /actions Approval Gate) -->
+        <!-- Panel 5: Computer-Use Browser Sandbox (Live Headless Chromium Viewport + Vision Scan + /actions Intercept) -->
         <div class="surface-panel parallax-surface" id="surf-panel-computer" role="tabpanel" aria-labelledby="surf-tab-computer" hidden>
           <div class="wt-bar">
             <span class="wt-bar-status">
               <span class="wt-bar-dot" aria-hidden="true"></span>
-              <span>xvfb-run &middot; 1280x800 Chromium sandbox (read-only)</span>
+              <span>xvfb-run &middot; 1280x800 headless Chromium (read-only)</span>
             </span>
             <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-computer">Replay</button>
           </div>
-          <div class="wt-stage" id="wt-stage-computer" style="--cam-x: 76%; --cam-y: 48%;" aria-hidden="true">
+          <div class="wt-stage" id="wt-stage-computer" style="--cam-x: 48%; --cam-y: 68%;" aria-hidden="true">
             <div class="wt-camera">
-              <div class="wt-console">
-                <div class="wt-rail">
-                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Browser Ops</span></div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Session Steps</div>
-                    <div class="wt-rail-item"><span>Observe DOM</span><span>200 OK</span></div>
-                    <div class="wt-rail-item"><span>Extract Table</span><span>3 rows</span></div>
-                    <div class="wt-rail-item is-current"><span>Click Guard</span><span>/actions</span></div>
+              <div class="wt-cu-grid">
+                <div class="wt-cu-browser">
+                  <div class="wt-cu-urlbar">
+                    <span class="wt-cu-url-left">
+                      <span class="hb-win-controls">
+                        <span class="hb-win-sq hb-win-sq-accent"></span>
+                        <span class="hb-win-sq"></span>
+                        <span class="hb-win-sq"></span>
+                      </span>
+                      <span class="wt-cu-url-txt">https://ads-portal.vendor.example/billing</span>
+                    </span>
+                    <span class="wt-pill">Portal has no API</span>
                   </div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Isolation</div>
-                    <div class="wt-rail-item"><span>SSRF &amp; LAN</span><span>Blocked</span></div>
-                    <div class="wt-rail-item"><span>Env Secrets</span><span>0 exposed</span></div>
-                  </div>
-                </div>
-                <div class="wt-main">
-                  <div class="wt-topbar">
-                    <div class="wt-search-mock">https://portal.vendor-ads.example/billing/invoices</div>
-                    <div class="wt-topbar-meta">
-                      <span class="wt-pill wt-pill-ok">Vision: qwen2.5-vl:3b</span>
-                      <span class="wt-pill">Read-only</span>
+
+                  <div class="wt-cu-webpage">
+                    <div class="wt-cu-portal-head">
+                      <span>Vendor Billing Portal &middot; Account #8841</span>
+                      <span class="wt-cu-portal-sub">Vision: qwen2.5-vl:3b</span>
+                    </div>
+
+                    <div class="wt-cu-table-wrap">
+                      <span class="wt-cu-scan-beam"></span>
+                      <div class="wt-cu-trow wt-cu-thead">
+                        <span>INVOICE / CAMPAIGN</span>
+                        <span>AMOUNT</span>
+                        <span>DELTA</span>
+                      </div>
+                      <div class="wt-cu-trow wt-cu-trow-spike">
+                        <span>#INV-9042 &middot; Regional Display</span>
+                        <span>$4,820</span>
+                        <span class="wt-cu-spike-val">+38% spike</span>
+                      </div>
+                      <div class="wt-cu-trow">
+                        <span>#INV-9041 &middot; Core Search</span>
+                        <span>$1,290</span>
+                        <span>On target</span>
+                      </div>
+                      <div class="wt-cu-extract-bar">
+                        <span>Vision + DOM table read</span>
+                        <span class="wt-cu-extract-tag">Saved -&gt; agent.db</span>
+                      </div>
+                    </div>
+
+                    <div class="wt-cu-form-bar">
+                      <span class="wt-cu-input-mock">
+                        <span>Monthly cap</span>
+                        <span class="wt-cu-input-box">$3,500</span>
+                      </span>
+                      <div class="wt-click-target">
+                        <span class="wt-swap">
+                          <span class="wt-before">Submit $3,500 Cap</span>
+                          <span class="wt-after">Intercepted -&gt; #409</span>
+                        </span>
+                        <span class="wt-pointer-rig">
+                          <span class="wt-click-ring"></span>
+                          <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
+                            <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
+                          </svg>
+                        </span>
+                      </div>
                     </div>
                   </div>
-                  <div class="wt-body">
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-row-title">Portal Action: &ldquo;Submit Dispute &amp; Cap Monthly Spend ($3,500)&rdquo;</div>
-                        <div class="wt-row-sub">classifyComputerUseStep() intercepts spend &amp; form clicks before touching the portal</div>
+                </div>
+
+                <div class="wt-cu-gate">
+                  <div class="wt-chat-head">
+                    <span>Click Guard &amp; Slack Gate</span>
+                    <span class="wt-pill wt-pill-ok">0 secrets in env</span>
+                  </div>
+                  <div class="wt-cu-gate-body">
+                    <div class="wt-cu-step">
+                      <div class="wt-cu-step-head">
+                        <span>01 &middot; Read-only Vision</span>
+                        <span>200 OK</span>
                       </div>
-                      <div class="wt-row-actions">
-                        <div class="wt-click-target">
-                          <span class="wt-swap">
-                            <span class="wt-before">Click &ldquo;Cap Spend&rdquo;</span>
-                            <span class="wt-after">Staged -&gt; /actions</span>
-                          </span>
-                          <span class="wt-pointer-rig">
-                            <span class="wt-click-ring"></span>
-                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
-                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
-                            </svg>
-                          </span>
+                      <div class="wt-cu-step-desc">
+                        Opens portal inside isolated Xvfb + Chromium and saves #INV-9042 ($4,820) to SQLite.
+                      </div>
+                    </div>
+
+                    <div class="wt-cu-step">
+                      <div class="wt-cu-step-head">
+                        <span>02 &middot; Form &amp; Spend Guard</span>
+                        <span>classifyStep()</span>
+                      </div>
+                      <div class="wt-swap">
+                        <div class="wt-cu-step-desc wt-before">
+                          Scroll and table reads run freely; form submits and spend edits require approval.
+                        </div>
+                        <div class="wt-cu-step-desc wt-after" style="color:var(--ink);font-weight:500;">
+                          Blocked live POST /billing/cap before the click reached the vendor site.
                         </div>
                       </div>
                     </div>
 
                     <div class="wt-swap">
                       <div class="wt-outcome-box wt-before">
-                        Extracted Invoice #INV-9042 ($4,820, +38% vs baseline) into agent.db; checking portal spend controls.
+                        03 &middot; /actions queue idle &middot; 0 external portal writes executed.
                       </div>
                       <div class="wt-outcome-box wt-outcome-active wt-after">
-                        Intercepted live form submit -&gt; staged act-409 in /actions (Reply &lsquo;Approve act-409&rsquo; in Slack or /team).
-                      </div>
-                    </div>
-
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-row-title">Claude, Gemini, or $0 Local Vision (qwen2.5-vl:3b)</div>
-                        <div class="wt-row-sub">Strips control-plane tokens from Chromium env and checks VM RAM headroom before pulling weights</div>
-                      </div>
-                      <div class="wt-row-actions">
-                        <span class="wt-pill">liftoff computer-use run</span>
+                        Slack #growth-ops: Reply &ldquo;Approve act-409&rdquo; to execute the $3,500 cap click.
                       </div>
                     </div>
                   </div>
@@ -6206,7 +6534,7 @@ try {
             </div>
           </div>
           <div class="surface-footer">
-            <span>Inspect legacy ad networks, call-tracking portals, and vendor billing dashboards with no API while routing every form or spend click through Reply-to-Approve.</span>
+            <span>Read legacy ad, telecom, and billing portals that have no API while holding every form or spend click for Slack approval.</span>
             <a class="inline-doc-link" href={`${base}/computer-use/`}>Computer-use browser guide</a>
           </div>
         </div>
@@ -6216,7 +6544,7 @@ try {
       <section class="band section-pad reveal-band" id="comparison-section" aria-labelledby="comparison-heading">
         <h2 id="comparison-heading">Why teams outgrow scheduled chat prompts and laptop cron jobs</h2>
         <p class="section-lead">
-          Scheduled tasks in Claude or ChatGPT work for solo reminders. They hit four operational walls the moment a workflow needs private data, survives quota limits, or serves a whole team.
+          Scheduled chat threads handle solo reminders, then hit four operational walls once workflows touch production data or a team.
         </p>
 
         <div class="outgrow-grid">
@@ -6232,11 +6560,11 @@ try {
             <div class="outgrow-versus">
               <div class="outgrow-old">
                 <span class="outgrow-label">Scheduled chat session</span>
-                Locked inside a consumer web sandbox. Cannot receive incoming webhooks, query private read-only databases, or inspect legacy billing and ad portals that lack APIs.
+                Locked in a consumer web sandbox. Cannot receive webhooks, query private databases, or read legacy billing and ad portals.
               </div>
               <div class="outgrow-new">
                 <span class="outgrow-label">With LiftOff</span>
-                Runs inside your own $0/mo cloud VM with RAM-only <code>tmpfs</code> credentials, 30+ OAuth/SQL/webhook connectors, and a read-only <code>Xvfb</code> + Chromium browser.
+                Runs in your own cloud VM with private VPC reach, signed inbound webhooks, read-only SQL, and headless Chromium.
               </div>
             </div>
           </article>
@@ -6253,11 +6581,11 @@ try {
             <div class="outgrow-versus">
               <div class="outgrow-old">
                 <span class="outgrow-label">Scheduled chat &amp; Artifacts</span>
-                Every scheduled thread wakes up with amnesia, and clicking <em>Remix</em> on a shared Artifact forks a disconnected copy so four teammates see four different numbers.
+                Each scheduled thread starts fresh, and clicking <em>Remix</em> on an Artifact forks separate copies with conflicting numbers.
               </div>
               <div class="outgrow-new">
                 <span class="outgrow-label">With LiftOff</span>
-                Replying <code>Learn: ignore weekend variance under $40</code> in Slack or overriding an item in <code>/team</code> writes to persistent <code>agent.db</code> memory for every future run.
+                Replying <code>Learn: ignore weekend variance under $40</code> in Slack or <code>/team</code> updates shared rules for every future run.
               </div>
             </div>
           </article>
@@ -6274,11 +6602,11 @@ try {
             <div class="outgrow-versus">
               <div class="outgrow-old">
                 <span class="outgrow-label">Laptop cron &amp; single-login chat</span>
-                Laptop cron dies the second your MacBook closes on a flight. Cloud chat tasks stop cold when one employee&rsquo;s 5-hour subscription window hits a <code>429</code> limit.
+                Laptop cron stops the moment your lid closes, and single-seat chat tasks halt mid-batch when a 5-hour quota hits <code>429</code>.
               </div>
               <div class="outgrow-new">
                 <span class="outgrow-label">With LiftOff</span>
-                SHA-256 <code>step_cache</code> skips unchanged items at $0 token spend, and mid-run checkpoints automatically cascade across 2 to 4+ Claude, Codex, Gemini, Grok, or Ollama seats.
+                System timers keep running while you travel, skip unchanged items from cache, and hand unfinished work to backup seats.
               </div>
             </div>
           </article>
@@ -6297,11 +6625,11 @@ try {
             <div class="outgrow-versus">
               <div class="outgrow-old">
                 <span class="outgrow-label">Single-player chat sessions</span>
-                Results stay trapped in one person&rsquo;s account, and asking Claude Desktop locally forces it to re-scrape Slack, Jira, and CRMs from scratch.
+                Outputs stay inside one person&rsquo;s chat login, forcing local Claude or Codex sessions to re-fetch Slack, Jira, and CRM APIs.
               </div>
               <div class="outgrow-new">
                 <span class="outgrow-label">With LiftOff</span>
-                Updates Slack/Teams, serves one shared app (<code>Editor</code> &amp; <code>Viewer</code> roles, zero extra AI seats), and answers local Claude/Codex queries in ~11ms via <code>liftoff mcp</code>.
+                Publishes one team queue (<code>Editor</code> &amp; <code>Viewer</code> roles, zero extra AI seats) and serves local AI via <code>liftoff mcp</code>.
               </div>
             </div>
           </article>
@@ -6359,10 +6687,7 @@ try {
         </div>
 
         <div class="comparison-cta-bar">
-          <div class="cta-row">
-            <a class="btn btn-primary" href="#recipes-section">Preview a starter recipe ($0.00)</a>
-            <a class="inline-doc-link" href={`${base}/overview/`}>Read how LiftOff compares</a>
-          </div>
+          <a class="inline-doc-link" href={`${base}/overview/`}>Read how LiftOff compares</a>
         </div>
       </section>
 
@@ -6560,9 +6885,6 @@ try {
       <!-- Band 6: Signal, Database & MCP Integration Ledger -->
       <section class="band section-pad reveal-band" id="stack-section" aria-labelledby="connectors-heading">
         <h2 id="connectors-heading">Connect CRMs, read-only SQL, and MCPs with two-way approvals in chat</h2>
-        <p class="section-lead">
-          Sync your local Claude or Codex MCP servers in one command, poll CRMs and SQL warehouses via incremental cursors, watch public URLs without API keys, and reply "Approve", "Assign", or "Learn:" right inside Slack, Teams, or Email.
-        </p>
 
         <div class="ledger-board">
           <div class="ledger-toolbar">
@@ -6812,7 +7134,7 @@ try {
       <section class="band section-pad reveal-band" id="deploy-section" aria-labelledby="deploy-heading">
         <h2 id="deploy-heading">Self-host on your cloud starting at $0.00/mo, with zero vendor lock-in</h2>
         <p class="section-lead">
-          Provision in one command from chat or terminal. Built-in spend guards pause before creating any paid VM without --allow-paid, and co-hosting extra agents on the same server adds $0.00/mo in compute.
+          Built-in spend guards pause before creating any paid VM without <code>--allow-paid</code>, and co-hosting extra agents on the same server adds $0.00/mo.
         </p>
 
         <div class="host-layout">
@@ -7039,24 +7361,22 @@ try {
               <div><strong>Billing failsafe:</strong> <span id="host-failsafe-label">Starts at $0.00/mo; pauses for --allow-paid before any paid VM tier</span></div>
               <div><strong>Auto-install open model:</strong> <code id="host-model-label">liftoff deploy -c gcp --model qwen3:0.6b</code></div>
               <div><strong>Storage &amp; auth:</strong> <span id="host-storage-label">GCS + RAM tmpfs Secret Manager + optional Cloud Run IAP</span></div>
-              <div><strong>AI token billing:</strong> $0.00/mo (API keys stripped by default)</div>
             </div>
 
             <div class="cta-row">
               <a class="inline-doc-link" href={`${base}/deploy/`}>Multi-cloud deploy &amp; failsafe guide</a>
-              <a class="inline-doc-link" href={`${base}/security/`}>Security &amp; secret isolation</a>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Band 8: E2B-Inspired Continuous-Scroll 12-Layer Security Track & Meaningful Animated Diagrams -->
+      <!-- Band 8: E2B-Inspired Continuous-Scroll Defense Track & Meaningful Animated Diagrams -->
       <section class="band section-pad reveal-band" id="security-section" aria-labelledby="security-heading">
         <div class="sec-head-row">
           <div class="sec-head-copy">
-            <h2 id="security-heading">Twelve defense layers built to clear engineering security review</h2>
+            <h2 id="security-heading">Defense layers built to clear engineering security review</h2>
             <p class="section-lead">
-              Every untrusted email, webhook, and browser page runs inside a read-only sandbox while credentials stay in volatile RAM and high-impact actions wait for human approval.
+              Untrusted inputs stay inside a read-only sandbox while credentials mount in volatile RAM and external writes wait for human approval.
             </p>
           </div>
           <div class="sec-nav-controls" role="group" aria-label="Scroll security cards">
@@ -7367,7 +7687,7 @@ try {
                   id="sec-tab-prompt"
                   aria-selected="true"
                   aria-controls="sec-cmd-code"
-                  data-cmd="Run a 12-point security audit on my cloud agent and verify prompt-injection, egress, and secret boundaries."
+                  data-cmd="Run a security audit on my cloud agent and verify prompt-injection, egress, and secret boundaries."
                 >
                   Prompt
                 </button>
@@ -7396,18 +7716,18 @@ try {
               </div>
               <button type="button" class="copy-btn copy-btn-primary" id="copy-sec-btn">Copy</button>
             </div>
-            <pre class="cmd-surface" id="sec-cmd-code">Run a 12-point security audit on my cloud agent and verify prompt-injection, egress, and secret boundaries.</pre>
+            <pre class="cmd-surface" id="sec-cmd-code">Run a security audit on my cloud agent and verify prompt-injection, egress, and secret boundaries.</pre>
             <div class="copy-status" id="copy-sec-status" aria-live="polite"></div>
           </div>
 
           <div class="security-audit-summary">
             <div>
-              <h3>Verify all 12 boundaries before going live</h3>
+              <h3>Verify every boundary before going live</h3>
               <p>
                 Run <code>liftoff security-audit</code> in chat or CI to verify RAM tmpfs permissions, SSRF egress blocks, read-only sandboxes, and outbound secret redaction in seconds.
               </p>
             </div>
-            <a class="inline-doc-link" href={`${base}/security/`}>Read 12-layer security architecture docs</a>
+            <a class="inline-doc-link" href={`${base}/security/`}>Read security architecture docs</a>
           </div>
         </div>
       </section>
@@ -7611,7 +7931,7 @@ try {
         const kineticHeadings = [];
         let rafPending = false;
 
-        // 1b. Airbyte-inspired Top-of-Page Animated Glyph Wave Canvas (fading downward, quiet-masked behind copy)
+        // 1b. Airbyte-inspired Top-of-Page Animated Glyph Wave Canvas (fading smoothly downward, quiet-masked behind copy)
         (function initTopGlyphField() {
           const stage = document.getElementById("top-glyph-stage");
           const canvas = document.getElementById("top-glyph-canvas");
@@ -7619,19 +7939,25 @@ try {
           const ctx = canvas.getContext("2d");
           if (!ctx) return;
 
-          const STEP = 14;
+          const HEX_SPARKS = "0124589acf";
+          const STEP = 13;
           let width = 0;
           let height = 0;
           let dpr = 1;
-          let frameLeft = 0;
-          let frameRight = 0;
           let topbarBottom = 62;
+          let quietBoxes = [];
           let inView = true;
           let rafId = 0;
 
           function smoothstep(edge0, edge1, x) {
             const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
             return t * t * (3 - 2 * t);
+          }
+
+          function boxSignedOutsideDist(px, py, b) {
+            const dx = Math.max(b.x0 - px, 0, px - b.x1);
+            const dy = Math.max(b.y0 - py, 0, py - b.y1);
+            return Math.hypot(dx, dy);
           }
 
           function measureStage() {
@@ -7643,43 +7969,62 @@ try {
             canvas.height = Math.round(height * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-            const mainEl = document.getElementById("main-content");
-            if (mainEl) {
-              const mr = mainEl.getBoundingClientRect();
-              frameLeft = mr.left - sr.left;
-              frameRight = mr.right - sr.left;
-            } else {
-              frameLeft = Math.max(0, (width - 1240) * 0.5);
-              frameRight = width - frameLeft;
-            }
             const tbEl = document.getElementById("site-topbar");
             topbarBottom = tbEl ? Math.max(48, tbEl.offsetHeight || 62) : 62;
+
+            quietBoxes = [];
+            const h1El = document.querySelector("#hero-section h1");
+            const sumEl = document.querySelector("#hero-section .hero-summary");
+            const engEl = document.querySelector("#hero-section .engine-inline-row");
+            const ctaEl = document.querySelector("#hero-section .cta-row");
+            const winEl = document.getElementById("hero-browser-window");
+            const cloudGridEl = document.querySelector("#hero-section .hero-cloud-grid");
+            for (const [el, pad, feather] of [
+              [h1El, 14, 38],
+              [sumEl, 14, 36],
+              [engEl, 12, 32],
+              [ctaEl, 14, 34],
+              [winEl, 4, 26],
+              [cloudGridEl, 12, 34],
+            ]) {
+              if (!el) continue;
+              const r = el.getBoundingClientRect();
+              quietBoxes.push({
+                x0: r.left - sr.left - pad,
+                y0: r.top - sr.top - pad,
+                x1: r.right - sr.left + pad,
+                y1: r.bottom - sr.top + pad,
+                feather,
+              });
+            }
           }
 
           function drawFrame(nowMs) {
             rafId = 0;
             if (!width || !height) return;
             ctx.clearRect(0, 0, width, height);
-            ctx.font = '400 9.5px "Commit Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.font = '500 10px "Commit Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
 
             const isDark = rootEl.getAttribute("data-theme") === "dark";
             const palette = isDark
               ? [
-                  "rgba(245, 245, 243, 0.055)",
-                  "rgba(245, 245, 243, 0.105)",
-                  "rgba(245, 245, 243, 0.165)",
-                  "rgba(245, 245, 243, 0.235)",
+                  "rgba(245, 245, 243, 0.14)",
+                  "rgba(227, 42, 1, 0.34)",
+                  "rgba(227, 42, 1, 0.58)",
+                  "rgba(255, 104, 62, 0.84)",
+                  "rgba(245, 245, 243, 0.9)",
                 ]
               : [
-                  "rgba(17, 17, 16, 0.045)",
-                  "rgba(17, 17, 16, 0.085)",
-                  "rgba(17, 17, 16, 0.135)",
-                  "rgba(17, 17, 16, 0.195)",
+                  "rgba(17, 17, 16, 0.14)",
+                  "rgba(194, 37, 0, 0.28)",
+                  "rgba(194, 37, 0, 0.48)",
+                  "rgba(227, 42, 1, 0.72)",
+                  "rgba(17, 17, 16, 0.82)",
                 ];
 
-            const buckets = [[], [], [], []];
+            const buckets = [[], [], [], [], []];
             const t = nowMs * 0.001;
             const cols = Math.ceil(width / STEP);
             const rows = Math.ceil(height / STEP);
@@ -7687,46 +8032,59 @@ try {
 
             for (let row = 0; row < rows; row++) {
               const py = row * STEP + STEP * 0.5;
-              if (py <= topbarBottom + 6) continue;
+              if (py <= topbarBottom + 4) continue;
               const ny = (py - topbarBottom) / fieldSpanY;
-              const fadeDown = Math.pow(1 - smoothstep(0.04, 0.86, ny), 1.35);
-              if (fadeDown <= 0.025) continue;
+              const fadeDown = Math.pow(1 - smoothstep(0.06, 0.88, ny), 1.85);
+              if (fadeDown <= 0.018) continue;
 
               for (let col = 0; col < cols; col++) {
                 const px = col * STEP + STEP * 0.5;
-                if (px >= frameLeft && px <= frameRight) continue;
+                let quiet = 1;
+                for (let b = 0; b < quietBoxes.length; b++) {
+                  const qb = quietBoxes[b];
+                  const dist = boxSignedOutsideDist(px, py, qb);
+                  if (dist <= 0) {
+                    quiet = 0;
+                    break;
+                  }
+                  if (dist < qb.feather) {
+                    quiet = Math.min(quiet, smoothstep(0, qb.feather, dist));
+                  }
+                }
+                if (quiet <= 0.02) continue;
 
-                const isLeft = px < frameLeft;
-                const distToContent = isLeft ? frameLeft - px : px - frameRight;
-                const gutterW = isLeft ? frameLeft : width - frameRight;
-                if (gutterW < 20 || distToContent <= 8) continue;
+                const nx = px / width;
+                const leftLobe = Math.exp(-Math.pow((nx - 0.1) / 0.27, 2));
+                const rightLobe = Math.exp(-Math.pow((nx - 0.9) / 0.27, 2));
+                const seamLobe = 0.42 * Math.exp(-Math.pow((nx - 0.53) / 0.13, 2));
+                const crownLobe = 0.46 * (1 - smoothstep(0.0, 0.52, ny));
+                const envelope = Math.min(1, leftLobe + rightLobe + seamLobe + crownLobe);
 
-                const inwardSpan = Math.min(132, Math.max(32, gutterW * 0.78));
-                const fadeTowardContent = smoothstep(8, inwardSpan, distToContent);
-                if (fadeTowardContent <= 0.025) continue;
+                const w1 = Math.sin(nx * 7.4 + t * 0.74 + Math.cos(ny * 4.8 - t * 0.46) * 1.3);
+                const w2 = Math.cos(ny * 6.2 - t * 0.56 + Math.sin(nx * 5.2 + t * 0.36) * 1.15);
+                const w3 = Math.sin((nx * 4.6 - ny * 5.1) + t * 0.5);
+                const wave = 0.5 + 0.5 * (0.46 * w1 + 0.34 * w2 + 0.2 * w3);
+                const val = wave * envelope * fadeDown * quiet;
 
-                const gx = distToContent / Math.max(1, gutterW);
-                const wave =
-                  0.78 +
-                  0.22 *
-                    Math.sin(gx * 4.2 - ny * 3.6 + t * 0.55) *
-                    Math.cos(ny * 4.4 - t * 0.38);
-                const val = wave * fadeDown * fadeTowardContent;
-
-                if (val < 0.09) continue;
-                if (val < 0.22) {
+                if (val < 0.11) continue;
+                if (val < 0.24) {
                   buckets[0].push(px, py, "\u00B7");
-                } else if (val < 0.38) {
-                  buckets[1].push(px, py, "\u00B7");
-                } else if (val < 0.58) {
+                } else if (val < 0.41) {
+                  buckets[1].push(px, py, "+");
+                } else if (val < 0.62) {
                   buckets[2].push(px, py, "\u00D7");
                 } else {
-                  buckets[3].push(px, py, "\u00D7");
+                  const sparkHash = ((col * 73856093) ^ (row * 19349663) ^ Math.floor(t * 1.4 + col * 0.13)) >>> 0;
+                  if (sparkHash % 26 === 0) {
+                    buckets[4].push(px, py, HEX_SPARKS[sparkHash % HEX_SPARKS.length]);
+                  } else {
+                    buckets[3].push(px, py, "\u00D7");
+                  }
                 }
               }
             }
 
-            for (let k = 0; k < 4; k++) {
+            for (let k = 0; k < 5; k++) {
               const arr = buckets[k];
               if (!arr.length) continue;
               ctx.fillStyle = palette[k];
