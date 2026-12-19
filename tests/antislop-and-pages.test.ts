@@ -355,10 +355,12 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="hb-tab-launch"'), "Hero browser window must render #hb-tab-launch");
     assert.ok(landingAstro.includes('id="hb-tab-live"'), "Hero browser window must render #hb-tab-live");
     assert.ok(landingAstro.includes('id="iso-scroll-runway"'), "Band 2 must render #iso-scroll-runway flush sticky stage");
+    assert.ok(landingAstro.includes('viewBox="0 0 680 680"'), "Band 2 .live-arch-svg must use enlarged 680x680 icon-rich cutaway stage");
     assert.ok(!landingAstro.includes('id="iso-store-bar"'), "Cluttered store switcher div under Band 2 illustration must be removed");
-    assert.ok(
-      !/\.iso-layer-btn\[aria-pressed="true"\][\s\S]{0,90}var\(--inverse-bg\)/.test(landingAstro),
-      "Band 2 chapter selection must not invert to white background in dark mode",
+    assert.match(
+      landingAstro,
+      /\.iso-layer-btn\[aria-pressed="true"\][\s\S]{0,120}background:\s*var\(--primary\)/,
+      "Band 2 active/selected chapter must use brand accent background var(--primary)",
     );
     assert.ok(landingAstro.includes("Dedicated VM isolation with persistent memory"), "Band 2 heading must be persistence-agnostic");
     assert.ok(landingAstro.includes("Persistent memory (SQLite default)"), "Band 2 must note SQLite as the zero-setup default");

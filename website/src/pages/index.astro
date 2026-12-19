@@ -2078,7 +2078,7 @@ try {
       }
       .iso-sticky-deck {
         width: 100%;
-        padding: 36px 20px;
+        padding: 28px 14px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -2086,14 +2086,14 @@ try {
       }
       @media (min-width: 640px) {
         .iso-sticky-deck {
-          padding: 48px 40px;
+          padding: 34px 24px;
         }
       }
       @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
         html:not([data-motion="paused"]) .iso-sticky-deck {
           position: sticky;
-          top: max(68px, calc(50vh - 275px));
-          bottom: max(24px, calc(50vh - 275px));
+          top: max(66px, calc(50vh - 330px));
+          bottom: max(18px, calc(50vh - 330px));
         }
       }
 
@@ -2140,14 +2140,14 @@ try {
       }
       .iso-layer-btn:hover,
       .iso-layer-btn:focus-visible {
-        opacity: 0.84;
+        opacity: 0.88;
         background: var(--surface-cell);
       }
       .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active,
       .iso-layer-btn[aria-pressed="true"] {
         opacity: 1;
-        background: var(--surface-cell);
-        color: var(--ink);
+        background: var(--primary);
+        color: var(--on-primary);
       }
       .iso-layer-meter {
         position: absolute;
@@ -2155,7 +2155,7 @@ try {
         bottom: 0;
         width: 100%;
         height: 2px;
-        background: var(--primary);
+        background: var(--on-primary);
         transform-origin: 0 50%;
         transform: scaleX(0);
         transition: transform 240ms var(--ease-ui-out);
@@ -2163,7 +2163,7 @@ try {
       }
       .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-layer-meter,
       .iso-layer-btn[aria-pressed="true"] .iso-layer-meter {
-        background: var(--primary);
+        background: var(--on-primary);
         transform: scaleX(1);
       }
       .iso-layer-title {
@@ -2178,7 +2178,7 @@ try {
       }
       .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-layer-title,
       .iso-layer-btn[aria-pressed="true"] .iso-layer-title {
-        color: var(--accent-text);
+        color: var(--on-primary);
       }
       .iso-layer-desc {
         display: block;
@@ -2190,7 +2190,7 @@ try {
       }
       .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-layer-desc,
       .iso-layer-btn[aria-pressed="true"] .iso-layer-desc {
-        color: var(--ink-muted);
+        color: var(--on-primary);
       }
       .iso-layer-specs {
         display: grid;
@@ -2201,7 +2201,7 @@ try {
       }
       .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-layer-specs,
       .iso-layer-btn[aria-pressed="true"] .iso-layer-specs {
-        border-top-color: var(--outline-strong);
+        border-top-color: rgba(255, 255, 255, 0.36);
       }
       .iso-spec-row {
         display: flex;
@@ -2217,6 +2217,10 @@ try {
         font-weight: 600;
         color: var(--ink);
       }
+      .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-spec-key,
+      .iso-layer-btn[aria-pressed="true"] .iso-spec-key {
+        color: var(--on-primary);
+      }
       .iso-spec-val {
         font-family: var(--font-mono);
         font-size: 0.85rem;
@@ -2224,7 +2228,7 @@ try {
       }
       .iso-stage[data-focus="all"] .iso-layer-btn.is-scroll-active .iso-spec-val,
       .iso-layer-btn[aria-pressed="true"] .iso-spec-val {
-        color: var(--ink-muted);
+        color: var(--on-primary);
       }
 
       .blueprint-bar {
@@ -2266,37 +2270,32 @@ try {
         }
       }
 
-      /* GPU-composited isometric wafer parallax driven by scroll (--iso-explode) + cursor (--mx, --my) */
+      /* GPU-composited 3-Deck Isometric Machine Parallax & Intuitive Module Animations */
+      .live-arch-svg {
+        max-width: 680px;
+      }
       .wafer-top,
       .wafer-mid,
       .wafer-bot {
         transition: opacity 280ms var(--ease-gleasing);
       }
-      .store-pod {
-        transition: transform 220ms var(--ease-ui-out), opacity 220ms var(--ease-gleasing);
-        opacity: 0.52;
+      .wafer-slab-top,
+      .wafer-slab-side,
+      .wafer-callout-box {
+        transition:
+          stroke 240ms var(--ease-gleasing),
+          fill 240ms var(--ease-gleasing),
+          stroke-width 240ms var(--ease-gleasing);
       }
-      .iso-stage[data-store="sqlite"] .store-pod-core,
-      .iso-stage[data-store="postgres"] .store-pod-postgres,
-      .iso-stage[data-store="cosmos"] .store-pod-cosmos,
-      .iso-stage[data-store="redis"] .store-pod-redis,
-      .iso-stage[data-store="qdrant"] .store-pod-qdrant {
-        opacity: 1;
-        transform: translate3d(0, -4px, 0);
-      }
-      .iso-stage[data-store="postgres"] .store-pod-postgres polygon,
-      .iso-stage[data-store="cosmos"] .store-pod-cosmos polygon,
-      .iso-stage[data-store="redis"] .store-pod-redis polygon,
-      .iso-stage[data-store="qdrant"] .store-pod-qdrant polygon {
-        fill: var(--primary);
-        fill-opacity: 0.28;
-        stroke: var(--primary);
+      .wafer-callout-title,
+      .wafer-callout-sub {
+        transition: fill 240ms var(--ease-gleasing);
       }
       @media (prefers-reduced-motion: no-preference) {
         [data-motion="running"] .wafer-top {
           transform: translate3d(
-            calc(var(--mx, 0) * 10px),
-            calc(var(--iso-explode, 0.35) * -32px + var(--my, 0) * -6px),
+            calc(var(--mx, 0) * 8px),
+            calc(var(--iso-explode, 0.35) * -26px + var(--my, 0) * -5px),
             0
           );
           will-change: transform;
@@ -2313,8 +2312,8 @@ try {
         }
         [data-motion="running"] .wafer-bot {
           transform: translate3d(
-            calc(var(--mx, 0) * -7px),
-            calc(var(--iso-explode, 0.35) * 26px + var(--my, 0) * 6px),
+            calc(var(--mx, 0) * -6px),
+            calc(var(--iso-explode, 0.35) * 26px + var(--my, 0) * 5px),
             0
           );
           will-change: transform;
@@ -2322,71 +2321,153 @@ try {
         }
       }
 
+      /* Active Deck Spotlight: Crisp Accent Rim & Solid Accent Callout Badge Synced to Active Chapter */
       .iso-stage[data-focus="top"] .wafer-mid,
-      .iso-stage[data-focus="top"] .wafer-bot { opacity: 0.34; }
+      .iso-stage[data-focus="top"] .wafer-bot { opacity: 0.48; }
       .iso-stage[data-focus="mid"] .wafer-top,
-      .iso-stage[data-focus="mid"] .wafer-bot { opacity: 0.34; }
+      .iso-stage[data-focus="mid"] .wafer-bot { opacity: 0.48; }
       .iso-stage[data-focus="bot"] .wafer-top,
-      .iso-stage[data-focus="bot"] .wafer-mid { opacity: 0.34; }
+      .iso-stage[data-focus="bot"] .wafer-mid { opacity: 0.48; }
 
       .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-mid,
-      .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-bot { opacity: 0.62; }
+      .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-bot { opacity: 0.68; }
       .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-top,
-      .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-bot { opacity: 0.62; }
+      .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-bot { opacity: 0.68; }
       .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-top,
-      .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-mid { opacity: 0.62; }
-      .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-top polygon,
-      .iso-stage[data-focus="top"] .wafer-top polygon { stroke: var(--primary); }
-      .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-bot polygon,
-      .iso-stage[data-focus="bot"] .wafer-bot polygon { stroke: var(--primary); }
+      .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-mid { opacity: 0.68; }
+
+      .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-top .wafer-slab-top,
+      .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-top .wafer-slab-side,
+      .iso-stage[data-focus="top"] .wafer-top .wafer-slab-top,
+      .iso-stage[data-focus="top"] .wafer-top .wafer-slab-side,
+      .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-mid .wafer-slab-top,
+      .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-mid .wafer-slab-side,
+      .iso-stage[data-focus="mid"] .wafer-mid .wafer-slab-top,
+      .iso-stage[data-focus="mid"] .wafer-mid .wafer-slab-side,
+      .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-bot .wafer-slab-top,
+      .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-bot .wafer-slab-side,
+      .iso-stage[data-focus="bot"] .wafer-bot .wafer-slab-top,
+      .iso-stage[data-focus="bot"] .wafer-bot .wafer-slab-side {
+        stroke: var(--primary);
+        stroke-width: 2.1px;
+      }
+
+      .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-top .wafer-callout-box,
+      .iso-stage[data-focus="top"] .wafer-top .wafer-callout-box,
+      .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-mid .wafer-callout-box,
+      .iso-stage[data-focus="mid"] .wafer-mid .wafer-callout-box,
+      .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-bot .wafer-callout-box,
+      .iso-stage[data-focus="bot"] .wafer-bot .wafer-callout-box {
+        fill: var(--primary);
+        stroke: var(--primary);
+      }
+      .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-top .wafer-callout-title,
+      .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-top .wafer-callout-sub,
+      .iso-stage[data-focus="top"] .wafer-top .wafer-callout-title,
+      .iso-stage[data-focus="top"] .wafer-top .wafer-callout-sub,
+      .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-mid .wafer-callout-title,
+      .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-mid .wafer-callout-sub,
+      .iso-stage[data-focus="mid"] .wafer-mid .wafer-callout-title,
+      .iso-stage[data-focus="mid"] .wafer-mid .wafer-callout-sub,
+      .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-bot .wafer-callout-title,
+      .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-bot .wafer-callout-sub,
+      .iso-stage[data-focus="bot"] .wafer-bot .wafer-callout-title,
+      .iso-stage[data-focus="bot"] .wafer-bot .wafer-callout-sub {
+        fill: var(--on-primary);
+      }
 
       @keyframes bus-flow {
         from { stroke-dashoffset: 48; }
         to { stroke-dashoffset: 0; }
       }
       @keyframes packet-drop {
-        0% { transform: translate3d(0, -28px, 0); opacity: 0; }
+        0% { transform: translate3d(0, -34px, 0); opacity: 0; }
+        18% { opacity: 1; }
+        82% { opacity: 1; }
+        100% { transform: translate3d(0, 58px, 0); opacity: 0; }
+      }
+      @keyframes iso-horiz-pkt {
+        0% { transform: translate3d(0, 0, 0); opacity: 0; }
         20% { opacity: 1; }
-        80% { opacity: 1; }
-        100% { transform: translate3d(0, 42px, 0); opacity: 0; }
+        82% { opacity: 1; transform: translate3d(22px, 0, 0); }
+        100% { transform: translate3d(22px, 0, 0); opacity: 0; }
+      }
+      @keyframes iso-seat-pulse {
+        0%, 44% { stroke: var(--outline-strong); }
+        52%, 92% { stroke: var(--primary); }
+        100% { stroke: var(--outline-strong); }
+      }
+      @keyframes iso-cache-ring {
+        0%, 35% { opacity: 0; transform: scale(0.45); }
+        50% { opacity: 0.95; transform: scale(0.95); }
+        82%, 100% { opacity: 0; transform: scale(1.85); }
+      }
+      @keyframes iso-clock-spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
       }
       @keyframes dot-pulse {
         0%, 100% { opacity: 1; transform: scale(1); }
         50% { opacity: 0.35; transform: scale(0.8); }
       }
       @keyframes cell-pulse {
-        0%, 100% { fill-opacity: 0.18; }
-        50% { fill-opacity: 0.85; }
+        0%, 100% { fill-opacity: 0.2; }
+        50% { fill-opacity: 0.78; }
+      }
+
+      .iso-cache-hit-ring,
+      .iso-vault-ring {
+        opacity: 0;
+        transform-box: fill-box;
+        transform-origin: center;
       }
 
       @media (prefers-reduced-motion: no-preference) {
         [data-motion="running"] .flow-stream {
-          stroke-dasharray: 5 15;
+          stroke-dasharray: 6 12;
           animation: bus-flow 1.25s linear infinite;
           will-change: stroke-dashoffset;
         }
         [data-motion="running"] .iso-packet-1 {
-          animation: packet-drop 2.1s var(--ease-ui-out) infinite;
+          animation: packet-drop 2.2s var(--ease-ui-out) infinite;
         }
         [data-motion="running"] .iso-packet-2 {
-          animation: packet-drop 2.1s var(--ease-ui-out) 0.7s infinite;
+          animation: packet-drop 2.2s var(--ease-ui-out) 0.72s infinite;
         }
         [data-motion="running"] .iso-packet-3 {
-          animation: packet-drop 2.1s var(--ease-ui-out) 1.4s infinite;
+          animation: packet-drop 2.2s var(--ease-ui-out) 1.44s infinite;
+        }
+        [data-motion="running"] .iso-in-pkt-1 {
+          animation: iso-horiz-pkt 2.1s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .iso-in-pkt-2 {
+          animation: iso-horiz-pkt 2.1s var(--ease-ui-out) 0.9s infinite;
+        }
+        [data-motion="running"] .iso-seat-backup {
+          animation: iso-seat-pulse 3.8s ease-in-out infinite;
+        }
+        [data-motion="running"] .iso-cache-hit-ring {
+          animation: iso-cache-ring 3.2s var(--ease-ui-out) infinite;
+        }
+        [data-motion="running"] .iso-vault-ring {
+          animation: iso-cache-ring 3.6s var(--ease-ui-out) 1.1s infinite;
+        }
+        [data-motion="running"] .iso-vm-clock-hand {
+          transform-origin: 72px 543px;
+          animation: iso-clock-spin 7.2s linear infinite;
         }
         [data-motion="running"] .telemetry-dot {
           animation: dot-pulse 2.2s var(--ease-ui-out) infinite;
         }
         [data-motion="running"] .cache-cell-1 { animation: cell-pulse 2.8s var(--ease-ui-out) infinite; }
-        [data-motion="running"] .cache-cell-2 { animation: cell-pulse 2.8s var(--ease-ui-out) 0.6s infinite; }
-        [data-motion="running"] .cache-cell-3 { animation: cell-pulse 2.8s var(--ease-ui-out) 1.2s infinite; }
-        [data-motion="running"] .cache-cell-4 { animation: cell-pulse 2.8s var(--ease-ui-out) 1.8s infinite; }
       }
 
       [data-motion="paused"] .flow-stream,
       [data-motion="paused"] .iso-packet-1,
       [data-motion="paused"] .iso-packet-2,
-      [data-motion="paused"] .iso-packet-3 {
+      [data-motion="paused"] .iso-packet-3,
+      [data-motion="paused"] .iso-in-pkt-1,
+      [data-motion="paused"] .iso-in-pkt-2 {
         opacity: 0;
       }
 
@@ -5177,97 +5258,167 @@ try {
             <div class="iso-sticky-deck">
               <svg
                 class="iso-svg live-arch-svg"
-                viewBox="0 0 720 490"
-                width="720"
-                height="490"
+                viewBox="0 0 680 680"
+                width="680"
+                height="680"
                 role="img"
                 aria-labelledby="iso-svg-title iso-svg-desc"
               >
-                <title id="iso-svg-title">LiftOff cutaway machine</title>
-                <desc id="iso-svg-desc">Three isometric decks: Models and Connectors at top, Pluggable Persistent Memory with SQLite default in the middle, and Isolated Cloud VM at the bottom.</desc>
+                <title id="iso-svg-title">LiftOff three-deck cloud agent architecture</title>
+                <desc id="iso-svg-desc">Three large 3D isometric decks with system icons and live data streams: AI Subscriptions and 30+ Tools at top, Persistent SQLite and Pluggable Memory in the middle, and Dedicated $0/mo Cloud VM with RAM Vault at the bottom.</desc>
 
-                <!-- Vertical Isometric Signal Tethers & Dropping Data Packets -->
-                <g stroke="var(--outline-strong)" stroke-width="1" stroke-dasharray="3 4">
-                  <line x1="146" y1="120" x2="146" y2="350" />
-                  <line x1="246" y1="100" x2="246" y2="330" />
-                  <line x1="346" y1="120" x2="346" y2="350" />
+                <!-- Vertical Inter-Deck Data Conduits & Animated Packets -->
+                <g stroke="var(--outline-strong)" stroke-width="1.4" stroke-dasharray="4 5">
+                  <line x1="114" y1="168" x2="114" y2="516" />
+                  <line x1="264" y1="168" x2="264" y2="508" />
+                  <line x1="414" y1="168" x2="414" y2="516" />
                 </g>
                 <g fill="var(--primary)">
-                  <circle class="iso-packet-1" cx="146" cy="182" r="4.2" />
-                  <circle class="iso-packet-2" cx="246" cy="162" r="4.2" />
-                  <circle class="iso-packet-3" cx="346" cy="182" r="4.2" />
+                  <circle class="iso-packet-1" cx="114" cy="240" r="5.5" />
+                  <circle class="iso-packet-2" cx="264" cy="226" r="6" />
+                  <circle class="iso-packet-3" cx="414" cy="442" r="5.5" />
                 </g>
 
-                <!-- BOTTOM DECK: Dedicated Cloud Micro-VM Sled (cx=246, x: 36..456) -->
+                <!-- DECK 3 (BOTTOM): Dedicated $0/mo Cloud VM & /run RAM Vault (cx=264, x: 24..504, y: 472..640) -->
                 <g class="wafer-bot">
-                  <polygon points="36,350 246,418 246,440 36,372" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1.2" />
-                  <polygon points="456,350 246,418 246,440 456,372" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.2" />
-                  <polygon points="246,282 456,350 246,418 36,350" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.4" />
-                  <polygon points="246,300 412,352 246,402 80,352" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1" />
-                  <!-- Cooling vents + flock hardware pin + /run RAM bay -->
-                  <line x1="76" y1="368" x2="76" y2="380" stroke="var(--outline-strong)" stroke-width="2" />
-                  <line x1="90" y1="372" x2="90" y2="384" stroke="var(--outline-strong)" stroke-width="2" />
-                  <line x1="104" y1="377" x2="104" y2="389" stroke="var(--outline-strong)" stroke-width="2" />
-                  <line x1="118" y1="381" x2="118" y2="393" stroke="var(--outline-strong)" stroke-width="2" />
-                  <polygon points="246,328 310,348 246,368 182,348" fill="var(--surface-cell)" stroke="var(--outline-strong)" stroke-width="1.15" />
-                  <circle cx="246" cy="348" r="4.5" fill="var(--primary)" />
-                  <line x1="456" y1="350" x2="480" y2="350" stroke="var(--outline-strong)" stroke-width="1.2" />
-                  <circle cx="480" cy="350" r="3" fill="var(--outline-strong)" />
-                  <text x="492" y="346" fill="var(--ink)" font-family="var(--font-sans)" font-size="18" font-weight="600">Dedicated cloud VM</text>
-                  <text x="492" y="369" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="14">$0/mo free VM + /run vault</text>
+                  <polygon class="wafer-slab-side" points="24,544 264,616 264,640 24,568" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1.6" />
+                  <polygon class="wafer-slab-side" points="504,544 264,616 264,640 504,568" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.6" />
+                  <polygon class="wafer-slab-top" points="264,472 504,544 264,616 24,544" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.8" />
+
+                  <!-- Front-Bezel Server Cooling Vents & Status LEDs -->
+                  <line x1="66" y1="564" x2="66" y2="578" stroke="var(--outline-strong)" stroke-width="2.4" />
+                  <line x1="82" y1="569" x2="82" y2="583" stroke="var(--outline-strong)" stroke-width="2.4" />
+                  <line x1="98" y1="574" x2="98" y2="588" stroke="var(--outline-strong)" stroke-width="2.4" />
+                  <line x1="114" y1="579" x2="114" y2="593" stroke="var(--outline-strong)" stroke-width="2.4" />
+                  <circle cx="448" cy="574" r="3.8" fill="var(--ok-fg)" />
+                  <circle cx="464" cy="569" r="3.8" fill="var(--primary)" />
+
+                  <!-- Left Module: 24/7 Schedule Timer with Sweeping Clock Icon -->
+                  <rect x="46" y="512" width="124" height="62" rx="3" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.4" />
+                  <circle cx="72" cy="543" r="13" fill="none" stroke="var(--primary)" stroke-width="1.8" />
+                  <line class="iso-vm-clock-hand" x1="72" y1="543" x2="72" y2="534" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" />
+                  <line x1="72" y1="543" x2="79" y2="546" stroke="var(--ink)" stroke-width="1.6" stroke-linecap="round" />
+                  <text x="93" y="539" fill="var(--ink)" font-family="var(--font-mono)" font-size="10.5" font-weight="700">24/7 TIMER</text>
+                  <text x="93" y="556" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9.5">Laptop closed</text>
+
+                  <!-- Center Module: Volatile /run RAM Vault with RAM Chip + Padlock Icon -->
+                  <rect x="190" y="502" width="148" height="78" rx="3" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.8" />
+                  <circle class="iso-vault-ring" cx="222" cy="541" r="16" fill="none" stroke="var(--primary)" stroke-width="2" />
+                  <!-- RAM Chip + Padlock Icon -->
+                  <rect x="210" y="531" width="24" height="20" rx="2" fill="var(--primary)" fill-opacity="0.16" stroke="var(--primary)" stroke-width="1.7" />
+                  <path d="M215 531v-4m7 4v-4m7 4v-4M215 551v4m7-4v4m7-4v4" stroke="var(--primary)" stroke-width="1.5" stroke-linecap="round" />
+                  <rect x="218" y="537" width="8" height="7" rx="1" fill="var(--primary)" />
+                  <text x="244" y="533" fill="var(--ink)" font-family="var(--font-mono)" font-size="11" font-weight="700">/run RAM</text>
+                  <text x="244" y="549" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">chmod 0600</text>
+                  <text x="244" y="564" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9">0 disk secrets</text>
+
+                  <!-- Right Module: Multi-Cloud VM Host with Cloud + Rack Icon -->
+                  <rect x="358" y="512" width="124" height="62" rx="3" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.4" />
+                  <path d="M374 544h18a6 6 0 0 0 .5-11.9 8.5 8.5 0 0 0-16.4-2A5.5 5.5 0 0 0 374 544Z" fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-linejoin="round" />
+                  <rect x="373" y="549" width="20" height="8" rx="1.5" fill="none" stroke="var(--primary)" stroke-width="1.5" />
+                  <text x="401" y="539" fill="var(--ink)" font-family="var(--font-mono)" font-size="10.5" font-weight="700">$0 FREE VM</text>
+                  <text x="401" y="556" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9.5">GCP · AWS · CF</text>
+
+                  <!-- Right Callout Badge -->
+                  <line x1="504" y1="544" x2="520" y2="544" stroke="var(--primary)" stroke-width="1.6" />
+                  <rect class="wafer-callout-box" x="520" y="516" width="144" height="56" rx="3" fill="var(--surface-cell)" stroke="var(--outline-strong)" stroke-width="1.4" />
+                  <text class="wafer-callout-title" x="532" y="540" fill="var(--ink)" font-family="var(--font-sans)" font-size="13.5" font-weight="600">$0/mo Cloud VM</text>
+                  <text class="wafer-callout-sub" x="532" y="559" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">RAM vault + flock</text>
                 </g>
 
-                <!-- MIDDLE DECK: Pluggable Memory Core (SQLite Default + 4 Hot-Swap Pods, cx=246, x: 52..440) -->
+                <!-- DECK 2 (MIDDLE): Persistent SQLite Default + SHA-256 Cache + Pluggable Stores (cx=264, x: 32..496, y: 262..430) -->
                 <g class="wafer-mid">
-                  <polygon points="52,232 246,296 246,312 52,248" fill="var(--surface-low)" stroke="var(--primary)" stroke-width="1.3" />
-                  <polygon points="440,232 246,296 246,312 440,248" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.3" />
-                  <polygon points="246,168 440,232 246,296 52,232" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.6" />
-                  <polygon points="246,180 410,232 246,284 82,232" fill="none" stroke="var(--primary)" stroke-width="1" stroke-dasharray="4 4" />
+                  <polygon class="wafer-slab-side" points="32,342 264,412 264,430 32,360" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1.6" />
+                  <polygon class="wafer-slab-side" points="496,342 264,412 264,430 496,360" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.6" />
+                  <polygon class="wafer-slab-top" points="264,272 496,342 264,412 32,342" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.8" />
 
-                  <!-- 4 Hot-Swap External Store Pods Orbiting the SQLite Default Core -->
-                  <g class="store-pod store-pod-postgres">
-                    <polygon points="318,200 356,212 318,224 280,212" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.2" />
-                  </g>
-                  <g class="store-pod store-pod-cosmos">
-                    <polygon points="318,240 356,252 318,264 280,252" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.2" />
-                  </g>
-                  <g class="store-pod store-pod-redis">
-                    <polygon points="174,240 212,252 174,264 136,252" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.2" />
-                  </g>
-                  <g class="store-pod store-pod-qdrant">
-                    <polygon points="174,200 212,212 174,224 136,212" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.2" />
-                  </g>
+                  <!-- Animated Horizontal Sync Bus Across Cache -> agent.db -> External Stores -->
+                  <line class="flow-stream" x1="176" y1="341" x2="350" y2="341" stroke="var(--primary)" stroke-width="2.2" />
 
-                  <!-- Central Raised SQLite Default Core Prism -->
-                  <g class="store-pod store-pod-core">
-                    <polygon points="200,232 246,247 246,257 200,242" fill="var(--primary)" fill-opacity="0.28" stroke="var(--primary)" stroke-width="1.3" />
-                    <polygon points="292,232 246,247 246,257 292,242" fill="var(--primary)" fill-opacity="0.16" stroke="var(--primary)" stroke-width="1.3" />
-                    <polygon class="cache-cell-1" points="246,217 292,232 246,247 200,232" fill="var(--primary)" fill-opacity="0.72" stroke="var(--primary)" stroke-width="1.4" />
-                  </g>
+                  <!-- Left Module: SHA-256 Step Cache with Shield + Checkmark Icon -->
+                  <rect x="50" y="310" width="126" height="62" rx="3" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.4" />
+                  <circle class="iso-cache-hit-ring" cx="74" cy="341" r="14" fill="none" stroke="var(--ok-fg)" stroke-width="2" />
+                  <path d="M74 327l11 4.5v8.5c0 7-4.5 12-11 15-6.5-3-11-8-11-15v-8.5l11-4.5Z" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1.6" />
+                  <path d="m69.5 341 3.2 3.2 6.5-6.5" fill="none" stroke="var(--ok-fg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                  <text x="93" y="337" fill="var(--ink)" font-family="var(--font-mono)" font-size="10.5" font-weight="700">STEP_CACHE</text>
+                  <text x="93" y="354" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9.5">SHA-256 skip</text>
 
-                  <polyline class="flow-stream" points="108,232 246,276 384,232" fill="none" stroke="var(--primary)" stroke-width="2" />
-                  <line x1="440" y1="232" x2="480" y2="232" stroke="var(--primary)" stroke-width="1.3" />
-                  <circle cx="480" cy="232" r="3.4" fill="var(--primary)" />
-                  <text x="492" y="228" fill="var(--accent-text)" font-family="var(--font-sans)" font-size="18" font-weight="600">Persistent memory</text>
-                  <text x="492" y="251" id="iso-svg-store-label" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="14">SQLite default (agent.db)</text>
+                  <!-- Center Monumental 3-Platter 3D SQLite Database Cylinder Tower (x: 204..324, y: 264..382) -->
+                  <path d="M206 286v74c0 11 26 20 58 20s58-9 58-20v-74Z" fill="var(--surface)" stroke="var(--primary)" stroke-width="2" />
+                  <path d="M206 312c0 11 26 20 58 20s58-9 58-20" fill="none" stroke="var(--primary)" stroke-width="1.5" />
+                  <path d="M206 336c0 11 26 20 58 20s58-9 58-20" fill="none" stroke="var(--primary)" stroke-width="1.5" />
+                  <ellipse class="cache-cell-1" cx="264" cy="286" rx="58" ry="18" fill="var(--primary)" fill-opacity="0.32" stroke="var(--primary)" stroke-width="2" />
+                  <ellipse cx="264" cy="286" rx="30" ry="8.5" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.5" />
+                  <text x="264" y="352" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="12" font-weight="700">agent.db</text>
+                  <text x="264" y="370" text-anchor="middle" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">SQLite default</text>
+
+                  <!-- Right 2x2 Pluggable Store Modules (Postgres, Redis, Mongo/Cosmos, Qdrant/R2) -->
+                  <rect x="350" y="298" width="62" height="38" rx="2.5" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.3" />
+                  <text x="381" y="315" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">PG / SQL</text>
+                  <text x="381" y="329" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">Mirror</text>
+
+                  <rect x="420" y="298" width="62" height="38" rx="2.5" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.3" />
+                  <text x="451" y="315" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">REDIS</text>
+                  <text x="451" y="329" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">Hot state</text>
+
+                  <rect x="350" y="344" width="62" height="38" rx="2.5" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.3" />
+                  <text x="381" y="361" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">MONGO</text>
+                  <text x="381" y="375" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">Cosmos</text>
+
+                  <rect x="420" y="344" width="62" height="38" rx="2.5" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.3" />
+                  <text x="451" y="361" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">QDRANT</text>
+                  <text x="451" y="375" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">+ R2 S3</text>
+
+                  <!-- Right Callout Badge -->
+                  <line x1="496" y1="342" x2="520" y2="342" stroke="var(--primary)" stroke-width="1.6" />
+                  <rect class="wafer-callout-box" x="520" y="314" width="144" height="56" rx="3" fill="var(--surface-cell)" stroke="var(--outline-strong)" stroke-width="1.4" />
+                  <text class="wafer-callout-title" x="532" y="338" fill="var(--ink)" font-family="var(--font-sans)" font-size="13.5" font-weight="600">Persistent memory</text>
+                  <text class="wafer-callout-sub" x="532" y="357" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">agent.db + 11 stores</text>
                 </g>
 
-                <!-- TOP DECK: Model Router & Live Connectors (cx=246, x: 68..424) -->
+                <!-- DECK 1 (TOP): Subscriptions, Open Weights & 30+ Live Tools (cx=264, x: 40..488, y: 70..218) -->
                 <g class="wafer-top">
-                  <polygon points="68,118 246,176 246,190 68,132" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1.2" />
-                  <polygon points="424,118 246,176 246,190 424,132" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.2" />
-                  <polygon points="246,60 424,118 246,176 68,118" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.4" />
-                  <!-- Crossbar Signal Router -->
-                  <line x1="157" y1="89" x2="335" y2="147" stroke="var(--outline-strong)" stroke-width="1.1" />
-                  <line x1="335" y1="89" x2="157" y2="147" stroke="var(--outline-strong)" stroke-width="1.1" />
-                  <polygon points="246,104 274,114 246,124 218,114" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.3" />
-                  <circle cx="246" cy="114" r="4.2" fill="var(--primary)" />
-                  <circle cx="182" cy="118" r="3.8" fill="var(--ink)" />
-                  <circle cx="310" cy="118" r="3.8" fill="var(--ink)" />
-                  <line x1="424" y1="118" x2="480" y2="118" stroke="var(--outline-strong)" stroke-width="1.2" />
-                  <circle cx="480" cy="118" r="3" fill="var(--outline-strong)" />
-                  <text x="492" y="114" fill="var(--ink)" font-family="var(--font-sans)" font-size="18" font-weight="600">Models &amp; connectors</text>
-                  <text x="492" y="137" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="14">Claude, Codex, Gemini + 30</text>
+                  <polygon class="wafer-slab-side" points="40,136 264,202 264,218 40,152" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1.6" />
+                  <polygon class="wafer-slab-side" points="488,136 264,202 264,218 488,152" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.6" />
+                  <polygon class="wafer-slab-top" points="264,70 488,136 264,202 40,136" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.8" />
+
+                  <!-- Animated Signal Conduits Across Inbound Tools -> $0 Router -> Multi-Seat Relay -->
+                  <line x1="176" y1="132" x2="198" y2="132" stroke="var(--outline-strong)" stroke-width="1.6" />
+                  <circle class="iso-in-pkt-1" cx="176" cy="132" r="4" fill="var(--primary)" />
+                  <line x1="330" y1="114" x2="352" y2="106" stroke="var(--outline-strong)" stroke-width="1.5" stroke-dasharray="3 3" />
+                  <line x1="330" y1="138" x2="352" y2="148" stroke="var(--primary)" stroke-width="1.8" />
+                  <circle class="iso-in-pkt-2" cx="330" cy="138" r="4" fill="var(--primary)" />
+
+                  <!-- Left Module: 30+ Live Inbound & Outbound Tools with Envelope/Webhook Icon -->
+                  <rect x="58" y="104" width="118" height="58" rx="3" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.4" />
+                  <rect x="68" y="118" width="22" height="16" rx="2" fill="none" stroke="var(--primary)" stroke-width="1.6" />
+                  <path d="m69 120 10 7 10-7" fill="none" stroke="var(--primary)" stroke-width="1.5" />
+                  <text x="97" y="129" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">30+ TOOLS</text>
+                  <text x="97" y="146" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9">Slack · CRM · SQL</text>
+
+                  <!-- Center Module: $0 API Token Router Hub with AI Spark / Switch Icon -->
+                  <rect x="198" y="92" width="132" height="72" rx="3" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.9" />
+                  <path d="M222 114l3.5 8.5 8.5 3.5-8.5 3.5-3.5 8.5-3.5-8.5-8.5-3.5 8.5-3.5Z" fill="var(--primary)" />
+                  <text x="240" y="123" fill="var(--ink)" font-family="var(--font-mono)" font-size="11" font-weight="700">$0 API BILLS</text>
+                  <text x="240" y="140" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">Seat router</text>
+                  <text x="240" y="154" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.8">Keys stripped</text>
+
+                  <!-- Right Modules: Automatic 429 Multi-Account Seat Failover -->
+                  <rect x="352" y="86" width="120" height="38" rx="2.5" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.4" />
+                  <circle cx="366" cy="105" r="4.2" fill="var(--primary)" />
+                  <text x="377" y="102" fill="var(--ink)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">CLAUDE · CODEX</text>
+                  <text x="377" y="116" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">Primary seat</text>
+
+                  <rect class="iso-seat-backup" x="352" y="132" width="120" height="38" rx="2.5" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.6" />
+                  <circle cx="366" cy="151" r="4.2" fill="var(--ok-fg)" />
+                  <text x="377" y="148" fill="var(--ink)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">GEMINI · OLLAMA</text>
+                  <text x="377" y="162" fill="var(--ok-fg)" font-family="var(--font-mono)" font-size="8.5" font-weight="700">429 auto-relay</text>
+
+                  <!-- Right Callout Badge -->
+                  <line x1="488" y1="136" x2="520" y2="136" stroke="var(--primary)" stroke-width="1.6" />
+                  <rect class="wafer-callout-box" x="520" y="108" width="144" height="56" rx="3" fill="var(--surface-cell)" stroke="var(--outline-strong)" stroke-width="1.4" />
+                  <text class="wafer-callout-title" x="532" y="132" fill="var(--ink)" font-family="var(--font-sans)" font-size="13.5" font-weight="600">Models &amp; 30+ tools</text>
+                  <text class="wafer-callout-sub" x="532" y="151" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">$0 API · 429 relay</text>
                 </g>
               </svg>
             </div>

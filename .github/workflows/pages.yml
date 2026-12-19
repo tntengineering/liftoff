@@ -521,13 +521,27 @@ jobs:
               if ((await page.getAttribute("#iso-stage", "data-focus")) !== "mid") {
                 throw new Error("Isometric layer focus did not activate");
               }
-              const darkSelectedBg = await page.$eval(
-                '.iso-layer-btn[data-layer="mid"]',
-                (el) => getComputedStyle(el).backgroundColor,
-              );
-              const rgbNums = (darkSelectedBg.match(/\d+/g) || []).map(Number);
-              if (rgbNums.length < 3 || rgbNums[0] > 60 || rgbNums[1] > 60 || rgbNums[2] > 60) {
-                throw new Error(`Expected dark surface background on selected .iso-layer-btn in dark mode, got: ${darkSelectedBg}`);
+              const activeAccentAudit = await page.evaluate(() => {
+                const btn = document.querySelector('.iso-layer-btn[data-layer="mid"]');
+                const svg = document.querySelector("#iso-viewport .live-arch-svg");
+                const cs = btn ? getComputedStyle(btn) : null;
+                const svgRect = svg ? svg.getBoundingClientRect() : null;
+                return {
+                  bg: cs ? cs.backgroundColor : "",
+                  fg: cs ? cs.color : "",
+                  svgW: svgRect ? Math.round(svgRect.width) : 0,
+                  svgH: svgRect ? Math.round(svgRect.height) : 0,
+                };
+              });
+              const rgbNums = (activeAccentAudit.bg.match(/\d+/g) || []).map(Number);
+              if (
+                rgbNums.length < 3 ||
+                rgbNums[0] < 200 ||
+                rgbNums[1] > 80 ||
+                activeAccentAudit.svgW < 520 ||
+                activeAccentAudit.svgH < 520
+              ) {
+                throw new Error(`Expected accent background (#E32A01) and enlarged >=520x520 .live-arch-svg, got: ${JSON.stringify(activeAccentAudit)}`);
               }
               await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
               await page.locator("#footer-wordmark").scrollIntoViewIfNeeded();
