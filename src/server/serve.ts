@@ -1237,6 +1237,25 @@ export async function startUiServer(opts: {
                 type: "inbound-webhook",
                 webhookSourceId: target || id,
               });
+            } else if (kind === "bigquery" || kind === "sql-bigquery") {
+              connCfg.sources.push({
+                id: `sql-bigquery-${connCfg.sources.length + 1}`,
+                type: "sql-poll",
+                engine: "bigquery",
+                maxBytesBilled: 1_073_741_824,
+                query:
+                  target ||
+                  "SELECT id, title, summary, status, updated_at FROM `project.dataset.signals` ORDER BY updated_at DESC LIMIT 25",
+              });
+            } else if (kind === "snowflake" || kind === "sql-snowflake") {
+              connCfg.sources.push({
+                id: `sql-snowflake-${connCfg.sources.length + 1}`,
+                type: "sql-poll",
+                engine: "snowflake",
+                query:
+                  target ||
+                  "SELECT id, title, summary, status, updated_at FROM ANALYTICS.PUBLIC.SIGNALS ORDER BY updated_at DESC LIMIT 25",
+              });
             } else if (kind === "sql-postgres" || kind === "sql-mysql" || kind === "sql-sqlite") {
               const engine =
                 kind === "sql-postgres" ? "postgres" : kind === "sql-mysql" ? "mysql" : "sqlite";
@@ -1323,6 +1342,7 @@ export async function startUiServer(opts: {
               urlOrPath: artifactUrl || undefined,
               rawCode: code || undefined,
               explicitKind,
+              autoSync: params.get("auto_sync") === "true",
             });
             if (rep.status !== "ok") {
               redirect(

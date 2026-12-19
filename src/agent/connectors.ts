@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -132,9 +133,20 @@ export type ConnectorSourceSpec =
       id: string;
       type: "sql-poll";
       enabled?: boolean;
-      engine: "postgres" | "mysql" | "sqlite";
+      engine: "postgres" | "mysql" | "sqlite" | "bigquery" | "snowflake";
       connectionEnvVar?: string;
       sqlitePath?: string;
+      projectId?: string;
+      datasetId?: string;
+      location?: string;
+      maxBytesBilled?: number;
+      snowflakeAccount?: string;
+      warehouse?: string;
+      database?: string;
+      schema?: string;
+      role?: string;
+      cursorColumn?: string;
+      initialCursor?: string;
       query: string;
       idColumn?: string;
       titleColumn?: string;
@@ -522,10 +534,36 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
       },
     },
   },
+  bigquery: {
+    id: "bigquery",
+    label: "Google BigQuery Read-Only Warehouse MCP (maximumBytesBilled Guard)",
+    requiredEnvVars: ["BIGQUERY_PROJECT_ID", "GOOGLE_APPLICATION_CREDENTIALS"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        BIGQUERY_PROJECT_ID: "${BIGQUERY_PROJECT_ID}",
+        GOOGLE_APPLICATION_CREDENTIALS: "${GOOGLE_APPLICATION_CREDENTIALS}",
+      },
+    },
+  },
+  snowflake: {
+    id: "snowflake",
+    label: "Snowflake Read-Only Cloud Data Warehouse MCP",
+    requiredEnvVars: ["SNOWFLAKE_ACCOUNT", "SNOWFLAKE_ACCESS_TOKEN"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        SNOWFLAKE_ACCOUNT: "${SNOWFLAKE_ACCOUNT}",
+        SNOWFLAKE_ACCESS_TOKEN: "${SNOWFLAKE_ACCESS_TOKEN}",
+      },
+    },
+  },
 };
 
 const FORBIDDEN_SQL_KEYWORD_RE =
-  /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|LOAD_EXTENSION|SET|RESET|SET_CONFIG|LOCK|UNLOCK|FLUSH|KILL|HANDLER|DO|LO_(?:IMPORT|EXPORT|UNLINK|FROM_BYTEA|PUT)|PG_(?:READ_(?:BINARY_)?FILE|LS_DIR|STAT_FILE|EXECUTE_SERVER_PROGRAM))\b/i;
+  /\b(INSERT|UPDATE|DELETE|MERGE|DROP|UNDROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|EXPORT\s+DATA|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|LOAD_EXTENSION|SET|RESET|SET_CONFIG|LOCK|UNLOCK|FLUSH|KILL|HANDLER|DO|LO_(?:IMPORT|EXPORT|UNLINK|FROM_BYTEA|PUT)|PG_(?:READ_(?:BINARY_)?FILE|LS_DIR|STAT_FILE|EXECUTE_SERVER_PROGRAM))\b/i;
 
 /**
  * Strictly validates that a `sql-poll` or `vpc_sql_query` query is a single read-only `SELECT` or `WITH` statement.
@@ -796,6 +834,503 @@ export function assertReadOnlySqlQuery(rawQuery: string): string {
   return withoutComments;
 }
 
+export const DEFAULT_BIGQUERY_MAX_BYTES_BILLED = 1_073_741_824; // 1 GiB (~$0.005 on-demand scan cap)
+const SAFE_SQL_CURSOR_RE = /^[A-Za-z0-9T:.+\-_Z ]{1,64}$/;
+
+export function substituteSafeSqlCursor(
+  rawQuery: string,
+  cursorValue?: string,
+): { renderedQuery: string; safeCursor?: string; usesNamedCursorParam: boolean } {
+  if (cursorValue === undefined) {
+    return {
+      renderedQuery: rawQuery,
+      usesNamedCursorParam: /@cursor\b/.test(rawQuery),
+    };
+  }
+  const trimmedCursor = cursorValue.trim();
+  if (!SAFE_SQL_CURSOR_RE.test(trimmedCursor)) {
+    throw new Error(
+      "Unsafe SQL cursor watermark rejected: cursor values may only contain ISO-8601 timestamps, numbers, or safe identifiers.",
+    );
+  }
+  const renderedQuery = rawQuery.split("{{cursor}}").join(trimmedCursor);
+  return {
+    renderedQuery,
+    safeCursor: trimmedCursor,
+    usesNamedCursorParam: /@cursor\b/.test(renderedQuery),
+  };
+}
+
+function base64UrlEncode(input: Buffer | string): string {
+  const buf = typeof input === "string" ? Buffer.from(input, "utf8") : input;
+  return buf
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function computeNextSqlCursor(
+  rows: Array<Record<string, unknown>>,
+  cursorColumn?: string,
+): string | undefined {
+  if (!cursorColumn || rows.length === 0) return undefined;
+  let maxVal: string | undefined;
+  for (const row of rows) {
+    const raw = row[cursorColumn];
+    if (raw === null || raw === undefined) continue;
+    const str = String(raw).trim();
+    if (!str || !SAFE_SQL_CURSOR_RE.test(str)) continue;
+    if (maxVal === undefined) {
+      maxVal = str;
+      continue;
+    }
+    const asNumA = Number(str);
+    const asNumB = Number(maxVal);
+    if (!Number.isNaN(asNumA) && !Number.isNaN(asNumB)) {
+      if (asNumA > asNumB) maxVal = str;
+    } else if (str > maxVal) {
+      maxVal = str;
+    }
+  }
+  return maxVal;
+}
+
+interface BigQueryFieldSchema {
+  name?: string;
+  type?: string;
+  mode?: string;
+  fields?: BigQueryFieldSchema[];
+}
+
+function decodeBigQueryValue(rawVal: unknown, field: BigQueryFieldSchema): unknown {
+  if (rawVal === null || rawVal === undefined) return null;
+  if (field.mode === "REPEATED" && Array.isArray(rawVal)) {
+    return rawVal.map((item) => {
+      const unwrapped =
+        item && typeof item === "object" && "v" in (item as Record<string, unknown>)
+          ? (item as { v: unknown }).v
+          : item;
+      return decodeBigQueryValue(unwrapped, { ...field, mode: "NULLABLE" });
+    });
+  }
+  const t = (field.type ?? "STRING").toUpperCase();
+  if ((t === "RECORD" || t === "STRUCT") && field.fields && typeof rawVal === "object") {
+    const cells = (rawVal as { f?: Array<{ v?: unknown }> }).f ?? [];
+    const nested: Record<string, unknown> = {};
+    field.fields.forEach((sub, idx) => {
+      nested[sub.name ?? `col_${idx}`] = decodeBigQueryValue(cells[idx]?.v, sub);
+    });
+    return nested;
+  }
+  const str = String(rawVal);
+  if (t === "INTEGER" || t === "INT64") {
+    const n = Number(str);
+    return Number.isSafeInteger(n) ? n : str;
+  }
+  if (t === "FLOAT" || t === "FLOAT64" || t === "NUMERIC" || t === "BIGNUMERIC") {
+    const n = Number(str);
+    return Number.isFinite(n) ? n : str;
+  }
+  if (t === "BOOLEAN" || t === "BOOL") {
+    return str.toLowerCase() === "true";
+  }
+  if (t === "TIMESTAMP") {
+    const epochSeconds = Number(str);
+    if (Number.isFinite(epochSeconds) && /^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(str)) {
+      return new Date(Math.round(epochSeconds * 1000)).toISOString();
+    }
+    return str;
+  }
+  return str;
+}
+
+export async function resolveBigQueryCredentials(opts?: {
+  projectId?: string;
+  connectionEnvVar?: string;
+  accessToken?: string;
+  repoDir?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ accessToken: string; projectId: string }> {
+  const fetchFn = opts?.fetchImpl ?? fetch;
+  const envVarName = opts?.connectionEnvVar ?? "BIGQUERY_ACCESS_TOKEN";
+  const directToken = (
+    opts?.accessToken ??
+    process.env[envVarName] ??
+    process.env.GOOGLE_OAUTH_ACCESS_TOKEN ??
+    ""
+  ).trim();
+
+  let saJson:
+    | {
+        client_email?: string;
+        private_key?: string;
+        project_id?: string;
+        token_uri?: string;
+      }
+    | undefined;
+
+  const inlineSa = (process.env.BIGQUERY_SERVICE_ACCOUNT_JSON ?? "").trim();
+  const saFileRaw = (process.env.GOOGLE_APPLICATION_CREDENTIALS ?? "").trim();
+  if (inlineSa) {
+    saJson = JSON.parse(inlineSa) as typeof saJson;
+  } else if (saFileRaw) {
+    const saPath =
+      path.isAbsolute(saFileRaw) || !opts?.repoDir
+        ? saFileRaw
+        : path.resolve(opts.repoDir, saFileRaw);
+    if (fs.existsSync(saPath)) {
+      saJson = JSON.parse(fs.readFileSync(saPath, "utf8")) as typeof saJson;
+    }
+  }
+
+  const resolvedProjectId = (
+    opts?.projectId ??
+    process.env.BIGQUERY_PROJECT_ID ??
+    process.env.GCP_PROJECT_ID ??
+    process.env.GOOGLE_CLOUD_PROJECT ??
+    saJson?.project_id ??
+    ""
+  ).trim();
+
+  if (!resolvedProjectId) {
+    throw new Error(
+      "BigQuery connector requires projectId or BIGQUERY_PROJECT_ID (or GOOGLE_APPLICATION_CREDENTIALS with project_id).",
+    );
+  }
+
+  if (directToken) {
+    return { accessToken: directToken, projectId: resolvedProjectId };
+  }
+
+  if (saJson?.client_email && saJson?.private_key) {
+    const tokenUri = (
+      process.env.GOOGLE_OAUTH_TOKEN_URL ??
+      saJson.token_uri ??
+      "https://oauth2.googleapis.com/token"
+    ).trim();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const headerB64 = base64UrlEncode(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+    const claimB64 = base64UrlEncode(
+      JSON.stringify({
+        iss: saJson.client_email,
+        scope: "https://www.googleapis.com/auth/bigquery.readonly",
+        aud: tokenUri,
+        iat: nowSec,
+        exp: nowSec + 3600,
+      }),
+    );
+    const signingInput = `${headerB64}.${claimB64}`;
+    const signer = crypto.createSign("RSA-SHA256");
+    signer.update(signingInput);
+    signer.end();
+    const sigB64 = base64UrlEncode(signer.sign(saJson.private_key));
+    const assertion = `${signingInput}.${sigB64}`;
+
+    const resp = await fetchFn(tokenUri, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }).toString(),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!resp.ok) {
+      throw new Error(`BigQuery service-account OAuth token exchange failed with HTTP ${resp.status}.`);
+    }
+    const tokenJson = (await resp.json()) as { access_token?: string };
+    if (tokenJson.access_token) {
+      return { accessToken: tokenJson.access_token, projectId: resolvedProjectId };
+    }
+  }
+
+  const refreshToken = (process.env.BIGQUERY_REFRESH_TOKEN ?? "").trim();
+  const clientId = (
+    process.env.BIGQUERY_CLIENT_ID ??
+    process.env.GOOGLE_OAUTH_CLIENT_ID ??
+    process.env.LIFTOFF_GOOGLE_CLIENT_ID ??
+    ""
+  ).trim();
+  const clientSecret = (process.env.BIGQUERY_CLIENT_SECRET ?? "").trim();
+  if (refreshToken && clientId) {
+    const tokenUrl = (
+      process.env.GOOGLE_OAUTH_TOKEN_URL ?? "https://oauth2.googleapis.com/token"
+    ).trim();
+    const params = new URLSearchParams({
+      client_id: clientId,
+      refresh_token: refreshToken,
+      grant_type: "refresh_token",
+    });
+    if (clientSecret) params.set("client_secret", clientSecret);
+    const resp = await fetchFn(tokenUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params.toString(),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (resp.ok) {
+      const json = (await resp.json()) as { access_token?: string };
+      if (json.access_token) {
+        return { accessToken: json.access_token, projectId: resolvedProjectId };
+      }
+    }
+  }
+
+  throw new Error(
+    `BigQuery connector requires GOOGLE_APPLICATION_CREDENTIALS (read-only service account), BIGQUERY_SERVICE_ACCOUNT_JSON, or ${envVarName}.`,
+  );
+}
+
+export interface BigQueryPollResult {
+  rows: Array<Record<string, unknown>>;
+  totalBytesProcessed: number;
+  cacheHit: boolean;
+  maxBytesBilled: number;
+  nextCursor?: string;
+}
+
+/**
+ * Zero-dependency read-only Google BigQuery SQL poller with mandatory `maximumBytesBilled`
+ * scan-cost guardrail (default 1 GiB / ~$0.005 cap) and incremental cursor support.
+ */
+export async function executeReadOnlyBigQueryPoll(opts: {
+  query: string;
+  projectId?: string;
+  datasetId?: string;
+  location?: string;
+  maxBytesBilled?: number;
+  connectionEnvVar?: string;
+  accessToken?: string;
+  cursorColumn?: string;
+  cursorValue?: string;
+  apiBaseUrl?: string;
+  repoDir?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<BigQueryPollResult> {
+  const { renderedQuery, safeCursor, usesNamedCursorParam } = substituteSafeSqlCursor(
+    opts.query,
+    opts.cursorValue,
+  );
+  const safeQuery = assertReadOnlySqlQuery(renderedQuery);
+
+  const envCap = Number.parseInt((process.env.BIGQUERY_MAX_BYTES_BILLED ?? "").trim(), 10);
+  const effectiveMaxBytesBilled =
+    opts.maxBytesBilled !== undefined && Number.isFinite(opts.maxBytesBilled) && opts.maxBytesBilled > 0
+      ? Math.floor(opts.maxBytesBilled)
+      : Number.isFinite(envCap) && envCap > 0
+        ? envCap
+        : DEFAULT_BIGQUERY_MAX_BYTES_BILLED;
+
+  const fetchFn = opts.fetchImpl ?? fetch;
+  const { accessToken, projectId } = await resolveBigQueryCredentials({
+    projectId: opts.projectId,
+    connectionEnvVar: opts.connectionEnvVar,
+    accessToken: opts.accessToken,
+    repoDir: opts.repoDir,
+    fetchImpl: fetchFn,
+  });
+
+  const apiBase = (
+    opts.apiBaseUrl ??
+    process.env.BIGQUERY_API_BASE_URL ??
+    "https://bigquery.googleapis.com"
+  )
+    .trim()
+    .replace(/\/+$/, "");
+
+  const datasetId = (opts.datasetId ?? process.env.BIGQUERY_DATASET_ID ?? "").trim();
+  const location = (opts.location ?? process.env.BIGQUERY_LOCATION ?? "").trim();
+
+  const requestPayload: Record<string, unknown> = {
+    query: safeQuery,
+    useLegacySql: false,
+    maximumBytesBilled: String(effectiveMaxBytesBilled),
+    timeoutMs: 25_000,
+    maxResults: 100,
+  };
+  if (datasetId) {
+    requestPayload.defaultDataset = { projectId, datasetId };
+  }
+  if (location) {
+    requestPayload.location = location;
+  }
+  if (usesNamedCursorParam && safeCursor !== undefined) {
+    requestPayload.parameterMode = "NAMED";
+    requestPayload.queryParameters = [
+      {
+        name: "cursor",
+        parameterType: { type: "STRING" },
+        parameterValue: { value: safeCursor },
+      },
+    ];
+  }
+
+  const endpoint = `${apiBase}/bigquery/v2/projects/${encodeURIComponent(projectId)}/queries`;
+  const resp = await fetchFn(endpoint, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(requestPayload),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  const rawText = await resp.text();
+  let parsed: {
+    jobComplete?: boolean;
+    schema?: { fields?: BigQueryFieldSchema[] };
+    rows?: Array<{ f?: Array<{ v?: unknown }> }>;
+    totalBytesProcessed?: string;
+    cacheHit?: boolean;
+    error?: { message?: string; errors?: Array<{ reason?: string; message?: string }> };
+    errors?: Array<{ reason?: string; message?: string }>;
+  } = {};
+  try {
+    parsed = rawText ? (JSON.parse(rawText) as typeof parsed) : {};
+  } catch {
+    parsed = {};
+  }
+
+  if (!resp.ok || parsed.error || (parsed.errors && parsed.errors.length > 0)) {
+    const errReason =
+      parsed.error?.errors?.[0]?.reason ?? parsed.errors?.[0]?.reason ?? "";
+    const errMsg = scrubSecrets(
+      parsed.error?.message ??
+        parsed.errors?.[0]?.message ??
+        rawText.slice(0, 260) ??
+        `HTTP ${resp.status}`,
+    );
+    if (
+      errReason === "bytesBilledLimitExceeded" ||
+      /bytesBilledLimitExceeded|Query exceeded limit for bytes billed/i.test(errMsg)
+    ) {
+      throw new Error(
+        `BigQuery scan-cost guardrail blocked query above maximumBytesBilled=${effectiveMaxBytesBilled} bytes ($0.00 billed). Partition/filter by date or raise maxBytesBilled explicitly.`,
+      );
+    }
+    throw new Error(`BigQuery API HTTP ${resp.status}: ${errMsg}`);
+  }
+
+  const fields = parsed.schema?.fields ?? [];
+  const rows: Array<Record<string, unknown>> = (parsed.rows ?? []).map((r) => {
+    const cells = r.f ?? [];
+    const obj: Record<string, unknown> = {};
+    fields.forEach((f, idx) => {
+      obj[f.name ?? `col_${idx}`] = decodeBigQueryValue(cells[idx]?.v, f);
+    });
+    return obj;
+  });
+
+  return {
+    rows,
+    totalBytesProcessed: Number.parseInt(parsed.totalBytesProcessed ?? "0", 10) || 0,
+    cacheHit: Boolean(parsed.cacheHit),
+    maxBytesBilled: effectiveMaxBytesBilled,
+    nextCursor: computeNextSqlCursor(rows, opts.cursorColumn),
+  };
+}
+
+export interface SnowflakePollResult {
+  rows: Array<Record<string, unknown>>;
+  nextCursor?: string;
+}
+
+/**
+ * Zero-dependency read-only Snowflake SQL API v2 poller (`SINGLE STATEMENT SELECT/WITH` enforced).
+ */
+export async function executeReadOnlySnowflakePoll(opts: {
+  query: string;
+  snowflakeAccount?: string;
+  warehouse?: string;
+  database?: string;
+  schema?: string;
+  role?: string;
+  connectionEnvVar?: string;
+  accessToken?: string;
+  cursorColumn?: string;
+  cursorValue?: string;
+  apiBaseUrl?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<SnowflakePollResult> {
+  const { renderedQuery } = substituteSafeSqlCursor(opts.query, opts.cursorValue);
+  const safeQuery = assertReadOnlySqlQuery(renderedQuery);
+
+  const account = (opts.snowflakeAccount ?? process.env.SNOWFLAKE_ACCOUNT ?? "").trim();
+  const envVarName = opts.connectionEnvVar ?? "SNOWFLAKE_ACCESS_TOKEN";
+  const token = (opts.accessToken ?? process.env[envVarName] ?? "").trim();
+  const apiBase = (
+    opts.apiBaseUrl ??
+    process.env.SNOWFLAKE_API_BASE_URL ??
+    (account ? `https://${account}.snowflakecomputing.com` : "")
+  )
+    .trim()
+    .replace(/\/+$/, "");
+
+  if (!apiBase || !token) {
+    throw new Error(
+      `Snowflake connector requires SNOWFLAKE_ACCOUNT (or SNOWFLAKE_API_BASE_URL) and ${envVarName}.`,
+    );
+  }
+
+  const tokenType = (process.env.SNOWFLAKE_TOKEN_TYPE ?? "OAUTH").trim();
+  const warehouse = (opts.warehouse ?? process.env.SNOWFLAKE_WAREHOUSE ?? "").trim();
+  const database = (opts.database ?? process.env.SNOWFLAKE_DATABASE ?? "").trim();
+  const schema = (opts.schema ?? process.env.SNOWFLAKE_SCHEMA ?? "").trim();
+  const role = (opts.role ?? process.env.SNOWFLAKE_ROLE ?? "").trim();
+
+  const payload: Record<string, unknown> = {
+    statement: safeQuery,
+    timeout: 25,
+    parameters: {
+      MULTI_STATEMENT_COUNT: "1",
+    },
+  };
+  if (warehouse) payload.warehouse = warehouse;
+  if (database) payload.database = database;
+  if (schema) payload.schema = schema;
+  if (role) payload.role = role;
+
+  const fetchFn = opts.fetchImpl ?? fetch;
+  const resp = await fetchFn(`${apiBase}/api/v2/statements`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "X-Snowflake-Authorization-Token-Type": tokenType,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  const rawText = await resp.text();
+  if (!resp.ok) {
+    throw new Error(`Snowflake SQL API HTTP ${resp.status}: ${scrubSecrets(rawText.slice(0, 240))}`);
+  }
+  const parsed = (rawText ? JSON.parse(rawText) : {}) as {
+    resultSetMetaData?: { rowType?: Array<{ name?: string }> };
+    data?: unknown[][];
+  };
+  const colNames = (parsed.resultSetMetaData?.rowType ?? []).map(
+    (c, idx) => c.name?.toLowerCase() ?? `col_${idx}`,
+  );
+  const rows: Array<Record<string, unknown>> = (parsed.data ?? []).map((tuple) => {
+    const obj: Record<string, unknown> = {};
+    colNames.forEach((col, idx) => {
+      obj[col] = tuple[idx] ?? null;
+    });
+    return obj;
+  });
+
+  return {
+    rows,
+    nextCursor: computeNextSqlCursor(rows, opts.cursorColumn?.toLowerCase()),
+  };
+}
+
 async function resolveGmailAccessToken(tokenEnvVar?: string): Promise<string> {
   const direct = (process.env[tokenEnvVar ?? "GMAIL_ACCESS_TOKEN"] ?? "").trim();
   const refreshToken = (process.env.GMAIL_REFRESH_TOKEN ?? "").trim();
@@ -1047,6 +1582,12 @@ export interface AddConnectorPresetOptions {
   maxSteps?: number;
   webhookSecret?: string;
   secretEnvVar?: string;
+  projectId?: string;
+  datasetId?: string;
+  maxBytesBilled?: number;
+  snowflakeAccount?: string;
+  warehouse?: string;
+  cursorColumn?: string;
 }
 
 export interface AddConnectorPresetResult {
@@ -1165,6 +1706,46 @@ export function addConnectorPreset(
       id: srcId,
       type: clean,
       webhookSourceId: srcId,
+    });
+  } else if (clean === "bigquery" || clean === "sql-bigquery") {
+    connCfg.sources.push({
+      id: `sql-bigquery-${nextIdx}`,
+      type: "sql-poll",
+      engine: "bigquery",
+      ...(opts?.projectId?.trim() ? { projectId: opts.projectId.trim() } : {}),
+      ...(opts?.datasetId?.trim() ? { datasetId: opts.datasetId.trim() } : {}),
+      maxBytesBilled:
+        opts?.maxBytesBilled && opts.maxBytesBilled > 0
+          ? Math.floor(opts.maxBytesBilled)
+          : DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
+      ...(opts?.cursorColumn?.trim() ? { cursorColumn: opts.cursorColumn.trim() } : {}),
+      query:
+        targetVal ||
+        "SELECT id, title, summary, status, updated_at FROM `project.dataset.signals` ORDER BY updated_at DESC LIMIT 25",
+    });
+  } else if (clean === "snowflake" || clean === "sql-snowflake") {
+    connCfg.sources.push({
+      id: `sql-snowflake-${nextIdx}`,
+      type: "sql-poll",
+      engine: "snowflake",
+      ...(opts?.snowflakeAccount?.trim() ? { snowflakeAccount: opts.snowflakeAccount.trim() } : {}),
+      ...(opts?.warehouse?.trim() ? { warehouse: opts.warehouse.trim() } : {}),
+      ...(opts?.cursorColumn?.trim() ? { cursorColumn: opts.cursorColumn.trim() } : {}),
+      query:
+        targetVal ||
+        "SELECT id, title, summary, status, updated_at FROM ANALYTICS.PUBLIC.SIGNALS ORDER BY updated_at DESC LIMIT 25",
+    });
+  } else if (clean === "sql-postgres" || clean === "sql-mysql" || clean === "sql-sqlite") {
+    const engine =
+      clean === "sql-postgres" ? "postgres" : clean === "sql-mysql" ? "mysql" : "sqlite";
+    connCfg.sources.push({
+      id: `${clean}-${nextIdx}`,
+      type: "sql-poll",
+      engine,
+      ...(opts?.cursorColumn?.trim() ? { cursorColumn: opts.cursorColumn.trim() } : {}),
+      query:
+        targetVal ||
+        "SELECT id, title, summary, status, updated_at FROM signals ORDER BY updated_at DESC LIMIT 25",
     });
   } else {
     throw new Error(`Unsupported connector preset "${providerRaw}".`);
@@ -1798,10 +2379,44 @@ async function fetchFromSource(
     }
 
     case "sql-poll": {
-      const safeQuery = assertReadOnlySqlQuery(src.query);
+      const cursorStateKey = `sql_cursor:${src.id}`;
+      const activeCursor = src.cursorColumn
+        ? (db.getState(cursorStateKey) ?? src.initialCursor ?? "1970-01-01T00:00:00Z")
+        : undefined;
+      const { renderedQuery } = substituteSafeSqlCursor(src.query, activeCursor);
+      const safeQuery = assertReadOnlySqlQuery(renderedQuery);
       let rows: Array<Record<string, unknown>> = [];
+      let nextCursor: string | undefined;
 
-      if (src.engine === "sqlite") {
+      if (src.engine === "bigquery") {
+        const bqRes = await executeReadOnlyBigQueryPoll({
+          query: src.query,
+          projectId: src.projectId,
+          datasetId: src.datasetId,
+          location: src.location,
+          maxBytesBilled: src.maxBytesBilled,
+          connectionEnvVar: src.connectionEnvVar,
+          cursorColumn: src.cursorColumn,
+          cursorValue: activeCursor,
+          repoDir: config.repoDir,
+        });
+        rows = bqRes.rows;
+        nextCursor = bqRes.nextCursor;
+      } else if (src.engine === "snowflake") {
+        const sfRes = await executeReadOnlySnowflakePoll({
+          query: src.query,
+          snowflakeAccount: src.snowflakeAccount,
+          warehouse: src.warehouse,
+          database: src.database,
+          schema: src.schema,
+          role: src.role,
+          connectionEnvVar: src.connectionEnvVar,
+          cursorColumn: src.cursorColumn,
+          cursorValue: activeCursor,
+        });
+        rows = sfRes.rows;
+        nextCursor = sfRes.nextCursor;
+      } else if (src.engine === "sqlite") {
         const sqliteFile =
           src.sqlitePath ??
           (process.env[src.connectionEnvVar ?? "SQLITE_READONLY_PATH"] ?? "").trim();
@@ -1817,6 +2432,7 @@ async function fetchFromSource(
         } finally {
           roDb.close();
         }
+        nextCursor = computeNextSqlCursor(rows, src.cursorColumn);
       } else if (src.engine === "postgres") {
         const connUrl = (process.env[src.connectionEnvVar ?? "POSTGRES_READONLY_URL"] ?? "").trim();
         if (!connUrl) {
@@ -1842,6 +2458,7 @@ async function fetchFromSource(
           throw new Error(scrubSecrets(sanitized));
         }
         rows = out ? (JSON.parse(out) as Array<Record<string, unknown>>) : [];
+        nextCursor = computeNextSqlCursor(rows, src.cursorColumn);
       } else {
         const connUrl = (process.env[src.connectionEnvVar ?? "MYSQL_READONLY_URL"] ?? "").trim();
         if (!connUrl) {
@@ -1876,6 +2493,11 @@ async function fetchFromSource(
             return Object.fromEntries(cols.map((c, idx) => [c, vals[idx] ?? ""]));
           });
         }
+        nextCursor = computeNextSqlCursor(rows, src.cursorColumn);
+      }
+
+      if (src.cursorColumn && nextCursor) {
+        db.setState(cursorStateKey, nextCursor);
       }
 
       const idCol = src.idColumn ?? "id";

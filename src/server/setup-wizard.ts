@@ -1432,6 +1432,10 @@ export function renderSetupWizardPage(opts: {
                 </div>
                 <button type="submit" class="btn btn-primary">Replicate URL</button>
               </div>
+              <label class="checkbox-row" for="artifact-autosync-checkbox" style="margin-top:8px;">
+                <input id="artifact-autosync-checkbox" type="checkbox" name="auto_sync" value="true" checked />
+                <span>Auto-sync upstream URL on scheduled runs (SHA-256 check, zero GitHub repo needed)</span>
+              </label>
 
               <details class="fallback-box">
                 <summary>URL behind sign-in? Paste Artifact source code</summary>
@@ -1530,6 +1534,8 @@ export function renderSetupWizardPage(opts: {
                     <option value="web-diff">Web page change watcher (zero API keys)</option>
                     <option value="http-json">Any REST or GraphQL JSON API URL</option>
                     <option value="inbound-webhook">Any signed inbound webhook (HMAC-SHA256 / Stripe / Zapier / n8n)</option>
+                    <option value="sql-bigquery">Read-only BigQuery warehouse poller (1 GB maximumBytesBilled cost guard)</option>
+                    <option value="sql-snowflake">Read-only Snowflake SQL v2 poller (SNOWFLAKE_ACCESS_TOKEN)</option>
                     <option value="sql-postgres">Read-only PostgreSQL poller (POSTGRES_READONLY_URL)</option>
                     <option value="sql-mysql">Read-only MySQL poller (MYSQL_READONLY_URL)</option>
                     <option value="sql-sqlite">Read-only SQLite poller (SQLITE_READONLY_PATH)</option>
@@ -1553,7 +1559,9 @@ export function renderSetupWizardPage(opts: {
                     <option value="webhook-out">Any outbound HTTP webhook URL</option>
                   </optgroup>
                   <optgroup label="Workspace MCP Server Presets">
-                    <option value="mcp:postgres">PostgreSQL read-only MCP</option>
+                    <option value="mcp:bigquery">Google BigQuery read-only MCP</option>
+                    <option value="mcp:snowflake">Snowflake read-only warehouse MCP</option>
+                    <option value="mcp:postgres">PostgreSQL read-only MCP</option></option>
                     <option value="mcp:github">GitHub MCP</option>
                     <option value="mcp:slack">Slack MCP</option>
                     <option value="mcp:linear">Linear MCP</option>

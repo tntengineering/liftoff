@@ -53,6 +53,7 @@ import {
 } from "./security/mcp-proxy.ts";
 import {
   addConnectorPreset,
+  DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
   enableMcpPreset,
   loadConnectorsConfig,
   saveConnectorsConfig,
@@ -157,7 +158,10 @@ import {
 import { installLiftoffMcpToLocalClients } from "./mcp/install.ts";
 import { startLiftoffMcpStdioServer } from "./mcp/server.ts";
 import { slugifyAgentName } from "./onboarding/cloud-ops.ts";
-import { replicateArtifactToCloudAgent } from "./onboarding/artifact-replicator.ts";
+import {
+  replicateArtifactToCloudAgent,
+  syncArtifactFromRegisteredUrl,
+} from "./onboarding/artifact-replicator.ts";
 import { importLocalAgentFolder } from "./onboarding/importer.ts";
 import { installGlobalSkills, scaffoldAgentProject } from "./onboarding/scaffolder.ts";
 import { parseHumanSchedule } from "./onboarding/schedule.ts";
@@ -237,8 +241,9 @@ Easy Onboarding & Day-2 Commands:
   reply "<message>"     Two-way reply handler: Approve [act-id], Dismiss [act-id], Undo [act-id], Assign <id> to @owner, or Learn: <rule>
   create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
-  connect <provider>    Add a zero-code connector, Slack/webhook alert, or MCP server (--target ..., --mcp)
-  import-artifact <f>   Drop in an HTML or React (.jsx/.tsx) Claude Artifact to host live at /
+  connect <provider>    Add a zero-code connector, BigQuery/Snowflake warehouse, Slack/webhook alert, or MCP server (--target ..., --mcp)
+  import-artifact <f>   Drop in or replicate an Artifact/Gist URL to host live at / (--auto-sync for zero-GitHub URL updates)
+  sync-artifact         Check registered Artifact URL SHA-256 and hot-update agent/artifact/ when changed (--force, --json)
   agents <subcommand>   Manage multiple agents & team sub-agents:
                           list                   List all agents, active/paused state, and monthly cost
                           add <name>             Create an additional agent (--share-host for $0 extra infra!)
@@ -868,6 +873,12 @@ async function main(): Promise<void> {
       bypass: { type: "string" },
       status: { type: "boolean", default: false },
       apply: { type: "boolean", default: false },
+      "auto-sync": { type: "boolean", default: false },
+      "max-bytes": { type: "string" },
+      project: { type: "string" },
+      dataset: { type: "string" },
+      warehouse: { type: "string" },
+      cursor: { type: "string" },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -2213,13 +2224,14 @@ async function main(): Promise<void> {
       const urlOrFile = positionals[1];
       if (!urlOrFile) {
         throw new Error(
-          "Usage: liftoff import-artifact <https://artifact-or-gist-url | path-to-artifact.jsx/.html> [--auth-env TOKEN_VAR]",
+          "Usage: liftoff import-artifact <https://artifact-or-gist-url | path-to-artifact.jsx/.html> [--auto-sync] [--auth-env TOKEN_VAR]",
         );
       }
       const rep = await replicateArtifactToCloudAgent({
         repoDir: process.cwd(),
         urlOrPath: urlOrFile,
         authEnvVar: values["auth-env"],
+        autoSync: values["auto-sync"] ?? false,
       });
       if (rep.status !== "ok") {
         console.error(JSON.stringify(rep, null, 2));
@@ -2227,6 +2239,21 @@ async function main(): Promise<void> {
         break;
       }
       console.log(JSON.stringify(rep, null, 2));
+      break;
+    }
+    case "sync-artifact": {
+      const cfg = loadConfig(overrides);
+      const storage = createStorageAdapter(cfg);
+      const synced = await syncArtifactFromRegisteredUrl({
+        repoDir: cfg.repoDir,
+        config: cfg,
+        storage,
+        force: values.force ?? false,
+      });
+      console.log(JSON.stringify(synced, null, 2));
+      if (synced.status !== "updated" && synced.status !== "unchanged") {
+        process.exitCode = 2;
+      }
       break;
     }
     case "connect": {
@@ -2397,6 +2424,36 @@ async function main(): Promise<void> {
           type: "inbound-webhook",
           webhookSourceId: srcId,
         });
+      } else if (provider === "bigquery" || provider === "sql-bigquery") {
+        const parsedMaxBytes = values["max-bytes"]
+          ? Number.parseInt(values["max-bytes"], 10)
+          : DEFAULT_BIGQUERY_MAX_BYTES_BILLED;
+        connCfg.sources.push({
+          id: `sql-bigquery-${connCfg.sources.length + 1}`,
+          type: "sql-poll",
+          engine: "bigquery",
+          ...(values.project?.trim() ? { projectId: values.project.trim() } : {}),
+          ...(values.dataset?.trim() ? { datasetId: values.dataset.trim() } : {}),
+          ...(values.cursor?.trim() ? { cursorColumn: values.cursor.trim() } : {}),
+          maxBytesBilled:
+            Number.isFinite(parsedMaxBytes) && parsedMaxBytes > 0
+              ? parsedMaxBytes
+              : DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
+          query:
+            targetVal ||
+            "SELECT id, title, summary, status, updated_at FROM `project.dataset.signals` ORDER BY updated_at DESC LIMIT 25",
+        });
+      } else if (provider === "snowflake" || provider === "sql-snowflake") {
+        connCfg.sources.push({
+          id: `sql-snowflake-${connCfg.sources.length + 1}`,
+          type: "sql-poll",
+          engine: "snowflake",
+          ...(values.warehouse?.trim() ? { warehouse: values.warehouse.trim() } : {}),
+          ...(values.cursor?.trim() ? { cursorColumn: values.cursor.trim() } : {}),
+          query:
+            targetVal ||
+            "SELECT id, title, summary, status, updated_at FROM ANALYTICS.PUBLIC.SIGNALS ORDER BY updated_at DESC LIMIT 25",
+        });
       } else if (
         provider === "sql-postgres" ||
         provider === "sql-mysql" ||
@@ -2412,6 +2469,7 @@ async function main(): Promise<void> {
           id: `${provider}-${connCfg.sources.length + 1}`,
           type: "sql-poll",
           engine,
+          ...(values.cursor?.trim() ? { cursorColumn: values.cursor.trim() } : {}),
           query:
             targetVal ||
             "SELECT id, title, summary, status, updated_at FROM signals ORDER BY updated_at DESC LIMIT 25",

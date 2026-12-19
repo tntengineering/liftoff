@@ -352,7 +352,7 @@ jobs:
                 throw new Error("Expected clicking #hb-tab-launch to reveal #hb-panel-launch with #hero-prompt-code + #copy-prompt-btn");
               }
 
-              // Verify Hero Shift Tagline + 12 pure-white monochrome cloud logos on dark theme + 20 flush doc cells (0 empty cells)
+              // Verify Hero Shift Tagline scale + zero bottom void + isometric-diamond hover lattice on buttons & cards + 12 pure-white cloud logos + 20 flush doc cells
               const heroCloudAndDocsAudit = await page.evaluate(() => {
                 const cloudImgs = Array.from(document.querySelectorAll(".hero-cloud-grid .hero-cloud-btn .brand-logo-img"));
                 const allWhiteFilter = cloudImgs.every((img) => {
@@ -361,11 +361,21 @@ jobs:
                 });
                 const docCount = document.querySelectorAll(".docs-grid .doc-cell").length;
                 const shiftPhrase = document.getElementById("hero-shift-phrase")?.textContent?.trim() || "";
+                const h1El = document.getElementById("hero-shift-heading");
+                const h1Fs = h1El ? Number.parseFloat(getComputedStyle(h1El).fontSize) : 0;
+                const heroLeftEl = document.querySelector("#hero-section .hero-left");
+                const heroJustify = heroLeftEl ? getComputedStyle(heroLeftEl).justifyContent : "";
+                const engRect = document.querySelector("#hero-section .engine-inline-row")?.getBoundingClientRect();
+                const ctaRect = document.querySelector("#hero-section .cta-row")?.getBoundingClientRect();
+                const ctaGapPx = engRect && ctaRect ? Math.round(ctaRect.top - engRect.bottom) : 999;
                 return {
                   cloudCount: cloudImgs.length,
                   allWhiteFilter,
                   docCount,
                   shiftPhrase,
+                  h1Fs,
+                  heroJustify,
+                  ctaGapPx,
                 };
               });
               if (
@@ -373,10 +383,46 @@ jobs:
                 !heroCloudAndDocsAudit.allWhiteFilter ||
                 heroCloudAndDocsAudit.docCount !== 20 ||
                 heroCloudAndDocsAudit.docCount % 4 !== 0 ||
-                !heroCloudAndDocsAudit.shiftPhrase
+                !heroCloudAndDocsAudit.shiftPhrase ||
+                heroCloudAndDocsAudit.h1Fs < 62 ||
+                heroCloudAndDocsAudit.heroJustify !== "center" ||
+                heroCloudAndDocsAudit.ctaGapPx > 56
               ) {
-                throw new Error(`Hero cloud white-logo or 20-card flush docs grid audit failed: ${JSON.stringify(heroCloudAndDocsAudit)}`);
+                throw new Error(`Hero scale / zero-bottom-void / cloud white-logo / 20-card docs audit failed: ${JSON.stringify(heroCloudAndDocsAudit)}`);
               }
+              await page.hover("#hero-section .btn-primary");
+              await page.waitForTimeout(240);
+              const priHoverLattice = await page.$eval("#hero-section .btn-primary", (el) => {
+                const cs = getComputedStyle(el, "::before");
+                return { bg: cs.backgroundImage, opacity: Number.parseFloat(cs.opacity) };
+              });
+              await page.hover("#hero-section .btn-secondary");
+              await page.waitForTimeout(240);
+              const secHoverLattice = await page.$eval("#hero-section .btn-secondary", (el) => {
+                const cs = getComputedStyle(el, "::before");
+                return { bg: cs.backgroundImage, opacity: Number.parseFloat(cs.opacity) };
+              });
+              await page.locator('#blueprints-section .bp-card-btn[data-bp-id="inbound-call-and-revops-desk"]').scrollIntoViewIfNeeded();
+              await page.hover('#blueprints-section .bp-card-btn[data-bp-id="inbound-call-and-revops-desk"]');
+              await page.waitForTimeout(260);
+              const cardHoverLattice = await page.$eval(
+                '#blueprints-section .bp-card-btn[data-bp-id="inbound-call-and-revops-desk"]',
+                (el) => {
+                  const cs = getComputedStyle(el, "::before");
+                  return { bg: cs.backgroundImage, opacity: Number.parseFloat(cs.opacity) };
+                },
+              );
+              if (
+                !priHoverLattice.bg.includes("data:image/svg+xml") ||
+                priHoverLattice.opacity < 0.85 ||
+                !secHoverLattice.bg.includes("data:image/svg+xml") ||
+                secHoverLattice.opacity < 0.85 ||
+                !cardHoverLattice.bg.includes("data:image/svg+xml") ||
+                cardHoverLattice.opacity < 0.85
+              ) {
+                throw new Error(`Hover lattice check failed: pri=${JSON.stringify(priHoverLattice)}, sec=${JSON.stringify(secHoverLattice)}, card=${JSON.stringify(cardHoverLattice)}`);
+              }
+              await page.evaluate(() => window.scrollTo(0, 0));
 
               // Verify continuous 1-row seamless Hero Engine Ticker (#hero-engine-ticker)
               const tickerAudit = await page.evaluate(() => {
@@ -571,9 +617,9 @@ jobs:
                 };
               });
               if (
-                ledgerCardAudit.count !== 34 ||
-                ledgerCardAudit.isoCount < 34 ||
-                ledgerCardAudit.brandLogoCount < 18 ||
+                ledgerCardAudit.count !== 38 ||
+                ledgerCardAudit.isoCount < 38 ||
+                ledgerCardAudit.brandLogoCount < 21 ||
                 ledgerCardAudit.minH < 104 ||
                 ledgerCardAudit.padTop < 22 ||
                 ledgerCardAudit.padLeft < 22
@@ -611,7 +657,7 @@ jobs:
               }
               await page.click("#stack-filter-same-btn");
               const sqlVisibleCount = await page.$$eval("#connector-grid .conn-cell:not([hidden])", (els) => els.length);
-              if (sqlVisibleCount < 4 || sqlVisibleCount >= 34) {
+              if (sqlVisibleCount < 4 || sqlVisibleCount >= 38) {
                 throw new Error(`Expected #stack-filter-same-btn to filter to SQL/memory connectors, got ${sqlVisibleCount}`);
               }
               await page.click("#stack-filter-same-btn");

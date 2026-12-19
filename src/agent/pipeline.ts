@@ -50,6 +50,10 @@ import {
   writeWorkspaceMemorySnapshot,
 } from "./memory.ts";
 import { renderStandaloneReportHtml } from "./report.ts";
+import {
+  loadArtifactAutoSyncConfig,
+  syncArtifactFromRegisteredUrl,
+} from "../onboarding/artifact-replicator.ts";
 import { formatSharedArtifactKvForPrompt, loadSharedPlaybook } from "../server/multiplayer.ts";
 import {
   evaluateWithSpecialtyJudge,
@@ -210,6 +214,18 @@ export async function runAgentPipeline(opts: {
   try {
     await updateStage("running", "Syncing state database and operator annotations");
     const syncInfo = await syncDatabaseFromStorage(dbPath, storage);
+
+    if (loadArtifactAutoSyncConfig(config.repoDir)?.enabled) {
+      try {
+        await syncArtifactFromRegisteredUrl({
+          repoDir: config.repoDir,
+          config,
+          storage,
+        });
+      } catch {
+        // Non-fatal: keep running scheduled evaluation with existing hosted Artifact if upstream URL is temporarily unreachable
+      }
+    }
 
     const teamSpec = config.mode === "team" ? loadTeamSpec(config.repoDir) : undefined;
     const clisToVerify = teamSpec ? getUniqueTeamClis(config, teamSpec) : [config.cli];

@@ -139,19 +139,19 @@ LiftOff registers a built-in zero-dependency stdio MCP server across **Claude De
 ---
 
 <a id="zero-code-connectors"></a>
-## Zero-Code Connectors, Clay, Read-Only SQL & Local MCP Sync
+## Zero-Code Connectors, Warehouses, Read-Only SQL & Local MCP Sync
 
-Adding data sources, signed webhooks, or MCP tools requires zero code edits, and existing MCP servers in local Claude, Codex, Gemini, or Cursor import in one click ([`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md)):
+Adding data sources, cloud warehouses, signed webhooks, or MCP tools requires zero code edits, and existing MCP servers in local Claude, Codex, Gemini, or Cursor import in one click ([`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md)):
 
 | Integration Mode | Built-In Providers | How It Works |
 |---|---|---|
 | **Browser OAuth 2.0 + PKCE (`liftoff auth`)** | **Slack**, **Microsoft Teams**, **Gmail**, **Outlook (M365)**, **HubSpot**, **Linear**, **GitHub** | Opens official browser sign-in, stores refresh tokens in `0600` `.secrets.env` (auto-refreshed before runs), and offers `--token` / webhook URLs as a developer fallback. |
 | **Local MCP Sync (`sync-local`)** | Any MCP server in **Claude Desktop**, **Claude Code**, **Codex**, **Gemini CLI**, or **Cursor** | Copies local MCPs into `agent/workspace/.mcp.json`, scrubs inline tokens into `${ENV_VAR}` + gitignored `.secrets.env`, and skips circular self-links. |
 | **Inbound APIs & Web Watcher (`sources`)** | **Any REST/GraphQL JSON URL**, **Web Page Watcher (`web-diff`)**, **Gmail**, **Outlook**, **Zendesk**, **ServiceNow**, **GitHub**, **Jira**, **Linear**, **Slack**, **ClickUp**, **HubSpot** | Polled incrementally with SQLite cursors, scrubbed for secrets, and cached by canonical SHA-256. |
-| **Read-Only Databases (`sql-poll`)** | **PostgreSQL**, **MySQL**, **SQLite** | Enforces a read-only `SELECT` / `WITH` guard (`default_transaction_read_only=on`) so agents answer warehouse questions without write access. |
+| **Read-Only Warehouses & SQL (`sql-poll`)** | **Google BigQuery** (`maximumBytesBilled` scan-cost cap), **Snowflake** (`SQL v2`), **PostgreSQL**, **MySQL**, **SQLite** | Enforces a single-statement read-only `SELECT` / `WITH` guard, incremental `@cursor` / `{{cursor}}` watermarks in SQLite, and a default **1 GB (`~$0.005`) `maximumBytesBilled` cost guardrail** on BigQuery so runaway queries fail at `$0.00` scanned. |
 | **Signed Webhooks & Replies (`/api/webhooks/*`)** | **Any HMAC-SHA256 source**, **GitHub**, **Slack Events** (`v0=`), **Teams** (`HMAC`), **Stripe** (`t=,v1=`), **Zapier / n8n / Make** | Verifies cryptographic signatures (`timingSafeEqual` + replay window), stores scrubbed payloads, and handles two-way replies at `/api/webhooks/reply`. |
 | **Outbound Digests (`notifications`)** | **Microsoft Teams**, **Slack**, **Generic Webhook** (Zapier, Make, n8n, PagerDuty) | Dispatches action-required summaries when scheduled or on-demand runs finish. |
-| **Workspace MCP Presets (`--mcp`)** | **PostgreSQL**, **GitHub**, **Slack**, **Linear**, **Notion**, **Google Drive**, **Stripe**, **HubSpot**, **ClickUp**, or any custom MCP | Pre-wires `agent/workspace/.mcp.json` with credentials loaded into RAM `tmpfs` via `/secrets`. |
+| **Workspace MCP Presets (`--mcp`)** | **BigQuery**, **Snowflake**, **PostgreSQL**, **GitHub**, **Slack**, **Linear**, **Notion**, **Google Drive**, **Stripe**, **HubSpot**, **ClickUp**, or any custom MCP | Pre-wires `agent/workspace/.mcp.json` with credentials loaded into RAM `tmpfs` via `/secrets`. |
 
 > **`@Claude` in Slack vs. LiftOff:** Tagging `@Claude` in Slack answers one reactive question inside a thread. LiftOff runs **unattended on a schedule or webhook**, joins signals across your APIs, MCPs, SQL databases, email, and issue trackers into **persistent SQLite or Postgres memory**, follows your **Shared Playbook**, and updates a permanent team workspace.
 
@@ -166,6 +166,8 @@ liftoff connect sync-local
 liftoff connect web-diff --target "https://competitor.com/pricing"
 liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
 liftoff connect inbound-webhook --target "events"
+liftoff connect bigquery --project my-gcp-proj --cursor updated_at --max-bytes 1073741824 --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.daily_campaigns\` WHERE updated_at > @cursor LIMIT 25"
+liftoff connect snowflake --warehouse COMPUTE_WH --cursor UPDATED_AT --target "SELECT ID, TITLE, SUMMARY, UPDATED_AT FROM ANALYTICS.PUBLIC.SIGNALS WHERE UPDATED_AT > '{{cursor}}' LIMIT 25"
 liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts WHERE arr > 50000"
 liftoff connect jira --target "project = ENG AND statusCategory != Done"
 liftoff connect teams-digest
@@ -175,17 +177,19 @@ liftoff connect teams-digest
 ---
 
 <a id="claude-artifacts"></a>
-## Replicate Any Claude Artifact or Prototype From a URL
+## Replicate & Auto-Sync Any Claude Artifact From a URL (Zero GitHub Repo)
 
-Turn an existing **Claude Artifact**, GitHub Gist, or web prototype into an authenticated 24/7 cloud app without rewriting it in Next.js:
+Turn an existing **Claude Artifact**, GitHub Gist, or web prototype into an authenticated 24/7 cloud app without rewriting it in Next.js or maintaining a GitHub repository:
 
-1. **Start From the URL (in Chat or Setup Studio):**
-   - **In chat:** *"Replicate this Artifact into a cloud agent and live team app: `https://...`"* (or `/connect`).
-   - **In Setup Studio (`npm run setup`):** Paste the link into **Public Artifact, GitHub Gist, or Prototype URL** and click **Replicate From URL**.
+1. **Start From the URL & Enable 1-Click Auto-Sync:**
+   - **In chat:** *"Replicate this Artifact URL into a cloud agent with auto-sync enabled: `https://...`"* (or `/connect`).
+   - **In Setup Studio (`npm run setup`):** Paste the link into **Artifact, GitHub Gist, or prototype URL**, keep **Auto-sync upstream URL on scheduled runs** checked, and click **Replicate URL**.
+   - **In CLI:** `liftoff import-artifact https://gist.github.com/org/board.jsx --auto-sync` (and `liftoff sync-artifact` on demand).
    - **Sign-in gates handled cleanly:** Public preview URLs and Gists import directly. If a URL sits behind private login or bot verification, LiftOff reports the gate and accepts pasted source code instead.
-2. **Replicates Both UI and Backend Rules:**
+2. **Hot-Reloads UI + Synthesizes Backend Rules Automatically:**
+   - **Zero-GitHub SHA-256 Auto-Sync (`agent/artifact-sync.json`):** On every scheduled run, LiftOff checks the upstream URL's SHA-256 hash; if unchanged, it skips at `$0` overhead, and when updated, it hot-reloads `agent/artifact/` and records a new rollback snapshot in `SharedArtifactState`.
    - **Hosted UI (`agent/artifact/`):** Serves `.html` or React `.jsx`/`.tsx` at `/`, injects SQLite snapshots into `window.__LIFTOFF_DATA__`, adds a historical run selector + **"Run Now"** bar, and bridges `window.storage` into persistent cloud storage.
-   - **Synthesized Rules & Connectors:** Generates matching evaluation criteria in `agent/RUBRIC.md` and pre-wires detected connectors in `agent/connectors.json`.
+   - **Synthesized Rules & Connectors:** Generates matching evaluation criteria in `agent/RUBRIC.md` and pre-wires detected connectors (including BigQuery, Snowflake, ClickUp, Slack, Postgres, and HubSpot) in `agent/connectors.json`.
 
 ---
 

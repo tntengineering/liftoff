@@ -59,6 +59,7 @@ import {
 } from "../security/mcp-proxy.ts";
 import {
   addConnectorPreset,
+  DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
   enableMcpPreset,
   loadConnectorsConfig,
   saveConnectorsConfig,
@@ -75,7 +76,10 @@ import {
 } from "../cli-runner/accounts.ts";
 import { type CliProvider, loadConfig, parseEnvFileContent } from "../config.ts";
 import { syncLocalMcpsToWorkspace } from "./sync-local.ts";
-import { replicateArtifactToCloudAgent } from "../onboarding/artifact-replicator.ts";
+import {
+  replicateArtifactToCloudAgent,
+  syncArtifactFromRegisteredUrl,
+} from "../onboarding/artifact-replicator.ts";
 import { runOnboardingPreflight, saveWizardSettings } from "../onboarding/cloud-ops.ts";
 import {
   BillingFailsafeBlockedError,
@@ -577,6 +581,7 @@ export const LIFTOFF_MCP_TOOLS = [
             "preflight",
             "save_settings",
             "replicate_artifact",
+            "sync_artifact",
             "sync_local_connectors",
             "add_connector",
             "create_agent",
@@ -619,10 +624,20 @@ export const LIFTOFF_MCP_TOOLS = [
           type: "string",
           description: "For `replicate_artifact`: pasted HTML or React (.jsx/.tsx) Artifact code.",
         },
+        auto_sync: {
+          type: "boolean",
+          description:
+            "For `replicate_artifact`: when true, registers `agent/artifact-sync.json` so scheduled runs automatically check SHA-256 and hot-update the Artifact with zero GitHub repo.",
+        },
+        max_bytes_billed: {
+          type: "number",
+          description:
+            "For `add_connector` (`bigquery` / `sql-bigquery`): scan-cost cap in bytes (default 1073741824 = 1 GiB / ~$0.005).",
+        },
         connector_kind: {
           type: "string",
           description:
-            "For `add_connector`: claude-duet | dots | openbot | computer-use | web-diff | clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
+            "For `add_connector`: bigquery | sql-bigquery | snowflake | sql-snowflake | sql-postgres | sql-mysql | sql-sqlite | claude-duet | dots | openbot | computer-use | web-diff | clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
         },
         connector_type: {
           type: "string",
@@ -1961,8 +1976,17 @@ export async function executeLiftoffMcpTool(
           repoDir,
           urlOrPath: typeof args.artifact_url === "string" ? args.artifact_url : undefined,
           rawCode: typeof args.artifact_code === "string" ? args.artifact_code : undefined,
+          autoSync: Boolean(args.auto_sync),
         });
         return mcpTextResult(rep, rep.status !== "ok");
+      }
+
+      if (act === "sync_artifact") {
+        const synced = await syncArtifactFromRegisteredUrl({ repoDir });
+        return mcpTextResult(
+          synced,
+          synced.status !== "updated" && synced.status !== "unchanged",
+        );
       }
 
       if (act === "sync_local_connectors") {
@@ -2055,6 +2079,40 @@ export async function executeLiftoffMcpTool(
             urls,
             onlyWhenChanged: true,
             emitOnFirstRun: true,
+          });
+        } else if (kind === "bigquery" || kind === "sql-bigquery") {
+          const cap =
+            typeof args.max_bytes_billed === "number" && args.max_bytes_billed > 0
+              ? Math.floor(args.max_bytes_billed)
+              : DEFAULT_BIGQUERY_MAX_BYTES_BILLED;
+          connCfg.sources.push({
+            id: `sql-bigquery-${connCfg.sources.length + 1}`,
+            type: "sql-poll",
+            engine: "bigquery",
+            maxBytesBilled: cap,
+            query:
+              target ||
+              "SELECT id, title, summary, status, updated_at FROM `project.dataset.signals` ORDER BY updated_at DESC LIMIT 25",
+          });
+        } else if (kind === "snowflake" || kind === "sql-snowflake") {
+          connCfg.sources.push({
+            id: `sql-snowflake-${connCfg.sources.length + 1}`,
+            type: "sql-poll",
+            engine: "snowflake",
+            query:
+              target ||
+              "SELECT id, title, summary, status, updated_at FROM ANALYTICS.PUBLIC.SIGNALS ORDER BY updated_at DESC LIMIT 25",
+          });
+        } else if (kind === "sql-postgres" || kind === "sql-mysql" || kind === "sql-sqlite") {
+          const engine =
+            kind === "sql-postgres" ? "postgres" : kind === "sql-mysql" ? "mysql" : "sqlite";
+          connCfg.sources.push({
+            id: `${kind}-${connCfg.sources.length + 1}`,
+            type: "sql-poll",
+            engine,
+            query:
+              target ||
+              "SELECT id, title, summary, status, updated_at FROM signals ORDER BY updated_at DESC LIMIT 25",
           });
         } else if (kind === "http-json") {
           connCfg.sources.push({ id, type: "http-json", url: target });

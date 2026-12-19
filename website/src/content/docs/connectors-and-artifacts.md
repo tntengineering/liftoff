@@ -65,6 +65,9 @@ liftoff connect web-diff --target "https://competitor.com/pricing,https://vendor
 # Connect any REST/GraphQL JSON endpoint, signed inbound webhook, or read-only SQL database:
 liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
 liftoff connect inbound-webhook --target "events"
+# Connect read-only cloud warehouses (BigQuery with 1 GB maximumBytesBilled cost cap, Snowflake SQL v2) or SQL DBs:
+liftoff connect bigquery --project my-gcp-proj --cursor updated_at --max-bytes 1073741824 --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
+liftoff connect snowflake --warehouse COMPUTE_WH --cursor UPDATED_AT --target "SELECT ID, TITLE, SUMMARY, UPDATED_AT FROM ANALYTICS.PUBLIC.SIGNALS WHERE UPDATED_AT &gt; '{{cursor}}' LIMIT 25"
 liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts WHERE arr &gt; 50000"
 # Built-in issue trackers, support queues, CRMs, and workspace MCP presets:
 liftoff connect github --target "owner/repo"
@@ -72,24 +75,22 @@ liftoff connect jira --target "project = ENG AND statusCategory != Done"
 liftoff connect linear --target "ENG"
 liftoff connect zendesk
 liftoff connect postgres --mcp</code></pre></div>
-  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Sync my local Claude and Codex MCP servers, watch https://competitor.com/pricing every morning, and query our read-only Postgres accounts view."</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Sync my local Claude and Codex MCP servers, connect BigQuery in read-only mode with a 1 GB scan cap, and watch https://competitor.com/pricing every morning."</code></pre></div>
   <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff connect sync-local
-uvx --from git+https://github.com/tntengineering/liftoff liftoff connect web-diff --target "https://competitor.com/pricing"
-uvx --from git+https://github.com/tntengineering/liftoff liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect snowflake --warehouse COMPUTE_WH --target "SELECT ID, TITLE, SUMMARY FROM ANALYTICS.PUBLIC.SIGNALS LIMIT 25"
 uvx --from git+https://github.com/tntengineering/liftoff liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts LIMIT 25"</code></pre></div>
   <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff connect sync-local
-liftoff connect web-diff --target "https://competitor.com/pricing"
-liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
-liftoff connect inbound-webhook --target "events"
+liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
+liftoff connect snowflake --warehouse COMPUTE_WH --target "SELECT ID, TITLE, SUMMARY FROM ANALYTICS.PUBLIC.SIGNALS LIMIT 25"
 liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts LIMIT 25"</code></pre></div>
   <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff connect sync-local
-liftoff connect web-diff --target "https://competitor.com/pricing"
-liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
-liftoff connect inbound-webhook --target "events"
+liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
+liftoff connect snowflake --warehouse COMPUTE_WH --target "SELECT ID, TITLE, SUMMARY FROM ANALYTICS.PUBLIC.SIGNALS LIMIT 25"
 liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts LIMIT 25"</code></pre></div>
   <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff connect sync-local
-npx --yes @tntgrowth/liftoff connect web-diff --target "https://competitor.com/pricing"
-npx --yes @tntgrowth/liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
+npx --yes @tntgrowth/liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
+npx --yes @tntgrowth/liftoff connect snowflake --warehouse COMPUTE_WH --target "SELECT ID, TITLE, SUMMARY FROM ANALYTICS.PUBLIC.SIGNALS LIMIT 25"
 npx --yes @tntgrowth/liftoff connect inbound-webhook --target "events"</code></pre></div>
 </div>
 
@@ -100,7 +101,9 @@ npx --yes @tntgrowth/liftoff connect inbound-webhook --target "events"</code></p
 | `web-diff` | None (`0` API keys required) | Strips HTML/scripts, hashes readable text with SHA-256 in SQLite state, and emits `+ added` / `- removed` diffs only when text changes (`assertSafeExternalUrl` SSRF-guarded). |
 | `http-json` | Optional custom `authEnvVar` | Polls any REST or GraphQL JSON endpoint and maps nested arrays via `itemsPath`. |
 | `inbound-webhook` | `INBOUND_WEBHOOK_SECRET` | Verifies `HMAC-SHA256`, Slack `v0=`, Microsoft Teams `HMAC`, or Stripe `t=,v1=` signatures at `POST /api/webhooks/inbound/:id` (`?trigger=1` wakes runner). |
-| `sql-poll` | `POSTGRES_READONLY_URL` / `MYSQL_READONLY_URL` / `SQLITE_READONLY_PATH` | Enforces read-only `SELECT` / `WITH` queries (`default_transaction_read_only=on`). |
+| `sql-poll` (`bigquery`) | `GOOGLE_APPLICATION_CREDENTIALS` (read-only SA JWT), `BIGQUERY_SERVICE_ACCOUNT_JSON`, or `BIGQUERY_ACCESS_TOKEN` | Zero-dependency BigQuery REST v2 poller enforcing `SELECT`/`WITH`, incremental `@cursor` / `{{cursor}}` watermarks, and a mandatory **`maximumBytesBilled` scan-cost guardrail** (default `1,073,741,824` bytes = 1 GiB / `~$0.005` cap). |
+| `sql-poll` (`snowflake`) | `SNOWFLAKE_ACCOUNT` + `SNOWFLAKE_ACCESS_TOKEN` | Zero-dependency Snowflake SQL API v2 poller enforcing single-statement `SELECT`/`WITH` (`MULTI_STATEMENT_COUNT=1`) and incremental `{{cursor}}` watermarks. |
+| `sql-poll` (`postgres` / `mysql` / `sqlite`) | `POSTGRES_READONLY_URL` / `MYSQL_READONLY_URL` / `SQLITE_READONLY_PATH` | Enforces read-only `SELECT` / `WITH` queries (`default_transaction_read_only=on`) and incremental `{{cursor}}` watermarks. |
 | `slack` | Browser OAuth (`liftoff auth slack`) or `SLACK_READ_TOKEN` | Incremental `conversations.history` poller with automatic OAuth token refresh and secret scrubbing. |
 | `gmail` | Browser OAuth (`liftoff auth gmail`) or `GMAIL_ACCESS_TOKEN` | Queries unread Gmail threads via REST v1 with automatic PKCE `refresh_token` rotation. |
 | `outlook` | Browser OAuth (`liftoff auth outlook`) or `MS_GRAPH_ACCESS_TOKEN` | Queries Microsoft 365 messages via Graph v1.0 with delegated `refresh_token` or client credentials. |
@@ -117,9 +120,9 @@ npx --yes @tntgrowth/liftoff connect inbound-webhook --target "events"</code></p
 
 Running `liftoff connect sync-local` (or clicking **Import Claude & Codex MCPs** in `/setup`) copies portable MCP servers (`npx`, `uvx`, HTTP/SSE) from your local AI clients into `agent/workspace/.mcp.json`, replaces inline tokens with `${ENV_VAR}` references, and writes secret values into gitignored `.secrets.env` (`0600`).
 
-## Replicate a Claude Artifact or prototype from a URL
+## Replicate & auto-sync a Claude Artifact from a URL (zero GitHub repo)
 
-Turn an existing `.html` or React `.jsx`/`.tsx` Artifact, GitHub Gist, or prototype into a hosted team app from any runtime:
+Turn an existing `.html` or React `.jsx`/`.tsx` Artifact, GitHub Gist, or prototype into a hosted team app from any runtime. Passing `--auto-sync` saves `agent/artifact-sync.json` so scheduled runs automatically check the upstream URL's SHA-256 hash and hot-update `agent/artifact/` + versioned rollback history whenever the Artifact changes, with zero GitHub repository required:
 
 <div class="runtime-tabs" data-runtime-tabs>
   <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
@@ -130,13 +133,20 @@ Turn an existing `.html` or React `.jsx`/`.tsx` Artifact, GitHub Gist, or protot
     <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
     <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
   </div>
-  <div class="rt-panel" data-rt="cli"><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
-  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Replicate this Artifact URL into my live cloud team app: https://gist.github.com/org/daily-retention-board.jsx"</code></pre></div>
-  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
-  <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
-  <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff import-artifact ./daily-retention-board.jsx</code></pre></div>
-  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
+  <div class="rt-panel" data-rt="cli"><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx --auto-sync
+liftoff sync-artifact</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Replicate this Artifact URL into my live cloud team app with auto-sync enabled so I never need a GitHub repo: https://gist.github.com/org/daily-retention-board.jsx"</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx --auto-sync
+uvx --from git+https://github.com/tntengineering/liftoff liftoff sync-artifact</code></pre></div>
+  <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx --auto-sync
+liftoff sync-artifact</code></pre></div>
+  <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx --auto-sync
+liftoff sync-artifact</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx --auto-sync
+npx --yes @tntgrowth/liftoff sync-artifact</code></pre></div>
 </div>
+
+- **Zero-GitHub SHA-256 Auto-Sync:** Compares upstream SHA-256 on every scheduled run (`agent/artifact-sync.json`), skipping unchanged runs at `$0` overhead and saving a versioned rollback snapshot in `SharedArtifactState` whenever the Artifact updates.
 
 - **Live SQLite injection:** Injects `window.__LIFTOFF_DATA__` and `window.liftoff.saveNote(...)` at `/`.
 - **Durable `window.storage` bridge:** Existing Artifacts calling `await window.storage.get(key, shared)` and `window.storage.set(key, value, shared)` persist to GCS or S3/R2 (`/api/artifact-storage`) and feed shared entries into scheduled AI runs.

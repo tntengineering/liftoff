@@ -1,13 +1,18 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { type AgentConfig, loadConfig } from "../config.ts";
 import {
   type ConnectorSourceSpec,
+  DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
   loadConnectorsConfig,
   type NotificationSinkSpec,
   saveConnectorsConfig,
 } from "../agent/connectors.ts";
 import { saveCustomArtifact } from "../server/artifact-host.ts";
+import { saveSharedArtifactVersion } from "../server/multiplayer.ts";
 import { assertSafeExternalUrl } from "../security/network-guard.ts";
+import { createStorageAdapter, type StorageAdapter } from "../storage/index.ts";
 import { slugifyAgentName } from "./cloud-ops.ts";
 
 export type ArtifactAccessStatus = "ok" | "auth_required" | "challenge_gated" | "unreachable";
@@ -30,10 +35,77 @@ export interface ReplicatedCloudAgentResult {
   artifactPath?: string;
   artifactKind?: "react" | "html";
   rubricPath?: string;
+  sha256?: string;
+  autoSyncEnabled?: boolean;
+  autoSyncConfigPath?: string;
   wiredConnectors: string[];
   requiredSecretEnvVars: string[];
   gateReason?: string;
   nextStepHint?: string;
+}
+
+export interface ArtifactAutoSyncConfig {
+  enabled: boolean;
+  sourceUrl: string;
+  authEnvVar?: string;
+  kind: "react" | "html";
+  inferredTitle: string;
+  lastSha256: string;
+  lastSyncedAt: string;
+  lastCheckedAt: string;
+  syncCount: number;
+}
+
+export interface ArtifactAutoSyncResult {
+  status: "updated" | "unchanged" | "disabled" | ArtifactAccessStatus;
+  changed: boolean;
+  sourceUrl?: string;
+  previousSha256?: string;
+  sha256?: string;
+  artifactPath?: string;
+  versionId?: string;
+  gateReason?: string;
+  nextStepHint?: string;
+}
+
+function sha256Text(text: string): string {
+  return crypto.createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+export function artifactSyncConfigPath(repoDir: string): string {
+  return path.join(repoDir, "agent", "artifact-sync.json");
+}
+
+export function loadArtifactAutoSyncConfig(repoDir: string): ArtifactAutoSyncConfig | null {
+  const filePath = artifactSyncConfigPath(repoDir);
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as Partial<ArtifactAutoSyncConfig>;
+    if (!parsed.sourceUrl || typeof parsed.sourceUrl !== "string") return null;
+    return {
+      enabled: parsed.enabled !== false,
+      sourceUrl: parsed.sourceUrl,
+      authEnvVar: parsed.authEnvVar,
+      kind: parsed.kind === "html" ? "html" : "react",
+      inferredTitle: parsed.inferredTitle ?? "Synced Cloud Artifact",
+      lastSha256: parsed.lastSha256 ?? "",
+      lastSyncedAt: parsed.lastSyncedAt ?? "",
+      lastCheckedAt: parsed.lastCheckedAt ?? "",
+      syncCount: typeof parsed.syncCount === "number" ? parsed.syncCount : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveArtifactAutoSyncConfig(
+  repoDir: string,
+  config: ArtifactAutoSyncConfig,
+): string {
+  const filePath = artifactSyncConfigPath(repoDir);
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(config, null, 2) + "\n", "utf8");
+  return filePath;
 }
 
 const ANTI_BOT_CHALLENGE_RE =
@@ -233,6 +305,35 @@ export function inferConnectorsFromArtifactCode(code: string): DetectedConnector
       secretEnvVars: ["TEAMS_WEBHOOK_URL"],
     });
   }
+  if (/\bbigquery\b|googleapis\.com\/bigquery/.test(lower)) {
+    hints.push({
+      id: "bigquery",
+      spec: {
+        id: "sql-bigquery-1",
+        type: "sql-poll",
+        engine: "bigquery",
+        maxBytesBilled: DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
+        cursorColumn: "updated_at",
+        query:
+          "SELECT id, title, summary, status, updated_at FROM `project.dataset.signals` WHERE updated_at > '{{cursor}}' ORDER BY updated_at DESC LIMIT 50",
+      },
+      secretEnvVars: ["BIGQUERY_PROJECT_ID", "GOOGLE_APPLICATION_CREDENTIALS"],
+    });
+  }
+  if (/\bsnowflake\b|snowflakecomputing\.com/.test(lower)) {
+    hints.push({
+      id: "snowflake",
+      spec: {
+        id: "sql-snowflake-1",
+        type: "sql-poll",
+        engine: "snowflake",
+        cursorColumn: "updated_at",
+        query:
+          "SELECT id, title, summary, status, updated_at FROM ANALYTICS.PUBLIC.SIGNALS WHERE updated_at > '{{cursor}}' ORDER BY updated_at DESC LIMIT 50",
+      },
+      secretEnvVars: ["SNOWFLAKE_ACCOUNT", "SNOWFLAKE_ACCESS_TOKEN"],
+    });
+  }
 
   return hints;
 }
@@ -273,8 +374,9 @@ export function synthesizeRubricFromArtifact(title: string, code: string, connec
  */
 export async function fetchArtifactFromUrl(
   rawUrl: string,
-  opts?: { authEnvVar?: string },
+  opts?: { authEnvVar?: string; fetchImpl?: typeof fetch },
 ): Promise<FetchedArtifactSource> {
+  const fetchFn = opts?.fetchImpl ?? fetch;
   const { url, isGistApi } = normalizeSanctionedFetchUrl(rawUrl);
   const headers: Record<string, string> = {
     Accept: isGistApi
@@ -293,7 +395,7 @@ export async function fetchArtifactFromUrl(
   let resp: Response;
   try {
     const safeInitial = assertSafeExternalUrl(url);
-    resp = await fetch(safeInitial.toString(), {
+    resp = await fetchFn(safeInitial.toString(), {
       headers,
       redirect: "follow",
       signal: AbortSignal.timeout(15_000),
@@ -408,8 +510,10 @@ export async function replicateArtifactToCloudAgent(opts: {
   rawCode?: string;
   explicitKind?: "react" | "html";
   authEnvVar?: string;
+  autoSync?: boolean;
   updateRubric?: boolean;
   autoWireConnectors?: boolean;
+  fetchImpl?: typeof fetch;
 }): Promise<ReplicatedCloudAgentResult> {
   const {
     repoDir,
@@ -417,18 +521,22 @@ export async function replicateArtifactToCloudAgent(opts: {
     rawCode,
     explicitKind,
     authEnvVar,
+    autoSync = false,
     updateRubric = true,
     autoWireConnectors = true,
+    fetchImpl,
   } = opts;
 
   let kind: "react" | "html" = explicitKind ?? "react";
   let code = (rawCode ?? "").trim();
   let inferredTitle = "Replicated Cloud Agent";
+  let remoteSourceUrl: string | undefined;
 
   if (!code && urlOrPath) {
     const target = urlOrPath.trim();
     if (/^https?:\/\//i.test(target)) {
-      const fetched = await fetchArtifactFromUrl(target, { authEnvVar });
+      remoteSourceUrl = target;
+      const fetched = await fetchArtifactFromUrl(target, { authEnvVar, fetchImpl });
       if (fetched.status !== "ok" || !fetched.code || !fetched.kind) {
         return {
           status: fetched.status,
@@ -464,6 +572,25 @@ export async function replicateArtifactToCloudAgent(opts: {
 
   // Save live Artifact into agent/artifact/
   const artifactPath = saveCustomArtifact(repoDir, { kind, code });
+  const codeSha256 = sha256Text(code);
+
+  let autoSyncConfigPath: string | undefined;
+  let autoSyncEnabled = false;
+  if (autoSync && remoteSourceUrl) {
+    const nowIso = new Date().toISOString();
+    autoSyncConfigPath = saveArtifactAutoSyncConfig(repoDir, {
+      enabled: true,
+      sourceUrl: remoteSourceUrl,
+      ...(authEnvVar ? { authEnvVar } : {}),
+      kind,
+      inferredTitle,
+      lastSha256: codeSha256,
+      lastSyncedAt: nowIso,
+      lastCheckedAt: nowIso,
+      syncCount: 1,
+    });
+    autoSyncEnabled = true;
+  }
 
   // Auto-detect & wire referenced connectors in agent/connectors.json
   const detectedHints = inferConnectorsFromArtifactCode(code);
@@ -472,14 +599,16 @@ export async function replicateArtifactToCloudAgent(opts: {
 
   if (autoWireConnectors && detectedHints.length > 0) {
     const connCfg = loadConnectorsConfig(repoDir);
-    const existingTypes = new Set<string>(connCfg.sources.map((s) => s.type));
+    const sourceKey = (s: ConnectorSourceSpec): string =>
+      s.type === "sql-poll" ? `sql-poll:${s.engine}` : s.type;
+    const existingTypes = new Set<string>(connCfg.sources.map(sourceKey));
     const existingNotifs = new Set<string>(connCfg.notifications.map((n) => n.type));
 
     for (const h of detectedHints) {
       for (const s of h.secretEnvVars) requiredSecrets.add(s);
-      if (h.spec && !existingTypes.has(h.spec.type)) {
+      if (h.spec && !existingTypes.has(sourceKey(h.spec))) {
         connCfg.sources.push(h.spec);
-        existingTypes.add(h.spec.type);
+        existingTypes.add(sourceKey(h.spec));
         wiredConnectors.push(h.id);
       }
       if (h.notification && !existingNotifs.has(h.notification.type)) {
@@ -511,7 +640,112 @@ export async function replicateArtifactToCloudAgent(opts: {
     artifactPath,
     artifactKind: kind,
     rubricPath,
+    sha256: codeSha256,
+    autoSyncEnabled,
+    autoSyncConfigPath,
     wiredConnectors,
     requiredSecretEnvVars: [...requiredSecrets],
+  };
+}
+
+/**
+ * 1-Click Auto-Sync Artifact from URL (Zero GitHub Repo Required):
+ * Checks the registered upstream Artifact/Gist/raw URL in `agent/artifact-sync.json`,
+ * compares SHA-256 against `lastSha256`, and hot-updates `agent/artifact/` + versioned
+ * `SharedArtifactState` in object storage only when the upstream source has changed.
+ */
+export async function syncArtifactFromRegisteredUrl(opts: {
+  repoDir: string;
+  config?: AgentConfig;
+  storage?: StorageAdapter;
+  force?: boolean;
+  actorEmail?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<ArtifactAutoSyncResult> {
+  const syncCfg = loadArtifactAutoSyncConfig(opts.repoDir);
+  if (!syncCfg || (!syncCfg.enabled && !opts.force)) {
+    return {
+      status: "disabled",
+      changed: false,
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const fetched = await fetchArtifactFromUrl(syncCfg.sourceUrl, {
+    authEnvVar: syncCfg.authEnvVar,
+    fetchImpl: opts.fetchImpl,
+  });
+
+  if (fetched.status !== "ok" || !fetched.code || !fetched.kind) {
+    saveArtifactAutoSyncConfig(opts.repoDir, {
+      ...syncCfg,
+      lastCheckedAt: nowIso,
+    });
+    return {
+      status: fetched.status,
+      changed: false,
+      sourceUrl: syncCfg.sourceUrl,
+      gateReason: fetched.gateReason,
+      nextStepHint: fetched.nextStepHint,
+    };
+  }
+
+  const nextSha256 = sha256Text(fetched.code);
+  if (!opts.force && nextSha256 === syncCfg.lastSha256) {
+    saveArtifactAutoSyncConfig(opts.repoDir, {
+      ...syncCfg,
+      lastCheckedAt: nowIso,
+    });
+    return {
+      status: "unchanged",
+      changed: false,
+      sourceUrl: syncCfg.sourceUrl,
+      previousSha256: syncCfg.lastSha256,
+      sha256: nextSha256,
+    };
+  }
+
+  const artifactPath = saveCustomArtifact(opts.repoDir, {
+    kind: fetched.kind,
+    code: fetched.code,
+  });
+
+  const agentCfg =
+    opts.config ??
+    loadConfig({
+      AGENT_REPO_DIR: opts.repoDir,
+      AGENT_DATA_DIR: path.join(opts.repoDir, ".agent-data"),
+    });
+  const storage = opts.storage ?? createStorageAdapter(agentCfg);
+  let versionId: string | undefined;
+  if (storage.kind !== "none") {
+    const savedVer = await saveSharedArtifactVersion(storage, agentCfg, {
+      kind: fetched.kind,
+      code: fetched.code,
+      summary: `Auto-synced upstream URL (${nextSha256.slice(0, 8)})`,
+      authorEmail: opts.actorEmail ?? "artifact-auto-sync",
+    });
+    versionId = savedVer.versionId;
+  }
+
+  saveArtifactAutoSyncConfig(opts.repoDir, {
+    ...syncCfg,
+    enabled: true,
+    kind: fetched.kind,
+    inferredTitle: fetched.inferredTitle ?? syncCfg.inferredTitle,
+    lastSha256: nextSha256,
+    lastSyncedAt: nowIso,
+    lastCheckedAt: nowIso,
+    syncCount: syncCfg.syncCount + 1,
+  });
+
+  return {
+    status: "updated",
+    changed: true,
+    sourceUrl: syncCfg.sourceUrl,
+    previousSha256: syncCfg.lastSha256,
+    sha256: nextSha256,
+    artifactPath,
+    versionId,
   };
 }
