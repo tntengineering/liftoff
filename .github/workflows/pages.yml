@@ -525,70 +525,76 @@ jobs:
                 throw new Error(`Security story cards audit failed: ${JSON.stringify(secCardsAudit)}`);
               }
 
-              // Isometric 3D flush sticky split + centered illustration + dimmed non-active chapters + dark-mode selection surface check
+              // Clean 3-Slab Isometric Stack + Single-Chapter 01/03..03/03 View + 3-Segment Progress Bar
+              const recipesHeadingTxt = (await page.textContent("#recipes-heading"))?.replace(/\s+/g, " ").trim() || "";
+              if (recipesHeadingTxt !== "Ready-to-run agents for marketing, revenue, and engineering") {
+                throw new Error(`Expected #recipes-heading without number prefix, got: ${recipesHeadingTxt}`);
+              }
               await page.locator("#iso-scroll-runway").scrollIntoViewIfNeeded();
               await page.mouse.move(2, 2);
-              await page.waitForTimeout(340);
-              const isoLayoutAudit = await page.evaluate(() => {
-                const vp = document.getElementById("iso-viewport")?.getBoundingClientRect();
-                const ctrls = document.querySelector("#iso-stage .iso-controls")?.getBoundingClientRect();
-                const titleEl = document.querySelector(".iso-layer-title");
-                const descEl = document.querySelector(".iso-layer-desc");
-                const titleFs = titleEl ? Number.parseFloat(getComputedStyle(titleEl).fontSize) : 0;
-                const descFs = descEl ? Number.parseFloat(getComputedStyle(descEl).fontSize) : 0;
-                const btns = Array.from(document.querySelectorAll("#iso-stage .iso-layer-btn"));
-                const opacities = btns.map((b) => Number.parseFloat(getComputedStyle(b).opacity || "1"));
-                const hasStoreBar = Boolean(document.getElementById("iso-store-bar"));
-                return {
-                  bottomDiff: vp && ctrls ? Math.abs(vp.bottom - ctrls.bottom) : 999,
-                  titleFs,
-                  descFs,
-                  opacities,
-                  hasStoreBar,
-                };
-              });
-              if (
-                isoLayoutAudit.bottomDiff > 2 ||
-                isoLayoutAudit.titleFs < 20 ||
-                isoLayoutAudit.descFs < 15.5 ||
-                isoLayoutAudit.hasStoreBar ||
-                isoLayoutAudit.opacities.filter((o) => o < 0.7).length < 2
-              ) {
-                throw new Error(`Band 2 flush layout / dimming audit failed: ${JSON.stringify(isoLayoutAudit)}`);
-              }
+              await page.waitForTimeout(260);
               await page.mouse.wheel(0, 420);
-              await page.waitForTimeout(90);
+              await page.waitForTimeout(120);
               const isoExplodeVal = await page.$eval("#iso-stage", (el) => Number.parseFloat(el.style.getPropertyValue("--iso-explode") || "0"));
-              if (!(isoExplodeVal > 0.16)) {
-                throw new Error(`Expected #iso-scroll-runway scroll to advance --iso-explode > 0.16, got ${isoExplodeVal}`);
+              if (!(isoExplodeVal > 0.14)) {
+                throw new Error(`Expected #iso-scroll-runway scroll to advance --iso-explode > 0.14, got ${isoExplodeVal}`);
               }
               await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-              await page.click('.iso-layer-btn[data-layer="mid"]');
-              await page.waitForTimeout(280);
-              if ((await page.getAttribute("#iso-stage", "data-focus")) !== "mid") {
-                throw new Error("Isometric layer focus did not activate");
+              await page.click('#iso-stage .iso-seg-btn[data-step="1"]');
+              await page.waitForTimeout(260);
+              if (
+                (await page.getAttribute("#iso-stage", "data-active-step")) !== "1" ||
+                (await page.getAttribute("#iso-stage", "data-focus")) !== "mid"
+              ) {
+                throw new Error("Clicking Band 2 segment 2 did not activate step 1 (mid slab)");
               }
-              const activeAccentAudit = await page.evaluate(() => {
-                const btn = document.querySelector('.iso-layer-btn[data-layer="mid"]');
+              const isoCleanAudit = await page.evaluate(() => {
                 const svg = document.querySelector("#iso-viewport .live-arch-svg");
-                const cs = btn ? getComputedStyle(btn) : null;
                 const svgRect = svg ? svg.getBoundingClientRect() : null;
+                const activePanel = document.querySelector('#iso-stage .iso-step-panel[data-step-panel="1"]');
+                const titleEl = activePanel?.querySelector(".iso-layer-title");
+                const descEl = activePanel?.querySelector(".iso-layer-desc");
+                const segBtns = Array.from(document.querySelectorAll("#iso-stage .iso-seg-btn"));
+                const fillEl = document.querySelector('#iso-stage .iso-seg-btn[data-step="0"] .iso-seg-fill');
+                const slabs = [
+                  document.querySelector("#iso-viewport .wafer-top"),
+                  document.querySelector("#iso-viewport .wafer-mid"),
+                  document.querySelector("#iso-viewport .wafer-bot"),
+                ];
+                const slabOpacities = slabs.map((s) => (s ? Number.parseFloat(getComputedStyle(s).opacity || "1") : 0));
                 return {
-                  bg: cs ? cs.backgroundColor : "",
-                  fg: cs ? cs.color : "",
                   svgW: svgRect ? Math.round(svgRect.width) : 0,
                   svgH: svgRect ? Math.round(svgRect.height) : 0,
+                  titleTxt: titleEl?.textContent?.trim() || "",
+                  titleFs: titleEl ? Number.parseFloat(getComputedStyle(titleEl).fontSize) : 0,
+                  descFs: descEl ? Number.parseFloat(getComputedStyle(descEl).fontSize) : 0,
+                  segCount: segBtns.length,
+                  segMinH: segBtns.length ? Math.min(...segBtns.map((b) => Math.round(b.getBoundingClientRect().height))) : 0,
+                  fillBg: fillEl ? getComputedStyle(fillEl).backgroundColor : "",
+                  slabOpacities,
+                  hasCallouts: Boolean(document.querySelector("#iso-viewport .wafer-callout-box")),
+                  hasStoreBar: Boolean(document.getElementById("iso-store-bar")),
                 };
               });
-              const rgbNums = (activeAccentAudit.bg.match(/\d+/g) || []).map(Number);
+              const rgbNums = (isoCleanAudit.fillBg.match(/\d+/g) || []).map(Number);
               if (
+                isoCleanAudit.svgW < 420 ||
+                isoCleanAudit.svgH < 400 ||
+                isoCleanAudit.titleTxt !== "Memory that survives every run" ||
+                isoCleanAudit.titleFs < 22 ||
+                isoCleanAudit.descFs < 15.5 ||
+                isoCleanAudit.segCount !== 3 ||
+                isoCleanAudit.segMinH < 44 ||
                 rgbNums.length < 3 ||
                 rgbNums[0] < 200 ||
                 rgbNums[1] > 80 ||
-                activeAccentAudit.svgW < 520 ||
-                activeAccentAudit.svgH < 520
+                isoCleanAudit.slabOpacities[1] < 0.95 ||
+                isoCleanAudit.slabOpacities[0] > 0.6 ||
+                isoCleanAudit.slabOpacities[2] > 0.6 ||
+                isoCleanAudit.hasCallouts ||
+                isoCleanAudit.hasStoreBar
               ) {
-                throw new Error(`Expected accent background (#E32A01) and enlarged >=520x520 .live-arch-svg, got: ${JSON.stringify(activeAccentAudit)}`);
+                throw new Error(`Band 2 clean 3-slab / segmented bar audit failed: ${JSON.stringify(isoCleanAudit)}`);
               }
               await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
               await page.locator("#footer-wordmark").scrollIntoViewIfNeeded();

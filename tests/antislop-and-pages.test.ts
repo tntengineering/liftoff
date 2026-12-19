@@ -366,15 +366,22 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="hb-tab-launch"'), "Hero browser window must render #hb-tab-launch");
     assert.ok(landingAstro.includes('id="hb-tab-live"'), "Hero browser window must render #hb-tab-live");
     assert.ok(landingAstro.includes('id="iso-scroll-runway"'), "Band 2 must render #iso-scroll-runway flush sticky stage");
-    assert.ok(landingAstro.includes('viewBox="0 0 680 680"'), "Band 2 .live-arch-svg must use enlarged 680x680 icon-rich cutaway stage");
+    assert.ok(landingAstro.includes('viewBox="0 0 560 544"'), "Band 2 .live-arch-svg must use clean 3-slab 560x544 isometric stack");
+    assert.ok(!landingAstro.includes('class="wafer-callout-box"'), "Redundant right-side callout boxes on Band 2 SVG must be removed");
     assert.ok(!landingAstro.includes('id="iso-store-bar"'), "Cluttered store switcher div under Band 2 illustration must be removed");
     assert.match(
       landingAstro,
-      /\.iso-layer-btn\[aria-pressed="true"\][\s\S]{0,120}background:\s*var\(--primary\)/,
-      "Band 2 active/selected chapter must use brand accent background var(--primary)",
+      /\.iso-seg-fill\s*\{[\s\S]{0,160}background:\s*var\(--primary\)/,
+      "Band 2 segmented progress fill must use brand accent var(--primary)",
+    );
+    assert.ok(
+      landingAstro.includes('<h2 id="recipes-heading">Ready-to-run agents for marketing, revenue, and engineering</h2>'),
+      "#recipes-heading must say 'Ready-to-run agents for marketing, revenue, and engineering' without hardcoded Ten/Eleven",
     );
     assert.ok(landingAstro.includes("Dedicated VM isolation with persistent memory"), "Band 2 heading must be persistence-agnostic");
-    assert.ok(landingAstro.includes("Persistent memory (SQLite default)"), "Band 2 must note SQLite as the zero-setup default");
+    assert.ok(landingAstro.includes("Follow one agent run through the stack."), "Band 2 subtitle must match concise editorial lead");
+    assert.ok(landingAstro.includes("Memory that survives every run"), "Band 2 step 02/03 must highlight persistent agent.db memory");
+    assert.ok(landingAstro.includes("node:sqlite, 0 deps"), "Band 2 must note node:sqlite zero-dep default");
     assert.ok(
       !/scroll or select|boundary plane/i.test(landingAstro),
       "Band 2 must not contain redundant instructional labels or 'boundary plane' jargon",
