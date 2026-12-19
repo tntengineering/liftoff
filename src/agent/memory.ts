@@ -5,6 +5,7 @@ import type { JsonSchema, SubscriptionCliExecutor } from "../cli-runner/index.ts
 import type { AgentConfig } from "../config.ts";
 import { scanForLeakedSecrets, scrubSecrets } from "../security/redact.ts";
 import type { AgentDatabase, AgentItemRecord, LearnedRuleRecord } from "../storage/db.ts";
+import { buildTokenSaverInstructionBlock } from "./token-saver.ts";
 
 export const MEMORY_COMPACTION_SCHEMA: JsonSchema = {
   type: "object",
@@ -106,6 +107,11 @@ export function buildEffectiveRubricAndContext(opts: {
         return `- Item \`${o.targetId}\`${spec ? ` -> set ${spec}` : ""}: "${o.note}"`;
       }),
     );
+  }
+
+  const tokenSaverBlock = buildTokenSaverInstructionBlock(config.tokenSaver);
+  if (tokenSaverBlock) {
+    rubricParts.push("", tokenSaverBlock);
   }
 
   if (!config.memory.enabled) {

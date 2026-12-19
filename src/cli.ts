@@ -119,6 +119,22 @@ import {
   describeDatabaseRetention,
   syncSnapshotToExternalDb,
 } from "./storage/external-db.ts";
+import {
+  backfillPersistenceFromSqlite,
+  buildPersistenceProvisionCommand,
+  configurePersistenceBackend,
+  normalizePersistenceBackend,
+  PERSISTENCE_CATALOG,
+  PersistencePaidTierBlockedError,
+} from "./storage/persistence.ts";
+import {
+  setAgentTokenSaverMode,
+  TOKEN_SAVER_MODES,
+} from "./agent/token-saver.ts";
+import {
+  assertValidTeamCli,
+  runCrossCliTeamwork,
+} from "./agent/teamwork.ts";
 import { createStorageAdapter, STORAGE_KEYS } from "./storage/index.ts";
 
 const HELP_TEXT = `
@@ -137,8 +153,12 @@ Easy Onboarding & Day-2 Commands:
   install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)
   prepare [target]      Zero-jargon computer readiness check, helper installer & browser sign-in (--install, --login)
   auth [provider]       1-click Browser OAuth sign-in for slack, teams, gmail, outlook, hubspot, linear, github (--token dev fallback)
-  recipes [apply <id>]  Browse or apply 1-click plain-English Starter Recipes (inbox-vip, lead-router, web-competitor, ...)
+  recipes [apply <id>]  Browse or apply 1-click plain-English Starter Recipes (ad-spend-guard, call-lead-scorer, inbox-vip, ...)
   preview               Run a 100% read-only Practice Preview Card on 3 sample or live items before turning on 24/7 schedule
+  persistence <subcmd>  Choose or add persistence (sqlite | r2 | gcs | postgres | turso | mysql | cosmosdb | mongodb | dynamodb | redis | qdrant | mem0)
+                        Works upfront (--persistence <id> on init/create) or after the fact (list | add <id> | provision <id> | backfill)
+  token-saver [mode]    Toggle Caveman token-saving compression (off | lite | caveman | ultra) to stretch subscription limits 3-4x
+  teamwork "<prompt>"   Cross-CLI multi-agent teamwork across Claude, Gemini, Codex, and Ollama (--save to schedule 24/7)
   reply "<message>"     Two-way reply handler: Approve [act-id], Dismiss [act-id], Assign <id> to @owner, or Learn: <rule>
   create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
@@ -626,6 +646,20 @@ async function main(): Promise<void> {
       name: { type: "string" },
       token: { type: "string" },
       "client-id": { type: "string" },
+      persistence: { type: "string" },
+      tier: { type: "string" },
+      url: { type: "string" },
+      "api-key": { type: "string" },
+      bucket: { type: "string" },
+      collection: { type: "string" },
+      region: { type: "string" },
+      orchestrator: { type: "string" },
+      researcher: { type: "string" },
+      implementer: { type: "string" },
+      reviewer: { type: "string" },
+      save: { type: "boolean", default: false },
+      "terse-alerts": { type: "boolean", default: false },
+      "install-skill": { type: "boolean", default: false },
       status: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -659,6 +693,19 @@ async function main(): Promise<void> {
         includeSystemCodex: values.system ?? false,
       });
       const scaffoldRes = scaffoldAgentProject(destDir);
+      const persistenceConfigured = values.persistence
+        ? configurePersistenceBackend({
+            repoDir: scaffoldRes.destDir,
+            backend: values.persistence,
+            tier: values.tier === "paid" ? "paid" : "free",
+            allowPaid: values["allow-paid"],
+            url: values.url,
+            apiKey: values["api-key"],
+            bucket: values.bucket,
+            collection: values.collection,
+            region: values.region,
+          }).backend
+        : "sqlite";
       const mcpClients = installLiftoffMcpToLocalClients({ agentRepoDir: scaffoldRes.destDir });
       console.log(
         JSON.stringify(
@@ -667,6 +714,7 @@ async function main(): Promise<void> {
             agentName: nameRaw,
             agentSlug: slug,
             projectDir: scaffoldRes.destDir,
+            persistenceBackend: persistenceConfigured,
             installedSkillDirs: skillsRes.installedSkillDirs,
             connectedMcpClients: mcpClients.map((c) => c.client),
           },
@@ -966,8 +1014,161 @@ async function main(): Promise<void> {
     case "create": {
       const destArg = positionals[1] ?? path.join(process.env.HOME ?? ".", "CloudAgents", "my-agent");
       const res = scaffoldAgentProject(destArg);
+      if (values.persistence) {
+        configurePersistenceBackend({
+          repoDir: res.destDir,
+          backend: values.persistence,
+          tier: values.tier === "paid" ? "paid" : "free",
+          allowPaid: values["allow-paid"],
+          url: values.url,
+          apiKey: values["api-key"],
+          bucket: values.bucket,
+          collection: values.collection,
+          region: values.region,
+        });
+      }
       console.log(`Created standalone cloud agent project at: ${res.destDir} (${res.filesCopied} files)`);
-      console.log(`\nNext:\n  cd "${res.destDir}"\n  npm run setup   # or open claude / codex and type /launch`);
+      console.log(`\nNext:\n  cd "${res.destDir}"\n  npx @tntgrowth/liftoff setup   # or open claude / codex / gemini and type /launch`);
+      break;
+    }
+    case "persistence": {
+      const subP = (positionals[1] ?? "list").trim().toLowerCase();
+      if (subP === "list") {
+        const cfg = loadConfig(overrides);
+        const retention = describeDatabaseRetention(cfg);
+        if (values.json) {
+          console.log(JSON.stringify({ current: retention, catalog: PERSISTENCE_CATALOG }, null, 2));
+        } else {
+          console.log(`Current persistence: ${retention.primaryEngine} | Mirror: ${retention.externalMirror}\n`);
+          console.log("Supported Persistence & Memory Backends (upfront --persistence <id> or after-the-fact `liftoff persistence add <id>`):\n");
+          for (const p of PERSISTENCE_CATALOG) {
+            console.log(`  - ${p.id.padEnd(11)} ${p.label.padEnd(36)} Free: ${p.freeTierSummary}`);
+          }
+        }
+        break;
+      }
+      if (subP === "backfill") {
+        const res = await backfillPersistenceFromSqlite({
+          repoDir: process.cwd(),
+          dryRun: values["dry-run"] ?? false,
+        });
+        console.log(JSON.stringify(res, null, 2));
+        break;
+      }
+      if (subP === "provision") {
+        const backendRaw = positionals[2] ?? values.engine ?? "";
+        if (!backendRaw) {
+          throw new Error("Usage: liftoff persistence provision <r2|gcs|cosmosdb|mongodb|dynamodb|redis|qdrant|mem0|turso|postgres>");
+        }
+        const cfg = loadConfig(overrides);
+        const backend = normalizePersistenceBackend(backendRaw);
+        try {
+          const plan = buildPersistenceProvisionCommand({
+            backend,
+            slug: cfg.slug,
+            tier: values.tier === "paid" ? "paid" : "free",
+            allowPaid: values["allow-paid"],
+            region: values.region,
+          });
+          console.log(JSON.stringify(plan, null, 2));
+        } catch (err) {
+          if (err instanceof PersistencePaidTierBlockedError) {
+            console.error(err.message);
+            process.exitCode = 4;
+            break;
+          }
+          throw err;
+        }
+        break;
+      }
+      const backendTarget = subP === "add" || subP === "use" || subP === "set" ? (positionals[2] ?? "") : subP;
+      if (!backendTarget) {
+        throw new Error("Usage: liftoff persistence [list | add <backend> | provision <backend> | backfill] [--tier free|paid] [--allow-paid] [--url ...] [--api-key ...]");
+      }
+      try {
+        const configured = configurePersistenceBackend({
+          repoDir: process.cwd(),
+          backend: backendTarget,
+          tier: values.tier === "paid" ? "paid" : "free",
+          allowPaid: values["allow-paid"],
+          url: values.url,
+          apiKey: values["api-key"],
+          bucket: values.bucket,
+          collection: values.collection,
+          region: values.region,
+        });
+        let backfillPreview: unknown = null;
+        if (configured.spec.configKind === "external-db") {
+          backfillPreview = await backfillPersistenceFromSqlite({
+            repoDir: process.cwd(),
+            dryRun: values["dry-run"] || (!values.url && !values["api-key"]),
+          });
+        }
+        console.log(JSON.stringify({ configured, backfill: backfillPreview }, null, 2));
+      } catch (err) {
+        if (err instanceof PersistencePaidTierBlockedError) {
+          console.error(err.message);
+          process.exitCode = 4;
+          break;
+        }
+        throw err;
+      }
+      break;
+    }
+    case "token-saver":
+    case "caveman": {
+      const rawMode =
+        command === "caveman"
+          ? positionals[1] ?? "caveman"
+          : positionals[1] ?? (values.status ? "status" : "");
+      if (!rawMode || rawMode === "status" || rawMode === "list") {
+        const cfg = loadConfig(overrides);
+        console.log(
+          JSON.stringify(
+            {
+              activeMode: cfg.tokenSaver.mode,
+              terseAlerts: cfg.tokenSaver.terseAlerts,
+              availableModes: TOKEN_SAVER_MODES,
+            },
+            null,
+            2,
+          ),
+        );
+        break;
+      }
+      const updated = setAgentTokenSaverMode({
+        repoDir: process.cwd(),
+        mode: rawMode,
+        terseAlerts: values["terse-alerts"],
+        installSkill: values["install-skill"],
+      });
+      if (values.json) {
+        console.log(JSON.stringify(updated, null, 2));
+      } else {
+        console.log(
+          `Token-saver mode set to "${updated.mode}" (~${updated.descriptor.estimatedOutputReductionPct}% fewer output tokens). ${updated.descriptor.summary}`,
+        );
+      }
+      break;
+    }
+    case "teamwork": {
+      const promptText = positionals.slice(1).join(" ").trim();
+      if (!promptText) {
+        throw new Error(
+          'Usage: liftoff teamwork "<task prompt>" [--orchestrator claude] [--researcher gemini] [--implementer codex] [--reviewer claude] [--save] [--dry-run]',
+        );
+      }
+      const res = await runCrossCliTeamwork({
+        repoDir: process.cwd(),
+        prompt: promptText,
+        orchestratorCli: assertValidTeamCli(values.orchestrator),
+        researcherCli: assertValidTeamCli(values.researcher),
+        implementerCli: assertValidTeamCli(values.implementer),
+        reviewerCli: assertValidTeamCli(values.reviewer),
+        saveToProject: values.save ?? false,
+        dryRun: values["dry-run"] ?? false,
+      });
+      console.log(JSON.stringify(res, null, 2));
       break;
     }
     case "setup": {
@@ -1203,6 +1404,24 @@ async function main(): Promise<void> {
           onlyWhenChanged: true,
           emitOnFirstRun: true,
         });
+      } else if (
+        provider === "google-ads" ||
+        provider === "meta-ads" ||
+        provider === "ga4" ||
+        provider === "ctm" ||
+        provider === "calltrackingmetrics"
+      ) {
+        const normPreset = provider === "calltrackingmetrics" ? "ctm" : provider;
+        if (values.mcp) {
+          const mcpFile = enableMcpPreset(config.workspaceDir, normPreset);
+          console.log(`Enabled ${normPreset} MCP preset in: ${mcpFile}`);
+          break;
+        }
+        connCfg.sources.push({
+          id: `${normPreset}-${connCfg.sources.length + 1}`,
+          type: "inbound-webhook",
+          webhookSourceId: targetVal || normPreset,
+        });
       } else if (provider === "http-json") {
         if (!targetVal) {
           throw new Error("liftoff connect http-json requires --target <https://...>");
@@ -1214,7 +1433,7 @@ async function main(): Promise<void> {
         });
       } else {
         throw new Error(
-          `Unknown connector "${provider}". Supported: sync-local, web-diff, clay, gmail, outlook, zendesk, servicenow, sql-postgres, sql-mysql, sql-sqlite, inbound-webhook, slack, teams-digest, jira, linear, github, clickup, hubspot, notion, http-json, slack-digest, webhook`,
+          `Unknown connector "${provider}". Supported: sync-local, web-diff, google-ads, meta-ads, ga4, ctm, clay, gmail, outlook, zendesk, servicenow, sql-postgres, sql-mysql, sql-sqlite, inbound-webhook, slack, teams-digest, jira, linear, github, clickup, hubspot, notion, http-json, slack-digest, webhook`,
         );
       }
 
@@ -1740,7 +1959,7 @@ async function main(): Promise<void> {
       const config = loadConfig(overrides);
       if (config.database.externalEngine === "none") {
         throw new Error(
-          "Set EXTERNAL_DB_ENGINE=postgres|turso|mysql (or pass --engine postgres|turso|mysql) to mirror agent.db into an external database.",
+          "Set EXTERNAL_DB_ENGINE (or pass --engine postgres|turso|mysql|cosmosdb|mongodb|dynamodb|redis|qdrant|mem0) to mirror agent.db into an external persistence store.",
         );
       }
       const dbPath = path.join(config.dataDir, "agent.db");

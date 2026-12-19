@@ -15,6 +15,10 @@ import { estimateAgentInfraCost } from "./cost.ts";
 import { saveWizardSettings } from "./cloud-ops.ts";
 
 export type StarterRecipeId =
+  | "ad-spend-guard"
+  | "call-lead-scorer"
+  | "landing-page-qa"
+  | "creative-search-audit"
   | "inbox-vip"
   | "lead-router"
   | "sla-watchdog"
@@ -22,8 +26,11 @@ export type StarterRecipeId =
   | "revenue-health"
   | "pr-incident-triage";
 
+export type StarterRecipeCategory = "marketing" | "revenue" | "ops";
+
 export interface StarterRecipe {
   id: StarterRecipeId;
+  category?: StarterRecipeCategory;
   title: string;
   tagline: string;
   plainEnglishWhatItDoes: string;
@@ -61,6 +68,331 @@ export interface PracticePreviewCard {
 }
 
 export const STARTER_RECIPES: readonly StarterRecipe[] = [
+  {
+    id: "ad-spend-guard",
+    category: "marketing",
+    title: "Ad Spend Pacing, CPA & ROAS Guard",
+    tagline: "Audits Google Ads, Meta Ads, and GA4 pacing, CPA spikes, and disapproved ads before budget leaks.",
+    plainEnglishWhatItDoes:
+      "Checks active Google Ads, Meta Ads, and GA4 campaigns each morning and mid-day, flags sudden CPA spikes, pacing drift, or zero-impression ad sets, and stages pause or budget-cap alerts in Slack or Teams.",
+    defaultAgentName: "Ad Spend & ROAS Guard",
+    scheduleInput: "every 4 hours",
+    mode: "hybrid",
+    uiEnabled: true,
+    actionQueueEnabled: true,
+    rubricMarkdown: [
+      "# Paid Media Spend, CPA & ROAS Guard Rubric",
+      "",
+      "- Flag campaigns where CPA spiked >30% above 7-day baseline, daily spend is >25% over pace, or active ads were disapproved as `high` priority (`action_required = true`).",
+      "- Route paid search anomalies to `@paid-search` and paid social anomalies to `@paid-social`.",
+      "- Log steady on-target campaigns as `low` priority (`action_required = false`).",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "paid-media-metrics",
+          type: "inbound-webhook",
+          enabled: true,
+          webhookSourceId: "ad-metrics",
+        },
+      ],
+      notifications: [
+        {
+          id: "marketing-slack-alert",
+          type: "slack-webhook",
+          enabled: true,
+          webhookEnvVar: "SLACK_WEBHOOK_URL",
+          onlyWhenActionRequired: true,
+        },
+      ],
+    },
+    sampleSignals: [
+      {
+        id: "ads-101",
+        title: "Google Ads Brand-Competitor campaign CPA spike +64% ($218 vs $133 target)",
+        source: "google-ads",
+        status: "pacing_alert",
+        updatedAt: "2026-12-18T13:00:00Z",
+        ownerHint: "@paid-search",
+        evidence: [
+          {
+            id: "ev-ads-101",
+            timestamp: "2026-12-18T13:00:00Z",
+            author: "google-ads-sync",
+            text: "Urgent CPA spike on broad-match ad group; spent $1,940 by 1pm EST with 2 disapproved sitelinks.",
+          },
+        ],
+      },
+      {
+        id: "ads-102",
+        title: "Meta Retargeting Q4 ad set dropped to 0 impressions after URL edit",
+        source: "meta-ads",
+        status: "delivery_stopped",
+        updatedAt: "2026-12-18T13:05:00Z",
+        ownerHint: "@paid-social",
+        evidence: [
+          {
+            id: "ev-ads-102",
+            timestamp: "2026-12-18T13:05:00Z",
+            author: "meta-ads-sync",
+            text: "Ad set delivery dropped 100% since 9:15am UTC after destination URL parameter update.",
+          },
+        ],
+      },
+      {
+        id: "ads-103",
+        title: "Google Ads Exact-Match Core campaign pacing on target (3.8x ROAS)",
+        source: "google-ads",
+        status: "healthy",
+        updatedAt: "2026-12-18T13:00:00Z",
+        evidence: [
+          {
+            id: "ev-ads-103",
+            timestamp: "2026-12-18T13:00:00Z",
+            author: "google-ads-sync",
+            text: "Routine pacing check: 51% daily budget spent at $112 CPA.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "call-lead-scorer",
+    category: "marketing",
+    title: "Call Tracking & Lead Quality Scorer",
+    tagline: "Scores CallTrackingMetrics and inbound phone/form leads for real buyer intent and flags missed calls.",
+    plainEnglishWhatItDoes:
+      "Pulls inbound call transcripts from CallTrackingMetrics (CTM) or Twilio alongside CRM leads every 30 minutes, separates qualified buyers from wrong numbers or spam, and alerts reps on unreturned high-intent calls.",
+    defaultAgentName: "Call & Lead Scorer",
+    scheduleInput: "every 30 minutes",
+    mode: "hybrid",
+    uiEnabled: true,
+    actionQueueEnabled: true,
+    rubricMarkdown: [
+      "# Call Tracking & Lead Attribution Rubric",
+      "",
+      "- Flag qualified inbound calls >60s that went to voicemail, missed scheduling, or requested pricing as `high` priority (`action_required = true`).",
+      "- Tag campaign UTM source and assign follow-up to `@intake-lead` or `@ae-inbound`.",
+      "- Mark wrong numbers, vendor pitches, and repeat IVR hangups under 15s as `low` priority (`action_required = false`).",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "ctm-calls",
+          type: "inbound-webhook",
+          enabled: true,
+          webhookSourceId: "ctm-calls",
+        },
+      ],
+      notifications: [
+        {
+          id: "intake-slack-alert",
+          type: "slack-webhook",
+          enabled: true,
+          webhookEnvVar: "SLACK_WEBHOOK_URL",
+          onlyWhenActionRequired: true,
+        },
+      ],
+    },
+    sampleSignals: [
+      {
+        id: "ctm-201",
+        title: "Missed 2m40s CTM call from Google Ads [multi-location quote] (unreturned)",
+        source: "ctm",
+        status: "missed_qualified",
+        updatedAt: "2026-12-18T14:10:00Z",
+        ownerHint: "@intake-lead",
+        evidence: [
+          {
+            id: "ev-ctm-201",
+            timestamp: "2026-12-18T14:10:00Z",
+            author: "ctm-transcript",
+            text: "Urgent buyer voicemail: VP of Ops asking for 12-clinic rollout quote this week (utm_campaign=search_high_intent).",
+          },
+        ],
+      },
+      {
+        id: "ctm-202",
+        title: "9s hangup from toll-free directory robo-dialer",
+        source: "ctm",
+        status: "spam",
+        updatedAt: "2026-12-18T14:18:00Z",
+        evidence: [
+          {
+            id: "ev-ctm-202",
+            timestamp: "2026-12-18T14:18:00Z",
+            author: "ctm-transcript",
+            text: "Routine automated IVR disconnect; zero buyer intent.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "landing-page-qa",
+    category: "marketing",
+    title: "Paid Landing Page, Pixel & Form QA",
+    tagline: "Watches live paid-traffic landing pages so ad dollars never hit a broken form, 404, or missing pixel.",
+    plainEnglishWhatItDoes:
+      "Checks your paid-media landing pages every 2 hours with zero API keys, catching HTTP errors, accidental headline or offer changes, and dropped GTM, GA4, or Meta conversion tags before ad spend is wasted.",
+    defaultAgentName: "Paid Landing Page QA",
+    scheduleInput: "every 2 hours",
+    mode: "hybrid",
+    uiEnabled: false,
+    actionQueueEnabled: false,
+    rubricMarkdown: [
+      "# Paid Landing Page & Conversion QA Rubric",
+      "",
+      "- Flag HTTP 4xx/5xx responses, removed booking forms, or missing GTM/GA4/Meta conversion scripts on active ad URLs as `high` priority (`action_required = true`).",
+      "- Ignore unchanged baseline pages (`action_required = false`).",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "paid-lp-watch",
+          type: "web-diff",
+          enabled: true,
+          urls: ["https://example.com"],
+          onlyWhenChanged: true,
+          emitOnFirstRun: true,
+        },
+      ],
+      notifications: [
+        {
+          id: "lp-qa-slack",
+          type: "slack-webhook",
+          enabled: true,
+          webhookEnvVar: "SLACK_WEBHOOK_URL",
+          onlyWhenActionRequired: true,
+        },
+      ],
+    },
+    sampleSignals: [
+      {
+        id: "lp-301",
+        title: "Page changed: /book-demo paid landing page missing GTM container after CMS publish",
+        source: "web-diff",
+        status: "changed",
+        updatedAt: "2026-12-18T14:30:00Z",
+        ownerHint: "@growth-eng",
+        evidence: [
+          {
+            id: "ev-lp-301",
+            timestamp: "2026-12-18T14:30:00Z",
+            author: "https://acme.example/book-demo?utm_source=google",
+            text: "Urgent tag regression: GTM-XXXX script and form submit CTA text disappeared while Search campaign is spending $420/hr.",
+          },
+        ],
+      },
+      {
+        id: "lp-302",
+        title: "[Baseline] /pricing enterprise landing page (200 OK, form & pixels intact)",
+        source: "web-diff",
+        status: "baseline",
+        updatedAt: "2026-12-18T14:30:00Z",
+        evidence: [
+          {
+            id: "ev-lp-302",
+            timestamp: "2026-12-18T14:30:00Z",
+            author: "https://acme.example/pricing",
+            text: "Baseline clean: HTTP 200, SHA-256 unchanged.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "creative-search-audit",
+    category: "marketing",
+    title: "Search Term Waste & Creative Fatigue Digest",
+    tagline: "Flags wasted Google Ads search queries for negative-keyword approval and fatiguing Meta/YouTube ads.",
+    plainEnglishWhatItDoes:
+      "Reviews search term reports and paid social creative metrics each weekday morning, staging non-converting search queries as Reply-to-Approve negative keywords and flagging creatives whose CTR dropped.",
+    defaultAgentName: "Search & Creative Audit",
+    scheduleInput: "weekdays at 8:30am",
+    mode: "hybrid",
+    uiEnabled: true,
+    actionQueueEnabled: true,
+    rubricMarkdown: [
+      "# Search Waste & Creative Fatigue Rubric",
+      "",
+      "- Flag search queries with >$150 spend and 0 conversions for negative-keyword staging (`high` priority, `action_required = true`).",
+      "- Flag Meta/YouTube creatives where frequency >4.2 and CTR dropped >35% WoW (`high` priority, `action_required = true`).",
+      "- Summarize top-performing hooks as `low` priority (`action_required = false`).",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      sources: [
+        {
+          id: "search-creative-feed",
+          type: "inbound-webhook",
+          enabled: true,
+          webhookSourceId: "creative-audit",
+        },
+      ],
+      notifications: [
+        {
+          id: "creative-slack-digest",
+          type: "slack-webhook",
+          enabled: true,
+          webhookEnvVar: "SLACK_WEBHOOK_URL",
+          onlyWhenActionRequired: true,
+        },
+      ],
+    },
+    sampleSignals: [
+      {
+        id: "cr-401",
+        title: "Wasted search terms ($640 spend, 0 conv): 'free open source crm login' & 'jobs'",
+        source: "google-ads",
+        status: "waste_detected",
+        updatedAt: "2026-12-18T13:15:00Z",
+        ownerHint: "@paid-search",
+        evidence: [
+          {
+            id: "ev-cr-401",
+            timestamp: "2026-12-18T13:15:00Z",
+            author: "search-terms-report",
+            text: "Urgent negative-keyword candidate: 148 clicks on 'login' and 'careers' queries with $640 spend and 0 qualified leads.",
+          },
+        ],
+      },
+      {
+        id: "cr-402",
+        title: "Meta Video Hook #4 CTR dropped 41% WoW (frequency 4.8)",
+        source: "meta-ads",
+        status: "fatigued",
+        updatedAt: "2026-12-18T13:18:00Z",
+        ownerHint: "@creative-strategist",
+        evidence: [
+          {
+            id: "ev-cr-402",
+            timestamp: "2026-12-18T13:18:00Z",
+            author: "meta-creative-report",
+            text: "Thumbstop ratio dropped from 31% to 18%; rotate fresh founder-cut variation.",
+          },
+        ],
+      },
+      {
+        id: "cr-403",
+        title: "YouTube Testimonial Cut B holding 2.4% CTR at 4.1x ROAS",
+        source: "google-ads",
+        status: "scaling",
+        updatedAt: "2026-12-18T13:20:00Z",
+        evidence: [
+          {
+            id: "ev-cr-403",
+            timestamp: "2026-12-18T13:20:00Z",
+            author: "youtube-ads",
+            text: "Routine winner check: steady conversion rate across 14 days.",
+          },
+        ],
+      },
+    ],
+  },
   {
     id: "inbox-vip",
     title: "Morning Inbox & VIP Follow-Up",

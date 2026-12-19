@@ -5,7 +5,10 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { collectConfiguredConnectorSignals, saveConnectorsConfig } from "../src/agent/connectors.ts";
+import { collectConfiguredConnectorSignals, enableMcpPreset, saveConnectorsConfig } from "../src/agent/connectors.ts";
+import { buildEffectiveRubricAndContext } from "../src/agent/memory.ts";
+import { parseCrossCliTeamworkSpec, runCrossCliTeamwork } from "../src/agent/teamwork.ts";
+import { setAgentTokenSaverMode } from "../src/agent/token-saver.ts";
 import { collectWebDiffSignals } from "../src/agent/web-watcher.ts";
 import { loadConfig } from "../src/config.ts";
 import { handleMcpJsonRpcMessage } from "../src/mcp/server.ts";
@@ -22,11 +25,17 @@ import {
 } from "../src/onboarding/oauth-connect.ts";
 import { startUiServer } from "../src/server/serve.ts";
 import { AgentDatabase, syncDatabaseFromStorage } from "../src/storage/db.ts";
+import {
+  backfillPersistenceFromSqlite,
+  configurePersistenceBackend,
+  PERSISTENCE_CATALOG,
+  PersistencePaidTierBlockedError,
+} from "../src/storage/persistence.ts";
 import { createStorageAdapter } from "../src/storage/index.ts";
 
 describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way Reply Router", () => {
-  it("applies all 6 Starter Recipes cleanly and builds side-effect-free Practice Preview Cards", async () => {
-    assert.equal(STARTER_RECIPES.length, 6);
+  it("applies all 10 Starter Recipes (including 4 marketing recipes) cleanly and builds Practice Preview Cards", async () => {
+    assert.equal(STARTER_RECIPES.length, 10);
     const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-recipes-test-"));
     try {
       for (const recipe of STARTER_RECIPES) {
@@ -480,6 +489,138 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
       ) as { recommendedFlow: string; providers: Array<{ provider: string; connected: boolean }> };
       assert.equal(oauthRes.recommendedFlow, "browser_oauth_pkce_first_with_token_fallback_for_devs");
       assert.ok(oauthRes.providers.some((p) => p.provider === "gmail" && p.connected));
+    } finally {
+      fs.rmSync(tmpRepo, { recursive: true, force: true });
+    }
+  });
+
+  it("supports upfront & after-the-fact persistence (Cosmos DB, MongoDB, DynamoDB, Redis, R2, GCS, Qdrant, Mem0), Caveman token-saver, cross-CLI teamwork, and marketing presets", async () => {
+    const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-persist-caveman-teamwork-"));
+    try {
+      assert.equal(PERSISTENCE_CATALOG.length, 12);
+
+      // 1. Paid tier without --allow-paid is blocked by PersistencePaidTierBlockedError
+      assert.throws(
+        () =>
+          configurePersistenceBackend({
+            repoDir: tmpRepo,
+            backend: "cosmosdb",
+            tier: "paid",
+            allowPaid: false,
+          }),
+        PersistencePaidTierBlockedError,
+      );
+
+      // 2. Free tier + dry-run backfill works across Qdrant, Cosmos DB, MongoDB, DynamoDB, Redis, Mem0, R2, GCS
+      const dbDir = path.join(tmpRepo, ".agent-data");
+      fs.mkdirSync(dbDir, { recursive: true });
+      const seedDb = new AgentDatabase(path.join(dbDir, "agent.db"));
+      seedDb.upsertRun(
+        {
+          runId: "20261218T120000Z",
+          startedAt: "2026-12-18T12:00:00Z",
+          finishedAt: "2026-12-18T12:00:05Z",
+          status: "completed",
+          cli: "claude",
+          mode: "hybrid",
+          itemsTotal: 1,
+          itemsActionRequired: 1,
+          summaryMarkdown: "Ad spend check complete.",
+          metrics: {},
+          data: {},
+        },
+        [
+          {
+            runId: "20261218T120000Z",
+            itemId: "ads-1",
+            title: "Google Ads CPA spike",
+            source: "google-ads",
+            status: "alert",
+            priority: "high",
+            actionRequired: true,
+            nextStep: "Cap broad-match ad group",
+            owner: "@paid-search",
+            summary: "CPA +64%",
+            citations: [],
+            raw: {},
+            updatedAt: "2026-12-18T12:00:00Z",
+          },
+        ],
+      );
+      seedDb.close();
+
+      for (const backend of ["cosmosdb", "mongodb", "dynamodb", "redis", "qdrant", "mem0"] as const) {
+        const cfg = configurePersistenceBackend({
+          repoDir: tmpRepo,
+          backend,
+          tier: "free",
+        });
+        assert.equal(cfg.backend, backend);
+        const backfill = await backfillPersistenceFromSqlite({ repoDir: tmpRepo, dryRun: true });
+        assert.equal(backfill.engine, backend);
+        assert.equal(backfill.runsSynced, 1);
+        assert.equal(backfill.itemsSynced, 1);
+      }
+
+      const r2Cfg = configurePersistenceBackend({
+        repoDir: tmpRepo,
+        backend: "r2",
+        bucket: "liftoff-r2-test",
+      });
+      assert.equal(r2Cfg.configUpdates.STORAGE_BACKEND, "s3");
+
+      // 3. Caveman token-saver mode injects telegraphic compression rules & writes portable SKILL.md
+      const caveman = setAgentTokenSaverMode({
+        repoDir: tmpRepo,
+        mode: "caveman",
+        installSkill: true,
+      });
+      assert.equal(caveman.mode, "caveman");
+      assert.equal(caveman.descriptor.estimatedOutputReductionPct, 65);
+      assert.ok(caveman.installedSkillPaths.length >= 2);
+
+      const loadedCfg = loadConfig({
+        AGENT_REPO_DIR: tmpRepo,
+        AGENT_DATA_DIR: dbDir,
+        AGENT_TOKEN_SAVER: "caveman",
+      });
+      const dbRead = new AgentDatabase(path.join(dbDir, "agent.db"));
+      try {
+        const eff = buildEffectiveRubricAndContext({
+          db: dbRead,
+          baseRubric: "# Ad Guard Rubric",
+          config: loadedCfg,
+        });
+        assert.ok(eff.effectiveRubric.includes("Caveman Mode"));
+      } finally {
+        dbRead.close();
+      }
+
+      // 4. Cross-CLI /teamwork parses Gemini + Claude + Codex roles from natural language
+      const parsedSpec = parseCrossCliTeamworkSpec({
+        prompt:
+          "Have Claude plan the campaign audit, Gemini research the landing pages, and Codex check the tracking scripts",
+      });
+      assert.equal(parsedSpec.orchestrator.cli, "claude");
+      assert.equal(parsedSpec.implementers.researcher?.cli, "gemini");
+      assert.equal(parsedSpec.implementers.implementer?.cli, "codex");
+
+      const twDry = await runCrossCliTeamwork({
+        repoDir: tmpRepo,
+        prompt:
+          "Have Gemini lead strategy, Claude research ad copy, and Codex build pixel checks",
+        saveToProject: true,
+        dryRun: true,
+      });
+      assert.equal(twDry.teamSpec.orchestrator.cli, "gemini");
+      assert.ok(twDry.savedTeamFile && fs.existsSync(twDry.savedTeamFile));
+
+      // 5. Marketing MCP presets (google-ads, meta-ads, ga4, ctm) write cleanly
+      const wsDir = path.join(tmpRepo, "agent", "workspace");
+      for (const preset of ["google-ads", "meta-ads", "ga4", "ctm"]) {
+        const mcpPath = enableMcpPreset(wsDir, preset);
+        assert.ok(fs.existsSync(mcpPath));
+      }
     } finally {
       fs.rmSync(tmpRepo, { recursive: true, force: true });
     }

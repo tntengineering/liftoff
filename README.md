@@ -210,7 +210,7 @@ Every setup and management action works directly in chat. Paste into **Claude De
 Or install from your terminal using **Node (`npx`)**, **Python (`uvx` / `pip`)**, **Go (`go install`)**, **Rust (`cargo install`)**, or **`curl`** (zero third-party runtime dependencies across all four runtimes):
 ```bash
 # Node.js (>= 22.13, built-in node:sqlite)
-npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
+npx --yes @tntgrowth/liftoff bootstrap "My Cloud Agent"
 
 # Python (>= 3.10, built-in sqlite3)
 uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"
@@ -426,7 +426,7 @@ LiftOff ships zero-dependency CLIs across **Node.js (`>= 22.13`)**, **Python (`>
 
 ```bash
 # Node.js (full UI + MCP studio + built-in node:sqlite):
-npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
+npx --yes @tntgrowth/liftoff bootstrap "My Cloud Agent"
 
 # Python (built-in sqlite3, zero PyPI deps):
 uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"

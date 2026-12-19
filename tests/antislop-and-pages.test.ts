@@ -293,8 +293,10 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('class="wt-replay-btn"'));
     assert.ok(landingAstro.includes("Persistent node:sqlite + Postgres/Turso sync"));
     assert.ok(landingAstro.includes('id="recipes-section"'), "Landing page must highlight Starter Recipes");
+    assert.ok(landingAstro.includes('id="recipe-tile-grid"'), "Landing page must use balanced 10-tile recipe grid");
     assert.ok(landingAstro.includes('id="lp-practice-preview"'), "Landing page must show live Practice Preview Card");
-    assert.ok(landingAstro.includes("liftoff recipes apply inbox-vip"));
+    assert.ok(landingAstro.includes("npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard"));
+    assert.ok(!landingAstro.includes("buildout-selfserve-note"), "Redundant bottom self-serve note must be removed");
     assert.ok(landingAstro.includes('id="work-with-us"'), "Landing page must include custom buildout lead-magnet section");
     assert.ok(landingAstro.includes('id="lead-inquiry-form"'), "Landing page must include functional inquiry form");
     assert.ok(landingAstro.includes('for="lead-name"'), "Lead form fields must have explicit <label for> (R-39)");

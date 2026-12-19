@@ -45,7 +45,7 @@ liftoff run --dry-run</code></pre></div>
   <div class="rt-panel" data-rt="rust" hidden><pre><code>cargo install --git https://github.com/tntengineering/liftoff
 liftoff bootstrap "Migrated Agent"
 liftoff doctor</code></pre></div>
-  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes github:tntengineering/liftoff init
-npx --yes github:tntengineering/liftoff doctor
-npx --yes github:tntengineering/liftoff preview</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff init
+npx --yes @tntgrowth/liftoff doctor
+npx --yes @tntgrowth/liftoff preview</code></pre></div>
 </div>

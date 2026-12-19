@@ -506,8 +506,92 @@ func main() {
 		fmt.Println(string(enc))
 
 	case "recipes":
-		recipes := []string{"inbox-vip", "lead-router", "sla-watchdog", "web-competitor", "revenue-health", "pr-incident-triage"}
+		recipes := []string{
+			"ad-spend-guard", "call-lead-scorer", "landing-page-qa", "creative-search-audit",
+			"inbox-vip", "lead-router", "sla-watchdog", "web-competitor", "revenue-health", "pr-incident-triage",
+		}
 		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "recipes": recipes}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "persistence":
+		backends := []string{"sqlite", "r2", "gcs", "postgres", "turso", "mysql", "cosmosdb", "mongodb", "dynamodb", "redis", "qdrant", "mem0"}
+		sub := "list"
+		if len(os.Args) > 2 {
+			sub = strings.ToLower(strings.TrimSpace(os.Args[2]))
+		}
+		if sub == "list" {
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "backends": backends}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		target := sub
+		if (sub == "add" || sub == "use" || sub == "set") && len(os.Args) > 3 {
+			target = strings.ToLower(strings.TrimSpace(os.Args[3]))
+		}
+		cwd, _ := os.Getwd()
+		cfgPath := filepath.Join(cwd, "agent.config.env")
+		raw, _ := os.ReadFile(cfgPath)
+		txt := string(raw)
+		key := "EXTERNAL_DB_ENGINE"
+		val := target
+		if target == "r2" {
+			key = "STORAGE_BACKEND"
+			val = "s3"
+		} else if target == "gcs" {
+			key = "STORAGE_BACKEND"
+			val = "gcs"
+		} else if target == "sqlite" {
+			val = "none"
+		}
+		re := regexp.MustCompile(fmt.Sprintf(`(?m)^#?\s*%s=.*$`, key))
+		if re.MatchString(txt) {
+			txt = re.ReplaceAllString(txt, fmt.Sprintf("%s=%q", key, val))
+		} else {
+			txt = strings.TrimSpace(txt) + fmt.Sprintf("\n%s=%q\n", key, val)
+		}
+		_ = os.WriteFile(cfgPath, []byte(strings.TrimLeft(txt, "\n")), 0o644)
+		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "persistence": target, "configKey": key, "value": val}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "token-saver", "caveman":
+		mode := "status"
+		if cmd == "caveman" {
+			mode = "caveman"
+		}
+		if len(os.Args) > 2 {
+			mode = strings.ToLower(strings.TrimSpace(os.Args[2]))
+		}
+		cwd, _ := os.Getwd()
+		cfgPath := filepath.Join(cwd, "agent.config.env")
+		raw, _ := os.ReadFile(cfgPath)
+		txt := string(raw)
+		if mode == "status" {
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "modes": []string{"off", "lite", "caveman", "ultra"}}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		re := regexp.MustCompile(`(?m)^#?\s*AGENT_TOKEN_SAVER=.*$`)
+		if re.MatchString(txt) {
+			txt = re.ReplaceAllString(txt, fmt.Sprintf("AGENT_TOKEN_SAVER=%q", mode))
+		} else {
+			txt = strings.TrimSpace(txt) + fmt.Sprintf("\nAGENT_TOKEN_SAVER=%q\n", mode)
+		}
+		_ = os.WriteFile(cfgPath, []byte(strings.TrimLeft(txt, "\n")), 0o644)
+		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "tokenSaver": mode}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "teamwork":
+		prompt := strings.TrimSpace(strings.Join(os.Args[2:], " "))
+		if prompt == "" {
+			fmt.Fprintln(os.Stderr, "Usage: liftoff teamwork \"<prompt>\"")
+			os.Exit(1)
+		}
+		enc, _ := json.MarshalIndent(map[string]any{
+			"runtime": "go",
+			"mode":    "cross-cli-teamwork",
+			"prompt":  scrubSecrets(prompt),
+			"roles":   map[string]string{"orchestrator": "claude", "researcher": "gemini", "implementer": "codex", "reviewer": "claude"},
+		}, "", "  ")
 		fmt.Println(string(enc))
 
 	default:

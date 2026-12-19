@@ -20,7 +20,18 @@ export type SandboxMode = "read-only" | "workspace-write";
 export type QuotaExhaustionPolicy = "automatic" | "pause";
 export type SelfImproveMode = "off" | "propose" | "autonomous";
 export type StorageBackend = "local" | "gcs" | "s3" | "none";
-export type ExternalDbEngine = "none" | "postgres" | "turso" | "mysql";
+export type ExternalDbEngine =
+  | "none"
+  | "postgres"
+  | "turso"
+  | "mysql"
+  | "cosmosdb"
+  | "mongodb"
+  | "dynamodb"
+  | "redis"
+  | "qdrant"
+  | "mem0";
+export type TokenSaverMode = "off" | "lite" | "caveman" | "ultra";
 export type UiAuthMode = "auto" | "iap" | "cloudflare-access" | "token";
 
 export interface AgentConfig {
@@ -54,6 +65,10 @@ export interface AgentConfig {
     selfImproveMode: SelfImproveMode;
     maxActiveLearnedRules: number;
   };
+  tokenSaver: {
+    mode: TokenSaverMode;
+    terseAlerts: boolean;
+  };
   repoDir: string;
   dataDir: string;
   runsDir: string;
@@ -77,6 +92,9 @@ export interface AgentConfig {
   database: {
     externalEngine: ExternalDbEngine;
     externalUrl?: string;
+    externalApiKey?: string;
+    externalCollection: string;
+    awsRegion: string;
     tursoUrl?: string;
     tursoAuthToken?: string;
   };
@@ -160,6 +178,10 @@ const NON_SECRET_ENV_KEYS = new Set([
   "S3_FORCE_PATH_STYLE",
   "BACKUP_RETENTION_DAYS",
   "EXTERNAL_DB_ENGINE",
+  "EXTERNAL_DB_COLLECTION",
+  "DYNAMODB_REGION",
+  "AGENT_TOKEN_SAVER",
+  "AGENT_TERSE_ALERTS",
   "TURSO_DATABASE_URL",
   "UI_ENABLED",
   "PORT",
@@ -429,8 +451,20 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   const externalUrl = nonEmpty(env.EXTERNAL_DB_URL);
   const tursoUrl = nonEmpty(env.TURSO_DATABASE_URL);
   const tursoAuthToken = nonEmpty(env.TURSO_AUTH_TOKEN);
+  const externalApiKey =
+    nonEmpty(env.EXTERNAL_DB_API_KEY) ??
+    nonEmpty(env.QDRANT_API_KEY) ??
+    nonEmpty(env.MEM0_API_KEY) ??
+    nonEmpty(env.COSMOS_KEY) ??
+    nonEmpty(env.UPSTASH_REDIS_REST_TOKEN) ??
+    nonEmpty(env.MONGODB_DATA_API_KEY);
+  const externalCollection = nonEmpty(env.EXTERNAL_DB_COLLECTION) ?? "liftoff_memory";
+  const awsRegion = nonEmpty(env.DYNAMODB_REGION) ?? nonEmpty(env.AWS_REGION) ?? "us-east-1";
   if (externalUrl && externalUrl.length >= 12) {
     registerRuntimeSecrets([externalUrl]);
+  }
+  if (externalApiKey && externalApiKey.length >= 8) {
+    registerRuntimeSecrets([externalApiKey]);
   }
   const rawExternalEngine = nonEmpty(env.EXTERNAL_DB_ENGINE)?.toLowerCase();
   let inferredExternalEngine: ExternalDbEngine = "none";
@@ -443,16 +477,45 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
       inferredExternalEngine = "mysql";
     } else if (externalUrl?.startsWith("libsql://")) {
       inferredExternalEngine = "turso";
+    } else if (externalUrl?.startsWith("mongodb://") || externalUrl?.startsWith("mongodb+srv://")) {
+      inferredExternalEngine = "mongodb";
+    } else if (externalUrl?.startsWith("redis://") || externalUrl?.startsWith("rediss://")) {
+      inferredExternalEngine = "redis";
+    } else if (externalUrl?.includes(".documents.azure.com")) {
+      inferredExternalEngine = "cosmosdb";
+    } else if (externalUrl?.includes("qdrant")) {
+      inferredExternalEngine = "qdrant";
+    } else if (externalUrl?.includes("mem0.ai")) {
+      inferredExternalEngine = "mem0";
     }
   }
   const externalEngine = rawExternalEngine
     ? parseEnum<ExternalDbEngine>(
         rawExternalEngine,
-        ["none", "postgres", "turso", "mysql"],
+        [
+          "none",
+          "postgres",
+          "turso",
+          "mysql",
+          "cosmosdb",
+          "mongodb",
+          "dynamodb",
+          "redis",
+          "qdrant",
+          "mem0",
+        ],
         "none",
         "EXTERNAL_DB_ENGINE",
       )
     : inferredExternalEngine;
+
+  const tokenSaverMode = parseEnum<TokenSaverMode>(
+    env.AGENT_TOKEN_SAVER,
+    ["off", "lite", "caveman", "ultra"],
+    "off",
+    "AGENT_TOKEN_SAVER",
+  );
+  const terseAlerts = parseBool(env.AGENT_TERSE_ALERTS, false);
 
   const adminEmails = new Set<string>();
   for (const entry of (env.UI_ADMIN_EMAILS ?? "").split(",")) {
@@ -500,6 +563,10 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
       selfImproveMode,
       maxActiveLearnedRules,
     },
+    tokenSaver: {
+      mode: tokenSaverMode,
+      terseAlerts,
+    },
     repoDir,
     dataDir,
     runsDir,
@@ -515,6 +582,9 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     database: {
       externalEngine,
       externalUrl,
+      externalApiKey,
+      externalCollection,
+      awsRegion,
       tursoUrl,
       tursoAuthToken,
     },

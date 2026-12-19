@@ -19,7 +19,7 @@ LiftOff ships zero-dependency runtimes in **Node.js**, **Python**, **Go**, and *
 
 ```bash
 # Node.js (>= 22.13, built-in node:sqlite + full UI & MCP server)
-npx --yes github:tntengineering/liftoff bootstrap "My Cloud Agent"
+npx --yes @tntgrowth/liftoff bootstrap "My Cloud Agent"
 
 # Python (>= 3.10, stdlib sqlite3)
 uvx --from git+https://github.com/tntengineering/liftoff liftoff bootstrap "My Cloud Agent"

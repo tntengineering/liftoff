@@ -66,6 +66,21 @@ import {
   syncDatabaseFromStorage,
 } from "../storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS } from "../storage/index.ts";
+import {
+  backfillPersistenceFromSqlite,
+  buildPersistenceProvisionCommand,
+  configurePersistenceBackend,
+  normalizePersistenceBackend,
+  PERSISTENCE_CATALOG,
+} from "../storage/persistence.ts";
+import {
+  setAgentTokenSaverMode,
+  TOKEN_SAVER_MODES,
+} from "../agent/token-saver.ts";
+import {
+  assertValidTeamCli,
+  runCrossCliTeamwork,
+} from "../agent/teamwork.ts";
 
 const MCP_PROTOCOL_VERSION = "2024-11-05";
 const SYNC_TTL_MS = 45_000;
@@ -740,6 +755,98 @@ export const LIFTOFF_MCP_TOOLS = [
             type: "string",
             description: "Optional agent slug.",
           },
+        },
+      },
+    },
+    {
+      name: "liftoff_manage_persistence",
+      description:
+        "Lists, configures, provisions, or backfills persistence and semantic memory backends (`sqlite`, `r2`, `gcs`, `postgres`, `turso`, `mysql`, `cosmosdb`, `mongodb`, `dynamodb`, `redis`, `qdrant`, `mem0`) either upfront or after the fact. Defaults to $0.00/mo free tiers and blocks paid tiers unless `allow_paid: true` is confirmed.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["list", "configure", "provision_plan", "backfill"],
+            description: "Defaults to `list`.",
+          },
+          backend: {
+            type: "string",
+            description:
+              "Backend ID: sqlite | r2 | gcs | postgres | turso | mysql | cosmosdb | mongodb | dynamodb | redis | qdrant | mem0.",
+          },
+          tier: {
+            type: "string",
+            enum: ["free", "paid"],
+            description: "Defaults to `free` ($0.00/mo).",
+          },
+          allow_paid: {
+            type: "boolean",
+            description: "Set true ONLY after explicit user confirmation of paid monthly cost.",
+          },
+          url: { type: "string", description: "Optional database/API endpoint URL or connection URI." },
+          api_key: { type: "string", description: "Optional auth key/token saved to mode-0600 .secrets.env." },
+          bucket: { type: "string", description: "Optional bucket name for r2 or gcs." },
+          collection: { type: "string", description: "Optional table/collection/container name." },
+          region: { type: "string", description: "Optional cloud region." },
+          dry_run: { type: "boolean", description: "Preview backfill without network calls." },
+          agent: { type: "string", description: "Optional agent slug." },
+        },
+      },
+    },
+    {
+      name: "liftoff_token_saver",
+      description:
+        "Inspects or toggles Caveman token-saving compression (`off`, `lite`, `caveman`, `ultra`) to cut verbose internal output tokens by 30-75% and stretch Claude, Codex, and Gemini subscription usage windows while keeping JSON schemas, code, and client alerts accurate.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          mode: {
+            type: "string",
+            enum: ["status", "off", "lite", "caveman", "ultra"],
+            description: "Token-saver mode (`status` to inspect current mode).",
+          },
+          terse_alerts: {
+            type: "boolean",
+            description: "Also compress human-facing alert fields when true (default false).",
+          },
+          install_skill: {
+            type: "boolean",
+            description: "Also write portable caveman SKILL.md into .claude/skills and .agents/skills.",
+          },
+          agent: { type: "string", description: "Optional agent slug." },
+        },
+      },
+    },
+    {
+      name: "liftoff_teamwork",
+      description:
+        "Cross-CLI multi-agent teamwork orchestrator: lets a user inside Gemini, Claude, or Codex dispatch a 3-stage `Orchestrator -> Specialists -> QA Reviewer` run across multiple AI CLIs (`claude`, `gemini`, `codex`, `ollama`) sharing one SQLite database, and optionally save the team for 24/7 cloud runs.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["prompt"],
+        properties: {
+          prompt: {
+            type: "string",
+            description:
+              "Plain-English task and optional role assignments (e.g. 'Have Claude plan the campaign audit, Gemini research landing pages, and Codex check tracking scripts').",
+          },
+          orchestrator_cli: { type: "string", description: "Optional CLI override (claude | gemini | codex | ollama)." },
+          researcher_cli: { type: "string", description: "Optional researcher CLI override." },
+          implementer_cli: { type: "string", description: "Optional implementer CLI override." },
+          reviewer_cli: { type: "string", description: "Optional QA reviewer CLI override." },
+          save_to_project: {
+            type: "boolean",
+            description: "Save cross-CLI team into agent/team.json and set AGENT_MODE=team.",
+          },
+          dry_run: {
+            type: "boolean",
+            description: "Preview parsed cross-CLI role assignments without spawning subprocesses.",
+          },
+          agent: { type: "string", description: "Optional agent slug." },
         },
       },
     },
@@ -1622,6 +1729,102 @@ export async function executeLiftoffMcpTool(
         fixPermissions: Boolean(args.fix_permissions),
       });
       return mcpTextResult(report, report.overallStatus === "fail");
+    }
+
+    if (toolName === "liftoff_manage_persistence") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const act = typeof args.action === "string" ? args.action : "list";
+      if (act === "list") {
+        return mcpTextResult({ catalog: PERSISTENCE_CATALOG });
+      }
+      if (act === "backfill") {
+        const res = await backfillPersistenceFromSqlite({
+          repoDir,
+          dryRun: Boolean(args.dry_run),
+        });
+        return mcpTextResult(res);
+      }
+      const backendRaw = typeof args.backend === "string" ? args.backend : "";
+      if (!backendRaw) {
+        throw new Error("Provide `backend` (sqlite | r2 | gcs | postgres | turso | mysql | cosmosdb | mongodb | dynamodb | redis | qdrant | mem0).");
+      }
+      if (act === "provision_plan") {
+        const cfgFile = path.join(repoDir, "agent.config.env");
+        const rawMap = fs.existsSync(cfgFile) ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8")) : {};
+        const plan = buildPersistenceProvisionCommand({
+          backend: normalizePersistenceBackend(backendRaw),
+          slug: rawMap.AGENT_SLUG || "my-agent",
+          tier: args.tier === "paid" ? "paid" : "free",
+          allowPaid: Boolean(args.allow_paid),
+          region: typeof args.region === "string" ? args.region : undefined,
+        });
+        return mcpTextResult(plan);
+      }
+      const configured = configurePersistenceBackend({
+        repoDir,
+        backend: backendRaw,
+        tier: args.tier === "paid" ? "paid" : "free",
+        allowPaid: Boolean(args.allow_paid),
+        url: typeof args.url === "string" ? args.url : undefined,
+        apiKey: typeof args.api_key === "string" ? args.api_key : undefined,
+        bucket: typeof args.bucket === "string" ? args.bucket : undefined,
+        collection: typeof args.collection === "string" ? args.collection : undefined,
+        region: typeof args.region === "string" ? args.region : undefined,
+      });
+      return mcpTextResult(configured);
+    }
+
+    if (toolName === "liftoff_token_saver") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const rawMode = typeof args.mode === "string" ? args.mode : "status";
+      if (rawMode === "status") {
+        const cfgFile = path.join(repoDir, "agent.config.env");
+        const rawMap = fs.existsSync(cfgFile) ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8")) : {};
+        return mcpTextResult({
+          activeMode: rawMap.AGENT_TOKEN_SAVER || "off",
+          terseAlerts: rawMap.AGENT_TERSE_ALERTS === "true",
+          modes: TOKEN_SAVER_MODES,
+        });
+      }
+      const updated = setAgentTokenSaverMode({
+        repoDir,
+        mode: rawMode,
+        terseAlerts: Boolean(args.terse_alerts),
+        installSkill: Boolean(args.install_skill),
+      });
+      return mcpTextResult(updated);
+    }
+
+    if (toolName === "liftoff_teamwork") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const res = await runCrossCliTeamwork({
+        repoDir,
+        prompt: String(args.prompt ?? ""),
+        orchestratorCli: assertValidTeamCli(
+          typeof args.orchestrator_cli === "string" ? args.orchestrator_cli : undefined,
+        ),
+        researcherCli: assertValidTeamCli(
+          typeof args.researcher_cli === "string" ? args.researcher_cli : undefined,
+        ),
+        implementerCli: assertValidTeamCli(
+          typeof args.implementer_cli === "string" ? args.implementer_cli : undefined,
+        ),
+        reviewerCli: assertValidTeamCli(
+          typeof args.reviewer_cli === "string" ? args.reviewer_cli : undefined,
+        ),
+        saveToProject: Boolean(args.save_to_project),
+        dryRun: Boolean(args.dry_run),
+      });
+      return mcpTextResult(res);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

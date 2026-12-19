@@ -410,7 +410,80 @@ fn main() {
             println!("{{\n  \"status\": \"ok\",\n  \"artifactPath\": \"{}\"\n}}", dest.display());
         }
         "recipes" => {
-            println!("{{\n  \"runtime\": \"rust\",\n  \"recipes\": [\"inbox-vip\", \"lead-router\", \"sla-watchdog\", \"web-competitor\", \"revenue-health\", \"pr-incident-triage\"]\n}}");
+            println!("{{\n  \"runtime\": \"rust\",\n  \"recipes\": [\"ad-spend-guard\", \"call-lead-scorer\", \"landing-page-qa\", \"creative-search-audit\", \"inbox-vip\", \"lead-router\", \"sla-watchdog\", \"web-competitor\", \"revenue-health\", \"pr-incident-triage\"]\n}}");
+        }
+        "persistence" => {
+            let sub = args.get(1).map(|s| s.trim().to_ascii_lowercase()).unwrap_or_else(|| "list".to_string());
+            if sub == "list" {
+                println!("{{\n  \"runtime\": \"rust\",\n  \"backends\": [\"sqlite\", \"r2\", \"gcs\", \"postgres\", \"turso\", \"mysql\", \"cosmosdb\", \"mongodb\", \"dynamodb\", \"redis\", \"qdrant\", \"mem0\"]\n}}");
+                return;
+            }
+            let target = if (sub == "add" || sub == "use" || sub == "set") && args.len() > 2 {
+                args[2].trim().to_ascii_lowercase()
+            } else {
+                sub
+            };
+            let (key, val) = match target.as_str() {
+                "r2" => ("STORAGE_BACKEND", "s3"),
+                "gcs" => ("STORAGE_BACKEND", "gcs"),
+                "sqlite" => ("EXTERNAL_DB_ENGINE", "none"),
+                _ => ("EXTERNAL_DB_ENGINE", target.as_str()),
+            };
+            let cfg_path = Path::new("agent.config.env");
+            let existing = fs::read_to_string(cfg_path).unwrap_or_default();
+            let mut found = false;
+            let prefix = format!("{key}=");
+            let mut lines: Vec<String> = existing
+                .lines()
+                .map(|l| {
+                    if l.trim_start().starts_with(&prefix) {
+                        found = true;
+                        format!("{key}=\"{val}\"")
+                    } else {
+                        l.to_string()
+                    }
+                })
+                .collect();
+            if !found {
+                lines.push(format!("{key}=\"{val}\""));
+            }
+            let _ = fs::write(cfg_path, format!("{}\n", lines.join("\n")));
+            println!("{{\n  \"runtime\": \"rust\",\n  \"persistence\": \"{target}\",\n  \"configKey\": \"{key}\",\n  \"value\": \"{val}\"\n}}");
+        }
+        "token-saver" | "caveman" => {
+            let default_mode = if args[0] == "caveman" { "caveman" } else { "status" };
+            let mode = args.get(1).map(|s| s.trim().to_ascii_lowercase()).unwrap_or_else(|| default_mode.to_string());
+            if mode == "status" {
+                println!("{{\n  \"runtime\": \"rust\",\n  \"modes\": [\"off\", \"lite\", \"caveman\", \"ultra\"]\n}}");
+                return;
+            }
+            let cfg_path = Path::new("agent.config.env");
+            let existing = fs::read_to_string(cfg_path).unwrap_or_default();
+            let mut found = false;
+            let mut lines: Vec<String> = existing
+                .lines()
+                .map(|l| {
+                    if l.trim_start().starts_with("AGENT_TOKEN_SAVER=") {
+                        found = true;
+                        format!("AGENT_TOKEN_SAVER=\"{mode}\"")
+                    } else {
+                        l.to_string()
+                    }
+                })
+                .collect();
+            if !found {
+                lines.push(format!("AGENT_TOKEN_SAVER=\"{mode}\""));
+            }
+            let _ = fs::write(cfg_path, format!("{}\n", lines.join("\n")));
+            println!("{{\n  \"runtime\": \"rust\",\n  \"tokenSaver\": \"{mode}\"\n}}");
+        }
+        "teamwork" => {
+            if args.len() < 2 {
+                eprintln!("Usage: liftoff teamwork \"<prompt>\"");
+                process::exit(1);
+            }
+            let prompt = scrub_secrets(&args[1..].join(" ")).replace('\\', "\\\\").replace('"', "\\\"");
+            println!("{{\n  \"runtime\": \"rust\",\n  \"mode\": \"cross-cli-teamwork\",\n  \"prompt\": \"{prompt}\"\n}}");
         }
         _ => {
             let ts_cli = Path::new("src").join("cli.ts");

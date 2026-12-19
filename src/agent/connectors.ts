@@ -322,6 +322,58 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
       },
     },
   },
+  "google-ads": {
+    id: "google-ads",
+    label: "Google Ads Campaigns, Search Terms & Pacing MCP",
+    requiredEnvVars: ["GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_ADS_CUSTOMER_ID"],
+    mcpConfig: {
+      command: "uvx",
+      args: ["google-ads-mcp-server"],
+      env: {
+        GOOGLE_ADS_DEVELOPER_TOKEN: "${GOOGLE_ADS_DEVELOPER_TOKEN}",
+        GOOGLE_ADS_CUSTOMER_ID: "${GOOGLE_ADS_CUSTOMER_ID}",
+      },
+    },
+  },
+  "meta-ads": {
+    id: "meta-ads",
+    label: "Meta Ads Spend, Creative Fatigue & ROAS MCP",
+    requiredEnvVars: ["META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "meta-ads-mcp"],
+      env: {
+        META_ACCESS_TOKEN: "${META_ACCESS_TOKEN}",
+        META_AD_ACCOUNT_ID: "${META_AD_ACCOUNT_ID}",
+      },
+    },
+  },
+  ga4: {
+    id: "ga4",
+    label: "Google Analytics 4 Traffic & Conversion Funnel MCP",
+    requiredEnvVars: ["GA4_PROPERTY_ID", "GOOGLE_APPLICATION_CREDENTIALS"],
+    mcpConfig: {
+      command: "uvx",
+      args: ["analytics-mcp"],
+      env: {
+        GA4_PROPERTY_ID: "${GA4_PROPERTY_ID}",
+        GOOGLE_APPLICATION_CREDENTIALS: "${GOOGLE_APPLICATION_CREDENTIALS}",
+      },
+    },
+  },
+  ctm: {
+    id: "ctm",
+    label: "CallTrackingMetrics (CTM) Call Attribution & Transcripts",
+    requiredEnvVars: ["CTM_API_AUTH_TOKEN", "CTM_ACCOUNT_ID"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        CTM_API_AUTH_TOKEN: "${CTM_API_AUTH_TOKEN}",
+        CTM_ACCOUNT_ID: "${CTM_ACCOUNT_ID}",
+      },
+    },
+  },
 };
 
 const FORBIDDEN_SQL_KEYWORD_RE =

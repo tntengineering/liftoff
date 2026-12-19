@@ -8,6 +8,7 @@ import type {
   LearnedRuleRecord,
   RunRecord,
 } from "./db.ts";
+import { syncExtendedPersistenceEngine } from "./persistence.ts";
 
 export interface ExternalDbSyncInput {
   config: AgentConfig;
@@ -65,6 +66,18 @@ export function describeDatabaseRetention(config: AgentConfig): {
     externalMirror = "Turso / libSQL HTTP pipeline mirror active";
   } else if (config.database.externalEngine === "mysql") {
     externalMirror = "MySQL / MariaDB mirror active";
+  } else if (config.database.externalEngine === "cosmosdb") {
+    externalMirror = "Azure Cosmos DB mirror active";
+  } else if (config.database.externalEngine === "mongodb") {
+    externalMirror = "MongoDB / Atlas mirror active";
+  } else if (config.database.externalEngine === "dynamodb") {
+    externalMirror = `AWS DynamoDB mirror active (${config.database.awsRegion})`;
+  } else if (config.database.externalEngine === "redis") {
+    externalMirror = "Redis / Upstash mirror active";
+  } else if (config.database.externalEngine === "qdrant") {
+    externalMirror = `Qdrant vector memory active (${config.database.externalCollection})`;
+  } else if (config.database.externalEngine === "mem0") {
+    externalMirror = "Mem0 semantic memory active";
   }
 
   return {
@@ -76,7 +89,7 @@ export function describeDatabaseRetention(config: AgentConfig): {
 }
 
 export function buildExternalDbSchemaStatements(
-  engine: Exclude<ExternalDbEngine, "none">,
+  engine: "postgres" | "turso" | "mysql",
 ): string[] {
   if (engine === "mysql") {
     return [
@@ -635,6 +648,17 @@ export async function syncSnapshotToExternalDb(
       rulesSynced: input.learnedRules.length,
       endpointSummary: `${pipelineUrl.protocol}//${pipelineUrl.host}${pipelineUrl.pathname}`,
     };
+  }
+
+  if (
+    engine === "cosmosdb" ||
+    engine === "mongodb" ||
+    engine === "dynamodb" ||
+    engine === "redis" ||
+    engine === "qdrant" ||
+    engine === "mem0"
+  ) {
+    return syncExtendedPersistenceEngine(input);
   }
 
   const connUrl = input.config.database.externalUrl;

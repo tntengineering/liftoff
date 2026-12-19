@@ -40,9 +40,9 @@ liftoff auth slack --token "xoxb-your-bot-token"</code></pre></div>
 liftoff auth slack
 liftoff auth teams
 liftoff auth slack --token "xoxb-your-bot-token"</code></pre></div>
-  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes github:tntengineering/liftoff auth slack
-npx --yes github:tntengineering/liftoff auth gmail
-npx --yes github:tntengineering/liftoff auth teams</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff auth slack
+npx --yes @tntgrowth/liftoff auth gmail
+npx --yes @tntgrowth/liftoff auth teams</code></pre></div>
 </div>
 
 ## Connect any MCP, API, webhook, SQL database, or web URL
@@ -87,10 +87,10 @@ liftoff connect web-diff --target "https://competitor.com/pricing"
 liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
 liftoff connect inbound-webhook --target "events"
 liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts LIMIT 25"</code></pre></div>
-  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes github:tntengineering/liftoff connect sync-local
-npx --yes github:tntengineering/liftoff connect web-diff --target "https://competitor.com/pricing"
-npx --yes github:tntengineering/liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
-npx --yes github:tntengineering/liftoff connect inbound-webhook --target "events"</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff connect sync-local
+npx --yes @tntgrowth/liftoff connect web-diff --target "https://competitor.com/pricing"
+npx --yes @tntgrowth/liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
+npx --yes @tntgrowth/liftoff connect inbound-webhook --target "events"</code></pre></div>
 </div>
 
 ## Universal connector reference
@@ -135,7 +135,7 @@ Turn an existing `.html` or React `.jsx`/`.tsx` Artifact, GitHub Gist, or protot
   <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
   <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
   <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff import-artifact ./daily-retention-board.jsx</code></pre></div>
-  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes github:tntengineering/liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx</code></pre></div>
 </div>
 
 - **Live SQLite injection:** Injects `window.__LIFTOFF_DATA__` and `window.liftoff.saveNote(...)` at `/`.

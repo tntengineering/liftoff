@@ -1,8 +1,11 @@
 {
-  "name": "subscription-agent-starter",
-  "version": "0.3.0",
-  "description": "LiftOff — Run Claude, ChatGPT Codex, and Gemini agents 24/7 in the cloud on your existing subscription, with persistent SQLite memory, zero-code connectors, local MCP sync, and a shared team app.",
+  "name": "@tntgrowth/liftoff",
+  "version": "0.4.0",
+  "description": "LiftOff: Run Claude, OpenAI Codex, Gemini, and open-weight agents 24/7 in the cloud on your existing subscription, with pluggable SQLite/Postgres/NoSQL/Vector memory, Caveman token-saver mode, and a shared team app.",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/tntengineering/liftoff.git"

@@ -554,8 +554,72 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if cmd == "recipes":
-        recipes = ["inbox-vip", "lead-router", "sla-watchdog", "web-competitor", "revenue-health", "pr-incident-triage"]
+        recipes = [
+            "ad-spend-guard",
+            "call-lead-scorer",
+            "landing-page-qa",
+            "creative-search-audit",
+            "inbox-vip",
+            "lead-router",
+            "sla-watchdog",
+            "web-competitor",
+            "revenue-health",
+            "pr-incident-triage",
+        ]
         print(json.dumps({"runtime": "python", "recipes": recipes}, indent=2))
+        return 0
+
+    if cmd == "persistence":
+        backends = [
+            "sqlite", "r2", "gcs", "postgres", "turso", "mysql",
+            "cosmosdb", "mongodb", "dynamodb", "redis", "qdrant", "mem0",
+        ]
+        sub = args[1].strip().lower() if len(args) > 1 else "list"
+        if sub == "list":
+            print(json.dumps({"runtime": "python", "backends": backends}, indent=2))
+            return 0
+        target = args[2].strip().lower() if (sub in {"add", "use", "set"} and len(args) > 2) else sub
+        if target not in backends:
+            print(f"Unsupported persistence backend '{target}'.", file=sys.stderr)
+            return 1
+        cfg_path = pathlib.Path.cwd() / "agent.config.env"
+        txt = cfg_path.read_text(encoding="utf-8") if cfg_path.exists() else ""
+        key = "STORAGE_BACKEND" if target in {"r2", "gcs"} else "EXTERNAL_DB_ENGINE"
+        val = "s3" if target == "r2" else ("none" if target == "sqlite" else target)
+        pat = re.compile(rf"^#?\s*{key}=.*$", flags=re.M)
+        txt = pat.sub(f'{key}="{val}"', txt) if pat.search(txt) else f'{txt.rstrip()}\n{key}="{val}"\n'
+        cfg_path.write_text(txt.lstrip("\n"), encoding="utf-8")
+        print(json.dumps({"runtime": "python", "persistence": target, "configKey": key, "value": val}, indent=2))
+        return 0
+
+    if cmd in {"token-saver", "caveman"}:
+        mode = (args[1].strip().lower() if len(args) > 1 else ("caveman" if cmd == "caveman" else "status"))
+        if mode == "status":
+            cfg = parse_env_file(pathlib.Path.cwd() / "agent.config.env")
+            print(json.dumps({"runtime": "python", "activeMode": cfg.get("AGENT_TOKEN_SAVER", "off")}, indent=2))
+            return 0
+        if mode not in {"off", "lite", "caveman", "ultra"}:
+            print(f"Invalid token-saver mode '{mode}'.", file=sys.stderr)
+            return 1
+        cfg_path = pathlib.Path.cwd() / "agent.config.env"
+        txt = cfg_path.read_text(encoding="utf-8") if cfg_path.exists() else ""
+        pat = re.compile(r"^#?\s*AGENT_TOKEN_SAVER=.*$", flags=re.M)
+        txt = pat.sub(f'AGENT_TOKEN_SAVER="{mode}"', txt) if pat.search(txt) else f'{txt.rstrip()}\nAGENT_TOKEN_SAVER="{mode}"\n'
+        cfg_path.write_text(txt.lstrip("\n"), encoding="utf-8")
+        print(json.dumps({"runtime": "python", "tokenSaver": mode}, indent=2))
+        return 0
+
+    if cmd == "teamwork":
+        prompt_text = " ".join(args[1:]).strip()
+        if not prompt_text:
+            print('Usage: liftoff teamwork "<prompt>"', file=sys.stderr)
+            return 1
+        print(json.dumps({
+            "runtime": "python",
+            "mode": "cross-cli-teamwork",
+            "prompt": scrub_secrets(prompt_text),
+            "roles": {"orchestrator": "claude", "researcher": "gemini", "implementer": "codex", "reviewer": "claude"},
+        }, indent=2))
         return 0
 
     # Delegate extended UI / MCP studio subcommands to Node CLI when located inside a LiftOff checkout
