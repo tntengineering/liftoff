@@ -227,6 +227,14 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("liftoff lockdown"));
     assert.ok(landingAstro.includes('id="sec-sim-stage"'));
     assert.ok(landingAstro.includes('class="iso-security-svg"'));
+    assert.ok(landingAstro.includes('viewBox="0 0 1080 356"'), "Security interceptor SVG must use full-width uncrowded 1080x356 stage");
+    assert.ok(landingAstro.includes('class="security-cards-grid"'), "Security section must map all 12 layers across spacious isometric cards");
+    assert.equal(
+      [...landingAstro.matchAll(/<svg class="sec-card-iso"/g)].length,
+      6,
+      "Expected 6 bespoke isometric illustrations (.sec-card-iso) covering Layers 01-12",
+    );
+    assert.ok(landingAstro.includes('data-sec-span="2"'), "Security cards grid must vary perimeter hierarchy (R-14)");
     assert.ok(landingAstro.includes('id="stack-section"'));
     assert.ok(landingAstro.includes('class="ledger-board"'));
     assert.ok(landingAstro.includes('id="connector-grid"'));

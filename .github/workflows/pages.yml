@@ -457,6 +457,60 @@ jobs:
                 throw new Error("Clicking isometric security gate did not select ssrf threat");
               }
 
+              // Verify 4 isometric security towers + 6 isometric defense cards have large typography, zero overlap, and hover highlight
+              await page.locator("#security-section").scrollIntoViewIfNeeded();
+              const secGeometryAudit = await page.evaluate(() => {
+                const gates = Array.from(document.querySelectorAll("#security-section .sec-iso-gate")).map((g) => {
+                  const r = g.getBoundingClientRect();
+                  return { left: r.left, right: r.right, w: r.width, h: r.height };
+                });
+                let towerOverlap = false;
+                for (let i = 0; i < gates.length - 1; i++) {
+                  if (gates[i].right + 4 > gates[i + 1].left) towerOverlap = true;
+                }
+                const threatTitleEl = document.querySelector("#security-section .sec-threat-title");
+                const threatTitleFs = threatTitleEl ? Number.parseFloat(getComputedStyle(threatTitleEl).fontSize) : 0;
+                const cells = Array.from(document.querySelectorAll("#security-section .security-cards-grid .security-cell"));
+                let cardCopyIsoOverlap = false;
+                const isoDims = cells.map((cell) => {
+                  const copy = cell.querySelector(".sec-cell-copy")?.getBoundingClientRect();
+                  const iso = cell.querySelector(".sec-card-iso")?.getBoundingClientRect();
+                  if (copy && iso) {
+                    const horizOverlap = Math.min(copy.right, iso.right) - Math.max(copy.left, iso.left);
+                    const vertOverlap = Math.min(copy.bottom, iso.bottom) - Math.max(copy.top, iso.top);
+                    if (horizOverlap > 1 && vertOverlap > 1) cardCopyIsoOverlap = true;
+                  }
+                  return iso ? { w: Math.round(iso.width), h: Math.round(iso.height) } : { w: 0, h: 0 };
+                });
+                return {
+                  gateCount: gates.length,
+                  towerOverlap,
+                  threatTitleFs,
+                  cardCount: cells.length,
+                  cardCopyIsoOverlap,
+                  isoDims,
+                };
+              });
+              if (
+                secGeometryAudit.gateCount !== 4 ||
+                secGeometryAudit.towerOverlap ||
+                secGeometryAudit.threatTitleFs < 16 ||
+                secGeometryAudit.cardCount !== 6 ||
+                secGeometryAudit.cardCopyIsoOverlap ||
+                secGeometryAudit.isoDims.some((d) => d.w < 140 || d.h < 96)
+              ) {
+                throw new Error(`Security isometric geometry/typography audit failed: ${JSON.stringify(secGeometryAudit)}`);
+              }
+              await page.hover("#security-section .security-cards-grid .security-cell:first-child");
+              await page.waitForTimeout(280);
+              const hoveredSecIsoOpacity = await page.$eval(
+                "#security-section .security-cards-grid .security-cell:first-child .sec-card-iso",
+                (el) => Number.parseFloat(getComputedStyle(el).opacity || "0"),
+              );
+              if (hoveredSecIsoOpacity < 0.85) {
+                throw new Error(`Expected hovered .sec-card-iso opacity >= 0.85, got ${hoveredSecIsoOpacity}`);
+              }
+
               // Isometric 3D flush sticky split + persistence switcher + typography size + zero bottom void check
               await page.locator("#iso-scroll-runway").scrollIntoViewIfNeeded();
               const isoLayoutAudit = await page.evaluate(() => {
