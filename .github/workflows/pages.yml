@@ -479,6 +479,7 @@ jobs:
               }
 
               // Isometric 3D flush sticky split + centered illustration + dimmed non-active chapters + dark-mode selection surface check
+              await page.mouse.move(2, 2);
               await page.locator("#iso-scroll-runway").scrollIntoViewIfNeeded();
               await page.waitForTimeout(340);
               const isoLayoutAudit = await page.evaluate(() => {
