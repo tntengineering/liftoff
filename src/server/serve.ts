@@ -5,10 +5,18 @@ import os from "node:os";
 import path from "node:path";
 import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
 import {
+  configureBotBridge,
+  evaluateTeamActionRbac,
+  handleBotBridgeHttpRequest,
+  normalizeBotBridgeProvider,
+} from "../agent/bot-bridges.ts";
+import {
   executeInboundReply,
   extractInboundReplyEnvelope,
+  parseNaturalReplyIntent,
 } from "../agent/reply-router.ts";
 import {
+  addConnectorPreset,
   enableMcpPreset,
   loadConnectorsConfig,
   saveConnectorsConfig,
@@ -520,6 +528,56 @@ export async function startUiServer(opts: {
           return;
         }
 
+        const replyIntent = parseNaturalReplyIntent(envelope.text);
+        const rawExplicitActor = [
+          parsedObj.actorEmail,
+          parsedObj.actor_email,
+          parsedObj.user_email,
+          parsedObj.email,
+          parsedObj.authorEmail,
+          parsedObj.actor,
+          typeof parsedObj.from === "string"
+            ? parsedObj.from
+            : parsedObj.from && typeof parsedObj.from === "object"
+              ? ((parsedObj.from as Record<string, unknown>).email ??
+                  (parsedObj.from as Record<string, unknown>).address ??
+                  (parsedObj.from as Record<string, unknown>).name)
+              : undefined,
+          parsedObj.From,
+          parsedObj.sender,
+          typeof parsedObj.user_name === "string" && parsedObj.user_name.includes("@")
+            ? parsedObj.user_name
+            : undefined,
+        ].find((v): v is string => typeof v === "string" && v.trim().length > 0);
+
+        if (
+          replyIntent.kind === "approve_action" ||
+          replyIntent.kind === "dismiss_action" ||
+          parsedObj.action === "approve_action" ||
+          parsedObj.action === "dismiss_action"
+        ) {
+          const rbac = await evaluateTeamActionRbac({
+            config,
+            storage,
+            actorEmail: rawExplicitActor,
+          });
+          if (!rbac.allowed) {
+            sendJson(
+              res,
+              403,
+              {
+                ok: false,
+                error:
+                  rbac.error ??
+                  "Forbidden: editor or admin role in /team required to approve or dismiss staged actions",
+                role: rbac.role,
+              },
+              corsOrigin,
+            );
+            return;
+          }
+        }
+
         await ensureSyncedDb(true);
         fs.mkdirSync(path.dirname(serveDbPath), { recursive: true });
         const outcome = await executeInboundReply({
@@ -527,7 +585,7 @@ export async function startUiServer(opts: {
           dbPath: serveDbPath,
           storage,
           replyText: envelope.text,
-          actor: envelope.actor,
+          actor: rawExplicitActor?.trim() || envelope.actor,
           channel: envelope.channel,
         });
         lastCheckedMs = 0;
@@ -543,6 +601,31 @@ export async function startUiServer(opts: {
           },
           corsOrigin,
         );
+        return;
+      }
+
+      // Signed HMAC Bidirectional Bot Bridges for Claude Duet & OpenAI Dots (`GET` & `POST`)
+      if (
+        (req.method === "GET" || req.method === "POST") &&
+        (pathname === "/api/bridges/claude-duet" || pathname === "/api/bridges/dots")
+      ) {
+        const provider = pathname === "/api/bridges/claude-duet" ? "claude-duet" : "dots";
+        const rawBody = req.method === "POST" ? await readRequestBody(req) : "";
+        await ensureSyncedDb(req.method === "POST");
+        fs.mkdirSync(path.dirname(serveDbPath), { recursive: true });
+        const result = await handleBotBridgeHttpRequest({
+          provider,
+          req,
+          reqUrl,
+          rawBody,
+          config,
+          dbPath: serveDbPath,
+          storage,
+        });
+        if (req.method === "POST" && result.statusCode < 400) {
+          lastCheckedMs = 0;
+        }
+        sendJson(res, result.statusCode, result.payload, corsOrigin);
         return;
       }
 
@@ -872,6 +955,31 @@ export async function startUiServer(opts: {
               });
             } else if (kind === "http-json") {
               connCfg.sources.push({ id, type: "http-json", url: target });
+            } else if (normalizeBotBridgeProvider(kind)) {
+              const bridge = configureBotBridge(
+                config.repoDir,
+                config.workspaceDir,
+                normalizeBotBridgeProvider(kind)!,
+                { targetUrl: target || undefined },
+              );
+              redirect(
+                res,
+                `/setup?flash=${encodeURIComponent(
+                  `Configured ${bridge.label} (${bridge.endpointPath})!`,
+                )}`,
+              );
+              return;
+            } else if (kind === "computer-use") {
+              addConnectorPreset(config.repoDir, config.workspaceDir, "computer-use", {
+                target: target || "https://example.com",
+              });
+              redirect(
+                res,
+                `/setup?flash=${encodeURIComponent(
+                  "Added read-only Computer-Use portal connector!",
+                )}`,
+              );
+              return;
             } else {
               throw new Error(`Unknown connector kind "${kind}"`);
             }

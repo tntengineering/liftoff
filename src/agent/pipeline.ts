@@ -19,10 +19,12 @@ import {
   AgentDatabase,
   type AgentItemRecord,
   type AnnotationRecord,
+  canonicalJson,
   type LearnedRuleRecord,
   type PipelineStatus,
   publishDatabaseToStorage,
   type RunRecord,
+  sha256Hex,
   syncDatabaseFromStorage,
 } from "../storage/db.ts";
 import { syncSnapshotToExternalDb } from "../storage/external-db.ts";
@@ -49,6 +51,11 @@ import {
 } from "./memory.ts";
 import { renderStandaloneReportHtml } from "./report.ts";
 import { formatSharedArtifactKvForPrompt, loadSharedPlaybook } from "../server/multiplayer.ts";
+import {
+  evaluateWithSpecialtyJudge,
+  resolveSpecialtyJudgeDescriptor,
+  type SpecialtyJudgeVerdict,
+} from "./specialty-judges.ts";
 import { getUniqueTeamClis, loadTeamSpec, runMultiAgentTeam } from "./team.ts";
 
 export interface EvaluatedSignalOutput {
@@ -223,6 +230,10 @@ export async function runAgentPipeline(opts: {
     let cacheHits = 0;
     let evaluatedCount = 0;
     let retriedCount = 0;
+    let judgePassCount = 0;
+    let judgeFailCount = 0;
+    let judgeEscalateCount = 0;
+    let judgeCacheHits = 0;
     const validationFailures = new Map<string, string>();
     let summaryMarkdown = "";
 
@@ -329,10 +340,87 @@ export async function runAgentPipeline(opts: {
             owner,
             summary: judged?.summary ?? "Pending structured evaluation.",
             citations: judged?.citations ?? [],
-            raw: sig as unknown as Record<string, unknown>,
+            raw: { ...(sig as unknown as Record<string, unknown>) },
             updatedAt: sig.updatedAt,
           };
         });
+
+        if (config.judge?.model) {
+          const judgeModel = config.judge.model;
+          const judgeDescriptor = resolveSpecialtyJudgeDescriptor(judgeModel);
+          const judgeThreshold = config.judge.threshold;
+          const rubricHash = sha256Hex(memoryContext.effectiveRubric.trim());
+          await updateStage(
+            "running",
+            `Scoring ${items.length} triaged item(s) via specialty judge ${judgeModel}`,
+          );
+
+          for (const item of items) {
+            const judgeCacheKey = `pipeline-judge:${item.itemId}`;
+            const judgeInputHash = sha256Hex(
+              canonicalJson({
+                stage: "pipeline-judge-v1",
+                model: judgeModel,
+                threshold: judgeThreshold,
+                rubricHash,
+                item: {
+                  itemId: item.itemId,
+                  title: item.title,
+                  priority: item.priority,
+                  actionRequired: item.actionRequired,
+                  nextStep: item.nextStep,
+                  summary: item.summary,
+                  citations: item.citations,
+                },
+              }),
+            );
+
+            let verdict = !force
+              ? db.getCachedStep<SpecialtyJudgeVerdict>(judgeCacheKey, judgeInputHash)
+              : undefined;
+            if (verdict) {
+              judgeCacheHits += 1;
+            } else {
+              const bracketedCites = item.citations
+                .map((c) => (c.startsWith("[") ? c : `[${c}]`))
+                .join(" ");
+              const candidateText = [
+                `Title: ${item.title}`,
+                `Priority: ${item.priority}`,
+                `Summary: ${item.summary}`,
+                `Next step: ${item.nextStep}`,
+                ...(bracketedCites ? [`Citations: ${bracketedCites}`] : []),
+              ].join("\n");
+
+              verdict = await evaluateWithSpecialtyJudge({
+                repoDir: config.repoDir,
+                model: judgeModel,
+                rubric: memoryContext.effectiveRubric,
+                candidateText,
+                threshold: judgeThreshold,
+                endpoint: config.judge.endpoint,
+                dryRun:
+                  dryRun ||
+                  (judgeDescriptor.provider === "ollama" &&
+                    config.cli === "mock" &&
+                    !process.env.OLLAMA_HOST),
+              });
+              db.setCachedStep(judgeCacheKey, judgeInputHash, verdict);
+            }
+
+            item.raw = { ...item.raw, judge: verdict };
+            if (verdict.verdict === "fail") {
+              item.actionRequired = true;
+            }
+            if (verdict.verdict === "pass") {
+              judgePassCount += 1;
+            } else if (verdict.verdict === "fail") {
+              judgeFailCount += 1;
+            } else {
+              judgeEscalateCount += 1;
+            }
+          }
+        }
       }
 
       if (config.mode === "team" && teamSpec) {
@@ -356,6 +444,15 @@ export async function runAgentPipeline(opts: {
         evaluatedCount = teamRes.evaluatedCount;
         retriedCount = teamRes.revisionsTriggered;
         summaryMarkdown = teamRes.executiveSummary;
+        if (config.judge?.model) {
+          for (const item of items) {
+            const jv = item.raw.judge as SpecialtyJudgeVerdict | undefined;
+            if (!jv) continue;
+            if (jv.verdict === "pass") judgePassCount += 1;
+            else if (jv.verdict === "fail") judgeFailCount += 1;
+            else judgeEscalateCount += 1;
+          }
+        }
       } else if (config.mode === "workspace" || config.mode === "hybrid") {
         await updateStage("running", `Executing workspace agent in ${config.workspaceDir}`);
         writeWorkspaceMemorySnapshot(config.workspaceDir, memoryContext.contextMarkdown);
@@ -450,6 +547,15 @@ export async function runAgentPipeline(opts: {
           failoverCount: failoverEvents.length,
           resumedFromCheckpoint: Boolean(priorCheckpoint),
           memoryCompacted: compactRes.compacted,
+          ...(config.judge?.model
+            ? {
+                judgeModel: config.judge.model,
+                judgePassCount,
+                judgeFailCount,
+                judgeEscalateCount,
+                judgeCacheHits,
+              }
+            : {}),
         },
         data: {
           timezone: config.timezone,

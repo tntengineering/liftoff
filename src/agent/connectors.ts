@@ -2,13 +2,37 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { AgentConfig } from "../config.ts";
+import { type AgentConfig, parseEnvFileContent } from "../config.ts";
 import { assertSafeExternalUrl } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
-import { readInboundWebhookEvents } from "../security/webhook-verify.ts";
-import type { AgentDatabase, AgentItemRecord, RunRecord } from "../storage/db.ts";
+import {
+  readInboundWebhookEvents,
+  signOutboundWebhookHeaders,
+} from "../security/webhook-verify.ts";
+import {
+  AgentDatabase,
+  type AgentItemRecord,
+  type RunRecord,
+  type StagedActionRecord,
+} from "../storage/db.ts";
 import { createStorageAdapter } from "../storage/index.ts";
+import {
+  type BotBridgeProvider,
+  configureBotBridge,
+  type ConfigureBotBridgeResult,
+  normalizeBotBridgeProvider,
+} from "./bot-bridges.ts";
 import type { RawSignalItem } from "./collector.ts";
+import {
+  type ComputerUseVisionEngine,
+  configureComputerUse,
+  type ConfigureComputerUseResult,
+  inspectComputerUseEnvironment,
+  normalizeComputerUseVisionEngine,
+  PlaywrightXvfbSandboxRunner,
+  runComputerUseAgent,
+  SimulatedBrowserSandboxRunner,
+} from "./computer-use.ts";
 import { fetchPeerAgentState, resolveMeshSecret } from "./peer-mesh.ts";
 import { collectWebDiffSignals, type WebDiffSourceSpec } from "./web-watcher.ts";
 
@@ -149,7 +173,18 @@ export type ConnectorSourceSpec =
       titleField?: string;
       textField?: string;
     }
+  | {
+      id: string;
+      type: "computer-use";
+      enabled?: boolean;
+      portalUrl: string;
+      goal?: string;
+      visionEngine?: ComputerUseVisionEngine;
+      maxSteps?: number;
+    }
   | WebDiffSourceSpec;
+
+export type InboundSourceSpec = ConnectorSourceSpec;
 
 export type NotificationSinkSpec =
   | {
@@ -181,6 +216,8 @@ export type NotificationSinkSpec =
       url?: string;
       urlEnvVar?: string;
       authHeaderEnvVar?: string;
+      hmacSecretEnvVar?: string;
+      bridgeClient?: BotBridgeProvider;
       onlyWhenActionRequired?: boolean;
     };
 
@@ -611,6 +648,62 @@ export function connectorsConfigPath(repoDir: string): string {
     : path.join(repoDir, "agent", "connectors.json");
 }
 
+export function normalizeConnectorsConfig(
+  raw: Partial<ConnectorsConfigFile> | Record<string, unknown>,
+): ConnectorsConfigFile {
+  const rawSources = Array.isArray(raw.sources) ? raw.sources : [];
+  const normalizedSources: ConnectorSourceSpec[] = rawSources
+    .filter((s): s is ConnectorSourceSpec => Boolean(s && typeof s === "object"))
+    .map((src) => {
+      if (src.type === "computer-use") {
+        return {
+          ...src,
+          portalUrl: String(src.portalUrl ?? "").trim(),
+          ...(typeof src.goal === "string" && src.goal.trim() ? { goal: src.goal.trim() } : {}),
+          ...(typeof src.visionEngine === "string" && src.visionEngine.trim()
+            ? { visionEngine: normalizeComputerUseVisionEngine(src.visionEngine) }
+            : {}),
+          ...(typeof src.maxSteps === "number" && Number.isFinite(src.maxSteps)
+            ? { maxSteps: Math.max(1, Math.min(30, Math.round(src.maxSteps))) }
+            : {}),
+        };
+      }
+      return { ...src };
+    });
+
+  const rawNotifications = Array.isArray(raw.notifications) ? raw.notifications : [];
+  const normalizedNotifications: NotificationSinkSpec[] = rawNotifications
+    .filter((n): n is NotificationSinkSpec => Boolean(n && typeof n === "object"))
+    .map((sink) => {
+      if (sink.type === "webhook") {
+        const rawBridge =
+          typeof sink.bridgeClient === "string"
+            ? normalizeBotBridgeProvider(sink.bridgeClient)
+            : null;
+        const cleanHmacEnv =
+          typeof sink.hmacSecretEnvVar === "string" && sink.hmacSecretEnvVar.trim()
+            ? sink.hmacSecretEnvVar.trim()
+            : undefined;
+        return {
+          ...sink,
+          ...(cleanHmacEnv ? { hmacSecretEnvVar: cleanHmacEnv } : {}),
+          ...(rawBridge ? { bridgeClient: rawBridge } : {}),
+        };
+      }
+      return { ...sink };
+    });
+
+  return {
+    useSampleSignalsWhenEmpty:
+      typeof raw.useSampleSignalsWhenEmpty === "boolean" ? raw.useSampleSignalsWhenEmpty : true,
+    sources: normalizedSources,
+    notifications: normalizedNotifications,
+    mcpServers: Array.isArray(raw.mcpServers)
+      ? raw.mcpServers.filter((m): m is string => typeof m === "string")
+      : [],
+  };
+}
+
 export function loadConnectorsConfig(repoDir: string): ConnectorsConfigFile {
   const filePath = connectorsConfigPath(repoDir);
   if (!fs.existsSync(filePath)) {
@@ -623,12 +716,7 @@ export function loadConnectorsConfig(repoDir: string): ConnectorsConfigFile {
   }
   try {
     const raw = JSON.parse(fs.readFileSync(filePath, "utf8")) as Partial<ConnectorsConfigFile>;
-    return {
-      useSampleSignalsWhenEmpty: raw.useSampleSignalsWhenEmpty ?? true,
-      sources: Array.isArray(raw.sources) ? raw.sources : [],
-      notifications: Array.isArray(raw.notifications) ? raw.notifications : [],
-      mcpServers: Array.isArray(raw.mcpServers) ? raw.mcpServers : [],
-    };
+    return normalizeConnectorsConfig(raw);
   } catch {
     return {
       useSampleSignalsWhenEmpty: true,
@@ -642,8 +730,148 @@ export function loadConnectorsConfig(repoDir: string): ConnectorsConfigFile {
 export function saveConnectorsConfig(repoDir: string, cfg: ConnectorsConfigFile): string {
   const filePath = connectorsConfigPath(repoDir);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify(cfg, null, 2) + "\n", "utf8");
+  const normalized = normalizeConnectorsConfig(cfg);
+  fs.writeFileSync(filePath, JSON.stringify(normalized, null, 2) + "\n", "utf8");
   return filePath;
+}
+
+export interface AddConnectorPresetOptions {
+  target?: string;
+  mcp?: boolean;
+  goal?: string;
+  visionEngine?: string;
+  maxSteps?: number;
+  webhookSecret?: string;
+  secretEnvVar?: string;
+}
+
+export interface AddConnectorPresetResult {
+  mode: "bot-bridge" | "computer-use" | "mcp" | "connector";
+  provider: string;
+  connectorsPath: string;
+  mcpJsonPath?: string;
+  bridge?: ConfigureBotBridgeResult;
+  computerUse?: ConfigureComputerUseResult;
+}
+
+/**
+ * Unified zero-code connector & bridge preset helper supporting `claude-duet`, `dots`,
+ * `computer-use` (read-only Xvfb + Chromium portal runner), `.mcp.json` presets, and inbound/outbound sources.
+ */
+export function addConnectorPreset(
+  repoDir: string,
+  workspaceDir: string,
+  providerRaw: string,
+  opts?: AddConnectorPresetOptions,
+): AddConnectorPresetResult {
+  const clean = providerRaw.trim().toLowerCase();
+  const targetVal = (opts?.target ?? "").trim();
+
+  const bridgeProvider = normalizeBotBridgeProvider(clean);
+  if (bridgeProvider) {
+    const bridge = configureBotBridge(repoDir, workspaceDir, bridgeProvider, {
+      targetUrl: targetVal || undefined,
+      secretEnvVar: opts?.secretEnvVar,
+      webhookSecret: opts?.webhookSecret,
+    });
+    return {
+      mode: "bot-bridge",
+      provider: bridgeProvider,
+      connectorsPath: bridge.connectorsFilePath,
+      mcpJsonPath: bridge.mcpJsonPath,
+      bridge,
+    };
+  }
+
+  if (clean === "computer-use" || clean === "browser-portal") {
+    const portalUrl = assertSafeExternalUrl(targetVal || "https://example.com").toString();
+    const cuConfigured = configureComputerUse({
+      repoDir,
+      enabled: true,
+      visionEngine: opts?.visionEngine,
+      maxSteps: opts?.maxSteps,
+      dryRun: true,
+    });
+    const connCfg = loadConnectorsConfig(repoDir);
+    const sourceEntry: ConnectorSourceSpec = {
+      id: `computer-use-${connCfg.sources.length + 1}`,
+      type: "computer-use",
+      enabled: true,
+      portalUrl,
+      ...(opts?.goal?.trim() ? { goal: opts.goal.trim() } : {}),
+      ...(opts?.visionEngine?.trim()
+        ? { visionEngine: normalizeComputerUseVisionEngine(opts.visionEngine) }
+        : {}),
+      ...(opts?.maxSteps !== undefined ? { maxSteps: cuConfigured.maxSteps } : {}),
+    };
+    const existingIdx = connCfg.sources.findIndex(
+      (s) => s.type === "computer-use" && s.portalUrl === portalUrl,
+    );
+    if (existingIdx >= 0) {
+      connCfg.sources[existingIdx] = {
+        ...connCfg.sources[existingIdx]!,
+        ...sourceEntry,
+        id: connCfg.sources[existingIdx]!.id,
+      };
+    } else {
+      connCfg.sources.push(sourceEntry);
+    }
+    const connectorsPath = saveConnectorsConfig(repoDir, connCfg);
+    return {
+      mode: "computer-use",
+      provider: "computer-use",
+      connectorsPath,
+      computerUse: cuConfigured,
+    };
+  }
+
+  if (opts?.mcp || clean === "notion" || clean === "gdrive" || clean === "stripe" || clean === "grok" || clean === "muse") {
+    const { mcpJsonPath, preset } = enableMcpPreset(repoDir, workspaceDir, clean);
+    return {
+      mode: "mcp",
+      provider: preset.id,
+      connectorsPath: connectorsConfigPath(repoDir),
+      mcpJsonPath,
+    };
+  }
+
+  const connCfg = loadConnectorsConfig(repoDir);
+  const nextIdx = connCfg.sources.length + 1;
+  if (clean === "web-diff" || clean === "web-watcher") {
+    const urls = targetVal
+      ? targetVal.split(",").map((u) => assertSafeExternalUrl(u.trim()).toString())
+      : ["https://example.com"];
+    connCfg.sources.push({
+      id: `web-diff-${nextIdx}`,
+      type: "web-diff",
+      urls,
+      onlyWhenChanged: true,
+      emitOnFirstRun: true,
+    });
+  } else if (clean === "http-json") {
+    const safeUrl = assertSafeExternalUrl(targetVal || "https://example.com/api/events").toString();
+    connCfg.sources.push({
+      id: `http-${nextIdx}`,
+      type: "http-json",
+      url: safeUrl,
+    });
+  } else if (clean === "inbound-webhook" || clean === "clay") {
+    const srcId = targetVal || (clean === "clay" ? "clay" : `hook-${nextIdx}`);
+    connCfg.sources.push({
+      id: srcId,
+      type: clean,
+      webhookSourceId: srcId,
+    });
+  } else {
+    throw new Error(`Unsupported connector preset "${providerRaw}".`);
+  }
+
+  const saved = saveConnectorsConfig(repoDir, connCfg);
+  return {
+    mode: "connector",
+    provider: clean,
+    connectorsPath: saved,
+  };
 }
 
 /**
@@ -1445,7 +1673,7 @@ async function fetchFromSource(
             id: `ev-peer-${remoteState.agent.slug}-${item.itemId.replace(/[^A-Za-z0-9_-]/g, "")}`,
             timestamp: item.updatedAt,
             author: `peer:${remoteState.agent.slug}`,
-            text: scrubSecrets(`${item.summary} — Next step: ${item.nextStep}`.slice(0, 1400)),
+            text: scrubSecrets(`${item.summary} - Next step: ${item.nextStep}`.slice(0, 1400)),
           },
         ],
       }));
@@ -1531,6 +1759,55 @@ async function fetchFromSource(
     case "web-diff": {
       return collectWebDiffSignals(src, db);
     }
+
+    case "computer-use": {
+      const safePortalUrl = assertSafeExternalUrl(src.portalUrl).toString();
+      const envInfo = await inspectComputerUseEnvironment({ cwd: config.repoDir });
+      const useSimulated = config.cli === "mock" || !envInfo.readyForLiveSandbox;
+      const runner = useSimulated
+        ? new SimulatedBrowserSandboxRunner({
+            allowLiveFetch: config.cli !== "mock",
+          })
+        : new PlaywrightXvfbSandboxRunner({ cwd: config.repoDir });
+      const cuResult = await runComputerUseAgent({
+        repoDir: config.repoDir,
+        db,
+        initialUrl: safePortalUrl,
+        goal:
+          src.goal?.trim() ||
+          "Inspect the portal in read-only mode and summarize operational status.",
+        visionEngine:
+          src.visionEngine ??
+          (config.cli === "mock" ? "mock" : config.computerUse.visionEngine),
+        maxSteps: src.maxSteps ?? config.computerUse.maxSteps,
+        runner,
+        dryRun: config.cli === "mock" || useSimulated,
+      });
+      const nowIso = new Date().toISOString();
+      const itemId = `cu-portal-${src.id.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+      const evId = `ev-cu-${cuResult.finalObservation.screenshotSha256.slice(0, 10)}`;
+      const bodyExcerpt = scrubSecrets(
+        `${cuResult.summary}\n${cuResult.finalObservation.visibleText}`.trim().slice(0, 1400),
+      );
+      return [
+        {
+          id: itemId,
+          title: scrubSecrets(cuResult.finalTitle || src.id),
+          source: `computer-use:${src.id}`,
+          status: cuResult.status === "staged_for_approval" ? "staged_approval" : "open",
+          updatedAt: nowIso,
+          url: cuResult.finalUrl,
+          evidence: [
+            {
+              id: evId,
+              timestamp: nowIso,
+              author: `computer-use:${cuResult.visionEngine}`,
+              text: bodyExcerpt,
+            },
+          ],
+        },
+      ];
+    }
   }
 }
 
@@ -1563,6 +1840,64 @@ export async function collectConfiguredConnectorSignals(
   };
 }
 
+export const collectFromConnectorSources = collectConfiguredConnectorSignals;
+
+function readPendingStagedActionsForNotification(dataDir: string): StagedActionRecord[] {
+  const dbPath = path.join(dataDir, "agent.db");
+  if (!fs.existsSync(dbPath)) {
+    return [];
+  }
+  try {
+    const db = new AgentDatabase(dbPath, { readOnly: true });
+    try {
+      return db.listStagedActions({ status: "pending", limit: 50 });
+    } finally {
+      db.close();
+    }
+  } catch {
+    return [];
+  }
+}
+
+function resolveWebhookSigningSecret(
+  repoDir: string,
+  sink: Extract<NotificationSinkSpec, { type: "webhook" }>,
+): string {
+  const fileSecrets = fs.existsSync(path.join(repoDir, ".secrets.env"))
+    ? parseEnvFileContent(fs.readFileSync(path.join(repoDir, ".secrets.env"), "utf8"))
+    : {};
+  const fileDotEnv = fs.existsSync(path.join(repoDir, ".env"))
+    ? parseEnvFileContent(fs.readFileSync(path.join(repoDir, ".env"), "utf8"))
+    : {};
+
+  const lookup = (key: string | undefined): string => {
+    if (!key) return "";
+    const fromEnv = (process.env[key] ?? "").trim();
+    if (fromEnv) return fromEnv;
+    const fromSecrets = (fileSecrets[key] ?? "").trim();
+    if (fromSecrets) return fromSecrets;
+    return (fileDotEnv[key] ?? "").trim();
+  };
+
+  const candidateKeys: Array<string | undefined> = [];
+  if (sink.hmacSecretEnvVar && sink.hmacSecretEnvVar !== "REPLY_WEBHOOK_SECRET") {
+    candidateKeys.push(sink.hmacSecretEnvVar);
+  }
+  if (sink.bridgeClient === "claude-duet") {
+    candidateKeys.push("CLAUDE_DUET_WEBHOOK_SECRET", sink.hmacSecretEnvVar, "REPLY_WEBHOOK_SECRET");
+  } else if (sink.bridgeClient === "dots") {
+    candidateKeys.push("OPENAI_DOTS_WEBHOOK_SECRET", sink.hmacSecretEnvVar, "REPLY_WEBHOOK_SECRET");
+  } else if (sink.hmacSecretEnvVar) {
+    candidateKeys.push(sink.hmacSecretEnvVar);
+  }
+
+  for (const key of candidateKeys) {
+    const val = lookup(key);
+    if (val) return val;
+  }
+  return "";
+}
+
 /**
  * Dispatches zero-code outbound notifications (`slack-webhook`, `slack-channel`, or `webhook`)
  * declared in `agent/connectors.json` after a completed run.
@@ -1571,6 +1906,7 @@ export async function dispatchConfiguredNotifications(opts: {
   config: AgentConfig;
   run: RunRecord;
   items: AgentItemRecord[];
+  stagedActions?: StagedActionRecord[];
 }): Promise<number> {
   const { config, run, items } = opts;
   const connCfg = loadConnectorsConfig(config.repoDir);
@@ -1635,7 +1971,7 @@ export async function dispatchConfiguredNotifications(opts: {
         body: JSON.stringify({
           "@type": "MessageCard",
           "@context": "http://schema.org/extensions",
-          summary: `${config.name} — Run ${run.runId}`,
+          summary: `${config.name} - Run ${run.runId}`,
           themeColor: run.itemsActionRequired > 0 ? "E11D48" : "10B981",
           title: `${config.name} (${run.itemsActionRequired}/${run.itemsTotal} action required)`,
           text: messageText.replace(/\n/g, "<br/>"),
@@ -1653,14 +1989,30 @@ export async function dispatchConfiguredNotifications(opts: {
       if (sink.authHeaderEnvVar && process.env[sink.authHeaderEnvVar]?.trim()) {
         headers.Authorization = process.env[sink.authHeaderEnvVar]!.trim();
       }
+      const pendingStagedActions = sink.bridgeClient
+        ? (opts.stagedActions ?? readPendingStagedActionsForNotification(config.dataDir))
+        : undefined;
+      const payloadObj: Record<string, unknown> = {
+        agent: { slug: config.slug, name: config.name },
+        run,
+        items,
+        ...(sink.bridgeClient
+          ? {
+              bridgeClient: sink.bridgeClient,
+              stagedActionsCount: pendingStagedActions?.length ?? 0,
+              stagedActions: scrubJsonValue(pendingStagedActions ?? []),
+            }
+          : {}),
+      };
+      const rawBody = JSON.stringify(payloadObj);
+      const signingSecret = resolveWebhookSigningSecret(config.repoDir, sink);
+      if (signingSecret) {
+        Object.assign(headers, signOutboundWebhookHeaders(rawBody, signingSecret));
+      }
       const resp = await fetch(safeTargetUrl.toString(), {
         method: "POST",
         headers,
-        body: JSON.stringify({
-          agent: { slug: config.slug, name: config.name },
-          run,
-          items,
-        }),
+        body: rawBody,
         signal: AbortSignal.timeout(15_000),
       });
       if (resp.ok) sentCount += 1;

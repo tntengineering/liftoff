@@ -12,6 +12,11 @@ import {
   type StagedActionRecord,
 } from "../storage/db.ts";
 import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
+import {
+  type ComputerUseActionStep,
+  getComputerUseApprovalExecutor,
+  PlaywrightXvfbSandboxRunner,
+} from "./computer-use.ts";
 
 export const STAGED_ACTIONS_PROPOSAL_SCHEMA: JsonSchema = {
   type: "object",
@@ -177,6 +182,107 @@ export async function decideAndExecuteStagedAction(opts: {
   }
 
   assertNotInEmergencyLockdown(`staged action "${action.id}" (${action.kind})`);
+
+  if (action.kind === "computer_use_action") {
+    const effectivePayload = scrubJsonValue(opts.overridePayload ?? action.payload);
+    const portalUrl =
+      typeof effectivePayload.portalUrl === "string" && effectivePayload.portalUrl.trim()
+        ? effectivePayload.portalUrl.trim()
+        : action.target.trim();
+    const webhookTarget =
+      opts.overrideTarget?.trim() || (process.env.OUTBOUND_WEBHOOK_URL ?? "").trim();
+
+    let status: StagedActionRecord["status"] = "executed";
+    let executionResult = "";
+    let finalTarget = portalUrl;
+
+    try {
+      if (webhookTarget) {
+        const safeWebhookUrl = assertSafeActionTargetUrl(webhookTarget);
+        finalTarget = safeWebhookUrl.toString();
+        const resp = await fetch(safeWebhookUrl.toString(), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            actionId: action.id,
+            kind: action.kind,
+            approvedBy: opts.actorEmail,
+            portalUrl,
+            payload: effectivePayload,
+          }),
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (!resp.ok) {
+          status = "failed";
+          executionResult = `HTTP ${resp.status} from ${safeWebhookUrl.origin}${safeWebhookUrl.pathname}`;
+        } else {
+          executionResult = `Executed via webhook (POST ${safeWebhookUrl.origin}${safeWebhookUrl.pathname} -> HTTP ${resp.status})`;
+        }
+      } else {
+        const approvalExecutor = getComputerUseApprovalExecutor();
+        if (approvalExecutor) {
+          if (portalUrl) {
+            finalTarget = assertSafeActionTargetUrl(portalUrl).toString();
+          }
+          const customRes = await approvalExecutor({
+            action,
+            payload: effectivePayload,
+            actorEmail: opts.actorEmail,
+          });
+          status = customRes?.status ?? "executed";
+          executionResult = scrubSecrets(
+            customRes?.executionResult ??
+              `Executed approved computer-use step on ${finalTarget || "portal"} via registered executor.`,
+          );
+        } else {
+          const isDryRun = Boolean(effectivePayload.dryRun);
+          const rawStep =
+            effectivePayload.step && typeof effectivePayload.step === "object"
+              ? (effectivePayload.step as ComputerUseActionStep)
+              : undefined;
+          const sandboxRunner = new PlaywrightXvfbSandboxRunner();
+          const envStatus = !isDryRun
+            ? await sandboxRunner.inspectEnvironment()
+            : { xvfbAvailable: false, chromiumAvailable: false, playwrightAvailable: false };
+
+          if (
+            !isDryRun &&
+            rawStep &&
+            portalUrl &&
+            envStatus.xvfbAvailable &&
+            envStatus.chromiumAvailable &&
+            envStatus.playwrightAvailable
+          ) {
+            const safePortalUrl = assertSafeActionTargetUrl(portalUrl);
+            finalTarget = safePortalUrl.toString();
+            const obs = await sandboxRunner.executeApprovedStep(safePortalUrl.toString(), rawStep);
+            executionResult = `Replayed approved computer-use step (${rawStep.kind}) in Xvfb+Chromium sandbox on ${obs.url}`;
+          } else {
+            if (portalUrl) {
+              finalTarget = assertSafeActionTargetUrl(portalUrl).toString();
+            }
+            const stepSummary = rawStep?.kind ?? "step";
+            executionResult = `Approved computer-use step recorded for portal execution (${stepSummary} on ${finalTarget || "portal"}).`;
+          }
+        }
+      }
+    } catch (err) {
+      status = "failed";
+      executionResult = `Execution error: ${scrubSecrets(err instanceof Error ? err.message : String(err))}`;
+    }
+
+    const updated: StagedActionRecord = {
+      ...action,
+      updatedAt: nowIso,
+      status,
+      target: finalTarget,
+      payload: effectivePayload,
+      decidedBy: opts.actorEmail,
+      executionResult,
+    };
+    await persistActionRecord(opts.dbPath, opts.storage, updated);
+    return updated;
+  }
 
   const effectiveTarget =
     opts.overrideTarget !== undefined ? opts.overrideTarget.trim() : resolveDefaultActionUrl(action);

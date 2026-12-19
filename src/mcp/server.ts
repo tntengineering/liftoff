@@ -6,12 +6,24 @@ import path from "node:path";
 import readline from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
+import {
+  configureBotBridge,
+  normalizeBotBridgeProvider,
+} from "../agent/bot-bridges.ts";
+import {
+  configureComputerUse,
+  inspectComputerUseEnvironment,
+  normalizeComputerUseVisionEngine,
+  runComputerUseAgent,
+} from "../agent/computer-use.ts";
 import { executeInboundReply } from "../agent/reply-router.ts";
 import {
+  addConnectorPreset,
   enableMcpPreset,
   loadConnectorsConfig,
   saveConnectorsConfig,
 } from "../agent/connectors.ts";
+import { runBoundedMapReduceSwarm } from "../agent/swarm.ts";
 import { loadContinuationCheckpoint } from "../agent/continuation.ts";
 import {
   formatAccountTarget,
@@ -47,7 +59,11 @@ import {
   runLoopbackOAuthBrowserFlow,
   saveDeveloperTokenFallback,
 } from "../onboarding/oauth-connect.ts";
-import { OPEN_MODEL_CATALOG } from "../onboarding/open-models.ts";
+import {
+  evaluateOpenModelRamFailsafe,
+  OPEN_MODEL_CATALOG,
+  OpenModelRamFailsafeError,
+} from "../onboarding/open-models.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { runSecurityAudit } from "../security/audit.ts";
 import {
@@ -558,7 +574,12 @@ export const LIFTOFF_MCP_TOOLS = [
         connector_kind: {
           type: "string",
           description:
-            "For `add_connector`: web-diff | clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
+            "For `add_connector`: claude-duet | dots | computer-use | web-diff | clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
+        },
+        connector_type: {
+          type: "string",
+          description:
+            "Alias for `connector_kind` when `action` is `add_connector` (e.g. claude-duet | dots | computer-use | slack | web-diff).",
         },
         connector_target: {
           type: "string",
@@ -883,6 +904,11 @@ export const LIFTOFF_MCP_TOOLS = [
             type: "boolean",
             description: "Auto-install open-weight Ollama judge model on the host when true.",
           },
+          allow_paid: {
+            type: "boolean",
+            description:
+              "Set true ONLY after explicit user confirmation when pulling an open-weight model that exceeds 1 GB free-tier VM RAM.",
+          },
           wire_as_team_judge: {
             type: "boolean",
             description: "Wire this model into agent/team.json reviewer role (default true).",
@@ -891,6 +917,102 @@ export const LIFTOFF_MCP_TOOLS = [
           candidate_text: { type: "string", description: "Candidate output to score when action is `evaluate`." },
           dry_run: { type: "boolean", description: "Run offline dry-run preview without external calls." },
           agent: { type: "string", description: "Optional agent slug." },
+        },
+      },
+    },
+    {
+      name: "liftoff_computer_use",
+      description:
+        "Inspects legacy portals with no API inside LiftOff's headless Xvfb + Chromium + Playwright VM sandbox paired with Claude, Gemini, or local Qwen 2.5 VL 3B vision. Keeps clicks read-only by default and intercepts any spend, budget, or form submission into `/actions` Reply-to-Approve.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["check", "run", "configure"],
+            description:
+              "Defaults to `run` when `url` is provided, otherwise `check`.",
+          },
+          url: {
+            type: "string",
+            description: "Portal HTTPS/HTTP URL to inspect in read-only mode.",
+          },
+          goal: {
+            type: "string",
+            description: "Operator inspection goal for the browser session.",
+          },
+          vision: {
+            type: "string",
+            description:
+              "Vision planner backend: claude | gemini | qwen2.5-vl:3b | ollama:<tag>.",
+          },
+          max_steps: {
+            type: "number",
+            description: "Maximum browser steps per session (default 8, max 30).",
+          },
+          allow_paid: {
+            type: "boolean",
+            description:
+              "Set true ONLY after explicit user confirmation when configuring open-weight vision models requiring >1 GB VM RAM.",
+          },
+          dry_run: {
+            type: "boolean",
+            description:
+              "Run deterministic simulated sandbox preview without launching Chromium.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_swarm",
+      description:
+        "Runs LiftOff's Bounded Map-Reduce Swarm (`liftoff swarm --concurrency 10`): fans out parallel strictly read-only workers across 20-100+ ad URLs, creatives, or accounts, caches each worker and judge pass in SQLite `step_cache`, and scores results with `gemini-decision-2` or `jev`.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          items_file: {
+            type: "string",
+            description: "Optional path to JSON array or .jsonl file of swarm items.",
+          },
+          urls: {
+            type: "array",
+            items: { type: "string" },
+            description: "Optional list of external URLs to evaluate in parallel.",
+          },
+          count: {
+            type: "number",
+            description: "Synthetic item count for `--dry-run` preview when no items_file/urls supplied (default 24).",
+          },
+          concurrency: {
+            type: "number",
+            description: "Maximum concurrent read-only workers (default 10, clamped 1..64).",
+          },
+          judge: {
+            type: "string",
+            description: "Specialty judge model ID (default gemini-decision-2; supports jev, shieldgemma:2b, etc.).",
+          },
+          threshold: {
+            type: "number",
+            description: "Calibrated pass confidence threshold between 0 and 1 (default 0.8).",
+          },
+          force: {
+            type: "boolean",
+            description: "Bypass SQLite step_cache and re-evaluate all items when true.",
+          },
+          dry_run: {
+            type: "boolean",
+            description: "Run deterministic offline map-reduce preview without external LLM calls.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
         },
       },
     },
@@ -1450,15 +1572,31 @@ export async function executeLiftoffMcpTool(
       }
 
       if (act === "add_connector") {
-        const kind = String(args.connector_kind ?? "").trim();
+        const kind = String(args.connector_kind ?? args.connector_type ?? "").trim();
         const target = typeof args.connector_target === "string" ? args.connector_target.trim() : "";
         if (!kind) {
-          throw new Error("Provide `connector_kind` (e.g. 'slack', 'hubspot', 'clay', 'mcp:linear').");
+          throw new Error(
+            "Provide `connector_kind` (e.g. 'claude-duet', 'dots', 'computer-use', 'slack', 'hubspot', 'clay', 'mcp:linear').",
+          );
+        }
+        const workspaceDir = path.join(repoDir, "agent", "workspace");
+        const bridgeProv = normalizeBotBridgeProvider(kind);
+        if (bridgeProv) {
+          const bridge = configureBotBridge(repoDir, workspaceDir, bridgeProv, {
+            targetUrl: target || undefined,
+          });
+          return mcpTextResult({ added: bridgeProv, ...bridge });
+        }
+        if (kind.toLowerCase() === "computer-use" || kind.toLowerCase() === "browser-portal") {
+          const addedCu = addConnectorPreset(repoDir, workspaceDir, "computer-use", {
+            target: target || "https://example.com",
+          });
+          return mcpTextResult({ added: "computer-use", ...addedCu });
         }
         if (kind.startsWith("mcp:")) {
           const enabled = enableMcpPreset(
             repoDir,
-            path.join(repoDir, "agent", "workspace"),
+            workspaceDir,
             kind.slice(4),
           );
           return mcpTextResult(enabled);
@@ -1900,17 +2038,175 @@ export async function executeLiftoffMcpTool(
         });
         return mcpTextResult(verdict);
       }
-      const configured = configureSpecialtyJudge({
-        repoDir,
-        model: String(args.model ?? "gemini-decision-2"),
-        threshold: typeof args.threshold === "number" ? args.threshold : undefined,
-        endpoint: typeof args.endpoint === "string" ? args.endpoint : undefined,
-        apiKey: typeof args.api_key === "string" ? args.api_key : undefined,
-        autoInstall: Boolean(args.auto_install),
-        wireAsTeamJudge: args.wire_as_team_judge === undefined ? true : Boolean(args.wire_as_team_judge),
+      try {
+        const configured = configureSpecialtyJudge({
+          repoDir,
+          model: String(args.model ?? "gemini-decision-2"),
+          threshold: typeof args.threshold === "number" ? args.threshold : undefined,
+          endpoint: typeof args.endpoint === "string" ? args.endpoint : undefined,
+          apiKey: typeof args.api_key === "string" ? args.api_key : undefined,
+          autoInstall: Boolean(args.auto_install),
+          allowPaid: Boolean(args.allow_paid),
+          wireAsTeamJudge: args.wire_as_team_judge === undefined ? true : Boolean(args.wire_as_team_judge),
+          dryRun: Boolean(args.dry_run),
+        });
+        return mcpTextResult(configured);
+      } catch (err) {
+        if (err instanceof OpenModelRamFailsafeError) {
+          return mcpTextResult({
+            blocked: true,
+            error: err.message,
+            ramFailsafe: err.check,
+          });
+        }
+        throw err;
+      }
+    }
+
+    if (toolName === "liftoff_computer_use") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
+      const config = loadConfig({
+        ...rawMap,
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
+      });
+
+      const urlArg = typeof args.url === "string" ? args.url.trim() : "";
+      const act =
+        typeof args.action === "string" && args.action.trim()
+          ? args.action.trim().toLowerCase()
+          : urlArg
+            ? "run"
+            : "check";
+
+      try {
+        if (act === "check") {
+          const envInfo = await inspectComputerUseEnvironment({ cwd: repoDir });
+          return mcpTextResult({
+            agent: config.slug,
+            configured: config.computerUse,
+            sandbox: envInfo,
+          });
+        }
+
+        if (act === "configure") {
+          const visionRaw =
+            typeof args.vision === "string" && args.vision.trim()
+              ? args.vision.trim()
+              : config.computerUse.visionEngine;
+          const normalizedVision = normalizeComputerUseVisionEngine(visionRaw);
+          const isLocalVision =
+            normalizedVision === "qwen2.5-vl:3b" || normalizedVision.startsWith("ollama:");
+          const allowPaid = Boolean(args.allow_paid);
+
+          if (isLocalVision) {
+            const explicitVpsRam = Boolean(
+              (rawMap.VPS_RAM_MB ?? process.env.VPS_RAM_MB ?? "").trim(),
+            );
+            const isGcpTarget =
+              (rawMap.DEPLOY_TARGET ?? "").trim().toLowerCase() === "gcp" &&
+              Boolean((rawMap.GCE_MACHINE_TYPE ?? "").trim());
+            const ramCheck = evaluateOpenModelRamFailsafe({
+              repoDir,
+              model: normalizedVision,
+              target: isGcpTarget ? "gcp" : undefined,
+              allowPaid,
+            });
+            if (!ramCheck.allowed && (explicitVpsRam || isGcpTarget || Boolean(args.auto_install))) {
+              throw new OpenModelRamFailsafeError(ramCheck);
+            }
+          }
+
+          const configured = configureComputerUse({
+            repoDir,
+            enabled: true,
+            visionEngine: visionRaw,
+            maxSteps: typeof args.max_steps === "number" ? args.max_steps : undefined,
+            autoInstall: Boolean(args.auto_install),
+            allowPaid,
+            dryRun: Boolean(args.dry_run),
+          });
+          return mcpTextResult(configured);
+        }
+
+        if (act === "run") {
+          if (!urlArg) {
+            throw new Error(
+              "Provide `url` (e.g. 'https://portal.example.com') when calling `liftoff_computer_use` with action: 'run'.",
+            );
+          }
+          fs.mkdirSync(config.dataDir, { recursive: true });
+          const storage = createStorageAdapter(config);
+          const dbPath = path.join(config.dataDir, "agent.db");
+          if (storage.kind !== "none") {
+            await syncDatabaseFromStorage(dbPath, storage);
+          }
+          const res = await runComputerUseAgent({
+            repoDir,
+            dbPath,
+            storage,
+            initialUrl: urlArg,
+            goal: typeof args.goal === "string" ? args.goal : undefined,
+            visionEngine:
+              typeof args.vision === "string" && args.vision.trim()
+                ? normalizeComputerUseVisionEngine(args.vision)
+                : config.computerUse.visionEngine,
+            maxSteps:
+              typeof args.max_steps === "number"
+                ? args.max_steps
+                : config.computerUse.maxSteps,
+            dryRun: Boolean(args.dry_run),
+          });
+          syncedCache.delete(`${repoDir}::${config.slug}`);
+          return mcpTextResult(res);
+        }
+
+        throw new Error(`Unsupported action "${act}" for liftoff_computer_use.`);
+      } catch (err) {
+        if (err instanceof OpenModelRamFailsafeError) {
+          return mcpTextResult({
+            blocked: true,
+            error: err.message,
+            ramFailsafe: err.check,
+          });
+        }
+        throw err;
+      }
+    }
+
+    if (toolName === "liftoff_swarm") {
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfgFile = path.join(repoDir, "agent.config.env");
+      const rawMap = fs.existsSync(cfgFile)
+        ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
+        : {};
+      const config = loadConfig({
+        ...rawMap,
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: rawMap.AGENT_DATA_DIR || path.join(repoDir, ".agent-data"),
+      });
+
+      const res = await runBoundedMapReduceSwarm({
+        config,
+        itemsFilePath: typeof args.items_file === "string" ? args.items_file : undefined,
+        urls: Array.isArray(args.urls)
+          ? args.urls.map((u) => String(u).trim()).filter(Boolean)
+          : undefined,
+        syntheticCount: typeof args.count === "number" ? args.count : undefined,
+        concurrency: typeof args.concurrency === "number" ? args.concurrency : undefined,
+        judgeModel: typeof args.judge === "string" ? args.judge : undefined,
+        judgeThreshold: typeof args.threshold === "number" ? args.threshold : undefined,
+        force: Boolean(args.force),
         dryRun: Boolean(args.dry_run),
       });
-      return mcpTextResult(configured);
+      syncedCache.delete(`${repoDir}::${config.slug}`);
+      return mcpTextResult(res);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

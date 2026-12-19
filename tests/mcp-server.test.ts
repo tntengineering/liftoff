@@ -141,7 +141,7 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         ctx,
       );
       const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools;
-      assert.equal(tools.length, 20);
+      assert.equal(tools.length, 22);
       assert.ok(tools.some((t) => t.name === "liftoff_manage_accounts"));
       assert.ok(tools.some((t) => t.name === "liftoff_configure_agent"));
       assert.ok(tools.some((t) => t.name === "liftoff_deploy_cloud"));
@@ -154,6 +154,8 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
       assert.ok(tools.some((t) => t.name === "liftoff_token_saver"));
       assert.ok(tools.some((t) => t.name === "liftoff_teamwork"));
       assert.ok(tools.some((t) => t.name === "liftoff_configure_judge"));
+      assert.ok(tools.some((t) => t.name === "liftoff_computer_use"));
+      assert.ok(tools.some((t) => t.name === "liftoff_swarm"));
 
       // 3. liftoff_get_briefing (auto-discovers eng-desk from Home dir & syncs bucket SQLite!)
       const briefRes = await handleMcpJsonRpcMessage(
@@ -308,6 +310,93 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         ((cfgSaveRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
       ) as { scheduleSummary: string };
       assert.ok(cfgSavePayload.scheduleSummary.toLowerCase().includes("7:30"));
+
+      // 8. Computer-Use sandbox check + dry-run session via MCP (`liftoff_computer_use`)
+      const cuCheckRes = await handleMcpJsonRpcMessage(
+        {
+          jsonrpc: "2.0",
+          id: 11,
+          method: "tools/call",
+          params: {
+            name: "liftoff_computer_use",
+            arguments: { action: "check" },
+          },
+        },
+        ctx,
+      );
+      assert.ok(!(cuCheckRes?.result as { isError?: boolean }).isError);
+      const cuCheckPayload = JSON.parse(
+        ((cuCheckRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
+      ) as {
+        agent: string;
+        sandbox: { xvfbAvailable: boolean; displayArgs: string[] };
+      };
+      assert.equal(cuCheckPayload.agent, "eng-desk");
+      assert.equal(typeof cuCheckPayload.sandbox.xvfbAvailable, "boolean");
+      assert.ok(cuCheckPayload.sandbox.displayArgs.includes("--auto-servernum"));
+
+      const cuRunRes = await handleMcpJsonRpcMessage(
+        {
+          jsonrpc: "2.0",
+          id: 12,
+          method: "tools/call",
+          params: {
+            name: "liftoff_computer_use",
+            arguments: {
+              action: "run",
+              url: "https://portal.example.com/campaigns",
+              goal: "Inspect active campaign status in read-only mode",
+              dry_run: true,
+            },
+          },
+        },
+        ctx,
+      );
+      assert.ok(!(cuRunRes?.result as { isError?: boolean }).isError);
+      const cuRunPayload = JSON.parse(
+        ((cuRunRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
+      ) as {
+        status: string;
+        displayServer: string;
+        initialUrl: string;
+      };
+      assert.equal(cuRunPayload.status, "completed");
+      assert.equal(cuRunPayload.displayServer, "simulated");
+      assert.equal(cuRunPayload.initialUrl, "https://portal.example.com/campaigns");
+
+      // 9. Bounded Map-Reduce Swarm via MCP (`liftoff_swarm`)
+      const swarmRes = await handleMcpJsonRpcMessage(
+        {
+          jsonrpc: "2.0",
+          id: 13,
+          method: "tools/call",
+          params: {
+            name: "liftoff_swarm",
+            arguments: {
+              count: 20,
+              concurrency: 10,
+              judge: "gemini-decision-2",
+              dry_run: true,
+            },
+          },
+        },
+        ctx,
+      );
+      assert.ok(!(swarmRes?.result as { isError?: boolean }).isError);
+      const swarmPayload = JSON.parse(
+        ((swarmRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
+      ) as {
+        status: string;
+        itemsTotal: number;
+        concurrency: number;
+        peakActiveWorkers: number;
+        judgeModel: string;
+      };
+      assert.equal(swarmPayload.status, "completed");
+      assert.equal(swarmPayload.itemsTotal, 20);
+      assert.equal(swarmPayload.concurrency, 10);
+      assert.ok(swarmPayload.peakActiveWorkers <= 10 && swarmPayload.peakActiveWorkers >= 1);
+      assert.equal(swarmPayload.judgeModel, "gemini-decision-2");
     } finally {
       if (prevReg === undefined) {
         delete process.env.LIFTOFF_REGISTRY_PATH;

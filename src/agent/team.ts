@@ -11,6 +11,13 @@ import {
 } from "../storage/db.ts";
 import { type RawSignalItem, renderSignalPacket } from "./collector.ts";
 import { writeWorkspaceMemorySnapshot } from "./memory.ts";
+import {
+  evaluateWithSpecialtyJudge,
+  resolveSpecialtyJudgeDescriptor,
+  SPECIALTY_JUDGE_CATALOG,
+  type SpecialtyJudgeDescriptor,
+  type SpecialtyJudgeVerdict,
+} from "./specialty-judges.ts";
 
 export type RoleCliSetting = CliProvider | "inherit";
 
@@ -64,6 +71,7 @@ interface ReviewerVerdict {
   approved: boolean;
   verdict_summary: string;
   required_fixes: string[];
+  specialtyVerdict?: SpecialtyJudgeVerdict;
 }
 
 export const ORCHESTRATOR_PLAN_SCHEMA: JsonSchema = {
@@ -294,11 +302,57 @@ export function removeTeamRole(repoDir: string, roleName: string): TeamConfigSpe
   return spec;
 }
 
+const STANDARD_CLI_MODEL_PREFIX_RE =
+  /^(?:claude-|sonnet|opus|haiku|gpt-|o[134](?:-|$)|codex|gemini-(?:1|2\.[05]|3|pro|flash)|grok-|muse-)/i;
+
+export function resolveTeamReviewerSpecialtyJudge(
+  config: AgentConfig,
+  spec: TeamConfigSpec,
+): SpecialtyJudgeDescriptor | null {
+  const reviewerModel = spec.reviewer.model?.trim() ?? "";
+  const configuredJudgeModel = config.judge?.model?.trim() ?? "";
+
+  if (reviewerModel) {
+    const desc = resolveSpecialtyJudgeDescriptor(reviewerModel);
+    const isBuiltIn = SPECIALTY_JUDGE_CATALOG.some((m) => m.id === desc.id);
+    const isExplicitOllama =
+      reviewerModel.toLowerCase().startsWith("ollama:") ||
+      (desc.provider === "ollama" && spec.reviewer.cli === "ollama");
+    const isWiredJudgeRole =
+      spec.reviewer.instructionsPath === "agent/workspace/roles/judge.md" ||
+      (configuredJudgeModel !== "" &&
+        desc.id === resolveSpecialtyJudgeDescriptor(configuredJudgeModel).id);
+    const isCustomHttpJudge =
+      desc.provider === "custom-http" &&
+      (Boolean(config.judge?.endpoint) ||
+        config.judge?.provider === "custom-http" ||
+        !STANDARD_CLI_MODEL_PREFIX_RE.test(reviewerModel));
+
+    if (isBuiltIn || isExplicitOllama || isWiredJudgeRole || isCustomHttpJudge) {
+      return desc;
+    }
+    return null;
+  }
+
+  if (configuredJudgeModel) {
+    return resolveSpecialtyJudgeDescriptor(configuredJudgeModel);
+  }
+
+  return null;
+}
+
 export function getUniqueTeamClis(config: AgentConfig, spec: TeamConfigSpec): CliProvider[] {
-  const clis = new Set<CliProvider>([
-    resolveRoleCli(spec.orchestrator, config.cli),
-    resolveRoleCli(spec.reviewer, config.cli),
-  ]);
+  const clis = new Set<CliProvider>([resolveRoleCli(spec.orchestrator, config.cli)]);
+  const reviewerJudge = resolveTeamReviewerSpecialtyJudge(config, spec);
+  const skipReviewerCliPreflight =
+    reviewerJudge !== null &&
+    (reviewerJudge.provider === "google-decisions" ||
+      reviewerJudge.provider === "typesafe-jev" ||
+      reviewerJudge.provider === "custom-http");
+
+  if (!skipReviewerCliPreflight) {
+    clis.add(resolveRoleCli(spec.reviewer, config.cli));
+  }
   for (const worker of Object.values(getActiveImplementers(spec))) {
     clis.add(resolveRoleCli(worker, config.cli));
   }
@@ -412,6 +466,7 @@ export async function runMultiAgentTeam(opts: {
 
   const orchestratorCli = resolveRoleCli(teamSpec.orchestrator, config.cli);
   const reviewerCli = resolveRoleCli(teamSpec.reviewer, config.cli);
+  const reviewerSpecialtyJudge = resolveTeamReviewerSpecialtyJudge(config, teamSpec);
   const activeImplementers = getActiveImplementers(teamSpec);
   const availableRoles = Object.keys(activeImplementers);
   if (availableRoles.length === 0) {
@@ -622,21 +677,84 @@ export async function runMultiAgentTeam(opts: {
         }
         currentDeliverable = deliverable;
 
-        // Independent QA Reviewer Pass (strictly read-only)
+        // Independent QA Reviewer Pass (strictly read-only; routes to Specialty Judge when configured)
         const reviewCacheKey = `team-review:${sig.id}:r${round}`;
+        const judgeThreshold = config.judge?.threshold ?? 0.75;
         const reviewInputHash = sha256Hex(
-          canonicalJson({
-            cli: reviewerCli,
-            rubric: effectiveRubric,
-            planned,
-            deliverable,
-            signal: sig,
-          }),
+          canonicalJson(
+            reviewerSpecialtyJudge
+              ? {
+                  specialtyJudge: reviewerSpecialtyJudge.id,
+                  threshold: judgeThreshold,
+                  rubric: effectiveRubric,
+                  planned,
+                  deliverable,
+                  signal: sig,
+                }
+              : {
+                  cli: reviewerCli,
+                  rubric: effectiveRubric,
+                  planned,
+                  deliverable,
+                  signal: sig,
+                },
+          ),
         );
 
         let verdict = db.getCachedStep<ReviewerVerdict>(reviewCacheKey, reviewInputHash);
         if (verdict) {
           cacheHits += 1;
+        } else if (reviewerSpecialtyJudge) {
+          const bracketedCites = deliverable.citations
+            .map((c) => (c.startsWith("[") ? c : `[${c}]`))
+            .join(" ");
+          const candidateText = [
+            deliverable.deliverable_markdown,
+            `Summary: ${deliverable.summary}`,
+            `Next step: ${deliverable.next_step}`,
+            ...(bracketedCites ? [`Citations: ${bracketedCites}`] : []),
+          ].join("\n");
+
+          const sjVerdict = await evaluateWithSpecialtyJudge({
+            repoDir: config.repoDir,
+            model: reviewerSpecialtyJudge.id,
+            rubric: `${effectiveRubric}\n\nObjective: ${planned.objective}\nAcceptance Criteria: ${planned.acceptance_criteria}`,
+            candidateText,
+            threshold: judgeThreshold,
+            endpoint: config.judge?.endpoint,
+            dryRun:
+              reviewerSpecialtyJudge.provider === "ollama" &&
+              config.cli === "mock" &&
+              !process.env.OLLAMA_HOST,
+          });
+          evaluatedCount += 1;
+
+          verdict = {
+            approved: sjVerdict.verdict === "pass",
+            verdict_summary: `${sjVerdict.rationale} (model=${sjVerdict.model}, verdict=${sjVerdict.verdict}, confidence=${Math.round(sjVerdict.confidence * 100)}%)`,
+            required_fixes:
+              sjVerdict.verdict === "pass"
+                ? []
+                : [
+                    `Address specialty judge (${sjVerdict.model}) ${sjVerdict.verdict} finding: ${sjVerdict.rationale}`,
+                  ],
+            specialtyVerdict: sjVerdict,
+          };
+
+          const invalidCites = deliverable.citations.filter((c) => !validEvidenceIds.has(c));
+          if (invalidCites.length > 0) {
+            verdict = {
+              approved: false,
+              verdict_summary: `Rejected invalid citation(s): ${invalidCites.join(", ")}`,
+              required_fixes: [
+                ...(verdict.required_fixes ?? []),
+                `Remove non-existent citation ID(s) ${JSON.stringify(invalidCites)}; allowed IDs: ${JSON.stringify([...validEvidenceIds])}`,
+              ],
+              specialtyVerdict: sjVerdict,
+            };
+          }
+
+          db.setCachedStep(reviewCacheKey, reviewInputHash, verdict);
         } else {
           const reviewPrompt = [
             reviewerInstructions,
@@ -694,7 +812,9 @@ export async function runMultiAgentTeam(opts: {
       const override = latestOverrideByItem.get(sig.id);
       const priority =
         (override?.priority as AgentItemRecord["priority"] | undefined) ?? planned.priority;
-      const actionRequired = override?.actionRequired ?? planned.action_required;
+      const escalatedByJudge = currentVerdict.specialtyVerdict?.verdict === "fail";
+      const actionRequired =
+        override?.actionRequired ?? (planned.action_required || escalatedByJudge);
       const owner = override?.owner || planned.owner || sig.ownerHint || "unassigned";
 
       const teamTrace: TeamExecutionTrace = {
@@ -725,6 +845,7 @@ export async function runMultiAgentTeam(opts: {
         raw: {
           ...(sig as unknown as Record<string, unknown>),
           teamTrace,
+          ...(currentVerdict.specialtyVerdict ? { judge: currentVerdict.specialtyVerdict } : {}),
         },
         updatedAt: sig.updatedAt,
       };
@@ -734,10 +855,11 @@ export async function runMultiAgentTeam(opts: {
   const approvedCount = items.filter(
     (i) => (i.raw.teamTrace as TeamExecutionTrace | undefined)?.reviewerApproved,
   ).length;
+  const reviewerBadge = reviewerSpecialtyJudge ? reviewerSpecialtyJudge.id : reviewerCli;
   const executiveSummary = [
     (plan.executive_plan ?? "").trim(),
     "",
-    `Team Trace: Orchestrator (${orchestratorCli}) -> ${items.length} specialist task(s) -> QA Reviewer (${reviewerCli}: ${approvedCount}/${items.length} approved, ${revisionsTriggered} revision pass(es)).`,
+    `Team Trace: Orchestrator (${orchestratorCli}) -> ${items.length} specialist task(s) -> QA Reviewer (${reviewerBadge}: ${approvedCount}/${items.length} approved, ${revisionsTriggered} revision pass(es)).`,
   ].join("\n");
 
   return {

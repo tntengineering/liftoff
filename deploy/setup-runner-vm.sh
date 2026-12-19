@@ -33,6 +33,8 @@ AGENT_CLI="${AGENT_CLI:-claude}"
 AGENT_MODEL="${AGENT_MODEL:-}"
 AGENT_MODE="${AGENT_MODE:-hybrid}"
 AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}"
+COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED:-false}"
+COMPUTER_USE_VISION="${COMPUTER_USE_VISION:-}"
 AGENT_TIMEZONE="${AGENT_TIMEZONE:-America/New_York}"
 SCHEDULE="${AGENT_SCHEDULE_ONCALENDAR:-*-*-* 07:07:00 America/New_York}"
 POLL_SCHEDULE="${AGENT_POLL_ONCALENDAR:-Mon..Fri *-*-* 08..18:00/15:00 America/New_York}"
@@ -142,7 +144,24 @@ if [[ -n "${GITHUB_REPO:-}" && "${GITHUB_REPO}" != "your-org/your-agent-repo" ]]
   rm -rf "${TMP_BOOT}"
 fi
 
-# Install runner wrapper script (works both with Artifact Registry image alone — zero GitHub — and with optional Git checkout)
+# Optional Computer-Use headless browser sandbox (Xvfb + Chromium + Playwright + optional local vision model)
+if [[ "${COMPUTER_USE_ENABLED}" == "true" ]]; then
+  CU_ARGS=()
+  if [[ "${COMPUTER_USE_VISION}" == "qwen2.5-vl:3b" || "${COMPUTER_USE_VISION}" == "qwen2.5vl:3b" || "${COMPUTER_USE_VISION}" == ollama:* ]]; then
+    CU_ARGS+=("--with-vision-model" "--vision-model" "${COMPUTER_USE_VISION}")
+  fi
+  if [[ "${AGENT_BILLING_FAILSAFE:-}" == "allow-paid" ]]; then
+    CU_ARGS+=("--allow-paid")
+  fi
+  for cu_installer in "${APP_DIR}/deploy/install-computer-use.sh" "${BASE_DIR}/repo/deploy/install-computer-use.sh" "$(dirname "$0")/install-computer-use.sh"; do
+    if [[ -f "${cu_installer}" ]]; then
+      bash "${cu_installer}" ${CU_ARGS[@]+"${CU_ARGS[@]}"}
+      break
+    fi
+  done
+fi
+
+# Install runner wrapper script (works both with Artifact Registry image alone - zero GitHub - and with optional Git checkout)
 for candidate in "${APP_DIR}/deploy/run-agent-vm.sh" "${BASE_DIR}/repo/deploy/run-agent-vm.sh" "/var/lib/google/startup-scripts/run-agent-vm.sh"; do
   if [[ -f "${candidate}" ]]; then
     install -m 0755 "${candidate}" "/usr/local/bin/${AGENT_SLUG}-run"
@@ -158,6 +177,8 @@ AGENT_CLI=${AGENT_CLI}
 AGENT_MODEL=${AGENT_MODEL}
 AGENT_MODE=${AGENT_MODE}
 AGENT_SANDBOX=${AGENT_SANDBOX}
+COMPUTER_USE_ENABLED=${COMPUTER_USE_ENABLED}
+COMPUTER_USE_VISION=${COMPUTER_USE_VISION}
 AGENT_MEMORY_ENABLED=${AGENT_MEMORY_ENABLED:-true}
 AGENT_SELF_IMPROVE_MODE=${AGENT_SELF_IMPROVE_MODE:-propose}
 AGENT_TIMEZONE=${AGENT_TIMEZONE}

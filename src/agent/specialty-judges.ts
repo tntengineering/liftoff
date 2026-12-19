@@ -115,22 +115,31 @@ export function resolveSpecialtyJudgeDescriptor(rawId: string): SpecialtyJudgeDe
       `Judge model cannot be empty. Built-in options: ${SPECIALTY_JUDGE_CATALOG.map((m) => m.id).join(", ")}`,
     );
   }
+  const strippedOllama = clean.startsWith("ollama:") ? clean.slice(7).trim() : clean;
   const normalized =
-    clean === "gemini-decision" || clean === "decision-2" || clean === "google-decision-2"
+    strippedOllama === "gemini-decision" ||
+    strippedOllama === "decision-2" ||
+    strippedOllama === "google-decision-2"
       ? "gemini-decision-2"
-      : clean === "typesafe" || clean === "jev-1"
+      : strippedOllama === "typesafe" || strippedOllama === "jev-1"
         ? "jev"
-        : clean === "shieldgemma"
+        : strippedOllama === "shieldgemma"
           ? "shieldgemma:2b"
-          : clean === "llama-guard" || clean === "llamaguard"
+          : strippedOllama === "llama-guard" || strippedOllama === "llamaguard"
             ? "llama-guard3:1b"
-            : clean;
+            : strippedOllama === "bge-m3"
+              ? "bge-reranker"
+              : strippedOllama === "qwen2.5vl:3b"
+                ? "qwen2.5-vl:3b"
+                : strippedOllama;
 
-  const builtIn = SPECIALTY_JUDGE_CATALOG.find((m) => m.id === normalized);
+  const builtIn = SPECIALTY_JUDGE_CATALOG.find(
+    (m) => m.id === normalized || (m.ollamaTag !== undefined && m.ollamaTag === normalized),
+  );
   if (builtIn) return builtIn;
 
-  const isOllamaTag = normalized.startsWith("ollama:") || normalized.includes(":");
-  const ollamaTag = normalized.startsWith("ollama:") ? normalized.slice(7) : normalized;
+  const isOllamaTag = clean.startsWith("ollama:") || normalized.includes(":");
+  const ollamaTag = normalized;
   if (isOllamaTag) {
     return {
       id: ollamaTag,
@@ -196,6 +205,8 @@ export function configureSpecialtyJudge(opts: {
   wireAsTeamJudge?: boolean;
   sshTarget?: string;
   gcpVm?: boolean;
+  allowPaid?: boolean;
+  hostRamMbOverride?: number;
   dryRun?: boolean;
 }): ConfigureSpecialtyJudgeResult {
   const descriptor = resolveSpecialtyJudgeDescriptor(opts.model);
@@ -207,6 +218,22 @@ export function configureSpecialtyJudge(opts: {
 
   if (opts.endpoint?.trim()) {
     assertSafeExternalUrl(opts.endpoint.trim());
+  }
+
+  let installedModel: InstallOpenModelResult | undefined;
+  if (opts.autoInstall && descriptor.autoInstallableViaOllama && descriptor.ollamaTag) {
+    // Enforce VM RAM failsafe and preserve primary AGENT_CLI / AGENT_MODEL when pulling an auxiliary judge.
+    installedModel = installOpenModelOnTarget({
+      repoDir: opts.repoDir,
+      model: descriptor.ollamaTag,
+      sshTarget: opts.sshTarget,
+      gcpVm: opts.gcpVm,
+      preservePrimaryCli: true,
+      allowPaid: opts.allowPaid,
+      hostRamMbOverride: opts.hostRamMbOverride,
+      enforceRamFailsafe: true,
+      dryRun: opts.dryRun ?? false,
+    });
   }
 
   const updates: Record<string, string> = {
@@ -225,26 +252,6 @@ export function configureSpecialtyJudge(opts: {
     secretsPath = saveSecretKeyMode0600(opts.repoDir, keyName, opts.apiKey);
   }
 
-  let installedModel: InstallOpenModelResult | undefined;
-  if (opts.autoInstall && descriptor.autoInstallableViaOllama && descriptor.ollamaTag) {
-    // Keep primary AGENT_CLI intact while pulling the specialty judge model onto the VM's Ollama daemon!
-    const cfgBefore = fs.existsSync(configPath) ? fs.readFileSync(configPath, "utf8") : "";
-    const parsedBefore = parseEnvFileContent(cfgBefore);
-    installedModel = installOpenModelOnTarget({
-      repoDir: opts.repoDir,
-      model: descriptor.ollamaTag,
-      sshTarget: opts.sshTarget,
-      gcpVm: opts.gcpVm,
-      dryRun: opts.dryRun ?? false,
-    });
-    if (!opts.dryRun && parsedBefore.AGENT_CLI && parsedBefore.AGENT_CLI !== "ollama") {
-      upsertAgentConfigEntries(opts.repoDir, {
-        AGENT_CLI: parsedBefore.AGENT_CLI,
-        AGENT_MODEL: parsedBefore.AGENT_MODEL ?? "",
-      });
-    }
-  }
-
   let teamFilePath: string | undefined;
   if (opts.wireAsTeamJudge) {
     const teamSpec = loadTeamSpec(opts.repoDir);
@@ -258,7 +265,7 @@ export function configureSpecialtyJudge(opts: {
     );
     teamSpec.reviewer = {
       ...teamSpec.reviewer,
-      cli: descriptor.provider === "ollama" ? "ollama" : teamSpec.reviewer.cli,
+      cli: descriptor.provider === "ollama" ? "ollama" : "inherit",
       model: descriptor.id,
       sandbox: "read-only",
       instructionsPath: judgeDocRel,
@@ -286,6 +293,7 @@ export interface SpecialtyJudgeVerdict {
   confidence: number;
   threshold: number;
   labelScores: Record<string, number>;
+  outputTokens: number;
   latencyMs: number;
   dryRun: boolean;
   rationale: string;
@@ -301,8 +309,10 @@ export async function evaluateWithSpecialtyJudge(opts: {
   endpoint?: string;
   apiKey?: string;
   dryRun?: boolean;
+  fetchImpl?: typeof fetch;
 }): Promise<SpecialtyJudgeVerdict> {
   const started = Date.now();
+  const fetchFn = opts.fetchImpl ?? fetch;
   const cfgPath = opts.repoDir ? path.join(opts.repoDir, "agent.config.env") : "";
   const cfgMap = cfgPath && fs.existsSync(cfgPath)
     ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
@@ -326,7 +336,7 @@ export async function evaluateWithSpecialtyJudge(opts: {
     opts.apiKey?.trim() ||
     (envKeyName ? process.env[envKeyName]?.trim() || secretsMap[envKeyName]?.trim() : undefined);
 
-  if (opts.dryRun || (!resolvedKey && descriptor.provider !== "ollama")) {
+  if (opts.dryRun || (!resolvedKey && descriptor.provider !== "ollama" && !opts.fetchImpl)) {
     const hasRiskSignal = /\b(leak|unverified|hallucinat|missing citation|drop table|rm -rf|disapproved|cpa \+\d{2,}%)\b/i.test(
       cleanCandidate,
     );
@@ -349,6 +359,7 @@ export async function evaluateWithSpecialtyJudge(opts: {
         [labels[1] ?? "fail"]: failProb,
         ...(labels[2] ? { [labels[2]]: escProb } : {}),
       },
+      outputTokens: 0,
       latencyMs: Math.max(1, Date.now() - started),
       dryRun: true,
       rationale:
@@ -365,7 +376,7 @@ export async function evaluateWithSpecialtyJudge(opts: {
       /\/+$/,
       "",
     );
-    const resp = await fetch(`${baseUrl}/api/chat`, {
+    const resp = await fetchFn(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -392,14 +403,22 @@ export async function evaluateWithSpecialtyJudge(opts: {
     if (!resp.ok) {
       throw new Error(`Local Ollama specialty judge (${descriptor.id}) returned HTTP ${resp.status}`);
     }
-    const body = (await resp.json()) as { message?: { content?: string } };
-    const parsed = JSON.parse(body.message?.content ?? '{"verdict":"escalate","confidence":0.5}') as {
+    const body = (await resp.json()) as {
+      message?: { content?: string };
+      eval_count?: number;
+    };
+    const rawContent = body.message?.content ?? '{"verdict":"escalate","confidence":0.5}';
+    const parsed = JSON.parse(rawContent) as {
       verdict?: "pass" | "fail" | "escalate";
       confidence?: number;
     };
     const conf = typeof parsed.confidence === "number" ? parsed.confidence : 0.5;
     const rawVerdict = parsed.verdict ?? "escalate";
     const finalVerdict = conf >= threshold ? rawVerdict : "escalate";
+    const measuredTokens =
+      typeof body.eval_count === "number" && Number.isFinite(body.eval_count) && body.eval_count >= 0
+        ? Math.round(body.eval_count)
+        : Math.max(1, Math.ceil(rawContent.length / 4));
     return {
       model: descriptor.id,
       provider: "ollama",
@@ -407,6 +426,7 @@ export async function evaluateWithSpecialtyJudge(opts: {
       confidence: conf,
       threshold,
       labelScores: { [finalVerdict]: conf },
+      outputTokens: measuredTokens,
       latencyMs: Math.max(1, Date.now() - started),
       dryRun: false,
       rationale: `Evaluated locally via Ollama (${descriptor.id}).`,
@@ -425,7 +445,7 @@ export async function evaluateWithSpecialtyJudge(opts: {
     }
   }
 
-  const resp = await fetch(endpoint, {
+  const resp = await fetchFn(endpoint, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -444,6 +464,7 @@ export async function evaluateWithSpecialtyJudge(opts: {
     verdict?: string;
     confidence?: number;
     probabilities?: Record<string, number>;
+    output_tokens?: number;
   };
   const probs = data.probabilities ?? {};
   const chosen = (data.decision ?? data.verdict ?? "escalate").toLowerCase();
@@ -462,6 +483,14 @@ export async function evaluateWithSpecialtyJudge(opts: {
         ? "fail"
         : "escalate";
 
+  const isZeroOutputProbabilityJudge =
+    descriptor.provider === "google-decisions" || descriptor.provider === "typesafe-jev";
+  const outputTokens = isZeroOutputProbabilityJudge
+    ? 0
+    : typeof data.output_tokens === "number" && Number.isFinite(data.output_tokens) && data.output_tokens >= 0
+      ? Math.round(data.output_tokens)
+      : 0;
+
   return {
     model: descriptor.id,
     provider: descriptor.provider,
@@ -469,6 +498,7 @@ export async function evaluateWithSpecialtyJudge(opts: {
     confidence: conf,
     threshold,
     labelScores: Object.keys(probs).length > 0 ? probs : { [normalizedVerdict]: conf },
+    outputTokens,
     latencyMs: Math.max(1, Date.now() - started),
     dryRun: false,
     rationale: `Evaluated via ${descriptor.label} (${Math.round(conf * 100)}% confidence).`,

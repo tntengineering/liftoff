@@ -70,7 +70,8 @@ export type StagedActionKind =
   | "slack_message"
   | "teams_message"
   | "webhook_post"
-  | "http_request";
+  | "http_request"
+  | "computer_use_action";
 
 export type StagedActionStatus = "pending" | "executed" | "failed" | "dismissed";
 

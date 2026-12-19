@@ -34,6 +34,11 @@ export type ExternalDbEngine =
   | "qdrant"
   | "mem0";
 export type TokenSaverMode = "off" | "lite" | "caveman" | "ultra";
+export type ComputerUseVisionEngineSetting =
+  | "claude"
+  | "gemini"
+  | "qwen2.5-vl:3b"
+  | `ollama:${string}`;
 export type UiAuthMode = "auto" | "iap" | "cloudflare-access" | "token";
 
 export interface AgentConfig {
@@ -70,6 +75,17 @@ export interface AgentConfig {
   tokenSaver: {
     mode: TokenSaverMode;
     terseAlerts: boolean;
+  };
+  judge: {
+    model?: string;
+    provider?: string;
+    endpoint?: string;
+    threshold: number;
+  };
+  computerUse: {
+    enabled: boolean;
+    visionEngine: ComputerUseVisionEngineSetting;
+    maxSteps: number;
   };
   repoDir: string;
   dataDir: string;
@@ -188,6 +204,9 @@ const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_JUDGE_PROVIDER",
   "AGENT_JUDGE_ENDPOINT",
   "AGENT_JUDGE_THRESHOLD",
+  "COMPUTER_USE_ENABLED",
+  "COMPUTER_USE_VISION",
+  "COMPUTER_USE_MAX_STEPS",
   "TURSO_DATABASE_URL",
   "UI_ENABLED",
   "PORT",
@@ -525,6 +544,30 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   );
   const terseAlerts = parseBool(env.AGENT_TERSE_ALERTS, false);
 
+  const judgeThresholdRaw = Number.parseFloat(nonEmpty(env.AGENT_JUDGE_THRESHOLD) ?? "0.75");
+  const judgeThreshold = Number.isFinite(judgeThresholdRaw)
+    ? Math.min(0.99, Math.max(0.05, Math.round(judgeThresholdRaw * 1000) / 1000))
+    : 0.75;
+
+  const computerUseEnabled = parseBool(env.COMPUTER_USE_ENABLED, false);
+  const rawVision = nonEmpty(env.COMPUTER_USE_VISION)?.toLowerCase();
+  let computerUseVision: ComputerUseVisionEngineSetting = "qwen2.5-vl:3b";
+  if (rawVision === "claude") {
+    computerUseVision = "claude";
+  } else if (rawVision === "gemini") {
+    computerUseVision = "gemini";
+  } else if (rawVision === "qwen2.5-vl:3b" || rawVision === "qwen2.5vl:3b") {
+    computerUseVision = "qwen2.5-vl:3b";
+  } else if (rawVision?.startsWith("ollama:")) {
+    computerUseVision = rawVision as `ollama:${string}`;
+  } else if (rawVision) {
+    computerUseVision = `ollama:${rawVision}`;
+  }
+  const maxStepsRaw = Number.parseInt(nonEmpty(env.COMPUTER_USE_MAX_STEPS) ?? "8", 10);
+  const computerUseMaxSteps = Number.isFinite(maxStepsRaw)
+    ? Math.min(25, Math.max(1, maxStepsRaw))
+    : 8;
+
   const adminEmails = new Set<string>();
   for (const entry of (env.UI_ADMIN_EMAILS ?? "").split(",")) {
     const norm = normalizeEmail(entry);
@@ -574,6 +617,17 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     tokenSaver: {
       mode: tokenSaverMode,
       terseAlerts,
+    },
+    judge: {
+      model: nonEmpty(env.AGENT_JUDGE_MODEL),
+      provider: nonEmpty(env.AGENT_JUDGE_PROVIDER),
+      endpoint: nonEmpty(env.AGENT_JUDGE_ENDPOINT),
+      threshold: judgeThreshold,
+    },
+    computerUse: {
+      enabled: computerUseEnabled,
+      visionEngine: computerUseVision,
+      maxSteps: computerUseMaxSteps,
     },
     repoDir,
     dataDir,

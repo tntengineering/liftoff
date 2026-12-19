@@ -3,7 +3,9 @@
 set -euo pipefail
 
 MODEL="${1:-${AGENT_MODEL:-qwen3:0.6b}}"
+MODEL="${MODEL#ollama:}"
 CONFIG_FILE=""
+PRESERVE_CLI="false"
 
 shift || true
 while [[ $# -gt 0 ]]; do
@@ -11,6 +13,10 @@ while [[ $# -gt 0 ]]; do
     --config)
       CONFIG_FILE="$2"
       shift 2
+      ;;
+    --preserve-cli)
+      PRESERVE_CLI="true"
+      shift
       ;;
     *)
       echo "Unknown option: $1" >&2
@@ -20,7 +26,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "${MODEL}" ]]; then
-  echo "Usage: ./deploy/install-open-model.sh <model:tag> [--config agent.config.env]" >&2
+  echo "Usage: ./deploy/install-open-model.sh <model:tag> [--config agent.config.env] [--preserve-cli]" >&2
   exit 1
 fi
 
@@ -82,17 +88,20 @@ if [[ -n "${CONFIG_FILE}" && -f "${CONFIG_FILE}" ]] && command -v node >/dev/nul
     const fs = require("fs");
     const file = process.argv[1];
     const model = process.argv[2];
+    const preserveCli = process.argv[3] === "true";
     let text = fs.readFileSync(file, "utf8");
     const setKey = (k, v) => {
       const line = `${k}="${v}"`;
       const re = new RegExp(`^#?\\s*${k}=.*$`, "m");
       text = re.test(text) ? text.replace(re, line) : `${text.trimEnd()}\n${line}\n`;
     };
-    setKey("AGENT_CLI", "ollama");
-    setKey("AGENT_MODEL", model);
+    if (!preserveCli) {
+      setKey("AGENT_CLI", "ollama");
+      setKey("AGENT_MODEL", model);
+    }
     setKey("OLLAMA_HOST", "http://127.0.0.1:11434");
     fs.writeFileSync(file, text, "utf8");
-  ' "${CONFIG_FILE}" "${MODEL}"
+  ' "${CONFIG_FILE}" "${MODEL}" "${PRESERVE_CLI}"
 fi
 
 echo "==> Ready: open-weight model '${MODEL}' installed on 127.0.0.1:11434 (0 public ports)."

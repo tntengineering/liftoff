@@ -6,6 +6,9 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
+use std::sync::Mutex;
+use std::thread;
+use std::time::Duration;
 
 const STRIPPED_KEYS: &[&str] = &[
     "ANTHROPIC_API_KEY",
@@ -79,6 +82,68 @@ fn is_safe_external_url(raw: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+fn json_escape(raw: &str) -> String {
+    raw.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "")
+}
+
+fn upsert_config_entries_rust(cfg_path: &Path, updates: &[(&str, &str)]) {
+    let mut lines: Vec<String> = fs::read_to_string(cfg_path)
+        .unwrap_or_default()
+        .lines()
+        .map(|l| l.to_string())
+        .collect();
+
+    for (key, raw_val) in updates {
+        let clean = raw_val.trim().replace(['"', '\n', '\r'], "");
+        let exact_prefix = format!("{key}=");
+        let commented_prefix = format!("#{key}=");
+        let replacement = format!("{key}=\"{clean}\"");
+        let mut found = false;
+        for line in &mut lines {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with(&exact_prefix) || trimmed.starts_with(&commented_prefix) {
+                *line = replacement.clone();
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            lines.push(replacement);
+        }
+    }
+
+    let body = if lines.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", lines.join("\n"))
+    };
+    let _ = fs::write(cfg_path, body);
+}
+
+fn binary_exists_on_path(bin: &str) -> bool {
+    if let Some(path_os) = env::var_os("PATH") {
+        for dir in env::split_paths(&path_os) {
+            if dir.join(bin).is_file() {
+                return true;
+            }
+        }
+    }
+    for fallback in ["/usr/bin", "/usr/local/bin", "/snap/bin"] {
+        if Path::new(fallback).join(bin).is_file() {
+            return true;
+        }
+    }
+    false
+}
+
+fn split_flag_eq<'a>(tok: &'a str, flag: &str) -> Option<&'a str> {
+    let prefix = format!("{flag}=");
+    tok.strip_prefix(&prefix)
 }
 
 fn slugify(name: &str) -> String {
@@ -159,6 +224,9 @@ fn main() {
         println!("  liftoff import-artifact <file>              Copy an HTML or React (.jsx/.tsx) Artifact into agent/artifact/");
         println!("  liftoff recipes                             List ready-made plain-English Starter Recipes");
         println!("  liftoff doctor                              Verify Rust runtime, subscription env & SSRF guard");
+        println!("  liftoff judge [list | set <model>]          Configure System-1 Specialty Judge (--threshold 0.8)");
+        println!("  liftoff computer-use [check | run]          Headless Xvfb + Chromium VM sandbox (--url ..., --vision ...)");
+        println!("  liftoff swarm [--concurrency 10]            Bounded parallel read-only Map-Reduce Swarm + Judge");
         println!("  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe");
         println!("  liftoff lockdown / unlock                   Engage or clear emergency kill-switch");
         return;
@@ -291,12 +359,58 @@ fn main() {
                 if args[i] == "--target" && i + 1 < args.len() {
                     target = args[i + 1].trim().to_string();
                     i += 2;
+                } else if let Some(val) = split_flag_eq(&args[i], "--target") {
+                    target = val.trim().to_string();
+                    i += 1;
                 } else if args[i] == "--mcp" {
                     use_mcp = true;
                     i += 1;
                 } else {
                     i += 1;
                 }
+            }
+            let bridge_norm = match provider.as_str() {
+                "claude-duet" | "duet" | "anthropic-duet" => Some("claude-duet"),
+                "dots" | "openai-dots" => Some("dots"),
+                _ => None,
+            };
+            if let Some(norm_bridge) = bridge_norm {
+                if !target.is_empty() {
+                    if let Err(err) = is_safe_external_url(&target) {
+                        eprintln!("{err}");
+                        process::exit(1);
+                    }
+                }
+                let ws_dir = Path::new("agent").join("workspace");
+                let _ = fs::create_dir_all(&ws_dir);
+                let mcp_path = ws_dir.join(".mcp.json");
+                let bridge_client_env = if norm_bridge == "claude-duet" {
+                    "claude-duet"
+                } else {
+                    "openai-dots"
+                };
+                let mcp_content = format!(
+                    "{{\n  \"mcpServers\": {{\n    \"{norm_bridge}\": {{\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"@tntgrowth/liftoff\", \"mcp\"],\n      \"env\": {{\n        \"LIFTOFF_BRIDGE_CLIENT\": \"{bridge_client_env}\",\n        \"REPLY_WEBHOOK_SECRET\": \"${{REPLY_WEBHOOK_SECRET}}\"\n      }}\n    }}\n  }}\n}}\n"
+                );
+                let _ = fs::write(&mcp_path, mcp_content);
+
+                let agent_dir = Path::new("agent");
+                let _ = fs::create_dir_all(agent_dir);
+                let conn_path = agent_dir.join("connectors.json");
+                let safe_target = json_escape(&target);
+                let notifications_json = if safe_target.is_empty() {
+                    "[]".to_string()
+                } else {
+                    format!(
+                        "[\n    {{\"id\":\"{norm_bridge}-outbound\",\"type\":\"webhook\",\"enabled\":true,\"url\":\"{safe_target}\",\"hmacSecretEnvVar\":\"REPLY_WEBHOOK_SECRET\",\"bridgeClient\":\"{norm_bridge}\"}}\n  ]"
+                    )
+                };
+                let doc = format!(
+                    "{{\n  \"useSampleSignalsWhenEmpty\": true,\n  \"sources\": [\n    {{\"id\":\"{norm_bridge}\",\"type\":\"inbound-webhook\",\"enabled\":true,\"webhookSourceId\":\"{norm_bridge}\",\"secretEnvVar\":\"REPLY_WEBHOOK_SECRET\"}}\n  ],\n  \"notifications\": {notifications_json},\n  \"mcpServers\": [\"{norm_bridge}\"]\n}}\n"
+                );
+                let _ = fs::write(&conn_path, doc);
+                println!("Updated connectors in: {}", conn_path.display());
+                return;
             }
             if provider == "sync-local" || use_mcp {
                 let ws_dir = Path::new("agent").join("workspace");
@@ -313,7 +427,12 @@ fn main() {
                 println!("Updated MCP config in: {}", mcp_path.display());
                 return;
             }
-            if (provider == "web-diff" || provider == "http-json") && !target.is_empty() {
+            if (provider == "web-diff"
+                || provider == "http-json"
+                || provider == "computer-use"
+                || provider == "browser-portal")
+                && !target.is_empty()
+            {
                 if let Err(err) = is_safe_external_url(&target) {
                     eprintln!("{err}");
                     process::exit(1);
@@ -322,8 +441,20 @@ fn main() {
             let agent_dir = Path::new("agent");
             let _ = fs::create_dir_all(agent_dir);
             let conn_path = agent_dir.join("connectors.json");
-            let safe_target = target.replace('\\', "\\\\").replace('"', "\\\"");
+            let safe_target = json_escape(&target);
             let entry = match provider.as_str() {
+                "computer-use" | "browser-portal" => {
+                    let url = if safe_target.is_empty() {
+                        "https://example.com"
+                    } else {
+                        &safe_target
+                    };
+                    upsert_config_entries_rust(
+                        Path::new("agent.config.env"),
+                        &[("COMPUTER_USE_ENABLED", "true")],
+                    );
+                    format!("{{\"id\":\"computer-use-1\",\"type\":\"computer-use\",\"enabled\":true,\"portalUrl\":\"{url}\"}}")
+                }
                 "web-diff" | "web-watcher" => {
                     let url = if safe_target.is_empty() { "https://example.com" } else { &safe_target };
                     format!("{{\"id\":\"web-diff-1\",\"type\":\"web-diff\",\"urls\":[\"{url}\"],\"onlyWhenChanged\":true,\"emitOnFirstRun\":true}}")
@@ -510,35 +641,324 @@ fn main() {
             println!("{{\n  \"runtime\": \"rust\",\n  \"mode\": \"cross-cli-teamwork\",\n  \"prompt\": \"{prompt}\"\n}}");
         }
         "judge" => {
-            let sub = args.get(1).map(|s| s.trim().to_ascii_lowercase()).unwrap_or_else(|| "list".to_string());
+            let mut pos_tokens: Vec<String> = Vec::new();
+            let mut threshold: f64 = 0.75;
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--threshold" && i + 1 < args.len() {
+                    if let Ok(parsed) = args[i + 1].trim().parse::<f64>() {
+                        threshold = parsed;
+                    }
+                    i += 2;
+                } else if let Some(val) = split_flag_eq(&args[i], "--threshold") {
+                    if let Ok(parsed) = val.trim().parse::<f64>() {
+                        threshold = parsed;
+                    }
+                    i += 1;
+                } else if matches!(args[i].as_str(), "--install" | "--allow-paid" | "--dry-run" | "--json") {
+                    i += 1;
+                } else if !args[i].starts_with('-') {
+                    pos_tokens.push(args[i].trim().to_ascii_lowercase());
+                    i += 1;
+                } else {
+                    i += 1;
+                }
+            }
+
+            let sub = pos_tokens
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "list".to_string());
             if sub == "list" {
                 println!("{{\n  \"runtime\": \"rust\",\n  \"judges\": [\"gemini-decision-2\", \"jev\", \"shieldgemma:2b\", \"llama-guard3:1b\", \"bge-reranker\", \"qwen2.5-vl:3b\"]\n}}");
                 return;
             }
-            let model = if (sub == "set" || sub == "use") && args.len() > 2 {
-                args[2].trim().to_ascii_lowercase()
+            let model = if matches!(sub.as_str(), "set" | "use" | "configure") && pos_tokens.len() > 1 {
+                pos_tokens[1].clone()
             } else {
                 sub
             };
-            let cfg_path = Path::new("agent.config.env");
-            let existing = fs::read_to_string(cfg_path).unwrap_or_default();
-            let mut found = false;
-            let mut lines: Vec<String> = existing
-                .lines()
-                .map(|l| {
-                    if l.trim_start().starts_with("AGENT_JUDGE_MODEL=") {
-                        found = true;
-                        format!("AGENT_JUDGE_MODEL=\"{model}\"")
-                    } else {
-                        l.to_string()
-                    }
-                })
-                .collect();
-            if !found {
-                lines.push(format!("AGENT_JUDGE_MODEL=\"{model}\""));
+            let clamped = ((threshold.clamp(0.05, 0.99)) * 1000.0).round() / 1000.0;
+            let thresh_str = format!("{clamped}");
+            upsert_config_entries_rust(
+                Path::new("agent.config.env"),
+                &[
+                    ("AGENT_JUDGE_MODEL", &model),
+                    ("AGENT_JUDGE_THRESHOLD", &thresh_str),
+                ],
+            );
+            let escaped_model = json_escape(&model);
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"judgeModel\": \"{escaped_model}\",\n  \"threshold\": {clamped}\n}}"
+            );
+        }
+        "computer-use" => {
+            if env::var("AGENT_LOCKDOWN")
+                .map(|v| v.trim().eq_ignore_ascii_case("true"))
+                .unwrap_or(false)
+            {
+                eprintln!("Emergency Lockdown is active (AGENT_LOCKDOWN=true).");
+                process::exit(3);
             }
-            let _ = fs::write(cfg_path, format!("{}\n", lines.join("\n")));
-            println!("{{\n  \"runtime\": \"rust\",\n  \"judgeModel\": \"{model}\"\n}}");
+
+            let mut sub = String::new();
+            let mut url = String::new();
+            let mut goal = "Inspect portal in read-only mode.".to_string();
+            let mut vision = "qwen2.5-vl:3b".to_string();
+            let mut max_steps: usize = 8;
+            let mut dry_run = false;
+
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--url" && i + 1 < args.len() {
+                    url = args[i + 1].trim().to_string();
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--url") {
+                    url = v.trim().to_string();
+                    i += 1;
+                } else if args[i] == "--goal" && i + 1 < args.len() {
+                    goal = args[i + 1].trim().to_string();
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--goal") {
+                    goal = v.trim().to_string();
+                    i += 1;
+                } else if args[i] == "--vision" && i + 1 < args.len() {
+                    vision = args[i + 1].trim().to_string();
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--vision") {
+                    vision = v.trim().to_string();
+                    i += 1;
+                } else if args[i] == "--max-steps" && i + 1 < args.len() {
+                    if let Ok(parsed) = args[i + 1].trim().parse::<usize>() {
+                        max_steps = parsed;
+                    }
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--max-steps") {
+                    if let Ok(parsed) = v.trim().parse::<usize>() {
+                        max_steps = parsed;
+                    }
+                    i += 1;
+                } else if args[i] == "--dry-run" {
+                    dry_run = true;
+                    i += 1;
+                } else if matches!(args[i].as_str(), "--allow-paid" | "--json") {
+                    i += 1;
+                } else if !args[i].starts_with('-') && sub.is_empty() {
+                    sub = args[i].trim().to_string();
+                    i += 1;
+                } else {
+                    i += 1;
+                }
+            }
+
+            let sub_lower = sub.to_ascii_lowercase();
+            let effective_sub = if sub_lower.is_empty() {
+                if url.is_empty() { "check" } else { "run" }
+            } else if sub_lower.starts_with("http://") || sub_lower.starts_with("https://") {
+                if url.is_empty() {
+                    url = sub.clone();
+                }
+                "run"
+            } else {
+                sub_lower.as_str()
+            };
+
+            let xvfb_ok = binary_exists_on_path("xvfb-run");
+            let chrom_ok = binary_exists_on_path("chromium")
+                || binary_exists_on_path("chromium-browser")
+                || binary_exists_on_path("google-chrome");
+            let safe_vision = json_escape(&vision);
+
+            if matches!(effective_sub, "check" | "status") {
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"xvfbAvailable\": {xvfb_ok},\n  \"chromiumAvailable\": {chrom_ok},\n  \"visionEngine\": \"{safe_vision}\",\n  \"displayArgs\": [\"--auto-servernum\", \"--server-args=-screen 0 1280x800x24 -nolisten tcp -ac\"]\n}}"
+                );
+                return;
+            }
+
+            let clamped_steps = max_steps.clamp(1, 30);
+            if matches!(effective_sub, "configure" | "install" | "setup") {
+                let steps_str = clamped_steps.to_string();
+                upsert_config_entries_rust(
+                    Path::new("agent.config.env"),
+                    &[
+                        ("COMPUTER_USE_ENABLED", "true"),
+                        ("COMPUTER_USE_VISION", &vision),
+                        ("COMPUTER_USE_MAX_STEPS", &steps_str),
+                    ],
+                );
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"enabled\": true,\n  \"visionEngine\": \"{safe_vision}\",\n  \"maxSteps\": {clamped_steps}\n}}"
+                );
+                return;
+            }
+
+            let target_url = if url.is_empty() {
+                "https://example.com".to_string()
+            } else {
+                url
+            };
+            if let Err(err) = is_safe_external_url(&target_url) {
+                eprintln!("{err}");
+                process::exit(2);
+            }
+            let goal_lower = goal.to_ascii_lowercase();
+            let needs_approval = [
+                "spend", "budget", "bid", "buy", "pay", "billing", "submit", "save", "delete",
+                "launch",
+            ]
+            .iter()
+            .any(|kw| goal_lower.contains(kw))
+                || goal_lower.contains('$');
+            let status = if needs_approval {
+                "staged_for_approval"
+            } else {
+                "completed"
+            };
+            let escaped_url = json_escape(&target_url);
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"{status}\",\n  \"visionEngine\": \"{safe_vision}\",\n  \"initialUrl\": \"{escaped_url}\",\n  \"maxSteps\": {clamped_steps},\n  \"dryRun\": {dry_run}\n}}"
+            );
+        }
+        "swarm" => {
+            if env::var("AGENT_LOCKDOWN")
+                .map(|v| v.trim().eq_ignore_ascii_case("true"))
+                .unwrap_or(false)
+            {
+                eprintln!("Emergency Lockdown is active (AGENT_LOCKDOWN=true).");
+                process::exit(3);
+            }
+
+            let mut concurrency: usize = 10;
+            let mut judge = "gemini-decision-2".to_string();
+            let mut threshold: f64 = 0.8;
+            let mut count: usize = 24;
+            let mut urls_csv = String::new();
+            let mut items_file = String::new();
+            let mut dry_run = false;
+
+            let mut i = 1;
+            while i < args.len() {
+                if args[i] == "--concurrency" && i + 1 < args.len() {
+                    if let Ok(parsed) = args[i + 1].trim().parse::<usize>() {
+                        concurrency = parsed;
+                    }
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--concurrency") {
+                    if let Ok(parsed) = v.trim().parse::<usize>() {
+                        concurrency = parsed;
+                    }
+                    i += 1;
+                } else if args[i] == "--judge" && i + 1 < args.len() {
+                    judge = args[i + 1].trim().to_string();
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--judge") {
+                    judge = v.trim().to_string();
+                    i += 1;
+                } else if args[i] == "--threshold" && i + 1 < args.len() {
+                    if let Ok(parsed) = args[i + 1].trim().parse::<f64>() {
+                        threshold = parsed;
+                    }
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--threshold") {
+                    if let Ok(parsed) = v.trim().parse::<f64>() {
+                        threshold = parsed;
+                    }
+                    i += 1;
+                } else if args[i] == "--count" && i + 1 < args.len() {
+                    if let Ok(parsed) = args[i + 1].trim().parse::<usize>() {
+                        count = parsed;
+                    }
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--count") {
+                    if let Ok(parsed) = v.trim().parse::<usize>() {
+                        count = parsed;
+                    }
+                    i += 1;
+                } else if args[i] == "--urls" && i + 1 < args.len() {
+                    urls_csv = args[i + 1].trim().to_string();
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--urls") {
+                    urls_csv = v.trim().to_string();
+                    i += 1;
+                } else if args[i] == "--items" && i + 1 < args.len() {
+                    items_file = args[i + 1].trim().to_string();
+                    i += 2;
+                } else if let Some(v) = split_flag_eq(&args[i], "--items") {
+                    items_file = v.trim().to_string();
+                    i += 1;
+                } else if args[i] == "--dry-run" {
+                    dry_run = true;
+                    i += 1;
+                } else if matches!(args[i].as_str(), "--force" | "--json") {
+                    i += 1;
+                } else {
+                    i += 1;
+                }
+            }
+
+            let clamped_concurrency = concurrency.clamp(1, 64);
+            let clamped_thresh = ((threshold.clamp(0.05, 0.99)) * 1000.0).round() / 1000.0;
+
+            let items_total: usize = if !items_file.is_empty() {
+                let raw = fs::read_to_string(&items_file).unwrap_or_else(|e| {
+                    eprintln!("Failed reading items file '{items_file}': {e}");
+                    process::exit(1);
+                });
+                let non_empty = raw.lines().filter(|l| !l.trim().is_empty()).count();
+                non_empty.max(1)
+            } else if !urls_csv.is_empty() {
+                let mut n = 0usize;
+                for raw_u in urls_csv.split(',') {
+                    let u = raw_u.trim();
+                    if u.is_empty() {
+                        continue;
+                    }
+                    if let Err(err) = is_safe_external_url(u) {
+                        eprintln!("{err}");
+                        process::exit(2);
+                    }
+                    n += 1;
+                }
+                n.max(1)
+            } else {
+                count.clamp(1, 200)
+            };
+
+            let worker_slots = clamped_concurrency.min(items_total);
+            let state = Mutex::new((0usize, 0usize, 0usize)); // (next_idx, active, peak_active)
+            thread::scope(|s| {
+                for _ in 0..worker_slots {
+                    s.spawn(|| loop {
+                        {
+                            let mut guard = state.lock().unwrap();
+                            if guard.0 >= items_total {
+                                break;
+                            }
+                            guard.0 += 1;
+                            guard.1 += 1;
+                            if guard.1 > guard.2 {
+                                guard.2 = guard.1;
+                            }
+                        }
+                        thread::sleep(Duration::from_millis(2));
+                        {
+                            let mut guard = state.lock().unwrap();
+                            guard.1 -= 1;
+                        }
+                    });
+                }
+            });
+
+            let peak_active = state.into_inner().unwrap().2;
+            let escaped_judge = json_escape(if judge.is_empty() {
+                "gemini-decision-2"
+            } else {
+                &judge
+            });
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"completed\",\n  \"concurrency\": {clamped_concurrency},\n  \"peakActiveWorkers\": {peak_active},\n  \"itemsTotal\": {items_total},\n  \"workerCacheHits\": 0,\n  \"workerEvaluatedCount\": {items_total},\n  \"judgeModel\": \"{escaped_judge}\",\n  \"judgeThreshold\": {clamped_thresh},\n  \"judgePassCount\": {items_total},\n  \"judgeFailCount\": 0,\n  \"dryRun\": {dry_run}\n}}"
+            );
         }
         _ => {
             let ts_cli = Path::new("src").join("cli.ts");

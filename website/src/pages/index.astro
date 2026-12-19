@@ -240,13 +240,13 @@ const connectors = [
     search: "cloudflare r2 google cloud storage gcs s3 object bucket",
   },
   {
-    name: "Caveman Token-Saver",
+    name: "Built-in Token-Saver",
     category: "mcp",
     icon: "mcp",
     mode: "-65% to -75% tokens",
-    prompt: "Turn on Caveman token-saver mode so my Claude, Codex, and Gemini quotas last 3x longer.",
+    prompt: "Turn on built-in token-saving mode so my Claude, Codex, and Gemini quotas last 3x longer.",
     cmd: "liftoff token-saver caveman --install-skill",
-    search: "caveman token saver ultra lite compress subscription quota",
+    search: "caveman built in token saver ultra lite compress subscription quota",
   },
   {
     name: "Cross-CLI /teamwork",
@@ -292,6 +292,24 @@ const connectors = [
     prompt: "Auto-install ShieldGemma 2B or Qwen 2.5 VL on my cloud VM as a $0 local safety and landing-page judge.",
     cmd: "liftoff judge set shieldgemma:2b --install",
     search: "shieldgemma llama guard qwen vl vision computer use judge",
+  },
+  {
+    name: "Computer-Use Portals",
+    category: "inbound",
+    icon: "artifact",
+    mode: "read-only Xvfb + Chromium",
+    prompt: "Inspect my legacy ad or billing portal in a read-only headless browser and route any spend or form changes to Reply-to-Approve.",
+    cmd: 'liftoff computer-use run --url "https://portal.example.com" --vision qwen2.5-vl:3b',
+    search: "computer use headless chromium xvfb playwright browser portal vision qwen claude gemini",
+  },
+  {
+    name: "Map-Reduce Swarm",
+    category: "mcp",
+    icon: "mcp",
+    mode: "parallel workers + judge",
+    prompt: "Fan out 50 parallel read-only workers across my ad landing URLs with SQLite caching and score results with Gemini Decision 2.",
+    cmd: "liftoff swarm --concurrency 10 --judge gemini-decision-2",
+    search: "swarm map reduce parallel concurrency workers step cache gemini decision jev",
   },
 ];
 
@@ -537,7 +555,7 @@ try {
     <title>LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills</title>
     <meta
       name="description"
-      content="Open-source Node, Python, Go, and Rust runtime, persistent SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
+      content="Free, MIT-licensed runtime for running subscription or open-weight AI agents 24/7 on $0/mo cloud VMs with pluggable database memory, built-in token-saving mode, and an MCP server."
     />
     <link rel="canonical" href="https://tntengineering.github.io/liftoff/" />
     <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
@@ -548,7 +566,7 @@ try {
     <meta property="og:title" content="LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills" />
     <meta
       property="og:description"
-      content="Open-source Node, Python, Go, and Rust runtime, persistent SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
+      content="Free, MIT-licensed runtime for running subscription or open-weight AI agents 24/7 on $0/mo cloud VMs with pluggable database memory, built-in token-saving mode, and an MCP server."
     />
     <meta property="og:url" content="https://tntengineering.github.io/liftoff/" />
     <meta property="og:image" content="https://tntengineering.github.io/liftoff/og-preview.png?v=2" />
@@ -561,7 +579,7 @@ try {
     <meta name="twitter:title" content="LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills" />
     <meta
       name="twitter:description"
-      content="Open-source Node, Python, Go, and Rust runtime, persistent SQLite or Postgres memory, and MCP server for running 24/7 cloud AI agents on AWS, Azure, Google Cloud, DigitalOcean, Cloudflare, Linode, or Fly.io."
+      content="Free, MIT-licensed runtime for running subscription or open-weight AI agents 24/7 on $0/mo cloud VMs with pluggable database memory, built-in token-saving mode, and an MCP server."
     />
     <meta name="twitter:image" content="https://tntengineering.github.io/liftoff/og-preview.png?v=2" />
     <script is:inline>
@@ -993,8 +1011,32 @@ try {
         color: var(--inverse-fg);
       }
 
+      /* Outer elevation drafting ticks in ultrawide viewport margins (R-07 / R-19: inline SVG inset frame) */
+      .frame-rail-telemetry {
+        display: none;
+      }
+      @media (min-width: 1280px) {
+        .frame-rail-telemetry {
+          display: block;
+          position: fixed;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          pointer-events: none;
+          z-index: 0;
+        }
+      }
+      @media (min-width: 1280px) and (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .frame-rail-telemetry .frame-rail-ticks {
+          transform: translate3d(0, calc(var(--page-scroll, 0) * -36px), 0);
+          will-change: transform;
+        }
+      }
+
       /* Outer continuous structural grid frame */
       main.grid-frame {
+        position: relative;
+        z-index: 1;
         max-width: var(--max-w);
         margin: 0 auto;
         border-inline: 1px solid var(--outline);
@@ -1187,7 +1229,185 @@ try {
         }
       }
 
-      /* Band 1: Asymmetric Hero */
+      /* Band 1: Asymmetric Hero + Isometric VM Sandbox & Telemetry Bus Stage
+         Motif & UX purpose (R-07 / R-19 / R-31): 30-degree isometric sandbox planes and orthogonal step_cache telemetry traces draw in once (< 4.1s, 1 iteration) from the hero CTA lane into the dual Chat/CLI launch console, then settle into static drafting geometry that responds only to scroll/pointer depth parallax and CTA/console focus. */
+      #hero-section {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        --hero-mx: 0;
+        --hero-my: 0;
+      }
+      .hero-ambient-stage {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        overflow: hidden;
+      }
+      .hero-telemetry-svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      @media (max-width: 959px) {
+        .ht-right-pane-bg {
+          fill-opacity: 0;
+        }
+      }
+      @media (min-width: 960px) {
+        .hero-telemetry-svg {
+          height: 640px;
+        }
+      }
+      .hero-left,
+      .hero-right,
+      .hero-cloud-rail {
+        position: relative;
+        z-index: 1;
+      }
+      .ht-draw-plane,
+      .ht-draw-bus {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 0;
+      }
+      .ht-bus-active {
+        stroke-opacity: 0.18;
+      }
+      .ht-packet-trace {
+        stroke-dasharray: 14 120;
+        stroke-dashoffset: -86;
+        opacity: 0.34;
+      }
+      .ht-node-lock {
+        opacity: 0.85;
+      }
+      #hero-section.is-bus-engaged .ht-bus-active,
+      #hero-section:has(.cta-row:hover, .cta-row:focus-within, .launch-tracks:hover, .launch-tracks:focus-within) .ht-bus-active {
+        stroke-opacity: 0.42;
+      }
+      @keyframes ht-plane-ignite {
+        0% {
+          stroke-dashoffset: 1;
+          opacity: 0.14;
+        }
+        100% {
+          stroke-dashoffset: 0;
+          opacity: 1;
+        }
+      }
+      @keyframes ht-bus-ignite {
+        0% {
+          stroke-dashoffset: 1;
+          opacity: 0;
+        }
+        20% {
+          opacity: 1;
+        }
+        100% {
+          stroke-dashoffset: 0;
+          opacity: 1;
+        }
+      }
+      @keyframes ht-wafer-lock {
+        0% {
+          opacity: 0;
+          transform: translate3d(0, 8px, 0);
+        }
+        100% {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+        }
+      }
+      @keyframes ht-packet-run {
+        0% {
+          stroke-dashoffset: 14;
+          opacity: 0;
+        }
+        14% {
+          opacity: 0.92;
+        }
+        82% {
+          opacity: 0.92;
+        }
+        100% {
+          stroke-dashoffset: -86;
+          opacity: 0.34;
+        }
+      }
+      @keyframes ht-node-lock-in {
+        0%,
+        68% {
+          opacity: 0.2;
+        }
+        86% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0.85;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .ht-layer-far {
+          transform: translate3d(
+            calc(var(--hero-mx, 0) * -5px),
+            calc(var(--hero-p, 0) * -14px + var(--hero-my, 0) * -4px),
+            0
+          );
+          will-change: transform;
+          transition: transform 160ms var(--ease-ui-out);
+        }
+        html:not([data-motion="paused"]) .ht-layer-mid {
+          transform: translate3d(
+            calc(var(--hero-mx, 0) * 6px),
+            calc(var(--hero-p, 0) * -22px + var(--hero-my, 0) * 5px),
+            0
+          );
+          will-change: transform;
+          transition: transform 160ms var(--ease-ui-out);
+        }
+        html:not([data-motion="paused"]) .ht-layer-near {
+          transform: translate3d(
+            calc(var(--hero-mx, 0) * 9px),
+            calc(var(--hero-p, 0) * -28px + var(--hero-my, 0) * 7px),
+            0
+          );
+          will-change: transform;
+          transition: transform 160ms var(--ease-ui-out);
+        }
+        html:not([data-motion="paused"]) .ht-bus-active {
+          transition: stroke-opacity 240ms var(--ease-ui-out);
+        }
+        html:not([data-motion="paused"]) .ht-draw-plane {
+          animation: ht-plane-ignite 1400ms cubic-bezier(0.23, 1, 0.32, 1) 80ms 1 both;
+        }
+        html:not([data-motion="paused"]) .ht-draw-bus {
+          animation: ht-bus-ignite 1800ms cubic-bezier(0.23, 1, 0.32, 1) 260ms 1 both;
+        }
+        html:not([data-motion="paused"]) .ht-vm-wafer {
+          animation: ht-wafer-lock 1200ms cubic-bezier(0.23, 1, 0.32, 1) 320ms 1 both;
+        }
+        html:not([data-motion="paused"]) .ht-packet-1 {
+          animation: ht-packet-run 2600ms cubic-bezier(0.23, 1, 0.32, 1) 550ms 1 both;
+        }
+        html:not([data-motion="paused"]) .ht-packet-2 {
+          animation: ht-packet-run 2600ms cubic-bezier(0.23, 1, 0.32, 1) 820ms 1 both;
+        }
+        html:not([data-motion="paused"]) .ht-packet-3 {
+          animation: ht-packet-run 2600ms cubic-bezier(0.23, 1, 0.32, 1) 1100ms 1 both;
+        }
+        html:not([data-motion="paused"]) .ht-node-lock {
+          animation: ht-node-lock-in 2600ms cubic-bezier(0.23, 1, 0.32, 1) 1100ms 1 both;
+        }
+      }
+      html[data-motion="paused"] .ht-layer-far,
+      html[data-motion="paused"] .ht-layer-mid,
+      html[data-motion="paused"] .ht-layer-near,
+      html[data-motion="paused"] .ht-vm-wafer {
+        animation: none !important;
+        transform: none !important;
+      }
+
       .hero-grid {
         display: grid;
         grid-template-columns: 1fr;
@@ -1296,6 +1516,7 @@ try {
       @media (min-width: 960px) {
         .hero-right {
           border-top: none;
+          background: transparent;
         }
       }
 
@@ -2730,6 +2951,10 @@ try {
         .ledger-grid {
           grid-template-columns: repeat(4, minmax(0, 1fr));
         }
+        /* Hierarchy reason (R-14): Flagship Local MCP Sync & Claude Artifacts span 2 columns in the unfiltered 30-cell ledger (2+2 on Row 1, 7x4 on Rows 2-8 = zero trailing empty cells). */
+        .ledger-grid:not([data-filtered="true"]) .ledger-cell[data-featured-span="2"] {
+          grid-column: span 2;
+        }
       }
 
       .ledger-cell {
@@ -3864,6 +4089,9 @@ try {
 
       /* Footer + Ask AI Grounded Deep Links + Trademark Disclaimer */
       footer.site-footer {
+        position: relative;
+        z-index: 1;
+        background: var(--surface);
         max-width: var(--max-w);
         margin: 0 auto;
         padding: 28px 20px 44px;
@@ -3983,6 +4211,32 @@ try {
   </head>
   <body>
     <div class="scroll-beam" aria-hidden="true"></div>
+    <svg
+      class="frame-rail-telemetry"
+      viewBox="0 0 1600 900"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <g class="frame-rail-ticks" fill="none" stroke="var(--outline)" stroke-width="1">
+        <line x1="18" y1="80" x2="18" y2="820" stroke-opacity="0.55" />
+        <line x1="12" y1="140" x2="28" y2="140" />
+        <line x1="14" y1="260" x2="24" y2="260" />
+        <line x1="12" y1="380" x2="30" y2="380" />
+        <line x1="14" y1="500" x2="24" y2="500" />
+        <line x1="12" y1="620" x2="28" y2="620" />
+        <line x1="14" y1="740" x2="24" y2="740" />
+        <polygon points="18,374 23,380 18,386 13,380" stroke="var(--primary)" stroke-opacity="0.45" />
+        <line x1="1582" y1="80" x2="1582" y2="820" stroke-opacity="0.55" />
+        <line x1="1572" y1="140" x2="1588" y2="140" />
+        <line x1="1576" y1="260" x2="1586" y2="260" />
+        <line x1="1570" y1="380" x2="1588" y2="380" />
+        <line x1="1576" y1="500" x2="1586" y2="500" />
+        <line x1="1572" y1="620" x2="1588" y2="620" />
+        <line x1="1576" y1="740" x2="1586" y2="740" />
+        <polygon points="1582,614 1587,620 1582,626 1577,620" stroke="var(--primary)" stroke-opacity="0.45" />
+      </g>
+    </svg>
     <a class="skip-link" href="#main-content">Skip to main content</a>
 
     <header class="topbar" id="site-topbar" data-menu-open="false">
@@ -4087,8 +4341,143 @@ try {
     </header>
 
     <main id="main-content" class="grid-frame">
-      <!-- Band 1: Asymmetric Hero + Live Execution Ticker + 10 Official Cloud Logos -->
+      <!-- Band 1: Asymmetric Hero + Isometric VM Telemetry Stage + 10 Official Cloud Logos -->
       <section class="band hero-grid" id="hero-section" aria-label="Introduction">
+        <div class="hero-ambient-stage" id="hero-ambient-stage" aria-hidden="true">
+          <svg
+            class="hero-telemetry-svg"
+            viewBox="0 0 1320 640"
+            preserveAspectRatio="xMidYMid slice"
+            focusable="false"
+          >
+            <rect class="ht-right-pane-bg" x="739" y="0" width="581" height="640" fill="var(--surface)" />
+
+            <g class="ht-layer-far" fill="none">
+              <!-- Quiet architectural drafting guides behind left column (stroke-opacity <= 0.42 preserves >8.6:1 AAA contrast) -->
+              <line x1="28" y1="36" x2="28" y2="412" stroke="var(--outline)" stroke-opacity="0.42" stroke-width="1" />
+              <line x1="22" y1="76" x2="34" y2="76" stroke="var(--outline)" stroke-opacity="0.42" stroke-width="1" />
+              <line x1="22" y1="196" x2="34" y2="196" stroke="var(--outline)" stroke-opacity="0.42" stroke-width="1" />
+              <line x1="22" y1="316" x2="34" y2="316" stroke="var(--outline)" stroke-opacity="0.42" stroke-width="1" />
+              <line x1="28" y1="396" x2="680" y2="396" stroke="var(--outline)" stroke-opacity="0.38" stroke-width="1" />
+
+              <!-- Upper 30-degree isometric VM sandbox frame across right console (y: 28..224) -->
+              <polygon
+                class="ht-draw-plane"
+                pathLength="1"
+                points="1032,28 1286,102 1066,222 812,148"
+                stroke="var(--outline)"
+                stroke-opacity="0.82"
+                stroke-width="1.15"
+              />
+              <polyline
+                class="ht-draw-plane"
+                pathLength="1"
+                points="852,146 1032,48 1244,110"
+                stroke="var(--outline-strong)"
+                stroke-opacity="0.28"
+                stroke-width="1"
+              />
+
+              <!-- Lower 30-degree isometric step_cache plane behind CLI console (y: 236..416) -->
+              <polygon
+                class="ht-draw-plane"
+                pathLength="1"
+                points="1044,238 1288,310 1074,416 830,344"
+                stroke="var(--outline)"
+                stroke-opacity="0.82"
+                stroke-width="1.15"
+              />
+              <line x1="1032" y1="28" x2="1044" y2="238" stroke="var(--outline)" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="3 4" />
+              <line x1="1286" y1="102" x2="1288" y2="310" stroke="var(--outline)" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="3 4" />
+            </g>
+
+            <g class="ht-layer-mid" fill="none">
+              <!-- Orthogonal telemetry bus from CTA lane across x=739 into Chat & CLI tracks (strictly y: 36..418) -->
+              <polyline
+                class="ht-draw-bus"
+                pathLength="1"
+                points="460,396 704,396 739,362 739,152 786,152"
+                stroke="var(--outline)"
+                stroke-opacity="0.62"
+                stroke-width="1"
+              />
+              <polyline
+                class="ht-draw-bus ht-bus-active"
+                pathLength="1"
+                points="690,396 722,396 756,232 1272,232 1286,218 1286,146 1268,146"
+                stroke="var(--primary)"
+                stroke-width="1.2"
+              />
+              <polyline
+                class="ht-draw-bus ht-bus-active"
+                pathLength="1"
+                points="712,412 756,412 772,366 1284,366"
+                stroke="var(--primary)"
+                stroke-width="1.15"
+              />
+              <polyline
+                class="ht-draw-bus"
+                pathLength="1"
+                points="756,232 756,38 1098,38"
+                stroke="var(--outline-strong)"
+                stroke-opacity="0.34"
+                stroke-width="1"
+              />
+
+              <!-- Isometric step_cache gate diamonds on the bus seam (x >= 739, y: 152..366) -->
+              <polygon points="739,146 745,152 739,158 733,152" fill="var(--surface-cell)" stroke="var(--outline-strong)" stroke-opacity="0.65" stroke-width="1" />
+              <polygon points="756,225 763,232 756,239 749,232" fill="var(--surface-cell)" stroke="var(--primary)" stroke-opacity="0.72" stroke-width="1.15" />
+              <polygon points="772,360 778,366 772,372 766,366" fill="var(--surface-cell)" stroke="var(--outline-strong)" stroke-opacity="0.65" stroke-width="1" />
+            </g>
+
+            <g class="ht-layer-near" fill="none">
+              <!-- Isometric VM wafer locked in clear upper-right bay (x: 1062..1142, y: 38..84, clear of track labels) -->
+              <g class="ht-vm-wafer">
+                <polygon points="1062,60 1102,74 1102,82 1062,68" fill="var(--surface-low)" stroke="var(--primary)" stroke-opacity="0.78" stroke-width="1.1" />
+                <polygon points="1142,60 1102,74 1102,82 1142,68" fill="var(--surface-cell)" stroke="var(--primary)" stroke-opacity="0.78" stroke-width="1.1" />
+                <polygon points="1102,46 1142,60 1102,74 1062,60" fill="var(--surface-cell)" stroke="var(--primary)" stroke-opacity="0.88" stroke-width="1.25" />
+                <polygon points="1102,53 1120,60 1102,67 1084,60" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-opacity="0.75" stroke-width="1" />
+              </g>
+
+              <!-- Companion isometric seam wafer on inter-track divider (x: 716..762, y: 218..246) -->
+              <g class="ht-vm-wafer">
+                <polygon points="739,220 761,229 739,238 717,229" fill="var(--surface-cell)" stroke="var(--primary)" stroke-opacity="0.72" stroke-width="1.15" />
+                <polygon points="739,225 748,229 739,233 730,229" fill="var(--primary)" fill-opacity="0.55" />
+              </g>
+
+              <!-- Single-pass ignition telemetry packets (1 iteration, settle <= 3.7s, x >= 690, y <= 414) -->
+              <polyline
+                class="ht-packet-trace ht-packet-1"
+                pathLength="100"
+                points="690,396 722,396 756,232 1102,232 1102,82"
+                stroke="var(--primary)"
+                stroke-width="1.8"
+              />
+              <polyline
+                class="ht-packet-trace ht-packet-2"
+                pathLength="100"
+                points="756,232 1272,232 1286,218 1286,146 1268,146"
+                stroke="var(--primary)"
+                stroke-width="1.8"
+              />
+              <polyline
+                class="ht-packet-trace ht-packet-3"
+                pathLength="100"
+                points="712,412 756,412 772,366 1284,366"
+                stroke="var(--primary)"
+                stroke-width="1.7"
+              />
+
+              <!-- Settled terminal lock markers at launch track anchor points -->
+              <g class="ht-node-lock">
+                <polygon points="1286,141 1291,146 1286,151 1281,146" fill="var(--primary)" fill-opacity="0.75" />
+                <polygon points="1284,361 1289,366 1284,371 1279,366" fill="var(--primary)" fill-opacity="0.75" />
+                <circle cx="1102" cy="60" r="2.4" fill="var(--primary)" />
+              </g>
+            </g>
+          </svg>
+        </div>
+
         <div class="hero-left">
           <div class="hero-parallax-copy">
             <h1 class="kinetic-heading">
@@ -4111,7 +4500,7 @@ try {
               }
             </h1>
             <p class="hero-summary">
-              Free, MIT-licensed runtime for running Claude, Codex, Gemini, Grok, Muse, or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend guards, call scoring, VIP inbox briefs, and SLA watchdogs with pluggable SQLite, Postgres, Cosmos DB, MongoDB, Redis, or Qdrant memory and Caveman token-saving mode.
+              Free, MIT-licensed runtime for your subscription or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend checks, call scoring, VIP inbox briefs, and support SLA alerts with pluggable database memory and built-in token-saving mode.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <span class="engine-chip">
@@ -5217,11 +5606,12 @@ try {
 
           <div class="ledger-grid" id="connector-grid" role="group" aria-label="Supported connectors and databases">
             {
-              connectors.map((c) => (
+              connectors.map((c, idx) => (
                 <button
                   type="button"
                   class="ledger-cell conn-cell"
                   aria-selected={c.featured ? "true" : "false"}
+                  data-featured-span={idx < 2 ? "2" : "1"}
                   data-category={c.category}
                   data-search={`${c.name} ${c.mode} ${c.search}`.toLowerCase()}
                   data-stack-prompt={c.prompt}
@@ -6428,6 +6818,58 @@ try {
           });
         }
 
+        const heroSectionEl = document.getElementById("hero-section");
+        if (heroSectionEl) {
+          let heroPtrRaf = 0;
+          let pendingHx = 0;
+          let pendingHy = 0;
+          heroSectionEl.addEventListener(
+            "pointermove",
+            (e) => {
+              if (
+                rootEl.getAttribute("data-motion") === "paused" ||
+                (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+              ) {
+                return;
+              }
+              const r = heroSectionEl.getBoundingClientRect();
+              pendingHx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2));
+              pendingHy = Math.max(-1, Math.min(1, ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2));
+              if (!heroPtrRaf) {
+                heroPtrRaf = window.requestAnimationFrame(() => {
+                  heroPtrRaf = 0;
+                  heroSectionEl.style.setProperty("--hero-mx", pendingHx.toFixed(3));
+                  heroSectionEl.style.setProperty("--hero-my", pendingHy.toFixed(3));
+                });
+              }
+            },
+            { passive: true },
+          );
+          heroSectionEl.addEventListener("pointerleave", () => {
+            if (heroPtrRaf) {
+              window.cancelAnimationFrame(heroPtrRaf);
+              heroPtrRaf = 0;
+            }
+            heroSectionEl.style.setProperty("--hero-mx", "0");
+            heroSectionEl.style.setProperty("--hero-my", "0");
+          });
+          const heroFocusZones = heroSectionEl.querySelectorAll(".cta-row, .launch-tracks");
+          const syncHeroBusEngage = () => {
+            const active = document.activeElement;
+            const hasFocus = Boolean(
+              active &&
+                Array.from(heroFocusZones).some((zone) => zone.contains(active)),
+            );
+            heroSectionEl.classList.toggle("is-bus-engaged", hasFocus);
+          };
+          heroFocusZones.forEach((zone) => {
+            zone.addEventListener("pointerenter", () => heroSectionEl.classList.add("is-bus-engaged"));
+            zone.addEventListener("pointerleave", syncHeroBusEngage);
+            zone.addEventListener("focusin", () => heroSectionEl.classList.add("is-bus-engaged"));
+            zone.addEventListener("focusout", () => setTimeout(syncHeroBusEngage, 0));
+          });
+        }
+
         // Interactive Isometric Layer Focus Controls
         const layerBtns = Array.from(document.querySelectorAll(".iso-layer-btn"));
         layerBtns.forEach((btn) => {
@@ -6883,12 +7325,16 @@ try {
 
         const filterBtns = Array.from(document.querySelectorAll(".conn-filter"));
         const searchInput = document.getElementById("connector-search");
+        const connectorGridEl = document.getElementById("connector-grid");
         const connCells = Array.from(document.querySelectorAll("#connector-grid .conn-cell"));
         const connEmpty = document.getElementById("connector-empty");
         let activeCat = "all";
 
         function applyConnectorFilter() {
           const q = (searchInput && "value" in searchInput ? searchInput.value : "").trim().toLowerCase();
+          if (connectorGridEl) {
+            connectorGridEl.setAttribute("data-filtered", activeCat !== "all" || Boolean(q) ? "true" : "false");
+          }
           let visibleCount = 0;
           connCells.forEach((cell) => {
             const cat = cell.getAttribute("data-category") || "";

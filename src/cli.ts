@@ -6,12 +6,24 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { decideAndExecuteStagedAction } from "./agent/action-queue.ts";
+import {
+  configureBotBridge,
+  normalizeBotBridgeProvider,
+} from "./agent/bot-bridges.ts";
+import {
+  configureComputerUse,
+  inspectComputerUseEnvironment,
+  normalizeComputerUseVisionEngine,
+  runComputerUseAgent,
+} from "./agent/computer-use.ts";
 import { executeInboundReply } from "./agent/reply-router.ts";
 import {
+  addConnectorPreset,
   enableMcpPreset,
   loadConnectorsConfig,
   saveConnectorsConfig,
 } from "./agent/connectors.ts";
+import { runBoundedMapReduceSwarm } from "./agent/swarm.ts";
 import { runWatchdogHealthCheck } from "./agent/watchdog.ts";
 import {
   dispatchToPeerAgent,
@@ -85,6 +97,7 @@ import {
 import {
   installOpenModelOnTarget,
   OPEN_MODEL_CATALOG,
+  OpenModelRamFailsafeError,
 } from "./onboarding/open-models.ts";
 import {
   formatSecurityAuditText,
@@ -165,6 +178,8 @@ Easy Onboarding & Day-2 Commands:
   token-saver [mode]    Toggle Caveman token-saving compression (off | lite | caveman | ultra) to stretch subscription limits 3-4x
   teamwork "<prompt>"   Cross-CLI multi-agent teamwork across Claude, Gemini, Codex, Grok, Muse & Ollama (--save)
   judge <subcommand>    Configure or run fast System-1 Specialty Judges (gemini-decision-2 | jev | shieldgemma:2b | llama-guard3:1b)
+  computer-use [subcmd] Headless Xvfb + Chromium + Playwright VM sandbox (check | install | run --url <https://...> [--vision ...])
+  swarm                 Bounded parallel Map-Reduce Swarm across 20-100+ items (--concurrency 10, --judge gemini-decision-2, --dry-run)
   reply "<message>"     Two-way reply handler: Approve [act-id], Dismiss [act-id], Assign <id> to @owner, or Learn: <rule>
   create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
@@ -668,6 +683,14 @@ async function main(): Promise<void> {
       threshold: { type: "string" },
       endpoint: { type: "string" },
       candidate: { type: "string" },
+      concurrency: { type: "string" },
+      items: { type: "string" },
+      urls: { type: "string" },
+      count: { type: "string" },
+      judge: { type: "string" },
+      vision: { type: "string" },
+      goal: { type: "string" },
+      "max-steps": { type: "string" },
       save: { type: "boolean", default: false },
       "terse-alerts": { type: "boolean", default: false },
       "install-skill": { type: "boolean", default: false },
@@ -929,14 +952,35 @@ async function main(): Promise<void> {
             break;
           }
         }
-        const installed = installOpenModelOnTarget({
-          repoDir: process.cwd(),
-          model: modelArg,
-          sshTarget: values.ssh ?? values.target,
-          gcpVm: values.gcp ?? false,
-          dryRun: values["dry-run"] ?? false,
-        });
-        console.log(JSON.stringify(installed, null, 2));
+        try {
+          const installed = installOpenModelOnTarget({
+            repoDir: process.cwd(),
+            model: modelArg,
+            sshTarget: values.ssh ?? values.target,
+            gcpVm: values.gcp ?? false,
+            allowPaid: values["allow-paid"] ?? false,
+            enforceRamFailsafe: true,
+            dryRun: values["dry-run"] ?? false,
+          });
+          console.log(JSON.stringify(installed, null, 2));
+        } catch (err) {
+          if (err instanceof OpenModelRamFailsafeError) {
+            if (values.json) {
+              console.log(
+                JSON.stringify(
+                  { blocked: true, error: err.message, ramFailsafe: err.check },
+                  null,
+                  2,
+                ),
+              );
+            } else {
+              console.error(err.message);
+            }
+            process.exitCode = 4;
+            break;
+          }
+          throw err;
+        }
         break;
       }
       throw new Error("Usage: liftoff models <list|install> [model:tag] [--ssh user@ip | --gcp] [--dry-run]");
@@ -1213,19 +1257,185 @@ async function main(): Promise<void> {
         sub === "set" || sub === "use" || sub === "configure"
           ? positionals[2] ?? ""
           : sub;
-      const configured = configureSpecialtyJudge({
-        repoDir: process.cwd(),
-        model: targetModel,
-        threshold: values.threshold ? Number.parseFloat(values.threshold) : undefined,
-        endpoint: values.endpoint,
-        apiKey: values["api-key"],
-        autoInstall: values.install ?? false,
-        wireAsTeamJudge: values.save ?? true,
-        sshTarget: values.ssh,
-        gcpVm: values.gcp ?? false,
+      try {
+        const configured = configureSpecialtyJudge({
+          repoDir: process.cwd(),
+          model: targetModel,
+          threshold: values.threshold ? Number.parseFloat(values.threshold) : undefined,
+          endpoint: values.endpoint,
+          apiKey: values["api-key"],
+          autoInstall: values.install ?? false,
+          allowPaid: values["allow-paid"] ?? false,
+          wireAsTeamJudge: values.save ?? true,
+          sshTarget: values.ssh,
+          gcpVm: values.gcp ?? false,
+          dryRun: values["dry-run"] ?? false,
+        });
+        console.log(JSON.stringify(configured, null, 2));
+      } catch (err) {
+        if (err instanceof OpenModelRamFailsafeError) {
+          if (values.json) {
+            console.log(
+              JSON.stringify(
+                { blocked: true, error: err.message, ramFailsafe: err.check },
+                null,
+                2,
+              ),
+            );
+          } else {
+            console.error(err.message);
+          }
+          process.exitCode = 4;
+          break;
+        }
+        throw err;
+      }
+      break;
+    }
+    case "computer-use": {
+      const rawSub = (positionals[1] ?? "").trim();
+      const rawSubLower = rawSub.toLowerCase();
+      const isPositionalUrl =
+        rawSubLower.startsWith("http://") || rawSubLower.startsWith("https://");
+      const sub = isPositionalUrl
+        ? "run"
+        : rawSubLower || (values.url ? "run" : values.install ? "install" : "check");
+
+      try {
+        if (sub === "check" || sub === "status") {
+          const config = loadConfig(overrides);
+          const envInfo = await inspectComputerUseEnvironment({ cwd: config.repoDir });
+          console.log(
+            JSON.stringify(
+              {
+                configured: config.computerUse,
+                sandbox: envInfo,
+              },
+              null,
+              2,
+            ),
+          );
+          break;
+        }
+
+        if (sub === "install" || sub === "configure" || sub === "setup") {
+          const maxStepsParsed = values["max-steps"]
+            ? Number.parseInt(values["max-steps"], 10)
+            : undefined;
+          const configured = configureComputerUse({
+            repoDir: process.cwd(),
+            enabled: true,
+            visionEngine: values.vision,
+            maxSteps: maxStepsParsed,
+            autoInstall: sub === "install" || Boolean(values.install),
+            installSandboxPackages: sub === "install",
+            sshTarget: values.ssh,
+            gcpVm: values.gcp ?? false,
+            allowPaid: values["allow-paid"] ?? false,
+            dryRun: values["dry-run"] ?? false,
+          });
+          console.log(JSON.stringify(configured, null, 2));
+          break;
+        }
+
+        if (sub === "run") {
+          const portalUrl = (
+            values.url ??
+            (isPositionalUrl ? rawSub : positionals[2]) ??
+            ""
+          ).trim();
+          if (!portalUrl) {
+            throw new Error(
+              'Usage: liftoff computer-use run --url <https://...> [--goal "..."] [--vision claude|gemini|qwen2.5-vl:3b] [--max-steps 8] [--dry-run]',
+            );
+          }
+          const config = loadConfig(overrides);
+          fs.mkdirSync(config.dataDir, { recursive: true });
+          const storage = createStorageAdapter(config);
+          const dbPath = path.join(config.dataDir, "agent.db");
+          if (!(values["dry-run"] ?? false) && storage.kind !== "none") {
+            await syncDatabaseFromStorage(dbPath, storage);
+          }
+          const maxStepsParsed = values["max-steps"]
+            ? Number.parseInt(values["max-steps"], 10)
+            : config.computerUse.maxSteps;
+          const res = await runComputerUseAgent({
+            repoDir: config.repoDir,
+            dbPath,
+            storage,
+            initialUrl: portalUrl,
+            goal: values.goal,
+            visionEngine: values.vision
+              ? normalizeComputerUseVisionEngine(values.vision)
+              : config.computerUse.visionEngine,
+            maxSteps: maxStepsParsed,
+            dryRun: values["dry-run"] ?? false,
+          });
+          console.log(JSON.stringify(res, null, 2));
+          if (res.status === "blocked_unsafe_url") {
+            process.exitCode = 2;
+          }
+          break;
+        }
+
+        throw new Error(
+          'Usage: liftoff computer-use [check | install | configure | run --url <https://...>] [--vision claude|gemini|qwen2.5-vl:3b] [--max-steps 8] [--allow-paid] [--dry-run]',
+        );
+      } catch (err) {
+        if (err instanceof OpenModelRamFailsafeError) {
+          if (values.json) {
+            console.log(
+              JSON.stringify(
+                { blocked: true, error: err.message, ramFailsafe: err.check },
+                null,
+                2,
+              ),
+            );
+          } else {
+            console.error(err.message);
+          }
+          process.exitCode = 4;
+          break;
+        }
+        throw err;
+      }
+    }
+    case "swarm": {
+      const config = loadConfig(overrides);
+      const concurrencyParsed = values.concurrency
+        ? Number.parseInt(values.concurrency, 10)
+        : 10;
+      const countParsed = values.count ? Number.parseInt(values.count, 10) : undefined;
+      const thresholdParsed = values.threshold
+        ? Number.parseFloat(values.threshold)
+        : undefined;
+      const urlsList = values.urls
+        ? values.urls
+            .split(",")
+            .map((u) => u.trim())
+            .filter(Boolean)
+        : undefined;
+
+      const res = await runBoundedMapReduceSwarm({
+        config,
+        itemsFilePath: values.items,
+        urls: urlsList,
+        syntheticCount: countParsed,
+        concurrency: Number.isFinite(concurrencyParsed) ? concurrencyParsed : 10,
+        judgeModel: values.judge ?? values.engine,
+        judgeThreshold:
+          thresholdParsed !== undefined && Number.isFinite(thresholdParsed)
+            ? thresholdParsed
+            : undefined,
+        judgeEndpoint: values.endpoint,
+        judgeApiKey: values["api-key"],
+        force: values.force ?? false,
         dryRun: values["dry-run"] ?? false,
       });
-      console.log(JSON.stringify(configured, null, 2));
+      console.log(JSON.stringify(res, null, 2));
+      if (res.status !== "completed") {
+        process.exitCode = 3;
+      }
       break;
     }
     case "setup": {
@@ -1310,13 +1520,39 @@ async function main(): Promise<void> {
         break;
       }
       const targetVal = (values.target ?? positionals[2] ?? "").trim();
+      const bridgeProv = normalizeBotBridgeProvider(provider);
+      if (bridgeProv) {
+        const bridge = configureBotBridge(config.repoDir, config.workspaceDir, bridgeProv, {
+          targetUrl: targetVal || values.url || undefined,
+          webhookSecret: values.token,
+        });
+        console.log(
+          JSON.stringify(
+            {
+              mode: "bot-bridge",
+              ...bridge,
+            },
+            null,
+            2,
+          ),
+        );
+        break;
+      }
+      if (provider === "computer-use" || provider === "browser-portal") {
+        const addedCu = addConnectorPreset(config.repoDir, config.workspaceDir, "computer-use", {
+          target: targetVal || values.url || "https://example.com",
+          goal: values.goal,
+          visionEngine: values.vision,
+          maxSteps: values["max-steps"] ? Number.parseInt(values["max-steps"], 10) : undefined,
+        });
+        console.log(JSON.stringify(addedCu, null, 2));
+        break;
+      }
       if (
         values.mcp ||
         provider === "notion" ||
         provider === "gdrive" ||
         provider === "stripe" ||
-        provider === "claude-duet" ||
-        provider === "dots" ||
         provider === "grok" ||
         provider === "muse"
       ) {

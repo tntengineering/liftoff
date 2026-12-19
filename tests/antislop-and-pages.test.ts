@@ -313,12 +313,132 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("https://www.google.com/search?udm=50&q="));
     assert.ok(landingAstro.includes("https://grok.com/?q="));
 
+    const ogCardAstro = fs.readFileSync(
+      path.join(root, "website", "src", "pages", "og-card.astro"),
+      "utf8",
+    );
     const llmsTxt = fs.readFileSync(path.join(root, "llms.txt"), "utf8");
     const llmsFullTxt = fs.readFileSync(path.join(root, "llms-full.txt"), "utf8");
+    const publicLlmsTxt = fs.readFileSync(
+      path.join(root, "website", "public", "llms.txt"),
+      "utf8",
+    );
+    const publicLlmsFullTxt = fs.readFileSync(
+      path.join(root, "website", "public", "llms-full.txt"),
+      "utf8",
+    );
+
+    assert.ok(!ogCardAstro.includes("\u2014"), "website/src/pages/og-card.astro must not contain em-dashes (R-02)");
     assert.ok(!llmsTxt.includes("\u2014"), "llms.txt must not contain em-dashes (R-02)");
     assert.ok(!llmsFullTxt.includes("\u2014"), "llms-full.txt must not contain em-dashes (R-02)");
+    assert.ok(!publicLlmsTxt.includes("\u2014"), "website/public/llms.txt must not contain em-dashes (R-02)");
+    assert.ok(!publicLlmsFullTxt.includes("\u2014"), "website/public/llms-full.txt must not contain em-dashes (R-02)");
+    assert.equal(llmsTxt, publicLlmsTxt, "llms.txt and website/public/llms.txt must stay identical");
+    assert.equal(llmsFullTxt, publicLlmsFullTxt, "llms-full.txt and website/public/llms-full.txt must stay identical");
     assert.ok(llmsFullTxt.includes("@tntgrowth/liftoff"), "llms-full.txt must reference @tntgrowth/liftoff");
-    assert.ok(fs.existsSync(path.join(root, "website", "public", "llms-full.txt")));
+    assert.ok(llmsFullTxt.includes("liftoff computer-use"), "llms-full.txt must document liftoff computer-use");
+    assert.ok(llmsFullTxt.includes("liftoff swarm"), "llms-full.txt must document liftoff swarm");
+
+    // R1: Animated hero telemetry background invariants (Design Slop Cop + antislop R-07, R-19, R-39)
+    assert.ok(landingAstro.includes('id="hero-ambient-stage"'), "Hero must render #hero-ambient-stage");
+    assert.match(landingAstro, /<svg[\s\S]*?class="hero-telemetry-svg"/);
+    assert.match(landingAstro, /<rect\s+class="ht-right-pane-bg"/);
+    assert.match(
+      landingAstro,
+      /@media\s*\(min-width:\s*960px\)\s*\{\s*\.hero-right\s*\{[\s\S]*?background:\s*transparent\s*;/,
+      "Desktop .hero-right must use background: transparent so .hero-telemetry-svg traces remain visible",
+    );
+
+    const heroSvgMatch = landingAstro.match(
+      /<svg[\s\S]*?class="hero-telemetry-svg"[\s\S]*?>([\s\S]*?)<\/svg>/,
+    );
+    assert.ok(heroSvgMatch, "Must locate .hero-telemetry-svg markup");
+    assert.ok(
+      !/<text\b/i.test(heroSvgMatch[1]!),
+      ".hero-telemetry-svg must not contain <text> elements above h1",
+    );
+    assert.ok(
+      !/body::before\b/i.test(landingAstro),
+      "Landing page must not use body::before CSS background gradients or patterns",
+    );
+    assert.ok(!landingAstro.includes('id="motion-toggle"'), "Landing page must not add #motion-toggle");
+
+    // Verify all .ht-* autonomous animations are gated inside prefers-reduced-motion: no-preference
+    // + html:not([data-motion="paused"]), run once (non-infinite), and settle in < 5000ms (R-39).
+    const reducedMotionHeroBlock = landingAstro.match(
+      /@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{\s*html:not\(\[data-motion="paused"\]\)\s*\.ht-layer-far[\s\S]*?\n\s{6}\}/,
+    );
+    assert.ok(
+      reducedMotionHeroBlock,
+      ".ht-* animations must be wrapped inside @media (prefers-reduced-motion: no-preference) and html:not([data-motion=\"paused\"])",
+    );
+    const htAnimMatches = [
+      ...landingAstro.matchAll(
+        /([^{}\n]*\.ht-[a-z0-9-]+)\s*\{\s*animation:\s*([^;]+);/gi,
+      ),
+    ].filter((m) => !/^\s*none\b/i.test(m[2]!));
+    assert.ok(htAnimMatches.length >= 6, "Expected .ht-* ignition animation rules");
+    for (const m of htAnimMatches) {
+      const selector = m[1]!.trim();
+      const animSpec = m[2]!.trim();
+      assert.ok(
+        selector.includes('html:not([data-motion="paused"])'),
+        `Selector "${selector}" must guard against data-motion="paused"`,
+      );
+      assert.ok(
+        !/\binfinite\b/i.test(animSpec),
+        `Hero background animation "${animSpec}" on "${selector}" must not loop infinitely`,
+      );
+      const timeTokensMs = [...animSpec.matchAll(/(\d+(?:\.\d+)?)(ms|s)\b/gi)].map((tm) =>
+        tm[2]!.toLowerCase() === "s" ? Number(tm[1]) * 1000 : Number(tm[1]),
+      );
+      const durationMs = timeTokensMs[0] ?? 0;
+      const delayMs = timeTokensMs[1] ?? 0;
+      assert.ok(
+        durationMs > 0 && durationMs + delayMs < 5000,
+        `Hero animation "${animSpec}" must settle in < 5000ms (got ${durationMs + delayMs}ms)`,
+      );
+    }
+    assert.match(
+      landingAstro,
+      /html\[data-motion="paused"\][\s\S]*?\.ht-layer-near[\s\S]*?animation:\s*none\s*!important/,
+    );
+
+    // R2: De-jargoned hero tagline, meta descriptions, OG card, and 30-entry #connector-grid
+    const heroSummaryMatch = landingAstro.match(/<p\s+class="hero-summary">([\s\S]*?)<\/p>/);
+    assert.ok(heroSummaryMatch, "Landing page must render .hero-summary");
+    const heroSummaryText = heroSummaryMatch[1]!.replace(/\s+/g, " ").trim();
+    assert.ok(
+      heroSummaryText.includes("pluggable database memory"),
+      ".hero-summary must use persistence-agnostic 'pluggable database memory'",
+    );
+    assert.ok(
+      heroSummaryText.includes("built-in token-saving mode"),
+      ".hero-summary must use plain 'built-in token-saving mode'",
+    );
+    assert.ok(
+      !/caveman|cosmos\s*db|qdrant/i.test(heroSummaryText),
+      ".hero-summary must not contain 'Caveman', 'Cosmos DB', or 'Qdrant' jargon",
+    );
+
+    const metaDescMatch = landingAstro.match(/<meta\s+name="description"\s+content="([^"]+)"\s*\/>/);
+    assert.ok(metaDescMatch, "Landing page must include <meta name=\"description\">");
+    assert.ok(metaDescMatch[1]!.includes("pluggable database memory"));
+    assert.ok(metaDescMatch[1]!.includes("built-in token-saving mode"));
+    assert.ok(!/caveman/i.test(metaDescMatch[1]!));
+
+    assert.ok(ogCardAstro.includes("Pluggable database memory"));
+    assert.ok(!/caveman/i.test(ogCardAstro));
+
+    const connectorsArrayMatch = landingAstro.match(/const connectors = \[([\s\S]*?)\n\];/);
+    assert.ok(connectorsArrayMatch, "Landing page must define connectors array for #connector-grid");
+    const connectorsBlock = connectorsArrayMatch[1]!;
+    const connectorCount = (connectorsBlock.match(/\bcategory:\s*"/g) ?? []).length;
+    assert.equal(connectorCount, 30, "Expected 30 connectors (2 two-col featured + 28 single-col = 8 flush 4-col rows)");
+    assert.ok(connectorsBlock.includes('name: "Built-in Token-Saver"'));
+    assert.ok(!connectorsBlock.includes("Caveman Token-Saver"));
+    assert.ok(connectorsBlock.includes('name: "Computer-Use Portals"'));
+    assert.ok(connectorsBlock.includes('name: "Map-Reduce Swarm"'));
 
     const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
     assert.ok(imgTags.length >= 14);

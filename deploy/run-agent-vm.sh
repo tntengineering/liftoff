@@ -13,6 +13,8 @@ set -euo pipefail
 
 AGENT_SLUG="${AGENT_SLUG:-my-agent}"
 AGENT_CLI="${AGENT_CLI:-claude}"
+COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED:-false}"
+COMPUTER_USE_VISION="${COMPUTER_USE_VISION:-}"
 AGENT_TIMEZONE="${AGENT_TIMEZONE:-America/New_York}"
 PROJECT_ID="${GCP_PROJECT_ID:-}"
 REGION="${GCP_REGION:-us-east1}"
@@ -170,6 +172,17 @@ elif [[ "${AGENT_CLI}" == "ollama" ]]; then
   fi
 fi
 
+if [[ "${COMPUTER_USE_ENABLED}" == "true" ]] && ! command -v xvfb-run >/dev/null 2>&1 && [[ -f "${APP_DIR}/deploy/install-computer-use.sh" ]]; then
+  CU_RUN_ARGS=()
+  if [[ "${COMPUTER_USE_VISION}" == "qwen2.5-vl:3b" || "${COMPUTER_USE_VISION}" == "qwen2.5vl:3b" || "${COMPUTER_USE_VISION}" == ollama:* ]]; then
+    CU_RUN_ARGS+=("--with-vision-model" "--vision-model" "${COMPUTER_USE_VISION}")
+  fi
+  if [[ "${AGENT_BILLING_FAILSAFE:-}" == "allow-paid" ]]; then
+    CU_RUN_ARGS+=("--allow-paid")
+  fi
+  bash "${APP_DIR}/deploy/install-computer-use.sh" ${CU_RUN_ARGS[@]+"${CU_RUN_ARGS[@]}"}
+fi
+
 # 5. Execute pipeline under single-writer flock
 RUBRIC_ARG="${APP_DIR}/agent/RUBRIC.md"
 WORKSPACE_ARG="${APP_DIR}/agent/workspace"
@@ -188,6 +201,8 @@ flock -w 300 "${FLOCK_FILE}" sudo -u agent env \
   AGENT_MODEL="${AGENT_MODEL:-}" \
   AGENT_MODE="${AGENT_MODE:-hybrid}" \
   AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}" \
+  COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED}" \
+  COMPUTER_USE_VISION="${COMPUTER_USE_VISION}" \
   AGENT_MEMORY_ENABLED="${AGENT_MEMORY_ENABLED:-true}" \
   AGENT_SELF_IMPROVE_MODE="${AGENT_SELF_IMPROVE_MODE:-propose}" \
   AGENT_TIMEZONE="${AGENT_TIMEZONE}" \

@@ -1,6 +1,6 @@
 # LiftOff (@tntgrowth/liftoff)
 
-> Open-source multi-runtime platform (Node.js, Python, Go, and Rust, each with zero third-party runtime dependencies), 20-tool MCP server, and skill kit for running 24/7 cloud AI agents on flat-rate subscriptions (Claude, OpenAI Codex, Google Gemini, xAI Grok, Meta Muse) or open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode), paired with ~100ms System-1 Specialty Judges (Google Gemini Decision 2, TypeSafe Jev, ShieldGemma, Llama Guard), 12 persistence and vector memory backends, Caveman token-saving mode, and bridges for Claude Duet and OpenAI Dots.
+> Free, MIT-licensed multi-runtime platform (Node.js, Python, Go, and Rust, each with zero third-party runtime dependencies), 22-tool MCP server, and portable skill kit for running subscription or open-weight AI agents 24/7 on $0/mo cloud VMs while your laptop is closed. Includes pluggable database memory across 12 SQL, NoSQL, object, and vector stores, built-in token-saving mode, ~100ms System-1 Specialty Judges (Gemini Decision 2, TypeSafe Jev, ShieldGemma, Llama Guard, BGE Reranker, Qwen 2.5 VL), read-only Computer Use Agents (Xvfb + Chromium + Playwright with Reply-to-Approve spend and form gates), a Bounded Map-Reduce Swarm (`liftoff swarm --concurrency 10`), and signed HMAC + MCP bridges for Claude Duet and OpenAI Dots.
 
 - Website: https://tntengineering.github.io/liftoff/
 - Full AI Reference (llms-full.txt): https://tntengineering.github.io/liftoff/llms-full.txt

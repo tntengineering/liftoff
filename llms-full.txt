@@ -1,6 +1,6 @@
 # LiftOff (@tntgrowth/liftoff) - Complete Technical & Product Reference
 
-> LiftOff is a free, MIT-licensed multi-runtime platform (Node.js, Python, Go, and Rust, each with zero third-party runtime dependencies), 20-tool Model Context Protocol (MCP) server, and portable skill kit for running 24/7 autonomous cloud AI agents on flat-rate subscriptions (Claude, OpenAI Codex, Google Gemini, xAI Grok, Meta Muse) or open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode) with $0.00 in per-token API bills.
+> Free, MIT-licensed runtime for your subscription or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend checks, call scoring, VIP inbox briefs, and support SLA alerts with pluggable database memory, built-in token-saving mode, and a 22-tool Model Context Protocol (MCP) server across Node.js, Python, Go, and Rust (each with zero third-party runtime dependencies).
 
 - Website & Documentation: https://tntengineering.github.io/liftoff/
 - npm Package: https://www.npmjs.com/package/@tntgrowth/liftoff
@@ -11,12 +11,12 @@
 
 ## 1. What LiftOff Solves and Who It Is For
 
-Most teams already pay $20 to $200/month for Claude Pro/Max/Team, ChatGPT Plus/Pro, Google Gemini, xAI Grok, or Meta Muse seats, yet their agents stop working the moment a laptop closes, hit single-account 429 rate caps mid-task, or lose context across isolated chat threads. Traditional cloud agent frameworks require metered API keys that rack up unpredictable per-token bills, vendor-specific cloud lock-in, and heavy dependency trees.
+Most teams already pay $20 to $200/month for Claude Pro/Max/Team, ChatGPT Plus/Pro (OpenAI Codex), Google Gemini, xAI Grok, or Meta Muse seats, yet their agents stop working the moment a laptop closes, hit single-account 429 rate caps mid-task, or lose context across isolated chat threads. Metered cloud agent frameworks require API keys that rack up unpredictable per-token bills, vendor-specific cloud lock-in, and large dependency trees.
 
-LiftOff moves working local agents (or ready-to-run starter recipes) onto $0.00/month free-tier cloud VMs while keeping execution strictly on existing flat-rate CLI subscriptions or free open-weight models:
+LiftOff runs local workflows and ready-to-run starter recipes on $0.00/month free-tier cloud VMs while keeping execution strictly on existing flat-rate CLI subscriptions or free open-weight models (Ollama, vLLM, LM Studio, llama.cpp, OpenCode):
 
-- **For Marketing, Growth, Revenue, and Operations Teams:** Install and manage 24/7 cloud agents in plain English directly inside Claude Desktop, Claude Code, Codex, or Gemini without touching GitHub or terminal flags. Start with read-only Practice Preview Cards (0 external messages sent, $0.00 token spend) before turning on live schedules.
-- **For Software Engineers and Platform Teams:** Deploy deterministic, auditable `sync -> collect -> judge -> evaluate -> workspace -> gates -> publish` pipelines via Node.js (`npx @tntgrowth/liftoff`), Python (`uvx`), Go (`go install`), or Rust (`cargo install`) with zero runtime supply-chain bloat.
+- Marketing, growth, revenue, and operations teams install and manage 24/7 cloud agents in plain English inside Claude Desktop, Claude Code, Codex, or Gemini without touching GitHub or terminal flags. Every workflow starts with read-only Practice Preview Cards (`0` external messages sent, `$0.00` token spend) before enabling live schedules.
+- Software engineers and platform teams deploy deterministic, auditable `sync -> collect -> judge -> evaluate -> workspace -> gates -> publish` pipelines via Node.js (`npx @tntgrowth/liftoff`), Python (`uvx`), Go (`go install`), or Rust (`cargo install`) with zero runtime npm, PyPI, Go module, or Cargo crate dependencies.
 
 ## 2. Quickstart & Installation Commands
 
@@ -51,79 +51,92 @@ curl -fsSL https://tntengineering.github.io/liftoff/install.sh | bash -s -- "My 
 
 ### A. $0.00 API Token Bills & Multi-Account 429 Failover
 
-- **Subscription-Safe Execution:** `buildSubscriptionSafeEnv()` strips `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, and `META_API_KEY` from child environments by default unless `ALLOW_API_KEY_BILLING=true` is explicitly enabled.
-- **Multi-Account & Cross-Model Relay (`ACCOUNT_FAILOVER_CHAIN`):** Chain multiple seats across providers (for example `claude:seat1,claude:seat2,codex:backup,gemini:ops,grok:fast,ollama:qwen3-coder`). When a seat hits a `429` or usage cap, LiftOff checkpoints completed items in SQLite's SHA-256 `step_cache` and resumes the remaining items on the next seat (`FAILOVER_MODE=auto` or `advise`).
-- **One-Command Open-Weight Model Provisioning:** Run `liftoff install-model qwen3-coder` (or `deepseek-r1`, `llama3.3`, `gemma3`) to install Ollama/vLLM on a cloud VM with zero external API calls.
+`buildSubscriptionSafeEnv()` strips `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_GENAI_USE_VERTEXAI`, `XAI_API_KEY`, and `META_API_KEY` from child environments by default unless `ALLOW_API_KEY_BILLING=true` is explicitly enabled.
 
-### B. System-1 Specialty Judges (~100ms Pre-Evaluation Gatekeepers)
+Operators can chain multiple subscription seats and local models via `ACCOUNT_FAILOVER_CHAIN` (for example `claude:seat1,claude:seat2,codex:backup,gemini:ops,grok:fast,ollama:qwen3:0.6b`). When an active seat hits a `429` or usage cap, LiftOff checkpoints completed items in SQLite's SHA-256 `step_cache`, writes `CONTINUATION.md`, and resumes remaining items on the next seat (`QUOTA_POLICY=automatic` or `advise`).
 
-Pair heavy System-2 reasoning agents with fast, specialized System-1 judges (`liftoff judge set <id>`) so routine noise is filtered in ~80 to 150ms before waking your primary subscription model:
+### B. Gemini Agents, System-1 Specialty Judges & VM RAM Failsafe
 
-- `gemini-decision-2`: Google Gemini Decision 2 fast structured rubric scorer, classifier, and multi-agent router.
-- `jev`: TypeSafe Jev deterministic JSON output verifier, schema guard, and hallucination gate (`0ms` local binary/WASM check).
-- `shieldgemma:2b` and `llama-guard3:1b`: Pre-flight prompt-injection, jailbreak, and outbound PII safety filters.
-- `bge-reranker`: Cross-encoder semantic relevance filter that drops low-signal webhooks, emails, and scrape noise.
-- `qwen2.5-vl:3b`: Compact vision-language judge for landing-page layout regressions and broken ad creative checks.
+Teams can run their primary agent signed into Google Gemini (`AGENT_CLI="gemini"` with multi-seat `GEMINI_CLI_HOME` OAuth profiles and `/run/<slug>/gemini-home` RAM `tmpfs` mounts) paired with a fast System-1 Judge (`liftoff judge set <model> --threshold 0.8` or MCP `liftoff_configure_judge`):
 
-### C. Local-to-Cloud MCP Bridge (`liftoff mcp`)
+- `gemini-decision-2` and `jev` (TypeSafe Jev) output calibrated choice probabilities (`pass`, `fail`, `escalate` label scores) with zero prose output tokens (`outputTokens: 0`) in ~80 to 150ms, filtering routine items before waking heavy reasoning passes and caching verdicts in SQLite `step_cache`.
+- Built-in open-weight specialty judges include `shieldgemma:2b` and `llama-guard3:1b` for prompt-injection and outbound PII safety, `bge-reranker` (`bge-m3`) for semantic relevance filtering, and `qwen2.5-vl:3b` (`qwen2.5vl:3b`) for landing-page layout and creative QA.
+- Running `liftoff judge set shieldgemma:2b --install` (or any `ollama:<tag>`) auto-installs the model via `src/onboarding/open-models.ts` while preserving the primary `AGENT_CLI` (`--preserve-cli`) and enforcing VM RAM failsafe checks (`llama-guard3:1b` and `bge-reranker` fit 1 GB free-tier VMs with swap; larger models such as `shieldgemma:2b` or `qwen2.5-vl:3b` halt on 1 GB VMs with clear remediation unless `--allow-paid` or a larger VM is approved).
 
-LiftOff ships a built-in 20-tool JSON-RPC Model Context Protocol (MCP) server (`npm run mcp` / `liftoff mcp`). Registering it once lets local Claude Desktop, Claude Code, OpenAI Codex, Gemini CLI, or Cursor communicate directly with your 24/7 cloud agent:
+### C. Computer Use Agents (`liftoff computer-use`)
 
-- **Read Shared Cloud Memory Instantly (`0` Re-Scraping):** `liftoff_get_briefing`, `liftoff_search_findings`, `liftoff_get_watchdog_status`, `liftoff_list_pending_actions`, `liftoff_get_fleet_cost`.
-- **Command & Reconfigure Cloud Agents from Local Chat:** `liftoff_configure_agent` (adds GitHub/Slack/CRM connectors, updates schedules, or appends rules to `agent/RUBRIC.md`), `liftoff_configure_judge`, `liftoff_trigger_run`, `liftoff_approve_action`, `liftoff_record_decision`, `liftoff_add_playbook_rule`.
-- **Ambient Bot Bridges:** Native inbound/outbound presets for **Claude Duet** and **OpenAI Dots** (`liftoff connect claude-duet`, `liftoff connect dots`).
+For legacy ad, billing, or operations portals that lack an API, LiftOff runs headless `Xvfb` + `Chromium` + `Playwright` inside the VM sandbox (`liftoff computer-use run --url "https://portal.example.com" --vision qwen2.5-vl:3b`, `liftoff computer-use check`, `liftoff computer-use install`, or MCP `liftoff_computer_use`):
 
-### D. 10 Cloud Targets & Hard $0.00/mo Free-Tier Billing Failsafe
+- Supports Claude Computer Use (`--vision claude`), Gemini Computer Use (`--vision gemini`), and $0 local `qwen2.5-vl:3b` / `ollama:<tag>` vision planners with subscription-safe environment stripping and `<untrusted_signal_nonce>` DOM quarantine.
+- Enforces DOM-aware and coordinate-hit-tested read-only navigation by default: inspection clicks (tabs, pagination, date pickers, row expansion) and search/filter inputs execute immediately, while metadata/SSRF URLs (`169.254.169.254`, `file://`, private networks unless allowed) are hard-blocked.
+- Any spend/budget change (`spend`, `budget`, `bid`, `buy`, `checkout`, `billing`, `$` amounts) or form submission (`submit_form`, `type="submit"`, `Enter` in forms, `save`, `apply`, `confirm`, `delete`, `pause campaign`) is intercepted before reaching the browser, staged as `kind: "computer_use_action"` in SQLite `staged_actions`, and executed only after `/actions` Reply-to-Approve (`Approve <id>`).
+
+### D. Bounded Map-Reduce Swarm (`liftoff swarm --concurrency 10`)
+
+Evaluate 20 to 100+ ad landing URLs, creatives, or customer accounts in parallel without mutating workspace state (`liftoff swarm --concurrency 10 --judge gemini-decision-2 --threshold 0.8` or MCP `liftoff_swarm`):
+
+- Dispatches a bounded work-stealing pool (`--concurrency <n>`, default `10`, clamped `1..64`) where every map worker runs strictly read-only (`sandbox: "read-only"`) with cross-vendor 429 failover.
+- Caches each worker output (`swarm-map:<id>`) and each judge verdict (`swarm-judge:<id>`) by SHA-256 input digest in SQLite `step_cache`, skipping unchanged items on repeat runs with zero LLM calls.
+- Passes worker findings through `gemini-decision-2`, `jev`, or any configured specialty judge before recording prioritized items (`critical -> high -> medium -> low`) and passing `scanForSecrets()`.
+
+### E. 22-Tool MCP Server & Claude Duet / OpenAI Dots Bridges
+
+LiftOff ships a built-in 22-tool JSON-RPC MCP server (`liftoff mcp` / `npm run mcp`) plus signed HTTP bridges for proactive team bots:
+
+- Read shared cloud memory locally with zero API re-polling via `liftoff_get_briefing`, `liftoff_search_findings`, `liftoff_sql_query` (strictly read-only `SELECT` / `WITH`), `liftoff_get_watchdog_status`, `liftoff_list_pending_actions`, and `liftoff_get_fleet_cost`.
+- Reconfigure and run cloud workflows from chat via `liftoff_configure_agent`, `liftoff_configure_judge`, `liftoff_computer_use`, `liftoff_swarm`, `liftoff_trigger_run`, `liftoff_approve_action`, `liftoff_record_decision`, `liftoff_add_playbook_rule`, and `liftoff_deploy_cloud`.
+- Connect **Claude Duet** (`liftoff connect claude-duet`) and **OpenAI Dots** (`liftoff connect dots`) over both `.mcp.json` presets and bidirectional HMAC-SHA256 webhook endpoints (`/api/bridges/claude-duet` and `/api/bridges/dots` verified with replay-protected `X-Liftoff-Signature` or `X-Hub-Signature-256`). Bridges expose scrubbed SQLite briefings, pending `/actions`, read-only private VPC/SQL queries, cross-vendor failover status, and `/team` RBAC-checked approvals (`editor` or `admin` required; `viewer` members blocked `403`).
+
+### F. 10 Cloud Targets & Hard $0.00/mo Free-Tier Billing Failsafe
 
 Unified deployment CLI (`liftoff deploy -c <cloud>`):
 
-- **Free-Tier Eligible Defaults ($0.00/mo):** Google Cloud (`gcp` Always-Free `e2-micro`), AWS (`aws` Free Tier `t3.micro` / `t4g.small`), Microsoft Azure (`azure` Free Tier `Standard_B1s`), Cloudflare (`cloudflare` R2 + Access Free Tier), Fly.io (`fly`), and Local/Self-Hosted Docker (`docker`).
-- **Paid VPS & App Platforms:** DigitalOcean (`digitalocean`), Akamai/Linode (`linode`), Hetzner (`hetzner`), and Railway/Render (`railway`).
-- **Billing Failsafe Guard:** Every runtime starts strictly on `$0.00/mo` free infrastructure. Attempting to deploy a paid tier or resize a VM halts execution, prints the exact monthly USD delta, and requires explicit `--approve-paid` confirmation.
-- **$0.00/mo Multi-Agent Co-Hosting:** Pack multiple isolated agents onto a single VM via dedicated directories and `systemd` timers without multiplying server bills, or link agents across clouds over HMAC-SHA256 signed mesh peers.
+- Free-tier eligible targets ($0.00/mo): Google Cloud (`gcp` Always-Free `e2-micro`), AWS (`aws` Free Tier Lightsail / S3), Microsoft Azure (`azure` Free Tier `Standard_B1s`), Cloudflare (`cloudflare` R2 + Zero Trust Access Free Tier), Fly.io (`fly`), and Local/Self-Hosted Docker (`docker`).
+- Paid VPS and app targets: DigitalOcean (`digitalocean`), Akamai/Linode (`linode`), Hetzner (`hetzner`), and Railway/Render (`railway`).
+- Every runtime defaults strictly to `$0.00/mo` infrastructure and halts with exact monthly USD pricing unless `--allow-paid` is passed. Co-hosting additional isolated agents on the same VM adds `$0.00/mo` in server cost.
 
-### E. 12 Persistence & Vector Backends + Caveman Token-Saver
+### G. Pluggable Database Memory (12 Backends) & Built-in Token-Saving Mode
 
-- **Default Persistence:** Built-in local SQLite (`db/agent.db`) with configurable retention (`RETENTION_DAYS=90`, `365`, or `0` to keep history forever) plus automatic object-storage snapshot sync.
-- **Pluggable Cloud, Key-Value & Vector Stores (`liftoff persistence add <backend>`):** PostgreSQL / Supabase (`postgres`), Turso / libSQL (`turso`), MySQL / PlanetScale (`mysql`), Azure Cosmos DB (`cosmosdb`), MongoDB Atlas (`mongodb`), Redis / Upstash (`redis`), AWS DynamoDB (`dynamodb`), Cloudflare R2 (`r2`), Google Cloud Storage (`gcs`), Qdrant vector search (`qdrant`), and Mem0 semantic memory (`mem0`).
-- **Caveman Token-Saver (`liftoff token-saver caveman`):** Compresses internal rubric prompts, scratchpads, and structured diffs by ~65 to 75% to stretch subscription rate limits 3x to 4x further while keeping outbound Slack, Teams, and Email summaries in clear human prose.
+- Built-in local SQLite (`agent.db` via Node `node:sqlite` or Python `sqlite3`) stores run history, `step_cache`, learned rules, and `staged_actions` with configurable retention (`BACKUP_RETENTION_DAYS=90`, `365`, or `0` to keep history forever).
+- Pluggable database and vector backends (`liftoff persistence add <backend>` / `liftoff db-sync`): PostgreSQL / Supabase (`postgres`), Turso / libSQL (`turso`), MySQL / PlanetScale (`mysql`), Azure Cosmos DB (`cosmosdb`), MongoDB Atlas (`mongodb`), Redis / Upstash (`redis`), AWS DynamoDB (`dynamodb`), Cloudflare R2 (`r2`), Google Cloud Storage (`gcs`), Qdrant vector search (`qdrant`), and Mem0 semantic memory (`mem0`).
+- Built-in token-saving mode (`liftoff token-saver caveman --install-skill`) compresses internal rubric prompts, scratchpads, and structured diffs by ~65 to 75% so Claude, Codex, and Gemini subscription quotas last 3x to 4x longer while keeping outbound Slack, Teams, and Email summaries in clear human prose.
 
-### F. Team Multiplayer Console, OAuth Connectors & Reply-to-Approve
+### H. Team Multiplayer Console, OAuth Connectors & Reply-to-Approve
 
-- **Browser OAuth First, Token Fallback for CI:** `liftoff auth slack`, `liftoff auth teams`, `liftoff auth gmail`, and `liftoff auth outlook` guide users through browser sign-in, with `--token` available for headless CI pipelines.
-- **Zero-Code Connectors (`agent/connectors.json`):** Slack, Microsoft Teams, Gmail, Outlook, HubSpot, Salesforce, ClickUp, Linear, GitHub, Zendesk, CallTrackingMetrics / REST / GraphQL JSON APIs, signed inbound webhooks, read-only SQL (`SELECT`-only), `web-diff` URL change watchers (zero API keys), and 1-click local MCP config sync (`liftoff connect sync-local`).
-- **Claude Artifact URL Replicator:** `liftoff import-artifact <gist-or-raw-url>` converts single-player HTML/React `.jsx`/`.tsx` Claude Artifacts into live, multi-user team apps backed by `window.__LIFTOFF_DATA__` and shared notes.
-- **Two-Way Chat Approvals & Self-Improving Playbook:** Reply `Approve <id>`, `Dismiss <id>`, `Assign <id> @owner`, or `Learn: <rule>` in Slack, Microsoft Teams, Email, or the web console; durable lessons are appended to `agent/PLAYBOOK.md` and hashed into future runs.
+- Browser OAuth first (`liftoff auth slack`, `liftoff auth teams`, `liftoff auth gmail`, `liftoff auth outlook`), with `--token` fallback for headless CI.
+- Zero-code connectors (`agent/connectors.json`): Slack, Microsoft Teams, Gmail, Outlook, HubSpot, Salesforce, ClickUp, Linear, Jira, GitHub, Zendesk, ServiceNow, Google & Meta Ads, CallTrackingMetrics & GA4, REST/GraphQL JSON APIs, signed inbound webhooks, read-only SQL, `web-diff` URL change watchers (zero API keys), `computer-use` headless browser portals, and 1-click local MCP sync (`liftoff connect sync-local`).
+- Claude Artifact URL replicator (`liftoff import-artifact <gist-or-raw-url>`) hosts HTML and React `.jsx`/`.tsx` artifacts as shared team apps backed by `window.__LIFTOFF_DATA__`.
+- Two-way chat approvals (`Approve <id>`, `Dismiss <id>`, `Assign <id> @owner`, `Learn: <rule>`) in Slack, Microsoft Teams, Email, Claude Duet, OpenAI Dots, or `/team` append durable routing rules to `agent/PLAYBOOK.md`.
 
 ## 4. Ten Ready-to-Run Starter Recipes (`liftoff recipes apply <id>`)
 
-Every starter recipe runs a 100% read-only dry-run Practice Preview first (`0` external messages sent, `$0.00` token spend):
+Every starter recipe runs a read-only dry-run Practice Preview first (`0` external messages sent, `$0.00` token spend):
 
-1. `ad-spend-guard` (**Ad Spend & ROAS Guard**): Monitors Google, Meta, and LinkedIn Ads every 4 hours for CPA spikes, pacing drift, and disapproved ads.
-2. `call-lead-scorer` (**Call & Lead Quality Scorer**): Scores CallTrackingMetrics (CTM), Gong, or Twilio call transcripts every 30 minutes for buyer intent and missed high-value calls.
-3. `landing-pixel-qa` (**Paid Landing Page & Pixel QA**): Checks live campaign URLs, lead forms, and GTM/GA4/Meta pixels every 2 hours so ad spend never hits a broken page.
-4. `search-waste-creative` (**Search Waste & Creative Audit**): Flags zero-conversion search queries for negative-keyword approval and spots fatiguing paid social hooks every weekday morning.
-5. `inbox-vip` (**Morning VIP Inbox Brief**): Connects to Gmail or Outlook via OAuth and ranks customer, deal, and investor threads needing replies while filtering newsletters.
-6. `lead-router` (**Inbound Webhook & CRM Router**): Evaluates product signups and demo webhooks every 30 minutes, filters disposable domains, and assigns qualified leads in HubSpot, Salesforce, or Pipedrive.
-7. `retention-radar` (**Account Retention Radar**): Queries read-only SQL usage tables alongside CRM renewal dates to surface seat drops weeks before churn.
-8. `pricing-watcher` (**Website & Pricing Watcher**): Tracks SHA-256 text diffs across competitor pricing, changelog, and status URLs daily with zero API keys.
-9. `sla-watchdog` (**Support Ticket SLA Watchdog**): Checks Zendesk, Intercom, Freshdesk, or Linear queues every 15 minutes and alerts Slack or Teams before 60-minute response SLAs breach.
-10. `pr-incident-desk` (**Engineering PR & Incident Desk**): Coordinates planner, reviewer, and verifier sub-agents across GitHub PRs, CI failures, and Linear incidents.
+1. `ad-spend-guard` (Ad Spend & ROAS Guard): Checks Google, Meta, and LinkedIn Ads every 4 hours for CPA spikes, pacing drift, and disapproved ads.
+2. `call-lead-scorer` (Call & Lead Quality Scorer): Scores CallTrackingMetrics (CTM), Gong, or Twilio call transcripts every 30 minutes for buyer intent and missed high-value calls.
+3. `landing-page-qa` (Paid Landing Page & Pixel QA): Verifies live campaign URLs, lead forms, and GTM/GA4/Meta pixels every 2 hours so ad spend never hits a broken page.
+4. `creative-search-audit` (Search Waste & Creative Audit): Stages negative keywords on zero-conversion search queries for Reply-to-Approve and flags fatiguing paid social hooks.
+5. `inbox-vip` (Morning VIP Inbox Brief): Connects to Gmail or Outlook via OAuth and ranks customer, deal, and investor threads waiting on your reply.
+6. `lead-router` (Inbound Webhook & CRM Router): Evaluates product signups and demo webhooks every 30 minutes, filters sandbox domains, and routes qualified leads in HubSpot, Salesforce, or Pipedrive.
+7. `revenue-health` (Account Retention Radar): Queries read-only SQL usage tables alongside CRM renewal dates to surface active seat drops weeks before renewal.
+8. `web-competitor` (Website & Pricing Watcher): Tracks SHA-256 text diffs across competitor pricing, changelog, and status URLs daily with zero API keys.
+9. `sla-watchdog` (Support Ticket SLA Watchdog): Checks Zendesk, ServiceNow, Intercom, or Linear queues every 15 minutes and alerts Slack or Teams before 60-minute response SLAs breach.
+10. `pr-incident-triage` (Engineering PR & Incident Desk): Coordinates planner, specialist, and QA sub-agents across GitHub PRs, CI failures, and Linear/Jira incidents.
 
 ## 5. 12-Layer Security Architecture (`liftoff security-audit`)
 
-1. **Prompt-Injection Canary Nonces:** External emails, webhooks, tickets, and scraped pages are wrapped in randomized per-run `<untrusted_signal_<nonce>>` tags with explicit non-instruction system guards.
-2. **Read-Only Workspace Sandbox (`AGENT_SANDBOX=read-only`):** Blocks agent file mutation unless explicitly opted in.
-3. **Egress Domain Allowlist & Cloud Metadata SSRF Firewall:** Blocks `169.254.169.254`, `metadata.google.internal`, `169.254.170.2`, `100.100.100.200`, RFC1918 private networks, and non-HTTPS schemes.
-4. **Command Guard & Symlink Jail:** Rejects destructive shell patterns (`rm -rf`, `curl | sh`, reverse shells) and symlink path traversal outside `agent/workspace`.
-5. **RAM-Only `tmpfs` Secret Mounts:** Production credentials decrypt exclusively into `/run/<slug>` in-memory `tmpfs` (`chmod 600`) and wipe on VM reboot or stop.
-6. **Inbound Collector Scrubbing:** Strips bearer tokens, API keys, and credentials immediately during ingestion before writing to SQLite.
-7. **Outbound `scanForSecrets()` Publication Gate:** Blocks database snapshot upload if any secret pattern appears in findings, logs, or state tables.
-8. **Human-in-the-Loop `/actions` Approval Queue:** High-impact external writes stay staged until an authorized operator approves them.
-9. **Stateless Web Console:** Holds zero LLM or third-party API keys; enforces `CSP frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, and login `HTTP 429` rate limiting.
-10. **HMAC-SHA256 Webhook & Mesh Signatures:** Verifies replay-protected timestamps and cryptographic signatures on inbound webhooks and cross-VM mesh messages.
-11. **Tamper-Evident SHA-256 Security Event Chain:** Links security audit events, blocked SSRF attempts, and approvals into an append-only hash chain.
-12. **Emergency Kill-Switch (`liftoff lockdown` & `HOLD.md`):** Freezes scheduled runs, outbound digests, and staged actions in one command.
+1. Prompt-injection canary nonces wrap external emails, webhooks, tickets, and browser DOM text in randomized per-run `<untrusted_signal_<nonce>>` tags with explicit non-instruction guards.
+2. Read-only workspace sandbox (`AGENT_SANDBOX=read-only`) blocks file mutation by default across pipelines, swarms, and computer-use runs.
+3. Egress domain allowlist and cloud metadata SSRF firewall block `169.254.169.254`, `metadata.google.internal`, `169.254.170.2`, `100.100.100.200`, RFC1918 private networks (unless explicitly opted in), and unsafe URI schemes (`file://`, `javascript:`, `data:`).
+4. Command guard and symlink jail reject destructive shell patterns (`rm -rf`, `curl | sh`, reverse shells) and path escapes outside `agent/workspace`.
+5. RAM-only `tmpfs` secret mounts decrypt credentials exclusively into `/run/<slug>` in-memory `tmpfs` (`chmod 600`) and wipe on reboot or stop.
+6. Inbound collector scrubbing strips bearer tokens, API keys, and credentials immediately during ingestion before writing to SQLite.
+7. Outbound `scanForSecrets()` publication gate blocks database snapshot upload if any secret pattern appears in findings, logs, or state tables.
+8. Human-in-the-loop `/actions` approval queue stages external writes, spend changes, and browser form submissions until an authorized operator (`editor` or `admin` in `/team`) approves them.
+9. Stateless web console holds zero LLM or third-party API keys and enforces `CSP frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, and login `HTTP 429` rate limiting.
+10. Bidirectional HMAC-SHA256 webhook, bot-bridge, and mesh signatures verify replay-protected timestamps (`X-Liftoff-Signature`) and `X-Hub-Signature-256` digests.
+11. Tamper-evident SHA-256 security event chain links audit events, staged computer-use actions, blocked SSRF attempts, and approvals into an append-only hash chain.
+12. Emergency kill-switch (`liftoff lockdown` & `HOLD.md`) freezes scheduled runs, swarms, computer-use sessions, outbound digests, and staged actions in one command.
 
 ## 6. Documentation Map
 

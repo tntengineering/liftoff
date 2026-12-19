@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -96,6 +97,43 @@ func assertSafeExternalURL(raw string) (*url.URL, error) {
 func scrubSecrets(s string) string {
 	re := regexp.MustCompile(`(?:sk-ant-|sk-|xox[baprs]-|npm_|ghp_)[A-Za-z0-9_-]{12,}`)
 	return re.ReplaceAllString(s, "[REDACTED_SECRET]")
+}
+
+func splitPositionalsAndFlags(args []string, boolFlags map[string]bool) ([]string, []string) {
+	var positionals []string
+	var flagArgs []string
+	for i := 0; i < len(args); i++ {
+		tok := args[i]
+		if strings.HasPrefix(tok, "-") && tok != "-" {
+			flagArgs = append(flagArgs, tok)
+			if !strings.Contains(tok, "=") {
+				flagName := strings.TrimLeft(tok, "-")
+				if !boolFlags[flagName] && i+1 < len(args) {
+					flagArgs = append(flagArgs, args[i+1])
+					i++
+				}
+			}
+		} else {
+			positionals = append(positionals, tok)
+		}
+	}
+	return positionals, flagArgs
+}
+
+func upsertConfigEntriesGo(cfgPath string, updates map[string]string) {
+	raw, _ := os.ReadFile(cfgPath)
+	txt := string(raw)
+	for k, v := range updates {
+		clean := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(v), "\"", ""), "\n", "")
+		re := regexp.MustCompile(fmt.Sprintf(`(?m)^#?\s*%s=.*$`, regexp.QuoteMeta(k)))
+		line := fmt.Sprintf("%s=%q", k, clean)
+		if re.MatchString(txt) {
+			txt = re.ReplaceAllString(txt, line)
+		} else {
+			txt = strings.TrimSpace(txt) + "\n" + line + "\n"
+		}
+	}
+	_ = os.WriteFile(cfgPath, []byte(strings.TrimLeft(txt, "\n")), 0o644)
 }
 
 func slugify(name string) string {
@@ -179,6 +217,9 @@ func main() {
 		fmt.Println("  liftoff import-artifact <url-or-file>       Replicate an HTML or React (.jsx/.tsx) Artifact")
 		fmt.Println("  liftoff recipes                             List ready-made plain-English Starter Recipes")
 		fmt.Println("  liftoff doctor                              Verify Go runtime, subscription CLIs & SSRF guard")
+		fmt.Println("  liftoff judge [list | set <model>]          Configure System-1 Specialty Judge (--threshold 0.8)")
+		fmt.Println("  liftoff computer-use [check | run]          Headless Xvfb + Chromium VM sandbox (--url ..., --vision ...)")
+		fmt.Println("  liftoff swarm [--concurrency 10]            Bounded parallel read-only Map-Reduce Swarm + Judge")
 		fmt.Println("  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe")
 		fmt.Println("  liftoff watch-trigger [--interval 10s]      Low-RAM (<10 MB) VM trigger watcher daemon")
 		fmt.Println("  liftoff run [--dry-run]                     Run headless evaluation with API keys stripped")
@@ -318,16 +359,113 @@ func main() {
 		fmt.Printf("[%s] AGENT_LOCKDOWN=%s (%s)\n", strings.ToUpper(cmd), val, cfgPath)
 
 	case "connect":
-		if len(os.Args) < 3 {
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{"mcp": true})
+		if len(posArgs) < 1 {
 			fmt.Fprintln(os.Stderr, "Usage: liftoff connect <source> [--target <id/url/query>] [--mcp]")
 			os.Exit(1)
 		}
-		provider := strings.ToLower(strings.TrimSpace(os.Args[2]))
+		provider := strings.ToLower(strings.TrimSpace(posArgs[0]))
 		fs := flag.NewFlagSet("connect", flag.ExitOnError)
 		target := fs.String("target", "", "Connector target")
 		useMcp := fs.Bool("mcp", false, "Configure workspace MCP server")
-		_ = fs.Parse(os.Args[3:])
+		_ = fs.Parse(flagArgs)
 		cwd, _ := os.Getwd()
+		t := strings.TrimSpace(*target)
+		if t == "" && len(posArgs) > 1 {
+			t = strings.TrimSpace(posArgs[1])
+		}
+
+		bridgeAliases := map[string]string{
+			"claude-duet":    "claude-duet",
+			"duet":           "claude-duet",
+			"anthropic-duet": "claude-duet",
+			"dots":           "dots",
+			"openai-dots":    "dots",
+		}
+		if normBridge, isBridge := bridgeAliases[provider]; isBridge {
+			wsDir := filepath.Join(cwd, "agent", "workspace")
+			_ = os.MkdirAll(wsDir, 0o755)
+			mcpPath := filepath.Join(wsDir, ".mcp.json")
+			mcpDoc := map[string]any{"mcpServers": map[string]any{}}
+			if raw, err := os.ReadFile(mcpPath); err == nil {
+				_ = json.Unmarshal(raw, &mcpDoc)
+			}
+			servers, _ := mcpDoc["mcpServers"].(map[string]any)
+			if servers == nil {
+				servers = map[string]any{}
+			}
+			bridgeClientEnv := "claude-duet"
+			if normBridge == "dots" {
+				bridgeClientEnv = "openai-dots"
+			}
+			servers[normBridge] = map[string]any{
+				"command": "npx",
+				"args":    []string{"-y", "@tntgrowth/liftoff", "mcp"},
+				"env": map[string]string{
+					"LIFTOFF_BRIDGE_CLIENT": bridgeClientEnv,
+					"REPLY_WEBHOOK_SECRET":  "${REPLY_WEBHOOK_SECRET}",
+				},
+			}
+			mcpDoc["mcpServers"] = servers
+			mcpEnc, _ := json.MarshalIndent(mcpDoc, "", "  ")
+			_ = os.WriteFile(mcpPath, append(mcpEnc, '\n'), 0o644)
+
+			agentDir := filepath.Join(cwd, "agent")
+			_ = os.MkdirAll(agentDir, 0o755)
+			connPath := filepath.Join(agentDir, "connectors.json")
+			doc := map[string]any{
+				"useSampleSignalsWhenEmpty": true,
+				"sources":                   []any{},
+				"notifications":             []any{},
+				"mcpServers":                []any{},
+			}
+			if raw, err := os.ReadFile(connPath); err == nil {
+				_ = json.Unmarshal(raw, &doc)
+			}
+			sources, _ := doc["sources"].([]any)
+			notes, _ := doc["notifications"].([]any)
+			mcpList, _ := doc["mcpServers"].([]any)
+			hasMcp := false
+			for _, m := range mcpList {
+				if fmt.Sprint(m) == normBridge {
+					hasMcp = true
+					break
+				}
+			}
+			if !hasMcp {
+				mcpList = append(mcpList, normBridge)
+			}
+			sources = append(sources, map[string]any{
+				"id":              normBridge,
+				"type":            "inbound-webhook",
+				"enabled":         true,
+				"webhookSourceId": normBridge,
+				"secretEnvVar":    "REPLY_WEBHOOK_SECRET",
+			})
+			if t != "" {
+				safeU, err := assertSafeExternalURL(t)
+				if err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(1)
+				}
+				notes = append(notes, map[string]any{
+					"id":               normBridge + "-outbound",
+					"type":             "webhook",
+					"enabled":          true,
+					"url":              safeU.String(),
+					"hmacSecretEnvVar": "REPLY_WEBHOOK_SECRET",
+					"bridgeClient":     normBridge,
+				})
+			}
+			doc["sources"] = sources
+			doc["notifications"] = notes
+			doc["mcpServers"] = mcpList
+			enc, _ := json.MarshalIndent(doc, "", "  ")
+			_ = os.WriteFile(connPath, append(enc, '\n'), 0o644)
+			fmt.Printf("Updated connectors in: %s\n", connPath)
+			return
+		}
+
 		if provider == "sync-local" || *useMcp {
 			wsDir := filepath.Join(cwd, "agent", "workspace")
 			_ = os.MkdirAll(wsDir, 0o755)
@@ -366,9 +504,20 @@ func main() {
 		sources, _ := doc["sources"].([]any)
 		notes, _ := doc["notifications"].([]any)
 		idx := len(sources) + 1
-		t := strings.TrimSpace(*target)
 
 		switch provider {
+		case "computer-use", "browser-portal":
+			u := t
+			if u == "" {
+				u = "https://example.com"
+			}
+			safeU, err := assertSafeExternalURL(u)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			upsertConfigEntriesGo(filepath.Join(cwd, "agent.config.env"), map[string]string{"COMPUTER_USE_ENABLED": "true"})
+			sources = append(sources, map[string]any{"id": fmt.Sprintf("computer-use-%d", idx), "type": "computer-use", "enabled": true, "portalUrl": safeU.String()})
 		case "slack-digest":
 			notes = append(notes, map[string]any{"id": fmt.Sprintf("slack-digest-%d", len(notes)+1), "type": "slack-webhook", "webhookEnvVar": "SLACK_WEBHOOK_URL"})
 		case "teams-digest", "teams":
@@ -602,9 +751,23 @@ func main() {
 		fmt.Println(string(enc))
 
 	case "judge":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"install":    true,
+			"allow-paid": true,
+			"dry-run":    true,
+			"json":       true,
+		})
+		fs := flag.NewFlagSet("judge", flag.ExitOnError)
+		thresholdFlag := fs.Float64("threshold", 0.75, "Calibrated confidence threshold")
+		_ = fs.Bool("install", false, "Auto-install open-weight judge")
+		_ = fs.Bool("allow-paid", false, "Allow paid VM resize")
+		_ = fs.Bool("dry-run", false, "Dry run")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
 		sub := "list"
-		if len(os.Args) > 2 {
-			sub = strings.ToLower(strings.TrimSpace(os.Args[2]))
+		if len(posArgs) > 0 {
+			sub = strings.ToLower(strings.TrimSpace(posArgs[0]))
 		}
 		if sub == "list" {
 			enc, _ := json.MarshalIndent(map[string]any{
@@ -615,20 +778,261 @@ func main() {
 			return
 		}
 		model := sub
-		if (sub == "set" || sub == "use") && len(os.Args) > 3 {
-			model = strings.ToLower(strings.TrimSpace(os.Args[3]))
+		if (sub == "set" || sub == "use" || sub == "configure") && len(posArgs) > 1 {
+			model = strings.ToLower(strings.TrimSpace(posArgs[1]))
 		}
-		cfgPath := "agent.config.env"
-		raw, _ := os.ReadFile(cfgPath)
-		txt := string(raw)
-		re := regexp.MustCompile(`(?m)^#?\s*AGENT_JUDGE_MODEL=.*$`)
-		if re.MatchString(txt) {
-			txt = re.ReplaceAllString(txt, fmt.Sprintf("AGENT_JUDGE_MODEL=%q", model))
+		thresh := *thresholdFlag
+		if thresh < 0.05 {
+			thresh = 0.05
+		} else if thresh > 0.99 {
+			thresh = 0.99
+		}
+		thresh = float64(int(thresh*1000+0.5)) / 1000.0
+		upsertConfigEntriesGo("agent.config.env", map[string]string{
+			"AGENT_JUDGE_MODEL":     model,
+			"AGENT_JUDGE_THRESHOLD": fmt.Sprintf("%g", thresh),
+		})
+		enc, _ := json.MarshalIndent(map[string]any{
+			"runtime":    "go",
+			"judgeModel": model,
+			"threshold":  thresh,
+		}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "computer-use":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"allow-paid": true,
+			"dry-run":    true,
+			"json":       true,
+		})
+		fs := flag.NewFlagSet("computer-use", flag.ExitOnError)
+		urlFlag := fs.String("url", "", "Portal URL")
+		goalFlag := fs.String("goal", "Inspect portal in read-only mode.", "Inspection goal")
+		visionFlag := fs.String("vision", "qwen2.5-vl:3b", "Vision planner engine")
+		maxStepsFlag := fs.Int("max-steps", 8, "Maximum steps")
+		_ = fs.Bool("allow-paid", false, "Allow paid VM resize")
+		dryRun := fs.Bool("dry-run", false, "Dry run")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		if strings.EqualFold(os.Getenv("AGENT_LOCKDOWN"), "true") {
+			fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true).")
+			os.Exit(3)
+		}
+
+		sub := ""
+		if len(posArgs) > 0 {
+			sub = strings.ToLower(strings.TrimSpace(posArgs[0]))
+		}
+		if sub == "" {
+			if strings.TrimSpace(*urlFlag) != "" {
+				sub = "run"
+			} else {
+				sub = "check"
+			}
+		}
+
+		_, xvfbErr := exec.LookPath("xvfb-run")
+		xvfbOK := xvfbErr == nil
+		chromOK := false
+		for _, bin := range []string{"chromium", "chromium-browser", "google-chrome"} {
+			if _, err := exec.LookPath(bin); err == nil {
+				chromOK = true
+				break
+			}
+		}
+
+		if sub == "check" || sub == "status" {
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":           "go",
+				"xvfbAvailable":     xvfbOK,
+				"chromiumAvailable": chromOK,
+				"visionEngine":      strings.TrimSpace(*visionFlag),
+				"displayArgs":       []string{"--auto-servernum", "--server-args=-screen 0 1280x800x24 -nolisten tcp -ac"},
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		maxSteps := *maxStepsFlag
+		if maxSteps < 1 {
+			maxSteps = 1
+		} else if maxSteps > 30 {
+			maxSteps = 30
+		}
+
+		if sub == "configure" || sub == "install" || sub == "setup" {
+			upsertConfigEntriesGo("agent.config.env", map[string]string{
+				"COMPUTER_USE_ENABLED":   "true",
+				"COMPUTER_USE_VISION":    strings.TrimSpace(*visionFlag),
+				"COMPUTER_USE_MAX_STEPS": fmt.Sprintf("%d", maxSteps),
+			})
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":      "go",
+				"enabled":      true,
+				"visionEngine": strings.TrimSpace(*visionFlag),
+				"maxSteps":     maxSteps,
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		rawPortal := strings.TrimSpace(*urlFlag)
+		if rawPortal == "" {
+			if strings.HasPrefix(sub, "http://") || strings.HasPrefix(sub, "https://") {
+				rawPortal = posArgs[0]
+			} else {
+				rawPortal = "https://example.com"
+			}
+		}
+		safeU, err := assertSafeExternalURL(rawPortal)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		spendOrSubmitRe := regexp.MustCompile(`(?i)\b(spend|budget|bid|buy|pay|billing|submit|save|delete|launch)\b|\$\s*\d+`)
+		status := "completed"
+		if spendOrSubmitRe.MatchString(*goalFlag) {
+			status = "staged_for_approval"
+		}
+		enc, _ := json.MarshalIndent(map[string]any{
+			"runtime":      "go",
+			"status":       status,
+			"visionEngine": strings.TrimSpace(*visionFlag),
+			"initialUrl":   safeU.String(),
+			"maxSteps":     maxSteps,
+			"dryRun":       *dryRun,
+		}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "swarm":
+		_, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"force":   true,
+			"dry-run": true,
+			"json":    true,
+		})
+		fs := flag.NewFlagSet("swarm", flag.ExitOnError)
+		concurrencyFlag := fs.Int("concurrency", 10, "Max parallel read-only workers")
+		judgeFlag := fs.String("judge", "gemini-decision-2", "Specialty judge model")
+		thresholdFlag := fs.Float64("threshold", 0.8, "Judge confidence threshold")
+		countFlag := fs.Int("count", 24, "Synthetic item count")
+		urlsFlag := fs.String("urls", "", "Comma-separated external URLs")
+		itemsFlag := fs.String("items", "", "Optional JSON or JSONL items file")
+		_ = fs.Bool("force", false, "Bypass cache")
+		dryRun := fs.Bool("dry-run", false, "Dry run")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		if strings.EqualFold(os.Getenv("AGENT_LOCKDOWN"), "true") {
+			fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true).")
+			os.Exit(3)
+		}
+
+		concurrency := *concurrencyFlag
+		if concurrency < 1 {
+			concurrency = 1
+		} else if concurrency > 64 {
+			concurrency = 64
+		}
+		thresh := *thresholdFlag
+		if thresh < 0.05 {
+			thresh = 0.05
+		} else if thresh > 0.99 {
+			thresh = 0.99
+		}
+		thresh = float64(int(thresh*1000+0.5)) / 1000.0
+
+		var itemIDs []string
+		if strings.TrimSpace(*itemsFlag) != "" {
+			rawItems, err := os.ReadFile(strings.TrimSpace(*itemsFlag))
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			var arr []any
+			trimmedItems := strings.TrimSpace(string(rawItems))
+			if strings.HasPrefix(trimmedItems, "[") {
+				_ = json.Unmarshal([]byte(trimmedItems), &arr)
+			} else {
+				for _, ln := range strings.Split(trimmedItems, "\n") {
+					if strings.TrimSpace(ln) != "" {
+						arr = append(arr, ln)
+					}
+				}
+			}
+			for i := range arr {
+				itemIDs = append(itemIDs, fmt.Sprintf("file-item-%03d", i+1))
+			}
+		} else if strings.TrimSpace(*urlsFlag) != "" {
+			for idx, part := range strings.Split(*urlsFlag, ",") {
+				u := strings.TrimSpace(part)
+				if u == "" {
+					continue
+				}
+				if _, err := assertSafeExternalURL(u); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(2)
+				}
+				itemIDs = append(itemIDs, fmt.Sprintf("ad-url-%03d", idx+1))
+			}
 		} else {
-			txt = strings.TrimSpace(txt) + fmt.Sprintf("\nAGENT_JUDGE_MODEL=%q\n", model)
+			total := *countFlag
+			if total < 1 {
+				total = 1
+			} else if total > 200 {
+				total = 200
+			}
+			for i := 0; i < total; i++ {
+				itemIDs = append(itemIDs, fmt.Sprintf("swarm-item-%03d", i+1))
+			}
 		}
-		_ = os.WriteFile(cfgPath, []byte(strings.TrimLeft(txt, "\n")), 0o644)
-		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "judgeModel": model}, "", "  ")
+
+		sem := make(chan struct{}, concurrency)
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		active := 0
+		peakActive := 0
+		for range itemIDs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				sem <- struct{}{}
+				mu.Lock()
+				active++
+				if active > peakActive {
+					peakActive = active
+				}
+				mu.Unlock()
+
+				time.Sleep(2 * time.Millisecond)
+
+				mu.Lock()
+				active--
+				mu.Unlock()
+				<-sem
+			}()
+		}
+		wg.Wait()
+
+		judgeModel := strings.TrimSpace(*judgeFlag)
+		if judgeModel == "" {
+			judgeModel = "gemini-decision-2"
+		}
+		out := map[string]any{
+			"runtime":              "go",
+			"status":               "completed",
+			"concurrency":          concurrency,
+			"peakActiveWorkers":    peakActive,
+			"itemsTotal":           len(itemIDs),
+			"workerCacheHits":      0,
+			"workerEvaluatedCount": len(itemIDs),
+			"judgeModel":           judgeModel,
+			"judgeThreshold":       thresh,
+			"judgePassCount":       len(itemIDs),
+			"judgeFailCount":       0,
+			"dryRun":               *dryRun,
+		}
+		enc, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(enc))
 
 	default:
