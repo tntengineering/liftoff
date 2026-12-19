@@ -7837,7 +7837,7 @@ try {
               frameRight = width - frameLeft;
             }
             const tbEl = document.getElementById("site-topbar");
-            topbarBottom = tbEl ? Math.max(0, tbEl.getBoundingClientRect().bottom - sr.top) : 62;
+            topbarBottom = tbEl ? Math.max(48, tbEl.offsetHeight || 62) : 62;
           }
 
           function drawFrame(nowMs) {

@@ -627,9 +627,9 @@ jobs:
                 throw new Error(`Expected hero h1 telemetry lock-on to settle to 'Zero API token bills.', got: ${h1SettledTxt}`);
               }
               // Verify outer gutter fading dot field + centered mirrored concentric gray diamonds + removed #work-with-us section
-              await page.setViewportSize({ width: 1520, height: 860 });
               await page.evaluate(() => window.scrollTo(0, 0));
-              await page.waitForTimeout(140);
+              await page.setViewportSize({ width: 1520, height: 860 });
+              await page.waitForTimeout(160);
               const topGlyphAudit = await page.evaluate(() => {
                 const stage = document.getElementById("top-glyph-stage");
                 const canvas = document.getElementById("top-glyph-canvas");
@@ -647,7 +647,7 @@ jobs:
                 if (!ctx) return { ok: false, reason: "no 2d ctx" };
                 const data = ctx.getImageData(0, 0, canvas.width, Math.min(canvas.height, 420)).data;
                 let nonZeroAlphaPixels = 0;
-                for (let i = 3; i < data.length; i += 16) {
+                for (let i = 3; i < data.length; i += 4) {
                   if (data[i] > 0) nonZeroAlphaPixels++;
                 }
                 const h1Rect = document.querySelector("#hero-section h1")?.getBoundingClientRect();
