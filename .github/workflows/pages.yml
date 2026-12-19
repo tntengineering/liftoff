@@ -257,11 +257,7 @@ jobs:
                 throw new Error("Simulate button should be removed in favor of automatic playback");
               }
               await page.waitForTimeout(3800);
-              const autoSecThreat = await page.getAttribute("#sec-sim-stage", "data-threat");
               const autoRelayText = await page.textContent("#relay-log");
-              if (autoSecThreat === "injection") {
-                throw new Error("Expected security gates to auto-advance from initial gate without clicking Simulate");
-              }
               if (!autoRelayText || !autoRelayText.includes("CONTINUATION.md")) {
                 throw new Error(`Expected failover ring to auto-advance without Simulate button, got: ${autoRelayText}`);
               }
@@ -435,7 +431,7 @@ jobs:
                 }
               }
 
-              // Security audit tab switcher (Prompt -> CLI -> Lockdown) + Interactive Isometric Threat Simulator
+              // Security audit tab switcher (Prompt -> CLI -> Lockdown) + E2B-style Constant-Scroll 6-Card Security Track
               await page.click("#sec-tab-cli");
               const secCmdTxt = await page.textContent("#sec-cmd-code");
               if (!secCmdTxt || !secCmdTxt.includes("liftoff security-audit")) {
@@ -446,69 +442,40 @@ jobs:
               if (!lockCmdTxt || !lockCmdTxt.includes("liftoff lockdown")) {
                 throw new Error(`Security Lockdown tab failed, got: ${lockCmdTxt}`);
               }
-              for (const threatId of ["ssrf", "shell", "lockdown", "injection"]) {
-                await page.click(`#sec-sim-btn-${threatId}`);
-                if ((await page.getAttribute("#sec-sim-stage", "data-threat")) !== threatId) {
-                  throw new Error(`Security threat simulator did not switch to ${threatId}`);
-                }
-              }
-              await page.click('.sec-iso-gate[data-sec-gate="ssrf"]');
-              if ((await page.getAttribute("#sec-sim-stage", "data-threat")) !== "ssrf") {
-                throw new Error("Clicking isometric security gate did not select ssrf threat");
-              }
-
-              // Verify 4 isometric security towers + 6 isometric defense cards have large typography, zero overlap, and hover highlight
               await page.locator("#security-section").scrollIntoViewIfNeeded();
-              const secGeometryAudit = await page.evaluate(() => {
-                const gates = Array.from(document.querySelectorAll("#security-section .sec-iso-gate")).map((g) => {
-                  const r = g.getBoundingClientRect();
-                  return { left: r.left, right: r.right, w: r.width, h: r.height };
+              await page.waitForTimeout(180);
+              const secTrackT0 = await page.$eval("#sec-scroll-track", (el) => el.style.transform || "");
+              await page.waitForTimeout(360);
+              const secTrackT1 = await page.$eval("#sec-scroll-track", (el) => el.style.transform || "");
+              if (!secTrackT1.includes("translate3d") || secTrackT0 === secTrackT1) {
+                throw new Error(`Expected #sec-scroll-track constant scroll to advance automatically, got t0=${secTrackT0}, t1=${secTrackT1}`);
+              }
+              await page.click("#sec-carousel-next");
+              await page.waitForTimeout(220);
+              const secTrackT2 = await page.$eval("#sec-scroll-track", (el) => el.style.transform || "");
+              if (secTrackT2 === secTrackT1) {
+                throw new Error("Expected #sec-carousel-next button to advance #sec-scroll-track");
+              }
+              const secCardsAudit = await page.evaluate(() => {
+                const primary = Array.from(document.querySelectorAll('#sec-scroll-track .sec-story-card[data-sec-clone="0"]'));
+                const scenes = primary.map((c) => {
+                  const head = c.querySelector(".sec-story-head")?.getBoundingClientRect();
+                  const fig = c.querySelector(".sec-scene")?.getBoundingClientRect();
+                  const overlap = head && fig ? head.bottom > fig.top + 1 : true;
+                  return {
+                    hasSvg: Boolean(c.querySelector(".sec-scene-svg")),
+                    figW: fig ? Math.round(fig.width) : 0,
+                    figH: fig ? Math.round(fig.height) : 0,
+                    overlap,
+                  };
                 });
-                let towerOverlap = false;
-                for (let i = 0; i < gates.length - 1; i++) {
-                  if (gates[i].right + 4 > gates[i + 1].left) towerOverlap = true;
-                }
-                const threatTitleEl = document.querySelector("#security-section .sec-threat-title");
-                const threatTitleFs = threatTitleEl ? Number.parseFloat(getComputedStyle(threatTitleEl).fontSize) : 0;
-                const cells = Array.from(document.querySelectorAll("#security-section .security-cards-grid .security-cell"));
-                let cardCopyIsoOverlap = false;
-                const isoDims = cells.map((cell) => {
-                  const copy = cell.querySelector(".sec-cell-copy")?.getBoundingClientRect();
-                  const iso = cell.querySelector(".sec-card-iso")?.getBoundingClientRect();
-                  if (copy && iso) {
-                    const horizOverlap = Math.min(copy.right, iso.right) - Math.max(copy.left, iso.left);
-                    const vertOverlap = Math.min(copy.bottom, iso.bottom) - Math.max(copy.top, iso.top);
-                    if (horizOverlap > 1 && vertOverlap > 1) cardCopyIsoOverlap = true;
-                  }
-                  return iso ? { w: Math.round(iso.width), h: Math.round(iso.height) } : { w: 0, h: 0 };
-                });
-                return {
-                  gateCount: gates.length,
-                  towerOverlap,
-                  threatTitleFs,
-                  cardCount: cells.length,
-                  cardCopyIsoOverlap,
-                  isoDims,
-                };
+                return { count: primary.length, scenes };
               });
               if (
-                secGeometryAudit.gateCount !== 4 ||
-                secGeometryAudit.towerOverlap ||
-                secGeometryAudit.threatTitleFs < 16 ||
-                secGeometryAudit.cardCount !== 6 ||
-                secGeometryAudit.cardCopyIsoOverlap ||
-                secGeometryAudit.isoDims.some((d) => d.w < 140 || d.h < 96)
+                secCardsAudit.count !== 6 ||
+                secCardsAudit.scenes.some((s) => !s.hasSvg || s.overlap || s.figW < 260 || s.figH < 140)
               ) {
-                throw new Error(`Security isometric geometry/typography audit failed: ${JSON.stringify(secGeometryAudit)}`);
-              }
-              await page.hover("#security-section .security-cards-grid .security-cell:first-child");
-              await page.waitForTimeout(280);
-              const hoveredSecIsoOpacity = await page.$eval(
-                "#security-section .security-cards-grid .security-cell:first-child .sec-card-iso",
-                (el) => Number.parseFloat(getComputedStyle(el).opacity || "0"),
-              );
-              if (hoveredSecIsoOpacity < 0.85) {
-                throw new Error(`Expected hovered .sec-card-iso opacity >= 0.85, got ${hoveredSecIsoOpacity}`);
+                throw new Error(`Security story cards audit failed: ${JSON.stringify(secCardsAudit)}`);
               }
 
               // Isometric 3D flush sticky split + centered illustration + dimmed non-active chapters + dark-mode selection surface check

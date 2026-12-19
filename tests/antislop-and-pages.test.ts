@@ -225,16 +225,16 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("liftoff deploy -c hetzner"));
     assert.ok(landingAstro.includes("liftoff security-audit --fix"));
     assert.ok(landingAstro.includes("liftoff lockdown"));
-    assert.ok(landingAstro.includes('id="sec-sim-stage"'));
-    assert.ok(landingAstro.includes('class="iso-security-svg"'));
-    assert.ok(landingAstro.includes('viewBox="0 0 1080 356"'), "Security interceptor SVG must use full-width uncrowded 1080x356 stage");
-    assert.ok(landingAstro.includes('class="security-cards-grid"'), "Security section must map all 12 layers across spacious isometric cards");
+    assert.ok(landingAstro.includes('id="sec-scroll-viewport"'), "Security section must render E2B-style continuous scroll viewport");
+    assert.ok(landingAstro.includes('id="sec-scroll-track"'), "Security section must render #sec-scroll-track");
+    assert.ok(landingAstro.includes('id="sec-carousel-prev"'), "Security section must render Previous step control");
+    assert.ok(landingAstro.includes('id="sec-carousel-next"'), "Security section must render Next step control");
     assert.equal(
-      [...landingAstro.matchAll(/<svg class="sec-card-iso"/g)].length,
+      [...landingAstro.matchAll(/<figure class="sec-scene">/g)].length,
       6,
-      "Expected 6 bespoke isometric illustrations (.sec-card-iso) covering Layers 01-12",
+      "Expected 6 bespoke story-driven security scene diagrams (.sec-scene) covering Layers 01-12",
     );
-    assert.ok(landingAstro.includes('data-sec-span="2"'), "Security cards grid must vary perimeter hierarchy (R-14)");
+    assert.ok(!landingAstro.includes('id="sec-sim-stage"'), "Cluttered stacked 4-tower simulator must be removed");
     assert.ok(landingAstro.includes('id="stack-section"'));
     assert.ok(landingAstro.includes('class="ledger-board"'));
     assert.ok(landingAstro.includes('id="connector-grid"'));
