@@ -18,12 +18,34 @@ const VALID_CLIS: readonly CliProvider[] = [
   "glm",
   "kimi",
   "ergo",
+  "copilot",
+  "kiro",
+  "droid",
+  "hermes",
+  "pi",
+  "prime",
+  "qwen",
   "ollama",
   "openai-compat",
   "opencode",
   "agy",
   "mock",
 ];
+
+const CLI_ALIASES: Readonly<Record<string, CliProvider>> = {
+  antigravity: "agy",
+  "github-copilot": "copilot",
+  "gh-copilot": "copilot",
+  "kiro-cli": "kiro",
+  "factory-droid": "droid",
+  factory: "droid",
+  "hermes-agent": "hermes",
+  "pi-coding-agent": "pi",
+  omp: "pi",
+  "prime-agent": "prime",
+  qm: "qwen",
+  "qwen-code": "qwen",
+};
 
 export function formatAccountTarget(target: AccountCandidateTarget): string {
   return target.accountProfile ? `${target.cli}:${target.accountProfile}` : target.cli;
@@ -38,7 +60,8 @@ export function formatAccountTarget(target: AccountCandidateTarget): string {
 export function parseAccountCandidateTarget(raw: string): AccountCandidateTarget {
   const trimmed = raw.trim().toLowerCase();
   const colonIdx = trimmed.indexOf(":");
-  const cliPart = colonIdx > 0 ? trimmed.slice(0, colonIdx).trim() : trimmed;
+  const rawCliPart = colonIdx > 0 ? trimmed.slice(0, colonIdx).trim() : trimmed;
+  const cliPart = CLI_ALIASES[rawCliPart] ?? rawCliPart;
   const profilePart = colonIdx > 0 ? trimmed.slice(colonIdx + 1).trim() : "";
 
   if (!(VALID_CLIS as readonly string[]).includes(cliPart)) {

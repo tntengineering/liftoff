@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
 import { loadConfig } from "../src/config.ts";
+import { parseAccountCandidateTarget } from "../src/cli-runner/accounts.ts";
 import { installLiftoffMcpToLocalClients } from "../src/mcp/install.ts";
 import { handleMcpJsonRpcMessage } from "../src/mcp/server.ts";
 import { registerAgentDirectory } from "../src/onboarding/fleet.ts";
@@ -68,6 +69,22 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
       const codexToml = fs.readFileSync(codexTomlPath, "utf8");
       assert.ok(codexToml.includes('model = "gpt-5-codex"'));
       assert.equal((codexToml.match(/\[mcp_servers\.liftoff\]/g) ?? []).length, 1);
+      // Extended local coding harnesses (Copilot, Antigravity, Kiro, Factory Droid, Qwen/QM) + CLI aliases
+      const extInstalled = installLiftoffMcpToLocalClients({
+        homeDir: tmpHome,
+        agentRepoDir: process.cwd(),
+        platform: "darwin",
+        includeExtendedClients: true,
+      });
+      assert.equal(extInstalled.length, 9);
+      assert.equal(parseAccountCandidateTarget("antigravity").cli, "agy");
+      assert.equal(parseAccountCandidateTarget("github-copilot:work").cli, "copilot");
+      assert.equal(parseAccountCandidateTarget("kiro-cli").cli, "kiro");
+      assert.equal(parseAccountCandidateTarget("factory-droid").cli, "droid");
+      assert.equal(parseAccountCandidateTarget("hermes-agent").cli, "hermes");
+      assert.equal(parseAccountCandidateTarget("pi-coding-agent").cli, "pi");
+      assert.equal(parseAccountCandidateTarget("prime-agent").cli, "prime");
+      assert.equal(parseAccountCandidateTarget("qm").cli, "qwen");
     } finally {
       fs.rmSync(tmpHome, { recursive: true, force: true });
     }

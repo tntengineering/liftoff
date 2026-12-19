@@ -80,7 +80,8 @@ export default defineConfig({
           items: [
             { label: "Overview", slug: "overview" },
             { label: "Quickstart & onboarding", slug: "getting-started" },
-            { label: "claude.ai Web & Team Brain", slug: "claude-web-and-team-brain" },
+            { label: "Web AI (/mcp) & Team Brain", slug: "claude-web-and-team-brain" },
+            { label: "Copilot, Antigravity, Devin & CLIs", slug: "coding-agents-and-ides" },
             { label: "Blueprints & Day-2 ops", slug: "blueprints-and-day2-ops" },
             { label: "Zero-GitHub org rollout", slug: "zero-github-rollout" },
           ],
@@ -105,7 +106,7 @@ export default defineConfig({
             { label: "Migrating a local agent", slug: "migrating" },
             { label: "Google Cloud operations", slug: "gcp-operations" },
             { label: "Portable UI & multi-cloud", slug: "ui-deployment" },
-            { label: "SQLite runtime architecture", slug: "architecture" },
+            { label: "Runtimes & 12-store persistence", slug: "architecture" },
             { label: "Design system", slug: "design-system" },
           ],
         },

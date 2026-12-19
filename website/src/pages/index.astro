@@ -15,6 +15,8 @@ import linodeLogo from "../assets/logos/linode.svg";
 import flyLogo from "../assets/logos/fly.svg";
 import hetznerLogo from "../assets/logos/hetzner.svg";
 import railwayLogo from "../assets/logos/railway.svg";
+import renderLogo from "../assets/logos/render.svg";
+import oracleLogo from "../assets/logos/oracle.svg";
 import dockerLogo from "../assets/logos/docker.svg";
 import claudeLogo from "../assets/logos/claude.svg";
 import openaiLogo from "../assets/logos/openai.svg";
@@ -27,6 +29,8 @@ import kimiLogo from "../assets/logos/kimi.svg";
 import nousLogo from "../assets/logos/nous.svg";
 import bedrockLogo from "../assets/logos/bedrock.svg";
 import copilotkitLogo from "../assets/logos/copilotkit.svg";
+import ghCopilotLogo from "../assets/logos/github-copilot.svg";
+import antigravityLogo from "../assets/logos/antigravity.svg";
 import { BRAND_MARKS, type BrandMarkKey } from "../data/brand-marks";
 
 const EVENODD_BRAND_MARKS = new Set<BrandMarkKey>([
@@ -42,16 +46,18 @@ const EVENODD_BRAND_MARKS = new Set<BrandMarkKey>([
 const base = "/liftoff";
 
 const heroCloudButtons = [
-  { label: "Google Cloud", logo: gcpLogo, cloudId: "gcp", lightChip: false },
-  { label: "AWS", logo: awsLogo, cloudId: "aws", lightChip: true },
-  { label: "Azure", logo: azureLogo, cloudId: "azure", lightChip: false },
-  { label: "DigitalOcean", logo: doLogo, cloudId: "digitalocean", lightChip: false },
-  { label: "Cloudflare", logo: cfLogo, cloudId: "cloudflare", lightChip: false },
-  { label: "Linode", logo: linodeLogo, cloudId: "linode", lightChip: false },
-  { label: "Fly.io", logo: flyLogo, cloudId: "fly", lightChip: false },
-  { label: "Hetzner", logo: hetznerLogo, cloudId: "hetzner", lightChip: false },
-  { label: "Railway", logo: railwayLogo, cloudId: "docker", lightChip: true },
-  { label: "Docker", logo: dockerLogo, cloudId: "docker", lightChip: false },
+  { label: "Google Cloud", logo: gcpLogo, cloudId: "gcp" },
+  { label: "AWS", logo: awsLogo, cloudId: "aws" },
+  { label: "Azure", logo: azureLogo, cloudId: "azure" },
+  { label: "Oracle Cloud", logo: oracleLogo, cloudId: "ssh" },
+  { label: "Cloudflare", logo: cfLogo, cloudId: "cloudflare" },
+  { label: "DigitalOcean", logo: doLogo, cloudId: "digitalocean" },
+  { label: "Linode", logo: linodeLogo, cloudId: "linode" },
+  { label: "Hetzner", logo: hetznerLogo, cloudId: "hetzner" },
+  { label: "Fly.io", logo: flyLogo, cloudId: "fly" },
+  { label: "Railway", logo: railwayLogo, cloudId: "docker" },
+  { label: "Render", logo: renderLogo, cloudId: "docker" },
+  { label: "Docker", logo: dockerLogo, cloudId: "docker" },
 ];
 
 const connectors: Array<{
@@ -75,7 +81,7 @@ const connectors: Array<{
     mode: "1-click import",
     prompt: "Sync my local Claude and Codex MCP servers into my cloud agent.",
     cmd: "liftoff connect sync-local",
-    search: "mcp model context protocol cursor desktop claude codex sync canva",
+    search: "mcp model context protocol cursor desktop claude codex copilot antigravity kiro droid sync",
     featured: true,
   },
   {
@@ -782,7 +788,8 @@ const shareableBlueprints = [
 const docsLinks = [
   { title: "Overview", href: `${base}/overview/`, path: "/overview/" },
   { title: "Quickstart & onboarding", href: `${base}/getting-started/`, path: "/getting-started/" },
-  { title: "claude.ai Web & Team Brain", href: `${base}/claude-web-and-team-brain/`, path: "/claude-web-and-team-brain/" },
+  { title: "Web AI (/mcp) & Team Brain", href: `${base}/claude-web-and-team-brain/`, path: "/claude-web-and-team-brain/" },
+  { title: "Copilot, Antigravity, Devin & CLIs", href: `${base}/coding-agents-and-ides/`, path: "/coding-agents-and-ides/" },
   { title: "Blueprints & Day-2 ops", href: `${base}/blueprints-and-day2-ops/`, path: "/blueprints-and-day2-ops/" },
   { title: "Zero-GitHub org rollout", href: `${base}/zero-github-rollout/`, path: "/zero-github-rollout/" },
   { title: "Subscriptions & failover", href: `${base}/subscriptions-and-failover/`, path: "/subscriptions-and-failover/" },
@@ -794,9 +801,11 @@ const docsLinks = [
   { title: "Fleet, capacity & cost", href: `${base}/fleet-and-cost/`, path: "/fleet-and-cost/" },
   { title: "Multi-cloud deploy & failsafe", href: `${base}/deploy/`, path: "/deploy/" },
   { title: "Security & secret isolation", href: `${base}/security/`, path: "/security/" },
+  { title: "Google Cloud operations", href: `${base}/gcp-operations/`, path: "/gcp-operations/" },
   { title: "Portable UI & multi-cloud", href: `${base}/ui-deployment/`, path: "/ui-deployment/" },
   { title: "Migrating a local agent", href: `${base}/migrating/`, path: "/migrating/" },
-  { title: "SQLite runtime architecture", href: `${base}/architecture/`, path: "/architecture/" },
+  { title: "Runtimes & 12-store persistence", href: `${base}/architecture/`, path: "/architecture/" },
+  { title: "Design system", href: `${base}/design-system/`, path: "/design-system/" },
 ];
 
 const askAiPrompt =
@@ -2143,9 +2152,12 @@ try {
         gap: 8px;
       }
       .tab-btn {
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
         min-height: 44px;
         padding: 0 14px;
-        border-radius: 3px;
+        border-radius: 2px;
         border: 1px solid var(--outline);
         background: var(--surface-cell);
         color: var(--ink-muted);
@@ -2153,17 +2165,35 @@ try {
         font-size: 0.78rem;
         transform: translateZ(0);
         transition:
-          transform 200ms var(--ease-ui-out),
+          transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
           background-color 200ms var(--ease-gleasing),
           color 200ms var(--ease-gleasing),
-          border-color 200ms var(--ease-gleasing);
+          border-color 200ms var(--ease-gleasing),
+          box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .tab-btn::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        background: var(--primary);
+        transform: scaleX(0);
+        transform-origin: 0 50%;
+        transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+        pointer-events: none;
       }
       .tab-btn:hover {
         border-color: var(--ink);
         color: var(--ink);
+        transform: translate3d(0, -1px, 0);
+      }
+      .tab-btn:hover::after {
+        transform: scaleX(1);
       }
       .tab-btn:active {
-        transform: scale(0.97);
+        transform: translate3d(0, 0, 0) scale(0.98);
       }
       .tab-btn[aria-selected="true"] {
         background: var(--inverse-bg);
@@ -2171,8 +2201,15 @@ try {
         border-color: var(--inverse-bg);
         font-weight: 700;
       }
+      .tab-btn[aria-selected="true"]::after {
+        transform: scaleX(1);
+      }
 
+      /* Architectural button hover (inspired by industrial dev-hardware controls, calibrated to DESIGN.md sharp radii & vermilion hairline) */
       .copy-btn {
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
         min-height: 44px;
         padding: 0 14px;
         border-radius: 2px;
@@ -2184,27 +2221,52 @@ try {
         font-weight: 500;
         transform: translateZ(0);
         transition:
-          transform 200ms var(--ease-ui-out),
+          transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
           background-color 200ms var(--ease-gleasing),
           border-color 200ms var(--ease-gleasing),
-          color 200ms var(--ease-gleasing);
+          color 200ms var(--ease-gleasing),
+          box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .copy-btn::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        background: var(--primary);
+        transform: scaleX(0);
+        transform-origin: 0 50%;
+        transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+        pointer-events: none;
       }
       .copy-btn:hover {
         background: var(--surface-low);
         border-color: var(--ink);
+        transform: translate3d(0, -1px, 0);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+      }
+      .copy-btn:hover::after {
+        transform: scaleX(1);
       }
       .copy-btn-primary {
         background: var(--primary);
         border-color: var(--primary);
         color: var(--on-primary);
       }
+      .copy-btn-primary::after {
+        background: #FFFFFF;
+      }
       .copy-btn-primary:hover {
         background: #BF2400;
-        border-color: #BF2400;
+        border-color: #FF784F;
         color: #FFFFFF;
+        transform: translate3d(0, -1px, 0);
+        box-shadow: 0 5px 14px rgba(0, 0, 0, 0.32);
       }
       .copy-btn:active {
-        transform: scale(0.97);
+        transform: translate3d(0, 0, 0) scale(0.98);
+        box-shadow: none;
       }
       .copy-btn.is-copied {
         background: var(--inverse-bg);
@@ -2385,6 +2447,68 @@ try {
         color: var(--ink-muted);
         text-align: center;
       }
+      /* Kinetic Hero Shift Tagline: Computer Glitch + Architectural Square-Pixel Burst (CLS = 0 via reserved inline-block stage) */
+      .hero-shift-h1 {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+      }
+      .hero-h1-lead {
+        display: block;
+        color: var(--ink);
+      }
+      .hero-shift-stage {
+        position: relative;
+        display: inline-flex;
+        align-items: baseline;
+        min-height: 1.14em;
+        min-width: min(100%, 10.6ch);
+      }
+      .hero-shift-phrase {
+        position: relative;
+        z-index: 2;
+        display: inline-block;
+        color: var(--accent-text);
+        font-weight: 400;
+        white-space: nowrap;
+        will-change: transform, opacity;
+      }
+      .hero-shift-phrase.is-glitching {
+        animation: hero-crt-glitch 160ms steps(2, end) infinite;
+      }
+      @keyframes hero-crt-glitch {
+        0% {
+          transform: translate3d(0, 0, 0);
+          clip-path: inset(0 0 0 0);
+        }
+        25% {
+          transform: translate3d(-3px, 1px, 0) skewX(-2deg);
+          clip-path: inset(8% 0 18% 0);
+        }
+        50% {
+          transform: translate3d(3px, -1px, 0) skewX(2deg);
+          clip-path: inset(42% 0 6% 0);
+        }
+        75% {
+          transform: translate3d(-2px, 0, 0);
+          clip-path: inset(18% 0 34% 0);
+        }
+        100% {
+          transform: translate3d(0, 0, 0);
+          clip-path: inset(0 0 0 0);
+        }
+      }
+      .hero-pixel-canvas {
+        position: absolute;
+        left: -12px;
+        top: -12px;
+        width: calc(100% + 48px);
+        height: calc(100% + 28px);
+        pointer-events: none;
+        z-index: 3;
+      }
+
       .hero-cloud-grid {
         width: 100%;
         max-width: 1120px;
@@ -2393,11 +2517,18 @@ try {
         row-gap: 36px;
         column-gap: 24px;
       }
-      @media (min-width: 720px) {
+      @media (min-width: 640px) {
         .hero-cloud-grid {
-          grid-template-columns: repeat(5, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          row-gap: 42px;
+          column-gap: 28px;
+        }
+      }
+      @media (min-width: 960px) {
+        .hero-cloud-grid {
+          grid-template-columns: repeat(6, minmax(0, 1fr));
           row-gap: 48px;
-          column-gap: 36px;
+          column-gap: 32px;
         }
       }
       .hero-cloud-btn {
@@ -2428,8 +2559,21 @@ try {
         gap: 10px;
       }
       .hero-cloud-btn .brand-logo-img {
-        width: 26px;
-        height: 26px;
+        width: 24px;
+        height: 24px;
+        opacity: 0.88;
+        transition:
+          transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+          opacity 200ms var(--ease-gleasing);
+      }
+      [data-theme="dark"] .hero-cloud-btn .brand-logo-img {
+        filter: brightness(0) invert(1);
+      }
+      [data-theme="light"] .hero-cloud-btn .brand-logo-img {
+        filter: brightness(0);
+      }
+      .hero-cloud-btn:hover .brand-logo-img {
+        opacity: 1;
       }
       .hero-cloud-pip {
         width: 4px;
@@ -5247,6 +5391,10 @@ try {
         width: 100%;
         overflow: hidden;
         margin-bottom: 28px;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: pan-y;
         -webkit-mask-image: linear-gradient(
           to right,
           transparent 0%,
@@ -5261,6 +5409,9 @@ try {
           #000 97.5%,
           transparent 100%
         );
+      }
+      .sec-scroll-viewport.is-dragging {
+        cursor: grabbing;
       }
       [data-motion="paused"] .sec-scroll-viewport {
         overflow-x: auto;
@@ -5975,27 +6126,19 @@ try {
       <section class="band hero-grid" id="hero-section" aria-label="Introduction">
         <div class="hero-left">
           <div class="hero-parallax-copy">
-            <h1 class="kinetic-heading">
-              {
-                "Turn solo AI plans into one shared 24/7 team brain. Zero API token bills.".split(" ").map((w, idx, arr) => {
-                  const decode = idx >= 10;
-                  return (
-                    <>
-                      <span class="hw-mask" style={`z-index:${(arr.length - idx) * 2};--hw-col:${idx};`}>
-                        <span
-                          class="hw-word"
-                          data-orig={w}
-                          data-decode={decode ? "1" : undefined}
-                        >{w}</span>
-                      </span>
-                      {idx < arr.length - 1 ? " " : ""}
-                    </>
-                  );
-                })
-              }
+            <h1
+              class="hero-shift-h1"
+              id="hero-shift-heading"
+              aria-label="Your AI works the night shift, the weekend, and the holidays."
+            >
+              <span class="hero-h1-lead" aria-hidden="true">Your AI works</span>
+              <span class="hero-shift-stage" id="hero-shift-stage" aria-hidden="true">
+                <span class="hero-shift-phrase" id="hero-shift-phrase" data-phrase-idx="0">the night shift.</span>
+                <canvas class="hero-pixel-canvas" id="hero-pixel-canvas" width="440" height="88"></canvas>
+              </span>
             </h1>
             <p class="hero-summary">
-              Scheduled chat prompts trap context in one person's tab, burn your usage cap re-reading unchanged data, and stall on rate limits. LiftOff runs on your own $0/mo cloud VM, wakes AI only when data changes, shares one live pluggable database memory across claude.ai, ChatGPT, Grok, Meta Muse, Codex, Gemini, and Slack, and pairs built-in token-saving mode with 1-click team approvals.
+              Scheduled chat tabs stay trapped in one person's account, burn your usage cap re-reading unchanged data, and stall on rate limits. LiftOff runs one shared Team Brain on your own $0/mo cloud VM across claude.ai, ChatGPT, Grok, Meta Muse, Copilot, Antigravity, and Slack with zero API token bills.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <div class="engine-ticker-track" id="hero-engine-ticker">
@@ -6027,6 +6170,14 @@ try {
                         <span>Meta Muse</span>
                       </span>
                       <span class="engine-chip">
+                        <img class="brand-logo-sm logo-invert-dark" src={ghCopilotLogo.src} alt="" width="18" height="18" />
+                        <span>GitHub Copilot</span>
+                      </span>
+                      <span class="engine-chip">
+                        <img class="brand-logo-sm" src={antigravityLogo.src} alt="" width="18" height="18" />
+                        <span>Antigravity</span>
+                      </span>
+                      <span class="engine-chip">
                         <img class="brand-logo-sm logo-invert-dark" src={zaiLogo.src} alt="" width="18" height="18" />
                         <span>Z.ai GLM</span>
                       </span>
@@ -6036,11 +6187,11 @@ try {
                       </span>
                       <span class="engine-chip">
                         <img class="brand-logo-sm" src={bedrockLogo.src} alt="" width="18" height="18" />
-                        <span>Amazon Ergo</span>
+                        <span>AWS Kiro &amp; Ergo</span>
                       </span>
                       <span class="engine-chip">
                         <img class="brand-logo-sm logo-invert-dark" src={nousLogo.src} alt="" width="18" height="18" />
-                        <span>Nous Hermes</span>
+                        <span>Hermes &amp; Droid</span>
                       </span>
                       <span class="engine-chip">
                         <img class="brand-logo-sm" src={copilotkitLogo.src} alt="" width="18" height="18" />
@@ -6090,21 +6241,21 @@ try {
                   type="button"
                   class="hb-view-tab"
                   role="tab"
-                  id="hb-tab-launch"
+                  id="hb-tab-webai"
                   aria-selected="true"
-                  aria-controls="hb-panel-launch"
+                  aria-controls="hb-panel-webai"
                 >
-                  Launch
+                  Web AI
                 </button>
                 <button
                   type="button"
                   class="hb-view-tab"
                   role="tab"
-                  id="hb-tab-webai"
+                  id="hb-tab-launch"
                   aria-selected="false"
-                  aria-controls="hb-panel-webai"
+                  aria-controls="hb-panel-launch"
                 >
-                  Web AI
+                  Local &amp; CLI
                 </button>
                 <button
                   type="button"
@@ -6119,10 +6270,40 @@ try {
               </div>
             </div>
 
-            <div class="launch-tracks" id="hb-panel-launch" role="tabpanel" aria-labelledby="hb-tab-launch">
+            <div class="launch-tracks" id="hb-panel-webai" role="tabpanel" aria-labelledby="hb-tab-webai">
               <div class="install-box install-box-chat">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">Paste into Claude, Codex, or Gemini</span>
+                  <span class="launch-track-title">Zero-terminal browser launch (no CLI needed)</span>
+                  <a
+                    class="copy-btn copy-btn-primary"
+                    id="cloud-shell-launch-btn"
+                    href="https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff&amp;cloudshell_tutorial=CLOUD_SHELL_TUTORIAL.md&amp;cloudshell_workspace=."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style="text-decoration:none;display:inline-flex;align-items:center;"
+                  >
+                    Open Cloud Shell
+                  </a>
+                </div>
+                <pre class="cmd-surface" id="webai-mcp-code"># claude.ai, ChatGPT, Grok (grok.com/connectors), Meta Muse &amp; Devin:
+https://&lt;your-vm-host&gt;/mcp
+
+# Custom GPT Actions &amp; Microsoft Copilot (OpenAPI 3.1):
+https://&lt;your-vm-host&gt;/openapi.json</pre>
+              </div>
+              <div class="install-box install-box-cli">
+                <div class="launch-track-head" style="margin-bottom:6px;">
+                  <span class="launch-track-title">Zero-leakage OAuth &amp; MCP Vault + Git Brain Migration</span>
+                  <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Read guide</a>
+                </div>
+                <pre class="cmd-surface">liftoff autopilot enable &amp;&amp; liftoff brain migrate ./my-brain</pre>
+              </div>
+            </div>
+
+            <div class="launch-tracks" id="hb-panel-launch" role="tabpanel" aria-labelledby="hb-tab-launch" hidden>
+              <div class="install-box install-box-chat">
+                <div class="launch-track-head">
+                  <span class="launch-track-title">Paste into Claude, Codex, Antigravity, or Copilot</span>
                   <button type="button" class="copy-btn copy-btn-primary" id="copy-prompt-btn">Copy prompt</button>
                 </div>
                 <pre class="cmd-surface" id="hero-prompt-code">Install @tntgrowth/liftoff, run a read-only preview on my workflow, and deploy it on a $0 free-tier VM.</pre>
@@ -6195,36 +6376,6 @@ try {
               </div>
             </div>
 
-            <div class="launch-tracks" id="hb-panel-webai" role="tabpanel" aria-labelledby="hb-tab-webai" hidden>
-              <div class="install-box install-box-chat">
-                <div class="launch-track-head">
-                  <span class="launch-track-title">Zero-terminal browser launch (no CLI needed)</span>
-                  <a
-                    class="copy-btn copy-btn-primary"
-                    id="cloud-shell-launch-btn"
-                    href="https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff&amp;cloudshell_tutorial=CLOUD_SHELL_TUTORIAL.md&amp;cloudshell_workspace=."
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style="text-decoration:none;display:inline-flex;align-items:center;"
-                  >
-                    Open Cloud Shell
-                  </a>
-                </div>
-                <pre class="cmd-surface" id="webai-mcp-code"># claude.ai, ChatGPT, Grok (grok.com/connectors), Meta Muse &amp; Gemini:
-https://&lt;your-vm-host&gt;/mcp
-
-# Custom GPT Actions &amp; Microsoft Copilot (OpenAPI 3.1):
-https://&lt;your-vm-host&gt;/openapi.json</pre>
-              </div>
-              <div class="install-box install-box-cli">
-                <div class="launch-track-head" style="margin-bottom:6px;">
-                  <span class="launch-track-title">Zero-leakage MCP Vault &amp; Git Brain Migration</span>
-                  <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Read guide</a>
-                </div>
-                <pre class="cmd-surface">liftoff autopilot enable &amp;&amp; liftoff brain migrate ./my-brain</pre>
-              </div>
-            </div>
-
             <div class="hb-live-panel" id="hb-panel-live" role="tabpanel" aria-labelledby="hb-tab-live" hidden>
               <div class="hb-live-head">
                 <span class="hb-live-agent">ad-spend-guard &middot; GCP e2-micro ($0.00/mo)</span>
@@ -6270,11 +6421,11 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
                 >
                   <span class="hero-cloud-lockup">
                     <img
-                      class:list={["brand-logo-img", { "logo-chip-light": c.lightChip }]}
+                      class="brand-logo-img"
                       src={c.logo.src}
                       alt=""
-                      width="26"
-                      height="26"
+                      width="24"
+                      height="24"
                     />
                     <span>{c.label}</span>
                   </span>
@@ -7212,7 +7363,7 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
                     <div class="wt-row">
                       <div class="wt-row-info">
                         <div class="wt-row-title">liftoff-mcp-proxy &amp; /openapi.json</div>
-                        <div class="wt-row-sub">Shares Canva &amp; SaaS OAuth 2.1 grants via 127.0.0.1 vault plus OpenAPI 3.1 for Custom GPTs</div>
+                        <div class="wt-row-sub">Shares SaaS, CRM &amp; design OAuth 2.1 grants via 127.0.0.1 vault plus OpenAPI 3.1 for Custom GPTs</div>
                       </div>
                       <div class="wt-row-actions">
                         <span class="wt-pill">0 tokens in LLM</span>
@@ -8324,6 +8475,27 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
               class="host-btn"
               role="tab"
               aria-selected="false"
+              data-cloud="ssh"
+              data-prompt="Deploy my agent to an Oracle Cloud Always-Free ARM VM or SSH Linux server with $0 monthly compute."
+              data-cmd="liftoff deploy -c ssh --target ubuntu@<vm-ip>"
+              data-model-cmd="liftoff deploy -c ssh --target ubuntu@<vm-ip> --model hermes3:8b"
+              data-cost="$0.00/mo Oracle Cloud Always-Free Ampere A1 (up to 24 GB RAM) or any SSH Linux VPS"
+              data-storage="Ubuntu 24.04 + loopback Ollama + systemd timers + S3/R2 sync"
+              data-failsafe="$0.00/mo on Always-Free OCI ARM or existing Linux host"
+            >
+              <span class="host-btn-label">
+                <span class="brand-logo-badge">
+                  <img class="brand-logo-sm" src={oracleLogo.src} alt="" width="18" height="18" />
+                </span>
+                <span>Oracle Cloud / SSH VPS</span>
+              </span>
+              <code>-c ssh</code>
+            </button>
+            <button
+              type="button"
+              class="host-btn"
+              role="tab"
+              aria-selected="false"
               data-cloud="docker"
               data-prompt="Start my agent in Docker Compose on this host with $0 extra cloud cost."
               data-cmd="liftoff deploy -c docker"
@@ -8818,7 +8990,7 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
         }
       </div>
       <p class="trademark-disclaimer" id="trademark-disclaimer">
-        All third-party product names, logos, and brands (including AWS, Amazon Bedrock, Amazon Ergo, Microsoft Azure, Microsoft Teams, Google Cloud, Google Ads, Google Analytics, Gmail, Google Gemini, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Docker, Anthropic Claude, OpenAI, Perplexity, xAI Grok, Meta, PostgreSQL, MySQL, SQLite, Turso, Slack, HubSpot, GitHub, Linear, Atlassian Jira, Zendesk, ServiceNow, Qdrant, MongoDB, Redis, Z.ai GLM, Moonshot Kimi, Nous Research Hermes, CopilotKit OpenBot, and OpenClaw) are property of their respective owners and are used strictly under nominative fair use to identify supported integrations, models, and migration targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
+        All third-party product names, logos, and brands (including AWS, AWS Kiro, Amazon Bedrock, Amazon Ergo, Microsoft Azure, Microsoft Teams, GitHub, GitHub Copilot, Google Cloud, Google Antigravity, Google Ads, Google Analytics, Gmail, Google Gemini, Oracle Cloud, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Render, Docker, Anthropic Claude, OpenAI, Perplexity, xAI Grok, Meta, Cognition Devin, Factory Droid, Prime Intellect, Alibaba Qwen, PostgreSQL, MySQL, SQLite, Turso, Slack, HubSpot, Linear, Atlassian Jira, Zendesk, ServiceNow, Qdrant, MongoDB, Redis, Z.ai GLM, Moonshot Kimi, Nous Research Hermes, CopilotKit OpenBot, and OpenClaw) are property of their respective owners and are used strictly under nominative fair use to identify supported integrations, models, and migration targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
       </p>
     </footer>
 
@@ -9986,6 +10158,9 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
           let offset = 0;
           let stepDelta = 0;
           let hovered = false;
+          let isDragging = false;
+          let dragStartX = 0;
+          let dragStartOffset = 0;
           let inView = true;
           let lastTs = 0;
           let rafId = 0;
@@ -10020,7 +10195,7 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
             const dt = Math.min(48, Math.max(0, ts - lastTs));
             lastTs = ts;
 
-            if (!hovered) {
+            if (!hovered && !isDragging) {
               offset += dt * 0.036;
             }
             if (Math.abs(stepDelta) > 0.5) {
@@ -10068,6 +10243,50 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
           viewport.addEventListener("focusout", () => {
             hovered = false;
           });
+
+          viewport.addEventListener("pointerdown", (ev) => {
+            if (ev.button !== 0 && ev.pointerType === "mouse") return;
+            measureTrack();
+            isDragging = true;
+            dragStartX = ev.clientX;
+            dragStartOffset = offset;
+            stepDelta = 0;
+            viewport.classList.add("is-dragging");
+            if (viewport.setPointerCapture) {
+              try {
+                viewport.setPointerCapture(ev.pointerId);
+              } catch {}
+            }
+          });
+
+          viewport.addEventListener("pointermove", (ev) => {
+            if (!isDragging) return;
+            const dx = ev.clientX - dragStartX;
+            const paused =
+              rootEl.getAttribute("data-motion") === "paused" ||
+              (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+            if (paused) {
+              viewport.scrollLeft = Math.max(0, dragStartOffset - dx);
+            } else {
+              offset = dragStartOffset - dx;
+              applyTransform();
+            }
+          });
+
+          function endSecDrag(ev) {
+            if (!isDragging) return;
+            isDragging = false;
+            viewport.classList.remove("is-dragging");
+            if (ev && viewport.releasePointerCapture) {
+              try {
+                viewport.releasePointerCapture(ev.pointerId);
+              } catch {}
+            }
+            ensureRunning();
+          }
+
+          viewport.addEventListener("pointerup", endSecDrag);
+          viewport.addEventListener("pointercancel", endSecDrag);
 
           if (prevBtn) {
             prevBtn.addEventListener("click", () => {
@@ -10397,6 +10616,152 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
             }
           });
         });
+        // 11b. Hero Shift Tagline: Computer Glitch + Architectural Square-Pixel Burst
+        (function initHeroShiftTagline() {
+          const phraseEl = document.getElementById("hero-shift-phrase");
+          const canvas = document.getElementById("hero-pixel-canvas");
+          if (!phraseEl || !(canvas instanceof HTMLCanvasElement)) return;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+
+          const PHRASES = ["the night shift.", "the weekend.", "the holidays."];
+          const CIPHER = "01/#▓▒░<>[]*+";
+          let idx = 0;
+          let particles = [];
+          let burstRaf = 0;
+          let cycleTimer = 0;
+
+          function resizePixelCanvas() {
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            const rect = canvas.getBoundingClientRect();
+            const w = Math.max(220, Math.round(rect.width));
+            const h = Math.max(56, Math.round(rect.height));
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+
+          function spawnPixelExplosion() {
+            resizePixelCanvas();
+            const rect = phraseEl.getBoundingClientRect();
+            const cRect = canvas.getBoundingClientRect();
+            const ox = Math.max(8, rect.left - cRect.left);
+            const oy = Math.max(8, rect.top - cRect.top);
+            const w = Math.max(120, rect.width);
+            const h = Math.max(28, rect.height);
+            const isDark = rootEl.getAttribute("data-theme") === "dark";
+            const palette = isDark
+              ? ["#E32A01", "#FF784F", "#F5F5F3"]
+              : ["#E32A01", "#C22500", "#111110"];
+
+            particles = [];
+            for (let i = 0; i < 64; i++) {
+              const px = ox + Math.random() * w;
+              const py = oy + Math.random() * h;
+              const angle = (Math.random() - 0.5) * Math.PI * 1.8;
+              const speed = 1.4 + Math.random() * 4.2;
+              particles.push({
+                x: px,
+                y: py,
+                vx: Math.cos(angle) * speed + (Math.random() - 0.35) * 2.2,
+                vy: Math.sin(angle) * speed - 1.1,
+                sz: i % 3 === 0 ? 4 : 3,
+                life: 1,
+                decay: 0.032 + Math.random() * 0.026,
+                color: palette[i % palette.length],
+              });
+            }
+            if (!burstRaf) {
+              burstRaf = window.requestAnimationFrame(stepParticles);
+            }
+          }
+
+          function stepParticles() {
+            burstRaf = 0;
+            const rect = canvas.getBoundingClientRect();
+            ctx.clearRect(0, 0, rect.width || 440, rect.height || 88);
+            let alive = 0;
+            for (let i = 0; i < particles.length; i++) {
+              const p = particles[i];
+              if (p.life <= 0) continue;
+              p.x += p.vx;
+              p.y += p.vy;
+              p.vy += 0.14;
+              p.life -= p.decay;
+              if (p.life > 0) {
+                alive++;
+                ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+                ctx.fillStyle = p.color;
+                ctx.fillRect(Math.round(p.x), Math.round(p.y), p.sz, p.sz);
+              }
+            }
+            ctx.globalAlpha = 1;
+            if (alive > 0) {
+              burstRaf = window.requestAnimationFrame(stepParticles);
+            }
+          }
+
+          function runShiftTransition() {
+            const paused =
+              rootEl.getAttribute("data-motion") === "paused" ||
+              (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+            if (paused) {
+              cycleTimer = window.setTimeout(runShiftTransition, 3000);
+              return;
+            }
+
+            const currentText = PHRASES[idx];
+            const nextIdx = (idx + 1) % PHRASES.length;
+            const nextText = PHRASES[nextIdx];
+            phraseEl.classList.add("is-glitching");
+
+            let glitchStep = 0;
+            const glitchTick = window.setInterval(() => {
+              glitchStep++;
+              let scrambled = "";
+              for (let c = 0; c < currentText.length; c++) {
+                const ch = currentText[c];
+                scrambled +=
+                  ch === " " || Math.random() > 0.42
+                    ? ch
+                    : CIPHER[(c * 7 + glitchStep * 3) % CIPHER.length];
+              }
+              phraseEl.textContent = scrambled;
+              if (glitchStep >= 3) {
+                window.clearInterval(glitchTick);
+                spawnPixelExplosion();
+                idx = nextIdx;
+                phraseEl.setAttribute("data-phrase-idx", String(idx));
+
+                let decodeStep = 0;
+                const totalSteps = 8;
+                const decodeTick = window.setInterval(() => {
+                  decodeStep++;
+                  const lockCount = Math.floor((decodeStep / totalSteps) * nextText.length);
+                  let out = "";
+                  for (let k = 0; k < nextText.length; k++) {
+                    const targetCh = nextText[k];
+                    out +=
+                      k < lockCount || targetCh === " "
+                        ? targetCh
+                        : CIPHER[(k * 5 + decodeStep * 3) % CIPHER.length];
+                  }
+                  phraseEl.textContent = out;
+                  if (decodeStep >= totalSteps) {
+                    window.clearInterval(decodeTick);
+                    phraseEl.textContent = nextText;
+                    phraseEl.classList.remove("is-glitching");
+                    cycleTimer = window.setTimeout(runShiftTransition, 2600);
+                  }
+                }, 34);
+              }
+            }, 42);
+          }
+
+          resizePixelCanvas();
+          window.addEventListener("resize", resizePixelCanvas, { passive: true });
+          cycleTimer = window.setTimeout(runShiftTransition, 1900);
+        })();
       })();
     </script>
   </body>

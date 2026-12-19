@@ -1381,7 +1381,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_mcp_proxy",
       description:
-        "Host-side Zero-Knowledge MCP Proxy (`liftoff proxy`): discovers local `.mcp.json` / `~/.claude.json` connectors (like Canva, Linear, HubSpot, Notion) without copying macOS Keychain refresh tokens, writes secret-free `127.0.0.1` loopback proxy entries, and inspects vaulted `0600` OAuth 2.1 grants.",
+        "Host-side Zero-Knowledge OAuth & MCP Vault (`liftoff proxy`): discovers local `.mcp.json` / `~/.claude.json` connectors across SaaS, CRM, issue-tracking, and design tools without copying macOS Keychain refresh tokens, writes secret-free `127.0.0.1` loopback proxy entries, and inspects vaulted `0600` OAuth 2.1 grants.",
       inputSchema: {
         type: "object",
         additionalProperties: false,

@@ -15,6 +15,13 @@ export type CliProvider =
   | "glm"
   | "kimi"
   | "ergo"
+  | "copilot"
+  | "kiro"
+  | "droid"
+  | "hermes"
+  | "pi"
+  | "prime"
+  | "qwen"
   | "ollama"
   | "openai-compat"
   | "opencode"
@@ -348,6 +355,16 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     "gemini",
     "grok",
     "muse",
+    "glm",
+    "kimi",
+    "ergo",
+    "copilot",
+    "kiro",
+    "droid",
+    "hermes",
+    "pi",
+    "prime",
+    "qwen",
     "ollama",
     "openai-compat",
     "opencode",

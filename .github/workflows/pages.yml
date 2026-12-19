@@ -153,6 +153,7 @@ jobs:
               "http://127.0.0.1:4321/liftoff/security/",
               "http://127.0.0.1:4321/liftoff/getting-started/",
               "http://127.0.0.1:4321/liftoff/claude-web-and-team-brain/",
+              "http://127.0.0.1:4321/liftoff/coding-agents-and-ides/",
               "http://127.0.0.1:4321/liftoff/blueprints-and-day2-ops/",
               "http://127.0.0.1:4321/liftoff/computer-use/",
               "http://127.0.0.1:4321/liftoff/connectors-and-artifacts/",
@@ -318,16 +319,16 @@ jobs:
               const darkTheme = await page.getAttribute("html", "data-theme");
               if (darkTheme !== "dark") throw new Error("Expected dark theme after second click");
 
-              // Hero Browser Window (#hero-browser-window): Chat Prompt + CLI tabs + Live run tab + mathematical zero-overlap proof
-              if (!(await page.isVisible("#hero-browser-window")) || !(await page.isVisible("#hero-prompt-code")) || !(await page.isVisible("#copy-prompt-btn"))) {
-                throw new Error("Expected #hero-browser-window with visible #hero-prompt-code + #copy-prompt-btn");
+              // Hero Browser Window (#hero-browser-window): Web AI tab first by default, then Local & CLI + Live run + mathematical zero-overlap proof
+              if (!(await page.isVisible("#hero-browser-window")) || !(await page.isVisible("#hb-panel-webai")) || !(await page.isVisible("#cloud-shell-launch-btn"))) {
+                throw new Error("Expected #hero-browser-window with #hb-panel-webai + #cloud-shell-launch-btn visible first by default");
               }
               const bgNonOverlap = await page.evaluate(() => {
                 const mainRect = document.getElementById("main-content")?.getBoundingClientRect();
                 const leftWing = document.querySelector("#page-ambient-bg .page-bg-left")?.getBoundingClientRect();
                 const rightWing = document.querySelector("#page-ambient-bg .page-bg-right")?.getBoundingClientRect();
-                const chatBox = document.querySelector("#hero-browser-window .install-box-chat")?.getBoundingClientRect();
-                const cliBox = document.querySelector("#hero-browser-window .install-box-cli")?.getBoundingClientRect();
+                const chatBox = document.querySelector("#hb-panel-webai .install-box-chat")?.getBoundingClientRect();
+                const cliBox = document.querySelector("#hb-panel-webai .install-box-cli")?.getBoundingClientRect();
                 if (!mainRect || !leftWing || !rightWing || !chatBox || !cliBox) return { ok: false, reason: "missing-el" };
                 return {
                   ok:
@@ -342,17 +343,39 @@ jobs:
               if (!bgNonOverlap.ok) {
                 throw new Error(`Mathematical non-overlap check failed: ${JSON.stringify(bgNonOverlap)}`);
               }
-              await page.click("#hb-tab-webai");
-              if (await page.isHidden("#hb-panel-webai") || !(await page.isVisible("#cloud-shell-launch-btn"))) {
-                throw new Error("Expected clicking #hb-tab-webai in hero browser window to reveal #hb-panel-webai + Cloud Shell button");
-              }
               await page.click("#hb-tab-live");
               if (await page.isHidden("#hb-panel-live")) {
                 throw new Error("Expected clicking #hb-tab-live in hero browser window to reveal #hb-panel-live");
               }
               await page.click("#hb-tab-launch");
-              if (await page.isHidden("#hb-panel-launch")) {
-                throw new Error("Expected clicking #hb-tab-launch to restore #hb-panel-launch");
+              if (await page.isHidden("#hb-panel-launch") || !(await page.isVisible("#hero-prompt-code")) || !(await page.isVisible("#copy-prompt-btn"))) {
+                throw new Error("Expected clicking #hb-tab-launch to reveal #hb-panel-launch with #hero-prompt-code + #copy-prompt-btn");
+              }
+
+              // Verify Hero Shift Tagline + 12 pure-white monochrome cloud logos on dark theme + 20 flush doc cells (0 empty cells)
+              const heroCloudAndDocsAudit = await page.evaluate(() => {
+                const cloudImgs = Array.from(document.querySelectorAll(".hero-cloud-grid .hero-cloud-btn .brand-logo-img"));
+                const allWhiteFilter = cloudImgs.every((img) => {
+                  const f = getComputedStyle(img).filter || "";
+                  return f.includes("brightness(0)") && f.includes("invert(1)");
+                });
+                const docCount = document.querySelectorAll(".docs-grid .doc-cell").length;
+                const shiftPhrase = document.getElementById("hero-shift-phrase")?.textContent?.trim() || "";
+                return {
+                  cloudCount: cloudImgs.length,
+                  allWhiteFilter,
+                  docCount,
+                  shiftPhrase,
+                };
+              });
+              if (
+                heroCloudAndDocsAudit.cloudCount !== 12 ||
+                !heroCloudAndDocsAudit.allWhiteFilter ||
+                heroCloudAndDocsAudit.docCount !== 20 ||
+                heroCloudAndDocsAudit.docCount % 4 !== 0 ||
+                !heroCloudAndDocsAudit.shiftPhrase
+              ) {
+                throw new Error(`Hero cloud white-logo or 20-card flush docs grid audit failed: ${JSON.stringify(heroCloudAndDocsAudit)}`);
               }
 
               // Verify continuous 1-row seamless Hero Engine Ticker (#hero-engine-ticker)
@@ -643,6 +666,24 @@ jobs:
               if (secTrackT2 === secTrackT1) {
                 throw new Error("Expected #sec-carousel-next button to advance #sec-scroll-track");
               }
+              // Verify hovering #sec-scroll-viewport shows grab cursor and dragging left/right scrubs #sec-scroll-track
+              const secVpBox = await page.locator("#sec-scroll-viewport").boundingBox();
+              if (!secVpBox) throw new Error("Missing #sec-scroll-viewport boundingBox");
+              await page.mouse.move(secVpBox.x + secVpBox.width * 0.5, secVpBox.y + secVpBox.height * 0.5);
+              const secCursor = await page.$eval("#sec-scroll-viewport", (el) => getComputedStyle(el).cursor);
+              if (secCursor !== "grab") {
+                throw new Error(`Expected cursor: grab on #sec-scroll-viewport hover, got ${secCursor}`);
+              }
+              const beforeDragT = await page.$eval("#sec-scroll-track", (el) => el.style.transform || "");
+              await page.mouse.down();
+              await page.mouse.move(secVpBox.x + secVpBox.width * 0.5 - 160, secVpBox.y + secVpBox.height * 0.5, { steps: 6 });
+              const midDragT = await page.$eval("#sec-scroll-track", (el) => el.style.transform || "");
+              await page.mouse.move(secVpBox.x + secVpBox.width * 0.5 + 90, secVpBox.y + secVpBox.height * 0.5, { steps: 6 });
+              const rightDragT = await page.$eval("#sec-scroll-track", (el) => el.style.transform || "");
+              await page.mouse.up();
+              if (beforeDragT === midDragT || midDragT === rightDragT) {
+                throw new Error(`Expected dragging #sec-scroll-viewport left and right to scrub #sec-scroll-track: before=${beforeDragT}, left=${midDragT}, right=${rightDragT}`);
+              }
               const secCardsAudit = await page.evaluate(() => {
                 const primary = Array.from(document.querySelectorAll('#sec-scroll-track .sec-story-card[data-sec-clone="0"]'));
                 const scenes = primary.map((c) => {
@@ -761,16 +802,16 @@ jobs:
               const disclaimerVisible = await page.isVisible("#trademark-disclaimer");
               if (!disclaimerVisible) throw new Error("Footer trademark disclaimer missing");
 
-              // Verify E2B-inspired masked word/line kinetic heading animations + LiftOff ignition shutter & telemetry lock-on
-              const h1MaskCount = await page.$$eval("#hero-section h1.kinetic-heading.is-revealed .hw-mask .hw-word", (els) => els.length);
-              const h1DecodeCount = await page.$$eval("#hero-section h1.kinetic-heading .hw-word[data-decode='1']", (els) => els.length);
-              if (h1MaskCount < 8 || h1DecodeCount < 3) {
-                throw new Error(`Expected hero h1 masked .hw-word spans + telemetry decode words, got masks=${h1MaskCount}, decode=${h1DecodeCount}`);
+              // Verify Hero Shift Glitch + Pixel-Burst Tagline AND E2B-inspired masked section kinetic headings
+              const h1TextNow = (await page.textContent("#hero-section h1"))?.replace(/\s+/g, " ").trim() || "";
+              const h1PhraseIdx = await page.getAttribute("#hero-shift-phrase", "data-phrase-idx");
+              const hasPixelCanvas = Boolean(await page.$("#hero-pixel-canvas"));
+              if (!h1TextNow.startsWith("Your AI works") || !hasPixelCanvas || h1PhraseIdx === null) {
+                throw new Error(`Expected Hero Shift Tagline ('Your AI works' + #hero-pixel-canvas), got text='${h1TextNow}', idx=${h1PhraseIdx}`);
               }
-              await page.waitForTimeout(450);
-              const h1SettledTxt = (await page.textContent("#hero-section h1"))?.replace(/\s+/g, " ").trim() || "";
-              if (!h1SettledTxt.endsWith("Zero API token bills.")) {
-                throw new Error(`Expected hero h1 telemetry lock-on to settle to 'Zero API token bills.', got: ${h1SettledTxt}`);
+              const h2MaskCount = await page.$$eval("h2.kinetic-heading .hw-mask .hw-word", (els) => els.length);
+              if (h2MaskCount < 16) {
+                throw new Error(`Expected section h2 masked .hw-word spans, got masks=${h2MaskCount}`);
               }
               // Verify restored animated glyph wave + gradual bottom fade + removed #work-with-us section
               await page.evaluate(() => window.scrollTo(0, 0));

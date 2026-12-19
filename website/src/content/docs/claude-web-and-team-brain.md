@@ -1,11 +1,11 @@
 ---
 title: Web AI (/mcp), Zero-Knowledge Proxy & Team Brain
-description: Connect claude.ai, ChatGPT, xAI Grok, Meta Muse, and Gemini via Streamable HTTP /mcp, migrate Git Markdown company brains cleanly, and isolate Canva and SaaS OAuth tokens.
+description: Connect claude.ai, ChatGPT, xAI Grok, Meta Muse, Devin, and Gemini via Streamable HTTP /mcp, migrate Git Markdown company brains cleanly, and isolate OAuth 2.1 MCP tokens.
 ---
 
 Marketing, revenue, and operations teams spend their day inside **`claude.ai` Web**, **ChatGPT**, **xAI Grok**, and **Meta Muse**, not inside an SSH terminal. Security engineers reviewing those workflows need OAuth token isolation, deterministic caching, and auditable memory before approving 24/7 access to production SaaS tools.
 
-LiftOff connects both sides in one deployment: teammates launch a shared cloud desk in a browser and attach it to `claude.ai`, ChatGPT, Grok, or Meta Muse via **Streamable HTTP `/mcp`**, `liftoff-mcp-proxy` isolates Canva and SaaS OAuth credentials inside a zero-knowledge loopback vault, and a **Two-Plane Team Brain** (`liftoff brain migrate`) separates Git-reviewed playbooks from consensus-gated live client context.
+LiftOff connects both sides in one deployment: teammates launch a shared cloud desk in a browser and attach it to `claude.ai`, ChatGPT, Grok, Meta Muse, or Devin via **Streamable HTTP `/mcp`**, `liftoff-mcp-proxy` isolates SaaS, CRM, and design OAuth credentials inside a zero-knowledge loopback vault, and a **Two-Plane Team Brain** (`liftoff brain migrate`) separates Git-reviewed playbooks from consensus-gated live client context.
 
 ## Why teams outgrow single-player scheduled prompts
 
@@ -16,7 +16,7 @@ LiftOff connects both sides in one deployment: teammates launch a shared cloud d
 | **Visibility & ownership** | Output stays inside one user's private chat thread; teammates cannot claim or resolve items | Shared state across `claude.ai` Web, ChatGPT Web, Slack, Microsoft Teams, and the LiftOff UI with `@owner` claims |
 | **Unchanged-data prompt spend** | Re-reads and re-summarizes identical payloads on every schedule tick, draining usage quotas | **`$0` delta skips:** `SHA-256` cursor diffs and `step_cache` skip unchanged records at zero prompt cost (`estimatedPromptsUsed: 0`) |
 | **Rate limits & vendor outages** | Stops completely when one personal seat hits a `429` window or a single model provider degrades | **Cross-vendor failover:** cascades across 2 to 4+ seats (`Claude -> Codex -> Gemini -> Ollama`) from saved SQLite checkpoints |
-| **SaaS & Canva credentials** | Each teammate links separate personal OAuth sessions that go offline or collide on refresh | Connected once through `liftoff-mcp-proxy` with OAuth 2.1 Dynamic Client Registration and zero raw Bearer exposure |
+| **OAuth & MCP credentials** | Each teammate links separate personal OAuth sessions that go offline or collide on refresh | Connected once through `liftoff-mcp-proxy` with OAuth 2.1 Dynamic Client Registration and zero raw Bearer exposure |
 | **Team memory & corrections** | Edits in today's thread are forgotten by tomorrow's scheduled prompt | **Two-Plane Team Brain:** Git `.md` `canon_chunks` + `[CANON \| LIVE \| INFERENCE]` `atomic_facts` with a 2-Model Consensus Gate |
 | **Billing & host lock-in** | Consumes personal chat quota on routine background noise | `$0.00` per-token API bills (`buildSubscriptionSafeEnv`) on a `$0.00/mo` Always-Free cloud VM across 10 clouds |
 
@@ -77,9 +77,9 @@ liftoff mcp status --url https://&lt;your-vm&gt;/mcp</code></pre></div>
 - **DNS-rebinding & SSRF guards:** Validates `Origin` and `Host` headers on every Streamable HTTP POST/GET and enforces `assertSafeExternalUrl()` (`169.254.169.254` and private RFC 1918 ranges blocked).
 - **Outbound secret & injection scrub:** Every `/mcp` tool response passes `scanForLeakedSecrets()` and `scanInboundPromptInjection()` before frames stream back to `claude.ai` or ChatGPT Web.
 
-## Sharing Canva & SaaS connectors 24/7 with `liftoff-mcp-proxy`
+## Sharing OAuth & SaaS MCP connectors 24/7 with `liftoff-mcp-proxy`
 
-Marketing teams frequently connect **Canva**, Figma, HubSpot, Linear, or Slack on one designer's laptop using Claude Desktop, then discover two failure modes when trying to run creative audits or campaign handoffs 24/7 for the whole team:
+Teams frequently connect remote MCP servers (CRM, issue trackers, analytics, docs, or design tools) on one person's laptop using a desktop AI client, then discover two failure modes when trying to run workflows 24/7 for the whole team:
 
 1. **macOS Keychain refresh-token collisions:** Local MCP wrappers (`mcp-remote` and desktop OAuth helpers) store rotating, single-use OAuth refresh tokens inside one person's macOS Keychain. Copying that credential to a cloud VM (or across two teammates' machines) triggers a refresh race: the moment the cloud VM rotates the token at 2:00 AM, the laptop's Keychain token is revoked, breaking local Claude Desktop the next morning. Leaving the connector on the laptop alone stops every scheduled check as soon as the lid closes.
 2. **Raw Bearer exposure to LLM context and logs:** Wiring `Authorization: Bearer ...` tokens into `.mcp.json` environment blocks or tool arguments risks leaking live SaaS credentials into model prompts, tool error traces, or exported `.liftoff.json` blueprints.
@@ -93,7 +93,7 @@ Marketing teams frequently connect **Canva**, Figma, HubSpot, Linear, or Slack o
 | **Over-scoped write tools** | Full account access exposed to every prompt | Per-connector tool allowlists (for example allowing `canva:list_designs` and `canva:export_preview` while gating destructive deletes behind `/actions`) |
 | **Expired SaaS session months later** | Requires SSH into the server or re-copying local files | Sends a single-use 15-minute `liftoff auth-link` browser renewal URL to Slack or Teams |
 
-### How `liftoff-mcp-proxy` brokers a Canva tool call
+### How `liftoff-mcp-proxy` brokers a remote MCP tool call
 
 1. **Independent OAuth 2.1 Dynamic Client Registration (`POST /register`):** When an admin connects Canva (or any OAuth 2.1 MCP server), `liftoff-mcp-proxy` discovers the provider's `.well-known/oauth-authorization-server` metadata, executes RFC 7591 Dynamic Client Registration with PKCE (`S256`), and obtains a dedicated `client_id` + refresh-token lineage scoped strictly to the cloud proxy. Designers keep using Canva locally in Claude Desktop via macOS Keychain with zero token collisions.
 2. **Volatile loopback secret vault (`127.0.0.1` on RAM `tmpfs`):** Access and refresh tokens are sealed inside `/run/<slug>/mcp-vault` (`0600` RAM-backed `tmpfs`, never written to `agent.db` or Git) behind a local-only Unix/loopback listener (`127.0.0.1`). Child agent processes run under `buildSubscriptionSafeEnv` and hold only a short-lived proxy capability ticket.

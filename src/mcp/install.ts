@@ -4,7 +4,16 @@ import path from "node:path";
 import { resolvePackageRoot } from "../onboarding/scaffolder.ts";
 
 export interface McpClientInstallResult {
-  client: "claude-desktop" | "claude-code" | "gemini-cli" | "codex-cli";
+  client:
+    | "claude-desktop"
+    | "claude-code"
+    | "gemini-cli"
+    | "codex-cli"
+    | "github-copilot"
+    | "antigravity"
+    | "kiro-cli"
+    | "factory-droid"
+    | "qwen-cli";
   configPath: string;
   updated: boolean;
 }
@@ -14,6 +23,7 @@ export interface InstallLocalMcpOptions {
   agentRepoDir?: string;
   platform?: NodeJS.Platform;
   nodeExecPath?: string;
+  includeExtendedClients?: boolean;
 }
 
 function resolveCliLaunchSpec(agentRepoDir: string, nodeExecPath: string): {
@@ -155,6 +165,46 @@ export function installLiftoffMcpToLocalClients(
   const codexTomlPath = path.join(homeDir, ".codex", "config.toml");
   mergeCodexTomlMcpServer(codexTomlPath, spec);
   results.push({ client: "codex-cli", configPath: codexTomlPath, updated: true });
+
+  // 5. Auto-register detected extended agent harnesses (or all when includeExtendedClients is true)
+  const extendedTargets: Array<{
+    client: McpClientInstallResult["client"];
+    detectDir: string;
+    configPath: string;
+  }> = [
+    {
+      client: "github-copilot",
+      detectDir: path.join(homeDir, ".copilot"),
+      configPath: path.join(homeDir, ".copilot", "mcp-config.json"),
+    },
+    {
+      client: "antigravity",
+      detectDir: path.join(homeDir, ".gemini", "antigravity"),
+      configPath: path.join(homeDir, ".gemini", "antigravity", "mcp_config.json"),
+    },
+    {
+      client: "kiro-cli",
+      detectDir: path.join(homeDir, ".kiro"),
+      configPath: path.join(homeDir, ".kiro", "settings", "mcp.json"),
+    },
+    {
+      client: "factory-droid",
+      detectDir: path.join(homeDir, ".factory"),
+      configPath: path.join(homeDir, ".factory", "mcp.json"),
+    },
+    {
+      client: "qwen-cli",
+      detectDir: path.join(homeDir, ".qwen"),
+      configPath: path.join(homeDir, ".qwen", "settings.json"),
+    },
+  ];
+
+  for (const ext of extendedTargets) {
+    if (options?.includeExtendedClients || fs.existsSync(ext.detectDir)) {
+      mergeJsonMcpServer(ext.configPath, "liftoff", spec);
+      results.push({ client: ext.client, configPath: ext.configPath, updated: true });
+    }
+  }
 
   return results;
 }

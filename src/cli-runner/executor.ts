@@ -153,8 +153,21 @@ export function buildProfileAwareEnv(
     } else {
       env.KIMI_HOME = profDir;
     }
-  } else if (cli === "ergo") {
+  } else if (cli === "ergo" || cli === "kiro") {
     env.ERGO_HOME = profDir;
+    env.KIRO_HOME = profDir;
+  } else if (cli === "copilot") {
+    env.COPILOT_HOME = profDir;
+  } else if (cli === "droid") {
+    env.FACTORY_HOME = profDir;
+  } else if (cli === "hermes") {
+    env.HERMES_HOME = profDir;
+  } else if (cli === "pi") {
+    env.PI_CODING_AGENT_DIR = profDir;
+  } else if (cli === "prime") {
+    env.PRIME_HOME = profDir;
+  } else if (cli === "qwen") {
+    env.QWEN_HOME = profDir;
   }
   return env;
 }
@@ -638,6 +651,62 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       }
     }
 
+    if (cli === "copilot" || cli === "kiro" || cli === "droid" || cli === "hermes" || cli === "pi" || cli === "prime" || cli === "qwen") {
+      const binMap: Record<string, { bin: string; hint: string }> = {
+        copilot: {
+          bin: "copilot",
+          hint: "Install GitHub Copilot CLI (`npm install -g @github/copilot`) and run `copilot login`.",
+        },
+        kiro: {
+          bin: "kiro-cli",
+          hint: "Install AWS Kiro CLI (`kiro-cli`) and run `kiro-cli login`.",
+        },
+        droid: {
+          bin: "droid",
+          hint: "Install Factory Droid CLI (`droid`) and authenticate via `droid login`.",
+        },
+        hermes: {
+          bin: "hermes",
+          hint: "Install Nous Hermes Agent (`hermes-agent`) and run `hermes setup`.",
+        },
+        pi: {
+          bin: "pi",
+          hint: "Install Pi Coding Agent (`npm install -g @mariozechner/pi-coding-agent`).",
+        },
+        prime: {
+          bin: "prime",
+          hint: "Install Prime Intellect CLI (`uv tool install prime` / `prime-agent`) and run `prime login`.",
+        },
+        qwen: {
+          bin: "qwen",
+          hint: "Install Qwen Code / QM CLI (`npm install -g @qwen-code/qwen-code`) and authenticate.",
+        },
+      };
+      const entry = binMap[cli]!;
+      try {
+        const res = await runCommandWithStdin(entry.bin, ["--version"], {
+          cwd: process.cwd(),
+          timeoutMs: 10_000,
+          env: profileEnv,
+        });
+        return {
+          cli,
+          accountProfile,
+          authenticated: res.exitCode === 0,
+          detail: `${res.stdout}\n${res.stderr}`.trim().slice(0, 200) || `${entry.bin} installed`,
+          loginHint: entry.hint,
+        };
+      } catch (err) {
+        return {
+          cli,
+          accountProfile,
+          authenticated: false,
+          detail: err instanceof Error ? err.message : String(err),
+          loginHint: entry.hint,
+        };
+      }
+    }
+
     if (cli === "opencode") {
       try {
         const res = await runCommandWithStdin("opencode", ["--version"], {
@@ -1112,6 +1181,66 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         return extractJsonFromCliOutput(res.stdout);
       }
 
+      if (
+        req.cli === "copilot" ||
+        req.cli === "kiro" ||
+        req.cli === "droid" ||
+        req.cli === "hermes" ||
+        req.cli === "pi" ||
+        req.cli === "prime" ||
+        req.cli === "qwen"
+      ) {
+        const schemaPrompt = `${req.prompt}\n\nRespond ONLY with valid JSON matching this JSON Schema:\n${JSON.stringify(req.schema)}`;
+        const profEnv = buildProfileAwareEnv(req.cli, req.accountProfile);
+        let bin = req.cli as string;
+        let args: string[] = [];
+        if (req.cli === "copilot") {
+          bin = "copilot";
+          args = ["-p", schemaPrompt, "--allow-all-tools"];
+          if (req.model) args.push("--model", req.model);
+        } else if (req.cli === "kiro") {
+          bin = "kiro-cli";
+          args = ["chat", "--no-interactive", "--trust-all-tools", schemaPrompt];
+        } else if (req.cli === "droid") {
+          bin = "droid";
+          args = ["exec"];
+          if (req.model) args.push("-m", req.model);
+          args.push(schemaPrompt);
+        } else if (req.cli === "hermes") {
+          bin = "hermes";
+          args = ["chat", "-q", schemaPrompt];
+          if (req.model) args.push("-m", req.model);
+        } else if (req.cli === "pi") {
+          bin = "pi";
+          args = ["-p", schemaPrompt];
+          if (req.model) args.push("--model", req.model);
+        } else if (req.cli === "prime") {
+          bin = "prime";
+          args = ["agent", "run", schemaPrompt];
+          if (req.model) args.push("--model", req.model);
+        } else {
+          bin = "qwen";
+          args = ["-p", schemaPrompt];
+          if (req.model) args.push("-m", req.model);
+        }
+        const res = await runCommandWithStdin(bin, args, {
+          cwd: req.workDir,
+          timeoutMs,
+          env: profEnv,
+        });
+        if (res.exitCode !== 0) {
+          throw new CliExecutionError({
+            message: `${bin} structured run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: req.cli,
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
+        }
+        return extractJsonFromCliOutput(res.stdout);
+      }
+
       // agy
       const args = [
         "-p",
@@ -1518,6 +1647,73 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         return {
           summaryText,
           structuredOutput: req.outputSchema ? structured : undefined,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      if (
+        req.cli === "copilot" ||
+        req.cli === "kiro" ||
+        req.cli === "droid" ||
+        req.cli === "hermes" ||
+        req.cli === "pi" ||
+        req.cli === "prime" ||
+        req.cli === "qwen"
+      ) {
+        const promptText = req.outputSchema
+          ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
+          : req.prompt;
+        const profEnv = buildProfileAwareEnv(req.cli, req.accountProfile);
+        let bin = req.cli as string;
+        let args: string[] = [];
+        if (req.cli === "copilot") {
+          bin = "copilot";
+          args = ["-p", promptText, "--allow-all-tools"];
+          if (req.model) args.push("--model", req.model);
+        } else if (req.cli === "kiro") {
+          bin = "kiro-cli";
+          args = ["chat", "--no-interactive", "--trust-all-tools", promptText];
+        } else if (req.cli === "droid") {
+          bin = "droid";
+          args = ["exec"];
+          if (req.model) args.push("-m", req.model);
+          args.push(promptText);
+        } else if (req.cli === "hermes") {
+          bin = "hermes";
+          args = ["chat", "-q", promptText];
+          if (req.model) args.push("-m", req.model);
+        } else if (req.cli === "pi") {
+          bin = "pi";
+          args = ["-p", promptText];
+          if (req.model) args.push("--model", req.model);
+        } else if (req.cli === "prime") {
+          bin = "prime";
+          args = ["agent", "run", promptText];
+          if (req.model) args.push("--model", req.model);
+        } else {
+          bin = "qwen";
+          args = ["-p", promptText];
+          if (req.model) args.push("-m", req.model);
+        }
+        const res = await runCommandWithStdin(bin, args, {
+          cwd: req.workspaceDir,
+          timeoutMs,
+          env: profEnv,
+        });
+        if (res.exitCode !== 0) {
+          throw new CliExecutionError({
+            message: `${bin} workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: req.cli,
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
+        }
+        const summaryText = res.stdout.trim();
+        return {
+          summaryText,
+          structuredOutput: req.outputSchema ? extractJsonFromCliOutput(summaryText) : undefined,
           durationMs: Date.now() - started,
         };
       }

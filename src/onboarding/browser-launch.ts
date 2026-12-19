@@ -40,7 +40,13 @@ const EXTRA_BYO_AUTHORIZE_ENDPOINTS: Readonly<Record<string, string>> = {
 };
 
 export interface OnlineAiConnectorGuide {
-  platform: "claude-web" | "chatgpt" | "grok" | "meta-muse" | "gemini-and-openbot";
+  platform:
+    | "claude-web"
+    | "chatgpt"
+    | "grok"
+    | "meta-muse"
+    | "devin-and-copilot"
+    | "gemini-and-openbot";
   label: string;
   transport: "streamable-http-mcp" | "openapi-3.1";
   endpoint: string;
@@ -178,6 +184,16 @@ export function buildZeroTerminalLaunchBundle(opts?: {
       steps: [
         `Meta Muse Web / Mobile: open Settings -> Connectors -> Custom Connector -> paste ${remoteMcpEndpointExample}.`,
         `Muse Code CLI: add type 'streamable_http' with url '${remoteMcpEndpointExample}' in ~/.config/muse/settings.json.`,
+      ],
+    },
+    {
+      platform: "devin-and-copilot",
+      label: "Devin, GitHub Copilot, Antigravity, Kiro & Droid",
+      transport: "streamable-http-mcp",
+      endpoint: remoteMcpEndpointExample,
+      steps: [
+        `Devin Web: open Settings -> MCP Marketplace -> Custom MCP -> paste ${remoteMcpEndpointExample} (transport: http).`,
+        `GitHub Copilot, Antigravity (agy), Kiro, Factory Droid, Hermes, Pi, Prime & Qwen: run 'liftoff install-mcp' locally or attach ${remoteMcpEndpointExample}.`,
       ],
     },
     {

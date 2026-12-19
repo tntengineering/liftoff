@@ -24,6 +24,13 @@ const SUPPORTED_TEAM_CLIS: readonly CliProvider[] = [
   "glm",
   "kimi",
   "ergo",
+  "copilot",
+  "kiro",
+  "droid",
+  "hermes",
+  "pi",
+  "prime",
+  "qwen",
   "ollama",
   "openai-compat",
   "opencode",
@@ -40,8 +47,15 @@ function matchCliToken(word: string): CliProvider | undefined {
   if (lower === "muse" || lower === "meta") return "muse";
   if (lower === "glm" || lower === "zai" || lower === "zhipu") return "glm";
   if (lower === "kimi" || lower === "moonshot") return "kimi";
-  if (lower === "ergo" || lower === "kiro") return "ergo";
-  if (lower === "ollama" || lower === "llama" || lower === "qwen" || lower === "hermes") return "ollama";
+  if (lower === "ergo") return "ergo";
+  if (lower === "copilot") return "copilot";
+  if (lower === "kiro") return "kiro";
+  if (lower === "droid" || lower === "factory") return "droid";
+  if (lower === "hermes") return "hermes";
+  if (lower === "pi" || lower === "omp") return "pi";
+  if (lower === "prime") return "prime";
+  if (lower === "qwen" || lower === "qm") return "qwen";
+  if (lower === "ollama" || lower === "llama") return "ollama";
   if (lower === "opencode") return "opencode";
   if (lower === "agy" || lower === "antigravity") return "agy";
   if (lower === "mock") return "mock";

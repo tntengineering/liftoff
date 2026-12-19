@@ -301,7 +301,15 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       0,
       "Band 3 must render live animated Console walkthroughs instead of static screenshot SVG imports",
     );
-    assert.ok(landingAstro.includes("Turn solo AI plans into one shared 24/7 team brain. Zero API token bills."));
+    assert.ok(landingAstro.includes('id="hero-shift-heading"'), "Hero h1 must render animated shift heading");
+    assert.ok(landingAstro.includes("Your AI works"));
+    assert.ok(landingAstro.includes("the night shift."));
+    assert.ok(landingAstro.includes("the weekend."));
+    assert.ok(landingAstro.includes("the holidays."));
+    assert.ok(landingAstro.includes('id="hero-pixel-canvas"'), "Hero h1 must render pixel-explosion canvas");
+    assert.ok(!/Canva\s*(?:&amp;|&)\s*SaaS/i.test(landingAstro), "Hero & surface copy must stay tool-agnostic rather than singling out Canva");
+    assert.ok(landingAstro.includes("Zero-leakage OAuth &amp; MCP Vault"));
+    assert.ok(docSlugs.has("coding-agents-and-ides"), "Starlight docs must include coding-agents-and-ides.md");
     assert.ok(landingAstro.includes("grok.com/connectors"));
     assert.ok(landingAstro.includes("Meta Muse"));
     assert.ok(landingAstro.includes("liftoff brain migrate"));
