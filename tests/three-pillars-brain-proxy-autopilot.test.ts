@@ -241,7 +241,7 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
 
         const checkDb = new AgentDatabase(dbPath, { readOnly: true });
         try {
-          assert.equal(checkDb.listStagedActions("pending").length, 1);
+          assert.equal(checkDb.listStagedActions({ status: "pending" }).length, 1);
         } finally {
           checkDb.close();
         }

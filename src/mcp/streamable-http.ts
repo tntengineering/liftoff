@@ -447,8 +447,7 @@ export async function handleStreamableHttpMcpRequest(
       cwd: config.repoDir,
     };
 
-    const isBatch = Array.isArray(parsedPayload);
-    if (isBatch && parsedPayload.length === 0) {
+    if (Array.isArray(parsedPayload) && parsedPayload.length === 0) {
       sendJsonResponse(
         res,
         400,
@@ -465,8 +464,9 @@ export async function handleStreamableHttpMcpRequest(
       return;
     }
 
-    const incomingMessages: unknown[] = isBatch
-      ? parsedPayload
+    const isBatch = Array.isArray(parsedPayload);
+    const incomingMessages: unknown[] = Array.isArray(parsedPayload)
+      ? (parsedPayload as unknown[])
       : [parsedPayload];
     const responses: JsonRpcResponse[] = [];
 
