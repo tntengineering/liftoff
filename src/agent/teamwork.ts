@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { ProcessSubscriptionCliExecutor, type SubscriptionCliExecutor } from "../cli-runner/index.ts";
 import { type CliProvider, loadConfig, parseEnvFileContent } from "../config.ts";
-import { saveWizardSettings } from "../onboarding/cloud-ops.ts";
 import { scrubSecrets } from "../security/redact.ts";
 import { AgentDatabase } from "../storage/db.ts";
+import { upsertAgentConfigEntries } from "../storage/persistence.ts";
 import type { RawSignalItem } from "./collector.ts";
 import { buildEffectiveRubricAndContext } from "./memory.ts";
 import {
@@ -201,7 +201,7 @@ export async function runCrossCliTeamwork(opts: {
     fs.mkdirSync(teamDir, { recursive: true });
     savedTeamFile = path.join(teamDir, "team.json");
     fs.writeFileSync(savedTeamFile, `${JSON.stringify(teamSpec, null, 2)}\n`, "utf8");
-    saveWizardSettings(opts.repoDir, { AGENT_MODE: "team" });
+    upsertAgentConfigEntries(opts.repoDir, { AGENT_MODE: "team" });
   }
 
   const uniqueClis = getUniqueTeamClis(config, teamSpec);

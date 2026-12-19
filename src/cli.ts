@@ -1413,8 +1413,8 @@ async function main(): Promise<void> {
       ) {
         const normPreset = provider === "calltrackingmetrics" ? "ctm" : provider;
         if (values.mcp) {
-          const mcpFile = enableMcpPreset(config.workspaceDir, normPreset);
-          console.log(`Enabled ${normPreset} MCP preset in: ${mcpFile}`);
+          const mcpRes = enableMcpPreset(config.repoDir, config.workspaceDir, normPreset);
+          console.log(`Enabled ${normPreset} MCP preset in: ${mcpRes.mcpJsonPath}`);
           break;
         }
         connCfg.sources.push({

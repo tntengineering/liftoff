@@ -91,6 +91,11 @@ func assertSafeExternalURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+func scrubSecrets(s string) string {
+	re := regexp.MustCompile(`(?:sk-ant-|sk-|xox[baprs]-|npm_|ghp_)[A-Za-z0-9_-]{12,}`)
+	return re.ReplaceAllString(s, "[REDACTED_SECRET]")
+}
+
 func slugify(name string) string {
 	re := regexp.MustCompile(`[^a-z0-9]+`)
 	s := strings.Trim(re.ReplaceAllString(strings.ToLower(strings.TrimSpace(name)), "-"), "-")

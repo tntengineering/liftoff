@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { TokenSaverMode } from "../config.ts";
-import { saveWizardSettings } from "../onboarding/cloud-ops.ts";
+import { upsertAgentConfigEntries } from "../storage/persistence.ts";
 
 export interface TokenSaverDescriptor {
   mode: TokenSaverMode;
@@ -119,7 +119,7 @@ export function setAgentTokenSaverMode(opts: {
   const descriptor = TOKEN_SAVER_MODES.find((d) => d.mode === mode)!;
   const terseAlerts = Boolean(opts.terseAlerts);
 
-  saveWizardSettings(opts.repoDir, {
+  upsertAgentConfigEntries(opts.repoDir, {
     AGENT_TOKEN_SAVER: mode,
     AGENT_TERSE_ALERTS: terseAlerts ? "true" : "false",
   });

@@ -515,7 +515,7 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
       const dbDir = path.join(tmpRepo, ".agent-data");
       fs.mkdirSync(dbDir, { recursive: true });
       const seedDb = new AgentDatabase(path.join(dbDir, "agent.db"));
-      seedDb.upsertRun(
+      seedDb.recordRun(
         {
           runId: "20261218T120000Z",
           startedAt: "2026-12-18T12:00:00Z",
@@ -618,8 +618,8 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
       // 5. Marketing MCP presets (google-ads, meta-ads, ga4, ctm) write cleanly
       const wsDir = path.join(tmpRepo, "agent", "workspace");
       for (const preset of ["google-ads", "meta-ads", "ga4", "ctm"]) {
-        const mcpPath = enableMcpPreset(wsDir, preset);
-        assert.ok(fs.existsSync(mcpPath));
+        const mcpRes = enableMcpPreset(tmpRepo, wsDir, preset);
+        assert.ok(fs.existsSync(mcpRes.mcpJsonPath));
       }
     } finally {
       fs.rmSync(tmpRepo, { recursive: true, force: true });

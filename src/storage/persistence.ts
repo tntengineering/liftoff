@@ -4,11 +4,30 @@ import fs from "node:fs";
 import path from "node:path";
 import { type AgentConfig, loadConfig, parseEnvFileContent } from "../config.ts";
 import { upsertSecretEnvEntries } from "../onboarding/oauth-connect.ts";
-import { saveWizardSettings } from "../onboarding/cloud-ops.ts";
 import { assertSafeExternalUrl } from "../security/network-guard.ts";
 import { scanForLeakedSecrets, scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import { AgentDatabase } from "./db.ts";
 import { type ExternalDbSyncInput, type ExternalDbSyncResult, syncSnapshotToExternalDb } from "./external-db.ts";
+
+export function upsertAgentConfigEntries(
+  repoDir: string,
+  entries: Record<string, string>,
+): string {
+  fs.mkdirSync(repoDir, { recursive: true });
+  const cfgPath = path.join(repoDir, "agent.config.env");
+  let content = fs.existsSync(cfgPath) ? fs.readFileSync(cfgPath, "utf8") : "";
+  for (const [key, rawVal] of Object.entries(entries)) {
+    const cleanVal = rawVal.replace(/[\r\n"]/g, "").trim();
+    const re = new RegExp(`^#?\\s*${key}=.*$`, "m");
+    if (re.test(content)) {
+      content = content.replace(re, `${key}="${cleanVal}"`);
+    } else {
+      content = `${content ? `${content.trimEnd()}\n` : ""}${key}="${cleanVal}"\n`;
+    }
+  }
+  fs.writeFileSync(cfgPath, content, "utf8");
+  return cfgPath;
+}
 
 export type PersistenceBackendId =
   | "sqlite"
@@ -448,7 +467,7 @@ export function configurePersistenceBackend(opts: {
     }
   }
 
-  saveWizardSettings(opts.repoDir, configUpdates);
+  upsertAgentConfigEntries(opts.repoDir, configUpdates);
   const secretsSaved = Object.keys(secretEntries);
   if (secretsSaved.length > 0) {
     upsertSecretEnvEntries(opts.repoDir, secretEntries);
@@ -590,7 +609,7 @@ function buildNormalizedDocuments(slug: string, input: ExternalDbSyncInput): Nor
       title: `Run ${run.runId} (${run.status})`,
       text: scrubSecrets(run.summaryMarkdown || `Run ${run.runId} processed ${run.itemsTotal} items.`),
       updatedAt: run.finishedAt || run.startedAt,
-      payload: scrubJsonValue(run) as Record<string, unknown>,
+      payload: scrubJsonValue(run) as unknown as Record<string, unknown>,
     });
   }
   for (const item of input.items) {
@@ -601,7 +620,7 @@ function buildNormalizedDocuments(slug: string, input: ExternalDbSyncInput): Nor
       title: scrubSecrets(item.title),
       text: scrubSecrets(`${item.title}\nPriority: ${item.priority}\nOwner: ${item.owner}\nNext: ${item.nextStep}\n${item.summary}`),
       updatedAt: item.updatedAt,
-      payload: scrubJsonValue(item) as Record<string, unknown>,
+      payload: scrubJsonValue(item) as unknown as Record<string, unknown>,
     });
   }
   for (const ann of input.annotations) {
@@ -612,7 +631,7 @@ function buildNormalizedDocuments(slug: string, input: ExternalDbSyncInput): Nor
       title: `Annotation ${ann.id}`,
       text: scrubSecrets(ann.note),
       updatedAt: ann.createdAt,
-      payload: scrubJsonValue(ann) as Record<string, unknown>,
+      payload: scrubJsonValue(ann) as unknown as Record<string, unknown>,
     });
   }
   for (const rule of input.learnedRules) {
@@ -623,7 +642,7 @@ function buildNormalizedDocuments(slug: string, input: ExternalDbSyncInput): Nor
       title: `Learned Rule ${rule.id}`,
       text: scrubSecrets(`${rule.ruleText} (${rule.rationale})`),
       updatedAt: rule.updatedAt,
-      payload: scrubJsonValue(rule) as Record<string, unknown>,
+      payload: scrubJsonValue(rule) as unknown as Record<string, unknown>,
     });
   }
   return docs;
@@ -1032,7 +1051,7 @@ export async function backfillPersistenceFromSqlite(opts: {
       throw new Error(`Blocked backfill: secret scanner detected ${leaks[0]!.kind} in ${leaks[0]!.context}.`);
     }
     const runs = db.listRuns(100);
-    const items = runs.flatMap((r) => db.listItemsForRun(r.runId));
+    const items = runs.flatMap((r) => db.queryItems({ runId: r.runId }));
     const annotations = db.listAnnotations(undefined, undefined, 250);
     const learnedRules = db.listLearnedRules(undefined, 250);
     return await syncSnapshotToExternalDb({
