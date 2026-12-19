@@ -37,6 +37,7 @@ import {
   formatWeeklyRoiDigestMarkdown,
 } from "../agent/roi-ledger.ts";
 import {
+  auditKnowledgeRepoForTeamBrain,
   ensureTeamBrainSchema,
   evaluateTwoModelConsensusGate,
   ingestCanonMarkdownFolder,
@@ -1341,15 +1342,15 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_team_brain",
       description:
-        "Two-Plane Hybrid Team Brain (`liftoff brain`): query or record shared `[CANON | LIVE | INFERENCE]` atomic facts, client entities with per-email ACLs, team verdicts, Git `.md` Gold/Silver canon ingestion, and 2-model consensus verification across claude.ai, ChatGPT, Codex, Gemini, and Slack.",
+        "Two-Plane Hybrid Team Brain (`liftoff brain`): query or record shared `[CANON | LIVE | INFERENCE]` atomic facts, client entities with per-email ACLs, team verdicts, Git `.md` Gold/Silver canon ingestion, guided Git knowledge-repo migration (`audit_migration`), and 2-model consensus verification across claude.ai, ChatGPT, xAI Grok, Meta Muse, Codex, Gemini, and Slack.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
         properties: {
           action: {
             type: "string",
-            enum: ["query", "record_fact", "record_verdict", "ingest_canon", "consensus_check"],
-            description: "Default 'query'.",
+            enum: ["query", "record_fact", "record_verdict", "ingest_canon", "consensus_check", "audit_migration"],
+            description: "Default 'query'. Use 'audit_migration' to classify a Markdown/Git repo into Keep-on-GitHub [CANON] vs Move-to-Cloud-VM [LIVE] entities.",
           },
           query: { type: "string", description: "Search query for 'query'." },
           entity_id: { type: "string", description: "Client, project, or ad-account entity ID." },
@@ -1369,6 +1370,8 @@ export const LIFTOFF_MCP_TOOLS = [
           verdict: { type: "string", description: "Verdict body for 'record_verdict'." },
           title: { type: "string", description: "Verdict or action title." },
           canon_folder: { type: "string", description: "Markdown folder path for 'ingest_canon'." },
+          source_dir: { type: "string", description: "Target Markdown/Git knowledge repo path for 'audit_migration' (e.g. './tnt-brain')." },
+          apply: { type: "boolean", description: "When true with 'audit_migration', indexes Plane 1 [CANON] docs and imports Plane 2 [LIVE] entities/facts." },
           proposer_cli: { type: "string", description: "Model A proposer for 'consensus_check'." },
           verifier_cli: { type: "string", description: "Model B verifier for 'consensus_check'." },
           agent: { type: "string", description: "Optional agent slug." },
@@ -1396,7 +1399,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_autopilot",
       description:
-        "Zero-Terminal Browser Launch, Delegated OAuth & 3-Step Autopilot Mode (`liftoff autopilot`): returns 1-click Google Cloud Shell / Codespaces launch URLs, `claude.ai` Streamable HTTP `/mcp` + ChatGPT `/openapi.json` connection links, 1-click delegated/DCR OAuth start URLs (zero manual Client IDs), or enables 3-step Autopilot defaults.",
+        "Zero-Terminal Browser Launch, Delegated OAuth & 3-Step Autopilot Mode (`liftoff autopilot`): returns 1-click Google Cloud Shell / Codespaces launch URLs, `claude.ai`, ChatGPT, xAI Grok, Meta Muse & Gemini Streamable HTTP `/mcp` + `/openapi.json` connection guides, 1-click delegated/DCR OAuth start URLs (zero manual Client IDs), or enables 3-step Autopilot defaults.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -3044,6 +3047,22 @@ export async function executeLiftoffMcpTool(
       ensureTeamBrainSchema(dbPath);
 
       const act = String(args.action ?? "query").trim();
+      if (act === "audit_migration") {
+        const rawDir =
+          typeof args.source_dir === "string" && args.source_dir.trim()
+            ? args.source_dir.trim()
+            : typeof args.canon_folder === "string" && args.canon_folder.trim()
+              ? args.canon_folder.trim()
+              : repoDir;
+        const sourceDir = path.resolve(ctx?.cwd ?? repoDir, rawDir);
+        return mcpTextResult(
+          auditKnowledgeRepoForTeamBrain({
+            sourceDir,
+            dbPath,
+            apply: args.apply === true,
+          }),
+        );
+      }
       if (act === "ingest_canon") {
         const folderPath =
           typeof args.canon_folder === "string" && args.canon_folder.trim()

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import {
+  auditKnowledgeRepoForTeamBrain,
   ensureTeamBrainSchema,
   evaluateTwoModelConsensusGate,
   ingestCanonMarkdownFolder,
@@ -114,6 +115,59 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
       });
       assert.equal(consensusReject.approvedForExecution, false);
       assert.equal(consensusReject.heldInActionQueue, true);
+
+      // Guided Git Markdown knowledge-repo migration (e.g. tnt-brain style repo)
+      const mockRepoDir = path.join(tmpDir, "mock-company-brain");
+      fs.mkdirSync(path.join(mockRepoDir, "wiki", "domains"), { recursive: true });
+      fs.mkdirSync(path.join(mockRepoDir, "skills", "paid-media"), { recursive: true });
+      fs.mkdirSync(path.join(mockRepoDir, "clients", "northstar-health"), { recursive: true });
+      fs.writeFileSync(
+        path.join(mockRepoDir, "wiki", "domains", "paid-search.md"),
+        "# Paid Search Guardrails\nRequire conversion tracking QA before launching new campaigns.\n",
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(mockRepoDir, "skills", "paid-media", "SKILL.md"),
+        "# Paid Media Audit Skill\nInspect search query waste weekly.\n",
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(mockRepoDir, "clients", "northstar-health", "context.md"),
+        "# Northstar Health Context\n- Primary Q4 target CPA is $110 across Google Search.\n- Monthly paid media budget cap is $45,000.\n",
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(mockRepoDir, "clients", "northstar-health", "secrets.md"),
+        "# Do Not Migrate\nOPENAI_API_KEY=sk-proj-1234567890abcdefghijklmnop\n",
+        "utf8",
+      );
+
+      const dryPlan = auditKnowledgeRepoForTeamBrain({
+        sourceDir: mockRepoDir,
+        dbPath,
+        apply: false,
+      });
+      assert.equal(dryPlan.keepInGitHub.length, 2);
+      assert.equal(dryPlan.moveToCloudVm.length, 2);
+      assert.equal(dryPlan.secretFindings.length, 1);
+      assert.equal(dryPlan.applied, undefined);
+
+      const appliedPlan = auditKnowledgeRepoForTeamBrain({
+        sourceDir: mockRepoDir,
+        dbPath,
+        apply: true,
+      });
+      assert.equal(appliedPlan.applied?.canonIndexedCount, 2);
+      assert.equal(appliedPlan.applied?.entitiesUpsertedCount, 1);
+      assert.equal(appliedPlan.applied?.liveFactsRecordedCount, 2);
+      assert.equal(appliedPlan.applied?.skippedSecretFiles, 1);
+
+      const migratedLookup = queryTeamBrain({
+        dbPath,
+        query: "Northstar",
+        isAdmin: true,
+      });
+      assert.ok(migratedLookup.facts.some((f) => f.entityId === "client-northstar-health" && f.claim.includes("$110")));
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

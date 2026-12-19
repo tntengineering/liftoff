@@ -22,6 +22,7 @@ import {
   formatWeeklyRoiDigestMarkdown,
 } from "../agent/roi-ledger.ts";
 import {
+  auditKnowledgeRepoForTeamBrain,
   ensureTeamBrainSchema,
   queryTeamBrain,
   recordAtomicFact,
@@ -1612,6 +1613,37 @@ export async function startUiServer(opts: {
           return;
         }
         const body = JSON.parse((await readRequestBody(req)) || "{}") as Record<string, unknown>;
+        if (body.action === "audit_migration") {
+          if (!viewer.isAdmin) {
+            sendJson(res, 403, { error: "Editor role required to run migration audit." }, corsOrigin);
+            return;
+          }
+          const repoRoot = path.resolve(config.repoDir);
+          const requestedDir =
+            typeof body.sourceDir === "string" && body.sourceDir.trim()
+              ? path.resolve(repoRoot, body.sourceDir.trim())
+              : repoRoot;
+          if (
+            !enableLocalSetupWizard &&
+            requestedDir !== repoRoot &&
+            !requestedDir.startsWith(`${repoRoot}${path.sep}`)
+          ) {
+            sendJson(
+              res,
+              400,
+              { error: "Remote migration audit sourceDir must stay inside the agent repository." },
+              corsOrigin,
+            );
+            return;
+          }
+          const plan = auditKnowledgeRepoForTeamBrain({
+            sourceDir: requestedDir,
+            dbPath: brainDbPath,
+            apply: body.apply === true,
+          });
+          sendJson(res, 200, plan, corsOrigin);
+          return;
+        }
         const entityId = String(body.entityId ?? "general").trim() || "general";
         if (typeof body.entityName === "string" && body.entityName.trim()) {
           upsertBrainEntity({

@@ -39,11 +39,20 @@ const EXTRA_BYO_AUTHORIZE_ENDPOINTS: Readonly<Record<string, string>> = {
   "meta-ads": "https://www.facebook.com/v19.0/dialog/oauth",
 };
 
+export interface OnlineAiConnectorGuide {
+  platform: "claude-web" | "chatgpt" | "grok" | "meta-muse" | "gemini-and-openbot";
+  label: string;
+  transport: "streamable-http-mcp" | "openapi-3.1";
+  endpoint: string;
+  steps: string[];
+}
+
 export interface BrowserLaunchBundle {
   repoUrl: string;
   cloudShellUrl: string;
   codespacesUrl: string;
   claudeWebConnectorSteps: string[];
+  onlineAiConnectorGuides: OnlineAiConnectorGuide[];
   remoteMcpEndpointExample: string;
 }
 
@@ -126,10 +135,60 @@ export function buildZeroTerminalLaunchBundle(opts?: {
   const presetName = opts?.blueprintId?.trim() || opts?.recipeId?.trim() || "";
   const presetDetail = presetName ? ` (${presetName})` : "";
 
+  const openApiEndpointExample = remoteMcpEndpointExample.replace(/\/mcp$/, "/openapi.json");
   const claudeWebConnectorSteps: string[] = [
     `1. Open Google Cloud Shell or GitHub Codespaces to launch your Always-Free agent${presetDetail} in Autopilot Mode and copy its HTTPS /mcp URL.`,
     "2. Open claude.ai -> Settings -> Connectors and click Add custom connector.",
     `3. Paste ${remoteMcpEndpointExample}, complete the browser sign-in prompt, and start chatting in claude.ai or the Claude mobile app.`,
+  ];
+
+  const onlineAiConnectorGuides: OnlineAiConnectorGuide[] = [
+    {
+      platform: "claude-web",
+      label: "Claude Web & Mobile (claude.ai)",
+      transport: "streamable-http-mcp",
+      endpoint: remoteMcpEndpointExample,
+      steps: claudeWebConnectorSteps,
+    },
+    {
+      platform: "chatgpt",
+      label: "ChatGPT Web & Custom GPT Actions",
+      transport: "streamable-http-mcp",
+      endpoint: remoteMcpEndpointExample,
+      steps: [
+        `ChatGPT Connectors (Streamable HTTP MCP): Settings -> Connectors -> Create -> paste ${remoteMcpEndpointExample}.`,
+        `Custom GPT Actions (OpenAPI 3.1): Configure -> Actions -> Import from URL -> paste ${openApiEndpointExample}.`,
+      ],
+    },
+    {
+      platform: "grok",
+      label: "xAI Grok Web & Grok Build CLI",
+      transport: "streamable-http-mcp",
+      endpoint: remoteMcpEndpointExample,
+      steps: [
+        `Grok Web: open grok.com/connectors -> New Connector -> Custom -> paste ${remoteMcpEndpointExample}.`,
+        `Grok Build CLI: run 'grok mcp add liftoff --transport http --url ${remoteMcpEndpointExample}'.`,
+      ],
+    },
+    {
+      platform: "meta-muse",
+      label: "Meta Muse App & Muse Code CLI",
+      transport: "streamable-http-mcp",
+      endpoint: remoteMcpEndpointExample,
+      steps: [
+        `Meta Muse Web / Mobile: open Settings -> Connectors -> Custom Connector -> paste ${remoteMcpEndpointExample}.`,
+        `Muse Code CLI: add type 'streamable_http' with url '${remoteMcpEndpointExample}' in ~/.config/muse/settings.json.`,
+      ],
+    },
+    {
+      platform: "gemini-and-openbot",
+      label: "Google Gemini, Perplexity & OpenBot",
+      transport: "streamable-http-mcp",
+      endpoint: remoteMcpEndpointExample,
+      steps: [
+        `Attach ${remoteMcpEndpointExample} as an HTTP MCP server or run 'liftoff connect openbot --target <webhook>'.`,
+      ],
+    },
   ];
 
   return {
@@ -137,6 +196,7 @@ export function buildZeroTerminalLaunchBundle(opts?: {
     cloudShellUrl: cloudShell.toString(),
     codespacesUrl,
     claudeWebConnectorSteps,
+    onlineAiConnectorGuides,
     remoteMcpEndpointExample,
   };
 }

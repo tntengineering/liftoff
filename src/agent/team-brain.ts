@@ -1159,3 +1159,441 @@ export async function evaluateTwoModelConsensusGate(opts: {
     heldInActionQueue: false,
   };
 }
+
+export interface KnowledgeMigrationGithubItem {
+  relativePath: string;
+  title: string;
+  trustTier: CanonTrustTier;
+  category: "doctrine" | "playbook" | "skill" | "agent-instructions";
+  reason: string;
+}
+
+export interface KnowledgeMigrationCloudVmItem {
+  relativePath: string;
+  title: string;
+  inferredEntityId: string;
+  inferredEntityKind: BrainEntityRecord["kind"];
+  inferredEntityName: string;
+  extractedFactCount: number;
+  reason: string;
+}
+
+export interface KnowledgeMigrationSecretFinding {
+  relativePath: string;
+  findingCount: number;
+}
+
+export interface KnowledgeMigrationPlan {
+  sourceDir: string;
+  scannedFiles: number;
+  keepInGitHub: KnowledgeMigrationGithubItem[];
+  moveToCloudVm: KnowledgeMigrationCloudVmItem[];
+  secretFindings: KnowledgeMigrationSecretFinding[];
+  gitSyncGuide: string[];
+  applied?: {
+    canonIndexedCount: number;
+    entitiesUpsertedCount: number;
+    liveFactsRecordedCount: number;
+    skippedSecretFiles: number;
+  };
+}
+
+const GITHUB_DOCTRINE_SEGMENTS = new Set([
+  "wiki",
+  "domains",
+  "policies",
+  "policy",
+  "governance",
+  "standards",
+  "compliance",
+  "security",
+]);
+
+const GITHUB_PLAYBOOK_SEGMENTS = new Set([
+  "playbooks",
+  "playbook",
+  "methods",
+  "sop",
+  "sops",
+  "runbooks",
+  "templates",
+  "docs",
+  "canon",
+]);
+
+const GITHUB_SKILL_SEGMENTS = new Set([
+  "skills",
+  ".claude-plugin",
+  ".claude",
+  ".agents",
+  "plugins",
+]);
+
+const CLOUD_VM_ENTITY_KIND_BY_SEGMENT: Readonly<
+  Record<string, BrainEntityRecord["kind"]>
+> = {
+  clients: "client",
+  client: "client",
+  accounts: "client",
+  account: "client",
+  customers: "client",
+  customer: "client",
+  ad_accounts: "ad_account",
+  campaigns: "project",
+  projects: "project",
+  project: "project",
+  deals: "project",
+  people: "person",
+  contacts: "person",
+  team: "person",
+  inbox: "system",
+  verdicts: "system",
+  decisions: "system",
+  daily: "system",
+  weekly: "system",
+  meetings: "system",
+  calls: "system",
+  transcripts: "system",
+  status: "system",
+  context: "system",
+  notes: "system",
+  memory: "system",
+  logs: "system",
+};
+
+function humanizeSlug(slug: string): string {
+  return slug
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .trim();
+}
+
+function extractLiveClaimsFromMarkdown(markdown: string, maxClaims = 8): string[] {
+  const claims: string[] = [];
+  for (const rawLine of markdown.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("```") || trimmed === "---") {
+      continue;
+    }
+    const cleaned = trimmed.replace(/^[-*+]\s+/, "").replace(/^\d+\.\s+/, "").trim();
+    if (cleaned.length < 12) {
+      continue;
+    }
+    claims.push(cleaned.slice(0, 320));
+    if (claims.length >= maxClaims) {
+      break;
+    }
+  }
+  return claims;
+}
+
+function classifyKnowledgePath(
+  relPath: string,
+  rawContent: string,
+):
+  | {
+      plane: "github";
+      trustTier: CanonTrustTier;
+      category: KnowledgeMigrationGithubItem["category"];
+      reason: string;
+    }
+  | {
+      plane: "cloud_vm";
+      entityId: string;
+      entityKind: BrainEntityRecord["kind"];
+      entityName: string;
+      reason: string;
+    } {
+  const parts = relPath.split("/").filter(Boolean);
+  const lowerParts = parts.map((p) => p.toLowerCase());
+  const fileLower = lowerParts[lowerParts.length - 1] ?? "";
+
+  if (
+    fileLower === "agents.md" ||
+    fileLower === "claude.md" ||
+    fileLower === "gemini.md" ||
+    fileLower === "rubric.md" ||
+    fileLower === "onboarding.md" ||
+    fileLower === "readme.md" ||
+    fileLower === "design.md"
+  ) {
+    return {
+      plane: "github",
+      trustTier: fileLower === "rubric.md" ? "gold" : "silver",
+      category: "agent-instructions",
+      reason:
+        "Keep in GitHub for pull-request review and version history; auto-indexed into read-only [CANON] chunks.",
+    };
+  }
+
+  for (let i = 0; i < lowerParts.length - 1; i++) {
+    const seg = lowerParts[i]!;
+    const mappedKind = CLOUD_VM_ENTITY_KIND_BY_SEGMENT[seg];
+    if (mappedKind) {
+      const nextSeg = parts[i + 1];
+      const slugSource =
+        nextSeg && i + 1 < parts.length - 1
+          ? nextSeg
+          : path.basename(parts[parts.length - 1] ?? "general", path.extname(relPath));
+      const cleanSlug = slugSource
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "general";
+      const prefix = mappedKind === "system" ? "ops" : mappedKind.replace("_", "-");
+      const entityId = cleanSlug.startsWith(`${prefix}-`) ? cleanSlug : `${prefix}-${cleanSlug}`;
+      return {
+        plane: "cloud_vm",
+        entityId,
+        entityKind: mappedKind,
+        entityName: humanizeSlug(slugSource) || "General Operations",
+        reason:
+          "Move to Cloud VM Team Brain to eliminate daily PR merge bottlenecks, enforce per-client email ACLs, and serve live state over /mcp.",
+      };
+    }
+  }
+
+  if (lowerParts.some((seg) => GITHUB_SKILL_SEGMENTS.has(seg))) {
+    return {
+      plane: "github",
+      trustTier: "gold",
+      category: "skill",
+      reason:
+        "Keep in GitHub so versioned skills and plugin manifests stay reviewable via CODEOWNERS and distributable across CLIs.",
+    };
+  }
+
+  if (lowerParts.some((seg) => GITHUB_DOCTRINE_SEGMENTS.has(seg))) {
+    return {
+      plane: "github",
+      trustTier: "gold",
+      category: "doctrine",
+      reason:
+        "Keep in GitHub as authoritative Gold canon; indexed into SQLite FTS5 canon_chunks where autonomous runs cannot overwrite it.",
+    };
+  }
+
+  if (lowerParts.some((seg) => GITHUB_PLAYBOOK_SEGMENTS.has(seg))) {
+    return {
+      plane: "github",
+      trustTier: "silver",
+      category: "playbook",
+      reason:
+        "Keep in GitHub as a shared SOP playbook; GitHub push webhooks refresh canon_chunks automatically.",
+    };
+  }
+
+  // Fallback heuristic for root or custom folders based on live-client vs SOP signals
+  if (/\b(?:target cpa|monthly retainer|account owner|call notes|meeting notes|client:)\b/i.test(rawContent)) {
+    const baseSlug = path
+      .basename(relPath, path.extname(relPath))
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "general";
+    return {
+      plane: "cloud_vm",
+      entityId: `client-${baseSlug}`,
+      entityKind: "client",
+      entityName: humanizeSlug(baseSlug),
+      reason:
+        "Detected live client or account operational context; move to Cloud VM brain_entities + [LIVE] atomic_facts with ACL protection.",
+    };
+  }
+
+  return {
+    plane: "github",
+    trustTier: "silver",
+    category: "playbook",
+    reason:
+      "Keep in GitHub for reviewed reference documentation and sync into read-only [CANON] search.",
+  };
+}
+
+export function auditKnowledgeRepoForTeamBrain(opts: {
+  sourceDir: string;
+  dbPath?: string;
+  apply?: boolean;
+  maxFiles?: number;
+}): KnowledgeMigrationPlan {
+  const rootDir = path.resolve(opts.sourceDir);
+  if (!fs.existsSync(rootDir) || !fs.statSync(rootDir).isDirectory()) {
+    throw new Error(`Knowledge repository directory not found: ${rootDir}`);
+  }
+
+  const maxFiles = Math.max(1, Math.min(2000, opts.maxFiles ?? 1000));
+  const keepInGitHub: KnowledgeMigrationGithubItem[] = [];
+  const moveToCloudVm: KnowledgeMigrationCloudVmItem[] = [];
+  const secretFindings: KnowledgeMigrationSecretFinding[] = [];
+  const pendingCanonDocs: Array<{ relPath: string; title: string; trustTier: CanonTrustTier; raw: string }> = [];
+  const pendingCloudDocs: Array<{
+    relPath: string;
+    entityId: string;
+    entityKind: BrainEntityRecord["kind"];
+    entityName: string;
+    claims: string[];
+  }> = [];
+
+  let scannedFiles = 0;
+  let skippedSecretFiles = 0;
+
+  const ignoredDirs = new Set([
+    ".git",
+    "node_modules",
+    "dist",
+    "dist-test",
+    ".agent-data",
+    ".astro",
+    "target",
+    "__pycache__",
+  ]);
+
+  const walk = (currentDir: string): void => {
+    if (scannedFiles >= maxFiles) {
+      return;
+    }
+    const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+
+    for (const entry of entries) {
+      if (scannedFiles >= maxFiles) {
+        break;
+      }
+      if (ignoredDirs.has(entry.name)) {
+        continue;
+      }
+      const fullPath = path.join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+        continue;
+      }
+      if (!entry.isFile()) {
+        continue;
+      }
+      const lowerName = entry.name.toLowerCase();
+      const isMarkdown = lowerName.endsWith(".md") || lowerName.endsWith(".mdc");
+      const isPluginManifest = lowerName === "plugin.json" && fullPath.includes(".claude-plugin");
+      if (!isMarkdown && !isPluginManifest) {
+        continue;
+      }
+
+      scannedFiles += 1;
+      const relPath = path.relative(rootDir, fullPath).split(path.sep).join("/");
+      const raw = fs.readFileSync(fullPath, "utf8");
+      const leaked = isSecretFilename(entry.name)
+        ? [{ rule: "secret-filename" }]
+        : scanForLeakedSecrets(raw, relPath);
+
+      if (leaked.length > 0) {
+        secretFindings.push({ relativePath: relPath, findingCount: leaked.length });
+        skippedSecretFiles += 1;
+      }
+
+      const fallbackTitle = path.basename(entry.name, path.extname(entry.name));
+      const title = isMarkdown ? extractMarkdownHeading(raw, fallbackTitle) : entry.name;
+      const classification = classifyKnowledgePath(relPath, raw);
+
+      if (classification.plane === "github") {
+        keepInGitHub.push({
+          relativePath: relPath,
+          title: scrubSecrets(title),
+          trustTier: classification.trustTier,
+          category: classification.category,
+          reason: classification.reason,
+        });
+        if (leaked.length === 0 && isMarkdown) {
+          pendingCanonDocs.push({
+            relPath,
+            title,
+            trustTier: classification.trustTier,
+            raw,
+          });
+        }
+      } else {
+        const claims = isMarkdown ? extractLiveClaimsFromMarkdown(raw) : [];
+        moveToCloudVm.push({
+          relativePath: relPath,
+          title: scrubSecrets(title),
+          inferredEntityId: classification.entityId,
+          inferredEntityKind: classification.entityKind,
+          inferredEntityName: scrubSecrets(classification.entityName),
+          extractedFactCount: claims.length,
+          reason: classification.reason,
+        });
+        if (leaked.length === 0) {
+          pendingCloudDocs.push({
+            relPath,
+            entityId: classification.entityId,
+            entityKind: classification.entityKind,
+            entityName: classification.entityName,
+            claims,
+          });
+        }
+      }
+    }
+  };
+
+  walk(rootDir);
+
+  let applied: KnowledgeMigrationPlan["applied"];
+  if (opts.apply && opts.dbPath) {
+    ensureTeamBrainSchema(opts.dbPath);
+    let canonIndexedCount = 0;
+    const seenEntities = new Set<string>();
+    let liveFactsRecordedCount = 0;
+
+    for (const doc of pendingCanonDocs) {
+      upsertCanonMarkdownDocument({
+        dbPath: opts.dbPath,
+        docPath: doc.relPath,
+        title: doc.title,
+        markdown: doc.raw,
+        trustTier: doc.trustTier,
+      });
+      canonIndexedCount += 1;
+    }
+
+    for (const item of pendingCloudDocs) {
+      if (!seenEntities.has(item.entityId)) {
+        upsertBrainEntity({
+          dbPath: opts.dbPath,
+          entityId: item.entityId,
+          kind: item.entityKind,
+          name: item.entityName,
+          metadata: { migratedFromGitPath: item.relPath },
+        });
+        seenEntities.add(item.entityId);
+      }
+      for (const claim of item.claims) {
+        recordAtomicFact({
+          dbPath: opts.dbPath,
+          entityId: item.entityId,
+          provenance: "LIVE",
+          claim,
+          sourceRef: `git-migration:${item.relPath}`,
+        });
+        liveFactsRecordedCount += 1;
+      }
+    }
+
+    applied = {
+      canonIndexedCount,
+      entitiesUpsertedCount: seenEntities.size,
+      liveFactsRecordedCount,
+      skippedSecretFiles,
+    };
+  }
+
+  return {
+    sourceDir: rootDir,
+    scannedFiles,
+    keepInGitHub,
+    moveToCloudVm,
+    secretFindings,
+    gitSyncGuide: [
+      "Keep Plane 1 folders (wiki/, domains/, playbooks/, policies/, skills/, RUBRIC.md) in GitHub with PR review and CODEOWNERS.",
+      "Import Plane 2 folders (clients/, accounts/, projects/, people/, verdicts/) into your Cloud VM Team Brain with 'liftoff brain migrate <dir> --apply'.",
+      "Connect GitHub push webhooks to https://<your-vm-host>/webhooks/github so merged playbook PRs re-index [CANON] chunks automatically.",
+      "Attach claude.ai, ChatGPT, xAI Grok, Meta Muse, and local CLIs to https://<your-vm-host>/mcp so teammates read and update live client context without opening daily PRs.",
+    ],
+    ...(applied ? { applied } : {}),
+  };
+}

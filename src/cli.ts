@@ -36,6 +36,7 @@ import {
   formatWeeklyRoiDigestMarkdown,
 } from "./agent/roi-ledger.ts";
 import {
+  auditKnowledgeRepoForTeamBrain,
   ensureTeamBrainSchema,
   ingestCanonMarkdownFolder,
   queryTeamBrain,
@@ -208,6 +209,9 @@ Easy Onboarding & Day-2 Commands:
                         Pass --model <tag> (e.g. qwen3:0.6b) to auto-install open-weight Ollama models on the VM.
   migrate-host -c <cld> Zero-downtime cloud host migration with AES-256-GCM state bundle & free-tier failsafe (--allow-paid, --dry-run)
   blueprint <subcmd>    Shareable zero-secret agent blueprints (list | export [--out <file>] | import <id-or-url-or-file> [--dir <path>])
+  autopilot [enable]    Zero-terminal browser launch URLs, online AI /mcp + /openapi.json guides (claude.ai, ChatGPT, Grok, Muse), & 3-step Autopilot
+  brain <subcmd>        Two-Plane Team Brain (query <q> | ingest [dir] | fact <claim> | migrate <repo-dir> [--apply] [--json])
+  proxy [subcmd]        Zero-knowledge 127.0.0.1 MCP proxy & OAuth 2.1 vault (discover | grants)
   auth-link [provider]  Issue a 15-minute HMAC-signed 1-tap browser session renewal link without SSH (--ttl 15, --profile <name>)
   undo [act-id]         Revert the latest (or specified) executed action with SSRF & lockdown guards (--dry-run)
   verify-actions        Run post-action outcome verification checks against current item health (--now)
@@ -863,6 +867,7 @@ async function main(): Promise<void> {
       "tz-offset": { type: "string" },
       bypass: { type: "string" },
       status: { type: "boolean", default: false },
+      apply: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -1513,6 +1518,56 @@ async function main(): Promise<void> {
       const dbPath = path.join(cfg.dataDir, "agent.db");
       ensureTeamBrainSchema(dbPath);
       const sub = (positionals[1] ?? "query").trim().toLowerCase();
+      if (sub === "migrate" || sub === "audit-migration") {
+        const sourceDir = path.resolve(process.cwd(), values.dir ?? positionals[2] ?? ".");
+        const plan = auditKnowledgeRepoForTeamBrain({
+          sourceDir,
+          dbPath,
+          apply: values.apply ?? false,
+        });
+        if (values.json) {
+          console.log(JSON.stringify(plan, null, 2));
+        } else {
+          console.log(
+            `=== Guided Team Brain Migration Plan (${plan.scannedFiles} file(s) scanned in ${plan.sourceDir}) ===\n`,
+          );
+          console.log(
+            `Plane 1: Keep on GitHub (${plan.keepInGitHub.length} file(s) -> PR review, CODEOWNERS & auto-indexed [CANON]):`,
+          );
+          for (const g of plan.keepInGitHub.slice(0, 12)) {
+            console.log(`  [GitHub:${g.trustTier}] ${g.relativePath} (${g.category})`);
+          }
+          if (plan.keepInGitHub.length > 12) {
+            console.log(`  ...and ${plan.keepInGitHub.length - 12} more Plane 1 file(s).`);
+          }
+          console.log(
+            `\nPlane 2: Move to Cloud VM Team Brain (${plan.moveToCloudVm.length} file(s) -> per-client ACLs & live /mcp state):`,
+          );
+          for (const c of plan.moveToCloudVm.slice(0, 12)) {
+            console.log(
+              `  [CloudVM:${c.inferredEntityId}] ${c.relativePath} (${c.extractedFactCount} live fact(s))`,
+            );
+          }
+          if (plan.moveToCloudVm.length > 12) {
+            console.log(`  ...and ${plan.moveToCloudVm.length - 12} more Plane 2 file(s).`);
+          }
+          if (plan.secretFindings.length > 0) {
+            console.log(
+              `\n[Secret Gate] Skipped ${plan.secretFindings.length} file(s) with credential patterns: ${plan.secretFindings.map((s) => s.relativePath).join(", ")}`,
+            );
+          }
+          if (plan.applied) {
+            console.log(
+              `\n[APPLIED] Indexed ${plan.applied.canonIndexedCount} [CANON] doc(s), upserted ${plan.applied.entitiesUpsertedCount} entity record(s), and recorded ${plan.applied.liveFactsRecordedCount} [LIVE] fact(s).`,
+            );
+          } else {
+            console.log(
+              `\nDry-run complete. Re-run with '--apply' to index Plane 1 [CANON] chunks and import Plane 2 [LIVE] entities into ${dbPath}.`,
+            );
+          }
+        }
+        break;
+      }
       if (sub === "ingest") {
         const folderPath = path.resolve(process.cwd(), values.dir ?? positionals[2] ?? "agent");
         console.log(JSON.stringify(ingestCanonMarkdownFolder({ dbPath, folderPath }), null, 2));

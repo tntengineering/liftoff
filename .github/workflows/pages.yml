@@ -492,6 +492,7 @@ jobs:
                 ["#surf-tab-team", "#surf-panel-team", "#wt-stage-team"],
                 ["#surf-tab-failover", "#surf-panel-failover", "#wt-stage-failover"],
                 ["#surf-tab-mcp", "#surf-panel-mcp", "#wt-stage-mcp"],
+                ["#surf-tab-migrate", "#surf-panel-migrate", "#wt-stage-migrate"],
                 ["#surf-tab-setup", "#surf-panel-setup", "#wt-stage-setup"],
                 ["#surf-tab-computer", "#surf-panel-computer", "#wt-stage-computer"],
               ]) {

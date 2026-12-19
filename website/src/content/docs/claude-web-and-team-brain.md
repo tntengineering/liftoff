@@ -1,11 +1,11 @@
 ---
-title: claude.ai Web, Zero-Knowledge Proxy & Team Brain
-description: Connect claude.ai and ChatGPT Web via Streamable HTTP /mcp, launch in a browser with zero terminal setup, share Canva and SaaS MCPs with zero token exposure, and run a Two-Plane Team Brain.
+title: Web AI (/mcp), Zero-Knowledge Proxy & Team Brain
+description: Connect claude.ai, ChatGPT, xAI Grok, Meta Muse, and Gemini via Streamable HTTP /mcp, migrate Git Markdown company brains cleanly, and isolate Canva and SaaS OAuth tokens.
 ---
 
-Marketing, revenue, and operations teams spend their day inside **`claude.ai` Web** and **ChatGPT Web**, not inside an SSH terminal. Security engineers reviewing those workflows need OAuth token isolation, deterministic caching, and auditable memory before approving 24/7 access to production SaaS tools.
+Marketing, revenue, and operations teams spend their day inside **`claude.ai` Web**, **ChatGPT**, **xAI Grok**, and **Meta Muse**, not inside an SSH terminal. Security engineers reviewing those workflows need OAuth token isolation, deterministic caching, and auditable memory before approving 24/7 access to production SaaS tools.
 
-LiftOff connects both sides in one deployment: non-technical teammates launch a shared cloud desk in a browser and attach it to `claude.ai` via **Streamable HTTP `/mcp`**, `liftoff-mcp-proxy` isolates Canva and SaaS OAuth credentials inside a zero-knowledge loopback vault, and a **Two-Plane Team Brain** separates Git-reviewed canon from consensus-gated live facts.
+LiftOff connects both sides in one deployment: teammates launch a shared cloud desk in a browser and attach it to `claude.ai`, ChatGPT, Grok, or Meta Muse via **Streamable HTTP `/mcp`**, `liftoff-mcp-proxy` isolates Canva and SaaS OAuth credentials inside a zero-knowledge loopback vault, and a **Two-Plane Team Brain** (`liftoff brain migrate`) separates Git-reviewed playbooks from consensus-gated live client context.
 
 ## Why teams outgrow single-player scheduled prompts
 
@@ -35,18 +35,17 @@ Non-technical marketers and ops leads can launch a 24/7 cloud desk and wire it i
 2. Sign in with Google Workspace, Cloudflare Access, or your existing AI subscription in the browser. LiftOff provisions (or co-hosts at `$0.00/mo` incremental server spend) your cloud runner with the free-tier billing failsafe enabled.
 3. Copy the HTTPS MCP endpoint printed on your confirmation card: `https://<your-vm>/mcp`.
 
-### 2. Connect `claude.ai` Web and ChatGPT Web
+### 2. Connect `claude.ai`, ChatGPT, xAI Grok, Meta Muse & Gemini
 
-Alongside the local stdio server (`liftoff mcp`), LiftOff serves the MCP **Streamable HTTP** transport on a single HTTPS endpoint (`https://<your-vm>/mcp`), handling stateless JSON-RPC requests and chunked Server-Sent Events streams over one URL.
+Alongside the local stdio server (`liftoff mcp`), LiftOff serves the 2026 MCP **Streamable HTTP** transport (`https://<your-vm>/mcp`) plus an **OpenAPI 3.1** action schema (`https://<your-vm>/openapi.json`), so every major online AI assistant shares one live Team Brain:
 
-To attach your Team Brain to **`claude.ai` Web** (Pro, Max, Team, or Enterprise):
-
-1. Open `claude.ai` in any desktop or mobile browser.
-2. Navigate to **`Settings -> Connectors`** (workspace admins on Claude Team or Enterprise can open **`Organization settings -> Connectors`** to register the URL once for the entire team).
-3. Click **Add custom connector** and paste `https://<your-vm>/mcp`.
-4. Complete the browser OAuth 2.1 sign-in screen. Your shared LiftOff tools (`liftoff_get_briefing`, `liftoff_query_items`, `liftoff_save_update`, `liftoff_trigger_run`, Team Brain search, and approved SaaS proxy tools) become available inside every `claude.ai` conversation and mobile session.
-
-To attach **ChatGPT Web**, open **Settings -> Connectors / Actions**, add the same `https://<your-vm>/mcp` endpoint with OAuth 2.1 discovery enabled, and query the exact same SQLite/Postgres Team Brain your Claude teammates see.
+| Online AI Client | Transport | Where to Paste Your LiftOff Endpoint |
+|---|---|---|
+| **`claude.ai` Web & Mobile** (Pro, Max, Team, Enterprise) | Streamable HTTP `/mcp` | `Settings -> Connectors -> Add custom connector -> https://<your-vm>/mcp` (or `Organization settings -> Connectors` once for the whole workspace) |
+| **ChatGPT Web & Custom GPTs** | Streamable HTTP `/mcp` + OpenAPI 3.1 | `Settings -> Connectors -> https://<your-vm>/mcp`, or inside Custom GPT Builder `Configure -> Actions -> Import from URL -> https://<your-vm>/openapi.json` |
+| **xAI Grok Web & Grok Build CLI** | Streamable HTTP `/mcp` | `grok.com/connectors -> New Connector -> Custom -> https://<your-vm>/mcp` (or `grok mcp add liftoff --transport http --url https://<your-vm>/mcp`) |
+| **Meta Muse App & Muse Code CLI** | Streamable HTTP `/mcp` | `Meta Muse -> Settings -> Connectors -> Custom Connector -> https://<your-vm>/mcp` (or `streamable_http` in `~/.config/muse/settings.json`) |
+| **Google Gemini, Perplexity & OpenBot** | Streamable HTTP `/mcp` + Webhook Bridge | Register `https://<your-vm>/mcp` or connect bidirectional webhooks via `liftoff connect openbot` |
 
 <div class="runtime-tabs" data-runtime-tabs>
   <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
@@ -176,6 +175,28 @@ uvx --from git+https://github.com/tntengineering/liftoff liftoff brain search "Q
 liftoff brain configure --consensus claude,gemini --threshold 0.80
 liftoff brain search "Q4 pricing launch" --tiers CANON,LIVE</code></pre></div>
 </div>
+
+## Guided Migration from a Git Markdown Brain (`liftoff brain migrate`)
+
+Teams often start with a Markdown company-brain repository on GitHub (containing both SOP playbooks and per-client context folders), then hit two scaling walls once 10+ people collaborate daily:
+
+- **PR merge bottlenecks on live client state:** Every call summary, CPA target update, or account note opens a pull request against `clients/` or `projects/`, creating merge conflicts and stale local clones.
+- **No per-client access control in Git:** Anyone who clones the repository downloads every client's notes onto their laptop disk.
+
+Pointing `liftoff brain migrate <path>` (or asking your AI in plain English to run `liftoff_team_brain` with `action: "audit_migration"`) scans your repository, runs `scanForLeakedSecrets()` pre-flight, and generates a guided split before changing anything:
+
+| Folder Pattern in Your Repo | Recommended Destination | Why |
+|---|---|---|
+| `wiki/`, `domains/`, `playbooks/`, `policies/`, `methods/`, `sop/`, `skills/`, `.claude-plugin/`, `AGENTS.md`, `CLAUDE.md`, `RUBRIC.md` | **Keep on GitHub (Plane 1 `[CANON]`)** | Preserves pull-request review, `CODEOWNERS`, Git blame, and versioned skill releases. LiftOff indexes these files into read-only SQLite FTS5 `canon_chunks` on `git push` so autonomous runs can cite them without ever overwriting them. |
+| `clients/`, `accounts/`, `projects/`, `campaigns/`, `people/`, `verdicts/`, `decisions/`, `meetings/`, `calls/`, `notes/`, `inbox/` | **Move to Cloud VM (Plane 2 `[LIVE]`)** | Ends daily PR merge queues. Imports client and project folders into `brain_entities` + `[LIVE]` `atomic_facts` with per-client email ACLs (`aclEmails`) and instant read/write access across `claude.ai`, ChatGPT, Grok, Meta Muse, and Slack over `/mcp`. |
+
+```bash
+# 1. Dry-run audit: inspect what stays in GitHub vs what moves to the Cloud VM (zero writes):
+npx --yes @tntgrowth/liftoff brain migrate ./my-company-brain
+
+# 2. Apply the split: index Plane 1 [CANON] docs into FTS5 and import Plane 2 [LIVE] client entities:
+npx --yes @tntgrowth/liftoff brain migrate ./my-company-brain --apply
+```
 
 ## Related guides
 

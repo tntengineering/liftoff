@@ -301,7 +301,13 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       0,
       "Band 3 must render live animated Console walkthroughs instead of static screenshot SVG imports",
     );
-    assert.ok(landingAstro.includes("Run your AI agents 24/7 on any cloud. Zero API token bills."));
+    assert.ok(landingAstro.includes("Turn solo AI plans into one shared 24/7 team brain. Zero API token bills."));
+    assert.ok(landingAstro.includes("grok.com/connectors"));
+    assert.ok(landingAstro.includes("Meta Muse"));
+    assert.ok(landingAstro.includes("liftoff brain migrate"));
+    assert.ok(landingAstro.includes('id="surf-tab-migrate"'), "Band 3 must include guided Git brain migration tab");
+    assert.ok(landingAstro.includes('id="surf-panel-migrate"'), "Band 3 must include guided Git brain migration panel");
+    assert.ok(landingAstro.includes('id="wt-stage-migrate"'), "Band 3 must include guided Git brain migration walkthrough stage");
     assert.ok(landingAstro.includes('id="surf-tab-chat"'), "Band 3 must include pure Chat-only walkthrough tab");
     assert.ok(landingAstro.includes('id="wt-stage-chat"'), "Band 3 must include pure Chat-only walkthrough stage");
     assert.ok(landingAstro.includes('id="wt-stage-team"'));

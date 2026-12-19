@@ -2238,7 +2238,7 @@ try {
         margin-top: 8px;
       }
 
-      /* Official Model & Cloud Provider Full-Color Brand Marks + Seamless 1-Row Edge-Faded Ticker (R-19: keeps 11+ engines on one compact line above the fold without orphaned wrapping; pauses on hover/focus) */
+      /* Official Model & Cloud Provider Full-Color Brand Marks + Continuous 1-Row Edge-Faded Ticker (R-19: keeps 11+ engines on one compact line above the fold without orphaned wrapping; pauses on hover/focus) */
       .engine-inline-row {
         position: relative;
         width: 100%;
@@ -5995,7 +5995,7 @@ try {
               }
             </h1>
             <p class="hero-summary">
-              Scheduled chat prompts trap context in one person's tab, burn your usage cap re-reading unchanged data, and stall on rate limits. LiftOff runs on your own $0/mo cloud VM, wakes AI only when data changes, shares one live pluggable database memory across claude.ai, ChatGPT, Codex, Gemini, and Slack, and pairs built-in token-saving mode with 1-click team approvals.
+              Scheduled chat prompts trap context in one person's tab, burn your usage cap re-reading unchanged data, and stall on rate limits. LiftOff runs on your own $0/mo cloud VM, wakes AI only when data changes, shares one live pluggable database memory across claude.ai, ChatGPT, Grok, Meta Muse, Codex, Gemini, and Slack, and pairs built-in token-saving mode with 1-click team approvals.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <div class="engine-ticker-track" id="hero-engine-ticker">
@@ -6210,7 +6210,7 @@ try {
                     Open Cloud Shell
                   </a>
                 </div>
-                <pre class="cmd-surface" id="webai-mcp-code"># claude.ai, ChatGPT Web, Gemini, Perplexity &amp; OpenBot (Remote MCP):
+                <pre class="cmd-surface" id="webai-mcp-code"># claude.ai, ChatGPT, Grok (grok.com/connectors), Meta Muse &amp; Gemini:
 https://&lt;your-vm-host&gt;/mcp
 
 # Custom GPT Actions &amp; Microsoft Copilot (OpenAPI 3.1):
@@ -6218,10 +6218,10 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
               </div>
               <div class="install-box install-box-cli">
                 <div class="launch-track-head" style="margin-bottom:6px;">
-                  <span class="launch-track-title">Zero-leakage Canva &amp; SaaS MCP Vault</span>
+                  <span class="launch-track-title">Zero-leakage MCP Vault &amp; Git Brain Migration</span>
                   <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Read guide</a>
                 </div>
-                <pre class="cmd-surface">liftoff autopilot enable &amp;&amp; liftoff proxy discover</pre>
+                <pre class="cmd-surface">liftoff autopilot enable &amp;&amp; liftoff brain migrate ./my-brain</pre>
               </div>
             </div>
 
@@ -6248,7 +6248,7 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
                   <span>Staged budget cap in /actions -&gt; awaiting Slack Approve reply</span>
                 </li>
               </ul>
-              <a class="inline-doc-link" href="#recipes-section">Explore starter agents</a>
+              <a class="inline-doc-link" href="#recipes-section">Browse starter agents</a>
             </div>
 
             <div class="hb-statusbar">
@@ -6838,7 +6838,17 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
             aria-selected="false"
             aria-controls="surf-panel-mcp"
           >
-            Local MCP database bridge
+            Online AI &amp; Team Brain (/mcp)
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="surf-tab-migrate"
+            aria-selected="false"
+            aria-controls="surf-panel-migrate"
+          >
+            Git brain migration
           </button>
           <button
             type="button"
@@ -7140,7 +7150,7 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
           <div class="wt-bar">
             <span class="wt-bar-status">
               <span class="wt-bar-dot" aria-hidden="true"></span>
-              <span>liftoff mcp</span>
+              <span>https://&lt;your-vm-host&gt;/mcp &amp; liftoff mcp</span>
             </span>
             <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-mcp">Replay</button>
           </div>
@@ -7148,22 +7158,22 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
             <div class="wt-camera">
               <div class="wt-console">
                 <div class="wt-rail">
-                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Local AI + MCP</span></div>
+                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Web + Local MCP</span></div>
                   <div class="wt-rail-group">
                     <div class="wt-rail-heading">Connected Clients</div>
-                    <div class="wt-rail-item is-current"><span>Claude Code</span><span>stdio</span></div>
-                    <div class="wt-rail-item"><span>OpenAI Codex</span><span>stdio</span></div>
-                    <div class="wt-rail-item"><span>Gemini CLI</span><span>stdio</span></div>
+                    <div class="wt-rail-item is-current"><span>claude.ai &amp; ChatGPT</span><span>/mcp</span></div>
+                    <div class="wt-rail-item"><span>xAI Grok &amp; Meta Muse</span><span>/mcp</span></div>
+                    <div class="wt-rail-item"><span>Claude Code &amp; Codex</span><span>stdio</span></div>
                   </div>
                   <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Database State</div>
+                    <div class="wt-rail-heading">Team Brain</div>
                     <div class="wt-rail-item"><span>agent.db</span><span>Synced</span></div>
-                    <div class="wt-rail-item"><span>MCP Tools</span><span>12</span></div>
+                    <div class="wt-rail-item"><span>MCP Tools</span><span>31</span></div>
                   </div>
                 </div>
                 <div class="wt-main">
                   <div class="wt-topbar">
-                    <div class="wt-search-mock">Prompt: "What is urgent today and what did @maya already claim?"</div>
+                    <div class="wt-search-mock">Prompt: "What is urgent on Acme today, and what did @maya already decide?"</div>
                     <div class="wt-topbar-meta">
                       <span class="wt-pill wt-pill-ok">0 raw API re-polls</span>
                     </div>
@@ -7171,8 +7181,8 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
                   <div class="wt-body">
                     <div class="wt-row">
                       <div class="wt-row-info">
-                        <div class="wt-row-title">MCP tool call: liftoff_get_briefing (agent="ops-radar")</div>
-                        <div class="wt-row-sub">Reads compacted cloud SQLite snapshot + teammate annotations locally</div>
+                        <div class="wt-row-title">MCP tool call: liftoff_team_brain &amp; liftoff_get_briefing</div>
+                        <div class="wt-row-sub">Serves [CANON | LIVE | INFERENCE] facts with per-client email ACLs over HTTPS /mcp</div>
                       </div>
                       <div class="wt-row-actions">
                         <div class="wt-click-target">
@@ -7192,20 +7202,20 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
 
                     <div class="wt-swap">
                       <div class="wt-outcome-box wt-before">
-                        Ready to query past runs, items, team notes, and learned rules via SELECT / WITH.
+                        Ready to serve claude.ai, ChatGPT, Grok, Meta Muse, Gemini, and local CLIs from one SQLite or Postgres brain.
                       </div>
                       <div class="wt-outcome-box wt-outcome-active wt-after">
-                        Briefing: sig-101 claimed by @maya (2m ago) &middot; 1 remaining action: review billing CSV PR #418 (@alex).
+                        [CANON] Max 20%/day budget step &middot; [LIVE] Acme Q4 target CPA is $135 (claimed by @maya 2m ago).
                       </div>
                     </div>
 
                     <div class="wt-row">
                       <div class="wt-row-info">
-                        <div class="wt-row-title">liftoff_sql_query &amp; liftoff_deploy_cloud</div>
-                        <div class="wt-row-sub">Run multi-month SQL trends or deploy to AWS, GCP, Azure &amp; Cloudflare from chat</div>
+                        <div class="wt-row-title">liftoff-mcp-proxy &amp; /openapi.json</div>
+                        <div class="wt-row-sub">Shares Canva &amp; SaaS OAuth 2.1 grants via 127.0.0.1 vault plus OpenAPI 3.1 for Custom GPTs</div>
                       </div>
                       <div class="wt-row-actions">
-                        <span class="wt-pill">Read-only SQL guard</span>
+                        <span class="wt-pill">0 tokens in LLM</span>
                       </div>
                     </div>
                   </div>
@@ -7214,8 +7224,91 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
             </div>
           </div>
           <div class="surface-footer">
-            <span>Query pre-analyzed cloud SQLite snapshots and team notes from Claude Desktop, Claude Code, Codex, or Gemini in milliseconds with zero API re-polling.</span>
-            <a class="inline-doc-link" href={`${base}/local-mcp/`}>Local MCP bridge guide</a>
+            <span>Connect claude.ai, ChatGPT, Grok, Meta Muse, Gemini, or local CLIs to one shared Team Brain over Streamable HTTP /mcp or stdio with zero API re-polling.</span>
+            <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Web AI &amp; Team Brain guide</a>
+          </div>
+        </div>
+
+        <!-- Panel 3b: Guided Git Markdown Brain -> Two-Plane Team Brain Migration Walkthrough -->
+        <div class="surface-panel parallax-surface" id="surf-panel-migrate" role="tabpanel" aria-labelledby="surf-tab-migrate" hidden>
+          <div class="wt-bar">
+            <span class="wt-bar-status">
+              <span class="wt-bar-dot" aria-hidden="true"></span>
+              <span>liftoff brain migrate ./company-brain --apply</span>
+            </span>
+            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-migrate">Replay</button>
+          </div>
+          <div class="wt-stage" id="wt-stage-migrate" style="--cam-x: 75%; --cam-y: 46%;" aria-hidden="true">
+            <div class="wt-camera">
+              <div class="wt-console">
+                <div class="wt-rail">
+                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Migration Advisor</span></div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">GitHub Plane 1</div>
+                    <div class="wt-rail-item is-current"><span>wiki/ &amp; playbooks/</span><span>Keep</span></div>
+                    <div class="wt-rail-item"><span>skills/ &amp; RUBRIC.md</span><span>Keep</span></div>
+                  </div>
+                  <div class="wt-rail-group">
+                    <div class="wt-rail-heading">Cloud VM Plane 2</div>
+                    <div class="wt-rail-item"><span>clients/ &amp; projects/</span><span>Move</span></div>
+                    <div class="wt-rail-item"><span>verdicts/ &amp; notes/</span><span>Move</span></div>
+                  </div>
+                </div>
+                <div class="wt-main">
+                  <div class="wt-topbar">
+                    <div class="wt-search-mock">Audit Markdown repo: keep reviewed playbooks in GitHub, move live client state to Cloud VM</div>
+                    <div class="wt-topbar-meta">
+                      <span class="wt-pill wt-pill-ok">Secret gate clean</span>
+                    </div>
+                  </div>
+                  <div class="wt-body">
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-row-title">Keep on GitHub: wiki/domains/, playbooks/, policies/, skills/</div>
+                        <div class="wt-row-sub">Keeps PR review &amp; CODEOWNERS; GitHub push webhook refreshes read-only [CANON] FTS5 chunks</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <div class="wt-click-target">
+                          <span class="wt-swap">
+                            <span class="wt-before">Audit &amp; Split Repo</span>
+                            <span class="wt-after">Split Applied</span>
+                          </span>
+                          <span class="wt-pointer-rig">
+                            <span class="wt-click-ring"></span>
+                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
+                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="wt-swap">
+                      <div class="wt-outcome-box wt-before">
+                        Scanning .md folders to separate slow-changing SOPs from high-churn client and account context.
+                      </div>
+                      <div class="wt-outcome-box wt-outcome-active wt-after">
+                        Kept 184 SOP &amp; skill files on GitHub ([CANON]) &middot; Moved clients/ &amp; projects/ into Cloud VM [LIVE] entities with email ACLs.
+                      </div>
+                    </div>
+
+                    <div class="wt-row">
+                      <div class="wt-row-info">
+                        <div class="wt-row-title">Move to Cloud VM: clients/, accounts/, projects/, verdicts/</div>
+                        <div class="wt-row-sub">Ends daily PR merge queues; claude.ai, ChatGPT, Grok &amp; Muse read/write live context via /mcp</div>
+                      </div>
+                      <div class="wt-row-actions">
+                        <span class="wt-pill">Per-client ACLs</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="surface-footer">
+            <span>Point <code>liftoff brain migrate</code> at any Markdown wiki or company-brain repo to see what stays in GitHub PRs and what moves into your shared Cloud VM.</span>
+            <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Migration advisor guide</a>
           </div>
         </div>
 
@@ -7517,7 +7610,7 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
               </div>
               <div class="outgrow-new">
                 <span class="outgrow-label">With LiftOff</span>
-                Publishes one team queue (<code>Editor</code> &amp; <code>Viewer</code> roles, zero extra AI seats) and serves local AI via <code>liftoff mcp</code>.
+                Publishes one Team Brain (<code>Editor</code> &amp; <code>Viewer</code> ACLs, zero extra AI seats) across <code>claude.ai</code>, ChatGPT, Grok, Meta Muse, and local AI via <code>/mcp</code>.
               </div>
             </div>
           </article>
@@ -7565,10 +7658,10 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
                 <td>2 to 4+ account bounce-back + mid-batch CONTINUATION.md resume</td>
               </tr>
               <tr>
-                <td>Team &amp; local AI sharing</td>
+                <td>Team, web &amp; local AI sharing</td>
                 <td>Remix forks disconnected copies per user</td>
                 <td>Localhost on one machine</td>
-                <td>Shared /team app (Editor &amp; Viewer) + ~11ms local MCP bridge</td>
+                <td>Shared /team + /mcp for claude.ai, ChatGPT, Grok, Muse &amp; local AI</td>
               </tr>
             </tbody>
           </table>
