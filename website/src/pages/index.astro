@@ -2469,7 +2469,7 @@ try {
         position: relative;
         z-index: 2;
         display: inline-block;
-        color: var(--accent-text);
+        color: var(--ink);
         font-weight: 400;
         white-space: nowrap;
         will-change: transform, opacity;
@@ -6138,7 +6138,7 @@ try {
               </span>
             </h1>
             <p class="hero-summary">
-              Scheduled chat tabs stay trapped in one person's account, burn your usage cap re-reading unchanged data, and stall on rate limits. LiftOff runs one shared Team Brain on your own $0/mo cloud VM across claude.ai, ChatGPT, Grok, Meta Muse, Copilot, Antigravity, and Slack with zero API token bills.
+              Scheduled chat tabs stay trapped in one person's account, burn your usage cap re-reading unchanged data, and stall on rate limits. LiftOff runs on your own $0/mo cloud VM with pluggable database memory and built-in token-saving mode across claude.ai, ChatGPT, Grok, Meta Muse, Copilot, Antigravity, and Slack at zero API token bills.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <div class="engine-ticker-track" id="hero-engine-ticker">
@@ -9439,7 +9439,7 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
             window.requestAnimationFrame(tick);
           }
 
-          const targets = Array.from(document.querySelectorAll("#hero-section h1, section.band h2"));
+          const targets = Array.from(document.querySelectorAll("section.band h2"));
           targets.forEach((heading) => {
             const preBuiltMasks = Array.from(heading.querySelectorAll(".hw-mask"));
             if (preBuiltMasks.length > 0) {
@@ -10651,8 +10651,8 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
             const h = Math.max(28, rect.height);
             const isDark = rootEl.getAttribute("data-theme") === "dark";
             const palette = isDark
-              ? ["#E32A01", "#FF784F", "#F5F5F3"]
-              : ["#E32A01", "#C22500", "#111110"];
+              ? ["#F5F5F3", "#B8B8B2", "#73726D"]
+              : ["#111110", "#444440", "#73726D"];
 
             particles = [];
             for (let i = 0; i < 64; i++) {
