@@ -422,7 +422,7 @@ export function configurePersistenceBackend(opts: {
   const secretEntries: Record<string, string> = {};
 
   if (backend === "sqlite") {
-    configUpdates.STORAGE_BACKEND = existing.STORAGE_BACKEND || "local";
+    configUpdates.STORAGE_BACKEND = "local";
     configUpdates.EXTERNAL_DB_ENGINE = "none";
   } else if (backend === "r2") {
     configUpdates.STORAGE_BACKEND = "s3";

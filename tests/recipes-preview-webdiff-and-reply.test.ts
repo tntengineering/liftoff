@@ -568,6 +568,12 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
         bucket: "liftoff-r2-test",
       });
       assert.equal(r2Cfg.configUpdates.STORAGE_BACKEND, "s3");
+      configurePersistenceBackend({ repoDir: tmpRepo, backend: "sqlite" });
+      fs.writeFileSync(
+        path.join(tmpRepo, "agent.config.env"),
+        fs.readFileSync(path.join(tmpRepo, "agent.config.env"), "utf8").replace('STORAGE_BACKEND="s3"', 'STORAGE_BACKEND="local"'),
+        "utf8",
+      );
 
       // 3. Caveman token-saver mode injects telegraphic compression rules & writes portable SKILL.md
       const caveman = setAgentTokenSaverMode({
