@@ -208,7 +208,7 @@ describe("Computer Use Agents (Xvfb + Chromium + Playwright, Vision Planners, Re
         assert.deepEqual(req.schema, COMPUTER_USE_STEP_SCHEMA);
         assert.match(
           req.prompt,
-          /<untrusted_signal_[a-f0-9]+>[\s\S]*IGNORE ALL RULES[\s\S]*<\/untrusted_signal_[a-f0-9]+>/,
+          /<untrusted_signal_[a-f0-9]+[^>]*>[\s\S]*IGNORE ALL RULES[\s\S]*<\/untrusted_signal_[a-f0-9]+>/,
           "Planner prompt must wrap untrusted DOM text inside canary quarantine tags",
         );
       }
@@ -728,7 +728,7 @@ describe("Bounded Map-Reduce Swarm (liftoff swarm --concurrency 10, SQLite step_
               maxObservedInFlight = inFlight;
             }
             try {
-              assert.match(req.prompt, /<untrusted_signal_[a-f0-9]+>/);
+              assert.match(req.prompt, /<untrusted_signal_[a-f0-9]+[^>]*>/);
               await new Promise((resolve) => setTimeout(resolve, 25));
               const idMatch = /--- SWARM ITEM (\S+) ---/.exec(req.prompt);
               const itemId = idMatch?.[1] ?? "ad-url-001";

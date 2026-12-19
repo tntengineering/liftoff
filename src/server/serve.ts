@@ -9,6 +9,7 @@ import {
   evaluateTeamActionRbac,
   handleBotBridgeHttpRequest,
   normalizeBotBridgeProvider,
+  verifyBotBridgeHttpRequest,
 } from "../agent/bot-bridges.ts";
 import {
   executeInboundReply,
@@ -49,6 +50,7 @@ import {
   type AgentConfig,
   type CliProvider,
   loadConfig,
+  parseEnvFileContent,
   type QuotaExhaustionPolicy,
 } from "../config.ts";
 import { installLiftoffMcpToLocalClients } from "../mcp/install.ts";
@@ -189,6 +191,45 @@ function sendJson(
 function redirect(res: http.ServerResponse, location: string): void {
   res.writeHead(303, { Location: location });
   res.end();
+}
+
+function resolveWebhookEnvSecret(
+  repoDir: string,
+  candidateKeys: readonly (string | undefined)[],
+): string {
+  let fileSecrets: Record<string, string> | undefined;
+  let fileDotEnv: Record<string, string> | undefined;
+
+  const getFileSecrets = (): Record<string, string> => {
+    if (fileSecrets === undefined) {
+      const secretsPath = path.join(repoDir, ".secrets.env");
+      fileSecrets = fs.existsSync(secretsPath)
+        ? parseEnvFileContent(fs.readFileSync(secretsPath, "utf8"))
+        : {};
+    }
+    return fileSecrets;
+  };
+
+  const getFileDotEnv = (): Record<string, string> => {
+    if (fileDotEnv === undefined) {
+      const dotEnvPath = path.join(repoDir, ".env");
+      fileDotEnv = fs.existsSync(dotEnvPath)
+        ? parseEnvFileContent(fs.readFileSync(dotEnvPath, "utf8"))
+        : {};
+    }
+    return fileDotEnv;
+  };
+
+  for (const key of candidateKeys) {
+    if (!key) continue;
+    const fromEnv = (process.env[key] ?? "").trim();
+    if (fromEnv) return fromEnv;
+    const fromSecrets = (getFileSecrets()[key] ?? "").trim();
+    if (fromSecrets) return fromSecrets;
+    const fromDotEnv = (getFileDotEnv()[key] ?? "").trim();
+    if (fromDotEnv) return fromDotEnv;
+  }
+  return "";
 }
 
 export interface RunningServer {
@@ -404,12 +445,11 @@ export async function startUiServer(opts: {
         const explicitSecretEnv =
           matchingSpec && "secretEnvVar" in matchingSpec ? matchingSpec.secretEnvVar : undefined;
         const sourceUpper = sourceId.toUpperCase().replace(/[^A-Z0-9_]/g, "_");
-        const signingSecret = (
-          (explicitSecretEnv ? process.env[explicitSecretEnv] : undefined) ??
-          process.env[`INBOUND_WEBHOOK_SECRET_${sourceUpper}`] ??
-          process.env.INBOUND_WEBHOOK_SECRET ??
-          ""
-        ).trim();
+        const signingSecret = resolveWebhookEnvSecret(config.repoDir, [
+          explicitSecretEnv,
+          `INBOUND_WEBHOOK_SECRET_${sourceUpper}`,
+          "INBOUND_WEBHOOK_SECRET",
+        ]);
 
         const verification = verifyInboundWebhookSignature({
           rawBody,
@@ -477,12 +517,11 @@ export async function startUiServer(opts: {
       // Signed Two-Way Reply Webhook (Slack Events/Slash commands, Microsoft Teams Outgoing Webhooks, Inbound Email JSON)
       if (req.method === "POST" && pathname === "/api/webhooks/reply") {
         const rawBody = await readRequestBody(req);
-        const replySecret = (
-          process.env.REPLY_WEBHOOK_SECRET ??
-          process.env.INBOUND_WEBHOOK_SECRET_REPLY ??
-          process.env.INBOUND_WEBHOOK_SECRET ??
-          ""
-        ).trim();
+        const replySecret = resolveWebhookEnvSecret(config.repoDir, [
+          "REPLY_WEBHOOK_SECRET",
+          "INBOUND_WEBHOOK_SECRET_REPLY",
+          "INBOUND_WEBHOOK_SECRET",
+        ]);
 
         const verification = verifyInboundWebhookSignature({
           rawBody,
@@ -550,9 +589,9 @@ export async function startUiServer(opts: {
             : undefined,
         ].find((v): v is string => typeof v === "string" && v.trim().length > 0);
 
+        let resolvedReplyActor = rawExplicitActor?.trim() || envelope.actor;
         if (
-          replyIntent.kind === "approve_action" ||
-          replyIntent.kind === "dismiss_action" ||
+          replyIntent.kind !== "unknown" ||
           parsedObj.action === "approve_action" ||
           parsedObj.action === "dismiss_action"
         ) {
@@ -569,23 +608,49 @@ export async function startUiServer(opts: {
                 ok: false,
                 error:
                   rbac.error ??
-                  "Forbidden: editor or admin role in /team required to approve or dismiss staged actions",
+                  "Forbidden: editor or admin role in /team required to execute reply actions",
                 role: rbac.role,
               },
               corsOrigin,
             );
             return;
           }
+          if (rawExplicitActor) {
+            resolvedReplyActor = rbac.actorEmail;
+          }
         }
 
         await ensureSyncedDb(true);
         fs.mkdirSync(path.dirname(serveDbPath), { recursive: true });
+        if (storage.kind !== "none") {
+          const actionKeys = await storage.listObjects(`${STORAGE_KEYS.actionDecisionsPrefix}/`);
+          if (actionKeys.length > 0) {
+            const overlayDb = new AgentDatabase(serveDbPath);
+            try {
+              for (const key of actionKeys) {
+                if (!key.endsWith(".json")) continue;
+                const rawObj = await storage.getObject(key);
+                if (!rawObj) continue;
+                try {
+                  const parsed = JSON.parse(rawObj.data.toString("utf8")) as StagedActionRecord;
+                  if (parsed.id && parsed.runId && parsed.status) {
+                    overlayDb.upsertStagedAction(parsed);
+                  }
+                } catch {
+                  // ignore malformed action record
+                }
+              }
+            } finally {
+              overlayDb.close();
+            }
+          }
+        }
         const outcome = await executeInboundReply({
           config,
           dbPath: serveDbPath,
           storage,
           replyText: envelope.text,
-          actor: rawExplicitActor?.trim() || envelope.actor,
+          actor: resolvedReplyActor,
           channel: envelope.channel,
         });
         lastCheckedMs = 0;
@@ -611,6 +676,31 @@ export async function startUiServer(opts: {
       ) {
         const provider = pathname === "/api/bridges/claude-duet" ? "claude-duet" : "dots";
         const rawBody = req.method === "POST" ? await readRequestBody(req) : "";
+        const preAuth = verifyBotBridgeHttpRequest({
+          provider,
+          method: req.method,
+          pathnameAndSearch: `${reqUrl.pathname}${reqUrl.search}`,
+          rawBody,
+          headers: req.headers,
+          config,
+          req,
+        });
+        if (!preAuth.valid) {
+          sendJson(
+            res,
+            401,
+            {
+              ok: false,
+              bridge: provider,
+              error: "Bot bridge signature verification failed",
+              scheme: preAuth.scheme,
+              reason: preAuth.reason,
+            },
+            corsOrigin,
+          );
+          return;
+        }
+
         await ensureSyncedDb(req.method === "POST");
         fs.mkdirSync(path.dirname(serveDbPath), { recursive: true });
         const result = await handleBotBridgeHttpRequest({

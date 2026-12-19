@@ -15,6 +15,12 @@ AGENT_SLUG="${AGENT_SLUG:-my-agent}"
 AGENT_CLI="${AGENT_CLI:-claude}"
 COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED:-false}"
 COMPUTER_USE_VISION="${COMPUTER_USE_VISION:-}"
+COMPUTER_USE_MAX_STEPS="${COMPUTER_USE_MAX_STEPS:-8}"
+AGENT_JUDGE_MODEL="${AGENT_JUDGE_MODEL:-}"
+AGENT_JUDGE_PROVIDER="${AGENT_JUDGE_PROVIDER:-}"
+AGENT_JUDGE_ENDPOINT="${AGENT_JUDGE_ENDPOINT:-}"
+AGENT_JUDGE_THRESHOLD="${AGENT_JUDGE_THRESHOLD:-0.75}"
+OLLAMA_HOST="${OLLAMA_HOST:-}"
 AGENT_TIMEZONE="${AGENT_TIMEZONE:-America/New_York}"
 PROJECT_ID="${GCP_PROJECT_ID:-}"
 REGION="${GCP_REGION:-us-east1}"
@@ -118,6 +124,9 @@ if [[ -n "${PROJECT_ID}" ]] && command -v docker >/dev/null 2>&1 && command -v g
     mkdir -p "${APP_DIR}.new"
     docker cp "${CID}:/app/." "${APP_DIR}.new/"
     docker rm -f "${CID}" >/dev/null
+    if [[ -d "${APP_DIR}/node_modules" && ! -d "${APP_DIR}.new/node_modules" ]]; then
+      mv "${APP_DIR}/node_modules" "${APP_DIR}.new/node_modules"
+    fi
     rm -rf "${APP_DIR}"
     mv "${APP_DIR}.new" "${APP_DIR}"
     chown -R agent:agent "${APP_DIR}"
@@ -172,7 +181,18 @@ elif [[ "${AGENT_CLI}" == "ollama" ]]; then
   fi
 fi
 
-if [[ "${COMPUTER_USE_ENABLED}" == "true" ]] && ! command -v xvfb-run >/dev/null 2>&1 && [[ -f "${APP_DIR}/deploy/install-computer-use.sh" ]]; then
+if [[ "${AGENT_JUDGE_PROVIDER}" == "ollama" && -n "${AGENT_JUDGE_MODEL}" && -f "${APP_DIR}/deploy/install-open-model.sh" ]]; then
+  JUDGE_PULL_MODEL="${AGENT_JUDGE_MODEL#ollama:}"
+  case "${JUDGE_PULL_MODEL}" in
+    bge-reranker) JUDGE_PULL_MODEL="bge-m3" ;;
+    qwen2.5-vl:3b) JUDGE_PULL_MODEL="qwen2.5vl:3b" ;;
+  esac
+  if ! curl -fsSL "${OLLAMA_HOST:-http://127.0.0.1:11434}/api/tags" 2>/dev/null | grep -Fq "${JUDGE_PULL_MODEL}"; then
+    bash "${APP_DIR}/deploy/install-open-model.sh" "${JUDGE_PULL_MODEL}" --preserve-cli
+  fi
+fi
+
+if [[ "${COMPUTER_USE_ENABLED}" == "true" && -f "${APP_DIR}/deploy/install-computer-use.sh" ]] && { ! command -v xvfb-run >/dev/null 2>&1 || ! node -e 'require.resolve("playwright", { paths: [process.argv[1]] })' "${APP_DIR}" >/dev/null 2>&1; }; then
   CU_RUN_ARGS=()
   if [[ "${COMPUTER_USE_VISION}" == "qwen2.5-vl:3b" || "${COMPUTER_USE_VISION}" == "qwen2.5vl:3b" || "${COMPUTER_USE_VISION}" == ollama:* ]]; then
     CU_RUN_ARGS+=("--with-vision-model" "--vision-model" "${COMPUTER_USE_VISION}")
@@ -203,6 +223,12 @@ flock -w 300 "${FLOCK_FILE}" sudo -u agent env \
   AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}" \
   COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED}" \
   COMPUTER_USE_VISION="${COMPUTER_USE_VISION}" \
+  COMPUTER_USE_MAX_STEPS="${COMPUTER_USE_MAX_STEPS}" \
+  AGENT_JUDGE_MODEL="${AGENT_JUDGE_MODEL}" \
+  AGENT_JUDGE_PROVIDER="${AGENT_JUDGE_PROVIDER}" \
+  AGENT_JUDGE_ENDPOINT="${AGENT_JUDGE_ENDPOINT}" \
+  AGENT_JUDGE_THRESHOLD="${AGENT_JUDGE_THRESHOLD}" \
+  OLLAMA_HOST="${OLLAMA_HOST}" \
   AGENT_MEMORY_ENABLED="${AGENT_MEMORY_ENABLED:-true}" \
   AGENT_SELF_IMPROVE_MODE="${AGENT_SELF_IMPROVE_MODE:-propose}" \
   AGENT_TIMEZONE="${AGENT_TIMEZONE}" \

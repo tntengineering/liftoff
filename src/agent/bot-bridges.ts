@@ -33,8 +33,8 @@ import {
   resolveViewerWithMultiplayerRole,
   type TeamMultiplayerState,
 } from "../server/multiplayer.ts";
-import type { StorageAdapter } from "../storage/adapter.ts";
-import { AgentDatabase } from "../storage/db.ts";
+import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
+import { AgentDatabase, type StagedActionRecord } from "../storage/db.ts";
 import { decideAndExecuteStagedAction } from "./action-queue.ts";
 import {
   assertReadOnlySqlQuery,
@@ -596,13 +596,19 @@ export function verifyBotBridgeHttpRequest(opts: {
     lastVerification = res;
   }
 
-  // Allow authenticated UI_AUTH_TOKEN / IAP / Cloudflare Access callers only when no failing webhook signature header was supplied
-  if (!hasExplicitWebhookSignatureHeader(opts.headers) && opts.req) {
+  // Allow authenticated UI_AUTH_TOKEN / explicit IAP / explicit Cloudflare Access callers only when UI is enabled and no failing webhook signature header was supplied
+  if (
+    opts.config.ui.enabled === true &&
+    !hasExplicitWebhookSignatureHeader(opts.headers) &&
+    opts.req
+  ) {
     const viewer = authenticateRequest(opts.req, opts.config.ui);
-    if (
-      viewer &&
-      (viewer.via === "token" || viewer.via === "iap" || viewer.via === "cloudflare-access")
-    ) {
+    const trustedUiAuth =
+      viewer !== null &&
+      (viewer.via === "token" ||
+        (viewer.via === "iap" && opts.config.ui.authMode === "iap") ||
+        (viewer.via === "cloudflare-access" && opts.config.ui.authMode === "cloudflare-access"));
+    if (trustedUiAuth) {
       return {
         valid: true,
         statusCode: 200,
@@ -740,15 +746,22 @@ function executeReadOnlyBridgeSql(opts: {
       throw new Error(`VPC SQL source "${requestedSource}" requires ${envVar} to be configured.`);
     }
     const wrapped = `SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM (${safeQuery}) sub LIMIT 100) t`;
-    const out = execFileSync(
-      "psql",
-      [connUrl, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", wrapped],
-      {
-        encoding: "utf8",
-        timeout: 20_000,
-        env: { ...process.env, PGOPTIONS: "-c default_transaction_read_only=on" },
-      },
-    ).trim();
+    let out: string;
+    try {
+      out = execFileSync(
+        "psql",
+        [connUrl, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", wrapped],
+        {
+          encoding: "utf8",
+          timeout: 20_000,
+          env: { ...process.env, PGOPTIONS: "-c default_transaction_read_only=on" },
+        },
+      ).trim();
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const sanitized = connUrl ? rawMsg.split(connUrl).join("[REDACTED_DB_URL]") : rawMsg;
+      throw new Error(scrubSecrets(sanitized));
+    }
     const parsedRows = out ? (JSON.parse(out) as Array<Record<string, unknown>>) : [];
     return {
       engine: "postgres",
@@ -766,18 +779,25 @@ function executeReadOnlyBridgeSql(opts: {
     if (!connUrl) {
       throw new Error(`VPC SQL source "${requestedSource}" requires ${envVar} to be configured.`);
     }
-    const out = execFileSync(
-      "mysql",
-      [
-        connUrl,
-        "--batch",
-        "--raw",
-        "--default-character-set=utf8mb4",
-        "-e",
-        `SET SESSION transaction_read_only = 1; SELECT * FROM (${safeQuery}) sub LIMIT 100`,
-      ],
-      { encoding: "utf8", timeout: 20_000 },
-    );
+    let out: string;
+    try {
+      out = execFileSync(
+        "mysql",
+        [
+          connUrl,
+          "--batch",
+          "--raw",
+          "--default-character-set=utf8mb4",
+          "-e",
+          `SET SESSION transaction_read_only = 1; SELECT * FROM (${safeQuery}) sub LIMIT 100`,
+        ],
+        { encoding: "utf8", timeout: 20_000 },
+      );
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const sanitized = connUrl ? rawMsg.split(connUrl).join("[REDACTED_DB_URL]") : rawMsg;
+      throw new Error(scrubSecrets(sanitized));
+    }
     const lines = out.split(/\r?\n/).filter(Boolean);
     let parsedRows: Array<Record<string, unknown>> = [];
     if (lines.length >= 2) {
@@ -795,6 +815,38 @@ function executeReadOnlyBridgeSql(opts: {
   }
 
   throw new Error(`Unsupported SQL engine "${engine}" on source "${requestedSource}".`);
+}
+
+async function overlayStorageActionDecisions(
+  dbPath: string,
+  storage: StorageAdapter,
+): Promise<void> {
+  if (storage.kind === "none") {
+    return;
+  }
+  const actionKeys = await storage.listObjects(`${STORAGE_KEYS.actionDecisionsPrefix}/`);
+  if (actionKeys.length === 0) {
+    return;
+  }
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new AgentDatabase(dbPath);
+  try {
+    for (const key of actionKeys) {
+      if (!key.endsWith(".json")) continue;
+      const rawObj = await storage.getObject(key);
+      if (!rawObj) continue;
+      try {
+        const parsed = JSON.parse(rawObj.data.toString("utf8")) as StagedActionRecord;
+        if (parsed.id && parsed.runId && parsed.status) {
+          db.upsertStagedAction(parsed);
+        }
+      } catch {
+        // Ignore malformed action record
+      }
+    }
+  } finally {
+    db.close();
+  }
 }
 
 function appendBridgeAudit(
@@ -853,6 +905,7 @@ export async function handleBotBridgeOperation(opts: {
   const itemLimit = Number.isFinite(limitParam) ? Math.max(1, Math.min(100, limitParam)) : 25;
 
   if (rawAction === "snapshot" || rawAction === "memory") {
+    await overlayStorageActionDecisions(opts.dbPath, opts.storage);
     const db = new AgentDatabase(opts.dbPath);
     try {
       const latestRun = db.getRun() ?? null;
@@ -910,7 +963,7 @@ export async function handleBotBridgeOperation(opts: {
           : opts.queryParams?.get("source_id") ?? undefined;
     const actor =
       String(
-        body.actorEmail ?? body.actor ?? opts.authenticatedViewer?.email ?? opts.provider,
+        opts.authenticatedViewer?.email ?? body.actorEmail ?? body.actor ?? opts.provider,
       ).trim() || opts.provider;
 
     try {
@@ -970,15 +1023,19 @@ export async function handleBotBridgeOperation(opts: {
     rawAction === "dismiss_action" ||
     rawAction === "reply"
   ) {
-    assertNotInEmergencyLockdown(`${opts.provider} bridge ${rawAction}`);
+    const cfgPath = path.join(opts.config.repoDir, "agent.config.env");
+    const cfgMap = fs.existsSync(cfgPath)
+      ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
+      : undefined;
+    assertNotInEmergencyLockdown(`${opts.provider} bridge ${rawAction}`, cfgMap);
 
     const rawActorEmail = String(
-      body.actorEmail ??
+      opts.authenticatedViewer?.email ??
+        body.actorEmail ??
         body.actor_email ??
         body.actor ??
         body.authorEmail ??
         body.from ??
-        opts.authenticatedViewer?.email ??
         "",
     ).trim();
 
@@ -1027,6 +1084,8 @@ export async function handleBotBridgeOperation(opts: {
         },
       };
     }
+
+    await overlayStorageActionDecisions(opts.dbPath, opts.storage);
 
     if (rawAction === "approve_action" || rawAction === "dismiss_action") {
       let actionId = String(body.actionId ?? body.action_id ?? "").trim();
@@ -1190,6 +1249,26 @@ export async function handleBotBridgeHttpRequest(opts: {
         reason: auth.reason,
       },
     };
+  }
+
+  if (method === "GET") {
+    const getAction = (opts.reqUrl.searchParams.get("action") ?? "").trim().toLowerCase();
+    if (
+      getAction !== "" &&
+      getAction !== "snapshot" &&
+      getAction !== "memory" &&
+      getAction !== "vpc_sql_query" &&
+      getAction !== "sql_query"
+    ) {
+      return {
+        statusCode: 405,
+        payload: {
+          ok: false,
+          bridge: opts.provider,
+          error: "Mutating bridge actions require HTTP POST.",
+        },
+      };
+    }
   }
 
   let parsedBody: Record<string, unknown> = {};

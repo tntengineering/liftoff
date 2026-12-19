@@ -35,6 +35,12 @@ AGENT_MODE="${AGENT_MODE:-hybrid}"
 AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}"
 COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED:-false}"
 COMPUTER_USE_VISION="${COMPUTER_USE_VISION:-}"
+COMPUTER_USE_MAX_STEPS="${COMPUTER_USE_MAX_STEPS:-8}"
+AGENT_JUDGE_MODEL="${AGENT_JUDGE_MODEL:-}"
+AGENT_JUDGE_PROVIDER="${AGENT_JUDGE_PROVIDER:-}"
+AGENT_JUDGE_ENDPOINT="${AGENT_JUDGE_ENDPOINT:-}"
+AGENT_JUDGE_THRESHOLD="${AGENT_JUDGE_THRESHOLD:-0.75}"
+OLLAMA_HOST="${OLLAMA_HOST:-}"
 AGENT_TIMEZONE="${AGENT_TIMEZONE:-America/New_York}"
 SCHEDULE="${AGENT_SCHEDULE_ONCALENDAR:-*-*-* 07:07:00 America/New_York}"
 POLL_SCHEDULE="${AGENT_POLL_ONCALENDAR:-Mon..Fri *-*-* 08..18:00/15:00 America/New_York}"
@@ -120,6 +126,9 @@ if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
     mkdir -p "${APP_DIR}.new"
     docker cp "${CID}:/app/." "${APP_DIR}.new/"
     docker rm -f "${CID}" >/dev/null
+    if [[ -d "${APP_DIR}/node_modules" && ! -d "${APP_DIR}.new/node_modules" ]]; then
+      mv "${APP_DIR}/node_modules" "${APP_DIR}.new/node_modules"
+    fi
     rm -rf "${APP_DIR}"
     mv "${APP_DIR}.new" "${APP_DIR}"
     chown -R agent:agent "${APP_DIR}"
@@ -142,6 +151,21 @@ if [[ -n "${GITHUB_REPO:-}" && "${GITHUB_REPO}" != "your-org/your-agent-repo" ]]
     sudo -u agent git clone --branch main --single-branch "https://github.com/${GITHUB_REPO}.git" "${BASE_DIR}/repo" || true
   fi
   rm -rf "${TMP_BOOT}"
+fi
+
+# Auto-install auxiliary open-weight Specialty Judge on loopback Ollama while preserving primary AGENT_CLI
+if [[ "${AGENT_JUDGE_PROVIDER}" == "ollama" && -n "${AGENT_JUDGE_MODEL}" ]]; then
+  JUDGE_PULL_MODEL="${AGENT_JUDGE_MODEL#ollama:}"
+  case "${JUDGE_PULL_MODEL}" in
+    bge-reranker) JUDGE_PULL_MODEL="bge-m3" ;;
+    qwen2.5-vl:3b) JUDGE_PULL_MODEL="qwen2.5vl:3b" ;;
+  esac
+  for installer in "${APP_DIR}/deploy/install-open-model.sh" "${BASE_DIR}/repo/deploy/install-open-model.sh" "$(dirname "$0")/install-open-model.sh"; do
+    if [[ -f "${installer}" ]]; then
+      bash "${installer}" "${JUDGE_PULL_MODEL}" --preserve-cli
+      break
+    fi
+  done
 fi
 
 # Optional Computer-Use headless browser sandbox (Xvfb + Chromium + Playwright + optional local vision model)
@@ -179,6 +203,12 @@ AGENT_MODE=${AGENT_MODE}
 AGENT_SANDBOX=${AGENT_SANDBOX}
 COMPUTER_USE_ENABLED=${COMPUTER_USE_ENABLED}
 COMPUTER_USE_VISION=${COMPUTER_USE_VISION}
+COMPUTER_USE_MAX_STEPS=${COMPUTER_USE_MAX_STEPS}
+AGENT_JUDGE_MODEL=${AGENT_JUDGE_MODEL}
+AGENT_JUDGE_PROVIDER=${AGENT_JUDGE_PROVIDER}
+AGENT_JUDGE_ENDPOINT="${AGENT_JUDGE_ENDPOINT}"
+AGENT_JUDGE_THRESHOLD=${AGENT_JUDGE_THRESHOLD}
+OLLAMA_HOST="${OLLAMA_HOST}"
 AGENT_MEMORY_ENABLED=${AGENT_MEMORY_ENABLED:-true}
 AGENT_SELF_IMPROVE_MODE=${AGENT_SELF_IMPROVE_MODE:-propose}
 AGENT_TIMEZONE=${AGENT_TIMEZONE}

@@ -331,7 +331,7 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         agent: string;
         sandbox: { xvfbAvailable: boolean; displayArgs: string[] };
       };
-      assert.equal(cuCheckPayload.agent, "eng-desk");
+      assert.equal(cuCheckPayload.agent, "engineering-desk");
       assert.equal(typeof cuCheckPayload.sandbox.xvfbAvailable, "boolean");
       assert.ok(cuCheckPayload.sandbox.displayArgs.includes("--auto-servernum"));
 

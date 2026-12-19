@@ -254,13 +254,14 @@ export function evaluateOpenModelRamFailsafe(opts: {
   const requiresPaidResize = ramKnown && (exceedsOneGbFreeEnvelope || exceedsAvailableRam);
 
   const billingPolicy = (
-    cfgMap.AGENT_BILLING_FAILSAFE ??
-    process.env.AGENT_BILLING_FAILSAFE ??
+    process.env.AGENT_BILLING_FAILSAFE?.trim() ||
+    cfgMap.AGENT_BILLING_FAILSAFE?.trim() ||
     ""
-  )
-    .trim()
-    .toLowerCase();
-  const allowPaid = Boolean(opts.allowPaid) || billingPolicy === "allow-paid";
+  ).toLowerCase();
+  const isStrictFree = billingPolicy === "strict-free" || billingPolicy === "strict";
+  const allowPaid = isStrictFree
+    ? false
+    : Boolean(opts.allowPaid) || billingPolicy === "allow-paid" || billingPolicy === "paid";
   const allowed = !requiresPaidResize || allowPaid;
 
   const reason = requiresPaidResize

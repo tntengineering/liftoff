@@ -951,6 +951,10 @@ export const LIFTOFF_MCP_TOOLS = [
             type: "number",
             description: "Maximum browser steps per session (default 8, max 30).",
           },
+          auto_install: {
+            type: "boolean",
+            description: "Auto-install open-weight Ollama vision model on the host when true.",
+          },
           allow_paid: {
             type: "boolean",
             description:

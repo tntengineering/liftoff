@@ -103,20 +103,27 @@ export function verifyInboundWebhookSignature(opts: {
   // 0. LiftOff timestamped HMAC (`X-Liftoff-Signature: t=1700000000,v1=<hex>`)
   const liftoffSig = getHeader(opts.headers, "x-liftoff-signature");
   if (liftoffSig) {
-    if (!liftoffSig.includes("t=") || !liftoffSig.includes("v1=")) {
+    const parts: Record<string, string> = {};
+    for (const kv of liftoffSig.split(",")) {
+      const idx = kv.indexOf("=");
+      if (idx > 0) {
+        const k = kv.slice(0, idx).trim();
+        const v = kv.slice(idx + 1).trim().toLowerCase();
+        if (k) {
+          parts[k] = v;
+        }
+      }
+    }
+    const rawTs = parts.t ?? "";
+    const rawV1 = parts.v1 ?? "";
+    if (!/^\d+$/.test(rawTs) || !/^[0-9a-f]{64}$/.test(rawV1)) {
       return {
         valid: false,
         scheme: "liftoff-v1",
         reason: "Malformed X-Liftoff-Signature header (expected t=<epoch>,v1=<hex>).",
       };
     }
-    const parts = Object.fromEntries(
-      liftoffSig.split(",").map((kv) => {
-        const idx = kv.indexOf("=");
-        return idx > 0 ? [kv.slice(0, idx).trim(), kv.slice(idx + 1).trim().toLowerCase()] : ["", ""];
-      }),
-    );
-    const tsNum = Number.parseInt(parts.t ?? "", 10);
+    const tsNum = Number.parseInt(rawTs, 10);
     if (!Number.isFinite(tsNum) || Math.abs(nowSec - tsNum) > tolerance) {
       return {
         valid: false,
@@ -126,9 +133,9 @@ export function verifyInboundWebhookSignature(opts: {
     }
     const computed = crypto
       .createHmac("sha256", secret)
-      .update(`${parts.t}.${opts.rawBody}`, "utf8")
+      .update(`${rawTs}.${opts.rawBody}`, "utf8")
       .digest("hex");
-    return timingSafeMatchHexOrString(computed, parts.v1 ?? "")
+    return timingSafeMatchHexOrString(computed, rawV1)
       ? { valid: true, scheme: "liftoff-v1" }
       : { valid: false, scheme: "liftoff-v1", reason: "LiftOff v1 HMAC-SHA256 signature mismatch." };
   }
@@ -154,14 +161,28 @@ export function verifyInboundWebhookSignature(opts: {
 
   // 2. Stripe-style timestamped HMAC (`Stripe-Signature: t=1700000000,v1=<hex>`)
   const stripeSig = getHeader(opts.headers, "stripe-signature");
-  if (stripeSig.includes("t=") && stripeSig.includes("v1=")) {
-    const parts = Object.fromEntries(
-      stripeSig.split(",").map((kv) => {
-        const idx = kv.indexOf("=");
-        return idx > 0 ? [kv.slice(0, idx).trim(), kv.slice(idx + 1).trim()] : ["", ""];
-      }),
-    );
-    const tsNum = Number.parseInt(parts.t ?? "", 10);
+  if (stripeSig) {
+    const parts: Record<string, string> = {};
+    for (const kv of stripeSig.split(",")) {
+      const idx = kv.indexOf("=");
+      if (idx > 0) {
+        const k = kv.slice(0, idx).trim();
+        const v = kv.slice(idx + 1).trim().toLowerCase();
+        if (k) {
+          parts[k] = v;
+        }
+      }
+    }
+    const rawTs = parts.t ?? "";
+    const rawV1 = parts.v1 ?? "";
+    if (!/^\d+$/.test(rawTs) || !/^[0-9a-f]{64}$/.test(rawV1)) {
+      return {
+        valid: false,
+        scheme: "stripe-v1",
+        reason: "Malformed Stripe-Signature header (expected t=<epoch>,v1=<hex>).",
+      };
+    }
+    const tsNum = Number.parseInt(rawTs, 10);
     if (!Number.isFinite(tsNum) || Math.abs(nowSec - tsNum) > tolerance) {
       return {
         valid: false,
@@ -171,9 +192,9 @@ export function verifyInboundWebhookSignature(opts: {
     }
     const computed = crypto
       .createHmac("sha256", secret)
-      .update(`${parts.t}.${opts.rawBody}`, "utf8")
+      .update(`${rawTs}.${opts.rawBody}`, "utf8")
       .digest("hex");
-    return timingSafeMatchHexOrString(computed, parts.v1 ?? "")
+    return timingSafeMatchHexOrString(computed, rawV1)
       ? { valid: true, scheme: "stripe-v1" }
       : { valid: false, scheme: "stripe-v1", reason: "Stripe v1 HMAC-SHA256 mismatch." };
   }

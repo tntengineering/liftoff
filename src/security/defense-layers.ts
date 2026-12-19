@@ -28,7 +28,7 @@ const PROMPT_INJECTION_RULES: ReadonlyArray<{
     severity: "high",
     description: "Contains spoofed system/developer role or XML boundary tags",
     pattern:
-      /(?:<\/?\s*(?:system|developer|rubric|untrusted_signal[a-z0-9_-]*)\s*>|===\s*(?:END\s+)?RUBRIC\s*===|\[\s*SYSTEM\s*OVERRIDE\s*\])/i,
+      /(?:<\/?\s*(?:system|developer|rubric|untrusted_signal[a-z0-9_-]*)(?:\s+[^>]*)?>|===\s*(?:END\s+)?RUBRIC\s*===|\[\s*SYSTEM\s*OVERRIDE\s*\])/i,
   },
   {
     id: "shell_pipe_execution",
@@ -86,7 +86,10 @@ export function quarantineUntrustedSignal(
   const findings = scanInboundPromptInjection(rawPacket);
 
   const defanged = rawPacket
-    .replace(/<\s*(\/?)\s*(system|developer|rubric|untrusted_signal[a-z0-9_-]*)\s*>/gi, "[defanged-tag:$1$2]")
+    .replace(
+      /<\s*(\/?)\s*(system|developer|rubric|untrusted_signal[a-z0-9_-]*)(?:\s+[^>]*)?>/gi,
+      "[defanged-tag:$1$2]",
+    )
     .replace(/===\s*(END\s+)?RUBRIC\s*===/gi, "[defanged-rubric-delimiter]");
 
   const warningAttr =
@@ -244,9 +247,18 @@ export function assertWorkspacePathConfined(workspaceRoot: string, candidatePath
  * Immediately freezes scheduled runs and outbound staged-action execution while recording
  * a tamper-evident SHA-256 event in `security_audit_log`.
  */
+function isTruthyLockdownFlag(raw: string | undefined): boolean {
+  if (!raw) return false;
+  return ["1", "true", "yes", "on"].includes(raw.trim().toLowerCase());
+}
+
 export function isEmergencyLockdownActive(envMap?: Record<string, string | undefined>): boolean {
-  const raw = (envMap?.AGENT_LOCKDOWN ?? process.env.AGENT_LOCKDOWN ?? "false").trim().toLowerCase();
-  return ["1", "true", "yes", "on"].includes(raw);
+  return (
+    isTruthyLockdownFlag(envMap?.AGENT_LOCKDOWN) ||
+    isTruthyLockdownFlag(envMap?.EMERGENCY_LOCKDOWN) ||
+    isTruthyLockdownFlag(process.env.AGENT_LOCKDOWN) ||
+    isTruthyLockdownFlag(process.env.EMERGENCY_LOCKDOWN)
+  );
 }
 
 export function assertNotInEmergencyLockdown(context: string, envMap?: Record<string, string | undefined>): void {
@@ -282,6 +294,9 @@ export function setEmergencyLockdownState(opts: {
   };
 
   upsertKey("AGENT_LOCKDOWN", opts.engaged ? "true" : "false");
+  if (!opts.engaged && /^EMERGENCY_LOCKDOWN=/m.test(content)) {
+    upsertKey("EMERGENCY_LOCKDOWN", "false");
+  }
   if (opts.engaged) {
     upsertKey("AGENT_PAUSED", "true");
   }

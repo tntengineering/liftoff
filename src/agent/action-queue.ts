@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { type JsonSchema, validateJsonSchema } from "../cli-runner/schema-validator.ts";
 import type { SubscriptionCliExecutor } from "../cli-runner/executor.ts";
-import type { AgentConfig } from "../config.ts";
+import { type AgentConfig, parseEnvFileContent } from "../config.ts";
 import { assertNotInEmergencyLockdown } from "../security/defense-layers.ts";
 import { assertSafeExternalUrl } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
@@ -79,13 +81,13 @@ export async function stageActionsForCompletedRun(opts: {
 
   const promptLines = [
     "Draft concrete, human-approvable follow-up actions for the urgent items below.",
-    "IMPORTANT: These actions will NOT run automatically — a human operator will review, optionally edit, and click 'Approve & Execute'.",
+    "IMPORTANT: These actions will NOT run automatically; a human operator will review, optionally edit, and click 'Approve & Execute'.",
     `Return at most ${config.actionQueue.maxActionsPerRun} proposed_actions matching the JSON schema.`,
     "",
     "Urgent Items:",
     ...candidates.map(
       (i) =>
-        `- [${i.priority.toUpperCase()}] ${i.itemId} (${i.title}) — nextStep=${i.nextStep}`,
+        `- [${i.priority.toUpperCase()}] ${i.itemId} (${i.title}) - nextStep=${i.nextStep}`,
     ),
   ];
 
@@ -181,7 +183,11 @@ export async function decideAndExecuteStagedAction(opts: {
     return dismissed;
   }
 
-  assertNotInEmergencyLockdown(`staged action "${action.id}" (${action.kind})`);
+  const adjacentConfigPath = path.resolve(path.dirname(opts.dbPath), "..", "agent.config.env");
+  const cfgMap = fs.existsSync(adjacentConfigPath)
+    ? parseEnvFileContent(fs.readFileSync(adjacentConfigPath, "utf8"))
+    : undefined;
+  assertNotInEmergencyLockdown(`staged action "${action.id}" (${action.kind})`, cfgMap);
 
   if (action.kind === "computer_use_action") {
     const effectivePayload = scrubJsonValue(opts.overridePayload ?? action.payload);
@@ -313,7 +319,7 @@ export async function decideAndExecuteStagedAction(opts: {
       const text =
         typeof effectivePayload.text === "string"
           ? effectivePayload.text
-          : `${action.title} — ${action.rationale}`;
+          : `${action.title} - ${action.rationale}`;
       bodyObj = {
         "@type": "MessageCard",
         "@context": "http://schema.org/extensions",

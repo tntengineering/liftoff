@@ -14,7 +14,7 @@ import {
   type WorkspaceExecutionRequest,
   type WorkspaceExecutionResult,
 } from "../cli-runner/index.ts";
-import type { AgentConfig, CliProvider } from "../config.ts";
+import { type AgentConfig, type CliProvider, parseEnvFileContent } from "../config.ts";
 import {
   assertNotInEmergencyLockdown,
   quarantineUntrustedSignal,
@@ -302,12 +302,12 @@ function normalizeSwarmFileEntry(raw: unknown, index: number): SwarmInputItem {
   const fallbackId = `swarm-item-${String(index + 1).padStart(3, "0")}`;
   if (typeof raw === "string") {
     const safeUrl = assertSafeExternalUrl(raw);
-    const canonical = safeUrl.toString();
+    const canonical = scrubSecrets(safeUrl.toString());
     const evId = `ev-url-${sha256Hex(canonical).slice(0, 8)}`;
     return {
       id: `url-${String(index + 1).padStart(3, "0")}`,
       kind: "ad_url",
-      title: `Landing URL ${safeUrl.hostname}${safeUrl.pathname}`,
+      title: scrubSecrets(`Landing URL ${safeUrl.hostname}${safeUrl.pathname}`),
       target: canonical,
       payload: { url: canonical },
       renderedPacket: `ID: url-${String(index + 1).padStart(3, "0")}\nKind: ad_url\nTarget: ${canonical}\nEvidence:\n  - [${evId}] (url-input): Inspect landing URL ${canonical}`,
@@ -338,7 +338,7 @@ function normalizeSwarmFileEntry(raw: unknown, index: number): SwarmInputItem {
   let validatedTarget: string | undefined;
   if (rawTarget) {
     if (kind === "ad_url" || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawTarget)) {
-      validatedTarget = assertSafeExternalUrl(rawTarget).toString();
+      validatedTarget = scrubSecrets(assertSafeExternalUrl(rawTarget).toString());
     } else {
       validatedTarget = scrubSecrets(rawTarget);
     }
@@ -412,11 +412,13 @@ function normalizeSwarmFileEntry(raw: unknown, index: number): SwarmInputItem {
 }
 
 function validateSwarmItemUrls(item: SwarmInputItem): SwarmInputItem {
+  const scrubbedId = scrubSecrets(item.id);
   if (item.target && (item.kind === "ad_url" || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(item.target))) {
     const safeUrl = assertSafeExternalUrl(item.target);
     return {
       ...item,
-      target: safeUrl.toString(),
+      id: scrubbedId,
+      target: scrubSecrets(safeUrl.toString()),
       title: scrubSecrets(item.title),
       payload: scrubJsonValue(item.payload),
       renderedPacket: scrubSecrets(item.renderedPacket),
@@ -424,6 +426,8 @@ function validateSwarmItemUrls(item: SwarmInputItem): SwarmInputItem {
   }
   return {
     ...item,
+    id: scrubbedId,
+    target: item.target ? scrubSecrets(item.target) : undefined,
     title: scrubSecrets(item.title),
     payload: scrubJsonValue(item.payload),
     renderedPacket: scrubSecrets(item.renderedPacket),
@@ -434,7 +438,7 @@ async function resolveSwarmInputs(
   opts: SwarmRunOptions,
   db: AgentDatabase,
 ): Promise<SwarmInputItem[]> {
-  if (opts.items && opts.items.length > 0) {
+  if (opts.items !== undefined) {
     return opts.items.map((item) => validateSwarmItemUrls(item));
   }
 
@@ -461,17 +465,18 @@ async function resolveSwarmInputs(
     return parsedEntries.map((entry, idx) => normalizeSwarmFileEntry(entry, idx));
   }
 
-  if (opts.urls && opts.urls.length > 0) {
+  if (opts.urls !== undefined) {
     const urlItems: SwarmInputItem[] = [];
     for (let idx = 0; idx < opts.urls.length; idx++) {
       const rawUrl = (opts.urls[idx] ?? "").trim();
       if (!rawUrl) continue;
       const safeUrl = assertSafeExternalUrl(rawUrl);
       const canonical = safeUrl.toString();
+      const scrubbedTarget = scrubSecrets(canonical);
       const id = `ad-url-${String(idx + 1).padStart(3, "0")}`;
-      const evId = `ev-url-${sha256Hex(canonical).slice(0, 10)}`;
+      const evId = `ev-url-${sha256Hex(scrubbedTarget).slice(0, 10)}`;
       let pageTitle = `${safeUrl.hostname}${safeUrl.pathname}`;
-      let excerpt = `Landing URL queued for read-only inspection (${canonical}).`;
+      let excerpt = `Landing URL queued for read-only inspection (${scrubbedTarget}).`;
 
       if (!opts.dryRun && opts.config.cli !== "mock") {
         try {
@@ -499,12 +504,12 @@ async function resolveSwarmInputs(
         id,
         kind: "ad_url",
         title: scrubSecrets(pageTitle),
-        target: canonical,
-        payload: { url: canonical, title: scrubSecrets(pageTitle) },
+        target: scrubbedTarget,
+        payload: { url: scrubbedTarget, title: scrubSecrets(pageTitle) },
         renderedPacket: [
           `ID: ${id}`,
           `Kind: ad_url`,
-          `Target: ${canonical}`,
+          `Target: ${scrubbedTarget}`,
           `Title: ${scrubSecrets(pageTitle)}`,
           `Evidence:`,
           `  - [${evId}] (${safeUrl.hostname}): ${scrubSecrets(excerpt)}`,
@@ -523,9 +528,9 @@ async function resolveSwarmInputs(
   }
 
   return collected.map((sig) => {
-    const validatedUrl = sig.url ? assertSafeExternalUrl(sig.url).toString() : undefined;
+    const validatedUrl = sig.url ? scrubSecrets(assertSafeExternalUrl(sig.url).toString()) : undefined;
     return {
-      id: sig.id,
+      id: scrubSecrets(sig.id),
       kind: "signal",
       title: scrubSecrets(sig.title),
       target: validatedUrl,
@@ -572,12 +577,19 @@ function buildSwarmWorkerPrompt(
 export async function runBoundedMapReduceSwarm(
   opts: SwarmRunOptions,
 ): Promise<SwarmRunResult> {
-  assertNotInEmergencyLockdown("bounded map-reduce swarm");
-
   const { config } = opts;
+  const cfgPath = path.join(config.repoDir, "agent.config.env");
+  const cfgMap = fs.existsSync(cfgPath)
+    ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
+    : undefined;
+  assertNotInEmergencyLockdown("bounded map-reduce swarm", cfgMap);
+
   const dryRun = Boolean(opts.dryRun);
   const force = Boolean(opts.force);
-  const concurrency = Math.max(1, Math.min(64, Math.floor(opts.concurrency ?? 10)));
+  const rawConcurrency = opts.concurrency ?? 10;
+  const concurrency = Number.isFinite(rawConcurrency)
+    ? Math.max(1, Math.min(64, Math.floor(rawConcurrency)))
+    : 10;
   const judgeModel = (opts.judgeModel?.trim() || config.judge?.model || "gemini-decision-2").trim();
   const judgeThreshold = opts.judgeThreshold ?? config.judge?.threshold ?? 0.8;
   const judgeEndpoint = opts.judgeEndpoint?.trim() || config.judge?.endpoint;
@@ -660,6 +672,7 @@ export async function runBoundedMapReduceSwarm(
           stage: "swarm-map-v1",
           cli: config.cli,
           model: config.model ?? "",
+          dryRun,
           rubricHash,
           schemaHash,
           item: item.payload,
@@ -739,6 +752,8 @@ export async function runBoundedMapReduceSwarm(
           stage: "swarm-judge-v1",
           judgeModel,
           threshold: judgeThreshold,
+          dryRun,
+          endpoint: judgeEndpoint ?? "",
           rubricHash,
           workerOut: workerOutput,
         }),

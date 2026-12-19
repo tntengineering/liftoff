@@ -464,29 +464,114 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
 };
 
 const FORBIDDEN_SQL_KEYWORD_RE =
-  /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|LOAD_FILE)\b/i;
+  /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|LOAD_FILE|LOAD_EXTENSION)\b/i;
 
 /**
- * Strictly validates that a `sql-poll` query is a single read-only `SELECT` or `WITH` statement.
+ * Strictly validates that a `sql-poll` or `vpc_sql_query` query is a single read-only `SELECT` or `WITH` statement.
+ * Strips block/line comments using a quote-aware scanner so quoted `'/*'` or `'--'` literals cannot hide `;` or DDL/DML keywords.
  */
 export function assertReadOnlySqlQuery(rawQuery: string): string {
-  const withoutComments = rawQuery
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/--.*$/gm, " ")
-    .trim()
-    .replace(/;+\s*$/, "")
-    .trim();
+  let cleaned = "";
+  let scrubbedLiterals = "";
+  let i = 0;
+  const len = rawQuery.length;
 
-  if (!withoutComments) {
+  while (i < len) {
+    const ch = rawQuery[i];
+    if (ch === undefined) break;
+    const next = rawQuery[i + 1];
+
+    if (ch === "'") {
+      cleaned += ch;
+      scrubbedLiterals += "'str'";
+      i += 1;
+      let closed = false;
+      while (i < len) {
+        const c = rawQuery[i];
+        if (c === undefined) break;
+        cleaned += c;
+        if (c === "'") {
+          if (rawQuery[i + 1] === "'") {
+            cleaned += "'";
+            i += 2;
+            continue;
+          }
+          i += 1;
+          closed = true;
+          break;
+        }
+        i += 1;
+      }
+      if (!closed) {
+        throw new Error("Unclosed SQL string literal rejected by the read-only SQL guard.");
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      cleaned += ch;
+      scrubbedLiterals += '"ident"';
+      i += 1;
+      let closed = false;
+      while (i < len) {
+        const c = rawQuery[i];
+        if (c === undefined) break;
+        cleaned += c;
+        if (c === '"') {
+          if (rawQuery[i + 1] === '"') {
+            cleaned += '"';
+            i += 2;
+            continue;
+          }
+          i += 1;
+          closed = true;
+          break;
+        }
+        i += 1;
+      }
+      if (!closed) {
+        throw new Error("Unclosed SQL quoted identifier rejected by the read-only SQL guard.");
+      }
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      const endIdx = rawQuery.indexOf("*/", i + 2);
+      if (endIdx === -1) {
+        throw new Error("Unclosed SQL block comment rejected by the read-only SQL guard.");
+      }
+      cleaned += " ";
+      scrubbedLiterals += " ";
+      i = endIdx + 2;
+      continue;
+    }
+
+    if (ch === "-" && next === "-") {
+      const nlIdx = rawQuery.indexOf("\n", i + 2);
+      cleaned += " ";
+      scrubbedLiterals += " ";
+      i = nlIdx === -1 ? len : nlIdx + 1;
+      continue;
+    }
+
+    cleaned += ch;
+    scrubbedLiterals += ch;
+    i += 1;
+  }
+
+  const withoutComments = cleaned.trim().replace(/;+\s*$/, "").trim();
+  const inspectionTarget = scrubbedLiterals.trim().replace(/;+\s*$/, "").trim();
+
+  if (!withoutComments || !inspectionTarget) {
     throw new Error("SQL query cannot be empty.");
   }
-  if (withoutComments.includes(";")) {
+  if (inspectionTarget.includes(";")) {
     throw new Error("Multi-statement SQL queries (';') are rejected by the read-only SQL guard.");
   }
-  if (!/^(SELECT|WITH)\b/i.test(withoutComments)) {
+  if (!/^(SELECT|WITH)\b/i.test(inspectionTarget)) {
     throw new Error("Only read-only SELECT / WITH queries are permitted in sql-poll connectors.");
   }
-  if (FORBIDDEN_SQL_KEYWORD_RE.test(withoutComments)) {
+  if (FORBIDDEN_SQL_KEYWORD_RE.test(inspectionTarget)) {
     throw new Error("Mutating or administrative SQL keyword rejected by the read-only SQL guard.");
   }
   return withoutComments;
@@ -1521,15 +1606,22 @@ async function fetchFromSource(
           );
         }
         const wrapped = `SELECT COALESCE(json_agg(t), '[]'::json) FROM (${safeQuery}) t`;
-        const out = execFileSync(
-          "psql",
-          [connUrl, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", wrapped],
-          {
-            encoding: "utf8",
-            timeout: 25_000,
-            env: { ...process.env, PGOPTIONS: "-c default_transaction_read_only=on" },
-          },
-        ).trim();
+        let out: string;
+        try {
+          out = execFileSync(
+            "psql",
+            [connUrl, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", wrapped],
+            {
+              encoding: "utf8",
+              timeout: 25_000,
+              env: { ...process.env, PGOPTIONS: "-c default_transaction_read_only=on" },
+            },
+          ).trim();
+        } catch (err) {
+          const rawMsg = err instanceof Error ? err.message : String(err);
+          const sanitized = connUrl ? rawMsg.split(connUrl).join("[REDACTED_DB_URL]") : rawMsg;
+          throw new Error(scrubSecrets(sanitized));
+        }
         rows = out ? (JSON.parse(out) as Array<Record<string, unknown>>) : [];
       } else {
         const connUrl = (process.env[src.connectionEnvVar ?? "MYSQL_READONLY_URL"] ?? "").trim();
@@ -1538,18 +1630,25 @@ async function fetchFromSource(
             `Connector "${src.id}" (sql-poll mysql) requires ${src.connectionEnvVar ?? "MYSQL_READONLY_URL"}.`,
           );
         }
-        const out = execFileSync(
-          "mysql",
-          [
-            connUrl,
-            "--batch",
-            "--raw",
-            "--default-character-set=utf8mb4",
-            "-e",
-            `SET SESSION transaction_read_only = 1; ${safeQuery}`,
-          ],
-          { encoding: "utf8", timeout: 25_000 },
-        );
+        let out: string;
+        try {
+          out = execFileSync(
+            "mysql",
+            [
+              connUrl,
+              "--batch",
+              "--raw",
+              "--default-character-set=utf8mb4",
+              "-e",
+              `SET SESSION transaction_read_only = 1; ${safeQuery}`,
+            ],
+            { encoding: "utf8", timeout: 25_000 },
+          );
+        } catch (err) {
+          const rawMsg = err instanceof Error ? err.message : String(err);
+          const sanitized = connUrl ? rawMsg.split(connUrl).join("[REDACTED_DB_URL]") : rawMsg;
+          throw new Error(scrubSecrets(sanitized));
+        }
         const lines = out.split(/\r?\n/).filter(Boolean);
         if (lines.length >= 2) {
           const cols = lines[0]!.split("\t");

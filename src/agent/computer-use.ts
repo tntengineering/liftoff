@@ -208,6 +208,21 @@ const CONTROL_PLANE_ENV_SECRETS = [
   "OUTBOUND_WEBHOOK_URL",
 ] as const;
 
+export function resolveComputerUseSafeUrlOptions(
+  safeUrlOptions?: SafeUrlOptions,
+): SafeUrlOptions {
+  const allowPrivate =
+    safeUrlOptions?.allowPrivateNetworks ??
+    ["1", "true", "yes"].includes(
+      (process.env.ALLOW_PRIVATE_NETWORK_SOURCES ?? "").trim().toLowerCase(),
+    );
+  return {
+    ...safeUrlOptions,
+    allowPrivateNetworks: allowPrivate,
+    blockLoopback: safeUrlOptions?.blockLoopback ?? !allowPrivate,
+  };
+}
+
 export function buildBrowserSandboxEnv(
   baseEnv: NodeJS.ProcessEnv = process.env,
   chromiumExecutablePath?: string,
@@ -303,13 +318,113 @@ async function main() {
     launchOpts.executablePath = process.env.LIFTOFF_CHROMIUM_PATH;
   }
 
+  const METADATA_HOSTS = new Set([
+    "169.254.169.254",
+    "169.254.170.2",
+    "metadata.google.internal",
+    "metadata.goog",
+    "metadata",
+    "100.100.100.200",
+    "[fd00:ec2::254]",
+    "fd00:ec2::254"
+  ]);
+  const PROTECTED_PORTS = new Set(["22", "2375", "2376", "3306", "5432", "6379", "11434"]);
+
+  function extractMappedV4(h) {
+    const bare = h.startsWith("[") && h.endsWith("]") ? h.slice(1, -1) : h;
+    const dotted = /^(?:::ffff:|(?:0{1,4}:){5}ffff:)(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/i.exec(bare);
+    if (dotted) {
+      const nums = [Number(dotted[1]), Number(dotted[2]), Number(dotted[3]), Number(dotted[4])];
+      if (nums.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
+        return nums.join(".");
+      }
+    }
+    const hexPair = /^(?:::ffff:|(?:0{1,4}:){5}ffff:)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(bare);
+    if (hexPair) {
+      const hi = parseInt(hexPair[1], 16);
+      const lo = parseInt(hexPair[2], 16);
+      return ((hi >> 8) & 255) + "." + (hi & 255) + "." + ((lo >> 8) & 255) + "." + (lo & 255);
+    }
+    return null;
+  }
+
+  function isUnsafeBrowserUrl(rawUrl, allowPrivate, blockLoopback) {
+    let u;
+    try {
+      u = new URL(rawUrl);
+    } catch {
+      return true;
+    }
+    if (u.protocol !== "https:" && u.protocol !== "http:") return true;
+    if (u.username || u.password) return true;
+    const rawHost = u.hostname.toLowerCase();
+    const host = extractMappedV4(rawHost) || rawHost;
+    const bare = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+    if (
+      METADATA_HOSTS.has(host) ||
+      METADATA_HOSTS.has(rawHost) ||
+      METADATA_HOSTS.has(bare) ||
+      host.startsWith("169.254.") ||
+      host.endsWith(".metadata.google.internal") ||
+      rawHost.includes("a9fe:a9fe") ||
+      rawHost.includes("169.254.169.254")
+    ) {
+      return true;
+    }
+    const v4 = /^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/.exec(host);
+    if (!allowPrivate && v4) {
+      const a = Number(v4[1]);
+      const b = Number(v4[2]);
+      if (
+        a === 0 ||
+        a === 10 ||
+        (a === 100 && b >= 64 && b <= 127) ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168)
+      ) {
+        return true;
+      }
+    }
+    if (!allowPrivate && bare.includes(":") && /^(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/i.test(bare)) {
+      return true;
+    }
+    const isLoopback =
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      bare === "::1" ||
+      bare === "::" ||
+      /^(?:0{1,4}:){7}0{0,3}[01]$/.test(bare) ||
+      host.startsWith("127.");
+    if (isLoopback) {
+      if (blockLoopback) return true;
+      const port = u.port || (u.protocol === "https:" ? "443" : "80");
+      if (!allowPrivate && PROTECTED_PORTS.has(port)) return true;
+    }
+    return false;
+  }
+
   const browser = await pw.chromium.launch(launchOpts);
   try {
     const viewport = payload.viewport || { width: 1280, height: 800 };
+    const allowPrivate = Boolean(payload.allowPrivateNetworks);
+    const blockLoopback =
+      payload.blockLoopback !== undefined ? Boolean(payload.blockLoopback) : !allowPrivate;
     const context = await browser.newContext({ viewport, acceptDownloads: false });
+    await context.route("**/*", async (route) => {
+      const reqUrl = route.request().url();
+      if (isUnsafeBrowserUrl(reqUrl, allowPrivate, blockLoopback)) {
+        await route.abort("blockedbyclient");
+        return;
+      }
+      await route.continue();
+    });
     const page = await context.newPage();
     const timeout = payload.timeoutMs || 20000;
 
+    if (isUnsafeBrowserUrl(payload.initialUrl, allowPrivate, blockLoopback)) {
+      throw new Error("Blocked unsafe initial URL in sandbox: " + payload.initialUrl);
+    }
     await page.goto(payload.initialUrl, { waitUntil: "domcontentloaded", timeout });
 
     const allSteps = Array.isArray(payload.steps) ? [...payload.steps] : [];
@@ -319,7 +434,11 @@ async function main() {
 
     for (const step of allSteps) {
       if (step.kind === "navigate" && step.url) {
-        await page.goto(step.url, { waitUntil: "domcontentloaded", timeout });
+        const targetUrl = new URL(step.url, page.url() || payload.initialUrl).toString();
+        if (isUnsafeBrowserUrl(targetUrl, allowPrivate, blockLoopback)) {
+          throw new Error("Blocked unsafe navigate URL in sandbox: " + targetUrl);
+        }
+        await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout });
       } else if (step.kind === "scroll") {
         await page.mouse.wheel(0, 480);
       } else if (step.kind === "wait") {
@@ -613,6 +732,7 @@ export class PlaywrightXvfbSandboxRunner implements BrowserSandboxRunner {
     }
 
     const useXvfb = envInfo.xvfbAvailable;
+    const effectiveSafeOpts = resolveComputerUseSafeUrlOptions(this.safeUrlOptions);
     const cmdSpec = buildXvfbPlaywrightCommand({
       viewport: payload.viewport,
       useXvfb,
@@ -624,6 +744,8 @@ export class PlaywrightXvfbSandboxRunner implements BrowserSandboxRunner {
           timeoutMs: payload.timeoutMs,
           chromiumArgs: [...DEFAULT_CHROMIUM_SANDBOX_ARGS],
           useVirtualDisplay: useXvfb,
+          allowPrivateNetworks: Boolean(effectiveSafeOpts.allowPrivateNetworks),
+          blockLoopback: Boolean(effectiveSafeOpts.blockLoopback),
           steps: payload.steps,
           ...(payload.approvedFinalStep ? { approvedFinalStep: payload.approvedFinalStep } : {}),
         }),
@@ -663,7 +785,8 @@ export class PlaywrightXvfbSandboxRunner implements BrowserSandboxRunner {
     executeReadOnlyStep(step: ComputerUseActionStep): Promise<BrowserPageObservation>;
     close(): Promise<void>;
   }> {
-    const safeInitial = assertSafeExternalUrl(opts.initialUrl, this.safeUrlOptions).toString();
+    const effectiveSafeOpts = resolveComputerUseSafeUrlOptions(this.safeUrlOptions);
+    const safeInitial = assertSafeExternalUrl(opts.initialUrl, effectiveSafeOpts).toString();
     const viewport = {
       width: opts.viewport?.width ?? 1280,
       height: opts.viewport?.height ?? 800,
@@ -685,7 +808,11 @@ export class PlaywrightXvfbSandboxRunner implements BrowserSandboxRunner {
         return latestObservation;
       },
       executeReadOnlyStep: async (step: ComputerUseActionStep): Promise<BrowserPageObservation> => {
-        const verdict = classifyComputerUseStep(step, latestObservation, this.safeUrlOptions);
+        const verdict = classifyComputerUseStep(
+          step,
+          latestObservation,
+          resolveComputerUseSafeUrlOptions(this.safeUrlOptions),
+        );
         if (!verdict.allowedImmediately) {
           throw new Error(
             `Refused executing non-read-only step (${verdict.classification}) inside read-only sandbox: ${verdict.reason}`,
@@ -711,9 +838,11 @@ export class PlaywrightXvfbSandboxRunner implements BrowserSandboxRunner {
     step: ComputerUseActionStep,
     opts?: { viewport?: { width: number; height: number }; timeoutMs?: number },
   ): Promise<BrowserPageObservation> {
-    const safePortalUrl = assertSafeExternalUrl(portalUrl, this.safeUrlOptions).toString();
+    const effectiveSafeOpts = resolveComputerUseSafeUrlOptions(this.safeUrlOptions);
+    const safePortalUrl = assertSafeExternalUrl(portalUrl, effectiveSafeOpts).toString();
     if (step.url?.trim()) {
-      assertSafeExternalUrl(step.url, this.safeUrlOptions);
+      const resolvedStepUrl = new URL(step.url.trim(), safePortalUrl).toString();
+      assertSafeExternalUrl(resolvedStepUrl, effectiveSafeOpts);
     }
     return this.runDriverPayload({
       initialUrl: safePortalUrl,
@@ -781,13 +910,17 @@ export function parseHtmlToBrowserObservation(
     const name = getAttr(attrs, "name");
     const typeAttr = getAttr(attrs, "type")?.toLowerCase();
     const roleAttr = getAttr(attrs, "role")?.toLowerCase();
-    const hrefAttr = getAttr(attrs, "href");
-    const formActionAttr = getAttr(attrs, "formaction") ?? enclosingForm?.action;
-    const selector = id
-      ? `#${id}`
-      : name
-        ? `${tag}[name="${name.replace(/"/g, "")}"]`
-        : `${tag}:nth-of-type(${idx + 1})`;
+    const rawHrefAttr = getAttr(attrs, "href");
+    const rawFormActionAttr = getAttr(attrs, "formaction") ?? enclosingForm?.action;
+    const hrefAttr = rawHrefAttr ? scrubSecrets(rawHrefAttr) : undefined;
+    const formActionAttr = rawFormActionAttr ? scrubSecrets(rawFormActionAttr) : undefined;
+    const selector = scrubSecrets(
+      id
+        ? `#${id}`
+        : name
+          ? `${tag}[name="${name.replace(/"/g, "")}"]`
+          : `${tag}:nth-of-type(${idx + 1})`,
+    );
 
     const label = scrubSecrets(
       getAttr(attrs, "aria-label") ||
@@ -817,9 +950,12 @@ export function parseHtmlToBrowserObservation(
     idx += 1;
   }
 
-  const screenshotSha256 = sha256Hex(`${url}|${readable.sha256}|${interactiveElements.length}`);
+  const scrubbedUrl = scrubSecrets(url);
+  const screenshotSha256 = sha256Hex(
+    `${scrubbedUrl}|${readable.sha256}|${interactiveElements.length}`,
+  );
   return {
-    url,
+    url: scrubbedUrl,
     title: readable.title || new URL(url).hostname,
     visibleText: readable.text,
     interactiveElements,
@@ -836,9 +972,10 @@ function buildDefaultSimulatedObservation(url: string, stepNotes: string[]): Bro
     "Active Campaigns: 12 | Status: Healthy | Last 7 days ROAS: 3.4x [ev-portal-1]",
     ...stepNotes,
   ];
-  const visibleText = textLines.join("\n");
+  const visibleText = scrubSecrets(textLines.join("\n"));
+  const scrubbedUrl = scrubSecrets(url);
   return {
-    url,
+    url: scrubbedUrl,
     title: `${host} Operations Portal`,
     visibleText,
     interactiveElements: [
@@ -920,12 +1057,20 @@ export class SimulatedBrowserSandboxRunner implements BrowserSandboxRunner {
     if (this.observations.length > 0) {
       const clampedIdx = Math.min(obsIndex, this.observations.length - 1);
       const chosen = this.observations[clampedIdx]!;
+      const scrubbedUrl = scrubSecrets(chosen.url);
+      const scrubbedTitle = scrubSecrets(chosen.title);
+      const scrubbedText = scrubSecrets(chosen.visibleText);
+      const scrubbedElements = scrubJsonValue(chosen.interactiveElements);
       return {
         observation: {
           ...chosen,
+          url: scrubbedUrl,
+          title: scrubbedTitle,
+          visibleText: scrubbedText,
+          interactiveElements: scrubbedElements,
           screenshotBase64Png: chosen.screenshotBase64Png ?? PLACEHOLDER_PNG_BASE64,
           screenshotSha256:
-            chosen.screenshotSha256 || sha256Hex(`${chosen.url}|${chosen.visibleText}`),
+            chosen.screenshotSha256 || sha256Hex(`${scrubbedUrl}|${scrubbedText}`),
           displayServer: chosen.displayServer ?? "simulated",
         },
       };
@@ -947,7 +1092,7 @@ export class SimulatedBrowserSandboxRunner implements BrowserSandboxRunner {
           fixture: rawEntry,
           observation: {
             ...parsed,
-            title: rawEntry.title ?? parsed.title,
+            title: scrubSecrets(rawEntry.title ?? parsed.title),
             screenshotBase64Png: rawEntry.screenshotBase64Png ?? parsed.screenshotBase64Png,
           },
         };
@@ -956,27 +1101,36 @@ export class SimulatedBrowserSandboxRunner implements BrowserSandboxRunner {
         ? parseHtmlToBrowserObservation(currentUrl, rawEntry.html, "simulated")
         : undefined;
       const baseText = rawEntry.visibleText ?? parsedFromHtml?.visibleText ?? "";
-      const visibleText =
-        stepNotes.length > 0 ? `${baseText}\n${stepNotes.join("\n")}`.trim() : baseText;
-      const interactiveElements =
-        rawEntry.interactiveElements ?? parsedFromHtml?.interactiveElements ?? [];
+      const visibleText = scrubSecrets(
+        stepNotes.length > 0 ? `${baseText}\n${stepNotes.join("\n")}`.trim() : baseText,
+      );
+      const interactiveElements = scrubJsonValue(
+        rawEntry.interactiveElements ?? parsedFromHtml?.interactiveElements ?? [],
+      );
       const screenshotBase64Png = rawEntry.screenshotBase64Png ?? PLACEHOLDER_PNG_BASE64;
+      const scrubbedUrl = scrubSecrets(rawEntry.url ?? currentUrl);
+      const scrubbedTitle = scrubSecrets(
+        rawEntry.title ?? parsedFromHtml?.title ?? new URL(currentUrl).hostname,
+      );
       return {
         fixture: rawEntry,
         observation: {
-          url: rawEntry.url ?? currentUrl,
-          title: rawEntry.title ?? parsedFromHtml?.title ?? new URL(currentUrl).hostname,
-          visibleText: scrubSecrets(visibleText),
-          interactiveElements: scrubJsonValue(interactiveElements),
+          url: scrubbedUrl,
+          title: scrubbedTitle,
+          visibleText,
+          interactiveElements,
           screenshotBase64Png,
-          screenshotSha256: sha256Hex(`${currentUrl}|${visibleText}|${interactiveElements.length}`),
+          screenshotSha256: sha256Hex(
+            `${scrubbedUrl}|${visibleText}|${interactiveElements.length}`,
+          ),
           displayServer: "simulated",
         },
       };
     }
 
+    const effectiveSafeOpts = resolveComputerUseSafeUrlOptions(this.safeUrlOptions);
     if (this.fetcher) {
-      const safe = assertSafeExternalUrl(currentUrl, this.safeUrlOptions).toString();
+      const safe = assertSafeExternalUrl(currentUrl, effectiveSafeOpts).toString();
       const fetched = await this.fetcher(safe);
       if (fetched.status < 200 || fetched.status >= 400) {
         throw new Error(`Simulated browser fetcher received HTTP ${fetched.status} for ${safe}`);
@@ -985,7 +1139,7 @@ export class SimulatedBrowserSandboxRunner implements BrowserSandboxRunner {
     }
 
     if (this.allowLiveFetch) {
-      const safe = assertSafeExternalUrl(currentUrl, this.safeUrlOptions).toString();
+      const safe = assertSafeExternalUrl(currentUrl, effectiveSafeOpts).toString();
       const resp = await fetch(safe, {
         headers: {
           Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
@@ -1013,7 +1167,10 @@ export class SimulatedBrowserSandboxRunner implements BrowserSandboxRunner {
     executeReadOnlyStep(step: ComputerUseActionStep): Promise<BrowserPageObservation>;
     close(): Promise<void>;
   }> {
-    let currentUrl = assertSafeExternalUrl(opts.initialUrl, this.safeUrlOptions).toString();
+    let currentUrl = assertSafeExternalUrl(
+      opts.initialUrl,
+      resolveComputerUseSafeUrlOptions(this.safeUrlOptions),
+    ).toString();
     let obsCursor = 0;
     const stepNotes: string[] = [];
     let currentState = await this.resolvePageObservation(currentUrl, obsCursor, stepNotes);
@@ -1021,10 +1178,11 @@ export class SimulatedBrowserSandboxRunner implements BrowserSandboxRunner {
     return {
       observe: async (): Promise<BrowserPageObservation> => currentState.observation,
       executeReadOnlyStep: async (step: ComputerUseActionStep): Promise<BrowserPageObservation> => {
+        const effectiveSafeOpts = resolveComputerUseSafeUrlOptions(this.safeUrlOptions);
         const verdict = classifyComputerUseStep(
           step,
           currentState.observation,
-          this.safeUrlOptions,
+          effectiveSafeOpts,
         );
         if (!verdict.allowedImmediately) {
           throw new Error(
@@ -1037,7 +1195,7 @@ export class SimulatedBrowserSandboxRunner implements BrowserSandboxRunner {
 
         if (step.kind === "navigate" && step.url?.trim()) {
           const resolved = new URL(step.url.trim(), currentUrl).toString();
-          currentUrl = assertSafeExternalUrl(resolved, this.safeUrlOptions).toString();
+          currentUrl = assertSafeExternalUrl(resolved, effectiveSafeOpts).toString();
         } else if (step.kind === "click") {
           const matched = resolveMatchedDomElement(step, currentState.observation);
           const mappedNext =
@@ -1048,7 +1206,7 @@ export class SimulatedBrowserSandboxRunner implements BrowserSandboxRunner {
             matched?.href;
           if (mappedNext && !mappedNext.startsWith("#")) {
             const resolved = new URL(mappedNext, currentUrl).toString();
-            currentUrl = assertSafeExternalUrl(resolved, this.safeUrlOptions).toString();
+            currentUrl = assertSafeExternalUrl(resolved, effectiveSafeOpts).toString();
           } else {
             stepNotes.push(
               `Inspected ${matched?.label ?? step.elementLabel ?? step.selector ?? "element"}`,
@@ -1072,22 +1230,59 @@ export class SimulatedBrowserSandboxRunner implements BrowserSandboxRunner {
   }
 }
 
-function collectMatchingDomElements(
+function escapeRegExp(raw: string): string {
+  return raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function doesSelectorMatchElement(sel: string, el: BrowserInteractiveElement): boolean {
+  if (el.selector === sel) {
+    return true;
+  }
+  if (el.selector.startsWith("#") && el.selector.length > 1) {
+    const rawId = el.selector.slice(1);
+    const escapedId = escapeRegExp(rawId);
+    const hashIdRe = new RegExp(`#${escapedId}(?![A-Za-z0-9_-])`);
+    const attrIdRe = new RegExp(`\\[\\s*id\\s*=\\s*['"]?${escapedId}['"]?\\s*\\]`);
+    if (hashIdRe.test(sel) || attrIdRe.test(sel)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function matchDomElementsWithProvenance(
   step: ComputerUseActionStep,
   observation?: BrowserPageObservation,
-): BrowserInteractiveElement[] {
+): {
+  matchedElements: BrowserInteractiveElement[];
+  selectorMatched: boolean;
+  coordinatesMatched: boolean;
+} {
   if (!observation || observation.interactiveElements.length === 0) {
-    return [];
+    return { matchedElements: [], selectorMatched: false, coordinatesMatched: false };
   }
 
   const matched: BrowserInteractiveElement[] = [];
   const seen = new Set<BrowserInteractiveElement>();
+  let selectorMatched = false;
+  let coordinatesMatched = false;
+
   const addMatch = (el: BrowserInteractiveElement | undefined): void => {
     if (el && !seen.has(el)) {
       seen.add(el);
       matched.push(el);
     }
   };
+
+  const sel = step.selector?.trim();
+  if (sel) {
+    for (const el of observation.interactiveElements) {
+      if (doesSelectorMatchElement(sel, el)) {
+        selectorMatched = true;
+        addMatch(el);
+      }
+    }
+  }
 
   if (step.coordinates) {
     const { x, y } = step.coordinates;
@@ -1099,18 +1294,7 @@ function collectMatchingDomElements(
         y >= el.bounds.y &&
         y <= el.bounds.y + el.bounds.height
       ) {
-        addMatch(el);
-      }
-    }
-  }
-
-  const sel = step.selector?.trim();
-  if (sel) {
-    for (const el of observation.interactiveElements) {
-      if (
-        el.selector === sel ||
-        (el.selector.startsWith("#") && sel.endsWith(el.selector))
-      ) {
+        coordinatesMatched = true;
         addMatch(el);
       }
     }
@@ -1125,7 +1309,14 @@ function collectMatchingDomElements(
     }
   }
 
-  return matched;
+  return { matchedElements: matched, selectorMatched, coordinatesMatched };
+}
+
+function collectMatchingDomElements(
+  step: ComputerUseActionStep,
+  observation?: BrowserPageObservation,
+): BrowserInteractiveElement[] {
+  return matchDomElementsWithProvenance(step, observation).matchedElements;
 }
 
 export function resolveMatchedDomElement(
@@ -1173,7 +1364,11 @@ export function classifyComputerUseStep(
   observation?: BrowserPageObservation,
   safeUrlOptions?: SafeUrlOptions,
 ): ComputerUsePolicyVerdict {
-  const matchedElements = collectMatchingDomElements(step, observation);
+  const effectiveSafeUrlOptions = resolveComputerUseSafeUrlOptions(safeUrlOptions);
+  const { matchedElements, selectorMatched, coordinatesMatched } = matchDomElementsWithProvenance(
+    step,
+    observation,
+  );
   const baseUrl = observation?.url;
 
   if (step.kind === "navigate" && !step.url?.trim()) {
@@ -1200,7 +1395,7 @@ export function classifyComputerUseStep(
 
   for (const candidateUrl of candidateUrls) {
     try {
-      assertSafeExternalUrl(candidateUrl, safeUrlOptions);
+      assertSafeExternalUrl(candidateUrl, effectiveSafeUrlOptions);
     } catch (err) {
       return {
         allowedImmediately: false,
@@ -1252,6 +1447,21 @@ export function classifyComputerUseStep(
       allowedImmediately: false,
       classification: "blocked_form_submit",
       reason: "Form submission intercepted; staged in /actions for human Reply-to-Approve.",
+      requiresReplyToApprove: true,
+    };
+  }
+
+  if (
+    observation &&
+    observation.interactiveElements.length > 0 &&
+    Boolean(step.selector?.trim()) &&
+    !selectorMatched
+  ) {
+    return {
+      allowedImmediately: false,
+      classification: "blocked_form_submit",
+      reason:
+        "Selector did not match any verified read-only interactive element; staged in /actions for human Reply-to-Approve.",
       requiresReplyToApprove: true,
     };
   }
@@ -1354,7 +1564,7 @@ export function classifyComputerUseStep(
       (el) => el.inForm || el.type?.toLowerCase() === "submit" || Boolean(el.formAction),
     ),
   );
-  if (step.coordinates && observation && matchedElements.length === 0 && pageHasFormOrSubmitControls) {
+  if (step.coordinates && observation && !coordinatesMatched && pageHasFormOrSubmitControls) {
     return {
       allowedImmediately: false,
       classification: "blocked_form_submit",
@@ -1841,12 +2051,18 @@ export function normalizeComputerUseVisionEngine(raw?: string): ComputerUseVisio
 export async function runComputerUseAgent(
   opts: RunComputerUseAgentOptions,
 ): Promise<ComputerUseRunResult> {
-  assertNotInEmergencyLockdown("computer-use browser agent");
-  const safeInitialUrl = assertSafeExternalUrl(opts.initialUrl, opts.safeUrlOptions).toString();
-
-  const repoDir = opts.repoDir ?? process.cwd();
+  const repoDir =
+    opts.repoDir ??
+    (opts.dbPath &&
+    fs.existsSync(path.join(path.resolve(path.dirname(opts.dbPath), ".."), "agent.config.env"))
+      ? path.resolve(path.dirname(opts.dbPath), "..")
+      : process.cwd());
   const cfgPath = path.join(repoDir, "agent.config.env");
   const cfgMap = fs.existsSync(cfgPath) ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8")) : {};
+  assertNotInEmergencyLockdown("computer-use browser agent", cfgMap);
+
+  const effectiveSafeUrlOptions = resolveComputerUseSafeUrlOptions(opts.safeUrlOptions);
+  const safeInitialUrl = assertSafeExternalUrl(opts.initialUrl, effectiveSafeUrlOptions).toString();
 
   const visionEngine =
     opts.visionEngine ?? normalizeComputerUseVisionEngine(cfgMap.COMPUTER_USE_VISION);
@@ -1868,11 +2084,11 @@ export async function runComputerUseAgent(
     (opts.dryRun
       ? new SimulatedBrowserSandboxRunner({
           allowLiveFetch: false,
-          safeUrlOptions: opts.safeUrlOptions,
+          safeUrlOptions: effectiveSafeUrlOptions,
         })
       : new PlaywrightXvfbSandboxRunner({
           cwd: repoDir,
-          safeUrlOptions: opts.safeUrlOptions,
+          safeUrlOptions: effectiveSafeUrlOptions,
         }));
 
   const traces: ComputerUseStepTrace[] = [];
@@ -1917,7 +2133,11 @@ export async function runComputerUseAgent(
         }
 
         const matchedElement = resolveMatchedDomElement(planned, currentObservation);
-        const policy = classifyComputerUseStep(planned, currentObservation, opts.safeUrlOptions);
+        const policy = classifyComputerUseStep(
+          planned,
+          currentObservation,
+          effectiveSafeUrlOptions,
+        );
 
         if (policy.allowedImmediately) {
           currentObservation = await session.executeReadOnlyStep(planned);

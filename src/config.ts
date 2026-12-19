@@ -293,6 +293,10 @@ function parseEnum<T extends string>(
 
 export function normalizeEmail(raw: string): string | undefined {
   let trimmed = raw.trim();
+  const angleMatch = /<([^<>]+)>/.exec(trimmed);
+  if (angleMatch?.[1]) {
+    trimmed = angleMatch[1].trim();
+  }
   const iapPrefix = "accounts.google.com:";
   if (trimmed.toLowerCase().startsWith(iapPrefix)) {
     trimmed = trimmed.slice(iapPrefix.length).trim();
@@ -565,7 +569,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   }
   const maxStepsRaw = Number.parseInt(nonEmpty(env.COMPUTER_USE_MAX_STEPS) ?? "8", 10);
   const computerUseMaxSteps = Number.isFinite(maxStepsRaw)
-    ? Math.min(25, Math.max(1, maxStepsRaw))
+    ? Math.min(30, Math.max(1, maxStepsRaw))
     : 8;
 
   const adminEmails = new Set<string>();

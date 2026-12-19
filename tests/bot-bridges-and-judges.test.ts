@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -7,6 +9,7 @@ import {
   configureBotBridge,
   evaluateTeamActionRbac,
 } from "../src/agent/bot-bridges.ts";
+import { dispatchConfiguredNotifications } from "../src/agent/connectors.ts";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
 import { configureSpecialtyJudge } from "../src/agent/specialty-judges.ts";
 import {
@@ -27,7 +30,13 @@ import {
 } from "../src/security/webhook-verify.ts";
 import { upsertTeamMember } from "../src/server/multiplayer.ts";
 import { startUiServer } from "../src/server/serve.ts";
-import { AgentDatabase, publishDatabaseToStorage } from "../src/storage/db.ts";
+import {
+  AgentDatabase,
+  type AgentItemRecord,
+  publishDatabaseToStorage,
+  type RunRecord,
+  type StagedActionRecord,
+} from "../src/storage/db.ts";
 import { createStorageAdapter } from "../src/storage/index.ts";
 
 const ENV_KEYS_TO_GUARD = [
@@ -40,6 +49,8 @@ const ENV_KEYS_TO_GUARD = [
   "AGENT_MODEL",
   "AGENT_MODE",
   "AGENT_SANDBOX",
+  "AGENT_LOCKDOWN",
+  "EMERGENCY_LOCKDOWN",
   "AGENT_REPO_DIR",
   "AGENT_DATA_DIR",
   "STORAGE_BACKEND",
@@ -60,8 +71,12 @@ const ENV_KEYS_TO_GUARD = [
   "OPENAI_DOTS_WEBHOOK_SECRET",
   "REPLY_WEBHOOK_SECRET",
   "INBOUND_WEBHOOK_SECRET",
+  "INBOUND_WEBHOOK_SECRET_REPLY",
+  "DOTS_OUTBOUND_HMAC_SECRET",
   "OUTBOUND_WEBHOOK_URL",
   "ALLOW_PRIVATE_NETWORK_SOURCES",
+  "BLOCK_LOOPBACK_URLS",
+  "AGENT_ALLOWED_EGRESS_HOSTS",
 ] as const;
 
 async function withRestoredEnv(fn: () => Promise<void> | void): Promise<void> {
@@ -736,6 +751,412 @@ describe("Claude Duet & OpenAI Dots Bidirectional Signed Bridges, VPC/SQL Guard 
         assert.equal(editorJson.action.id, "act-team-rbac");
         assert.equal(editorJson.action.status, "executed");
         assert.equal(editorJson.action.decidedBy, "editor@acme.com");
+      } finally {
+        if (uiServer) {
+          await uiServer.close();
+        }
+        for (const suffix of ["", "-wal", "-shm"]) {
+          fs.rmSync(`${serveTmpDb}${suffix}`, { force: true });
+        }
+        fs.rmSync(tmpRepo, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it("dispatches HMAC-signed outbound claude-duet & dots webhook notifications with scrubbed pending stagedActions", async () => {
+    await withRestoredEnv(async () => {
+      const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-bridge-outbound-"));
+      const received: Array<{
+        pathname: string;
+        headers: http.IncomingHttpHeaders;
+        rawBody: string;
+      }> = [];
+
+      const sinkServer = http.createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          received.push({
+            pathname: new URL(req.url ?? "/", "http://127.0.0.1").pathname,
+            headers: req.headers,
+            rawBody: Buffer.concat(chunks).toString("utf8"),
+          });
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true }));
+        });
+      });
+
+      await new Promise<void>((resolve, reject) => {
+        sinkServer.once("error", reject);
+        sinkServer.listen(0, "127.0.0.1", () => resolve());
+      });
+
+      try {
+        delete process.env.CLAUDE_DUET_WEBHOOK_SECRET;
+        delete process.env.OPENAI_DOTS_WEBHOOK_SECRET;
+        delete process.env.REPLY_WEBHOOK_SECRET;
+        delete process.env.INBOUND_WEBHOOK_SECRET;
+        delete process.env.INBOUND_WEBHOOK_SECRET_REPLY;
+        delete process.env.BLOCK_LOOPBACK_URLS;
+        delete process.env.AGENT_ALLOWED_EGRESS_HOSTS;
+        delete process.env.OUTBOUND_WEBHOOK_URL;
+
+        const sinkAddr = sinkServer.address() as AddressInfo;
+        const sinkBase = `http://127.0.0.1:${sinkAddr.port}`;
+        const duetSecret = "duet-outbound-secrets-file-hmac-2026";
+        const dotsSecret = "dots-outbound-custom-env-hmac-2026";
+        const leakedApiKey = "sk-proj-OutboundStagedSecret0123456789abcdef";
+        process.env.DOTS_OUTBOUND_HMAC_SECRET = dotsSecret;
+
+        const wsDir = path.join(tmpRepo, "agent", "workspace");
+        fs.mkdirSync(wsDir, { recursive: true });
+
+        // Configure claude-duet sink (secret persisted in .secrets.env while process.env is unset)
+        // and dots sink (explicit hmacSecretEnvVar = "DOTS_OUTBOUND_HMAC_SECRET")
+        configureBotBridge(tmpRepo, wsDir, "claude-duet", {
+          targetUrl: `${sinkBase}/hooks/claude-duet`,
+          webhookSecret: duetSecret,
+        });
+        configureBotBridge(tmpRepo, wsDir, "dots", {
+          targetUrl: `${sinkBase}/hooks/dots`,
+          secretEnvVar: "DOTS_OUTBOUND_HMAC_SECRET",
+        });
+
+        const config = loadConfig({
+          AGENT_SLUG: "outbound-bridge-notify",
+          AGENT_NAME: "Outbound Bridge Agent",
+          AGENT_CLI: "claude",
+          AGENT_REPO_DIR: tmpRepo,
+          AGENT_DATA_DIR: path.join(tmpRepo, ".agent-data"),
+          STORAGE_BACKEND: "none",
+        });
+        fs.mkdirSync(config.dataDir, { recursive: true });
+        const dbPath = path.join(config.dataDir, "agent.db");
+
+        const nowIso = "2026-12-19T09:00:00Z";
+        const sampleRun: RunRecord = {
+          runId: "run-outbound-001",
+          startedAt: nowIso,
+          finishedAt: nowIso,
+          status: "completed",
+          cli: "claude",
+          mode: "pipeline",
+          itemsTotal: 1,
+          itemsActionRequired: 1,
+          summaryMarkdown: "1 urgent spend alert staged for operator review.",
+          metrics: { cacheHits: 0, evaluatedCount: 1 },
+          data: {},
+        };
+        const sampleItem: AgentItemRecord = {
+          runId: "run-outbound-001",
+          itemId: "acct-out-1",
+          title: "Daily Spend Pacing Alert",
+          source: "google-ads",
+          status: "open",
+          priority: "high",
+          actionRequired: true,
+          nextStep: "Approve daily cap adjustment",
+          owner: "@paid-media",
+          summary: "Campaign spend +44% above baseline [ev-out-1]",
+          citations: ["ev-out-1"],
+          raw: {},
+          updatedAt: nowIso,
+        };
+
+        // Seed SQLite with 1 pending action (containing a secret) + 1 already-executed action
+        const seedDb = new AgentDatabase(dbPath);
+        try {
+          seedDb.upsertStagedAction({
+            id: "act-pending-outbound",
+            runId: "run-outbound-001",
+            itemId: "acct-out-1",
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            status: "pending",
+            kind: "computer_use_action",
+            title: "Cap daily campaign budget",
+            rationale: `Confirm cap update (${leakedApiKey})`,
+            target: `https://portal.example.com/ads?api_key=${leakedApiKey}`,
+            payload: {
+              portalUrl: `https://portal.example.com/ads?api_key=${leakedApiKey}`,
+              debugToken: leakedApiKey,
+              dryRun: true,
+            },
+          });
+          seedDb.upsertStagedAction({
+            id: "act-already-executed",
+            runId: "run-outbound-001",
+            itemId: "acct-out-1",
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            status: "executed",
+            kind: "computer_use_action",
+            title: "Prior executed action",
+            rationale: "Already handled",
+            target: "https://portal.example.com/ads",
+            payload: { dryRun: true },
+          });
+        } finally {
+          seedDb.close();
+        }
+
+        // 1. Dispatch using automatic SQLite pending stagedActions lookup
+        const sentFromDb = await dispatchConfiguredNotifications({
+          config,
+          run: sampleRun,
+          items: [sampleItem],
+        });
+        assert.equal(sentFromDb, 2);
+        assert.equal(received.length, 2);
+
+        const duetReq = received.find((r) => r.pathname === "/hooks/claude-duet");
+        const dotsReq = received.find((r) => r.pathname === "/hooks/dots");
+        assert.ok(duetReq, "Expected outbound POST to /hooks/claude-duet");
+        assert.ok(dotsReq, "Expected outbound POST to /hooks/dots");
+
+        for (const [reqEntry, expectedSecret, wrongSecret, expectedBridge] of [
+          [duetReq, duetSecret, dotsSecret, "claude-duet"],
+          [dotsReq, dotsSecret, duetSecret, "dots"],
+        ] as const) {
+          assert.match(String(reqEntry.headers["x-hub-signature-256"] ?? ""), /^sha256=[a-f0-9]{64}$/);
+          assert.match(
+            String(reqEntry.headers["x-liftoff-signature"] ?? ""),
+            /^t=\d+,v1=[a-f0-9]{64}$/,
+          );
+
+          const hubVerify = verifyInboundWebhookSignature({
+            rawBody: reqEntry.rawBody,
+            headers: { "x-hub-signature-256": reqEntry.headers["x-hub-signature-256"] },
+            secret: expectedSecret,
+          });
+          assert.equal(hubVerify.valid, true);
+          assert.equal(hubVerify.scheme, "hmac-sha256");
+
+          const liftoffVerify = verifyInboundWebhookSignature({
+            rawBody: reqEntry.rawBody,
+            headers: { "x-liftoff-signature": reqEntry.headers["x-liftoff-signature"] },
+            secret: expectedSecret,
+          });
+          assert.equal(liftoffVerify.valid, true);
+          assert.equal(liftoffVerify.scheme, "liftoff-v1");
+
+          const wrongSecretVerify = verifyInboundWebhookSignature({
+            rawBody: reqEntry.rawBody,
+            headers: reqEntry.headers,
+            secret: wrongSecret,
+          });
+          assert.equal(wrongSecretVerify.valid, false);
+
+          assert.equal(reqEntry.rawBody.includes(leakedApiKey), false);
+          const parsedBody = JSON.parse(reqEntry.rawBody) as {
+            bridgeClient: string;
+            stagedActionsCount: number;
+            stagedActions: Array<{ id: string; status: string }>;
+          };
+          assert.equal(parsedBody.bridgeClient, expectedBridge);
+          assert.equal(parsedBody.stagedActionsCount, 1);
+          assert.equal(parsedBody.stagedActions.length, 1);
+          assert.equal(parsedBody.stagedActions[0]?.id, "act-pending-outbound");
+          assert.equal(parsedBody.stagedActions[0]?.status, "pending");
+        }
+
+        // 2. Dispatch with explicit in-memory unredacted stagedActions to verify outbound scrubJsonValue
+        received.length = 0;
+        const explicitUnredacted: StagedActionRecord[] = [
+          {
+            id: "act-inline-tainted",
+            runId: "run-outbound-001",
+            itemId: "acct-out-1",
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            status: "pending",
+            kind: "webhook_post",
+            title: `Webhook post (${leakedApiKey})`,
+            rationale: `Contains raw key ${leakedApiKey}`,
+            target: `https://hooks.example.com/notify?token=${leakedApiKey}`,
+            payload: { bearer: `Bearer ${leakedApiKey}` },
+          },
+        ];
+        const sentExplicit = await dispatchConfiguredNotifications({
+          config,
+          run: sampleRun,
+          items: [sampleItem],
+          stagedActions: explicitUnredacted,
+        });
+        assert.equal(sentExplicit, 2);
+        assert.equal(received.length, 2);
+        for (const reqEntry of received) {
+          assert.equal(
+            reqEntry.rawBody.includes(leakedApiKey),
+            false,
+            "dispatchConfiguredNotifications must scrub secrets from explicit stagedActions before signing & sending",
+          );
+          assert.match(reqEntry.rawBody, /\[REDACTED/);
+        }
+      } finally {
+        await new Promise<void>((resolve) => sinkServer.close(() => resolve()));
+        fs.rmSync(tmpRepo, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it("resolves REPLY_WEBHOOK_SECRET from .secrets.env in config.repoDir on POST /api/webhooks/reply when process.env is unset", async () => {
+    await withRestoredEnv(async () => {
+      const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-reply-secrets-env-"));
+      const uniqueSlug = `reply-sec-${Date.now()}`;
+      const serveTmpDb = path.join(os.tmpdir(), `agent-serve-${uniqueSlug}-${process.pid}.db`);
+      const fileOnlyReplySecret = "secrets-env-only-reply-hmac-2026";
+      let uiServer: Awaited<ReturnType<typeof startUiServer>> | undefined;
+
+      try {
+        delete process.env.REPLY_WEBHOOK_SECRET;
+        delete process.env.INBOUND_WEBHOOK_SECRET;
+        delete process.env.INBOUND_WEBHOOK_SECRET_REPLY;
+        delete process.env.CLAUDE_DUET_WEBHOOK_SECRET;
+        delete process.env.OPENAI_DOTS_WEBHOOK_SECRET;
+        delete process.env.AGENT_LOCKDOWN;
+        delete process.env.EMERGENCY_LOCKDOWN;
+        delete process.env.OUTBOUND_WEBHOOK_URL;
+
+        fs.mkdirSync(path.join(tmpRepo, "agent", "workspace"), { recursive: true });
+        fs.writeFileSync(path.join(tmpRepo, "agent", "RUBRIC.md"), "# Reply Secrets Rubric\n", "utf8");
+        fs.writeFileSync(
+          path.join(tmpRepo, ".secrets.env"),
+          `REPLY_WEBHOOK_SECRET="${fileOnlyReplySecret}"\n`,
+          { encoding: "utf8", mode: 0o600 },
+        );
+
+        assert.equal(process.env.REPLY_WEBHOOK_SECRET, undefined);
+
+        const config = loadConfig({
+          AGENT_SLUG: uniqueSlug,
+          AGENT_NAME: "Reply Secrets Env Agent",
+          AGENT_CLI: "claude",
+          AGENT_REPO_DIR: tmpRepo,
+          AGENT_DATA_DIR: path.join(tmpRepo, ".agent-data"),
+          STORAGE_BACKEND: "local",
+          UI_ENABLED: "true",
+          UI_AUTH_MODE: "token",
+          UI_AUTH_TOKEN: "ui-token-reply-secrets-test",
+          UI_ADMIN_EMAILS: "ops@acme.com",
+        });
+
+        const storage = createStorageAdapter(config);
+        fs.mkdirSync(config.dataDir, { recursive: true });
+        const dbPath = path.join(config.dataDir, "agent.db");
+
+        const seedDb = new AgentDatabase(dbPath);
+        try {
+          const nowIso = "2026-12-19T09:15:00Z";
+          seedDb.recordRun(
+            {
+              runId: "run-reply-secrets-001",
+              startedAt: nowIso,
+              finishedAt: nowIso,
+              status: "completed",
+              cli: "claude",
+              mode: "pipeline",
+              itemsTotal: 1,
+              itemsActionRequired: 1,
+              summaryMarkdown: "Pending action awaiting signed reply.",
+              metrics: {},
+              data: {},
+            },
+            [
+              {
+                runId: "run-reply-secrets-001",
+                itemId: "item-reply-sec-1",
+                title: "Staged Portal Action",
+                source: "slack",
+                status: "open",
+                priority: "high",
+                actionRequired: true,
+                nextStep: "Approve staged action",
+                owner: "ops@acme.com",
+                summary: "Awaiting operator reply [ev-rs-1]",
+                citations: ["ev-rs-1"],
+                raw: {},
+                updatedAt: nowIso,
+              },
+            ],
+          );
+          seedDb.upsertStagedAction({
+            id: "act-secrets-env-approve",
+            runId: "run-reply-secrets-001",
+            itemId: "item-reply-sec-1",
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            status: "pending",
+            kind: "computer_use_action",
+            title: "Approve portal budget guard",
+            rationale: "Verify .secrets.env HMAC verification on /api/webhooks/reply",
+            target: "https://portal.example.com/campaigns",
+            payload: {
+              portalUrl: "https://portal.example.com/campaigns",
+              dryRun: true,
+            },
+          });
+        } finally {
+          seedDb.close();
+        }
+
+        await publishDatabaseToStorage(dbPath, storage, "run-reply-secrets-001", "0");
+
+        uiServer = await startUiServer({
+          config,
+          storage,
+          host: "127.0.0.1",
+          port: 0,
+          enableLocalSetupWizard: false,
+        });
+        const baseUrl = `http://127.0.0.1:${uiServer.port}`;
+
+        const replyBody = JSON.stringify({
+          text: "Approve act-secrets-env-approve",
+          actorEmail: "ops@acme.com",
+        });
+
+        // Unsigned and wrong-secret requests must fail closed (401)
+        const unsignedRes = await fetch(`${baseUrl}/api/webhooks/reply`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: replyBody,
+        });
+        assert.equal(unsignedRes.status, 401);
+
+        const wrongSigHeaders = signOutboundWebhookHeaders(replyBody, "wrong-secret-value");
+        const wrongSecretRes = await fetch(`${baseUrl}/api/webhooks/reply`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...wrongSigHeaders,
+          },
+          body: replyBody,
+        });
+        assert.equal(wrongSecretRes.status, 401);
+
+        // Request signed with REPLY_WEBHOOK_SECRET from config.repoDir/.secrets.env succeeds (200)
+        assert.equal(process.env.REPLY_WEBHOOK_SECRET, undefined);
+        const validSigHeaders = signOutboundWebhookHeaders(replyBody, fileOnlyReplySecret);
+        const okRes = await fetch(`${baseUrl}/api/webhooks/reply`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...validSigHeaders,
+          },
+          body: replyBody,
+        });
+        assert.equal(okRes.status, 200);
+        const okJson = (await okRes.json()) as {
+          ok: boolean;
+          intent: string;
+          actionRecord?: { id: string; status: string; decidedBy?: string };
+        };
+        assert.equal(okJson.ok, true);
+        assert.equal(okJson.intent, "approve_action");
+        assert.equal(okJson.actionRecord?.id, "act-secrets-env-approve");
+        assert.equal(okJson.actionRecord?.status, "executed");
+        assert.equal(okJson.actionRecord?.decidedBy, "ops@acme.com");
       } finally {
         if (uiServer) {
           await uiServer.close();

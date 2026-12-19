@@ -68,7 +68,8 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; regex: RegExp }> = [
 const URL_QUERY_SECRET_REGEX =
   /([?&](?:token|access_token|api_key|apikey|key|secret|password|sig|signature|x-amz-signature)=)([^&#\s"']+)/gi;
 
-const BASIC_AUTH_URL_REGEX = /(https?:\/\/[^/\s:@]+:)([^@\s/]+)(@)/gi;
+const BASIC_AUTH_URL_REGEX =
+  /((?:https?|postgresql|postgres|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|libsql):\/\/[^/\s:@]*:)([^@\s/]+)(@)/gi;
 
 /**
  * Redacts known secret formats, URL query tokens, and registered runtime env secrets from text.

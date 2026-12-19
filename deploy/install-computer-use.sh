@@ -111,7 +111,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 if command -v npm >/dev/null 2>&1; then
-  if ! node -e 'require.resolve("playwright")' >/dev/null 2>&1; then
+  if ! node -e 'require.resolve("playwright", { paths: [process.argv[1]] })' "${REPO_ROOT}" >/dev/null 2>&1; then
     echo "==> Installing Playwright runtime driver (reusing system Chromium)..."
     PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "${REPO_ROOT}" --no-save --no-package-lock playwright
   fi
