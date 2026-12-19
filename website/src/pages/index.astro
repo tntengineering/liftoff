@@ -22,7 +22,22 @@ import geminiLogo from "../assets/logos/gemini.svg";
 import grokLogo from "../assets/logos/grok.svg";
 import museLogo from "../assets/logos/muse.svg";
 import ollamaLogo from "../assets/logos/ollama.svg";
+import zaiLogo from "../assets/logos/zai.svg";
+import kimiLogo from "../assets/logos/kimi.svg";
+import nousLogo from "../assets/logos/nous.svg";
+import bedrockLogo from "../assets/logos/bedrock.svg";
+import copilotkitLogo from "../assets/logos/copilotkit.svg";
 import { BRAND_MARKS, type BrandMarkKey } from "../data/brand-marks";
+
+const EVENODD_BRAND_MARKS = new Set<BrandMarkKey>([
+  "grok",
+  "zai",
+  "kimi",
+  "nous",
+  "bedrock",
+  "copilotkit",
+  "openclaw",
+]);
 
 const base = "/liftoff";
 
@@ -382,6 +397,10 @@ const connectors: Array<{
     name: "GLM & Kimi Coding Plans",
     category: "mcp",
     icon: "teamwork-mesh",
+    brandLogo: "zai",
+    brandColor: "currentColor",
+    brandLogo2: "kimi",
+    brandColor2: "#00B4FF",
     mode: "flat-rate /v1/messages",
     prompt: "Route my cloud agent or failover chain through my flat-rate Z.ai GLM-5 Coding Plan or Moonshot Kimi Code subscription.",
     cmd: "liftoff switch-account glm",
@@ -391,6 +410,10 @@ const connectors: Array<{
     name: "Nous Hermes & Amazon Ergo",
     category: "mcp",
     icon: "judge-scale",
+    brandLogo: "nous",
+    brandColor: "currentColor",
+    brandLogo2: "bedrock",
+    brandColor2: "#FF9900",
     mode: "8B local + 1.1T Bedrock",
     prompt: "Install Nous Hermes 3 8B on an 8 GB VM for low-refusal JSON tool use, or route heavy coding runs to Amazon Ergo-1.0.",
     cmd: "liftoff deploy -c hetzner --model hermes3:8b --allow-paid",
@@ -400,6 +423,8 @@ const connectors: Array<{
     name: "OpenBot Workspace Bridge",
     category: "mcp",
     icon: "bot-bridge",
+    brandLogo: "copilotkit",
+    brandColor: "#6963FF",
     mode: "MCP + Agent Client Protocol",
     prompt: "Connect my local or self-hosted OpenBot workspace to my cloud agent's SQLite memory and staged approval queue.",
     cmd: "liftoff connect openbot",
@@ -409,6 +434,8 @@ const connectors: Array<{
     name: "OpenClaw Safe Importer",
     category: "mcp",
     icon: "mcp-bridge",
+    brandLogo: "openclaw",
+    brandColor: "#FF4D4D",
     mode: "1-cmd SOUL.md migration",
     prompt: "Migrate my ~/.openclaw workspace (SOUL.md, IDENTITY.md, and skills) into a sandboxed LiftOff cloud VM with zero port-18789 exposure.",
     cmd: "npm run agent:import -- ~/.openclaw",
@@ -5922,6 +5949,26 @@ try {
                 <span>Meta Muse</span>
               </span>
               <span class="engine-chip">
+                <img class="brand-logo-sm logo-invert-dark" src={zaiLogo.src} alt="" width="18" height="18" />
+                <span>Z.ai GLM</span>
+              </span>
+              <span class="engine-chip">
+                <img class="brand-logo-sm" src={kimiLogo.src} alt="" width="18" height="18" />
+                <span>Kimi</span>
+              </span>
+              <span class="engine-chip">
+                <img class="brand-logo-sm" src={bedrockLogo.src} alt="" width="18" height="18" />
+                <span>Amazon Ergo</span>
+              </span>
+              <span class="engine-chip">
+                <img class="brand-logo-sm logo-invert-dark" src={nousLogo.src} alt="" width="18" height="18" />
+                <span>Nous Hermes</span>
+              </span>
+              <span class="engine-chip">
+                <img class="brand-logo-sm" src={copilotkitLogo.src} alt="" width="18" height="18" />
+                <span>OpenBot</span>
+              </span>
+              <span class="engine-chip">
                 <img class="brand-logo-sm logo-invert-dark" src={ollamaLogo.src} alt="" width="18" height="18" />
                 <span>Ollama &amp; vLLM</span>
               </span>
@@ -7642,7 +7689,7 @@ try {
                             <path
                               d={BRAND_MARKS[c.brandLogo]}
                               fill={c.brandColor || "currentColor"}
-                              fill-rule={c.brandLogo === "grok" ? "evenodd" : undefined}
+                              fill-rule={EVENODD_BRAND_MARKS.has(c.brandLogo) ? "evenodd" : undefined}
                             />
                           </g>
                         </svg>
@@ -7654,11 +7701,15 @@ try {
                               <path
                                 d={BRAND_MARKS[c.brandLogo]}
                                 fill={c.brandColor || "currentColor"}
-                                fill-rule={c.brandLogo === "grok" ? "evenodd" : undefined}
+                                fill-rule={EVENODD_BRAND_MARKS.has(c.brandLogo) ? "evenodd" : undefined}
                               />
                             </g>
                             <g transform="translate(18.6, 2.4) scale(0.72)">
-                              <path d={BRAND_MARKS[c.brandLogo2]} fill={c.brandColor2 || "currentColor"} />
+                              <path
+                                d={BRAND_MARKS[c.brandLogo2]}
+                                fill={c.brandColor2 || "currentColor"}
+                                fill-rule={EVENODD_BRAND_MARKS.has(c.brandLogo2) ? "evenodd" : undefined}
+                              />
                             </g>
                           </g>
                         </svg>
@@ -8552,7 +8603,7 @@ try {
         }
       </div>
       <p class="trademark-disclaimer" id="trademark-disclaimer">
-        All third-party product names, logos, and brands (including AWS, Amazon Ergo, Microsoft Azure, Microsoft Teams, Google Cloud, Google Ads, Google Analytics, Gmail, Google Gemini, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Docker, Anthropic Claude, OpenAI, Perplexity, xAI Grok, Meta, PostgreSQL, MySQL, SQLite, Turso, Slack, HubSpot, GitHub, Linear, Atlassian Jira, Zendesk, ServiceNow, Qdrant, MongoDB, Redis, Z.ai GLM, Moonshot Kimi, Nous Research Hermes, OpenBot, and OpenClaw) are property of their respective owners and are used strictly under nominative fair use to identify supported integrations, models, and migration targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
+        All third-party product names, logos, and brands (including AWS, Amazon Bedrock, Amazon Ergo, Microsoft Azure, Microsoft Teams, Google Cloud, Google Ads, Google Analytics, Gmail, Google Gemini, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Docker, Anthropic Claude, OpenAI, Perplexity, xAI Grok, Meta, PostgreSQL, MySQL, SQLite, Turso, Slack, HubSpot, GitHub, Linear, Atlassian Jira, Zendesk, ServiceNow, Qdrant, MongoDB, Redis, Z.ai GLM, Moonshot Kimi, Nous Research Hermes, CopilotKit OpenBot, and OpenClaw) are property of their respective owners and are used strictly under nominative fair use to identify supported integrations, models, and migration targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
       </p>
     </footer>
 

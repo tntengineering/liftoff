@@ -537,6 +537,10 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(connectorsBlock.includes('name: "OpenClaw Safe Importer"'));
     assert.ok(connectorsBlock.includes('brandLogo: "postgresql"'));
     assert.ok(connectorsBlock.includes('brandLogo: "cloudflare"'));
+    assert.ok(connectorsBlock.includes('brandLogo: "zai"'));
+    assert.ok(connectorsBlock.includes('brandLogo: "nous"'));
+    assert.ok(connectorsBlock.includes('brandLogo: "copilotkit"'));
+    assert.ok(connectorsBlock.includes('brandLogo: "openclaw"'));
 
     const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
     assert.ok(imgTags.length >= 14);
