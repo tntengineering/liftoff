@@ -167,7 +167,7 @@ jobs:
               );
               console.log(`\n=== Design Slop Cop Report: ${url} ===\n${raw}`);
               const report = JSON.parse(raw);
-              const disallowed = (report.checks || []).filter((chk) => {
+              const disallowed = (report.patterns || []).filter((chk) => {
                 if (!chk.triggered) return false;
                 // Intentional dark-by-default theme (paired with verified light toggle & >=7:1 AAA contrast; dark-body-muted remains forbidden)
                 if (chk.id === "perma_dark_mode" && chk.evidence?.mode === "dark-template") {
@@ -512,22 +512,25 @@ jobs:
                 const first = cells[0]?.getBoundingClientRect();
                 const cs = cells[0] ? getComputedStyle(cells[0]) : null;
                 const isoCount = document.querySelectorAll("#connector-grid .ledger-cell .ledger-icon svg .iso-ic-lift").length;
+                const brandLogoCount = document.querySelectorAll("#connector-grid .ledger-cell .ledger-icon svg.brand-mark-svg").length;
                 return {
                   count: cells.length,
                   isoCount,
+                  brandLogoCount,
                   minH: first ? Math.round(first.height) : 0,
                   padTop: cs ? Number.parseFloat(cs.paddingTop) : 0,
                   padLeft: cs ? Number.parseFloat(cs.paddingLeft) : 0,
                 };
               });
               if (
-                ledgerCardAudit.count !== 30 ||
-                ledgerCardAudit.isoCount < 30 ||
+                ledgerCardAudit.count !== 34 ||
+                ledgerCardAudit.isoCount < 34 ||
+                ledgerCardAudit.brandLogoCount < 18 ||
                 ledgerCardAudit.minH < 104 ||
                 ledgerCardAudit.padTop < 22 ||
                 ledgerCardAudit.padLeft < 22
               ) {
-                throw new Error(`Integration ledger spacious padding / isometric icon audit failed: ${JSON.stringify(ledgerCardAudit)}`);
+                throw new Error(`Integration ledger spacious padding / official brand logo audit failed: ${JSON.stringify(ledgerCardAudit)}`);
               }
               const slackCellLoc = page.locator('#connector-grid .ledger-cell[data-stack-name="Slack"]');
               await slackCellLoc.scrollIntoViewIfNeeded();
@@ -547,7 +550,7 @@ jobs:
               const stackPromptTxt = await page.textContent("#stack-prompt-code");
               const stackCmdTxt = await page.textContent("#stack-cmd-code");
               const stackActiveNameTxt = await page.textContent("#stack-active-name");
-              const hasActiveIsoSvg = Boolean(await page.$("#stack-active-iso svg ellipse.iso-ic-lift"));
+              const hasActiveIsoSvg = Boolean(await page.$("#stack-active-iso svg .iso-ic-lift"));
               if (
                 !stackPromptTxt ||
                 !stackPromptTxt.includes("PostgreSQL") ||
@@ -560,7 +563,7 @@ jobs:
               }
               await page.click("#stack-filter-same-btn");
               const sqlVisibleCount = await page.$$eval("#connector-grid .conn-cell:not([hidden])", (els) => els.length);
-              if (sqlVisibleCount < 4 || sqlVisibleCount >= 30) {
+              if (sqlVisibleCount < 4 || sqlVisibleCount >= 34) {
                 throw new Error(`Expected #stack-filter-same-btn to filter to SQL/memory connectors, got ${sqlVisibleCount}`);
               }
               await page.click("#stack-filter-same-btn");

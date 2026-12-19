@@ -73,11 +73,11 @@ function pageShell(opts: {
       --bg-subtle: #202020;
       --bg-inverse: #F5F5F3;
       --text-primary: #F5F5F3;
-      --text-secondary: #B8B8B2;
+      --text-secondary: #C4C4BE;
       --text-inverse: #0E0E0E;
       --accent: #E32A01;
       --accent-hover: #FF471A;
-      --accent-text: #FF784F;
+      --accent-text: #FF8A65;
       --on-accent: #FFFFFF;
       --outline: #282828;
       --outline-strong: #8A8A84;
@@ -273,13 +273,25 @@ function pageShell(opts: {
       align-items: center; flex-wrap: wrap; gap: 10px;
     }
     [data-theme="dark"] [style*="color:#0f172a"],
+    [data-theme="dark"] [style*="color: #0f172a"],
     [data-theme="dark"] [style*="color:#1e293b"],
-    [data-theme="dark"] [style*="color:#334155"] { color: var(--text-primary) !important; }
+    [data-theme="dark"] [style*="color: #1e293b"],
+    [data-theme="dark"] [style*="color:#334155"],
+    [data-theme="dark"] [style*="color: #334155"] { color: var(--text-primary) !important; }
     [data-theme="dark"] [style*="color:#475569"],
-    [data-theme="dark"] [style*="color:#64748b"] { color: var(--text-secondary) !important; }
+    [data-theme="dark"] [style*="color: #475569"],
+    [data-theme="dark"] [style*="color:#64748b"],
+    [data-theme="dark"] [style*="color: #64748b"],
+    [data-theme="dark"] [style*="color:#94a3b8"],
+    [data-theme="dark"] [style*="color: #94a3b8"] { color: var(--text-secondary) !important; }
+    [data-theme="dark"] [style*="color:#b45309"],
+    [data-theme="dark"] [style*="color: #b45309"] { color: #FDBA74 !important; }
     [data-theme="dark"] [style*="background:#fff"],
+    [data-theme="dark"] [style*="background: #fff"],
     [data-theme="dark"] [style*="background:#f8fafc"],
-    [data-theme="dark"] [style*="background:#eff6ff"] {
+    [data-theme="dark"] [style*="background: #f8fafc"],
+    [data-theme="dark"] [style*="background:#eff6ff"],
+    [data-theme="dark"] [style*="background: #eff6ff"] {
       background: var(--bg-subtle) !important;
       border-color: var(--outline) !important;
     }

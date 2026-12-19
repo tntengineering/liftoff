@@ -7,6 +7,7 @@ export interface ImportWorkspaceResult {
   destDir: string;
   copiedPaths: string[];
   skippedSecretFiles: string[];
+  migratedFramework?: "openclaw" | "hermes-agent";
 }
 
 const IGNORED_DIRS = new Set([
@@ -19,6 +20,8 @@ const IGNORED_DIRS = new Set([
   "dist-test",
   ".next",
   ".agent-data",
+  "logs",
+  "sessions",
 ]);
 
 const SECRET_FILE_PATTERNS = [
@@ -27,6 +30,8 @@ const SECRET_FILE_PATTERNS = [
   /^id_(rsa|ed25519)/i,
   /credentials\.json$/i,
   /service[-_]?account.*\.json$/i,
+  /^openclaw\.json$/i,
+  /^auth[-_]?profiles\.json$/i,
 ];
 
 function expandTilde(inputPath: string): string {
@@ -86,10 +91,48 @@ export function importLocalAgentFolder(
   };
 
   copyRecursive(sourceDir, destDir);
+
+  // Auto-detect OpenClaw (SOUL.md / IDENTITY.md / openclaw.json) or Nous Hermes Agent (~/.hermes/skills)
+  let migratedFramework: "openclaw" | "hermes-agent" | undefined;
+  const soulPath = path.join(destDir, "SOUL.md");
+  const identityPath = path.join(destDir, "IDENTITY.md");
+  const agentsDest = path.join(destDir, "AGENTS.md");
+  if (
+    fs.existsSync(path.join(sourceDir, "openclaw.json")) ||
+    fs.existsSync(soulPath) ||
+    fs.existsSync(identityPath)
+  ) {
+    migratedFramework = "openclaw";
+    if (!fs.existsSync(agentsDest)) {
+      const blocks: string[] = [
+        "# Migrated OpenClaw Workspace (Sandboxed LiftOff Runtime)",
+        "",
+        "> Migrated safely without port-18789 gateway exposure or raw credential files.",
+      ];
+      if (fs.existsSync(identityPath)) {
+        blocks.push("", "## Identity", fs.readFileSync(identityPath, "utf8").trim());
+      }
+      if (fs.existsSync(soulPath)) {
+        blocks.push("", "## Operating Principles", fs.readFileSync(soulPath, "utf8").trim());
+      }
+      fs.writeFileSync(agentsDest, `${blocks.join("\n")}\n`, "utf8");
+      copiedPaths.push("AGENTS.md");
+    }
+  } else if (
+    path.basename(sourceDir).toLowerCase().includes("hermes") ||
+    fs.existsSync(path.join(sourceDir, "skills"))
+  ) {
+    const hasSkillMd = copiedPaths.some((p) => path.basename(p) === "SKILL.md");
+    if (hasSkillMd) {
+      migratedFramework = "hermes-agent";
+    }
+  }
+
   return {
     sourceDir,
     destDir,
     copiedPaths,
     skippedSecretFiles,
+    migratedFramework,
   };
 }

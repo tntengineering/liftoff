@@ -28,8 +28,12 @@ import {
   formatWeeklyRoiDigestMarkdown,
 } from "../src/agent/roi-ledger.ts";
 import { attachReauthLinkToWatchdogIssue } from "../src/agent/watchdog.ts";
+import { configureBotBridge, normalizeBotBridgeProvider } from "../src/agent/bot-bridges.ts";
+import { parseAccountCandidateTarget } from "../src/cli-runner/accounts.ts";
 import { loadConfig } from "../src/config.ts";
 import { handleToolCall, TOOLS } from "../src/mcp/server.ts";
+import { importLocalAgentFolder } from "../src/onboarding/importer.ts";
+import { resolveOpenModelSpec } from "../src/onboarding/open-models.ts";
 import {
   BillingFailsafeBlockedError,
   computeBlueprintIntegritySha256,
@@ -1144,6 +1148,51 @@ describe("Day-2 Operational Capabilities: Reauth, Action Undo/Verify, Rule Repla
       clearRegisteredSecretsForTests();
       await new Promise<void>((resolve) => digestServer.close(() => resolve()));
       fs.rmSync(tmpRepo, { recursive: true, force: true });
+    }
+  });
+
+  it("supports GLM, Kimi, Amazon Ergo, Nous Hermes, OpenBot bridges, and OpenClaw safe migration", () => {
+    assert.deepEqual(parseAccountCandidateTarget("glm"), { cli: "glm", accountProfile: undefined });
+    assert.deepEqual(parseAccountCandidateTarget("kimi:seat2"), { cli: "kimi", accountProfile: "seat2" });
+    assert.deepEqual(parseAccountCandidateTarget("ergo"), { cli: "ergo", accountProfile: undefined });
+
+    const hermesSpec = resolveOpenModelSpec("hermes");
+    assert.equal(hermesSpec.id, "hermes3:8b");
+    assert.equal(hermesSpec.recommendedHostRamMb, 8192);
+
+    const ergoSpec = resolveOpenModelSpec("ergo-1.0");
+    assert.equal(ergoSpec.fitsFreeOneGbVmWithSwap, false);
+    assert.ok(ergoSpec.recommendedHostRamMb >= 65536);
+
+    assert.equal(normalizeBotBridgeProvider("openbot"), "openbot");
+    assert.equal(normalizeBotBridgeProvider("open.bot"), "openbot");
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-openbot-openclaw-"));
+    try {
+      const repoDir = path.join(tmpRoot, "repo");
+      const wsDir = path.join(repoDir, "agent", "workspace");
+      fs.mkdirSync(wsDir, { recursive: true });
+
+      const bridgeRes = configureBotBridge(repoDir, wsDir, "openbot", {
+        webhookSecret: "whsec_test_openbot_123456",
+      });
+      assert.equal(bridgeRes.provider, "openbot");
+      assert.equal(bridgeRes.endpointPath, "/api/bridges/openbot");
+
+      const clawSrc = path.join(tmpRoot, "mock-openclaw");
+      fs.mkdirSync(clawSrc, { recursive: true });
+      fs.writeFileSync(path.join(clawSrc, "openclaw.json"), '{"gatewayPort":18789,"token":"secret"}', "utf8");
+      fs.writeFileSync(path.join(clawSrc, "IDENTITY.md"), "Growth Ops Assistant", "utf8");
+      fs.writeFileSync(path.join(clawSrc, "SOUL.md"), "Never spend budget without human approval.", "utf8");
+
+      const importedWs = path.join(tmpRoot, "imported-ws");
+      const impRes = importLocalAgentFolder(clawSrc, importedWs);
+      assert.equal(impRes.migratedFramework, "openclaw");
+      assert.ok(impRes.skippedSecretFiles.includes("openclaw.json"));
+      assert.ok(fs.existsSync(path.join(importedWs, "AGENTS.md")));
+      assert.ok(!fs.existsSync(path.join(importedWs, "openclaw.json")));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });

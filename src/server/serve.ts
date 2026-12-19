@@ -823,12 +823,19 @@ export async function startUiServer(opts: {
         return;
       }
 
-      // Signed HMAC Bidirectional Bot Bridges for Claude Duet & OpenAI Dots (`GET` & `POST`)
+      // Signed HMAC Bidirectional Bot Bridges for Claude Duet, OpenAI Dots & OpenBot (`GET` & `POST`)
       if (
         (req.method === "GET" || req.method === "POST") &&
-        (pathname === "/api/bridges/claude-duet" || pathname === "/api/bridges/dots")
+        (pathname === "/api/bridges/claude-duet" ||
+          pathname === "/api/bridges/dots" ||
+          pathname === "/api/bridges/openbot")
       ) {
-        const provider = pathname === "/api/bridges/claude-duet" ? "claude-duet" : "dots";
+        const provider =
+          pathname === "/api/bridges/claude-duet"
+            ? "claude-duet"
+            : pathname === "/api/bridges/dots"
+              ? "dots"
+              : "openbot";
         const rawBody = req.method === "POST" ? await readRequestBody(req) : "";
         const preAuth = verifyBotBridgeHttpRequest({
           provider,

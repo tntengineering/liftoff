@@ -115,6 +115,15 @@ export const OPEN_MODEL_CATALOG: readonly OpenModelSpec[] = [
     fitsFreeOneGbVmWithSwap: false,
     summary: "Flagship single-node open-weight agent model requiring an 8 GB+ VM.",
   },
+  {
+    id: "hermes3:8b",
+    label: "Nous Hermes 3 (8B Q4_K_M)",
+    parameterBillions: 8.0,
+    weightsRamMb: 4700,
+    recommendedHostRamMb: 8192,
+    fitsFreeOneGbVmWithSwap: false,
+    summary: "Low-refusal structured JSON and tool-calling model from Nous Research requiring an 8 GB+ VM.",
+  },
 ];
 
 const OPEN_MODEL_ALIASES: Readonly<Record<string, string>> = {
@@ -123,6 +132,36 @@ const OPEN_MODEL_ALIASES: Readonly<Record<string, string>> = {
   shieldgemma: "shieldgemma:2b",
   "llama-guard": "llama-guard3:1b",
   llamaguard: "llama-guard3:1b",
+  hermes: "hermes3:8b",
+  "hermes-3": "hermes3:8b",
+};
+
+const CLOUD_ONLY_FRONTIER_OPEN_WEIGHTS: Readonly<Record<string, { label: string; parameterBillions: number; hint: string }>> = {
+  "ergo": {
+    label: "Amazon Ergo-1.0 (1.1T MoE / 55B active)",
+    parameterBillions: 1100,
+    hint: "Use AGENT_CLI=ergo (AWS Kiro subscription or Bedrock / enterprise VPC vLLM) instead of local CPU Ollama.",
+  },
+  "ergo-1.0": {
+    label: "Amazon Ergo-1.0 (1.1T MoE / 55B active)",
+    parameterBillions: 1100,
+    hint: "Use AGENT_CLI=ergo (AWS Kiro subscription or Bedrock / enterprise VPC vLLM) instead of local CPU Ollama.",
+  },
+  "kimi-k2": {
+    label: "Moonshot Kimi K2 (1T MoE)",
+    parameterBillions: 1000,
+    hint: "Use AGENT_CLI=kimi (flat-rate Kimi Code subscription endpoint) instead of local CPU Ollama.",
+  },
+  "glm-5": {
+    label: "Z.ai GLM-5 Frontier MoE",
+    parameterBillions: 355,
+    hint: "Use AGENT_CLI=glm (flat-rate GLM Coding Plan endpoint) instead of local CPU Ollama.",
+  },
+  "hermes-4": {
+    label: "Nous Hermes 4 (70B/405B Hybrid Reasoning)",
+    parameterBillions: 70,
+    hint: "Use hermes3:8b for local 8 GB VMs, or AGENT_CLI=openai-compat with Nous Portal for Hermes 4 70B/405B.",
+  },
 };
 
 const GCE_MACHINE_RAM_MB: Readonly<Record<string, number>> = {
@@ -143,6 +182,19 @@ export function resolveOpenModelSpec(rawModel?: string): OpenModelSpec {
   const clean = OPEN_MODEL_ALIASES[stripped] ?? (stripped || "qwen3:8b");
   const exact = OPEN_MODEL_CATALOG.find((m) => m.id === clean);
   if (exact) return exact;
+
+  const cloudFrontier = CLOUD_ONLY_FRONTIER_OPEN_WEIGHTS[clean];
+  if (cloudFrontier) {
+    return {
+      id: clean,
+      label: cloudFrontier.label,
+      parameterBillions: cloudFrontier.parameterBillions,
+      weightsRamMb: Math.round(cloudFrontier.parameterBillions * 520),
+      recommendedHostRamMb: 524288,
+      fitsFreeOneGbVmWithSwap: false,
+      summary: `Frontier MoE model exceeds single-VM CPU RAM. ${cloudFrontier.hint}`,
+    };
+  }
 
   // Estimate RAM from `<family>:<size>b` tag when user passes a custom Ollama tag (e.g. mistral:7b, phi4:14b).
   const sizeMatch = clean.match(/:(\d+(?:\.\d+)?)b\b/);

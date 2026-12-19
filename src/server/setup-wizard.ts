@@ -156,15 +156,15 @@ export function renderSetupWizardPage(opts: {
       --bg-subtle: #202020;
       --bg-inverse: #F5F5F3;
       --text-primary: #F5F5F3;
-      --text-secondary: #B8B8B2;
+      --text-secondary: #C4C4BE;
       --text-inverse: #0E0E0E;
       --accent: #E32A01;
       --accent-hover: #FF471A;
-      --accent-text: #FF784F;
+      --accent-text: #FF8A65;
       --on-accent: #FFFFFF;
       --outline: #282828;
       --outline-strong: #8A8A84;
-      --focus-ring: #FF784F;
+      --focus-ring: #FF8A65;
       --ok-bg: #14261C;
       --ok-fg: #86EFAC;
       --ok-border: #22C55E;

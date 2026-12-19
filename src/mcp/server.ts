@@ -601,12 +601,12 @@ export const LIFTOFF_MCP_TOOLS = [
         connector_kind: {
           type: "string",
           description:
-            "For `add_connector`: claude-duet | dots | computer-use | web-diff | clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
+            "For `add_connector`: claude-duet | dots | openbot | computer-use | web-diff | clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
         },
         connector_type: {
           type: "string",
           description:
-            "Alias for `connector_kind` when `action` is `add_connector` (e.g. claude-duet | dots | computer-use | slack | web-diff).",
+            "Alias for `connector_kind` when `action` is `add_connector` (e.g. claude-duet | dots | openbot | computer-use | slack | web-diff).",
         },
         connector_target: {
           type: "string",

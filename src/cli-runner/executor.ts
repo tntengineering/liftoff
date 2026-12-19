@@ -139,6 +139,22 @@ export function buildProfileAwareEnv(
     env.GROK_HOME = profDir;
   } else if (cli === "muse") {
     env.MUSE_HOME = profDir;
+  } else if (cli === "glm") {
+    const profileKey = baseEnv[`GLM_CODING_PLAN_KEY_${profUpper}`]?.trim() || baseEnv[`ZAI_CODING_PLAN_KEY_${profUpper}`]?.trim();
+    if (profileKey) {
+      env.GLM_CODING_PLAN_KEY = profileKey;
+    } else {
+      env.GLM_HOME = profDir;
+    }
+  } else if (cli === "kimi") {
+    const profileKey = baseEnv[`KIMI_CODING_PLAN_KEY_${profUpper}`]?.trim();
+    if (profileKey) {
+      env.KIMI_CODING_PLAN_KEY = profileKey;
+    } else {
+      env.KIMI_HOME = profDir;
+    }
+  } else if (cli === "ergo") {
+    env.ERGO_HOME = profDir;
   }
   return env;
 }
@@ -528,6 +544,100 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       }
     }
 
+    if (cli === "glm") {
+      const glmKey = (profileEnv.GLM_CODING_PLAN_KEY ?? profileEnv.ZAI_CODING_PLAN_KEY ?? "").trim();
+      const baseUrl = (profileEnv.GLM_BASE_URL?.trim() || "https://api.z.ai/api/anthropic").replace(/\/+$/, "");
+      return {
+        cli,
+        accountProfile,
+        authenticated: Boolean(glmKey),
+        detail: glmKey
+          ? `Z.ai GLM Coding Plan configured for ${baseUrl}`
+          : "GLM_CODING_PLAN_KEY not set for flat-rate Z.ai Coding Plan",
+        loginHint:
+          "Set GLM_CODING_PLAN_KEY in .secrets.env (flat-rate https://api.z.ai/api/anthropic subscription; avoid metered api.z.ai/api/paas/v4 keys).",
+      };
+    }
+
+    if (cli === "kimi") {
+      const kimiKey = (profileEnv.KIMI_CODING_PLAN_KEY ?? "").trim();
+      const baseUrl = (profileEnv.KIMI_BASE_URL?.trim() || "https://api.kimi.ai/coding").replace(/\/+$/, "");
+      if (kimiKey) {
+        return {
+          cli,
+          accountProfile,
+          authenticated: true,
+          detail: `Moonshot Kimi Code subscription configured for ${baseUrl}`,
+          loginHint: "Update KIMI_CODING_PLAN_KEY in .secrets.env to switch Kimi Code seats.",
+        };
+      }
+      try {
+        const res = await runCommandWithStdin("kimi", ["--version"], {
+          cwd: process.cwd(),
+          timeoutMs: 10_000,
+          env: profileEnv,
+        });
+        return {
+          cli,
+          accountProfile,
+          authenticated: res.exitCode === 0,
+          detail: `${res.stdout}\n${res.stderr}`.trim().slice(0, 200) || "Kimi Code CLI installed",
+          loginHint: "Set KIMI_CODING_PLAN_KEY or run `kimi login`.",
+        };
+      } catch (err) {
+        return {
+          cli,
+          accountProfile,
+          authenticated: false,
+          detail: err instanceof Error ? err.message : String(err),
+          loginHint:
+            "Set KIMI_CODING_PLAN_KEY for https://api.kimi.ai/coding or install Kimi Code CLI (`kimi`).",
+        };
+      }
+    }
+
+    if (cli === "ergo") {
+      const allowBedrock = ["1", "true", "yes"].includes(
+        (profileEnv.ALLOW_BEDROCK_BILLING ?? "").trim().toLowerCase(),
+      );
+      const ergoUrl = profileEnv.ERGO_BASE_URL?.trim();
+      if (ergoUrl || allowBedrock) {
+        return {
+          cli,
+          accountProfile,
+          authenticated: true,
+          detail: ergoUrl
+            ? `Amazon Ergo-1.0 VPC endpoint configured (${ergoUrl})`
+            : "Amazon Ergo-1.0 enabled via AWS Bedrock (ALLOW_BEDROCK_BILLING=true)",
+          loginHint: "Configure AWS_REGION + ALLOW_BEDROCK_BILLING=true or ERGO_BASE_URL.",
+        };
+      }
+      try {
+        const res = await runCommandWithStdin("kiro-cli", ["--version"], {
+          cwd: process.cwd(),
+          timeoutMs: 10_000,
+          env: profileEnv,
+        });
+        return {
+          cli,
+          accountProfile,
+          authenticated: res.exitCode === 0,
+          detail: `${res.stdout}\n${res.stderr}`.trim().slice(0, 200) || "AWS Kiro CLI ready for Amazon Ergo-1.0",
+          loginHint:
+            "Sign in with AWS Kiro flat-rate subscription (`kiro-cli login`), set ERGO_BASE_URL (enterprise vLLM), or opt in to AWS Bedrock (`ALLOW_BEDROCK_BILLING=true`).",
+        };
+      } catch {
+        return {
+          cli,
+          accountProfile,
+          authenticated: false,
+          detail: "Amazon Ergo-1.0 requires AWS Kiro subscription, ERGO_BASE_URL, or ALLOW_BEDROCK_BILLING=true",
+          loginHint:
+            "Install `kiro-cli` for flat-rate Amazon Ergo-1.0, set ERGO_BASE_URL, or set ALLOW_BEDROCK_BILLING=true for AWS Bedrock.",
+        };
+      }
+    }
+
     if (cli === "opencode") {
       try {
         const res = await runCommandWithStdin("opencode", ["--version"], {
@@ -842,6 +952,140 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           throw new CliExecutionError({
             message: `muse -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
             cli: "muse",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
+        }
+        return extractJsonFromCliOutput(res.stdout);
+      }
+
+      if (req.cli === "glm" || req.cli === "kimi") {
+        const isGlm = req.cli === "glm";
+        const profEnv = buildProfileAwareEnv(req.cli, req.accountProfile);
+        const subKey = isGlm
+          ? (profEnv.GLM_CODING_PLAN_KEY ?? profEnv.ZAI_CODING_PLAN_KEY ?? "").trim()
+          : (profEnv.KIMI_CODING_PLAN_KEY ?? "").trim();
+        const baseUrl = (
+          isGlm
+            ? profEnv.GLM_BASE_URL?.trim() || "https://api.z.ai/api/anthropic"
+            : profEnv.KIMI_BASE_URL?.trim() || "https://api.kimi.ai/coding"
+        ).replace(/\/+$/, "");
+        if (!subKey) {
+          throw new CliExecutionError({
+            message: isGlm
+              ? "GLM_CODING_PLAN_KEY missing for Z.ai GLM Coding Plan endpoint"
+              : "KIMI_CODING_PLAN_KEY missing for Moonshot Kimi Code endpoint",
+            cli: req.cli,
+            accountProfile: req.accountProfile,
+            exitCode: 1,
+          });
+        }
+        const model = req.model?.trim() || (isGlm ? "glm-5" : "kimi-k2-coding");
+        const resp = await fetch(`${baseUrl}/v1/messages`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": subKey,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 4096,
+            system: `Respond ONLY with valid JSON conforming strictly to this JSON Schema (no markdown prose): ${JSON.stringify(req.schema)}`,
+            messages: [{ role: "user", content: req.prompt }],
+          }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!resp.ok) {
+          throw new CliExecutionError({
+            message: `${req.cli} subscription endpoint returned HTTP ${resp.status}`,
+            cli: req.cli,
+            accountProfile: req.accountProfile,
+            exitCode: resp.status,
+          });
+        }
+        const body = (await resp.json()) as {
+          content?: Array<{ type?: string; text?: string }>;
+        };
+        const textOut = (body.content ?? [])
+          .map((c) => c.text ?? "")
+          .join("\n")
+          .trim();
+        return extractJsonFromCliOutput(textOut);
+      }
+
+      if (req.cli === "ergo") {
+        const profEnv = buildProfileAwareEnv("ergo", req.accountProfile);
+        const ergoUrl = profEnv.ERGO_BASE_URL?.trim();
+        const allowBedrock = ["1", "true", "yes"].includes(
+          (profEnv.ALLOW_BEDROCK_BILLING ?? "").trim().toLowerCase(),
+        );
+        if (ergoUrl) {
+          const headers: Record<string, string> = { "Content-Type": "application/json" };
+          if (profEnv.ERGO_API_KEY?.trim()) {
+            headers.Authorization = `Bearer ${profEnv.ERGO_API_KEY.trim()}`;
+          }
+          const resp = await fetch(`${ergoUrl.replace(/\/+$/, "")}/chat/completions`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              model: req.model?.trim() || "amazon.ergo-1.0",
+              temperature: 0.1,
+              response_format: { type: "json_object" },
+              messages: [
+                {
+                  role: "system",
+                  content: `Output ONLY valid JSON conforming strictly to this JSON Schema: ${JSON.stringify(req.schema)}`,
+                },
+                { role: "user", content: req.prompt },
+              ],
+            }),
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          if (!resp.ok) {
+            throw new Error(`Amazon Ergo endpoint returned HTTP ${resp.status}`);
+          }
+          const body = (await resp.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          return extractJsonFromCliOutput(body.choices?.[0]?.message?.content ?? "");
+        }
+        if (allowBedrock) {
+          const compactSchema = JSON.stringify(req.schema);
+          const res = await runCommandWithStdin(
+            "claude",
+            ["-p", "--output-format", "json", "--json-schema", compactSchema, "--tools", "", "--model", req.model?.trim() || "amazon.ergo-1.0"],
+            {
+              cwd: req.workDir,
+              stdinText: req.prompt,
+              timeoutMs,
+              env: { ...profEnv, CLAUDE_CODE_USE_BEDROCK: "1" },
+            },
+          );
+          if (res.exitCode !== 0) {
+            throw new CliExecutionError({
+              message: `Amazon Ergo Bedrock run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+              cli: "ergo",
+              accountProfile: req.accountProfile,
+              exitCode: res.exitCode,
+              partialStdout: res.stdout,
+              stderr: res.stderr,
+            });
+          }
+          return extractJsonFromCliOutput(res.stdout);
+        }
+        const promptWithSchema = `${req.prompt}\n\nIMPORTANT: Respond ONLY with valid JSON conforming strictly to this JSON Schema: ${JSON.stringify(req.schema)}`;
+        const res = await runCommandWithStdin(
+          "kiro-cli",
+          ["chat", "--no-interactive", "--model", req.model?.trim() || "amazon-ergo-1.0", promptWithSchema],
+          { cwd: req.workDir, timeoutMs, env: profEnv },
+        );
+        if (res.exitCode !== 0) {
+          throw new CliExecutionError({
+            message: `kiro-cli (Amazon Ergo) failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: "ergo",
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
             partialStdout: res.stdout,
@@ -1195,6 +1439,85 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         return {
           summaryText,
           structuredOutput: req.outputSchema ? extractJsonFromCliOutput(summaryText) : undefined,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      if (req.cli === "glm" || req.cli === "kimi") {
+        const isGlm = req.cli === "glm";
+        const profEnv = buildProfileAwareEnv(req.cli, req.accountProfile);
+        const subKey = isGlm
+          ? (profEnv.GLM_CODING_PLAN_KEY ?? profEnv.ZAI_CODING_PLAN_KEY ?? "").trim()
+          : (profEnv.KIMI_CODING_PLAN_KEY ?? "").trim();
+        const baseUrl = (
+          isGlm
+            ? profEnv.GLM_BASE_URL?.trim() || "https://api.z.ai/api/anthropic"
+            : profEnv.KIMI_BASE_URL?.trim() || "https://api.kimi.ai/coding"
+        ).replace(/\/+$/, "");
+        if (!subKey) {
+          throw new CliExecutionError({
+            message: isGlm
+              ? "GLM_CODING_PLAN_KEY missing for Z.ai GLM Coding Plan"
+              : "KIMI_CODING_PLAN_KEY missing for Moonshot Kimi Code",
+            cli: req.cli,
+            accountProfile: req.accountProfile,
+            exitCode: 1,
+          });
+        }
+        const compactEnv = {
+          ...profEnv,
+          ANTHROPIC_BASE_URL: baseUrl,
+          ANTHROPIC_AUTH_TOKEN: subKey,
+        };
+        const args = ["-p", "--model", req.model?.trim() || (isGlm ? "glm-5" : "kimi-k2-coding")];
+        if (req.outputSchema) {
+          args.push("--output-format", "json", "--json-schema", JSON.stringify(req.outputSchema));
+        }
+        const res = await runCommandWithStdin("claude", args, {
+          cwd: req.workspaceDir,
+          stdinText: req.prompt,
+          timeoutMs,
+          env: compactEnv,
+        });
+        if (res.exitCode !== 0) {
+          throw new CliExecutionError({
+            message: `${req.cli} workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: req.cli,
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
+        }
+        const summaryText = res.stdout.trim();
+        return {
+          summaryText,
+          structuredOutput: req.outputSchema ? extractJsonFromCliOutput(summaryText) : undefined,
+          durationMs: Date.now() - started,
+        };
+      }
+
+      if (req.cli === "ergo") {
+        const structured = await this.executeStructured({
+          cli: "ergo",
+          accountProfile: req.accountProfile,
+          model: req.model,
+          prompt: `${loadLocalWorkspaceDocs(req.workspaceDir)}\n\n${req.prompt}`.trim(),
+          schema: req.outputSchema ?? {
+            type: "object",
+            properties: { summary: { type: "string" } },
+            required: ["summary"],
+          },
+          workDir: req.workspaceDir,
+          timeoutMs,
+        });
+        const summaryText =
+          typeof structured === "object" && structured !== null && "summary" in structured
+            ? String((structured as Record<string, unknown>).summary ?? "")
+            : JSON.stringify(structured);
+        return {
+          summaryText,
+          structuredOutput: req.outputSchema ? structured : undefined,
           durationMs: Date.now() - started,
         };
       }

@@ -47,7 +47,7 @@ import {
 } from "./continuation.ts";
 import { executeInboundReply, parseNaturalReplyIntent } from "./reply-router.ts";
 
-export type BotBridgeProvider = "claude-duet" | "dots";
+export type BotBridgeProvider = "claude-duet" | "dots" | "openbot";
 
 export type BotBridgeAction =
   | "snapshot"
@@ -123,6 +123,9 @@ export function normalizeBotBridgeProvider(raw: string): BotBridgeProvider | nul
   }
   if (clean === "dots" || clean === "openai-dots") {
     return "dots";
+  }
+  if (clean === "openbot" || clean === "open-bot" || clean === "open.bot") {
+    return "openbot";
   }
   return null;
 }
@@ -273,7 +276,7 @@ export function configureBotBridge(
 ): ConfigureBotBridgeResult {
   const normalized = normalizeBotBridgeProvider(provider);
   if (!normalized) {
-    throw new Error(`Unsupported bot bridge provider "${String(provider)}". Expected "claude-duet" or "dots".`);
+    throw new Error(`Unsupported bot bridge provider "${String(provider)}". Expected "claude-duet", "dots", or "openbot".`);
   }
 
   const { mcpJsonPath, preset } = enableMcpPreset(repoDir, workspaceDir, normalized);
@@ -281,7 +284,9 @@ export function configureBotBridge(
   const providerSpecificEnv =
     normalized === "claude-duet"
       ? "CLAUDE_DUET_WEBHOOK_SECRET"
-      : "OPENAI_DOTS_WEBHOOK_SECRET";
+      : normalized === "dots"
+        ? "OPENAI_DOTS_WEBHOOK_SECRET"
+        : "OPENBOT_WEBHOOK_SECRET";
 
   const connFile = readConnectorFileRaw(repoDir);
   const mcpSet = new Set(connFile.mcpServers ?? []);
@@ -516,11 +521,17 @@ export function resolveBotBridgeSecrets(
           "REPLY_WEBHOOK_SECRET",
           "INBOUND_WEBHOOK_SECRET",
         ]
-      : [
-          "OPENAI_DOTS_WEBHOOK_SECRET",
-          "REPLY_WEBHOOK_SECRET",
-          "INBOUND_WEBHOOK_SECRET",
-        ];
+      : provider === "dots"
+        ? [
+            "OPENAI_DOTS_WEBHOOK_SECRET",
+            "REPLY_WEBHOOK_SECRET",
+            "INBOUND_WEBHOOK_SECRET",
+          ]
+        : [
+            "OPENBOT_WEBHOOK_SECRET",
+            "REPLY_WEBHOOK_SECRET",
+            "INBOUND_WEBHOOK_SECRET",
+          ];
 
   const unique: string[] = [];
   for (const k of keys) {
@@ -626,7 +637,9 @@ export function verifyBotBridgeHttpRequest(opts: {
       reason:
         opts.provider === "claude-duet"
           ? "Webhook secret not configured (set CLAUDE_DUET_WEBHOOK_SECRET or REPLY_WEBHOOK_SECRET)."
-          : "Webhook secret not configured (set OPENAI_DOTS_WEBHOOK_SECRET or REPLY_WEBHOOK_SECRET).",
+          : opts.provider === "dots"
+            ? "Webhook secret not configured (set OPENAI_DOTS_WEBHOOK_SECRET or REPLY_WEBHOOK_SECRET)."
+            : "Webhook secret not configured (set OPENBOT_WEBHOOK_SECRET or REPLY_WEBHOOK_SECRET).",
     };
   }
 

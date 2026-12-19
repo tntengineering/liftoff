@@ -437,6 +437,67 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
       },
     },
   },
+  openbot: {
+    id: "openbot",
+    label: "OpenBot Local-First Workspace, ACP & Shared Memory Bridge",
+    requiredEnvVars: ["REPLY_WEBHOOK_SECRET"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        LIFTOFF_BRIDGE_CLIENT: "openbot",
+        REPLY_WEBHOOK_SECRET: "${REPLY_WEBHOOK_SECRET}",
+      },
+    },
+  },
+  glm: {
+    id: "glm",
+    label: "Z.ai GLM-5 Flat-Rate Coding Plan & SQLite Bridge",
+    requiredEnvVars: ["GLM_CODING_PLAN_KEY"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        LIFTOFF_BRIDGE_CLIENT: "zai-glm",
+      },
+    },
+  },
+  kimi: {
+    id: "kimi",
+    label: "Moonshot Kimi K2 Code Subscription & SQLite Bridge",
+    requiredEnvVars: ["KIMI_CODING_PLAN_KEY"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        LIFTOFF_BRIDGE_CLIENT: "moonshot-kimi",
+      },
+    },
+  },
+  "amazon-ergo": {
+    id: "amazon-ergo",
+    label: "Amazon Ergo-1.0 (Kiro / AWS Bedrock) Workspace Bridge",
+    requiredEnvVars: [],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        LIFTOFF_BRIDGE_CLIENT: "amazon-ergo",
+      },
+    },
+  },
+  "nous-hermes": {
+    id: "nous-hermes",
+    label: "Nous Hermes 3 / Hermes 4 Workspace & Skill Bridge",
+    requiredEnvVars: [],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        LIFTOFF_BRIDGE_CLIENT: "nous-hermes",
+      },
+    },
+  },
   grok: {
     id: "grok",
     label: "xAI Grok Build Workspace & SQLite Bridge",
@@ -2144,6 +2205,8 @@ function resolveWebhookSigningSecret(
     candidateKeys.push("CLAUDE_DUET_WEBHOOK_SECRET", sink.hmacSecretEnvVar, "REPLY_WEBHOOK_SECRET");
   } else if (sink.bridgeClient === "dots") {
     candidateKeys.push("OPENAI_DOTS_WEBHOOK_SECRET", sink.hmacSecretEnvVar, "REPLY_WEBHOOK_SECRET");
+  } else if (sink.bridgeClient === "openbot") {
+    candidateKeys.push("OPENBOT_WEBHOOK_SECRET", sink.hmacSecretEnvVar, "REPLY_WEBHOOK_SECRET");
   } else if (sink.hmacSecretEnvVar) {
     candidateKeys.push(sink.hmacSecretEnvVar);
   }
