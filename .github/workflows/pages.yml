@@ -457,14 +457,36 @@ jobs:
                 throw new Error("Clicking isometric security gate did not select ssrf threat");
               }
 
-              // Isometric 3D scroll runway parallax + layer focus + interactive footer wordmark + disclaimer check
+              // Isometric 3D flush sticky split + persistence switcher + typography size + zero bottom void check
               await page.locator("#iso-scroll-runway").scrollIntoViewIfNeeded();
+              const isoLayoutAudit = await page.evaluate(() => {
+                const vp = document.getElementById("iso-viewport")?.getBoundingClientRect();
+                const ctrls = document.querySelector("#iso-stage .iso-controls")?.getBoundingClientRect();
+                const titleEl = document.querySelector(".iso-layer-title");
+                const descEl = document.querySelector(".iso-layer-desc");
+                const titleFs = titleEl ? Number.parseFloat(getComputedStyle(titleEl).fontSize) : 0;
+                const descFs = descEl ? Number.parseFloat(getComputedStyle(descEl).fontSize) : 0;
+                return {
+                  bottomDiff: vp && ctrls ? Math.abs(vp.bottom - ctrls.bottom) : 999,
+                  titleFs,
+                  descFs,
+                };
+              });
+              if (isoLayoutAudit.bottomDiff > 2 || isoLayoutAudit.titleFs < 20 || isoLayoutAudit.descFs < 15.5) {
+                throw new Error(`Band 2 flush layout / typography audit failed: ${JSON.stringify(isoLayoutAudit)}`);
+              }
               await page.mouse.wheel(0, 420);
               await page.waitForTimeout(90);
               const isoExplodeVal = await page.$eval("#iso-stage", (el) => Number.parseFloat(el.style.getPropertyValue("--iso-explode") || "0"));
-              if (!(isoExplodeVal > 0.14)) {
-                throw new Error(`Expected #iso-scroll-runway scroll to advance --iso-explode > 0.14, got ${isoExplodeVal}`);
+              if (!(isoExplodeVal > 0.16)) {
+                throw new Error(`Expected #iso-scroll-runway scroll to advance --iso-explode > 0.16, got ${isoExplodeVal}`);
               }
+              await page.click('.iso-store-tab[data-iso-store="postgres"]');
+              const pgStoreCmd = await page.textContent("#iso-store-cmd");
+              if ((await page.getAttribute("#iso-stage", "data-store")) !== "postgres" || !pgStoreCmd?.includes("liftoff persistence add postgres")) {
+                throw new Error(`Expected clicking Postgres store tab to update #iso-stage and #iso-store-cmd, got: ${pgStoreCmd}`);
+              }
+              await page.click('.iso-store-tab[data-iso-store="sqlite"]');
               await page.click('.iso-layer-btn[data-layer="mid"]');
               if ((await page.getAttribute("#iso-stage", "data-focus")) !== "mid") {
                 throw new Error("Isometric layer focus did not activate");

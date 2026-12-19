@@ -348,9 +348,14 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="hero-browser-window"'), "Hero right pane must render #hero-browser-window");
     assert.ok(landingAstro.includes('id="hb-tab-launch"'), "Hero browser window must render #hb-tab-launch");
     assert.ok(landingAstro.includes('id="hb-tab-live"'), "Hero browser window must render #hb-tab-live");
-    assert.ok(landingAstro.includes('id="iso-scroll-runway"'), "Band 2 must render #iso-scroll-runway scroll-linked parallax stage");
+    assert.ok(landingAstro.includes('id="iso-scroll-runway"'), "Band 2 must render #iso-scroll-runway flush sticky stage");
+    assert.ok(landingAstro.includes('id="iso-store-bar"'), "Band 2 must render interactive 5-store persistence switcher");
     assert.ok(landingAstro.includes("Dedicated VM isolation with persistent memory"), "Band 2 heading must be persistence-agnostic");
     assert.ok(landingAstro.includes("Persistent memory (SQLite default)"), "Band 2 must note SQLite as the zero-setup default");
+    assert.ok(
+      !/scroll or select|boundary plane/i.test(landingAstro),
+      "Band 2 must not contain redundant instructional labels or 'boundary plane' jargon",
+    );
     assert.ok(landingAstro.includes('id="footer-wordmark"'), "Footer must render #footer-wordmark outlined LiftOff wordmark");
     assert.ok(
       !/body::before\b/i.test(landingAstro),

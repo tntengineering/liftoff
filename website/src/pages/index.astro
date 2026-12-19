@@ -1971,83 +1971,129 @@ try {
         gap: 10px;
       }
 
-      /* Band 2: E2B-Inspired Scroll-Linked Sticky Runway & Exploded Hardware Parallax
-         UX purpose (R-19 / R-31): Scroll progression separates the three isolation planes in 3D space (Models & Connectors -> Persistent Memory with SQLite default -> Isolated $0/mo Cloud VM) so readers see how data crosses boundaries without touching host credentials. */
+      /* Band 2: Flush Sticky Isometric Cutaway Machine & Editorial Chapters
+         UX purpose (R-19 / R-31): Left sticky 3D cutaway machine stays aligned with the viewport while the three right-hand chapters scroll naturally past it, eliminating any bottom dead space while separating the three hardware decks in 3D parallax and letting visitors hot-swap persistence stores on the middle memory wafer. */
       .iso-scroll-runway {
         position: relative;
         border-bottom: 1px solid var(--outline);
-        background: var(--surface);
+        background: var(--surface-cell);
       }
       .iso-stage {
         display: grid;
         grid-template-columns: 1fr;
-        background: var(--surface);
+        background: var(--surface-cell);
         border-bottom: none;
       }
-      @media (min-width: 960px) {
-        .iso-stage {
-          grid-template-columns: 400px minmax(0, 1fr);
+      .iso-head-band {
+        grid-column: 1 / -1;
+        padding: 48px 20px 36px;
+        background: var(--surface-cell);
+        border-bottom: 1px solid var(--outline);
+      }
+      @media (min-width: 640px) {
+        .iso-head-band {
+          padding: 64px 48px 44px;
         }
-        .iso-controls {
+      }
+      @media (min-width: 1024px) {
+        .iso-head-band {
+          padding: 76px 56px 52px;
+        }
+        .iso-stage {
+          grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+          align-items: stretch;
+        }
+        .iso-viewport {
           border-right: 1px solid var(--outline);
         }
       }
-      @media (min-width: 1024px) and (min-height: 680px) and (prefers-reduced-motion: no-preference) {
-        html:not([data-motion="paused"]) .iso-scroll-runway {
-          min-height: 168vh;
-        }
-        html:not([data-motion="paused"]) .iso-scroll-runway .iso-stage {
-          position: sticky;
-          top: 61px;
+      .iso-head-band h2 {
+        margin: 0 0 16px;
+      }
+      .iso-head-lead {
+        margin: 0;
+        max-width: 64ch;
+        font-size: clamp(1.02rem, 1.3vw, 1.12rem);
+        line-height: 1.6;
+        color: var(--ink-muted);
+      }
+
+      .iso-viewport {
+        background: var(--surface);
+        min-width: 0;
+        border-bottom: 1px solid var(--outline);
+      }
+      @media (min-width: 1024px) {
+        .iso-viewport {
+          border-bottom: none;
         }
       }
+      .iso-sticky-deck {
+        padding: 28px 18px 32px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      @media (min-width: 640px) {
+        .iso-sticky-deck {
+          padding: 36px 36px 40px;
+        }
+      }
+      @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .iso-sticky-deck {
+          position: sticky;
+          top: 64px;
+        }
+      }
+
       .iso-controls {
-        padding: 36px 20px;
         background: var(--surface-cell);
         display: flex;
         flex-direction: column;
-        justify-content: center;
-        gap: 28px;
-      }
-      @media (min-width: 640px) {
-        .iso-controls {
-          padding: 52px 44px;
-        }
+        min-width: 0;
       }
       .iso-layer-list {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        height: 100%;
       }
       .iso-layer-btn {
         position: relative;
         overflow: hidden;
-        min-height: 68px;
-        padding: 16px 20px 19px;
-        border: 1px solid var(--outline);
-        border-radius: 2px;
-        background: var(--surface);
+        flex: 1 1 auto;
+        padding: 32px 20px 36px;
+        border: none;
+        border-bottom: 1px solid var(--outline);
+        border-radius: 0;
+        background: var(--surface-cell);
         color: var(--ink);
         text-align: left;
         font: inherit;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 14px;
         transition:
-          background-color 200ms var(--ease-gleasing),
-          border-color 200ms var(--ease-gleasing),
-          transform 220ms var(--ease-ui-out);
+          background-color 220ms var(--ease-gleasing),
+          color 220ms var(--ease-gleasing);
+      }
+      .iso-layer-btn:last-child {
+        border-bottom: none;
+      }
+      @media (min-width: 640px) {
+        .iso-layer-btn {
+          padding: 40px 40px 44px;
+        }
       }
       .iso-layer-btn:hover {
-        background: var(--surface-low);
-        border-color: var(--ink);
-        transform: translate3d(3px, 0, 0);
+        background: var(--surface);
       }
       .iso-layer-btn.is-scroll-active:not([aria-pressed="true"]) {
-        background: var(--surface-cell);
-        border-color: var(--outline-strong);
+        background: var(--surface);
       }
       .iso-layer-btn[aria-pressed="true"] {
-        background: var(--primary);
-        border-color: var(--primary);
-        color: var(--on-primary);
+        background: var(--inverse-bg);
+        color: var(--inverse-fg);
       }
       .iso-layer-meter {
         position: absolute;
@@ -2062,55 +2108,124 @@ try {
         pointer-events: none;
       }
       .iso-layer-btn[aria-pressed="true"] .iso-layer-meter {
-        background: var(--on-primary);
+        background: var(--primary);
         transform: scaleX(1);
       }
       .iso-layer-title {
         display: block;
-        font-size: 0.94rem;
-        font-weight: 600;
+        font-family: var(--font-sans);
+        font-size: clamp(1.3rem, 1.8vw, 1.54rem);
+        font-weight: 500;
+        line-height: 1.22;
+        letter-spacing: -0.018em;
+        color: inherit;
       }
-      .iso-layer-sub {
+      .iso-layer-btn.is-scroll-active:not([aria-pressed="true"]) .iso-layer-title {
+        color: var(--accent-text);
+      }
+      .iso-layer-desc {
         display: block;
-        margin-top: 5px;
+        font-family: var(--font-sans);
+        font-size: 1rem;
+        line-height: 1.6;
+        color: var(--ink-muted);
+        max-width: 48ch;
+      }
+      .iso-layer-btn[aria-pressed="true"] .iso-layer-desc {
+        color: var(--inverse-fg);
+        opacity: 0.88;
+      }
+      .iso-layer-specs {
+        display: grid;
+        gap: 8px;
+        padding-top: 12px;
+        border-top: 1px solid var(--outline);
+        width: 100%;
+      }
+      .iso-layer-btn[aria-pressed="true"] .iso-layer-specs {
+        border-top-color: var(--outline-strong);
+      }
+      .iso-spec-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px 16px;
+        font-size: 0.9rem;
+        line-height: 1.45;
+      }
+      .iso-spec-key {
+        font-family: var(--font-sans);
+        font-weight: 600;
+        color: inherit;
+      }
+      .iso-spec-val {
         font-family: var(--font-mono);
-        font-size: 0.75rem;
+        font-size: 0.85rem;
         color: var(--ink-muted);
       }
-      .iso-layer-btn[aria-pressed="true"] .iso-layer-sub {
-        color: var(--on-primary);
+      .iso-layer-btn[aria-pressed="true"] .iso-spec-val {
+        color: var(--inverse-fg);
+        opacity: 0.9;
       }
 
-      .iso-viewport {
-        padding: 28px 20px 32px;
+      /* Interactive 5-Store Persistence Switcher beneath 3D Machine */
+      .iso-store-dock {
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface-cell);
         display: flex;
         flex-direction: column;
-        justify-content: center;
-        background: var(--surface);
-        min-width: 0;
       }
-      @media (min-width: 640px) {
-        .iso-viewport {
-          padding: 36px 44px 44px;
-        }
+      .iso-store-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 6px;
+        border-bottom: 1px solid var(--outline);
+        background: var(--surface-low);
       }
-      .iso-stage-bar {
+      .iso-store-tab {
+        min-height: 44px;
+        padding: 0 12px;
+        border: 1px solid transparent;
+        border-radius: 2px;
+        background: transparent;
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-size: 0.8rem;
+        font-weight: 500;
+        transition:
+          background-color 180ms var(--ease-gleasing),
+          border-color 180ms var(--ease-gleasing),
+          color 180ms var(--ease-gleasing);
+      }
+      .iso-store-tab:hover {
+        color: var(--ink);
+        border-color: var(--outline-strong);
+      }
+      .iso-store-tab[aria-selected="true"] {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+        font-weight: 700;
+      }
+      .iso-store-status {
+        padding: 11px 14px;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        padding-bottom: 12px;
-        margin-bottom: 10px;
-        border-bottom: 1px solid var(--outline);
+        gap: 8px;
         font-family: var(--font-mono);
-        font-size: 0.75rem;
-        color: var(--ink-muted);
+        font-size: 0.82rem;
+        color: var(--ink);
       }
-      .iso-stage-active-name {
+      .iso-store-cmd {
         color: var(--accent-text);
-        font-weight: 700;
+        font-weight: 600;
       }
+
       .blueprint-bar {
         display: flex;
         flex-wrap: wrap;
@@ -2156,11 +2271,31 @@ try {
       .wafer-bot {
         transition: opacity 280ms var(--ease-gleasing);
       }
+      .store-pod {
+        transition: transform 220ms var(--ease-ui-out), opacity 220ms var(--ease-gleasing);
+        opacity: 0.52;
+      }
+      .iso-stage[data-store="sqlite"] .store-pod-core,
+      .iso-stage[data-store="postgres"] .store-pod-postgres,
+      .iso-stage[data-store="cosmos"] .store-pod-cosmos,
+      .iso-stage[data-store="redis"] .store-pod-redis,
+      .iso-stage[data-store="qdrant"] .store-pod-qdrant {
+        opacity: 1;
+        transform: translate3d(0, -4px, 0);
+      }
+      .iso-stage[data-store="postgres"] .store-pod-postgres polygon,
+      .iso-stage[data-store="cosmos"] .store-pod-cosmos polygon,
+      .iso-stage[data-store="redis"] .store-pod-redis polygon,
+      .iso-stage[data-store="qdrant"] .store-pod-qdrant polygon {
+        fill: var(--primary);
+        fill-opacity: 0.28;
+        stroke: var(--primary);
+      }
       @media (prefers-reduced-motion: no-preference) {
         [data-motion="running"] .wafer-top {
           transform: translate3d(
-            calc(var(--mx, 0) * 12px),
-            calc(var(--iso-explode, 0.35) * -38px + var(--my, 0) * -8px),
+            calc(var(--mx, 0) * 10px),
+            calc(var(--iso-explode, 0.35) * -32px + var(--my, 0) * -6px),
             0
           );
           will-change: transform;
@@ -2177,8 +2312,8 @@ try {
         }
         [data-motion="running"] .wafer-bot {
           transform: translate3d(
-            calc(var(--mx, 0) * -8px),
-            calc(var(--iso-explode, 0.35) * 32px + var(--my, 0) * 8px),
+            calc(var(--mx, 0) * -7px),
+            calc(var(--iso-explode, 0.35) * 26px + var(--my, 0) * 6px),
             0
           );
           will-change: transform;
@@ -2194,11 +2329,11 @@ try {
       .iso-stage[data-focus="bot"] .wafer-mid { opacity: 0.34; }
 
       .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-mid,
-      .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-bot { opacity: 0.68; }
+      .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-bot { opacity: 0.62; }
       .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-top,
-      .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-bot { opacity: 0.68; }
+      .iso-stage[data-focus="all"][data-scroll-stage="mid"] .wafer-bot { opacity: 0.62; }
       .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-top,
-      .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-mid { opacity: 0.68; }
+      .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-mid { opacity: 0.62; }
       .iso-stage[data-focus="all"][data-scroll-stage="top"] .wafer-top polygon,
       .iso-stage[data-focus="top"] .wafer-top polygon { stroke: var(--primary); }
       .iso-stage[data-focus="all"][data-scroll-stage="bot"] .wafer-bot polygon,
@@ -5031,111 +5166,243 @@ try {
         </div>
       </section>
 
-      <!-- Band 2: E2B-Inspired Scroll-Linked Isometric 3D Hardware & Isolation Stack -->
+      <!-- Band 2: Flush Sticky Isometric Cutaway Machine & Editorial Chapters -->
       <div class="iso-scroll-runway" id="iso-scroll-runway">
-        <section class="band iso-stage" id="iso-stage" data-focus="all" data-scroll-stage="top" aria-labelledby="iso-heading">
-          <div class="iso-controls">
-            <div>
-              <h2 id="iso-heading">Dedicated VM isolation with persistent memory</h2>
-              <p class="section-lead" style="margin-bottom:18px;">
-                Starts with built-in SQLite out of the box (zero runtime dependencies across Node, Python, Go, and Rust) and plugs into Postgres, Cosmos DB, MongoDB, Redis, DynamoDB, Qdrant, or R2 whenever you want an external store. Agents skip unchanged work via SHA-256 caching and wipe credentials from RAM on exit.
-              </p>
-              <div class="iso-layer-list" role="group" aria-label="Architecture layers">
-                <button type="button" class="iso-layer-btn is-scroll-active" data-layer="top" aria-pressed="false" style="--layer-p: 1;">
-                  <span class="iso-layer-title">Subscriptions or open weights</span>
-                  <span class="iso-layer-sub">Claude, Codex, Gemini, Grok, Muse, or Ollama + 30 connectors</span>
-                  <span class="iso-layer-meter" aria-hidden="true"></span>
-                </button>
-                <button type="button" class="iso-layer-btn" data-layer="mid" aria-pressed="false" style="--layer-p: 0;">
-                  <span class="iso-layer-title">Persistent memory (SQLite default)</span>
-                  <span class="iso-layer-sub">Built-in agent.db, or Postgres, Cosmos, Mongo, Redis &amp; Qdrant</span>
-                  <span class="iso-layer-meter" aria-hidden="true"></span>
-                </button>
-                <button type="button" class="iso-layer-btn" data-layer="bot" aria-pressed="false" style="--layer-p: 0;">
-                  <span class="iso-layer-title">Your cloud VM or container</span>
-                  <span class="iso-layer-sub">$0 free-tier GCP, AWS, Azure, Cloudflare, or Docker + /run vault</span>
-                  <span class="iso-layer-meter" aria-hidden="true"></span>
-                </button>
+        <section
+          class="band iso-stage"
+          id="iso-stage"
+          data-focus="all"
+          data-scroll-stage="top"
+          data-store="sqlite"
+          aria-labelledby="iso-heading"
+        >
+          <div class="iso-head-band">
+            <h2 id="iso-heading">Dedicated VM isolation with persistent memory</h2>
+            <p class="iso-head-lead">
+              Built-in SQLite runs out of the box with zero setup. Mirror or swap into Postgres, Cosmos DB, MongoDB, Redis, DynamoDB, Qdrant, or R2 whenever your stack grows.
+            </p>
+          </div>
+
+          <div class="iso-viewport" id="iso-viewport">
+            <div class="iso-sticky-deck">
+              <svg
+                class="iso-svg live-arch-svg"
+                viewBox="0 0 720 490"
+                width="720"
+                height="490"
+                role="img"
+                aria-labelledby="iso-svg-title iso-svg-desc"
+              >
+                <title id="iso-svg-title">LiftOff cutaway machine</title>
+                <desc id="iso-svg-desc">Three isometric decks: Models and Connectors at top, Pluggable Persistent Memory with SQLite default in the middle, and Isolated Cloud VM at the bottom.</desc>
+
+                <!-- Vertical Isometric Signal Tethers & Dropping Data Packets -->
+                <g stroke="var(--outline-strong)" stroke-width="1" stroke-dasharray="3 4">
+                  <line x1="146" y1="120" x2="146" y2="350" />
+                  <line x1="246" y1="100" x2="246" y2="330" />
+                  <line x1="346" y1="120" x2="346" y2="350" />
+                </g>
+                <g fill="var(--primary)">
+                  <circle class="iso-packet-1" cx="146" cy="182" r="4.2" />
+                  <circle class="iso-packet-2" cx="246" cy="162" r="4.2" />
+                  <circle class="iso-packet-3" cx="346" cy="182" r="4.2" />
+                </g>
+
+                <!-- BOTTOM DECK: Dedicated Cloud Micro-VM Sled (cx=246, x: 36..456) -->
+                <g class="wafer-bot">
+                  <polygon points="36,350 246,418 246,440 36,372" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1.2" />
+                  <polygon points="456,350 246,418 246,440 456,372" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.2" />
+                  <polygon points="246,282 456,350 246,418 36,350" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.4" />
+                  <polygon points="246,300 412,352 246,402 80,352" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1" />
+                  <!-- Cooling vents + flock hardware pin + /run RAM bay -->
+                  <line x1="76" y1="368" x2="76" y2="380" stroke="var(--outline-strong)" stroke-width="2" />
+                  <line x1="90" y1="372" x2="90" y2="384" stroke="var(--outline-strong)" stroke-width="2" />
+                  <line x1="104" y1="377" x2="104" y2="389" stroke="var(--outline-strong)" stroke-width="2" />
+                  <line x1="118" y1="381" x2="118" y2="393" stroke="var(--outline-strong)" stroke-width="2" />
+                  <polygon points="246,328 310,348 246,368 182,348" fill="var(--surface-cell)" stroke="var(--outline-strong)" stroke-width="1.15" />
+                  <circle cx="246" cy="348" r="4.5" fill="var(--primary)" />
+                  <line x1="456" y1="350" x2="480" y2="350" stroke="var(--outline-strong)" stroke-width="1.2" />
+                  <circle cx="480" cy="350" r="3" fill="var(--outline-strong)" />
+                  <text x="492" y="346" fill="var(--ink)" font-family="var(--font-sans)" font-size="18" font-weight="600">Dedicated cloud VM</text>
+                  <text x="492" y="369" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="14">$0/mo free VM + /run vault</text>
+                </g>
+
+                <!-- MIDDLE DECK: Pluggable Memory Core (SQLite Default + 4 Hot-Swap Pods, cx=246, x: 52..440) -->
+                <g class="wafer-mid">
+                  <polygon points="52,232 246,296 246,312 52,248" fill="var(--surface-low)" stroke="var(--primary)" stroke-width="1.3" />
+                  <polygon points="440,232 246,296 246,312 440,248" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.3" />
+                  <polygon points="246,168 440,232 246,296 52,232" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.6" />
+                  <polygon points="246,180 410,232 246,284 82,232" fill="none" stroke="var(--primary)" stroke-width="1" stroke-dasharray="4 4" />
+
+                  <!-- 4 Hot-Swap External Store Pods Orbiting the SQLite Default Core -->
+                  <g class="store-pod store-pod-postgres">
+                    <polygon points="318,200 356,212 318,224 280,212" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.2" />
+                  </g>
+                  <g class="store-pod store-pod-cosmos">
+                    <polygon points="318,240 356,252 318,264 280,252" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.2" />
+                  </g>
+                  <g class="store-pod store-pod-redis">
+                    <polygon points="174,240 212,252 174,264 136,252" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.2" />
+                  </g>
+                  <g class="store-pod store-pod-qdrant">
+                    <polygon points="174,200 212,212 174,224 136,212" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="1.2" />
+                  </g>
+
+                  <!-- Central Raised SQLite Default Core Prism -->
+                  <g class="store-pod store-pod-core">
+                    <polygon points="200,232 246,247 246,257 200,242" fill="var(--primary)" fill-opacity="0.28" stroke="var(--primary)" stroke-width="1.3" />
+                    <polygon points="292,232 246,247 246,257 292,242" fill="var(--primary)" fill-opacity="0.16" stroke="var(--primary)" stroke-width="1.3" />
+                    <polygon class="cache-cell-1" points="246,217 292,232 246,247 200,232" fill="var(--primary)" fill-opacity="0.72" stroke="var(--primary)" stroke-width="1.4" />
+                  </g>
+
+                  <polyline class="flow-stream" points="108,232 246,276 384,232" fill="none" stroke="var(--primary)" stroke-width="2" />
+                  <line x1="440" y1="232" x2="480" y2="232" stroke="var(--primary)" stroke-width="1.3" />
+                  <circle cx="480" cy="232" r="3.4" fill="var(--primary)" />
+                  <text x="492" y="228" fill="var(--accent-text)" font-family="var(--font-sans)" font-size="18" font-weight="600">Persistent memory</text>
+                  <text x="492" y="251" id="iso-svg-store-label" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="14">SQLite default (agent.db)</text>
+                </g>
+
+                <!-- TOP DECK: Model Router & Live Connectors (cx=246, x: 68..424) -->
+                <g class="wafer-top">
+                  <polygon points="68,118 246,176 246,190 68,132" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1.2" />
+                  <polygon points="424,118 246,176 246,190 424,132" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.2" />
+                  <polygon points="246,60 424,118 246,176 68,118" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.4" />
+                  <!-- Crossbar Signal Router -->
+                  <line x1="157" y1="89" x2="335" y2="147" stroke="var(--outline-strong)" stroke-width="1.1" />
+                  <line x1="335" y1="89" x2="157" y2="147" stroke="var(--outline-strong)" stroke-width="1.1" />
+                  <polygon points="246,104 274,114 246,124 218,114" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.3" />
+                  <circle cx="246" cy="114" r="4.2" fill="var(--primary)" />
+                  <circle cx="182" cy="118" r="3.8" fill="var(--ink)" />
+                  <circle cx="310" cy="118" r="3.8" fill="var(--ink)" />
+                  <line x1="424" y1="118" x2="480" y2="118" stroke="var(--outline-strong)" stroke-width="1.2" />
+                  <circle cx="480" cy="118" r="3" fill="var(--outline-strong)" />
+                  <text x="492" y="114" fill="var(--ink)" font-family="var(--font-sans)" font-size="18" font-weight="600">Models &amp; connectors</text>
+                  <text x="492" y="137" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="14">Claude, Codex, Gemini + 30</text>
+                </g>
+              </svg>
+
+              <div class="iso-store-dock" id="iso-store-bar">
+                <div class="iso-store-tabs" role="tablist" aria-label="Memory store preview">
+                  <button
+                    type="button"
+                    class="iso-store-tab"
+                    role="tab"
+                    aria-selected="true"
+                    data-iso-store="sqlite"
+                    data-svg-label="SQLite default (agent.db)"
+                    data-store-cmd="Built-in db/agent.db (zero setup)"
+                  >
+                    SQLite (default)
+                  </button>
+                  <button
+                    type="button"
+                    class="iso-store-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-iso-store="postgres"
+                    data-svg-label="Postgres read/write mirror"
+                    data-store-cmd="liftoff persistence add postgres"
+                  >
+                    Postgres
+                  </button>
+                  <button
+                    type="button"
+                    class="iso-store-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-iso-store="cosmos"
+                    data-svg-label="Cosmos &amp; MongoDB docs"
+                    data-store-cmd="liftoff persistence add cosmosdb"
+                  >
+                    Cosmos &amp; Mongo
+                  </button>
+                  <button
+                    type="button"
+                    class="iso-store-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-iso-store="redis"
+                    data-svg-label="Redis sub-ms hot state"
+                    data-store-cmd="liftoff persistence add redis"
+                  >
+                    Redis
+                  </button>
+                  <button
+                    type="button"
+                    class="iso-store-tab"
+                    role="tab"
+                    aria-selected="false"
+                    data-iso-store="qdrant"
+                    data-svg-label="Qdrant vectors &amp; R2 sync"
+                    data-store-cmd="liftoff persistence add qdrant"
+                  >
+                    Qdrant &amp; R2
+                  </button>
+                </div>
+                <div class="iso-store-status">
+                  <span>Active memory target</span>
+                  <span class="iso-store-cmd" id="iso-store-cmd">Built-in db/agent.db (zero setup)</span>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="iso-viewport" id="iso-viewport">
-            <div class="iso-stage-bar">
-              <span class="iso-stage-active-name" id="iso-stage-readout">MODELS &amp; CONNECTORS</span>
-              <span>Scroll or select a boundary plane</span>
+          <div class="iso-controls">
+            <div class="iso-layer-list" role="group" aria-label="Architecture layers">
+              <button type="button" class="iso-layer-btn is-scroll-active" data-layer="top" aria-pressed="false" style="--layer-p: 1;">
+                <span class="iso-layer-title">Your subscriptions or open weights</span>
+                <span class="iso-layer-desc">
+                  Run Claude, Codex, Gemini, Grok, Muse, or local Ollama weights across 30 inbound and outbound tools without metered per-token bills.
+                </span>
+                <span class="iso-layer-specs">
+                  <span class="iso-spec-row">
+                    <span class="iso-spec-key">Seat relay</span>
+                    <span class="iso-spec-val">2 to 4+ account 429 failover</span>
+                  </span>
+                  <span class="iso-spec-row">
+                    <span class="iso-spec-key">Fast triage</span>
+                    <span class="iso-spec-val">~100ms Gemini Decision 2 &amp; Jev</span>
+                  </span>
+                </span>
+                <span class="iso-layer-meter" aria-hidden="true"></span>
+              </button>
+
+              <button type="button" class="iso-layer-btn" data-layer="mid" aria-pressed="false" style="--layer-p: 0;">
+                <span class="iso-layer-title">Persistent memory (SQLite default)</span>
+                <span class="iso-layer-desc">
+                  Every agent starts with a local agent.db file and SHA-256 step_cache so unchanged items never re-run, and plugs into 11 external stores in one command.
+                </span>
+                <span class="iso-layer-specs">
+                  <span class="iso-spec-row">
+                    <span class="iso-spec-key">Zero-setup default</span>
+                    <span class="iso-spec-val">node:sqlite / sqlite3 (0 deps)</span>
+                  </span>
+                  <span class="iso-spec-row">
+                    <span class="iso-spec-key">Pluggable stores</span>
+                    <span class="iso-spec-val">Postgres, Cosmos, Mongo, Redis, Qdrant</span>
+                  </span>
+                </span>
+                <span class="iso-layer-meter" aria-hidden="true"></span>
+              </button>
+
+              <button type="button" class="iso-layer-btn" data-layer="bot" aria-pressed="false" style="--layer-p: 0;">
+                <span class="iso-layer-title">Dedicated $0/mo cloud VM &amp; RAM vault</span>
+                <span class="iso-layer-desc">
+                  Each run acquires a hardware flock lock inside your own GCP, AWS, Azure, Cloudflare, or Docker host and mounts credentials strictly in /run RAM tmpfs.
+                </span>
+                <span class="iso-layer-specs">
+                  <span class="iso-spec-row">
+                    <span class="iso-spec-key">Compute guard</span>
+                    <span class="iso-spec-val">$0.00/mo free-tier billing failsafe</span>
+                  </span>
+                  <span class="iso-spec-row">
+                    <span class="iso-spec-key">Secret lifecycle</span>
+                    <span class="iso-spec-val">Wiped from RAM on exit or reboot</span>
+                  </span>
+                </span>
+                <span class="iso-layer-meter" aria-hidden="true"></span>
+              </button>
             </div>
-            <svg
-              class="iso-svg live-arch-svg"
-              viewBox="0 0 820 476"
-              width="820"
-              height="476"
-              role="img"
-              aria-labelledby="iso-svg-title iso-svg-desc"
-            >
-              <title id="iso-svg-title">LiftOff machine architecture</title>
-              <desc id="iso-svg-desc">Three hardware layers separating on scroll: Models and Connectors at top, Persistent Memory (SQLite default plus 11 pluggable stores) and RAM secrets in the middle, and Cloud Host at the bottom.</desc>
-
-              <!-- Vertical Isometric Signal Tethers & Dropping Data Packets -->
-              <g stroke="var(--outline-strong)" stroke-width="1" stroke-dasharray="3 4">
-                <line x1="250" y1="125" x2="250" y2="335" />
-                <line x1="390" y1="105" x2="390" y2="315" />
-                <line x1="530" y1="125" x2="530" y2="335" />
-              </g>
-              <g fill="var(--primary)">
-                <circle class="iso-packet-1" cx="250" cy="185" r="4" />
-                <circle class="iso-packet-2" cx="390" cy="165" r="4" />
-                <circle class="iso-packet-3" cx="530" cy="185" r="4" />
-              </g>
-
-              <!-- BOTTOM LAYER: Cloud Host -->
-              <g class="wafer-bot">
-                <polygon points="150,326 390,398 390,420 150,348" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
-                <polygon points="630,326 390,398 390,420 630,348" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
-                <polygon points="390,254 630,326 390,398 150,326" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.2" />
-                <line x1="186" y1="343" x2="186" y2="354" stroke="var(--outline-strong)" stroke-width="2" />
-                <line x1="198" y1="347" x2="198" y2="358" stroke="var(--outline-strong)" stroke-width="2" />
-                <line x1="210" y1="350" x2="210" y2="361" stroke="var(--outline-strong)" stroke-width="2" />
-                <line x1="222" y1="354" x2="222" y2="365" stroke="var(--outline-strong)" stroke-width="2" />
-                <polygon points="390,274 574,328 390,380 206,328" fill="var(--surface)" stroke="var(--outline)" stroke-width="1" />
-                <line x1="600" y1="338" x2="652" y2="338" stroke="var(--outline-strong)" stroke-width="1" />
-                <text x="660" y="335" fill="var(--ink)" font-family="var(--font-mono)" font-size="11.5" font-weight="700">CLOUD HOST</text>
-                <text x="660" y="352" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">GCP / AWS / Azure • systemd</text>
-              </g>
-
-              <!-- MIDDLE LAYER: Persistent Memory (SQLite default + 11 stores) & RAM Secrets -->
-              <g class="wafer-mid">
-                <polygon points="166,222 390,290 390,304 166,236" fill="var(--surface-low)" stroke="var(--primary)" stroke-width="1.2" />
-                <polygon points="614,222 390,290 390,304 614,236" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.2" />
-                <polygon points="390,154 614,222 390,290 166,222" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.5" />
-                <polygon points="390,166 584,222 390,278 196,222" fill="none" stroke="var(--primary)" stroke-width="1" stroke-dasharray="4 4" />
-                <polygon class="cache-cell-1" points="390,182 442,198 390,214 338,198" fill="var(--primary)" />
-                <polygon class="cache-cell-2" points="456,202 508,218 456,234 404,218" fill="var(--primary)" />
-                <polygon class="cache-cell-3" points="324,202 376,218 324,234 272,218" fill="var(--primary)" />
-                <polygon class="cache-cell-4" points="390,222 442,238 390,254 338,238" fill="var(--primary)" />
-                <polyline class="flow-stream" points="228,222 390,270 552,222" fill="none" stroke="var(--primary)" stroke-width="2" />
-                <line x1="614" y1="222" x2="652" y2="222" stroke="var(--primary)" stroke-width="1" />
-                <text x="660" y="219" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="11.5" font-weight="700">MEMORY &amp; SECRETS</text>
-                <text x="660" y="236" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">SQLite default • 12 stores</text>
-              </g>
-
-              <!-- TOP LAYER: Model Engines & Inbound Connectors -->
-              <g class="wafer-top">
-                <polygon points="184,120 390,182 390,194 184,132" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
-                <polygon points="596,120 390,182 390,194 596,132" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
-                <polygon points="390,58 596,120 390,182 184,120" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.2" />
-                <!-- Split Bus Traces on Top Wafer -->
-                <line x1="287" y1="89" x2="493" y2="151" stroke="var(--outline)" stroke-width="1" />
-                <line x1="493" y1="89" x2="287" y2="151" stroke="var(--outline)" stroke-width="1" />
-                <circle cx="390" cy="120" r="5" fill="var(--primary)" />
-                <circle cx="320" cy="120" r="3.5" fill="var(--ink)" />
-                <circle cx="460" cy="120" r="3.5" fill="var(--ink)" />
-                <!-- Leader Callout -->
-                <line x1="596" y1="120" x2="652" y2="120" stroke="var(--outline-strong)" stroke-width="1" />
-                <text x="660" y="117" fill="var(--ink)" font-family="var(--font-mono)" font-size="11.5" font-weight="700">MODELS &amp; MCP</text>
-                <text x="660" y="134" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">2 to 4+ seat failover</text>
-              </g>
-            </svg>
           </div>
         </section>
       </div>
@@ -6716,16 +6983,12 @@ try {
 
         const rootEl = document.documentElement;
         const isoStage = document.getElementById("iso-stage");
-        const isoRunway = document.getElementById("iso-scroll-runway");
         const isoViewport = document.getElementById("iso-viewport");
-        const isoReadout = document.getElementById("iso-stage-readout");
+        const isoStoreTabs = Array.from(document.querySelectorAll(".iso-store-tab"));
+        const isoStoreCmd = document.getElementById("iso-store-cmd");
+        const isoSvgStoreLabel = document.getElementById("iso-svg-store-label");
         const layerBtns = Array.from(document.querySelectorAll(".iso-layer-btn"));
         let isoManualLock = false;
-        const isoStageNames = {
-          top: "MODELS & CONNECTORS",
-          mid: "PERSISTENT MEMORY (SQLITE DEFAULT)",
-          bot: "ISOLATED $0/MO CLOUD VM",
-        };
         const parallaxBands = Array.from(document.querySelectorAll(".parallax-band"));
         const kineticHeadings = [];
         let rafPending = false;
@@ -6973,33 +7236,34 @@ try {
           rootEl.style.setProperty("--page-scroll", Math.min(1, Math.max(0, scrollY / docH)).toFixed(4));
           rootEl.style.setProperty("--hero-p", Math.min(1, Math.max(0, scrollY / (vh * 0.85))).toFixed(4));
 
-          if (isoStage) {
-            const basis = isoRunway || isoStage;
-            const r = basis.getBoundingClientRect();
-            const span = Math.max(1, r.height - vh * 0.55);
-            const rawP = (vh * 0.42 - r.top) / span;
+          if (isoStage && layerBtns.length > 0) {
+            const firstRect = layerBtns[0].getBoundingClientRect();
+            const lastRect = layerBtns[layerBtns.length - 1].getBoundingClientRect();
+            const totalTravel = Math.max(1, lastRect.bottom - firstRect.top - vh * 0.35);
+            const rawP = (vh * 0.52 - firstRect.top) / totalTravel;
             const prog = Math.min(1, Math.max(0, rawP));
-            const explode = 0.14 + prog * 0.92;
-            const parallaxY = (0.5 - prog) * 28;
+            const explode = 0.16 + prog * 0.86;
+            const parallaxY = (0.5 - prog) * 18;
             isoStage.style.setProperty("--iso-explode", explode.toFixed(3));
             isoStage.style.setProperty("--iso-parallax-y", `${parallaxY.toFixed(1)}px`);
 
-            const activeStage = prog < 0.34 ? "top" : prog < 0.67 ? "mid" : "bot";
+            let activeStage = "top";
+            let bestDist = Infinity;
+            const targetAnchorY = vh * 0.48;
+            layerBtns.forEach((btn) => {
+              const br = btn.getBoundingClientRect();
+              const cy = br.top + br.height * 0.5;
+              const d = Math.abs(cy - targetAnchorY);
+              if (d < bestDist) {
+                bestDist = d;
+                activeStage = btn.getAttribute("data-layer") || "top";
+              }
+              const cardP = Math.min(1, Math.max(0, (vh * 0.68 - br.top) / Math.max(1, br.height)));
+              btn.style.setProperty("--layer-p", cardP.toFixed(3));
+            });
             isoStage.setAttribute("data-scroll-stage", activeStage);
-            if (!isoManualLock && isoReadout && isoStageNames[activeStage]) {
-              isoReadout.textContent = isoStageNames[activeStage];
-            }
-            const stageRanges = [
-              { key: "top", s: 0, e: 0.34 },
-              { key: "mid", s: 0.34, e: 0.67 },
-              { key: "bot", s: 0.67, e: 1.0 },
-            ];
-            layerBtns.forEach((btn, idx) => {
-              const rng = stageRanges[idx];
-              if (!rng) return;
-              const localP = Math.min(1, Math.max(0, (prog - rng.s) / Math.max(0.01, rng.e - rng.s)));
-              btn.style.setProperty("--layer-p", localP.toFixed(3));
-              btn.classList.toggle("is-scroll-active", activeStage === rng.key);
+            layerBtns.forEach((btn) => {
+              btn.classList.toggle("is-scroll-active", btn.getAttribute("data-layer") === activeStage);
             });
           }
 
@@ -7139,6 +7403,31 @@ try {
           });
         }
 
+        function selectIsoStoreTab(tab, moveFocus) {
+          if (!tab || !isoStage) return;
+          const storeKey = tab.getAttribute("data-iso-store") || "sqlite";
+          const svgLbl = tab.getAttribute("data-svg-label") || "SQLite default (agent.db)";
+          const cmdLbl = tab.getAttribute("data-store-cmd") || "";
+          isoStoreTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+          isoStage.setAttribute("data-store", storeKey);
+          if (isoSvgStoreLabel) isoSvgStoreLabel.textContent = svgLbl;
+          if (isoStoreCmd) {
+            isoStoreCmd.textContent = cmdLbl;
+            replayAnimation(isoStoreCmd, "cmd-animate");
+          }
+          if (moveFocus) tab.focus();
+        }
+        isoStoreTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => selectIsoStoreTab(tab, false));
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : isoStoreTabs.length - 1)) % isoStoreTabs.length;
+              selectIsoStoreTab(isoStoreTabs[nextIdx], true);
+            }
+          });
+        });
+
         // Interactive Isometric Layer Focus Controls
         layerBtns.forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -7152,9 +7441,6 @@ try {
               isoManualLock = true;
               btn.setAttribute("aria-pressed", "true");
               if (isoStage) isoStage.setAttribute("data-focus", layer);
-              if (isoReadout && isoStageNames[layer]) {
-                isoReadout.textContent = isoStageNames[layer];
-              }
             }
           });
         });
