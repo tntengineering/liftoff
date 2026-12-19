@@ -100,12 +100,15 @@ jobs:
           if ./target/release/liftoff deploy -c linode --dry-run; then exit 1; fi
 
   publish-npm:
-    name: Publish @tntgrowth/liftoff to npm
+    name: Publish @tntgrowth/liftoff to npm (Trusted Publishing OIDC)
     needs:
       - typecheck-and-test
       - shell-and-docker
       - polyglot-runtimes
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -114,23 +117,24 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
-          registry-url: "https://registry.npmjs.org"
           cache: "npm"
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Publish @tntgrowth/liftoff if version not yet on registry
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Install dependencies & latest npm CLI for OIDC Trusted Publishing
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "NPM_TOKEN secret not configured; skipping npm publish."
+          npm ci
+          npm install -g npm@latest
+
+      - name: Publish @tntgrowth/liftoff via OIDC Trusted Publishing
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          PKG_EXISTS=$(curl -s -o /dev/null -w "%{http_code}" "https://registry.npmjs.org/@tntgrowth%2fliftoff")
+          if [ "$PKG_EXISTS" = "404" ]; then
+            echo "Package @tntgrowth/liftoff is not registered on npm yet."
+            echo "Run 'npm login && npm publish --access public' once locally (browser 2FA), then add GitHub Actions Trusted Publisher (Owner: tntengineering, Repo: liftoff, Workflow: ci.yml) on npmjs.com."
             exit 0
           fi
-          PKG_VER=$(node -p "require('./package.json').version")
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://registry.npmjs.org/@tntgrowth%2fliftoff/$PKG_VER")
-          if [ "$HTTP_CODE" = "200" ]; then
+          VER_EXISTS=$(curl -s -o /dev/null -w "%{http_code}" "https://registry.npmjs.org/@tntgrowth%2fliftoff/$PKG_VER")
+          if [ "$VER_EXISTS" = "200" ]; then
             echo "@tntgrowth/liftoff@$PKG_VER is already published on npm."
             exit 0
           fi
@@ -140,8 +144,8 @@ jobs:
           set -e
           echo "$PUB_OUT"
           if [ "$PUB_EXIT" -ne 0 ]; then
-            if echo "$PUB_OUT" | grep -Eqi "Two-factor authentication|bypass 2fa|E403|E404"; then
-              echo "::warning::npm registry blocked unattended publish (2FA bypass required on NPM_TOKEN in npmjs.com -> Access Tokens). Enable 'Bypass 2FA' on the token and re-run CI to publish @tntgrowth/liftoff@$PKG_VER."
+            if echo "$PUB_OUT" | grep -Eqi "E401|E403|E404|ENEEDAUTH|Trusted Publisher"; then
+              echo "::warning::Waiting for npm Trusted Publisher link on https://www.npmjs.com/package/@tntgrowth/liftoff/access (Owner: tntengineering, Repo: liftoff, Workflow: ci.yml)."
               exit 0
             fi
             exit "$PUB_EXIT"

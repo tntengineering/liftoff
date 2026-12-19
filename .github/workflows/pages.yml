@@ -275,6 +275,15 @@ jobs:
               if (isoSvgCount !== 10) {
                 throw new Error(`Expected 10 bespoke .recipe-iso-art SVGs across starter recipe cards, got ${isoSvgCount}`);
               }
+              await page.hover('.recipe-pick-btn[data-recipe-id="call-lead-scorer"]');
+              await page.waitForTimeout(260);
+              const hoveredIsoOpacity = await page.$eval(
+                '.recipe-pick-btn[data-recipe-id="call-lead-scorer"] .recipe-iso-art',
+                (el) => Number.parseFloat(getComputedStyle(el).opacity || "0"),
+              );
+              if (hoveredIsoOpacity < 0.7) {
+                throw new Error(`Expected hovered recipe isometric art to highlight (opacity >= 0.7), got ${hoveredIsoOpacity}`);
+              }
               await page.click('.recipe-pick-btn[data-recipe-id="web-competitor"]');
               const activeRecipeTitle = await page.textContent("#recipe-active-title");
               const activeFindingsTxt = await page.textContent("#lp-finding-list");
