@@ -2438,6 +2438,10 @@ try {
       /* Architectural button hover (inspired by industrial dev-hardware controls, calibrated to DESIGN.md sharp radii & vermilion hairline) */
       .copy-btn {
         position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
         overflow: hidden;
         isolation: isolate;
         min-height: 44px;
@@ -9144,6 +9148,8 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="true"
               data-cloud="gcp"
+              data-browser-url="https://deploy.cloud.run/?git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
+              data-browser-label="1-click browser deploy"
               data-prompt="Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade."
               data-cmd="liftoff deploy -c gcp"
               data-model-cmd="liftoff deploy -c gcp --model qwen3:0.6b"
@@ -9165,6 +9171,8 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="cloudflare"
+              data-browser-url="https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
+              data-browser-label="1-click browser deploy"
               data-prompt="Deploy my agent state and Zero-Trust UI to Cloudflare on the $0 free tier."
               data-cmd="liftoff deploy -c cloudflare"
               data-model-cmd="liftoff deploy -c gcp --model qwen3:0.6b"
@@ -9186,6 +9194,8 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="aws"
+              data-browser-url="https://console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=liftoff-agent&templateURL=https%3A%2F%2Fraw.githubusercontent.com%2Ftntengineering%2Fliftoff%2Fmain%2Fdeploy%2Faws-lightsail.cfn.yaml"
+              data-browser-label="1-click browser deploy"
               data-prompt="Deploy my agent to AWS Lightsail on the free micro tier and alert me before any paid resize."
               data-cmd="liftoff deploy -c aws"
               data-model-cmd="liftoff deploy -c aws --model qwen3:0.6b"
@@ -9207,6 +9217,8 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="azure"
+              data-browser-url="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Ftntengineering%2Fliftoff%2Fmain%2Fdeploy%2Fazuredeploy.json"
+              data-browser-label="1-click browser deploy"
               data-prompt="Deploy my agent to Microsoft Azure on the free Standard_B1s tier and alert me before paid upgrades."
               data-cmd="liftoff deploy -c azure"
               data-model-cmd="liftoff deploy -c azure --model qwen3:0.6b"
@@ -9228,6 +9240,8 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="digitalocean"
+              data-browser-url="https://cloud.digitalocean.com/apps/new?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff%2Ftree%2Fmain"
+              data-browser-label="1-click browser deploy"
               data-prompt="Deploy my agent to DigitalOcean and confirm the monthly Droplet price with me before creating it."
               data-cmd="liftoff deploy -c digitalocean --allow-paid"
               data-model-cmd="liftoff deploy -c digitalocean --model qwen3:0.6b --allow-paid"
@@ -9249,6 +9263,8 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="linode"
+              data-browser-url="https://cloud.linode.com/linodes/create"
+              data-browser-label="Open Cloud Manager"
               data-prompt="Deploy my agent to Linode and confirm the $5/mo Nanode cost before creating the server."
               data-cmd="liftoff deploy -c linode --allow-paid"
               data-model-cmd="liftoff deploy -c linode --model qwen3:0.6b --allow-paid"
@@ -9270,6 +9286,8 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="fly"
+              data-browser-url="https://fly.io/launch?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
+              data-browser-label="1-click browser deploy"
               data-prompt="Deploy my agent to Fly.io and confirm the monthly Machine cost before launching."
               data-cmd="liftoff deploy -c fly --allow-paid"
               data-model-cmd="liftoff deploy -c fly --model qwen3:0.6b --allow-paid"
@@ -9291,6 +9309,8 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="hetzner"
+              data-browser-url="https://console.hetzner.cloud/"
+              data-browser-label="Open Cloud Console"
               data-prompt="Deploy my agent to Hetzner Cloud with gemma3:4b installed on the VM and confirm the monthly cost."
               data-cmd="liftoff deploy -c hetzner --allow-paid"
               data-model-cmd="liftoff deploy -c hetzner --model gemma3:4b --allow-paid"
@@ -9312,6 +9332,8 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="ssh"
+              data-browser-url="https://cloud.oracle.com/compute/instances/create"
+              data-browser-label="Open OCI Console"
               data-prompt="Deploy my agent to an Oracle Cloud Always-Free ARM VM or SSH Linux server with $0 monthly compute."
               data-cmd="liftoff deploy -c ssh --target ubuntu@<vm-ip>"
               data-model-cmd="liftoff deploy -c ssh --target ubuntu@<vm-ip> --model hermes3:8b"
@@ -9333,6 +9355,8 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="docker"
+              data-browser-url="https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
+              data-browser-label="1-click browser deploy"
               data-prompt="Start my agent in Docker Compose on this host with $0 extra cloud cost."
               data-cmd="liftoff deploy -c docker"
               data-model-cmd="liftoff deploy -c docker --model qwen3:1.7b"
@@ -9393,6 +9417,13 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
 
             <div class="cta-row">
+              <a
+                class="copy-btn"
+                id="host-browser-launch-btn"
+                href="https://deploy.cloud.run/?git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
+                target="_blank"
+                rel="noopener noreferrer"
+              >1-click browser deploy</a>
               <a class="inline-doc-link" href={`${base}/deploy/`}>Multi-cloud deploy &amp; failsafe guide</a>
             </div>
           </div>
@@ -11915,6 +11946,7 @@ https://&lt;your-cloud-host&gt;/mcp
         const hostCost = document.getElementById("host-cost-label");
         const hostStorage = document.getElementById("host-storage-label");
         const hostFailsafe = document.getElementById("host-failsafe-label");
+        const hostBrowserLaunchBtn = document.getElementById("host-browser-launch-btn");
         const hostPromptStatus = document.getElementById("copy-host-prompt-status");
         const hostStatus = document.getElementById("copy-host-status");
         const hostPanel = document.getElementById("host-detail-panel");
@@ -12108,6 +12140,14 @@ https://&lt;your-cloud-host&gt;/mcp
           if (hostCost) hostCost.textContent = btn.getAttribute("data-cost") || "";
           if (hostStorage) hostStorage.textContent = btn.getAttribute("data-storage") || "";
           if (hostFailsafe) hostFailsafe.textContent = btn.getAttribute("data-failsafe") || "";
+          if (hostBrowserLaunchBtn instanceof HTMLAnchorElement) {
+            const bUrl = btn.getAttribute("data-browser-url") || "";
+            const bLbl = btn.getAttribute("data-browser-label") || "1-click browser deploy";
+            if (bUrl) hostBrowserLaunchBtn.href = bUrl;
+            const lblSpan = hostBrowserLaunchBtn.querySelector(".twinkle-btn-text");
+            if (lblSpan) lblSpan.textContent = bLbl;
+            else hostBrowserLaunchBtn.textContent = bLbl;
+          }
           if (hostPromptStatus) hostPromptStatus.textContent = "";
           if (hostStatus) hostStatus.textContent = "";
           syncCloudCostCalculator(false);

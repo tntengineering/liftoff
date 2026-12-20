@@ -45,6 +45,10 @@
     ".github",
     "Dockerfile",
     "docker-compose.yml",
+    "render.yaml",
+    "railway.json",
+    "app.json",
+    ".do",
     ".dockerignore",
     ".gitignore",
     ".editorconfig",
@@ -86,6 +90,6 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "typescript": "^5.8.3"
+    "typescript": "^7.1.2"
   }
 }

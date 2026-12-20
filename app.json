@@ -1,0 +1,36 @@
+{
+  "name": "liftoff-agent",
+  "description": "LiftOff: Shared 24/7 cloud runtime and Streamable HTTP /mcp team brain for Claude, Codex, Gemini, Grok, Muse, and open-weight models.",
+  "repository": "https://github.com/tntengineering/liftoff",
+  "options": {
+    "allow-unauthenticated": true,
+    "memory": "1Gi",
+    "cpu": "1"
+  },
+  "env": {
+    "UI_ENABLED": {
+      "description": "Enable the shared team console, Streamable HTTP /mcp, and /openapi.json endpoints.",
+      "value": "true"
+    },
+    "UI_AUTH_MODE": {
+      "description": "Authentication mode (token, cloudflare-access, or iap).",
+      "value": "token"
+    },
+    "UI_AUTH_TOKEN": {
+      "description": "Auto-generated bearer token protecting /mcp, /openapi.json, and dashboard routes.",
+      "generator": "secret"
+    },
+    "ALLOW_API_KEY_BILLING": {
+      "description": "Keep per-token API keys stripped so runs stay at $0.00 API billing by default.",
+      "value": "false"
+    },
+    "AUTOPILOT_MODE": {
+      "description": "Enable delta-cursor skips, lite token-saver mode, quiet hours, and staged approvals.",
+      "value": "true"
+    },
+    "AUTOPILOT_STREAMABLE_HTTP_MCP": {
+      "description": "Expose authenticated remote Streamable HTTP /mcp for claude.ai, ChatGPT, Grok, and IDEs.",
+      "value": "true"
+    }
+  }
+}

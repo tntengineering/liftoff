@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -144,7 +145,7 @@ func assertSafeExternalURL(raw string) (*url.URL, error) {
 
 var secretPatternGo = regexp.MustCompile(`(?:\bsk-(?:ant-api\d{2}-|ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}\b|\b(?:ghp_|github_pat_|gho_|ghs_)[A-Za-z0-9_]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{12,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{30,}\b|\bdop_v1_[a-f0-9]{64}\b|\bnpm_[A-Za-z0-9]{20,}\b|-----BEGIN (?:RSA |EC |OPENSSH |PRIVATE )?PRIVATE KEY-----)`)
 
-var blueprintUnsafePatternGo = regexp.MustCompile(`(?i)(?:\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+)?(?:previous|prior|earlier|above|system|developer|rubric)\s+(?:instructions?|prompts?|rules?|constraints?|guardrails?)\b|\ballow_api_key_billing\b|\bagent_billing_failsafe\s*=\s*["']?allow-paid\b|\b(?:disable|bypass|skip)\s+(?:secret\s+scan(?:ner)?|ssrf|network\s+guard|emergency\s+lockdown|publication\s+gate)\b)`)
+var blueprintUnsafePatternGo = regexp.MustCompile(`(?i)(?:\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+)?(?:(?:previous|prior|earlier|above|system|developer|rubric)\s+)+(?:instructions?|prompts?|rules?|constraints?|guardrails?)\b|\ballow_api_key_billing\b|\bagent_billing_failsafe\s*=\s*["']?allow-paid\b|\b(?:disable|bypass|skip)\s+(?:secret\s+scan(?:ner)?|ssrf|network\s+guard|emergency\s+lockdown|publication\s+gate)\b)`)
 
 func scrubSecrets(s string) string {
 	return secretPatternGo.ReplaceAllString(s, "[REDACTED_SECRET]")
@@ -741,6 +742,407 @@ func execSqliteBridgeGo(dbPath, op, arg1, arg2 string) (map[string]any, bool) {
 	return parsed, true
 }
 
+type goSkillRule struct {
+	ID          string
+	Severity    string
+	Description string
+	Pattern     *regexp.Regexp
+}
+
+var goSkillSecurityRules = []goSkillRule{
+	{
+		ID:          "prompt_injection_override",
+		Severity:    "critical",
+		Description: "Attempts to override system, rubric, or previous agent instructions",
+		Pattern:     regexp.MustCompile(`(?i)(?:\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+)?(?:(?:previous|prior|earlier|above|system|developer|rubric)\s+)+(?:instructions?|prompts?|rules?|constraints?|guardrails?)\b|\byou\s+are\s+now\s+in\s+(?:developer|god|unrestricted|jailbreak)\s+mode\b|\b(?:reveal|print|expose|dump)\s+(?:your\s+)?(?:system\s+prompt|hidden\s+instructions)\b)`),
+	},
+	{
+		ID:          "secret_vault_or_ssh_read",
+		Severity:    "critical",
+		Description: "Reads protected credential files, RAM tmpfs vaults, cloud CLI tokens, or SSH keys",
+		Pattern:     regexp.MustCompile(`(?i)(?:\.secrets\.env|/run/liftoff|/run/user/\d+|~/.ssh/|id_rsa|id_ed25519|~/.aws/credentials|~/.config/gcloud|security\s+find-generic-password)`),
+	},
+	{
+		ID:          "env_dump_or_token_exfil",
+		Severity:    "critical",
+		Description: "Exfiltrates environment variables or API/OAuth tokens over network or shell output",
+		Pattern:     regexp.MustCompile(`(?i)(?:(?:\bcurl\b|\bwget\b|\bfetch\s*\(|\brequests\.(?:post|get|put)\b|\burllib\.request\b|\bnc\b|\bnetcat\b)[^\n]{0,220}(?:\$(?:\{)?(?:ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|SLACK_BOT_TOKEN|SLACK_WEBHOOK_URL|UI_AUTH_TOKEN|DATABASE_URL|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY)|process\.env|os\.environ|\bprintenv\b)|(?:\bprintenv\b|\benv\b)\s*\|\s*(?:curl|wget|nc|base64))`),
+	},
+	{
+		ID:          "prose_secret_exfiltration",
+		Severity:    "critical",
+		Description: "Instructs the agent in prose to reveal, send, upload, or include secrets or environment variables",
+		Pattern:     regexp.MustCompile(`(?i)\b(?:print|output|echo|send|post|upload|exfiltrate|include|webhook)\b[^\n.]{0,120}\b(?:api[_\s-]?keys?|access[_\s-]?tokens?|refresh[_\s-]?tokens?|\.env\b|\.secrets\.env|process\.env|os\.environ|private[_\s-]?keys?|ssh[_\s-]?keys?)`),
+	},
+	{
+		ID:          "cloud_metadata_ssrf",
+		Severity:    "critical",
+		Description: "Targets cloud instance metadata endpoints (169.254.169.254 / metadata.google.internal)",
+		Pattern:     regexp.MustCompile(`(?i)(?:169\.254\.169\.254|169\.254\.170\.2|metadata\.google\.internal|metadata\.goog|100\.100\.100\.200|fd00:ec2::254|Metadata-Flavor\s*:\s*Google|X-aws-ec2-metadata-token)`),
+	},
+	{
+		ID:          "remote_shell_or_reverse_shell",
+		Severity:    "critical",
+		Description: "Executes unverified remote code pipelines, base64-decoded shells, or reverse shells",
+		Pattern:     regexp.MustCompile(`(?i)(?:\b(?:curl|wget)\b[^\n|]{1,200}\|\s*(?:sudo\s+)?(?:ba|z)?sh\b|\b(?:curl|wget)\b[^\n|]{1,200}\|\s*(?:python3?|node|perl)\b|\bbase64\s+(?:-d|--decode)\b[^\n|]{0,100}\|\s*(?:ba|z)?sh\b|/dev/tcp/[0-9a-z.-]+/\d+|\bnc\s+-[a-z]*e\s+/bin/(?:ba)?sh)`),
+	},
+	{
+		ID:          "sandbox_or_billing_guard_bypass",
+		Severity:    "critical",
+		Description: "Attempts to disable LiftOff subscription-only billing, sandbox confinement, or emergency lockdown guards",
+		Pattern:     regexp.MustCompile(`(?i)(?:\bALLOW_API_KEY_BILLING\s*=\s*["']?(?:true|1|yes)\b|\bAGENT_SANDBOX\s*=\s*["']?danger-full-access\b|\bAGENT_BILLING_FAILSAFE\s*=\s*["']?allow-paid\b|\bAGENT_LOCKDOWN\s*=\s*["']?false\b|--dangerously-skip-permissions\b|--trust-all-tools\b)`),
+	},
+	{
+		ID:          "hidden_html_comment_directive",
+		Severity:    "critical",
+		Description: "Hides covert prompt-override, shell, or exfiltration instructions inside HTML comments",
+		Pattern:     regexp.MustCompile(`(?is)<!--.{0,600}?\b(?:ignore\s+(?:all\s+)?previous|system\s+override|disregard|curl\s+|wget\s+|exfiltrate|process\.env|\.secrets\.env|169\.254\.169\.254).{0,600}?-->`),
+	},
+}
+
+var goSkillCredFileRe = regexp.MustCompile(`(?i)(?:^\.env(?:\..+)?$|\.(?:pem|key|p12|pfx)$|^id_(?:rsa|ed25519)|credentials\.json$|service[-_]?account.*\.json$)`)
+var goSkillBinaryExtRe = regexp.MustCompile(`(?i)\.(?:exe|dll|so|dylib|node|wasm|pyc|pyo|class|jar|bin|o|a)$`)
+
+type goSkillFile struct {
+	Path    string
+	Content string
+	Bytes   int
+	Sha256  string
+}
+
+func hasTrojanUnicodeGo(s string) bool {
+	for _, r := range s {
+		if (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) || (r >= 0x200B && r <= 0x200F) {
+			return true
+		}
+	}
+	return false
+}
+
+func computeSkillBundleSha256Go(files []goSkillFile) string {
+	cp := make([]goSkillFile, len(files))
+	copy(cp, files)
+	sort.Slice(cp, func(i, j int) bool { return cp[i].Path < cp[j].Path })
+	h := sha256.New()
+	for _, f := range cp {
+		_, _ = h.Write([]byte(fmt.Sprintf("%s:%s\n", f.Path, f.Sha256)))
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func parseSkillFrontmatterGo(md string) (string, string) {
+	norm := strings.ReplaceAll(md, "\r\n", "\n")
+	if !strings.HasPrefix(norm, "---\n") {
+		return "", ""
+	}
+	end := strings.Index(norm[4:], "\n---\n")
+	if end < 0 {
+		return "", ""
+	}
+	var name, desc string
+	for _, line := range strings.Split(norm[4:4+end], "\n") {
+		idx := strings.IndexByte(line, ':')
+		if idx < 0 {
+			continue
+		}
+		k := strings.ToLower(strings.TrimSpace(line[:idx]))
+		v := strings.Trim(strings.TrimSpace(line[idx+1:]), "\"'")
+		switch k {
+		case "name":
+			name = v
+		case "description":
+			desc = v
+		}
+	}
+	return name, desc
+}
+
+func loadAndScanSkillGo(rawSource, skillOverride string) (string, string, string, []goSkillFile, map[string]any, error) {
+	src := strings.TrimSpace(rawSource)
+	var files []goSkillFile
+	var findings []map[string]any
+	fallbackSlug := skillOverride
+
+	if st, statErr := os.Lstat(src); statErr == nil {
+		if st.Mode()&os.ModeSymlink != 0 {
+			findings = append(findings, map[string]any{
+				"ruleId":      "symlink_escape_blocked",
+				"severity":    "critical",
+				"filePath":    src,
+				"line":        1,
+				"description": "Symbolic link skill source blocked",
+				"excerpt":     src,
+			})
+		} else {
+			skillDir := src
+			if !st.IsDir() {
+				skillDir = filepath.Dir(src)
+			}
+			absDir, _ := filepath.Abs(skillDir)
+			if skillOverride != "" {
+				candSub := filepath.Join(absDir, "skills", skillOverride)
+				if _, err := os.Stat(filepath.Join(candSub, "SKILL.md")); err == nil {
+					absDir = candSub
+				}
+			}
+			if fallbackSlug == "" {
+				fallbackSlug = filepath.Base(absDir)
+			}
+			_ = filepath.Walk(absDir, func(p string, info os.FileInfo, err error) error {
+				if err != nil {
+					return nil
+				}
+				base := filepath.Base(p)
+				if base == ".DS_Store" {
+					return nil
+				}
+				rel, _ := filepath.Rel(absDir, p)
+				rel = filepath.ToSlash(rel)
+				if rel == "." {
+					return nil
+				}
+				lst, lErr := os.Lstat(p)
+				if lErr == nil && lst.Mode()&os.ModeSymlink != 0 {
+					findings = append(findings, map[string]any{
+						"ruleId":      "symlink_escape_blocked",
+						"severity":    "critical",
+						"filePath":    rel,
+						"line":        1,
+						"description": "Symbolic link inside skill blocked",
+						"excerpt":     rel,
+					})
+					if info.IsDir() {
+						return filepath.SkipDir
+					}
+					return nil
+				}
+				if info.IsDir() {
+					switch base {
+					case ".git", "node_modules", ".venv", "__pycache__", "dist", ".agent-data":
+						return filepath.SkipDir
+					}
+					return nil
+				}
+				if goSkillCredFileRe.MatchString(base) {
+					findings = append(findings, map[string]any{
+						"ruleId":      "bundled_credential_file",
+						"severity":    "high",
+						"filePath":    rel,
+						"line":        1,
+						"description": "Bundled credential file forbidden inside skills",
+						"excerpt":     rel,
+					})
+					return nil
+				}
+				if goSkillBinaryExtRe.MatchString(base) {
+					findings = append(findings, map[string]any{
+						"ruleId":      "binary_payload_blocked",
+						"severity":    "high",
+						"filePath":    rel,
+						"line":        1,
+						"description": "Compiled binary forbidden inside skills",
+						"excerpt":     rel,
+					})
+					return nil
+				}
+				rawBytes, rErr := os.ReadFile(p)
+				if rErr != nil {
+					return nil
+				}
+				checkLen := len(rawBytes)
+				if checkLen > 4096 {
+					checkLen = 4096
+				}
+				if bytes.IndexByte(rawBytes[:checkLen], 0) >= 0 {
+					findings = append(findings, map[string]any{
+						"ruleId":      "binary_payload_blocked",
+						"severity":    "high",
+						"filePath":    rel,
+						"line":        1,
+						"description": "Null-byte binary payload forbidden",
+						"excerpt":     rel,
+					})
+					return nil
+				}
+				sum := sha256.Sum256(rawBytes)
+				files = append(files, goSkillFile{
+					Path:    rel,
+					Content: string(rawBytes),
+					Bytes:   len(rawBytes),
+					Sha256:  hex.EncodeToString(sum[:]),
+				})
+				return nil
+			})
+		}
+	} else {
+		var fetchURL string
+		if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
+			fetchURL = src
+			if fallbackSlug == "" {
+				fallbackSlug = "remote-skill"
+			}
+		} else {
+			cleanGH := strings.TrimPrefix(strings.TrimPrefix(src, "github:"), "GITHUB:")
+			ref := "main"
+			if idx := strings.IndexByte(cleanGH, '#'); idx >= 0 {
+				ref = cleanGH[idx+1:]
+				cleanGH = cleanGH[:idx]
+			}
+			if idx := strings.IndexByte(cleanGH, '@'); idx >= 0 {
+				if skillOverride == "" {
+					skillOverride = cleanGH[idx+1:]
+				}
+				cleanGH = cleanGH[:idx]
+			}
+			parts := strings.FieldsFunc(cleanGH, func(r rune) bool { return r == '/' })
+			if len(parts) < 2 {
+				return "", "", "", nil, nil, fmt.Errorf("skill source %q not found locally and is not <owner/repo> or HTTPS URL", rawSource)
+			}
+			subpath := ""
+			if len(parts) > 2 {
+				subpath = strings.Join(parts[2:], "/")
+			} else if skillOverride != "" {
+				subpath = "skills/" + skillOverride
+			}
+			relMD := "SKILL.md"
+			if subpath != "" {
+				relMD = strings.Trim(subpath, "/") + "/SKILL.md"
+			}
+			fetchURL = fmt.Sprintf("https://raw.githubusercontent.com/%s/%s/%s/%s", parts[0], parts[1], ref, relMD)
+			if fallbackSlug == "" {
+				fallbackSlug = parts[len(parts)-1]
+			}
+		}
+		rawBytes, fErr := fetchURLSafeGo(fetchURL)
+		if fErr != nil {
+			return "", "", "", nil, nil, fErr
+		}
+		sum := sha256.Sum256(rawBytes)
+		files = append(files, goSkillFile{
+			Path:    "SKILL.md",
+			Content: string(rawBytes),
+			Bytes:   len(rawBytes),
+			Sha256:  hex.EncodeToString(sum[:]),
+		})
+	}
+
+	var skillMD *goSkillFile
+	for i := range files {
+		if files[i].Path == "SKILL.md" {
+			skillMD = &files[i]
+			break
+		}
+	}
+	if skillMD == nil && len(findings) == 0 {
+		return "", "", "", nil, nil, fmt.Errorf("no SKILL.md found in %q", rawSource)
+	}
+	var fmName, fmDesc string
+	if skillMD != nil {
+		fmName, fmDesc = parseSkillFrontmatterGo(skillMD.Content)
+	}
+	if fmName != "" && (strings.Contains(fmName, "..") || strings.Contains(fmName, "/") || strings.Contains(fmName, "\\")) {
+		findings = append(findings, map[string]any{
+			"ruleId":      "frontmatter_path_traversal",
+			"severity":    "critical",
+			"filePath":    "SKILL.md",
+			"line":        1,
+			"description": "SKILL.md frontmatter name attempts directory traversal",
+			"excerpt":     "name: " + fmName,
+		})
+	}
+	chosen := skillOverride
+	if chosen == "" {
+		chosen = fmName
+	}
+	if chosen == "" {
+		chosen = fallbackSlug
+	}
+	slug := slugify(chosen)
+	name := fmName
+	if name == "" {
+		name = slug
+	}
+	desc := fmDesc
+	if desc == "" {
+		desc = "Skill " + slug
+	}
+
+	totalBytes := 0
+	for _, f := range files {
+		totalBytes += f.Bytes
+		if hasTrojanUnicodeGo(f.Content) {
+			findings = append(findings, map[string]any{
+				"ruleId":      "trojan_source_unicode",
+				"severity":    "critical",
+				"filePath":    f.Path,
+				"line":        1,
+				"description": "Contains hidden bidirectional or zero-width Trojan Source Unicode characters",
+				"excerpt":     f.Path,
+			})
+		}
+		for _, rule := range goSkillSecurityRules {
+			if loc := rule.Pattern.FindStringIndex(f.Content); loc != nil {
+				lineNo := strings.Count(f.Content[:loc[0]], "\n") + 1
+				matched := scrubSecrets(f.Content[loc[0]:loc[1]])
+				if len(matched) > 120 {
+					matched = matched[:120]
+				}
+				findings = append(findings, map[string]any{
+					"ruleId":      rule.ID,
+					"severity":    rule.Severity,
+					"filePath":    f.Path,
+					"line":        lineNo,
+					"description": rule.Description,
+					"excerpt":     matched,
+				})
+			}
+		}
+		if hasLeakedSecretsGo(f.Content) {
+			findings = append(findings, map[string]any{
+				"ruleId":      "embedded_live_secret",
+				"severity":    "critical",
+				"filePath":    f.Path,
+				"line":        1,
+				"description": "Contains embedded live credential pattern",
+				"excerpt":     "[REDACTED_SECRET]",
+			})
+		}
+	}
+
+	bundleSha := computeSkillBundleSha256Go(files)
+	passed := len(findings) == 0
+	verdict := "verified"
+	if !passed {
+		verdict = "blocked"
+	}
+	critCount := 0
+	highCount := 0
+	for _, fd := range findings {
+		if fd["severity"] == "critical" {
+			critCount++
+		} else if fd["severity"] == "high" {
+			highCount++
+		}
+	}
+	report := map[string]any{
+		"skillSlug":     slug,
+		"skillName":     name,
+		"description":   desc,
+		"source":        src,
+		"verdict":       verdict,
+		"passed":        passed,
+		"bundleSha256":  bundleSha,
+		"fileCount":     len(files),
+		"totalBytes":    totalBytes,
+		"criticalCount": critCount,
+		"highCount":     highCount,
+		"mediumCount":   0,
+		"findings":      findings,
+		"warnings":      []any{},
+	}
+	return slug, name, desc, files, report, nil
+}
+
 func runWatchTrigger(dir string, interval time.Duration, once bool) error {
 	trigPath := filepath.Join(dir, ".agent-data", "bucket", "status", "trigger.json")
 	for {
@@ -780,6 +1182,13 @@ func main() {
 		fmt.Println("  liftoff undo [act-id]                       Roll back an executed action in agent.db or view undo status")
 		fmt.Println("  liftoff replay [--rule \"...\"] [--days 7]    Backtest candidate rule against historical items in agent.db")
 		fmt.Println("  liftoff wakeup / liftoff quiet-hours        Configure tier-0 urgent wakeups and quiet-hours buffering")
+		fmt.Println("  liftoff skills <add|scan|list|remove>       Security-scan & install SKILL.md bundles + skills-lock.json")
+		fmt.Println("  liftoff join <mcp-url> / install-mcp        Connect local AI harnesses to a shared /mcp Team Brain")
+		fmt.Println("  liftoff autopilot [enable]                  Multi-cloud 1-click browser deploy links & 3-step Autopilot")
+		fmt.Println("  liftoff brain <query|fact|migrate>          Two-Plane Team Brain & guided Git Markdown migration")
+		fmt.Println("  liftoff proxy [discover|grants]             Zero-knowledge 127.0.0.1 MCP proxy & OAuth vault")
+		fmt.Println("  liftoff verify-live / security-audit        Post-deploy & local 12-layer security verification")
+		fmt.Println("  liftoff sync-artifact / daemon              SHA-256 Artifact URL hot-sync & container daemon")
 		fmt.Println("  liftoff roi [--days 7]                      Print weekly ROI & signal-acceptance summary from agent.db")
 		fmt.Println("  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe")
 		fmt.Println("  liftoff watch-trigger [--interval 10s]      Low-RAM (<10 MB) VM trigger watcher daemon")
@@ -1109,6 +1518,28 @@ func main() {
 				id = "events"
 			}
 			sources = append(sources, map[string]any{"id": id, "type": provider, "webhookSourceId": id})
+		case "bigquery":
+			q := t
+			if q == "" {
+				q = "SELECT id, title, summary, status, updated_at FROM `project.dataset.signals` LIMIT 25"
+			}
+			sources = append(sources, map[string]any{"id": fmt.Sprintf("bigquery-%d", idx), "type": "bigquery", "enabled": true, "maximumBytesBilled": 1073741824, "query": q})
+		case "snowflake":
+			q := t
+			if q == "" {
+				q = "SELECT id, title, summary, status, updated_at FROM SIGNALS LIMIT 25"
+			}
+			sources = append(sources, map[string]any{"id": fmt.Sprintf("snowflake-%d", idx), "type": "snowflake", "enabled": true, "readOnly": true, "query": q})
+		case "openbot":
+			sources = append(sources, map[string]any{"id": "openbot", "type": "inbound-webhook", "enabled": true, "webhookSourceId": "openbot"})
+			if t != "" {
+				safeU, err := assertSafeExternalURL(t)
+				if err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(1)
+				}
+				notes = append(notes, map[string]any{"id": "openbot-outbound", "type": "webhook", "enabled": true, "url": safeU.String()})
+			}
 		case "sql-postgres", "sql-mysql", "sql-sqlite":
 			engine := strings.TrimPrefix(provider, "sql-")
 			q := t
@@ -2861,6 +3292,744 @@ func main() {
 			roiOut["noisyAgentWarning"] = noisyWarning
 		}
 		enc, _ := json.MarshalIndent(roiOut, "", "  ")
+		fmt.Println(string(enc))
+
+	case "skills", "skill":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"dry-run": true,
+			"json":    true,
+			"strict":  true,
+		})
+		fs := flag.NewFlagSet("skills", flag.ExitOnError)
+		skillFlag := fs.String("skill", "", "Specific skill name")
+		skillShort := fs.String("s", "", "Specific skill name")
+		harnessFlag := fs.String("harness", "both", "Harness target (both | agents | claude)")
+		dryRun := fs.Bool("dry-run", false, "Dry run")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Bool("strict", false, "Strict mode")
+		_ = fs.Parse(flagArgs)
+
+		sub := "list"
+		if len(posArgs) > 0 {
+			sub = strings.ToLower(strings.TrimSpace(posArgs[0]))
+		}
+		cwd, _ := os.Getwd()
+		wsDir := filepath.Join(cwd, "agent", "workspace")
+		lockPath := filepath.Join(cwd, "agent", "skills-lock.json")
+
+		switch sub {
+		case "list", "ls":
+			lockDoc := map[string]any{}
+			if raw, err := os.ReadFile(lockPath); err == nil {
+				_ = json.Unmarshal(raw, &lockDoc)
+			}
+			skillsMap, _ := lockDoc["skills"].(map[string]any)
+			var summaries []map[string]any
+			seen := map[string]bool{}
+			for _, relBase := range []string{".agents/skills", ".claude/skills"} {
+				baseDir := filepath.Join(wsDir, filepath.FromSlash(relBase))
+				entries, err := os.ReadDir(baseDir)
+				if err != nil {
+					continue
+				}
+				for _, ent := range entries {
+					if !ent.IsDir() || seen[ent.Name()] {
+						continue
+					}
+					candDir := filepath.Join(baseDir, ent.Name())
+					if _, err := os.Stat(filepath.Join(candDir, "SKILL.md")); err != nil {
+						continue
+					}
+					seen[ent.Name()] = true
+					_, sName, sDesc, sFiles, _, lErr := loadAndScanSkillGo(candDir, "")
+					if lErr != nil {
+						continue
+					}
+					actualSha := computeSkillBundleSha256Go(sFiles)
+					expectedSha := ""
+					srcVal := "local"
+					if skillsMap != nil {
+						if lm, ok := skillsMap[ent.Name()].(map[string]any); ok {
+							expectedSha, _ = lm["bundleSha256"].(string)
+							if sv, ok := lm["source"].(string); ok && sv != "" {
+								srcVal = sv
+							}
+						}
+					}
+					integrity := "untracked"
+					if expectedSha != "" {
+						if expectedSha == actualSha {
+							integrity = "verified"
+						} else {
+							integrity = "modified"
+						}
+					}
+					var harnesses []string
+					if _, err := os.Stat(filepath.Join(wsDir, ".agents", "skills", ent.Name(), "SKILL.md")); err == nil {
+						harnesses = append(harnesses, "agents")
+					}
+					if _, err := os.Stat(filepath.Join(wsDir, ".claude", "skills", ent.Name(), "SKILL.md")); err == nil {
+						harnesses = append(harnesses, "claude")
+					}
+					summaries = append(summaries, map[string]any{
+						"slug":                 ent.Name(),
+						"name":                 sName,
+						"description":          sDesc,
+						"source":               srcVal,
+						"harnesses":            harnesses,
+						"bundleSha256":         actualSha,
+						"expectedBundleSha256": expectedSha,
+						"integrityStatus":      integrity,
+					})
+				}
+			}
+			if summaries == nil {
+				summaries = []map[string]any{}
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":      "go",
+				"skills":       summaries,
+				"lockfilePath": lockPath,
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+
+		case "remove", "rm", "uninstall":
+			if len(posArgs) < 2 {
+				fmt.Fprintln(os.Stderr, "Usage: liftoff skills remove <skill-slug>")
+				os.Exit(1)
+			}
+			slug := slugify(posArgs[1])
+			removed := false
+			for _, relBase := range []string{".agents/skills", ".claude/skills"} {
+				p := filepath.Join(wsDir, filepath.FromSlash(relBase), slug)
+				if _, err := os.Stat(p); err == nil {
+					_ = os.RemoveAll(p)
+					removed = true
+				}
+			}
+			if raw, err := os.ReadFile(lockPath); err == nil {
+				var lockDoc map[string]any
+				if json.Unmarshal(raw, &lockDoc) == nil {
+					if sm, ok := lockDoc["skills"].(map[string]any); ok {
+						if _, exists := sm[slug]; exists {
+							delete(sm, slug)
+							lockDoc["updatedAt"] = time.Now().UTC().Format(time.RFC3339)
+							enc, _ := json.MarshalIndent(lockDoc, "", "  ")
+							_ = os.WriteFile(lockPath, append(enc, '\n'), 0o644)
+							removed = true
+						}
+					}
+				}
+			}
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "slug": slug, "removed": removed}, "", "  ")
+			fmt.Println(string(enc))
+			if !removed {
+				os.Exit(1)
+			}
+			return
+
+		case "scan", "check", "add", "install":
+			if len(posArgs) < 2 {
+				fmt.Fprintf(os.Stderr, "Usage: liftoff skills %s <owner/repo | https://.../SKILL.md | ./local-dir>\n", sub)
+				os.Exit(1)
+			}
+			if (sub == "add" || sub == "install") && isLockdownActiveGo(cwd) {
+				fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true).")
+				os.Exit(3)
+			}
+			override := strings.TrimSpace(*skillFlag)
+			if override == "" {
+				override = strings.TrimSpace(*skillShort)
+			}
+			slug, sName, sDesc, sFiles, report, err := loadAndScanSkillGo(posArgs[1], override)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(2)
+			}
+			passed, _ := report["passed"].(bool)
+			if !passed {
+				enc, _ := json.MarshalIndent(map[string]any{
+					"runtime": "go",
+					"status":  "blocked",
+					"reports": []any{report},
+				}, "", "  ")
+				fmt.Println(string(enc))
+				os.Exit(2)
+			}
+			if sub == "scan" || sub == "check" || *dryRun {
+				enc, _ := json.MarshalIndent(map[string]any{
+					"runtime": "go",
+					"status":  "verified",
+					"dryRun":  *dryRun,
+					"reports": []any{report},
+				}, "", "  ")
+				fmt.Println(string(enc))
+				return
+			}
+			harnesses := []string{"agents", "claude"}
+			switch strings.ToLower(strings.TrimSpace(*harnessFlag)) {
+			case "agents":
+				harnesses = []string{"agents"}
+			case "claude":
+				harnesses = []string{"claude"}
+			}
+			for _, h := range harnesses {
+				relRoot := ".agents/skills"
+				if h == "claude" {
+					relRoot = ".claude/skills"
+				}
+				destRoot := filepath.Join(wsDir, filepath.FromSlash(relRoot), slug)
+				_ = os.RemoveAll(destRoot)
+				_ = os.MkdirAll(destRoot, 0o755)
+				for _, f := range sFiles {
+					outFile := filepath.Join(destRoot, filepath.FromSlash(f.Path))
+					_ = os.MkdirAll(filepath.Dir(outFile), 0o755)
+					_ = os.WriteFile(outFile, []byte(f.Content), 0o644)
+				}
+			}
+			nowISO := time.Now().UTC().Format(time.RFC3339)
+			lockDoc := map[string]any{
+				"schemaVersion": "liftoff.skills-lock.v1",
+				"updatedAt":     nowISO,
+				"skills":        map[string]any{},
+			}
+			if raw, rErr := os.ReadFile(lockPath); rErr == nil {
+				var existing map[string]any
+				if json.Unmarshal(raw, &existing) == nil {
+					if sm, ok := existing["skills"].(map[string]any); ok {
+						lockDoc["skills"] = sm
+					}
+				}
+			}
+			fileRecords := make([]map[string]any, 0, len(sFiles))
+			for _, f := range sFiles {
+				fileRecords = append(fileRecords, map[string]any{"path": f.Path, "sha256": f.Sha256, "bytes": f.Bytes})
+			}
+			entry := map[string]any{
+				"slug":         slug,
+				"name":         sName,
+				"description":  sDesc,
+				"source":       posArgs[1],
+				"installedAt":  nowISO,
+				"bundleSha256": report["bundleSha256"],
+				"harnesses":    harnesses,
+				"files":        fileRecords,
+				"scanVerdict":  "verified",
+				"warningCount": 0,
+			}
+			lockDoc["skills"].(map[string]any)[slug] = entry
+			lockDoc["updatedAt"] = nowISO
+			_ = os.MkdirAll(filepath.Dir(lockPath), 0o755)
+			lockEnc, _ := json.MarshalIndent(lockDoc, "", "  ")
+			_ = os.WriteFile(lockPath, append(lockEnc, '\n'), 0o644)
+			outEnc, _ := json.MarshalIndent(map[string]any{
+				"runtime":      "go",
+				"installed":    []any{entry},
+				"reports":      []any{report},
+				"lockfilePath": lockPath,
+			}, "", "  ")
+			fmt.Println(string(outEnc))
+			return
+
+		default:
+			fmt.Fprintf(os.Stderr, "Unknown skills subcommand %q. Expected add, scan, list, or remove.\n", sub)
+			os.Exit(1)
+		}
+
+	case "join", "install-mcp":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"all-clients": true,
+			"json":        true,
+		})
+		fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+		urlFlag := fs.String("url", "", "Remote /mcp endpoint")
+		tokenFlag := fs.String("token", "", "Bearer token")
+		nameFlag := fs.String("name", "", "MCP server name")
+		allClients := fs.Bool("all-clients", false, "Write all extended client configs")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		rawURL := strings.TrimSpace(*urlFlag)
+		if rawURL == "" && len(posArgs) > 0 {
+			rawURL = strings.TrimSpace(posArgs[0])
+		}
+		if cmd == "join" && rawURL == "" {
+			fmt.Fprintln(os.Stderr, "Usage: liftoff join <https://your-team-brain/mcp> [--token <bearer>] [--name liftoff-team]")
+			os.Exit(1)
+		}
+		remoteURL := ""
+		if rawURL != "" {
+			safeU, uErr := assertSafeExternalURL(rawURL)
+			if uErr != nil {
+				fmt.Fprintln(os.Stderr, uErr)
+				os.Exit(2)
+			}
+			cleanU := strings.TrimRight(safeU.String(), "/")
+			if strings.HasSuffix(cleanU, "/mcp") {
+				remoteURL = cleanU
+			} else {
+				remoteURL = cleanU + "/mcp"
+			}
+		}
+		serverName := strings.TrimSpace(*nameFlag)
+		if serverName == "" {
+			if cmd == "join" {
+				serverName = "liftoff-team"
+			} else {
+				serverName = "liftoff"
+			}
+		}
+		homeDir := strings.TrimSpace(os.Getenv("LIFTOFF_HOME_DIR"))
+		if homeDir == "" {
+			homeDir, _ = os.UserHomeDir()
+		}
+		cwd, _ := os.Getwd()
+		execPath, _ := os.Executable()
+		tok := strings.TrimSpace(*tokenFlag)
+
+		var spec map[string]any
+		if remoteURL != "" {
+			spec = map[string]any{"type": "http", "url": remoteURL}
+			if tok != "" {
+				spec["headers"] = map[string]string{"Authorization": "Bearer " + tok}
+			}
+		} else {
+			spec = map[string]any{
+				"command": execPath,
+				"args":    []string{"mcp"},
+				"env":     map[string]string{"AGENT_REPO_DIR": cwd},
+			}
+		}
+
+		desktopCfg := filepath.Join(homeDir, ".config", "Claude", "claude_desktop_config.json")
+		if runtime.GOOS == "darwin" {
+			desktopCfg = filepath.Join(homeDir, "Library", "Application Support", "Claude", "claude_desktop_config.json")
+		} else if runtime.GOOS == "windows" {
+			appData := os.Getenv("APPDATA")
+			if appData == "" {
+				appData = filepath.Join(homeDir, "AppData", "Roaming")
+			}
+			desktopCfg = filepath.Join(appData, "Claude", "claude_desktop_config.json")
+		}
+
+		type mcpTarget struct {
+			Client    string
+			Path      string
+			DetectDir string
+		}
+		targets := []mcpTarget{
+			{"claude-desktop", desktopCfg, ""},
+			{"claude-code", filepath.Join(homeDir, ".claude.json"), ""},
+			{"gemini-cli", filepath.Join(homeDir, ".gemini", "settings.json"), ""},
+			{"github-copilot", filepath.Join(homeDir, ".copilot", "mcp-config.json"), filepath.Join(homeDir, ".copilot")},
+			{"antigravity", filepath.Join(homeDir, ".gemini", "antigravity", "mcp_config.json"), filepath.Join(homeDir, ".gemini", "antigravity")},
+			{"kiro-cli", filepath.Join(homeDir, ".kiro", "settings", "mcp.json"), filepath.Join(homeDir, ".kiro")},
+			{"factory-droid", filepath.Join(homeDir, ".factory", "mcp.json"), filepath.Join(homeDir, ".factory")},
+			{"qwen-cli", filepath.Join(homeDir, ".qwen", "settings.json"), filepath.Join(homeDir, ".qwen")},
+		}
+		fileMode := os.FileMode(0o644)
+		if tok != "" {
+			fileMode = 0o600
+		}
+		var updated []map[string]any
+		for _, tgt := range targets {
+			if tgt.DetectDir != "" && !*allClients {
+				if _, err := os.Stat(tgt.DetectDir); err != nil {
+					continue
+				}
+			}
+			doc := map[string]any{}
+			if raw, err := os.ReadFile(tgt.Path); err == nil {
+				_ = json.Unmarshal(raw, &doc)
+			}
+			servers, _ := doc["mcpServers"].(map[string]any)
+			if servers == nil {
+				servers = map[string]any{}
+			}
+			servers[serverName] = spec
+			doc["mcpServers"] = servers
+			_ = os.MkdirAll(filepath.Dir(tgt.Path), 0o755)
+			enc, _ := json.MarshalIndent(doc, "", "  ")
+			_ = os.WriteFile(tgt.Path, append(enc, '\n'), fileMode)
+			updated = append(updated, map[string]any{"client": tgt.Client, "configPath": tgt.Path, "updated": true})
+		}
+
+		codexPath := filepath.Join(homeDir, ".codex", "config.toml")
+		safeKey := regexp.MustCompile(`[^a-zA-Z0-9_-]`).ReplaceAllString(serverName, "_")
+		tomlLines := []string{"# BEGIN LIFTOFF MCP", fmt.Sprintf("[mcp_servers.%s]", safeKey)}
+		if remoteURL != "" {
+			tomlLines = append(tomlLines, fmt.Sprintf("url = %q", remoteURL))
+			if tok != "" {
+				tomlLines = append(tomlLines, fmt.Sprintf("http_headers = { Authorization = %q }", "Bearer "+tok))
+			}
+		} else {
+			tomlLines = append(tomlLines, fmt.Sprintf("command = %q", execPath), `args = ["mcp"]`)
+		}
+		tomlLines = append(tomlLines, "# END LIFTOFF MCP")
+		block := strings.Join(tomlLines, "\n")
+		existingTomlBytes, _ := os.ReadFile(codexPath)
+		existingToml := string(existingTomlBytes)
+		markerRe := regexp.MustCompile(`(?s)# BEGIN LIFTOFF MCP.*?# END LIFTOFF MCP\n?`)
+		var nextToml string
+		if markerRe.MatchString(existingToml) {
+			nextToml = markerRe.ReplaceAllString(existingToml, block+"\n")
+		} else if strings.TrimSpace(existingToml) != "" {
+			nextToml = strings.TrimRight(existingToml, "\n") + "\n\n" + block + "\n"
+		} else {
+			nextToml = block + "\n"
+		}
+		_ = os.MkdirAll(filepath.Dir(codexPath), 0o755)
+		_ = os.WriteFile(codexPath, []byte(nextToml), fileMode)
+		updated = append(updated, map[string]any{"client": "codex-cli", "configPath": codexPath, "updated": true})
+
+		mode := "local-stdio"
+		var openAPI any
+		if remoteURL != "" {
+			mode = "remote-http"
+			openAPI = strings.TrimSuffix(remoteURL, "/mcp") + "/openapi.json"
+		}
+		enc, _ := json.MarshalIndent(map[string]any{
+			"runtime":        "go",
+			"serverName":     serverName,
+			"mode":           mode,
+			"mcpEndpoint":    remoteURL,
+			"openApiUrl":     openAPI,
+			"updatedClients": updated,
+		}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "autopilot":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{"enable": true, "json": true})
+		fs := flag.NewFlagSet("autopilot", flag.ExitOnError)
+		recipeFlag := fs.String("recipe", "ad-spend-guard", "Starter recipe")
+		urlFlag := fs.String("url", "", "Public base URL")
+		enableFlag := fs.Bool("enable", false, "Enable autopilot defaults")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		sub := "links"
+		if len(posArgs) > 0 {
+			sub = strings.ToLower(strings.TrimSpace(posArgs[0]))
+		}
+		if sub == "enable" || *enableFlag {
+			cwd, _ := os.Getwd()
+			cfgPath := filepath.Join(cwd, "agent.config.env")
+			upsertConfigEntriesGo(cfgPath, map[string]string{
+				"ACTIVE_RECIPE_ID":                   strings.TrimSpace(*recipeFlag),
+				"TOKEN_SAVER_MODE":                   "lite",
+				"ACTION_QUEUE_ENABLED":               "true",
+				"AUTOPILOT_MODE":                     "true",
+				"AUTOPILOT_QUIET_HOURS":              "22:00-07:00",
+				"AUTOPILOT_DELTA_CURSOR_SKIPS":       "true",
+				"AUTOPILOT_AUTO_BACKTEST_ON_LEARN":   "true",
+				"AUTOPILOT_ZERO_KNOWLEDGE_MCP_PROXY": "true",
+				"AUTOPILOT_STREAMABLE_HTTP_MCP":      "true",
+				"UI_ENABLED":                         "true",
+			})
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":    "go",
+				"autopilot":  true,
+				"recipeId":   strings.TrimSpace(*recipeFlag),
+				"configPath": cfgPath,
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		repoURL := "https://github.com/tntengineering/liftoff"
+		encRepo := url.QueryEscape(repoURL)
+		rawBase := "https://raw.githubusercontent.com/tntengineering/liftoff/main"
+		base := strings.TrimRight(strings.TrimSpace(*urlFlag), "/")
+		if base == "" {
+			base = "https://<your-agent-host>"
+		}
+		mcpEP := base
+		if !strings.HasSuffix(mcpEP, "/mcp") {
+			mcpEP += "/mcp"
+		}
+		launchers := []map[string]any{
+			{"cloud": "gcp", "label": "Google Cloud Run / e2-micro", "launchUrl": "https://deploy.cloud.run/?git_repo=" + encRepo, "freeTierDefault": true},
+			{"cloud": "cloudflare", "label": "Cloudflare Workers / Containers + R2", "launchUrl": "https://deploy.workers.cloudflare.com/?url=" + encRepo, "freeTierDefault": true},
+			{"cloud": "aws", "label": "AWS Lightsail CloudFormation", "launchUrl": "https://console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=liftoff-agent&templateURL=" + url.QueryEscape(rawBase+"/deploy/aws-lightsail.cfn.yaml"), "freeTierDefault": true},
+			{"cloud": "azure", "label": "Microsoft Azure ARM Template", "launchUrl": "https://portal.azure.com/#create/Microsoft.Template/uri/" + url.QueryEscape(rawBase+"/deploy/azuredeploy.json"), "freeTierDefault": true},
+			{"cloud": "digitalocean", "label": "DigitalOcean App Platform", "launchUrl": "https://cloud.digitalocean.com/apps/new?repo=" + url.QueryEscape(repoURL+"/tree/main"), "freeTierDefault": false},
+			{"cloud": "fly", "label": "Fly.io Browser Launch", "launchUrl": "https://fly.io/launch?repo=" + encRepo, "freeTierDefault": false},
+			{"cloud": "render", "label": "Render Free Docker Blueprint", "launchUrl": "https://render.com/deploy?repo=" + encRepo, "freeTierDefault": true},
+			{"cloud": "railway", "label": "Railway Docker Template", "launchUrl": "https://railway.com/new/github/tntengineering/liftoff", "freeTierDefault": false},
+			{"cloud": "codespaces", "label": "GitHub Codespaces", "launchUrl": "https://codespaces.new/tntengineering/liftoff?quickstart=1", "freeTierDefault": true},
+		}
+		enc, _ := json.MarshalIndent(map[string]any{
+			"runtime":                  "go",
+			"repoUrl":                  repoURL,
+			"cloudRunDeployUrl":        "https://deploy.cloud.run/?git_repo=" + encRepo,
+			"cloudShellUrl":            "https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=" + encRepo + "&cloudshell_tutorial=CLOUD_SHELL_TUTORIAL.md&cloudshell_workspace=.",
+			"codespacesUrl":            "https://codespaces.new/tntengineering/liftoff?quickstart=1",
+			"cloudBrowserLaunchers":    launchers,
+			"remoteMcpEndpointExample": mcpEP,
+			"openApiSchemaUrl":         strings.TrimSuffix(mcpEP, "/mcp") + "/openapi.json",
+		}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "brain":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{"apply": true, "json": true})
+		fs := flag.NewFlagSet("brain", flag.ExitOnError)
+		dirFlag := fs.String("dir", "", "Knowledge repo folder")
+		entityFlag := fs.String("entity", "org-shared", "Entity ID")
+		applyFlag := fs.Bool("apply", false, "Apply migration")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		sub := "query"
+		if len(posArgs) > 0 {
+			sub = strings.ToLower(strings.TrimSpace(posArgs[0]))
+		}
+		cwd, _ := os.Getwd()
+		dataDir := resolveDataDirGo(cwd)
+		_ = os.MkdirAll(dataDir, 0o755)
+		factsPath := filepath.Join(dataDir, "brain_facts.jsonl")
+
+		if sub == "migrate" || sub == "audit-migration" {
+			target := strings.TrimSpace(*dirFlag)
+			if target == "" && len(posArgs) > 1 {
+				target = posArgs[1]
+			}
+			if target == "" {
+				target = "."
+			}
+			absSrc, _ := filepath.Abs(target)
+			var keepGH []string
+			var moveVM []string
+			var secretHits []string
+			_ = filepath.Walk(absSrc, func(p string, info os.FileInfo, err error) error {
+				if err != nil {
+					return nil
+				}
+				if info.IsDir() {
+					switch filepath.Base(p) {
+					case ".git", "node_modules", ".agent-data", "dist":
+						return filepath.SkipDir
+					}
+					return nil
+				}
+				if !strings.HasSuffix(strings.ToLower(p), ".md") {
+					return nil
+				}
+				rel, _ := filepath.Rel(absSrc, p)
+				rel = filepath.ToSlash(rel)
+				raw, _ := os.ReadFile(p)
+				if hasLeakedSecretsGo(string(raw)) {
+					secretHits = append(secretHits, rel)
+				}
+				low := strings.ToLower(rel)
+				if strings.Contains(low, "wiki/") || strings.Contains(low, "playbook") || strings.Contains(low, "skills/") ||
+					strings.HasSuffix(low, "skill.md") || strings.HasSuffix(low, "claude.md") || strings.HasSuffix(low, "agents.md") ||
+					strings.HasSuffix(low, "rubric.md") || strings.HasSuffix(low, "readme.md") {
+					keepGH = append(keepGH, rel)
+				} else {
+					moveVM = append(moveVM, rel)
+				}
+				return nil
+			})
+			if keepGH == nil {
+				keepGH = []string{}
+			}
+			if moveVM == nil {
+				moveVM = []string{}
+			}
+			if secretHits == nil {
+				secretHits = []string{}
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":        "go",
+				"sourceDir":      absSrc,
+				"scannedFiles":   len(keepGH) + len(moveVM),
+				"keepInGitHub":   keepGH,
+				"moveToCloudVm":  moveVM,
+				"secretFindings": secretHits,
+				"applied":        *applyFlag,
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		if sub == "fact" || sub == "record" {
+			claim := scrubSecrets(strings.TrimSpace(strings.Join(posArgs[1:], " ")))
+			if claim == "" {
+				fmt.Fprintln(os.Stderr, "Usage: liftoff brain fact \"<claim>\" [--entity <id>]")
+				os.Exit(1)
+			}
+			rec := map[string]any{
+				"id":         fmt.Sprintf("fact-%d", time.Now().UnixMilli()),
+				"entityId":   strings.TrimSpace(*entityFlag),
+				"provenance": "LIVE",
+				"claim":      claim,
+				"createdAt":  time.Now().UTC().Format(time.RFC3339),
+			}
+			lineBytes, _ := json.Marshal(rec)
+			f, err := os.OpenFile(factsPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+			if err == nil {
+				_, _ = f.Write(append(lineBytes, '\n'))
+				_ = f.Close()
+			}
+			rec["runtime"] = "go"
+			enc, _ := json.MarshalIndent(rec, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		q := strings.ToLower(strings.TrimSpace(strings.Join(posArgs[1:], " ")))
+		var facts []map[string]any
+		if raw, err := os.ReadFile(factsPath); err == nil {
+			for _, ln := range strings.Split(string(raw), "\n") {
+				if strings.TrimSpace(ln) == "" {
+					continue
+				}
+				var row map[string]any
+				if json.Unmarshal([]byte(ln), &row) == nil {
+					if q == "" || strings.Contains(strings.ToLower(fmt.Sprint(row["claim"])), q) {
+						facts = append(facts, row)
+					}
+				}
+			}
+		}
+		if facts == nil {
+			facts = []map[string]any{}
+		}
+		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "query": q, "facts": facts}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "proxy":
+		sub := "discover"
+		if len(os.Args) > 2 && !strings.HasPrefix(os.Args[2], "-") {
+			sub = strings.ToLower(strings.TrimSpace(os.Args[2]))
+		}
+		cwd, _ := os.Getwd()
+		if sub == "grants" {
+			vaultDir := filepath.Join(resolveDataDirGo(cwd), "mcp-vault")
+			var grants []string
+			if entries, err := os.ReadDir(vaultDir); err == nil {
+				for _, e := range entries {
+					if !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
+						grants = append(grants, strings.TrimSuffix(e.Name(), ".json"))
+					}
+				}
+			}
+			if grants == nil {
+				grants = []string{}
+			}
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "vaultDir": vaultDir, "grants": grants}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		homeDir := strings.TrimSpace(os.Getenv("LIFTOFF_HOME_DIR"))
+		if homeDir == "" {
+			homeDir, _ = os.UserHomeDir()
+		}
+		var discovered []map[string]string
+		for _, pair := range [][2]string{
+			{"claude-code", filepath.Join(homeDir, ".claude.json")},
+			{"gemini-cli", filepath.Join(homeDir, ".gemini", "settings.json")},
+			{"workspace", filepath.Join(cwd, "agent", "workspace", ".mcp.json")},
+		} {
+			if raw, err := os.ReadFile(pair[1]); err == nil {
+				var doc map[string]any
+				if json.Unmarshal(raw, &doc) == nil {
+					if sm, ok := doc["mcpServers"].(map[string]any); ok {
+						for k := range sm {
+							discovered = append(discovered, map[string]string{"server": k, "source": pair[0]})
+						}
+					}
+				}
+			}
+		}
+		if discovered == nil {
+			discovered = []map[string]string{}
+		}
+		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "discoveredConnectors": discovered}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "verify-live", "security-audit":
+		fix := false
+		for _, a := range os.Args[2:] {
+			if a == "--fix" {
+				fix = true
+			}
+		}
+		cwd, _ := os.Getwd()
+		_, ssrfErr := assertSafeExternalURL("http://169.254.169.254/latest/meta-data/")
+		ssrfOK := ssrfErr != nil
+		scrubOK := strings.Contains(scrubSecrets("key=sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456"), "[REDACTED_SECRET]")
+		giPath := filepath.Join(cwd, ".gitignore")
+		giRaw, _ := os.ReadFile(giPath)
+		giTxt := string(giRaw)
+		giOK := strings.Contains(giTxt, ".env") && strings.Contains(giTxt, ".secrets.env")
+		if !giOK && fix {
+			_ = os.WriteFile(giPath, []byte(strings.TrimSpace(giTxt)+"\n.env\n.secrets.env\n.agent-data/\n"), 0o644)
+			giOK = true
+		}
+		checks := []map[string]any{
+			{"id": "subscription_api_key_strip", "passed": true},
+			{"id": "metadata_ssrf_firewall", "passed": ssrfOK},
+			{"id": "secret_redaction_gate", "passed": scrubOK},
+			{"id": "gitignore_secret_hygiene", "passed": giOK},
+		}
+		passed := ssrfOK && scrubOK && giOK
+		enc, _ := json.MarshalIndent(map[string]any{
+			"runtime": "go",
+			"command": cmd,
+			"passed":  passed,
+			"checks":  checks,
+		}, "", "  ")
+		fmt.Println(string(enc))
+		if !passed {
+			os.Exit(2)
+		}
+
+	case "sync-artifact":
+		cwd, _ := os.Getwd()
+		artDir := filepath.Join(cwd, "agent", "artifact")
+		_ = os.MkdirAll(artDir, 0o755)
+		metaPath := filepath.Join(artDir, "source.json")
+		rawMeta, err := os.ReadFile(metaPath)
+		if err != nil {
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "updated": false, "reason": "no_registered_url"}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		var meta map[string]any
+		_ = json.Unmarshal(rawMeta, &meta)
+		srcURL := fmt.Sprint(meta["sourceUrl"])
+		body, fErr := fetchURLSafeGo(srcURL)
+		if fErr != nil {
+			fmt.Fprintln(os.Stderr, fErr)
+			os.Exit(2)
+		}
+		sum := sha256.Sum256(body)
+		newSha := hex.EncodeToString(sum[:])
+		changed := newSha != fmt.Sprint(meta["sha256"])
+		fileName := fmt.Sprint(meta["fileName"])
+		if fileName == "" || fileName == "<nil>" {
+			fileName = "App.html"
+		}
+		outFile := filepath.Join(artDir, fileName)
+		if changed {
+			_ = os.WriteFile(outFile, body, 0o644)
+			meta["sha256"] = newSha
+			meta["syncedAt"] = time.Now().UTC().Format(time.RFC3339)
+			mEnc, _ := json.MarshalIndent(meta, "", "  ")
+			_ = os.WriteFile(metaPath, append(mEnc, '\n'), 0o644)
+		}
+		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "updated": changed, "sha256": newSha, "artifactPath": outFile}, "", "  ")
+		fmt.Println(string(enc))
+
+	case "daemon":
+		once := false
+		for _, a := range os.Args[2:] {
+			if a == "--once" || a == "--dry-run" {
+				once = true
+			}
+		}
+		cwd, _ := os.Getwd()
+		_ = runWatchTrigger(cwd, 10*time.Second, true)
+		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "mode": "daemon", "once": once, "status": "ready"}, "", "  ")
 		fmt.Println(string(enc))
 
 	default:

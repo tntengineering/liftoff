@@ -87,13 +87,13 @@ LiftOff ships a built-in 22-tool JSON-RPC MCP server (`liftoff mcp` / `npm run m
 - Reconfigure and run cloud workflows from chat via `liftoff_configure_agent`, `liftoff_configure_judge`, `liftoff_computer_use`, `liftoff_swarm`, `liftoff_trigger_run`, `liftoff_approve_action`, `liftoff_record_decision`, `liftoff_add_playbook_rule`, and `liftoff_deploy_cloud`.
 - Connect **Claude Duet** (`liftoff connect claude-duet`) and **OpenAI Dots** (`liftoff connect dots`) over both `.mcp.json` presets and bidirectional HMAC-SHA256 webhook endpoints (`/api/bridges/claude-duet` and `/api/bridges/dots` verified with replay-protected `X-Liftoff-Signature` or `X-Hub-Signature-256`). Bridges expose scrubbed SQLite briefings, pending `/actions`, read-only private VPC/SQL queries, cross-vendor failover status, and `/team` RBAC-checked approvals (`editor` or `admin` required; `viewer` members blocked `403`).
 
-### F. 10 Cloud Targets & Hard $0.00/mo Free-Tier Billing Failsafe
+### F. 10 Cloud Targets, Multi-Cloud 1-Click Browser Deploy & Hard $0.00/mo Free-Tier Billing Failsafe
 
-Unified deployment CLI (`liftoff deploy -c <cloud>`):
+Unified deployment CLI (`liftoff deploy -c <cloud>`) and zero-terminal 1-click browser launchers (`liftoff autopilot`):
 
-- Free-tier eligible targets ($0.00/mo): Google Cloud (`gcp` Always-Free `e2-micro`), AWS (`aws` Free Tier Lightsail / S3), Microsoft Azure (`azure` Free Tier `Standard_B1s`), Cloudflare (`cloudflare` R2 + Zero Trust Access Free Tier), Fly.io (`fly`), and Local/Self-Hosted Docker (`docker`).
-- Paid VPS and app targets: DigitalOcean (`digitalocean`), Akamai/Linode (`linode`), Hetzner (`hetzner`), and Railway/Render (`railway`).
-- Every runtime defaults strictly to `$0.00/mo` infrastructure and halts with exact monthly USD pricing unless `--allow-paid` is passed. Co-hosting additional isolated agents on the same VM adds `$0.00/mo` in server cost.
+- Free-tier eligible targets ($0.00/mo): Google Cloud (`gcp` Always-Free `e2-micro` + Cloud Run `app.json` + Cloud Shell), AWS (`aws` Free Tier Lightsail `deploy/aws-lightsail.cfn.yaml` + AWS CloudShell), Microsoft Azure (`azure` Free Tier `Standard_B1s` `deploy/azuredeploy.json` + Azure Cloud Shell), Cloudflare (`cloudflare` R2 + Zero Trust Access Free Tier), Render (`render.yaml` Free Docker Blueprint), GitHub Codespaces (`codespaces.new`), and Local/Self-Hosted Docker (`docker`).
+- Paid VPS and app targets: DigitalOcean (`digitalocean` + `.do/deploy.template.yaml`), Akamai/Linode (`linode`), Hetzner (`hetzner`), Fly.io (`fly`), and Railway (`railway.json`).
+- Every runtime (Node.js / TypeScript 7, Python, Go, and Rust) defaults strictly to `$0.00/mo` infrastructure and halts with exact monthly USD pricing unless `--allow-paid` is passed, with full polyglot CLI parity across `skills`, `join`, `install-mcp`, `verify-live`, `security-audit`, `autopilot`, `brain`, `proxy`, `sync-artifact`, `bigquery`, and `snowflake`. Co-hosting additional isolated agents on the same VM adds `$0.00/mo` in server cost.
 
 ### G. Pluggable Database Memory (12 Backends) & Built-in Token-Saving Mode
 

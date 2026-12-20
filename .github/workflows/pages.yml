@@ -784,19 +784,27 @@ jobs:
               if (!emptyVisible) throw new Error("Connector empty state did not display");
               await page.fill("#connector-search", "");
 
-              // Cloud host selector (zero empty bottom space on left rail) & Modal Multi-Cloud Paid-Tier Cost Estimator
-              for (const [cloudId, expectedCmd] of [
-                ["aws", "liftoff deploy -c aws"],
-                ["azure", "liftoff deploy -c azure"],
-                ["linode", "liftoff deploy -c linode"],
-                ["cloudflare", "liftoff deploy -c cloudflare"],
-                ["hetzner", "liftoff deploy -c hetzner"],
+              // Cloud host selector (zero empty bottom space on left rail + dynamic cloud-agnostic 1-click browser deploy link) & Modal Multi-Cloud Paid-Tier Cost Estimator
+              for (const [cloudId, expectedCmd, expectedHrefFrag] of [
+                ["aws", "liftoff deploy -c aws", "aws-lightsail.cfn.yaml"],
+                ["azure", "liftoff deploy -c azure", "azuredeploy.json"],
+                ["linode", "liftoff deploy -c linode", "cloud.linode.com"],
+                ["cloudflare", "liftoff deploy -c cloudflare", "deploy.workers.cloudflare.com"],
+                ["hetzner", "liftoff deploy -c hetzner", "console.hetzner.cloud"],
               ]) {
                 await page.click(`.hero-cloud-btn[data-target-cloud="${cloudId}"]`);
                 const cmdTxt = await page.textContent("#host-cmd-code");
                 const promptTxt = await page.textContent("#host-prompt-code");
-                if (!cmdTxt || !cmdTxt.includes(expectedCmd) || !promptTxt || promptTxt.length < 20) {
-                  throw new Error(`Hero cloud logo failed for ${cloudId}: cmd=${cmdTxt}, prompt=${promptTxt}`);
+                const browserLaunchHref = await page.getAttribute("#host-browser-launch-btn", "href");
+                if (
+                  !cmdTxt ||
+                  !cmdTxt.includes(expectedCmd) ||
+                  !promptTxt ||
+                  promptTxt.length < 20 ||
+                  !browserLaunchHref ||
+                  !browserLaunchHref.includes(expectedHrefFrag)
+                ) {
+                  throw new Error(`Hero cloud logo failed for ${cloudId}: cmd=${cmdTxt}, href=${browserLaunchHref}, prompt=${promptTxt}`);
                 }
               }
               await page.waitForTimeout(260);

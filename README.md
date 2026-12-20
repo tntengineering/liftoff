@@ -13,7 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff&amp;cloudshell_tutorial=CLOUD_SHELL_TUTORIAL.md&amp;cloudshell_workspace=."><strong>Launch in Browser (Free Google Cloud Shell, Zero Terminal Install)</strong></a> ·
+  <a href="https://tntengineering.github.io/liftoff/#deploy-section"><strong>1-Click Browser Deploy (Cloud Run, Cloudflare, AWS, Azure, Render, Railway, DO, Fly &amp; Codespaces)</strong></a> ·
+  <a href="https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff&amp;cloudshell_tutorial=CLOUD_SHELL_TUTORIAL.md&amp;cloudshell_workspace=."><strong>Open Free Cloud Shell</strong></a> ·
   <a href="https://tntengineering.github.io/liftoff/claude-web-and-team-brain/"><strong>Connect claude.ai, ChatGPT, Grok &amp; Meta Muse (/mcp &amp; /openapi.json)</strong></a>
 </p>
 

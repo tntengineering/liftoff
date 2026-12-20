@@ -1,0 +1,27 @@
+spec:
+  name: liftoff-agent
+  services:
+    - name: web
+      dockerfile_path: Dockerfile
+      git:
+        branch: main
+        repo_clone_url: https://github.com/tntengineering/liftoff.git
+      http_port: 8080
+      instance_count: 1
+      instance_size_slug: apps-s-1vcpu-1gb
+      health_check:
+        http_path: /healthz
+      envs:
+        - key: UI_ENABLED
+          value: "true"
+        - key: UI_AUTH_MODE
+          value: "token"
+        - key: UI_AUTH_TOKEN
+          scope: RUN_TIME
+          type: SECRET
+        - key: ALLOW_API_KEY_BILLING
+          value: "false"
+        - key: AUTOPILOT_MODE
+          value: "true"
+        - key: AUTOPILOT_STREAMABLE_HTTP_MCP
+          value: "true"

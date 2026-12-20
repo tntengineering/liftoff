@@ -27,9 +27,10 @@ COPY deploy /app/deploy
 
 ENV AGENT_REPO_DIR=/app
 ENV NODE_ENV=production
+ENV UI_ENABLED=true
 ENV PORT=8080
 
 USER agent
 EXPOSE 8080
 
-CMD ["node", "/app/dist/cli.js", "serve"]
+CMD ["node", "/app/dist/cli.js", "daemon"]

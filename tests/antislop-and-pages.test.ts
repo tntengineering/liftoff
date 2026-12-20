@@ -292,6 +292,16 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(fs.existsSync(path.join(root, "deploy", "provision-linode.sh")));
     assert.ok(fs.existsSync(path.join(root, "deploy", "provision-hetzner.sh")));
     assert.ok(fs.existsSync(path.join(root, "deploy", "install-open-model.sh")));
+    assert.ok(fs.existsSync(path.join(root, "app.json")));
+    assert.ok(fs.existsSync(path.join(root, "render.yaml")));
+    assert.ok(fs.existsSync(path.join(root, "railway.json")));
+    assert.ok(fs.existsSync(path.join(root, ".do", "deploy.template.yaml")));
+    assert.ok(fs.existsSync(path.join(root, "deploy", "aws-lightsail.cfn.yaml")));
+    assert.ok(fs.existsSync(path.join(root, "deploy", "azuredeploy.json")));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, "app.json"), "utf8")).name, "liftoff-agent");
+    assert.ok(JSON.parse(fs.readFileSync(path.join(root, "railway.json"), "utf8")).deploy.startCommand.includes("daemon"));
+    assert.ok(JSON.parse(fs.readFileSync(path.join(root, "deploy", "azuredeploy.json"), "utf8")).parameters.vmSize.defaultValue === "Standard_B1s");
+    assert.ok(landingAstro.includes('id="host-browser-launch-btn"'), "Deploy section must include dynamic multi-cloud 1-click browser deploy button");
 
     const svgImports = [...landingAstro.matchAll(/from\s+"\.\.\/assets\/([a-z0-9-]+\.svg)"/g)].map(
       (m) => m[1]!,

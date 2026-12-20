@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: liftoff-agent
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: UI_ENABLED
+        value: "true"
+      - key: UI_AUTH_MODE
+        value: "token"
+      - key: UI_AUTH_TOKEN
+        generateValue: true
+      - key: ALLOW_API_KEY_BILLING
+        value: "false"
+      - key: AUTOPILOT_MODE
+        value: "true"
+      - key: AUTOPILOT_STREAMABLE_HTTP_MCP
+        value: "true"

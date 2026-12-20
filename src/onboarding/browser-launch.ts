@@ -53,10 +53,36 @@ export interface OnlineAiConnectorGuide {
   steps: string[];
 }
 
+export interface CloudBrowserLauncher {
+  cloud:
+    | "gcp"
+    | "cloudflare"
+    | "aws"
+    | "azure"
+    | "digitalocean"
+    | "linode"
+    | "fly"
+    | "hetzner"
+    | "ssh"
+    | "docker"
+    | "render"
+    | "railway"
+    | "codespaces";
+  label: string;
+  buttonLabel: string;
+  launchUrl: string;
+  secondaryBrowserShellUrl?: string;
+  freeTierDefault: boolean;
+  monthlyUsdSummary: string;
+  manifestPath?: string;
+}
+
 export interface BrowserLaunchBundle {
   repoUrl: string;
+  cloudRunDeployUrl: string;
   cloudShellUrl: string;
   codespacesUrl: string;
+  cloudBrowserLaunchers: CloudBrowserLauncher[];
   claudeWebConnectorSteps: string[];
   onlineAiConnectorGuides: OnlineAiConnectorGuide[];
   remoteMcpEndpointExample: string;
@@ -132,10 +158,143 @@ export function buildZeroTerminalLaunchBundle(opts?: {
   cloudShell.searchParams.set("cloudshell_tutorial", "CLOUD_SHELL_TUTORIAL.md");
   cloudShell.searchParams.set("cloudshell_workspace", ".");
 
-  const ghSlug = normalizeGitHubSlug(repoUrl);
-  const codespacesUrl = ghSlug
+  const ghSlug = normalizeGitHubSlug(repoUrl) ?? "tntengineering/liftoff";
+  const codespacesUrl = normalizeGitHubSlug(repoUrl)
     ? `https://codespaces.new/${ghSlug}?quickstart=1`
     : `https://github.com/codespaces/new?repo=${encodeURIComponent(repoUrl)}&quickstart=1`;
+
+  const rawRepoBase = `https://raw.githubusercontent.com/${ghSlug}/main`;
+  const cloudRunDeployUrl = `https://deploy.cloud.run/?git_repo=${encodeURIComponent(repoUrl)}`;
+  const cloudflareDeployUrl = `https://deploy.workers.cloudflare.com/?url=${encodeURIComponent(repoUrl)}`;
+  const awsCfnUrl = `https://console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=liftoff-agent&templateURL=${encodeURIComponent(`${rawRepoBase}/deploy/aws-lightsail.cfn.yaml`)}`;
+  const azureArmUrl = `https://portal.azure.com/#create/Microsoft.Template/uri/${encodeURIComponent(`${rawRepoBase}/deploy/azuredeploy.json`)}`;
+  const digitalOceanAppUrl = `https://cloud.digitalocean.com/apps/new?repo=${encodeURIComponent(`${repoUrl}/tree/main`)}`;
+  const flyLaunchUrl = `https://fly.io/launch?repo=${encodeURIComponent(repoUrl)}`;
+  const renderDeployUrl = `https://render.com/deploy?repo=${encodeURIComponent(repoUrl)}`;
+  const railwayDeployUrl = `https://railway.com/new/github/${ghSlug}`;
+
+  const cloudBrowserLaunchers: CloudBrowserLauncher[] = [
+    {
+      cloud: "gcp",
+      label: "Google Cloud (Cloud Run / Always-Free e2-micro)",
+      buttonLabel: "1-click browser deploy",
+      launchUrl: cloudRunDeployUrl,
+      secondaryBrowserShellUrl: cloudShell.toString(),
+      freeTierDefault: true,
+      monthlyUsdSummary: "$0.00/mo scale-to-zero Cloud Run or Always-Free e2-micro",
+      manifestPath: "app.json",
+    },
+    {
+      cloud: "cloudflare",
+      label: "Cloudflare (Workers / Containers + R2)",
+      buttonLabel: "1-click browser deploy",
+      launchUrl: cloudflareDeployUrl,
+      freeTierDefault: true,
+      monthlyUsdSummary: "$0.00/mo R2 (<10 GB) + Cloudflare Zero Trust Access",
+      manifestPath: "deploy/provision-cloudflare.sh",
+    },
+    {
+      cloud: "aws",
+      label: "AWS Lightsail (CloudFormation Quick-Create)",
+      buttonLabel: "1-click browser deploy",
+      launchUrl: awsCfnUrl,
+      secondaryBrowserShellUrl: "https://console.aws.amazon.com/cloudshell/home",
+      freeTierDefault: true,
+      monthlyUsdSummary: "$0.00/mo first 90 days (micro_3_0 1 GB Ubuntu 24.04)",
+      manifestPath: "deploy/aws-lightsail.cfn.yaml",
+    },
+    {
+      cloud: "azure",
+      label: "Microsoft Azure (ARM Custom Deployment)",
+      buttonLabel: "1-click browser deploy",
+      launchUrl: azureArmUrl,
+      secondaryBrowserShellUrl: "https://shell.azure.com",
+      freeTierDefault: true,
+      monthlyUsdSummary: "$0.00/mo 12-month free tier (Standard_B1s Ubuntu 24.04)",
+      manifestPath: "deploy/azuredeploy.json",
+    },
+    {
+      cloud: "digitalocean",
+      label: "DigitalOcean App Platform",
+      buttonLabel: "1-click browser deploy",
+      launchUrl: digitalOceanAppUrl,
+      freeTierDefault: false,
+      monthlyUsdSummary: "$5.00-$6.00/mo App Platform container or Basic Droplet",
+      manifestPath: ".do/deploy.template.yaml",
+    },
+    {
+      cloud: "linode",
+      label: "Linode (Akamai Cloud Manager)",
+      buttonLabel: "Open Cloud Manager",
+      launchUrl: "https://cloud.linode.com/linodes/create",
+      freeTierDefault: false,
+      monthlyUsdSummary: "$5.00/mo Nanode 1 GB Ubuntu 24.04",
+      manifestPath: "deploy/provision-linode.sh",
+    },
+    {
+      cloud: "fly",
+      label: "Fly.io Browser Launch",
+      buttonLabel: "1-click browser deploy",
+      launchUrl: flyLaunchUrl,
+      freeTierDefault: false,
+      monthlyUsdSummary: "~$3.19/mo shared-cpu-1x Fly Machine",
+      manifestPath: "Dockerfile",
+    },
+    {
+      cloud: "hetzner",
+      label: "Hetzner Cloud Console",
+      buttonLabel: "Open Cloud Console",
+      launchUrl: "https://console.hetzner.cloud/",
+      freeTierDefault: false,
+      monthlyUsdSummary: "~$4.50/mo CX22 (4 GB RAM, fits 3B-4B open models)",
+      manifestPath: "deploy/provision-hetzner.sh",
+    },
+    {
+      cloud: "ssh",
+      label: "Oracle Cloud Always-Free ARM / SSH VPS",
+      buttonLabel: "Open OCI Console",
+      launchUrl: "https://cloud.oracle.com/compute/instances/create",
+      freeTierDefault: true,
+      monthlyUsdSummary: "$0.00/mo Always-Free Ampere A1 (up to 24 GB RAM)",
+      manifestPath: "deploy/provision-ssh.sh",
+    },
+    {
+      cloud: "docker",
+      label: "Render / Railway / Docker Container",
+      buttonLabel: "1-click browser deploy",
+      launchUrl: renderDeployUrl,
+      secondaryBrowserShellUrl: railwayDeployUrl,
+      freeTierDefault: true,
+      monthlyUsdSummary: "$0.00/mo Render Free Docker Blueprint or existing container host",
+      manifestPath: "render.yaml",
+    },
+    {
+      cloud: "render",
+      label: "Render Free Docker Blueprint",
+      buttonLabel: "1-click browser deploy",
+      launchUrl: renderDeployUrl,
+      freeTierDefault: true,
+      monthlyUsdSummary: "$0.00/mo Render Free Docker web service",
+      manifestPath: "render.yaml",
+    },
+    {
+      cloud: "railway",
+      label: "Railway Docker Template",
+      buttonLabel: "1-click browser deploy",
+      launchUrl: railwayDeployUrl,
+      freeTierDefault: false,
+      monthlyUsdSummary: "Usage-based Railway Docker service (/healthz monitored)",
+      manifestPath: "railway.json",
+    },
+    {
+      cloud: "codespaces",
+      label: "GitHub Codespaces Browser VM",
+      buttonLabel: "Open in Codespaces",
+      launchUrl: codespacesUrl,
+      freeTierDefault: true,
+      monthlyUsdSummary: "$0.00/mo (60 free core-hours/month on GitHub Free)",
+    },
+  ];
 
   const remoteMcpEndpointExample = resolveRemoteMcpEndpoint(opts?.publicBaseUrl);
   const presetName = opts?.blueprintId?.trim() || opts?.recipeId?.trim() || "";
@@ -143,7 +302,7 @@ export function buildZeroTerminalLaunchBundle(opts?: {
 
   const openApiEndpointExample = remoteMcpEndpointExample.replace(/\/mcp$/, "/openapi.json");
   const claudeWebConnectorSteps: string[] = [
-    `1. Open Google Cloud Shell or GitHub Codespaces to launch your Always-Free agent${presetDetail} in Autopilot Mode and copy its HTTPS /mcp URL.`,
+    `1. Launch your agent${presetDetail} with any 1-click cloud button (Cloud Run, Cloudflare, AWS Lightsail, Azure ARM, Render, DigitalOcean, Fly.io, Cloud Shell, or Codespaces) and copy its HTTPS /mcp URL.`,
     "2. Open claude.ai -> Settings -> Connectors and click Add custom connector.",
     `3. Paste ${remoteMcpEndpointExample}, complete the browser sign-in prompt, and start chatting in claude.ai or the Claude mobile app.`,
   ];
@@ -209,12 +368,31 @@ export function buildZeroTerminalLaunchBundle(opts?: {
 
   return {
     repoUrl,
+    cloudRunDeployUrl,
     cloudShellUrl: cloudShell.toString(),
     codespacesUrl,
+    cloudBrowserLaunchers,
     claudeWebConnectorSteps,
     onlineAiConnectorGuides,
     remoteMcpEndpointExample,
   };
+}
+
+export function getCloudBrowserLauncher(
+  cloudId: string,
+  repoUrl?: string,
+): CloudBrowserLauncher | undefined {
+  const clean = cloudId.trim().toLowerCase();
+  const aliases: Record<string, CloudBrowserLauncher["cloud"]> = {
+    cf: "cloudflare",
+    do: "digitalocean",
+    lightsail: "aws",
+    gce: "gcp",
+    "cloud-run": "gcp",
+  };
+  const resolved = (aliases[clean] ?? clean) as CloudBrowserLauncher["cloud"];
+  const bundle = buildZeroTerminalLaunchBundle({ repoUrl });
+  return bundle.cloudBrowserLaunchers.find((item) => item.cloud === resolved);
 }
 
 function sanitizeProviderSlug(rawProvider: string): string {

@@ -29,6 +29,24 @@ liftoff deploy -c cloudflare --dry-run
 liftoff deploy -c gcp --dry-run
 ```
 
+## Zero-terminal 1-click browser deploy across clouds
+
+If you use `claude.ai`, ChatGPT Web, Grok, or Meta Muse in a browser without a local terminal, LiftOff includes official 1-click browser deploy manifests across clouds so you are never locked into a single vendor:
+
+| Cloud provider | 1-click browser launcher | Repo manifest | Default browser tier |
+|---|---|---|---|
+| **Google Cloud** | [Deploy to Cloud Run](https://deploy.cloud.run/?git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff) or [Open Cloud Shell](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff&cloudshell_tutorial=CLOUD_SHELL_TUTORIAL.md&cloudshell_workspace=.) | `app.json` + `CLOUD_SHELL_TUTORIAL.md` | `$0.00/mo` scale-to-zero Cloud Run or Always-Free `e2-micro` |
+| **Cloudflare** | [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff) | `deploy/provision-cloudflare.sh` | `$0.00/mo` R2 (`<10 GB`) + Zero Trust Access |
+| **AWS Lightsail** | [Launch CloudFormation Stack](https://console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=liftoff-agent&templateURL=https%3A%2F%2Fraw.githubusercontent.com%2Ftntengineering%2Fliftoff%2Fmain%2Fdeploy%2Faws-lightsail.cfn.yaml) or [AWS CloudShell](https://console.aws.amazon.com/cloudshell/home) | `deploy/aws-lightsail.cfn.yaml` | `$0.00/mo` first 90 days (`micro_3_0` Ubuntu 24.04 + `169.254.169.254` firewall) |
+| **Microsoft Azure** | [Deploy ARM Template](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Ftntengineering%2Fliftoff%2Fmain%2Fdeploy%2Fazuredeploy.json) or [Azure Cloud Shell](https://shell.azure.com) | `deploy/azuredeploy.json` | `$0.00/mo` 12-month free `Standard_B1s` Ubuntu 24.04 LTS |
+| **Render** | [Deploy to Render](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff) | `render.yaml` | `$0.00/mo` Free Docker Blueprint (`/healthz` + auto-generated `UI_AUTH_TOKEN`) |
+| **Railway** | [Deploy on Railway](https://railway.com/new/github/tntengineering/liftoff) | `railway.json` | Docker daemon service (`/healthz` monitored) |
+| **DigitalOcean** | [Deploy to App Platform](https://cloud.digitalocean.com/apps/new?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff%2Ftree%2Fmain) | `.do/deploy.template.yaml` | App Platform Docker container (`apps-s-1vcpu-1gb`) |
+| **Fly.io** | [Launch on Fly.io](https://fly.io/launch?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff) | `Dockerfile` | `~$3.19/mo` `shared-cpu-1x` Fly Machine |
+| **GitHub Codespaces** | [Open in Codespaces](https://codespaces.new/tntengineering/liftoff?quickstart=1) | `Dockerfile` | `$0.00/mo` (`60` free core-hours/month on GitHub Free) |
+
+Run `liftoff autopilot` in Node, Python, Go, or Rust to print all 1-click browser deploy URLs alongside your `/mcp` and `/openapi.json` connector guides.
+
 ## Free-tier-first defaults & paid-upgrade failsafe
 
 LiftOff starts on `$0.00/mo` free infrastructure whenever a provider supports a free tier (`e2-micro` in `us-east1` on Google Cloud, `R2` + `Access` on Cloudflare, `Standard_B1s` on Azure, `micro_3_0` on AWS Lightsail, and existing Docker/SSH hosts).

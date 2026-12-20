@@ -10,6 +10,9 @@ const TEMPLATE_FILES = [
   "tsconfig.build.json",
   "Dockerfile",
   "docker-compose.yml",
+  "render.yaml",
+  "railway.json",
+  "app.json",
   ".dockerignore",
   ".gitignore",
   ".editorconfig",
@@ -33,6 +36,7 @@ const TEMPLATE_DIRS = [
   ".claude",
   ".agents",
   ".github",
+  ".do",
 ] as const;
 
 export function resolvePackageRoot(): string {
@@ -181,13 +185,13 @@ fi
 
 mkdir -p "\${DEST_DIR}"
 
-for f in package.json package-lock.json tsconfig.json tsconfig.build.json Dockerfile docker-compose.yml .dockerignore .gitignore .editorconfig agent.config.env.example .env.example LICENSE README.md ONBOARDING.md DESIGN.md CLAUDE.md AGENTS.md; do
+for f in package.json package-lock.json tsconfig.json tsconfig.build.json Dockerfile docker-compose.yml render.yaml railway.json app.json .dockerignore .gitignore .editorconfig agent.config.env.example .env.example LICENSE README.md ONBOARDING.md DESIGN.md CLAUDE.md AGENTS.md; do
   if [[ -f "\${SRC_ROOT}/\${f}" ]]; then
     cp "\${SRC_ROOT}/\${f}" "\${DEST_DIR}/\${f}"
   fi
 done
 
-for d in src dist agent deploy docs plugins .claude .agents .github; do
+for d in src dist agent deploy docs plugins .claude .agents .github .do; do
   if [[ -d "\${SRC_ROOT}/\${d}" ]]; then
     mkdir -p "\${DEST_DIR}/\${d}"
     cp -R "\${SRC_ROOT}/\${d}/." "\${DEST_DIR}/\${d}/"

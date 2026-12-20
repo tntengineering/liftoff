@@ -20,6 +20,7 @@ import {
   buildDelegatedOAuthStart,
   buildZeroTerminalLaunchBundle,
   configureAutopilotMode,
+  getCloudBrowserLauncher,
 } from "../src/onboarding/browser-launch.ts";
 import {
   discoverLocalMcpConnectorsForCloud,
@@ -340,7 +341,26 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
 
       const launchBundle = buildZeroTerminalLaunchBundle({ publicBaseUrl: "https://brain.example.com" });
       assert.ok(launchBundle.cloudShellUrl.includes("CLOUD_SHELL_TUTORIAL.md"));
+      assert.ok(launchBundle.cloudRunDeployUrl.startsWith("https://deploy.cloud.run/"));
       assert.equal(launchBundle.remoteMcpEndpointExample, "https://brain.example.com/mcp");
+      const launcherClouds = new Set(launchBundle.cloudBrowserLaunchers.map((l) => l.cloud));
+      for (const expectedCloud of [
+        "gcp",
+        "cloudflare",
+        "aws",
+        "azure",
+        "digitalocean",
+        "fly",
+        "render",
+        "railway",
+        "codespaces",
+      ] as const) {
+        assert.ok(launcherClouds.has(expectedCloud), `Missing 1-click browser launcher for ${expectedCloud}`);
+      }
+      assert.ok(getCloudBrowserLauncher("aws")?.launchUrl.includes("aws-lightsail.cfn.yaml"));
+      assert.ok(getCloudBrowserLauncher("azure")?.launchUrl.includes("azuredeploy.json"));
+      assert.ok(getCloudBrowserLauncher("cf")?.launchUrl.includes("deploy.workers.cloudflare.com"));
+      assert.ok(getCloudBrowserLauncher("do")?.launchUrl.includes("cloud.digitalocean.com/apps/new"));
 
       const config = loadConfig({
         AGENT_SLUG: "online-ai-brain",
