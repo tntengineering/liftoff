@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { executeLiftoffMcpTool, LIFTOFF_MCP_TOOLS } from "../src/mcp/server.ts";
+import { installLiftoffMcpToLocalClients } from "../src/mcp/install.ts";
 import {
   installSkillsFromSource,
   listInstalledWorkspaceSkills,
@@ -323,6 +324,22 @@ describe("npx skills add compatible SKILL.md installer & Skill Security Scanner"
       const addParsed = JSON.parse(stdioAdd.content[0]?.text ?? "{}");
       assert.equal(addParsed.status, "installed");
       assert.equal(addParsed.installed[0]?.slug, "weekly-digest-format");
+
+      // Teammate joining a shared remote Team Brain /mcp URL across local AI harnesses
+      const fakeHome = path.join(tmpRoot, "teammate-home");
+      const joined = installLiftoffMcpToLocalClients({
+        homeDir: fakeHome,
+        remoteMcpUrl: "https://brain.tntgrowth.example/mcp",
+        bearerToken: "tok_team_demo_123456",
+        includeExtendedClients: true,
+      });
+      assert.ok(joined.some((j) => j.client === "claude-code"));
+      assert.ok(joined.some((j) => j.client === "antigravity"));
+      const claudeCfg = JSON.parse(fs.readFileSync(path.join(fakeHome, ".claude.json"), "utf8"));
+      assert.equal(claudeCfg.mcpServers.liftoff.type, "http");
+      assert.equal(claudeCfg.mcpServers.liftoff.url, "https://brain.tntgrowth.example/mcp");
+      const codexToml = fs.readFileSync(path.join(fakeHome, ".codex", "config.toml"), "utf8");
+      assert.match(codexToml, /url = "https:\/\/brain\.tntgrowth\.example\/mcp"/);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

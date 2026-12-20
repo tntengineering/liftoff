@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { resolvePackageRoot } from "../onboarding/scaffolder.ts";
+import { assertSafeExternalUrl } from "../security/network-guard.ts";
 
 export interface McpClientInstallResult {
   client:
@@ -24,6 +25,22 @@ export interface InstallLocalMcpOptions {
   platform?: NodeJS.Platform;
   nodeExecPath?: string;
   includeExtendedClients?: boolean;
+  remoteMcpUrl?: string;
+  bearerToken?: string;
+  serverName?: string;
+}
+
+type McpServerEntrySpec =
+  | { command: string; args: string[]; env: Record<string, string> }
+  | { type: "http"; url: string; headers?: Record<string, string> };
+
+function normalizeRemoteMcpEndpoint(rawUrl: string): string {
+  const parsed = assertSafeExternalUrl(rawUrl.trim(), {
+    allowPrivateNetworks: false,
+    blockLoopback: false,
+  });
+  const clean = parsed.toString().replace(/\/+$/, "");
+  return clean.endsWith("/mcp") ? clean : `${clean}/mcp`;
 }
 
 function resolveCliLaunchSpec(agentRepoDir: string, nodeExecPath: string): {
@@ -60,7 +77,8 @@ function resolveCliLaunchSpec(agentRepoDir: string, nodeExecPath: string): {
 function mergeJsonMcpServer(
   filePath: string,
   serverName: string,
-  spec: { command: string; args: string[]; env: Record<string, string> },
+  spec: McpServerEntrySpec,
+  restrictPermissions = false,
 ): void {
   let root: Record<string, unknown> = {};
   if (fs.existsSync(filePath)) {
@@ -87,23 +105,40 @@ function mergeJsonMcpServer(
 
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, JSON.stringify(root, null, 2) + "\n", "utf8");
+  if (restrictPermissions) {
+    try {
+      fs.chmodSync(filePath, 0o600);
+    } catch {
+      // Windows fallback
+    }
+  }
 }
 
 function mergeCodexTomlMcpServer(
   tomlPath: string,
-  spec: { command: string; args: string[]; env: Record<string, string> },
+  serverName: string,
+  spec: McpServerEntrySpec,
+  restrictPermissions = false,
 ): void {
   const beginMarker = "# BEGIN LIFTOFF MCP";
   const endMarker = "# END LIFTOFF MCP";
-  const escapedArgs = spec.args.map((a) => JSON.stringify(a)).join(", ");
-  const block = [
-    beginMarker,
-    "[mcp_servers.liftoff]",
-    `command = ${JSON.stringify(spec.command)}`,
-    `args = [${escapedArgs}]`,
-    `env = { AGENT_REPO_DIR = ${JSON.stringify(spec.env.AGENT_REPO_DIR ?? "")} }`,
-    endMarker,
-  ].join("\n");
+  const safeTomlKey = serverName.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const lines = [beginMarker, `[mcp_servers.${safeTomlKey}]`];
+  if ("type" in spec && spec.type === "http") {
+    lines.push(`url = ${JSON.stringify(spec.url)}`);
+    if (spec.headers?.Authorization) {
+      lines.push(
+        `http_headers = { Authorization = ${JSON.stringify(spec.headers.Authorization)} }`,
+      );
+    }
+  } else if ("command" in spec) {
+    const escapedArgs = spec.args.map((a) => JSON.stringify(a)).join(", ");
+    lines.push(`command = ${JSON.stringify(spec.command)}`);
+    lines.push(`args = [${escapedArgs}]`);
+    lines.push(`env = { AGENT_REPO_DIR = ${JSON.stringify(spec.env.AGENT_REPO_DIR ?? "")} }`);
+  }
+  lines.push(endMarker);
+  const block = lines.join("\n");
 
   let existing = fs.existsSync(tomlPath) ? fs.readFileSync(tomlPath, "utf8") : "";
   const markerRegex = /# BEGIN LIFTOFF MCP[\s\S]*?# END LIFTOFF MCP\n?/g;
@@ -115,6 +150,13 @@ function mergeCodexTomlMcpServer(
 
   fs.mkdirSync(path.dirname(tomlPath), { recursive: true });
   fs.writeFileSync(tomlPath, existing, "utf8");
+  if (restrictPermissions) {
+    try {
+      fs.chmodSync(tomlPath, 0o600);
+    } catch {
+      // Windows fallback
+    }
+  }
 }
 
 function claudeDesktopConfigPath(homeDir: string, platform: NodeJS.Platform): string {
@@ -143,27 +185,39 @@ export function installLiftoffMcpToLocalClients(
   const platform = options?.platform ?? process.platform;
   const nodeExecPath = options?.nodeExecPath ?? process.execPath;
 
-  const spec = resolveCliLaunchSpec(agentRepoDir, nodeExecPath);
+  const serverName = options?.serverName?.trim() || "liftoff";
+  const remoteUrl = options?.remoteMcpUrl?.trim()
+    ? normalizeRemoteMcpEndpoint(options.remoteMcpUrl)
+    : undefined;
+  const cleanToken = options?.bearerToken?.trim();
+  const restrictPerms = Boolean(cleanToken);
+  const spec: McpServerEntrySpec = remoteUrl
+    ? {
+        type: "http",
+        url: remoteUrl,
+        ...(cleanToken ? { headers: { Authorization: `Bearer ${cleanToken}` } } : {}),
+      }
+    : resolveCliLaunchSpec(agentRepoDir, nodeExecPath);
   const results: McpClientInstallResult[] = [];
 
   // 1. Claude Desktop
   const desktopPath = claudeDesktopConfigPath(homeDir, platform);
-  mergeJsonMcpServer(desktopPath, "liftoff", spec);
+  mergeJsonMcpServer(desktopPath, serverName, spec, restrictPerms);
   results.push({ client: "claude-desktop", configPath: desktopPath, updated: true });
 
   // 2. Claude Code (~/.claude.json)
   const claudeCodePath = path.join(homeDir, ".claude.json");
-  mergeJsonMcpServer(claudeCodePath, "liftoff", spec);
+  mergeJsonMcpServer(claudeCodePath, serverName, spec, restrictPerms);
   results.push({ client: "claude-code", configPath: claudeCodePath, updated: true });
 
   // 3. Google Gemini CLI (~/.gemini/settings.json)
   const geminiSettingsPath = path.join(homeDir, ".gemini", "settings.json");
-  mergeJsonMcpServer(geminiSettingsPath, "liftoff", spec);
+  mergeJsonMcpServer(geminiSettingsPath, serverName, spec, restrictPerms);
   results.push({ client: "gemini-cli", configPath: geminiSettingsPath, updated: true });
 
   // 4. OpenAI Codex CLI (~/.codex/config.toml)
   const codexTomlPath = path.join(homeDir, ".codex", "config.toml");
-  mergeCodexTomlMcpServer(codexTomlPath, spec);
+  mergeCodexTomlMcpServer(codexTomlPath, serverName, spec, restrictPerms);
   results.push({ client: "codex-cli", configPath: codexTomlPath, updated: true });
 
   // 5. Auto-register detected extended agent harnesses (or all when includeExtendedClients is true)
@@ -201,7 +255,7 @@ export function installLiftoffMcpToLocalClients(
 
   for (const ext of extendedTargets) {
     if (options?.includeExtendedClients || fs.existsSync(ext.detectDir)) {
-      mergeJsonMcpServer(ext.configPath, "liftoff", spec);
+      mergeJsonMcpServer(ext.configPath, serverName, spec, restrictPerms);
       results.push({ client: ext.client, configPath: ext.configPath, updated: true });
     }
   }

@@ -276,7 +276,8 @@ Easy Onboarding & Day-2 Commands:
   accounts <subcmd>     Manage multi-account bounce-back pool (list | add <cli:profile> | chain <csv> [--policy automatic|pause])
   switch-account <t>    Switch active account/model (<target> or --next) and optionally --resume mid-task checkpoint
   cost                  Platform-agnostic monthly & MTD infra cost report (--fleet, --live, --json)
-  install-mcp           1-click connect your local Claude Desktop, Claude Code, Codex & Gemini to your SQLite brain
+  install-mcp           1-click connect your local Claude Desktop, Claude Code, Codex & Gemini to your SQLite or remote /mcp brain (--url <https://.../mcp>)
+  join <mcp-url>        Connect a teammate's local AI harnesses & print claude.ai org/personal connector steps for a shared Team Brain URL
   mcp                   Stdio MCP server (auto-started by Claude/Codex/Gemini to read pre-analyzed SQLite data)
   import <folder>       Copy an existing local Claude/Codex agent folder into agent/workspace/
   cloud <subcommand>    Zero-console cloud helpers:
@@ -1963,18 +1964,48 @@ async function main(): Promise<void> {
       await startLiftoffMcpStdioServer({ cwd: process.cwd() });
       break;
     }
+    case "join":
     case "install-mcp": {
-      const installed = installLiftoffMcpToLocalClients({ agentRepoDir: process.cwd() });
+      const remoteUrlArg =
+        command === "join"
+          ? (positionals[1] ?? values.url)
+          : values.url;
+      const installed = installLiftoffMcpToLocalClients({
+        agentRepoDir: process.cwd(),
+        remoteMcpUrl: remoteUrlArg,
+        bearerToken: values.token,
+        serverName: values.name,
+      });
       if (values.json) {
-        console.log(JSON.stringify({ installed }, null, 2));
+        console.log(
+          JSON.stringify(
+            {
+              mode: remoteUrlArg ? "remote-http" : "local-stdio",
+              remoteMcpUrl: remoteUrlArg ?? null,
+              installed,
+            },
+            null,
+            2,
+          ),
+        );
       } else {
-        console.log("Connected your local AI apps to LiftOff's pre-analyzed SQLite brain:");
+        console.log(
+          remoteUrlArg
+            ? `Connected your local AI harnesses to shared Team Brain (${remoteUrlArg}):`
+            : "Connected your local AI apps to LiftOff's pre-analyzed SQLite brain:",
+        );
         for (const item of installed) {
           console.log(`  - ${item.client}: ${item.configPath}`);
         }
-        console.log(
-          "\nRestart Claude Desktop (or open a new Claude Code / Codex / Gemini session) and ask: 'What is late or urgent today?'",
-        );
+        if (remoteUrlArg) {
+          console.log(
+            `\nFor claude.ai Web & Mobile:\n  - Org-wide (1-time admin): claude.ai -> Organization settings -> Connectors -> Add custom connector -> ${remoteUrlArg}\n  - Personal: claude.ai -> Settings -> Connectors -> Add custom connector -> ${remoteUrlArg}`,
+          );
+        } else {
+          console.log(
+            "\nRestart Claude Desktop (or open a new Claude Code / Codex / Gemini session) and ask: 'What is late or urgent today?'",
+          );
+        }
       }
       break;
     }

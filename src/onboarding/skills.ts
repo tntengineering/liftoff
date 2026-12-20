@@ -1241,8 +1241,8 @@ function saveSkillsLockManifest(repoDir: string, manifest: SkillsLockManifest): 
 function tryRecordSkillAuditEvent(
   repoDir: string,
   eventType: string,
-  severity: "info" | "warn" | "critical",
-  detail: Record<string, unknown>,
+  summary: string,
+  metadata: Record<string, unknown>,
 ): void {
   const dbPath = path.join(path.resolve(repoDir), ".agent-data", "agent.db");
   if (!fs.existsSync(dbPath)) return;
@@ -1251,8 +1251,8 @@ function tryRecordSkillAuditEvent(
     db.appendSecurityAuditEvent({
       eventType,
       actor: "liftoff-skill-scanner",
-      severity,
-      detail,
+      summary,
+      metadata,
     });
   } catch {
     // Best-effort audit append when DB exists
@@ -1291,13 +1291,18 @@ export async function installSkillsFromSource(
 
   if (blocked.length > 0) {
     for (const rep of blocked) {
-      tryRecordSkillAuditEvent(repoDir, "skill_install_blocked", "critical", {
-        skillSlug: rep.skillSlug,
-        source: rep.source,
-        criticalCount: rep.criticalCount,
-        highCount: rep.highCount,
-        findings: rep.findings.slice(0, 8),
-      });
+      tryRecordSkillAuditEvent(
+        repoDir,
+        "skill_install_blocked",
+        `Blocked installation of skill "${rep.skillSlug}" from ${rep.source} (${rep.criticalCount} critical, ${rep.highCount} high findings)`,
+        {
+          skillSlug: rep.skillSlug,
+          source: rep.source,
+          criticalCount: rep.criticalCount,
+          highCount: rep.highCount,
+          findings: rep.findings.slice(0, 8),
+        },
+      );
     }
     const summaryLines = blocked.map((rep) => {
       const top = rep.findings
@@ -1374,12 +1379,17 @@ export async function installSkillsFromSource(
     lockManifest.skills[candidate.slug] = entry;
 
     if (!dryRun) {
-      tryRecordSkillAuditEvent(repoDir, "skill_installed", "info", {
-        skillSlug: entry.slug,
-        source: entry.source,
-        bundleSha256: entry.bundleSha256,
-        harnesses: entry.harnesses,
-      });
+      tryRecordSkillAuditEvent(
+        repoDir,
+        "skill_installed",
+        `Installed verified skill "${entry.slug}" (${entry.bundleSha256.slice(0, 12)})`,
+        {
+          skillSlug: entry.slug,
+          source: entry.source,
+          bundleSha256: entry.bundleSha256,
+          harnesses: entry.harnesses,
+        },
+      );
     }
   }
 
@@ -1509,10 +1519,15 @@ export function removeWorkspaceSkill(
   delete lock.skills[slug];
   const lockfilePath = saveSkillsLockManifest(resolvedRepo, lock);
 
-  tryRecordSkillAuditEvent(resolvedRepo, "skill_removed", "info", {
-    skillSlug: slug,
-    removedPaths,
-  });
+  tryRecordSkillAuditEvent(
+    resolvedRepo,
+    "skill_removed",
+    `Removed workspace skill "${slug}"`,
+    {
+      skillSlug: slug,
+      removedPaths,
+    },
+  );
 
   return { slug, removedPaths, lockfilePath };
 }
