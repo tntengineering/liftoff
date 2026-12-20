@@ -643,6 +643,21 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("--lattice-card-tint:"));
     assert.ok(landingAstro.includes("twinkle-hover-canvas"), "Interactive buttons and cards must mount live twinkling micro-pixel canvas");
     assert.ok(landingAstro.includes("clearFullPixelCanvas"), "Hero glitch burst canvas must clear full device-pixel backing buffer");
+    assert.ok(landingAstro.includes('id="beta-release-tag"'), "Landing page topbar must display Public Beta v0.9-beta pill");
+
+    const pkgJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    assert.equal(pkgJson.version, "0.9.0-beta.1", "package.json must declare unified Public Beta version 0.9.0-beta.1");
+    const securityMd = fs.readFileSync(path.join(root, "SECURITY.md"), "utf8");
+    const changelogMd = fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8");
+    assert.ok(!securityMd.includes("\u2014") && !securityMd.includes("\u2013"), "SECURITY.md must not contain em/en-dashes");
+    assert.ok(!changelogMd.includes("\u2014") && !changelogMd.includes("\u2013"), "CHANGELOG.md must not contain em/en-dashes");
+    assert.ok(securityMd.includes("0.9.x-beta"), "SECURITY.md must document Public Beta support policy");
+    assert.ok(changelogMd.includes("[0.9.0-beta.1]"), "CHANGELOG.md must document 0.9.0-beta.1 Public Beta");
+    for (const docEntry of fs.readdirSync(path.join(root, "docs"))) {
+      if (!docEntry.endsWith(".md")) continue;
+      const docBody = fs.readFileSync(path.join(root, "docs", docEntry), "utf8");
+      assert.ok(!docBody.includes("\u2014"), `docs/${docEntry} must not contain em-dashes`);
+    }
 
     const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
     assert.ok(imgTags.length >= 14);

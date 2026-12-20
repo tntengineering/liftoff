@@ -1,111 +1,59 @@
-# Subscriptions vs. API Billing & Easy Account Switching
+# Subscriptions & multi-account failover
 
-One of the biggest worries when moving a local agent to the cloud is: *"Will this accidentally rack up a huge pay-per-token OpenAI, Anthropic, or Google Cloud Vertex AI bill?"*
+LiftOff runs headless **Claude**, **ChatGPT Codex**, and **Google Gemini** sessions using your flat-rate browser sign-in (or self-hosted open-weight models), blocks per-token API fallback by default, and preserves in-flight progress across account or model switches.
 
-Here is how this starter **guarantees flat-rate subscription usage** and lets you **switch accounts or providers in 30 seconds**.
+## How subscription-only billing is enforced
 
----
+1. **API & Vertex key stripping (`buildSubscriptionSafeEnv`):** Before spawning `claude`, `codex`, or `gemini`, `src/cli-runner/executor.ts` strips `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `GOOGLE_GENAI_USE_VERTEXAI` unless `ALLOW_API_KEY_BILLING=true`.
+2. **RAM-only credentials (`tmpfs`):** `deploy/connect-subscription.sh` completes OAuth in your browser and stores encrypted tokens in cloud Secret Manager. During runs, credentials mount at `/run/<slug>` (`tmpfs`, mode `0600`) and wipe on exit.
 
-## 1. How It Uses Your Subscription (and Blocks Per-Token API Billing)
+## Supported model engines
 
-1. **Browser OAuth Instead of API Keys:**
-   Just like when you run `claude`, `codex`, or `gemini` on your own laptop, the cloud runner uses your **browser sign-in session** from your existing flat-rate plan:
-   - **Claude (`AGENT_CLI=claude`):** Claude Pro, Max, Team, or Enterprise
-   - **ChatGPT Codex (`AGENT_CLI=codex`):** ChatGPT Plus, Pro, Business/Team, or Enterprise
-   - **Google Gemini (`AGENT_CLI=gemini`):** Google One AI Pro/Ultra, Google Workspace with Gemini, or free daily Gemini CLI quota
-2. **Automatic Per-Token API & Vertex Stripping (`buildSubscriptionSafeEnv`):**
-   Before spawning `claude`, `codex`, or `gemini`, [`src/cli-runner/executor.ts`](../src/cli-runner/executor.ts) **actively deletes**:
-   - `ANTHROPIC_API_KEY`
-   - `OPENAI_API_KEY`
-   - `GEMINI_API_KEY`
-   - `GOOGLE_API_KEY`
-   - `GOOGLE_GENAI_USE_VERTEXAI`
-   Even if your laptop shell has an API key sitting in `.zshrc`—or even though your cloud runner runs on a Google Cloud VM—it **cannot** silently fall back to pay-per-token API or Vertex AI billing unless you explicitly set `ALLOW_API_KEY_BILLING=true`.
-3. **Encrypted in Secret Manager, Loaded Only in RAM (`tmpfs`):**
-   For Claude and Google Gemini, [`deploy/connect-subscription.sh`](../deploy/connect-subscription.sh) runs the sign-in flow in your **normal laptop browser** and uploads the OAuth token to Google Secret Manager. During each scheduled cloud run, the VM loads the credential into RAM (`/run/<agent>` `tmpfs`, mode `0600`) and **wipes it from memory the instant the run finishes**.
-
----
-
-## 2. Supported Subscription & Open-Source Model Engines at a Glance
-
-| Provider (`AGENT_CLI`) | Compatible Plans / Engines | How Cloud Sign-In or Endpoint Setup Works |
+| `AGENT_CLI` | Plans or runtimes | Cloud sign-in or endpoint |
 |---|---|---|
-| **`claude`** | Claude Pro, Max, Team, Enterprise | Opens your laptop browser (`claude setup-token`) -> stores encrypted token in Secret Manager (`<slug>-claude-oauth-token`). |
-| **`codex`** | ChatGPT Plus, Pro, Team, Enterprise | Prints a 1-click verification link + 8-letter code (`codex login --device-auth`) -> open in whichever browser profile holds your ChatGPT plan. |
-| **`gemini`** | Google One AI Pro/Ultra, Google Workspace Gemini, or Gemini CLI free tier | Reuses your laptop login in 1 click OR opens Google's **"Choose an account"** screen in an isolated temp profile (without touching your laptop's `~/.gemini`!) -> stores encrypted credentials in Secret Manager (`<slug>-gemini-oauth-creds`). |
-| **`ollama`** | Open-source models (`Llama 3.3`, `Qwen 3`, `DeepSeek-R1`, `Gemma 3`, `Mistral`, `Phi-4`) | **$0/token local or private VM inference** via `OLLAMA_HOST` (`http://127.0.0.1:11434` by default) — zero cloud vendor account needed. |
-| **`openai-compat`** | `vLLM`, `LM Studio`, `llama.cpp`, `LocalAI`, `OpenRouter`, or custom enterprise gateways | Point `OPENAI_COMPAT_BASE_URL` (and optional `OPENAI_COMPAT_API_KEY`) to any self-hosted or OpenAI-compatible `/v1` server. |
-| **`opencode`** | OpenCode CLI (`75+` local & open-weight model providers) | Runs `opencode run` directly inside your workspace with `AGENT_MODEL`. |
+| `claude` | Claude Pro, Max, Team, Enterprise | `claude setup-token` -> `<slug>-claude-oauth-token` in Secret Manager |
+| `codex` | ChatGPT Plus, Pro, Team, Enterprise | `codex login --device-auth` 8-character verification code |
+| `gemini` | Google Workspace Gemini, AI Pro/Ultra | Isolated temp-profile browser login -> `<slug>-gemini-oauth-creds` |
+| `ollama` | Llama 3.3, Qwen 3, DeepSeek-R1, Gemma 3, Mistral | Local or private VM via `OLLAMA_HOST` (`http://127.0.0.1:11434`) |
+| `openai-compat` | vLLM, LM Studio, llama.cpp, LocalAI | Any OpenAI-compatible `/v1` server (`OPENAI_COMPAT_BASE_URL`) |
+| `opencode` | OpenCode CLI (`75+` model providers) | `opencode run` inside `agent/workspace/` |
 
----
+## Multi-account bounce-back chains (`2` to `4+` accounts)
 
-## 3. Switching Accounts or Switching AI Providers Anytime
+When an unattended run hits a 5-hour or weekly usage limit (`429`, `usage_limit_reached`, `quota exceeded`, `insufficient_quota`), native CLI session IDs cannot cross accounts or vendors. LiftOff stores continuation state outside the CLI thread:
 
-Common real-world scenarios:
-- You tested on your **personal** Claude / ChatGPT / Gmail account and now want the cloud agent to run on your **company Team / Workspace** account.
-- One seat reached its weekly usage cap and you want to switch to another team seat.
-- You want to switch an existing cloud agent from **Claude -> Google Gemini** or **Codex -> Claude**.
+- Completed item evaluations stay in SQLite's vendor-neutral `step_cache` (`0` duplicate evaluations on resume).
+- Partial CLI output emitted across every attempted hop plus modified `agent/workspace/` files are saved into `status/continuation.json` and `agent/workspace/.memory/CONTINUATION.md`.
+- Each `cli:profile` entry receives its own isolated home directory (`~/.liftoff/accounts/<cli>/<profile>` via `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or `GEMINI_CLI_HOME`).
 
-### Option A: Ask in Plain English (Inside Claude, Codex, or Gemini CLI)
-Just type:
-```text
-/switch-account
-```
-or say:
-> *"Switch my cloud agent to our work Google Gemini account."*
+### Configure in plain English (Claude Desktop, Codex, Claude Code)
 
-### Option B: Run the 1-Line Helper Directly
+Ask directly in chat (`liftoff_manage_accounts` MCP tool or `/switch-account`):
+
+- *"When my ChatGPT account runs out of usage, switch to my second seat, then my third seat, then Claude automatically, and send me a Slack alert."*
+- *"Have my agent pause, save its progress, and alert me before switching accounts."*
+- *"Switch to my next backup account and resume what it was working on."*
+
+### CLI equivalents
+
 ```bash
-# Switch to a different account on your current provider:
-npm run agent:cloud -- switch-account
+# Register additional seats on the same model or across models:
+liftoff accounts add codex:seat2
+liftoff accounts add codex:seat3
 
-# Or switch to a specific provider (claude | codex | gemini) AND sign in:
-npm run agent:cloud -- switch-account gemini
-npm run agent:cloud -- switch-account claude
-npm run agent:cloud -- switch-account codex
+# Chain 2, 3, or 4+ accounts in order with automatic cascade:
+liftoff accounts chain "codex:seat2,codex:seat3,claude:team,ollama" --policy automatic
+
+# Or require human confirmation before switching (saves checkpoint, pauses, alerts Slack/Teams):
+liftoff accounts policy pause
+
+# Promote the next backup seat in the ring and resume the saved checkpoint:
+liftoff switch-account --next --resume
 ```
 
-What happens automatically:
-1. Opens your normal web browser so you can pick the new account (for Gemini, it uses an isolated temporary directory so your personal laptop `~/.gemini` login is never overwritten; for Codex, it cleanly logs out the old VM session first).
-2. Saves the new credential version in Google Secret Manager (and updates `AGENT_CLI` on the cloud VM immediately if you changed providers).
-3. Your very next scheduled or `/run-now` execution uses the new subscription!
+## Automatic cascade vs. Pause & advise
 
----
-
-## 4. Multi-Account Bounce-Back Chains, Usage Alerts & Mid-Task Continuation
-
-What happens if an agent is working non-stop on a multi-step task and an account hits a 5-hour/weekly usage cap or runs out of credits mid-flight?
-
-### In Claude, Codex, or Gemini (Plain English) — or Your Web Browser (`/agents`)
-You never need to edit `.env` files or memorize flags:
-- **In Chat (`/switch-account` or `liftoff_manage_accounts` MCP):**
-  - *"When my ChatGPT account runs out of usage, switch to my second seat, then my third seat, then Claude automatically, and send me a Slack alert."*
-  - *"Have my agent pause, save its progress, and alert me before switching accounts."*
-  - *"Switch to my next backup account and finish what it was working on."*
-- **In Your Browser (`/agents` or `/setup`):**
-  - Pick **Automatic Cascade** or **Pause & Advise Me Before Switching**, enter your backup chain, or click **Switch to Next Account & Resume Unfinished Work** on the paused usage banner.
-
-### How It Works Under the Hood
-
-1. **Vendor-Neutral Continuation Checkpoints (`agent/workspace/.memory/CONTINUATION.md` + `agent.db`):**
-   Native CLI session IDs (`claude --resume` / `codex resume`) are locked to a single account and a single vendor. LiftOff instead stores state outside the CLI's chat thread:
-   - Completed item evaluations stay in SQLite's provider-agnostic `step_cache` (`0` re-work on resume).
-   - Partial CLI stdout emitted before the usage error + modified `agent/workspace/` files are rescued into a portable **`ContinuationCheckpoint`** (`status/continuation.json` + `.memory/CONTINUATION.md`).
-2. **Chain 2, 3, or 4+ Accounts Across the Same Model or Multiple Models (`AGENT_FALLBACK_CLIS`):**
-   Each `cli:profile` entry gets its own isolated credential directory (`~/.liftoff/accounts/<cli>/<profile>` via `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or `GEMINI_CLI_HOME`), so you can chain multiple seats on the same model followed by cross-model or open-source fallbacks:
-   ```bash
-   liftoff accounts add codex:seat2
-   liftoff accounts add codex:seat3
-   liftoff accounts chain "codex:seat2,codex:seat3,claude:team,ollama" --policy automatic
-   ```
-3. **Usage-Exhausted Alerts & Selectable Policy (`AGENT_QUOTA_POLICY="automatic" | "pause"`):**
-   - **`automatic` (Default):** Cascades through `Account 1 -> Account 2 -> Account 3 -> Account 4` automatically inside the same run, finishes the task from the checkpoint, and posts a usage failover alert to Slack, Microsoft Teams, or `WATCHDOG_ALERT_WEBHOOK_URL` showing every hop (`codex:seat1 -> codex:seat2 -> claude:team`).
-   - **`pause` (Pause & Advise):** Saves the `ContinuationCheckpoint`, sets `AGENT_PAUSED="true"`, and dispatches an actionable usage-exhausted alert telling you which account hit its cap and which backup is next in line. Click **Switch to Next Account & Resume Unfinished Work** in `/agents` or run:
-     ```bash
-     # Promotes the next backup in AGENT_FALLBACK_CLIS, moves the exhausted seat to the back of the ring, and resumes:
-     liftoff switch-account --next --resume
-
-     # Or switch to any explicit account/model and resume the checkpoint:
-     liftoff switch-account codex:seat2 --resume
-     liftoff switch-account claude --resume
-     ```
+| Policy (`AGENT_QUOTA_POLICY`) | Behavior when an account hits a usage cap |
+|---|---|
+| `automatic` (default) | Cascades `Account 1 -> Account 2 -> Account 3 -> Account 4` inside the same run, resumes from `CONTINUATION.md` + `step_cache`, and sends a failover alert listing every hop. |
+| `pause` | Writes `ContinuationCheckpoint`, sets `AGENT_PAUSED=true`, and sends an alert naming the exhausted seat and next backup. Resume in 1 click on `/agents` or via `liftoff switch-account --next --resume`. |

@@ -1363,6 +1363,10 @@ func main() {
 
 	cmd := os.Args[1]
 	switch cmd {
+	case "-v", "-V", "--version", "version":
+		fmt.Println("liftoff 0.9.0-beta.1")
+		return
+
 	case "init", "bootstrap", "create":
 		fs := flag.NewFlagSet("bootstrap", flag.ExitOnError)
 		dirFlag := fs.String("dir", "", "Target directory")

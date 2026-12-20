@@ -1346,6 +1346,18 @@ try {
         align-items: center;
         gap: 4px;
       }
+      .beta-release-pill {
+        padding: 2px 6px;
+        border-radius: 2px;
+        border: 1px solid var(--outline);
+        background: var(--surface-low);
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        font-weight: 500;
+        line-height: 1.2;
+        white-space: nowrap;
+      }
       .gh-star-svg {
         color: var(--accent-text);
         flex-shrink: 0;
@@ -7060,6 +7072,7 @@ try {
         <div class="brand-group">
           <span class="brand-mark" aria-hidden="true"></span>
           <a class="brand-title" href={`${base}/`} translate="no">LiftOff</a>
+          <span class="beta-release-pill" id="beta-release-tag" title="LiftOff Public Beta (0.9.0-beta.1)">v0.9-beta</span>
         </div>
         <div class="topbar-right">
           <nav class="primary-nav" aria-label="Primary">
@@ -10386,9 +10399,10 @@ https://&lt;your-cloud-host&gt;/mcp
       </div>
 
       <div class="footer-top">
-        <span>LiftOff. MIT License. Inspired by production operations at TNT Growth.</span>
+        <span>LiftOff Public Beta (v0.9-beta). MIT License. Built by TNT Growth &amp; TNT Engineering.</span>
         <div class="footer-links">
           <a href={`${base}/overview/`}>Documentation</a>
+          <a href={`${base}/security/`}>Security</a>
           <a href={`${base}/design-system/`}>Design system</a>
           <a href="https://www.npmjs.com/package/@tntgrowth/liftoff" target="_blank" rel="noopener noreferrer">npm</a>
           <a href={`${base}/llms.txt`}>llms.txt</a>

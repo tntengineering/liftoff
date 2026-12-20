@@ -5,7 +5,11 @@
   </picture>
 </p>
 
-<h1 align="center">LiftOff</h1>
+<h1 align="center">LiftOff <code>v0.9-beta</code></h1>
+
+<p align="center">
+  <strong>Public Beta (<code>@tntgrowth/liftoff@0.9.0-beta.1</code>) · MIT License · <a href="SECURITY.md">Security Policy</a> · <a href="CHANGELOG.md">Changelog</a></strong>
+</p>
 
 <p align="center">
   <strong>Your AI works the night shift, the weekend, and the holidays.</strong><br/>

@@ -38,9 +38,12 @@ docker-compose.secrets.yml
 *.key
 id_ed25519*
 
-# OS & editor files
+# OS, editor & private strategy documents
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
 *.log
+*.pdf
+*.docx
+*executive-brief*

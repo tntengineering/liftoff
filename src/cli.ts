@@ -1609,6 +1609,10 @@ async function handleEvalCli(argv: string[]): Promise<void> {
 
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
+  if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
+    console.log("liftoff 0.9.0-beta.1");
+    return;
+  }
   if (firstArg === "deploy" || firstArg === "deply") {
     await handleUnifiedDeployCli(process.argv.slice(2));
     return;

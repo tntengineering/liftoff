@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "liftoff-agent"
-version = "0.3.0"
+version = "0.9.0b1"
 description = "LiftOff Python runtime & CLI for 24/7 cloud AI agents on flat-rate subscriptions or open-weight models with built-in SQLite memory."
 readme = "README.md"
 license = { text = "MIT" }

@@ -1,211 +1,175 @@
-# Zero-Code Connectors, Alerts & Claude Artifact Hosting
+# Connectors, OAuth, SQL & Artifacts
 
-LiftOff lets anyone connect external tools (Slack, ClickUp, HubSpot, Linear, GitHub, Notion, REST JSON endpoints), send Slack/webhook run digests, and host daily-updating **Claude Artifacts** (`.html` or `.jsx`/`.tsx`) **without writing or editing TypeScript**.
+LiftOff is completely tool-agnostic and runtime-agnostic: connect any platform that exposes **Browser OAuth**, an **MCP server**, a **REST or GraphQL API**, a **signed webhook**, a **read-only SQL database**, or a **public web page**, using plain-English chat or your preferred runtime (**Node.js**, **Python**, **Go**, or **Rust**).
 
----
+## Browser OAuth first (with token fallback for developers)
 
-## 1. Zero-Code Connectors & Outbound Alerts
+When connecting **Slack**, **Microsoft Teams**, **Google Gmail**, **Microsoft 365 Outlook**, **HubSpot**, **Linear**, or **GitHub**, LiftOff prompts you to sign in via **Browser OAuth 2.0 + PKCE** first (or reuses an existing signed-in MCP from Claude Desktop or Codex via `sync-local`). Refresh tokens save automatically to mode-`0600` `.secrets.env` and mount in RAM-only `tmpfs` on cloud runners.
 
-You can add connectors in three ways:
-1. **In chat:** Type **`/connect`** in Claude Code, Codex, or Gemini (e.g. *"/connect ClickUp list 90120485 and post urgent digests to Slack"*).
-2. **In the browser wizard (`npm run setup`):** Use Section 3 (*Zero-Code Connectors & Alerts*) to pick a connector from a dropdown and click **Add Connector**.
-3. **Via CLI or `agent/connectors.json`:**
-   ```bash
-   # Inbound sources (polled & secret-scrubbed automatically on every run):
-   npm run agent:connect -- slack --target "C01234567,C09876543"
-   npm run agent:connect -- clickup --target "90120001"
-   npm run agent:connect -- hubspot --target "deals"
-   npm run agent:connect -- linear --target "ENG"
-   npm run agent:connect -- github --target "acme/backend"
-   npm run agent:connect -- http-json --target "https://api.example.com/v1/events"
+If you are a developer working in CI or prefer service credentials, pass `--token` (or expand **Developer fallback** in `/setup`) to supply a bot token or webhook URL directly.
 
-   # Outbound notifications (dispatched after completed runs):
-   npm run agent:connect -- slack-digest
-   npm run agent:connect -- webhook --target "https://hooks.zapier.com/hooks/catch/..."
+<div class="runtime-tabs" data-runtime-tabs>
+  <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
+    <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
+  </div>
+  <div class="rt-panel" data-rt="cli"><pre><code># 1-click Browser OAuth 2.0 + PKCE sign-in (recommended):
+liftoff auth slack
+liftoff auth teams
+liftoff auth gmail
+liftoff auth outlook
+# Optional developer fallback (bot token or Incoming Webhook URL):
+liftoff auth slack --token "xoxb-your-bot-token"</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Connect my Slack workspace and Gmail via Browser OAuth, and send urgent digests to Microsoft Teams."</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff auth slack
+uvx --from git+https://github.com/tntengineering/liftoff liftoff auth gmail
+# Optional developer fallback:
+uvx --from git+https://github.com/tntengineering/liftoff liftoff auth slack --token "xoxb-your-bot-token"</code></pre></div>
+  <div class="rt-panel" data-rt="go" hidden><pre><code># Install ~4 MB Go binary once: go install github.com/tntengineering/liftoff/cmd/liftoff@latest
+liftoff auth slack
+liftoff auth outlook
+liftoff auth slack --token "xoxb-your-bot-token"</code></pre></div>
+  <div class="rt-panel" data-rt="rust" hidden><pre><code># Install native Rust binary once: cargo install --git https://github.com/tntengineering/liftoff
+liftoff auth slack
+liftoff auth teams
+liftoff auth slack --token "xoxb-your-bot-token"</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff auth slack
+npx --yes @tntgrowth/liftoff auth gmail
+npx --yes @tntgrowth/liftoff auth teams</code></pre></div>
+</div>
 
-   # 1-Click Official MCP Servers (writes agent/workspace/.mcp.json for interactive agent tools):
-   npm run agent:connect -- slack --mcp
-   npm run agent:connect -- hubspot --mcp
-   npm run agent:connect -- notion --mcp
-   ```
+## Connect any MCP, API, webhook, SQL database, or web URL
 
-### Declarative `agent/connectors.json` Schema
+Every runtime writes to the same declarative `agent/connectors.json` and `agent/workspace/.mcp.json` files:
 
-All inbound sources and outbound alerts live in [`agent/connectors.json`](../agent/connectors.json), while API keys stay strictly in local `.env` (gitignored) or cloud Secret Manager (`/secrets` -> mounted into RAM `tmpfs` during runs):
+<div class="runtime-tabs" data-runtime-tabs>
+  <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
+    <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
+  </div>
+  <div class="rt-panel" data-rt="cli"><pre><code># Reuse MCP servers already configured in Claude Desktop, Claude Code, Codex, Gemini, or Cursor:
+liftoff connect sync-local
+# Watch any public web page for pricing or changelog diffs (zero API keys):
+liftoff connect web-diff --target "https://competitor.com/pricing,https://vendor.com/changelog"
+# Connect any REST/GraphQL JSON endpoint, signed inbound webhook, or read-only SQL database:
+liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
+liftoff connect inbound-webhook --target "events"
+# Connect read-only cloud warehouses, real-time OLAP, dbt Semantic Layer & PostHog HogQL:
+liftoff connect bigquery --project my-gcp-proj --cursor updated_at --max-bytes 1073741824 --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
+liftoff connect snowflake --warehouse COMPUTE_WH --cursor UPDATED_AT --target "SELECT ID, TITLE, SUMMARY, UPDATED_AT FROM ANALYTICS.PUBLIC.SIGNALS WHERE UPDATED_AT &gt; '{{cursor}}' LIMIT 25"
+liftoff connect databricks --warehouse 4b9e12a --max-bytes 1073741824 --target "SELECT id, title, summary, updated_at FROM main.analytics.signals LIMIT 25"
+liftoff connect clickhouse --max-bytes 1073741824 --target "SELECT id, title, summary, updated_at FROM events_signals LIMIT 25"
+liftoff connect dbt --target "roas,cac,net_arr"
+liftoff connect posthog --project 48120 --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"
+liftoff connect posthog --mcp
+liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts WHERE arr &gt; 50000"
+# Built-in issue trackers, support queues, CRMs, and workspace MCP presets:
+liftoff connect github --target "owner/repo"
+liftoff connect jira --target "project = ENG AND statusCategory != Done"
+liftoff connect linear --target "ENG"
+liftoff connect zendesk
+liftoff connect postgres --mcp</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Sync my local Claude and Codex MCP servers, connect BigQuery in read-only mode with a 1 GB scan cap, and watch https://competitor.com/pricing every morning."</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff connect sync-local
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect databricks --warehouse 4b9e12a --target "SELECT id, title, summary, updated_at FROM main.analytics.signals LIMIT 25"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect clickhouse --target "SELECT id, title, summary, updated_at FROM events_signals LIMIT 25"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect dbt --target "roas,cac"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect posthog --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"</code></pre></div>
+  <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff connect sync-local
+liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
+liftoff connect databricks --warehouse 4b9e12a --target "SELECT id, title, summary, updated_at FROM main.analytics.signals LIMIT 25"
+liftoff connect clickhouse --target "SELECT id, title, summary, updated_at FROM events_signals LIMIT 25"
+liftoff connect dbt --target "roas,cac"
+liftoff connect posthog --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"</code></pre></div>
+  <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff connect sync-local
+liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
+liftoff connect databricks --warehouse 4b9e12a --target "SELECT id, title, summary, updated_at FROM main.analytics.signals LIMIT 25"
+liftoff connect clickhouse --target "SELECT id, title, summary, updated_at FROM events_signals LIMIT 25"
+liftoff connect dbt --target "roas,cac"
+liftoff connect posthog --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff connect sync-local
+npx --yes @tntgrowth/liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
+npx --yes @tntgrowth/liftoff connect snowflake --warehouse COMPUTE_WH --target "SELECT ID, TITLE, SUMMARY FROM ANALYTICS.PUBLIC.SIGNALS LIMIT 25"
+npx --yes @tntgrowth/liftoff connect inbound-webhook --target "events"</code></pre></div>
+</div>
 
-```json
-{
-  "useSampleSignalsWhenEmpty": false,
-  "sources": [
-    {
-      "id": "support-slack",
-      "type": "slack",
-      "channels": ["C01234567"],
-      "tokenEnvVar": "SLACK_READ_TOKEN",
-      "limit": 20
-    },
-    {
-      "id": "sprint-clickup",
-      "type": "clickup",
-      "listIds": ["90120001"],
-      "tokenEnvVar": "CLICKUP_API_TOKEN"
-    },
-    {
-      "id": "crm-deals",
-      "type": "hubspot",
-      "objectType": "deals",
-      "tokenEnvVar": "HUBSPOT_ACCESS_TOKEN"
-    },
-    {
-      "id": "custom-feed",
-      "type": "http-json",
-      "url": "https://internal.example.com/api/alerts",
-      "authEnvVar": "INTERNAL_API_TOKEN",
-      "itemsPath": "data.alerts",
-      "idField": "id",
-      "titleField": "headline",
-      "textField": "details"
-    }
-  ],
-  "notifications": [
-    {
-      "id": "morning-slack-digest",
-      "type": "slack-webhook",
-      "webhookEnvVar": "SLACK_WEBHOOK_URL",
-      "onlyWhenActionRequired": true
-    },
-    {
-      "id": "ops-automation-hook",
-      "type": "webhook",
-      "urlEnvVar": "OUTBOUND_WEBHOOK_URL",
-      "onlyWhenActionRequired": false
-    }
-  ],
-  "mcpServers": ["hubspot", "notion"]
-}
-```
+## Universal connector reference
 
-| Connector / Preset | Default Secret Env Var(s) | How It Runs |
+| Connector | Auth (OAuth first, token fallback) | Execution behavior |
 |---|---|---|
-| `slack` (inbound) | `SLACK_READ_TOKEN` (or `SLACK_BOT_TOKEN`) | Polls `conversations.history`, scrubs tokens, deduplicates via SQLite SHA-256 cache. |
-| `clickup` (inbound) | `CLICKUP_API_TOKEN` | Polls open tasks across `listIds` via ClickUp REST v2. |
-| `hubspot` (inbound) | `HUBSPOT_ACCESS_TOKEN` | Polls CRM `tickets`, `deals`, or `contacts` via HubSpot v3. |
-| `linear` (inbound) | `LINEAR_API_KEY` | Queries active issues (optionally filtered by `teamKey`) via Linear GraphQL. |
-| `github` (inbound) | `GITHUB_TOKEN` | Polls repository issues & PRs via GitHub REST API. |
-| `jira` (inbound) | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` | Queries open Jira issues via JQL (`/rest/api/3/search`). |
-| `gmail` (inbound) | `GMAIL_ACCESS_TOKEN` (or `GMAIL_CLIENT_ID` + `GMAIL_CLIENT_SECRET` + `GMAIL_REFRESH_TOKEN`) | Queries Gmail threads (`is:unread newer_than:2d`) via Gmail REST v1. |
-| `outlook` (inbound) | `MS_GRAPH_ACCESS_TOKEN` (or `MS_TENANT_ID` + `MS_CLIENT_ID` + `MS_CLIENT_SECRET`) | Queries Microsoft 365 / Outlook messages via Microsoft Graph v1.0. |
-| `zendesk` (inbound) | `ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, `ZENDESK_API_TOKEN` | Searches active Zendesk tickets (`type:ticket status<solved`). |
-| `servicenow` (inbound) | `SERVICENOW_INSTANCE_URL`, `SERVICENOW_TOKEN` (or Basic Auth) | Polls ServiceNow `incident` (or custom) tables via `sysparm_query`. |
-| `sql-poll` (inbound) | `POSTGRES_READONLY_URL` / `MYSQL_READONLY_URL` / `SQLITE_READONLY_PATH` | Runs strictly validated read-only `SELECT` / `WITH` queries (`default_transaction_read_only=on`). |
-| `clay` / `inbound-webhook` | `INBOUND_WEBHOOK_SECRET` (or `INBOUND_WEBHOOK_SECRET_<SOURCE>`) | Verified `POST /api/webhooks/inbound/<sourceId>` receiver (`HMAC-SHA256`, Slack `v0=`, Stripe `v1=`, or shared token; append `?trigger=1` to wake runner immediately). |
-| `http-json` (inbound) | Custom `authEnvVar` (optional) | Polls any JSON endpoint and maps nested arrays via dot-path `itemsPath`. |
-| `teams-webhook` (outbound) | `TEAMS_WEBHOOK_URL` | Posts formatted Microsoft Teams `MessageCard` run digests. |
+| `web-diff` | None (`0` API keys required) | Strips HTML/scripts, hashes readable text with SHA-256 in SQLite state, and emits `+ added` / `- removed` diffs only when text changes (`assertSafeExternalUrl` SSRF-guarded). |
+| `http-json` | Optional custom `authEnvVar` | Polls any REST or GraphQL JSON endpoint and maps nested arrays via `itemsPath`. |
+| `inbound-webhook` | `INBOUND_WEBHOOK_SECRET` | Verifies `HMAC-SHA256`, Slack `v0=`, Microsoft Teams `HMAC`, or Stripe `t=,v1=` signatures at `POST /api/webhooks/inbound/:id` (`?trigger=1` wakes runner). |
+| `sql-poll` (`bigquery`) | `GOOGLE_APPLICATION_CREDENTIALS` (read-only SA JWT), `BIGQUERY_SERVICE_ACCOUNT_JSON`, or `BIGQUERY_ACCESS_TOKEN` | Zero-dependency BigQuery REST v2 poller enforcing `SELECT`/`WITH`, incremental `@cursor` / `{{cursor}}` watermarks, and a mandatory **`maximumBytesBilled` scan-cost guardrail** (default `1,073,741,824` bytes = 1 GiB / `~$0.005` cap). |
+| `sql-poll` (`snowflake`) | `SNOWFLAKE_ACCOUNT` + `SNOWFLAKE_ACCESS_TOKEN` | Zero-dependency Snowflake SQL API v2 poller enforcing single-statement `SELECT`/`WITH` (`MULTI_STATEMENT_COUNT=1`) and incremental `{{cursor}}` watermarks. |
+| `sql-poll` (`databricks`) | `DATABRICKS_HOST` + `DATABRICKS_WAREHOUSE_ID` + `DATABRICKS_TOKEN` | Zero-dependency Databricks SQL Statement Execution API v2.0 poller with Unity Catalog support, single-statement `SELECT`/`WITH` guard, and `byte_limit` (`1 GiB` default) scan cap. |
+| `sql-poll` (`clickhouse`) | `CLICKHOUSE_URL` + `CLICKHOUSE_PASSWORD` | Stateless ClickHouse HTTPS poller enforcing `readonly=1`, single-statement `SELECT`/`WITH`, and `max_bytes_to_read` (`1 GiB` default) scan guardrail. |
+| `dbt` (`dbt Cloud` / `dbt Core`) | `DBT_SERVICE_TOKEN` + `DBT_CLOUD_ACCOUNT_ID` / `DBT_ENVIRONMENT_ID` or local `manifest.json` | Upstream model freshness circuit-breaker (pauses false-alarm warehouse alerts when overnight ETL jobs fail) plus MetricFlow Semantic Layer GraphQL queries. |
+| `sql-poll` (`posthog`) + `posthog --mcp` | `POSTHOG_PROJECT_ID` + `POSTHOG_PERSONAL_API_KEY` | Host-side read-only HogQL poller (zero LLM tokens burned when product metrics are unchanged via SQLite `step_cache`) plus 1-click official `mcp.posthog.com` workspace preset. |
+| `sql-poll` (`postgres` / `mysql` / `sqlite`) | `POSTGRES_READONLY_URL` / `MYSQL_READONLY_URL` / `SQLITE_READONLY_PATH` | Enforces read-only `SELECT` / `WITH` queries (`default_transaction_read_only=on`) and incremental `{{cursor}}` watermarks. |
+| `slack` | Browser OAuth (`liftoff auth slack`) or `SLACK_READ_TOKEN` | Incremental `conversations.history` poller with automatic OAuth token refresh and secret scrubbing. |
+| `gmail` | Browser OAuth (`liftoff auth gmail`) or `GMAIL_ACCESS_TOKEN` | Queries unread Gmail threads via REST v1 with automatic PKCE `refresh_token` rotation. |
+| `outlook` | Browser OAuth (`liftoff auth outlook`) or `MS_GRAPH_ACCESS_TOKEN` | Queries Microsoft 365 messages via Graph v1.0 with delegated `refresh_token` or client credentials. |
+| `github` | Browser OAuth (`liftoff auth github`) or `GITHUB_TOKEN` | Polls repository issues and pull requests. |
+| `linear` | Browser OAuth (`liftoff auth linear`) or `LINEAR_API_KEY` | Queries active issues via Linear GraphQL. |
+| `hubspot` | Browser OAuth (`liftoff auth hubspot`) or `HUBSPOT_ACCESS_TOKEN` | Polls CRM `tickets`, `deals`, or `contacts` via HubSpot v3. |
+| `jira` | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` | Queries issues via JQL (`/rest/api/3/search`). |
+| `zendesk` | `ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, `ZENDESK_API_TOKEN` | Searches active Zendesk tickets (`status<solved`). |
+| `servicenow` | `SERVICENOW_INSTANCE_URL`, `SERVICENOW_TOKEN` | Polls ServiceNow `incident` or custom tables. |
+| `clickup` | `CLICKUP_API_TOKEN` | Polls open tasks across ClickUp `listIds`. |
+| `slack-webhook` / `teams-webhook` / `webhook` | Browser OAuth incoming webhook or `SLACK_WEBHOOK_URL` / `TEAMS_WEBHOOK_URL` / `OUTBOUND_WEBHOOK_URL` | Dispatches post-run summaries when action is required. |
 
----
+## Local MCP connector sync (`sync-local`)
 
-### Sharing Your Local Claude / Codex MCP Connectors with Your Cloud Agent
+Running `liftoff connect sync-local` (or clicking **Import Claude & Codex MCPs** in `/setup`) copies portable MCP servers (`npx`, `uvx`, HTTP/SSE) from your local AI clients into `agent/workspace/.mcp.json`, replaces inline tokens with `${ENV_VAR}` references, and writes secret values into gitignored `.secrets.env` (`0600`).
 
-Already have MCP tools (Clay, HubSpot, Stripe, Postgres, Notion, Linear, custom HTTP/SSE servers) configured on your laptop inside **Claude Code**, **Claude Desktop**, **OpenAI Codex**, **Gemini CLI**, or **Cursor**?
+## Replicate & auto-sync a Claude Artifact from a URL (zero GitHub repo)
 
-Click **Import My Local Claude / Codex Connectors** in `npm run setup` (or run `npm run agent:connect -- sync-local`):
-1. LiftOff discovers your local MCP servers and writes them into `agent/workspace/.mcp.json` so your cloud agent has the **exact same tools** during autonomous runs.
-2. **Automatic Secret Isolation:** Any raw API key or Bearer token sitting in your local MCP config is automatically replaced with `${ENV_VAR}` in `agent/workspace/.mcp.json` (never committed to Git!) and saved into gitignored `.secrets.env` (`0600`) ready to upload via `/secrets`.
-3. **Note on Browser-Only Chat Connectors:** Portable CLI/remote MCPs (`npx`, `uvx`, HTTP/SSE URLs) share seamlessly to the cloud; proprietary web-session OAuth toggles inside consumer `claude.ai` / `chatgpt.com` browser tabs do not export tokens to disk, so connect those in 1 click using LiftOff's built-in `/connect` presets instead.
-| `slack-webhook` / `slack-channel` | `SLACK_WEBHOOK_URL` / `SLACK_BOT_TOKEN` | Posts a secret-scrubbed summary + top action-required items to Slack. |
-| `webhook` (outbound) | `OUTBOUND_WEBHOOK_URL` (or inline `url`) | POSTs `{ agent, run, items }` JSON to Zapier, Make, n8n, or internal webhooks. |
-| `--mcp` (`slack`, `clickup`, `hubspot`, `linear`, `github`, `notion`) | Preset-specific env vars | Registers the official MCP server in `agent/workspace/.mcp.json` for `workspace` and `team` runs. |
+Turn an existing `.html` or React `.jsx`/`.tsx` Artifact, GitHub Gist, or prototype into a hosted team app from any runtime. Passing `--auto-sync` saves `agent/artifact-sync.json` so scheduled runs automatically check the upstream URL's SHA-256 hash and hot-update `agent/artifact/` + versioned rollback history whenever the Artifact changes, with zero GitHub repository required:
 
----
+<div class="runtime-tabs" data-runtime-tabs>
+  <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
+    <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
+  </div>
+  <div class="rt-panel" data-rt="cli"><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx --auto-sync
+liftoff sync-artifact</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Replicate this Artifact URL into my live cloud team app with auto-sync enabled so I never need a GitHub repo: https://gist.github.com/org/daily-retention-board.jsx"</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx --auto-sync
+uvx --from git+https://github.com/tntengineering/liftoff liftoff sync-artifact</code></pre></div>
+  <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx --auto-sync
+liftoff sync-artifact</code></pre></div>
+  <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx --auto-sync
+liftoff sync-artifact</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff import-artifact https://gist.github.com/org/daily-retention-board.jsx --auto-sync
+npx --yes @tntgrowth/liftoff sync-artifact</code></pre></div>
+</div>
 
-## 2. Graduating a Daily Claude Artifact to LiftOff (`agent/artifact/`)
+- **Zero-GitHub SHA-256 Auto-Sync:** Compares upstream SHA-256 on every scheduled run (`agent/artifact-sync.json`), skipping unchanged runs at `$0` overhead and saving a versioned rollback snapshot in `SharedArtifactState` whenever the Artifact updates.
 
-If you already built a `.html` or React `.jsx`/`.tsx` **Claude Artifact** that visualizes daily operations, metrics, or triage queues, you can move it to LiftOff **without setting up Vite, Next.js, Webpack, or a custom backend**:
+- **Live SQLite injection:** Injects `window.__LIFTOFF_DATA__` and `window.liftoff.saveNote(...)` at `/`.
+- **Durable `window.storage` bridge:** Existing Artifacts calling `await window.storage.get(key, shared)` and `window.storage.set(key, value, shared)` persist to GCS or S3/R2 (`/api/artifact-storage`) and feed shared entries into scheduled AI runs.
+- **Display modes:** `/` adds a historical run selector bar; `/?chromeless=1` renders full-bleed for embeds; `/?native=1` renders LiftOff's built-in console view.
 
-```bash
-# Drop in any HTML or React (.jsx/.tsx) Claude Artifact:
-npm run agent:artifact -- ~/Downloads/daily-ops-artifact.jsx
-```
+## Two-way Reply-to-Approve, Assign & Train (`POST /api/webhooks/reply`)
 
-Or paste the Artifact code straight into **`npm run setup`** (Section 2B) or save it as:
-- `agent/artifact/index.html` (standalone HTML/CSS/JS Artifact), or
-- `agent/artifact/artifact.jsx` / `artifact.tsx` (single-file React + Tailwind Artifact — `import React, { useState } from "react"` and `export default function ...` work out of the box!).
+Teammates never have to open a browser dashboard to act on a morning digest. Point a Slack Slash Command / Events subscription, Microsoft Teams Outgoing Webhook, or inbound email parser (Postmark, SendGrid, Mailgun) at `POST /api/webhooks/reply` signed with `REPLY_WEBHOOK_SECRET`:
 
-### Live Data & Two-Way Persistence Bridge (`window.liftoff`)
+- **Approve or dismiss staged actions:** `"Approve act-104"` or `"Dismiss act-104"`
+- **Claim, assign, or resolve items:** `"Assign sig-201 to @maya"` or `"Resolve sig-201"`
+- **Teach new Playbook rules:** `"Learn: Always ignore automated staging alerts"`
 
-When LiftOff serves `/` (gated behind Google Sign-In IAP, Cloudflare Access, or token auth), it automatically injects your latest SQLite run data and helper methods before mounting your Artifact:
-
-```jsx
-import React, { useState } from "react";
-
-export default function DailyOpsArtifact({ data, liftoff }) {
-  // Also available globally as window.__LIFTOFF_DATA__ and window.liftoff
-  const items = data?.items ?? [];
-  const run = data?.run;
-  const [savingId, setSavingId] = useState(null);
-
-  async function markResolved(itemId) {
-    setSavingId(itemId);
-    await liftoff.saveNote({
-      targetId: itemId,
-      actionRequired: false,
-      priority: "low",
-      note: "Reviewed and resolved in Artifact UI",
-    });
-    window.location.reload();
-  }
-
-  return (
-    <main className="max-w-5xl mx-auto p-6">
-      <h1 className="text-2xl font-bold mb-2">{data?.agentName}</h1>
-      <p className="text-sm text-slate-500 mb-6">
-        Latest run: {run?.runId ?? "No runs yet"} ({items.length} items)
-      </p>
-      <div className=" grid gap-4">
-        {items.map((item) => (
-          <div key={item.itemId} className="bg-white border rounded-xl p-4 shadow-sm">
-            <div className="flex justify-between items-start">
-              <strong>{item.title}</strong>
-              <span className="text-xs uppercase font-semibold px-2 py-1 rounded bg-slate-100">
-                {item.priority}
-              </span>
-            </div>
-            <p className="text-sm text-slate-600 mt-1">{item.nextStep}</p>
-            <button
-              onClick={() => markResolved(item.itemId)}
-              disabled={savingId === item.id}
-              className="mt-3 text-xs bg-blue-600 text-white px-3 py-1.5 rounded-md"
-            >
-              {savingId === item.id ? "Saving..." : "Mark Handled for Tomorrow's Run"}
-            </button>
-          </div>
-        ))}
-      </div>
-    </main>
-  );
-}
-```
-
-### Built-In URL Parameters, JSON Endpoints & Native `window.storage` Compatibility
-- **100% Compatible with Claude's `window.storage` API:** If your existing Claude Artifact (e.g. a Client Retention tracker with a context form) calls `await window.storage.get(key, shared)` / `await window.storage.set(key, value, shared)`, it works **unmodified** in LiftOff (`/api/artifact-storage`)! Even better: unlike Claude (where `window.storage` is isolated from Claude Memory, unreachable by Scheduled Tasks, and permanently deleted if an Artifact is unpublished), LiftOff persists `window.storage` durably in cloud storage and **automatically feeds shared form entries into your scheduled AI runs**!
-- **`GET /`** - Renders your custom Artifact with a slim top bar containing a **historical run selector**, links to `/items` (CSV export), `/team`, `/memory`, & `/agents`, viewer identity, and a **Run Now** button.
-- **`GET /?chromeless=1`** — Renders your custom Artifact full-bleed with zero LiftOff top bar (ideal for wallboard TVs or Notion/iframe embeds).
-- **`GET /?native=1`** — Views LiftOff's built-in standard dashboard anytime without deleting your Artifact.
-- **`GET /api/data?run=<optional-run-id>`** — Returns `{ agentName, viewer, run, runs, items, annotations, pipelineStatus }` as JSON.
-
----
-
-## 3. Built-In LiftOff MCP Server (Let Your Local Claude / Codex / Gemini Read Your Cloud SQLite Brain!)
-
-Once your cloud agent analyzes Slack, ClickUp, HubSpot, Linear, or GitHub on a schedule, **your local AI sessions shouldn't waste 60 seconds and thousands of tokens re-pulling raw messages from scratch**.
-
-Click **`Connect My Local Claude / Codex / Gemini`** in `npm run setup` (or ask `/connect`, or run `npm run agent:mcp-install`) to auto-wire LiftOff's built-in MCP server across **Claude Desktop**, **Claude Code**, **OpenAI Codex**, and **Google Gemini**:
-
-| MCP Tool | What Local Claude / Codex / Gemini Gets Instantly |
-|---|---|
-| `liftoff_list_agents` | Discovers all autonomous agents in your fleet (`Engineering Desk`, `Client Retention`, `Churn Radar`). |
-| `liftoff_get_briefing` | Syncs the latest cloud `agent.db` + human dashboard overrides in milliseconds and returns what is late, blocked, urgent, and completed. |
-| `liftoff_query_items` | Filters pre-analyzed items by `priority`, `action_only`, `owner`, `source`, or search text. |
-| `liftoff_sql_query` | Runs read-only SQLite `SELECT` queries across full historical runs, items, annotations, and learned rules in `agent.db`. |
-| `liftoff_save_update` | Saves `@owner` assignments, handled statuses, or notes from local chat straight back to the shared cloud dashboard! |
-| `liftoff_trigger_run` | Queues an immediate cloud run right from local chat. |
+Every reply verifies `X-Slack-Signature` (`v0=`), Microsoft Teams `Authorization: HMAC <base64>`, `X-Webhook-Signature` (`HMAC-SHA256`), or `X-Webhook-Secret`, scrubs secrets, and syncs across SQLite and object storage.

@@ -334,6 +334,10 @@ fn parse_skill_frontmatter_rust(md: &str) -> (String, String) {
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
+    if matches!(args.first().map(|s| s.as_str()), Some("-v" | "-V" | "--version" | "version")) {
+        println!("liftoff 0.9.0-beta.1");
+        return;
+    }
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
         println!("LiftOff Rust Native Runtime (zero external crates, pure std)");
         println!("Commands:");
