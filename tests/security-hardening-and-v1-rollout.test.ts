@@ -334,6 +334,11 @@ describe("Security Hardening (S1-S6) and v1.0 Rollout Essentials (R1-R5)", () =>
       fs.rmSync(dbPath, { force: true });
 
       // R4a: Sidecar compaction on publishDatabaseToStorage + local webhook JSONL line cap
+      fs.writeFileSync(
+        path.join(tmpRepo, ".secrets.env"),
+        'INBOUND_WEBHOOK_SECRET="wh_secret_large_payload_test"\n',
+        { encoding: "utf8", mode: 0o600 },
+      );
       const cfg = loadConfig({
         AGENT_SLUG: "rollout-v1",
         AGENT_CLI: "mock",
@@ -343,7 +348,6 @@ describe("Security Hardening (S1-S6) and v1.0 Rollout Essentials (R1-R5)", () =>
         UI_ENABLED: "true",
         UI_AUTH_MODE: "token",
         UI_AUTH_TOKEN: "rollout_v1_token_123456",
-        INBOUND_WEBHOOK_SECRET: "wh_secret_large_payload_test",
       });
       const storage = createStorageAdapter(cfg);
       const cleanDb = new AgentDatabase(dbPath);
