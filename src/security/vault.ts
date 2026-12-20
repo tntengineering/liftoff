@@ -208,17 +208,21 @@ export function resolveVaultFilePath(repoDir: string): string {
 }
 
 function resolveAgentSlugForVault(repoDir: string): string {
+  const cfgPath = path.join(repoDir, "agent.config.env");
+  let fromCfg = "";
+  if (fs.existsSync(cfgPath)) {
+    const map = parseSimpleEnvLines(fs.readFileSync(cfgPath, "utf8"));
+    fromCfg = (map.AGENT_SLUG ?? "").trim();
+    if (fromCfg && fromCfg !== "my-agent") {
+      return fromCfg.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 63) || "my-agent";
+    }
+  }
   const envSlug = (process.env.AGENT_SLUG ?? "").trim();
   if (envSlug) {
     return envSlug.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 63) || "my-agent";
   }
-  const cfgPath = path.join(repoDir, "agent.config.env");
-  if (fs.existsSync(cfgPath)) {
-    const map = parseSimpleEnvLines(fs.readFileSync(cfgPath, "utf8"));
-    const fromCfg = (map.AGENT_SLUG ?? "").trim();
-    if (fromCfg) {
-      return fromCfg.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 63) || "my-agent";
-    }
+  if (fromCfg) {
+    return fromCfg.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 63) || "my-agent";
   }
   const folder = path.basename(path.resolve(repoDir)).toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
   return folder || "my-agent";
@@ -977,12 +981,12 @@ export function detectConfiguredCloudVaultTarget(repoDir: string): CloudVaultTar
     ? parseSimpleEnvLines(fs.readFileSync(cfgPath, "utf8"))
     : {};
   const candidates = [
-    process.env.HOST_PROVIDER,
     cfgMap.HOST_PROVIDER,
-    process.env.VPS_PROVIDER,
+    process.env.HOST_PROVIDER,
     cfgMap.VPS_PROVIDER,
-    process.env.DEPLOY_TARGET,
+    process.env.VPS_PROVIDER,
     cfgMap.DEPLOY_TARGET,
+    process.env.DEPLOY_TARGET,
   ];
   for (const c of candidates) {
     const trimmed = (c ?? "").trim().toLowerCase();

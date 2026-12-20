@@ -125,6 +125,8 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
     fs.mkdirSync(systemdDir, { recursive: true });
 
     const prevKeyDir = process.env.LIFTOFF_KEY_DIR;
+    const prevSlug = process.env.AGENT_SLUG;
+    const prevUi = process.env.UI_ENABLED;
     process.env.LIFTOFF_KEY_DIR = keyDir;
 
     try {
@@ -210,6 +212,10 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
     } finally {
       if (prevKeyDir === undefined) delete process.env.LIFTOFF_KEY_DIR;
       else process.env.LIFTOFF_KEY_DIR = prevKeyDir;
+      if (prevSlug === undefined) delete process.env.AGENT_SLUG;
+      else process.env.AGENT_SLUG = prevSlug;
+      if (prevUi === undefined) delete process.env.UI_ENABLED;
+      else process.env.UI_ENABLED = prevUi;
       clearRegisteredSecretsForTests();
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
