@@ -16,7 +16,7 @@ description: Provisioning, IAM isolation, RAM tmpfs secrets, subscription OAuth 
 | **Cloud Run (`UI_ENABLED=true`)** | `<slug>-ui` (`256Mi`, scales to zero, `--iap`) | Stateless dashboard and JSON API with zero Secret Manager access. |
 | **Workload Identity** | `github-actions` OIDC pool | Keyless CI/CD deploys restricted to `refs/heads/main`. |
 
-## Day-2 operations
+## Ongoing management & maintenance
 
 ### Connect or rotate subscription sign-ins
 

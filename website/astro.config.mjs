@@ -82,7 +82,7 @@ export default defineConfig({
             { label: "Quickstart & onboarding", slug: "getting-started" },
             { label: "Web AI (/mcp) & Team Brain", slug: "claude-web-and-team-brain" },
             { label: "Copilot, Antigravity, Devin & CLIs", slug: "coding-agents-and-ides" },
-            { label: "Blueprints & Day-2 ops", slug: "blueprints-and-day2-ops" },
+            { label: "Blueprints & daily controls", slug: "blueprints-and-day2-ops" },
             { label: "Zero-GitHub org rollout", slug: "zero-github-rollout" },
           ],
         },

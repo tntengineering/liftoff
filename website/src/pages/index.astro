@@ -837,7 +837,7 @@ const docsLinks = [
   { title: "Quickstart & onboarding", href: `${base}/getting-started/`, path: "/getting-started/" },
   { title: "Web AI (/mcp) & Team Brain", href: `${base}/claude-web-and-team-brain/`, path: "/claude-web-and-team-brain/" },
   { title: "Copilot, Antigravity, Devin & CLIs", href: `${base}/coding-agents-and-ides/`, path: "/coding-agents-and-ides/" },
-  { title: "Blueprints & Day-2 ops", href: `${base}/blueprints-and-day2-ops/`, path: "/blueprints-and-day2-ops/" },
+  { title: "Blueprints & daily controls", href: `${base}/blueprints-and-day2-ops/`, path: "/blueprints-and-day2-ops/" },
   { title: "Zero-GitHub org rollout", href: `${base}/zero-github-rollout/`, path: "/zero-github-rollout/" },
   { title: "Subscriptions & failover", href: `${base}/subscriptions-and-failover/`, path: "/subscriptions-and-failover/" },
   { title: "Team multiplayer & playbook", href: `${base}/multiplayer/`, path: "/multiplayer/" },
@@ -1982,7 +1982,9 @@ try {
       .bp-card-btn,
       .ledger-cell,
       .host-btn,
-      .doc-cell {
+      .doc-cell,
+      :global(.iso-dd-trigger),
+      :global(.iso-dd-option) {
         position: relative;
         isolation: isolate;
         overflow: hidden;
@@ -4723,6 +4725,7 @@ try {
         flex-direction: column;
       }
       .host-btn {
+        flex: 1 1 auto;
         min-height: 54px;
         padding: 14px 20px;
         text-align: left;
@@ -5109,8 +5112,8 @@ try {
           animation: rec-iso-sweep 1.2s var(--ease-ui-out) infinite;
         }
       }
-      /* Custom Recipe Builder & Multi-Cloud Paid-Tier Cost Estimator
-         Purpose & Hierarchy (R-14 / R-26 / R-31 / R-39): Flat 1px hairline form controls with explicit <label for> and >=44px tap targets let visitors compose custom data-source/model/schedule recipes and calculate exact paid-tier server step-ups from src/onboarding/cost.ts without nested boxes. */
+      /* Custom Recipe Builder, Isometric Glimmer Dropdowns & Cloud Cost Estimator Modal
+         Purpose & Hierarchy (R-14 / R-26 / R-31 / R-32 / R-39): Replaces OS native <select> popups with sharp 1px architectural hairline comboboxes pairing Commit Mono subtitles, animated 30-degree isometric domain icons, and live twinkling micro-pixel hover fields across every dropdown on the page, while housing the multi-cloud cost calculator in an Escape-closable <dialog> so the left cloud rail aligns flush to the bottom hairline. */
       .recipe-tile-grid[hidden],
       .custom-recipe-builder[hidden] {
         display: none !important;
@@ -5121,6 +5124,7 @@ try {
         gap: 1px;
         background: var(--outline);
         border: 1px solid var(--outline);
+        overflow: visible;
       }
       @media (min-width: 640px) {
         .custom-recipe-builder {
@@ -5133,12 +5137,17 @@ try {
         }
       }
       .cb-field {
+        position: relative;
         background: var(--surface-cell);
         padding: 16px 18px;
         display: flex;
         flex-direction: column;
         gap: 8px;
         min-width: 0;
+        overflow: visible;
+      }
+      .cb-field[data-dd-open="true"] {
+        z-index: 90;
       }
       .cb-label {
         font-family: var(--font-mono);
@@ -5147,38 +5156,302 @@ try {
         color: var(--ink-muted);
         cursor: pointer;
       }
-      .cb-select {
-        min-height: 44px;
+      .cb-select-native {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        border: 0;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      :global(.iso-dropdown) {
+        position: relative;
         width: 100%;
-        padding: 8px 12px;
+      }
+      :global(.iso-dd-trigger) {
+        width: 100%;
+        min-height: 58px;
+        padding: 10px 14px;
         border-radius: 2px;
         border: 1px solid var(--outline-strong);
         background: var(--surface);
         color: var(--ink);
-        font-family: var(--font-sans);
-        font-size: 0.88rem;
-        line-height: 1.3;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        text-align: left;
         cursor: pointer;
-        transition: border-color 180ms var(--ease-gleasing), background-color 180ms var(--ease-gleasing);
+        transition:
+          border-color 180ms var(--ease-gleasing),
+          background-color 180ms var(--ease-gleasing);
       }
-      .cb-select:hover {
+      :global(.iso-dd-trigger:hover),
+      :global(.iso-dd-trigger[aria-expanded="true"]) {
         border-color: var(--ink);
+        background: var(--surface-low);
       }
-      .cb-select:focus-visible {
+      :global(.iso-dd-trigger:focus-visible) {
         outline: 2px solid var(--primary);
         outline-offset: 2px;
+      }
+      :global(.iso-dd-copy) {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+      :global(.iso-dd-title) {
+        font-family: var(--font-sans);
+        font-size: 0.92rem;
+        font-weight: 500;
+        color: var(--ink);
+        line-height: 1.25;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      :global(.iso-dd-sub) {
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        color: var(--ink-muted);
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      :global(.iso-dd-right) {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      :global(.iso-dd-art) {
+        width: 40px;
+        height: 32px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--ink-muted);
+        flex-shrink: 0;
+        transition: color 180ms var(--ease-gleasing), transform 220ms var(--ease-ui-out);
+      }
+      :global(.iso-dd-art svg) {
+        display: block;
+        width: 40px;
+        height: 32px;
+        overflow: visible;
+      }
+      :global(.iso-dd-chevron) {
+        width: 14px;
+        height: 14px;
+        color: var(--ink-muted);
+        flex-shrink: 0;
+        transition: transform 200ms var(--ease-ui-out), color 180ms var(--ease-gleasing);
+      }
+      :global(.iso-dd-trigger[aria-expanded="true"] .iso-dd-chevron) {
+        transform: rotate(180deg);
+        color: var(--ink);
+      }
+
+      :global(.iso-dd-menu) {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        width: 100%;
+        min-width: 100%;
+        max-height: 376px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        z-index: 95;
+        background: var(--surface);
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        padding: 0;
+        margin: 0;
+      }
+      :global(.iso-dd-menu[hidden]) {
+        display: none !important;
+      }
+      @media (min-width: 640px) {
+        :global(.iso-dd-menu) {
+          width: max(100%, 296px);
+        }
+        .custom-recipe-builder .cb-field:nth-child(2n) :global(.iso-dd-menu),
+        .calc-controls-grid .cb-field:nth-child(2) :global(.iso-dd-menu) {
+          left: auto;
+          right: 0;
+        }
+      }
+      @media (min-width: 960px) {
+        .custom-recipe-builder .cb-field:nth-child(2) :global(.iso-dd-menu) {
+          left: 0;
+          right: auto;
+        }
+        .custom-recipe-builder .cb-field:nth-child(3) :global(.iso-dd-menu),
+        .custom-recipe-builder .cb-field:nth-child(4) :global(.iso-dd-menu),
+        .calc-controls-grid .cb-field:nth-child(3) :global(.iso-dd-menu) {
+          left: auto;
+          right: 0;
+        }
+      }
+
+      :global(.iso-dd-option) {
+        width: 100%;
+        min-height: 64px;
+        padding: 13px 16px;
+        border: 0;
+        border-bottom: 1px solid var(--outline);
+        border-radius: 0;
+        background: var(--surface);
+        color: var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        text-align: left;
+        cursor: pointer;
+        transition: background-color 180ms var(--ease-gleasing), color 180ms var(--ease-gleasing);
+      }
+      :global(.iso-dd-option:last-child) {
+        border-bottom: 0;
+      }
+      :global(.iso-dd-option .iso-dd-title) {
+        white-space: normal;
+        font-size: 0.94rem;
+      }
+      :global(.iso-dd-option .iso-dd-sub) {
+        white-space: normal;
+        font-size: 0.75rem;
+      }
+      :global(.iso-dd-option:hover),
+      :global(.iso-dd-option:focus-visible) {
+        background: var(--surface-low);
+        outline: none;
+      }
+      :global(.iso-dd-option:focus-visible) {
+        box-shadow: inset 0 0 0 1.5px var(--primary);
+      }
+      :global(.iso-dd-option[aria-selected="true"]) {
+        background: color-mix(in srgb, var(--primary) 10%, var(--surface-low));
+      }
+      :global(.iso-dd-option[aria-selected="true"] .iso-dd-title) {
+        font-weight: 600;
+        color: var(--ink);
+      }
+      :global(.iso-dd-trigger:hover .iso-dd-art),
+      :global(.iso-dd-trigger:focus-visible .iso-dd-art),
+      :global(.iso-dd-option:hover .iso-dd-art),
+      :global(.iso-dd-option:focus-visible .iso-dd-art),
+      :global(.iso-dd-option[aria-selected="true"] .iso-dd-art) {
+        color: var(--ink);
+      }
+
+      @keyframes iso-dd-hover-float {
+        0%, 100% { transform: translate3d(0, 0, 0); }
+        50% { transform: translate3d(0, -3px, 0); }
+      }
+      @keyframes iso-dd-hover-flow {
+        from { stroke-dashoffset: 12; }
+        to { stroke-dashoffset: 0; }
+      }
+      @keyframes iso-dd-hover-pulse {
+        0%, 100% { transform: scale(1); opacity: 0.88; }
+        50% { transform: scale(1.32); opacity: 1; }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) :global(.iso-dd-trigger:hover .iso-dd-lift),
+        html:not([data-motion="paused"]) :global(.iso-dd-trigger:focus-visible .iso-dd-lift),
+        html:not([data-motion="paused"]) :global(.iso-dd-option:hover .iso-dd-lift),
+        html:not([data-motion="paused"]) :global(.iso-dd-option:focus-visible .iso-dd-lift) {
+          animation: iso-dd-hover-float 1.15s var(--ease-ui-out) infinite;
+        }
+        html:not([data-motion="paused"]) :global(.iso-dd-trigger:hover .iso-dd-flow),
+        html:not([data-motion="paused"]) :global(.iso-dd-trigger:focus-visible .iso-dd-flow),
+        html:not([data-motion="paused"]) :global(.iso-dd-option:hover .iso-dd-flow),
+        html:not([data-motion="paused"]) :global(.iso-dd-option:focus-visible .iso-dd-flow) {
+          animation: iso-dd-hover-flow 0.75s linear infinite;
+        }
+        html:not([data-motion="paused"]) :global(.iso-dd-trigger:hover .iso-dd-pulse),
+        html:not([data-motion="paused"]) :global(.iso-dd-trigger:focus-visible .iso-dd-pulse),
+        html:not([data-motion="paused"]) :global(.iso-dd-option:hover .iso-dd-pulse),
+        html:not([data-motion="paused"]) :global(.iso-dd-option:focus-visible .iso-dd-pulse) {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: iso-dd-hover-pulse 1.05s var(--ease-ui-out) infinite;
+        }
+      }
+
+      /* Architectural Cloud Cost Calculator Modal (<dialog>) */
+      .cost-modal {
+        max-width: 860px;
+        width: calc(100% - 28px);
+        padding: 0;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        color: var(--ink);
+        overflow: visible;
+      }
+      .cost-modal::backdrop {
+        background: rgba(8, 8, 8, 0.78);
+      }
+      .cost-modal-head {
+        padding: 20px 24px;
+        border-bottom: 1px solid var(--outline);
+        background: var(--surface);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .cost-modal-title {
+        margin: 0;
+        font-size: 1.08rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .cost-modal-sub {
+        margin: 4px 0 0;
+        font-size: 0.84rem;
+        color: var(--ink-muted);
+      }
+      .cost-modal-body {
+        padding: 22px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        overflow: visible;
+      }
+      .host-cost-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--outline);
       }
       .cloud-cost-calc {
         display: grid;
         gap: 1px;
         background: var(--outline);
         border: 1px solid var(--outline);
+        overflow: visible;
       }
       .calc-controls-grid {
         display: grid;
         grid-template-columns: 1fr;
         gap: 1px;
         background: var(--outline);
+        overflow: visible;
       }
       @media (min-width: 640px) {
         .calc-controls-grid {
@@ -5379,7 +5652,7 @@ try {
       }
 
       /* Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section)
-         Composition & Hierarchy reason (R-05 / R-14 / R-31): Contrasts the 4-column single-agent tile grid above with an asymmetric architectural split ledger: 5 full-desk .liftoff.json blueprints stacked on the left rail, paired with a live manifest, Day-2 safeguards, chat/CLI import-export dock, and direct .liftoff.json download on the right. */
+         Composition & Hierarchy reason (R-05 / R-14 / R-31): Contrasts the 4-column single-agent tile grid above with an asymmetric architectural split ledger: 5 full-desk .liftoff.json blueprints stacked on the left rail, paired with a live manifest, rollback safeguards, chat/CLI import-export dock, and direct .liftoff.json download on the right. */
       .bp-head-row {
         display: flex;
         flex-wrap: wrap;
@@ -6941,50 +7214,50 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
 
           <div class="custom-recipe-builder" id="custom-recipe-builder" role="region" aria-label="Custom recipe builder" hidden>
             <div class="cb-field">
-              <label class="cb-label" for="cb-source-select">Data source</label>
-              <select class="cb-select" id="cb-source-select">
-                <option value="bigquery">Google BigQuery (1 GiB scan cap)</option>
-                <option value="snowflake">Snowflake SQL (read-only)</option>
-                <option value="ads">Google Ads &amp; Meta Ads</option>
-                <option value="slack-clickup">Slack + ClickUp / Linear</option>
-                <option value="hubspot">HubSpot / Salesforce CRM</option>
-                <option value="inbox">Gmail / Microsoft 365 Inbox</option>
-                <option value="github">GitHub PRs &amp; Incidents</option>
-                <option value="web-diff">Public Web URL Diff (no API)</option>
-                <option value="portal-cu">Browser Portal (no API)</option>
+              <label class="cb-label" id="cb-source-label" for="cb-source-select">Data source</label>
+              <select class="cb-select cb-select-native" id="cb-source-select" data-iso-select>
+                <option value="bigquery" data-title="Google BigQuery" data-sub="1 GiB scan cap" data-icon="bigquery">Google BigQuery (1 GiB scan cap)</option>
+                <option value="snowflake" data-title="Snowflake SQL" data-sub="read-only" data-icon="snowflake">Snowflake SQL (read-only)</option>
+                <option value="ads" data-title="Google &amp; Meta Ads" data-sub="spend and ROAS" data-icon="ads">Google &amp; Meta Ads</option>
+                <option value="slack-clickup" data-title="Slack + ClickUp / Linear" data-sub="messages and tasks" data-icon="slack-clickup">Slack + ClickUp / Linear</option>
+                <option value="hubspot" data-title="HubSpot / Salesforce" data-sub="CRM pipeline" data-icon="hubspot">HubSpot / Salesforce CRM</option>
+                <option value="inbox" data-title="Gmail / Microsoft 365" data-sub="inbox" data-icon="inbox">Gmail / Microsoft 365 Inbox</option>
+                <option value="github" data-title="GitHub PRs &amp; Incidents" data-sub="reviews and pages" data-icon="github">GitHub PRs &amp; Incidents</option>
+                <option value="web-diff" data-title="Public web URL diff" data-sub="no API needed" data-icon="web-diff">Public web URL diff (no API)</option>
+                <option value="portal-cu" data-title="Browser portal" data-sub="no API needed" data-icon="portal-cu">Browser portal (no API)</option>
               </select>
             </div>
             <div class="cb-field">
-              <label class="cb-label" for="cb-model-select">AI model</label>
-              <select class="cb-select" id="cb-model-select">
-                <option value="claude">Claude (Subscription / Code)</option>
-                <option value="codex">OpenAI Codex / ChatGPT</option>
-                <option value="gemini">Google Gemini</option>
-                <option value="grok">xAI Grok</option>
-                <option value="muse">Meta Muse</option>
-                <option value="copilot">GitHub Copilot / Antigravity</option>
-                <option value="ollama">Open-weight (Ollama on VM)</option>
+              <label class="cb-label" id="cb-model-label" for="cb-model-select">AI model</label>
+              <select class="cb-select cb-select-native" id="cb-model-select" data-iso-select>
+                <option value="claude" data-title="Claude" data-sub="subscription or CLI" data-icon="claude">Claude (Subscription / Code)</option>
+                <option value="codex" data-title="OpenAI Codex / ChatGPT" data-sub="subscription or Web" data-icon="codex">OpenAI Codex / ChatGPT</option>
+                <option value="gemini" data-title="Google Gemini" data-sub="subscription or CLI" data-icon="gemini">Google Gemini</option>
+                <option value="grok" data-title="xAI Grok" data-sub="grok.com or CLI" data-icon="grok">xAI Grok</option>
+                <option value="muse" data-title="Meta Muse" data-sub="connector or CLI" data-icon="muse">Meta Muse</option>
+                <option value="copilot" data-title="GitHub Copilot / Antigravity" data-sub="IDE and workspace" data-icon="copilot">GitHub Copilot / Antigravity</option>
+                <option value="ollama" data-title="Open-weight (Ollama)" data-sub="runs inside your VM" data-icon="ollama">Open-weight (Ollama on VM)</option>
               </select>
             </div>
             <div class="cb-field">
-              <label class="cb-label" for="cb-schedule-select">Schedule</label>
-              <select class="cb-select" id="cb-schedule-select">
-                <option value="hourly">Every hour</option>
-                <option value="every 15m">Every 15 minutes</option>
-                <option value="weekdays 8am">Weekdays at 8:00 AM</option>
-                <option value="daily 7am">Every day at 7:00 AM</option>
+              <label class="cb-label" id="cb-schedule-label" for="cb-schedule-select">Schedule</label>
+              <select class="cb-select cb-select-native" id="cb-schedule-select" data-iso-select>
+                <option value="hourly" data-title="Every hour" data-sub="24 runs per day" data-icon="sched-hourly">Every hour</option>
+                <option value="every 15m" data-title="Every 15 minutes" data-sub="near-real-time watch" data-icon="sched-15m">Every 15 minutes</option>
+                <option value="weekdays 8am" data-title="Weekdays at 8:00 AM" data-sub="Mon to Fri briefing" data-icon="sched-weekday">Weekdays at 8:00 AM</option>
+                <option value="daily 7am" data-title="Every day at 7:00 AM" data-sub="7 days a week" data-icon="sched-daily">Every day at 7:00 AM</option>
               </select>
             </div>
             <div class="cb-field">
-              <label class="cb-label" for="cb-cloud-select">Cloud &amp; alerts</label>
-              <select class="cb-select" id="cb-cloud-select">
-                <option value="gcp|Slack">Google Cloud ($0 free tier) + Slack</option>
-                <option value="cloudflare|Teams">Cloudflare ($0 free tier) + Teams</option>
-                <option value="aws|Slack">AWS Lightsail ($0 90d) + Slack</option>
-                <option value="azure|Teams">Microsoft Azure ($0 12m) + Teams</option>
-                <option value="hetzner|Slack">Hetzner VPS ($4.50/mo) + Slack</option>
-                <option value="digitalocean|Email">DigitalOcean ($6.00/mo) + Email</option>
-                <option value="docker|Webhook">Docker / Existing Host ($0) + Webhook</option>
+              <label class="cb-label" id="cb-cloud-label" for="cb-cloud-select">Cloud &amp; alerts</label>
+              <select class="cb-select cb-select-native" id="cb-cloud-select" data-iso-select>
+                <option value="gcp|Slack" data-title="Google Cloud + Slack" data-sub="$0.00/mo free tier" data-icon="cloud-gcp">Google Cloud ($0 free tier) + Slack</option>
+                <option value="cloudflare|Teams" data-title="Cloudflare + Teams" data-sub="$0.00/mo free tier" data-icon="cloud-cf">Cloudflare ($0 free tier) + Teams</option>
+                <option value="aws|Slack" data-title="AWS Lightsail + Slack" data-sub="$0 first 90 days" data-icon="cloud-aws">AWS Lightsail ($0 90d) + Slack</option>
+                <option value="azure|Teams" data-title="Microsoft Azure + Teams" data-sub="$0 12-month tier" data-icon="cloud-azure">Microsoft Azure ($0 12m) + Teams</option>
+                <option value="hetzner|Slack" data-title="Hetzner VPS + Slack" data-sub="$4.50/mo 4 GB RAM" data-icon="cloud-hetzner">Hetzner VPS ($4.50/mo) + Slack</option>
+                <option value="digitalocean|Email" data-title="DigitalOcean + Email" data-sub="$6.00/mo Droplet" data-icon="cloud-do">DigitalOcean ($6.00/mo) + Email</option>
+                <option value="docker|Webhook" data-title="Docker / Existing Host" data-sub="$0.00/mo + Webhook" data-icon="cloud-docker">Docker / Existing Host ($0) + Webhook</option>
               </select>
             </div>
           </div>
@@ -7041,7 +7314,7 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
               Import a complete multi-agent desk onto one $0.00/mo free-tier VM with zero embedded secrets and SHA-256 verification, or export your own setup as a single .liftoff.json bundle.
             </p>
           </div>
-          <a class="inline-doc-link" href={`${base}/blueprints-and-day2-ops/`}>Blueprints &amp; Day-2 ops guide</a>
+          <a class="inline-doc-link" href={`${base}/blueprints-and-day2-ops/`}>Blueprints &amp; daily controls guide</a>
         </div>
 
         <div class="bp-split-frame">
@@ -7108,7 +7381,7 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
               </ul>
 
               <div class="bp-safeguards-wrap">
-                <span class="bp-safeguards-label">Included Day-2 operational safeguards</span>
+                <span class="bp-safeguards-label">Built-in safeguards &amp; rollback controls</span>
                 <ul class="bp-safeguards-list" id="bp-safeguards-list">
                   {
                     shareableBlueprints[0]!.safeguards.map((sg) => (
@@ -7134,7 +7407,7 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
                   <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="npx" aria-selected="true">npx</button>
                   <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="python" aria-selected="false">Python</button>
                   <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="native" aria-selected="false">Go / Rust</button>
-                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="day2" aria-selected="false">Day-2 Ops</button>
+                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="day2" aria-selected="false">Replay &amp; Undo</button>
                 </div>
                 <button type="button" class="copy-btn" id="copy-bp-cmd-btn">Copy</button>
               </div>
@@ -8056,7 +8329,7 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
         </div>
       </section>
 
-      <!-- Band 4: High-Conviction Day-2 Reality Check + Comparison Matrix -->
+      <!-- Band 4: High-Conviction Safeguards Reality Check + Comparison Matrix -->
       <section class="band section-pad reveal-band" id="comparison-section" aria-labelledby="comparison-heading">
         <h2 id="comparison-heading">Why teams outgrow scheduled chat prompts and laptop cron jobs</h2>
         <p class="section-lead">
@@ -8899,62 +9172,19 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
           </div>
 
           <div class="host-detail" id="host-detail-panel" role="tabpanel" aria-live="polite">
-            <div class="cloud-cost-calc" id="cloud-cost-calculator" role="region" aria-label="Cloud server and paid-tier cost estimator">
-              <div class="calc-controls-grid">
-                <div class="cb-field">
-                  <label class="cb-label" for="calc-cloud-select">Cloud platform</label>
-                  <select class="cb-select" id="calc-cloud-select">
-                    <option value="gcp">Google Cloud</option>
-                    <option value="cloudflare">Cloudflare</option>
-                    <option value="aws">AWS Lightsail</option>
-                    <option value="azure">Microsoft Azure</option>
-                    <option value="digitalocean">DigitalOcean</option>
-                    <option value="linode">Linode (Akamai)</option>
-                    <option value="fly">Fly.io</option>
-                    <option value="hetzner">Hetzner Cloud</option>
-                    <option value="ssh">Oracle Cloud ARM / SSH</option>
-                    <option value="docker">Docker / Existing Host</option>
-                  </select>
-                </div>
-                <div class="cb-field">
-                  <label class="cb-label" for="calc-agents-select">Agents on server</label>
-                  <select class="cb-select" id="calc-agents-select">
-                    <option value="1">1 agent</option>
-                    <option value="3">3 co-hosted agents</option>
-                    <option value="5">5 co-hosted agents</option>
-                    <option value="10">10 co-hosted agents</option>
-                  </select>
-                </div>
-                <div class="cb-field">
-                  <label class="cb-label" for="calc-ram-select">VM RAM &amp; model tier</label>
-                  <select class="cb-select" id="calc-ram-select">
-                    <option value="1024">1 GB RAM · Free / entry tier</option>
-                    <option value="2048">2 GB RAM · Multi-agent / small model</option>
-                    <option value="4096">4 GB RAM · Browser use / 3B-4B model</option>
-                    <option value="8192">8 GB RAM · Swarm / 7B-8B open model</option>
-                  </select>
-                </div>
-              </div>
-              <dl class="calc-ledger-strip">
-                <div class="calc-ledger-cell">
-                  <dt class="calc-ledger-dt">Monthly server bill</dt>
-                  <dd class="calc-ledger-dd" id="calc-server-usd">$0.00/mo (e2-micro free tier)</dd>
-                </div>
-                <div class="calc-ledger-cell">
-                  <dt class="calc-ledger-dt">Co-hosted extra agents</dt>
-                  <dd class="calc-ledger-dd" id="calc-cohost-usd">$0.00/mo extra (shared VM)</dd>
-                </div>
-                <div class="calc-ledger-cell">
-                  <dt class="calc-ledger-dt">AI API token bill</dt>
-                  <dd class="calc-ledger-dd" id="calc-token-usd"><span class="calc-zero-inline">$0.00/mo</span> subscription-only</dd>
-                </div>
-              </dl>
-            </div>
-
-            <div class="tab-strip" style="margin-bottom:0;">
+            <div class="host-cost-bar">
               <span id="host-cost-label" style="font-family:var(--font-mono);font-size:0.82rem;color:var(--ink);font-weight:700;">
                 $0.00/mo Always-Free e2-micro (us-east1) • alerts before paid resize
               </span>
+              <button
+                type="button"
+                class="copy-btn copy-btn-primary"
+                id="open-cost-modal-btn"
+                aria-haspopup="dialog"
+                aria-controls="cloud-cost-modal"
+              >
+                Open cost calculator
+              </button>
             </div>
 
             <div class="deploy-dual-grid">
@@ -8988,6 +9218,78 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
             </div>
           </div>
         </div>
+
+        <dialog class="cost-modal" id="cloud-cost-modal" aria-labelledby="cost-modal-title">
+          <div class="cost-modal-head">
+            <div>
+              <h3 class="cost-modal-title" id="cost-modal-title">Cloud &amp; paid-tier cost estimator</h3>
+              <p class="cost-modal-sub">Compare $0.00/mo free tiers against paid RAM upgrades and co-hosted agent counts.</p>
+            </div>
+            <button type="button" class="copy-btn" id="close-cost-modal-btn">Close</button>
+          </div>
+          <div class="cost-modal-body">
+            <div class="cloud-cost-calc" id="cloud-cost-calculator" role="region" aria-label="Cloud server and paid-tier cost estimator">
+              <div class="calc-controls-grid">
+                <div class="cb-field">
+                  <label class="cb-label" id="calc-cloud-label" for="calc-cloud-select">Cloud platform</label>
+                  <select class="cb-select cb-select-native" id="calc-cloud-select" data-iso-select>
+                    <option value="gcp" data-title="Google Cloud" data-sub="e2-micro $0 free tier" data-icon="cloud-gcp">Google Cloud</option>
+                    <option value="cloudflare" data-title="Cloudflare" data-sub="R2 + Zero Trust $0" data-icon="cloud-cf">Cloudflare</option>
+                    <option value="aws" data-title="AWS Lightsail" data-sub="micro_3_0 $0 90d" data-icon="cloud-aws">AWS Lightsail</option>
+                    <option value="azure" data-title="Microsoft Azure" data-sub="Standard_B1s $0 12m" data-icon="cloud-azure">Microsoft Azure</option>
+                    <option value="digitalocean" data-title="DigitalOcean" data-sub="Basic Droplets" data-icon="cloud-do">DigitalOcean</option>
+                    <option value="linode" data-title="Linode (Akamai)" data-sub="Nanode and Standard" data-icon="cloud-linode">Linode (Akamai)</option>
+                    <option value="fly" data-title="Fly.io" data-sub="Fly Machines" data-icon="cloud-fly">Fly.io</option>
+                    <option value="hetzner" data-title="Hetzner Cloud" data-sub="CX22 / CX32 VPS" data-icon="cloud-hetzner">Hetzner Cloud</option>
+                    <option value="ssh" data-title="Oracle ARM / SSH" data-sub="Always-Free up to 24 GB" data-icon="cloud-ssh">Oracle Cloud ARM / SSH</option>
+                    <option value="docker" data-title="Docker / Existing Host" data-sub="$0 extra compute" data-icon="cloud-docker">Docker / Existing Host</option>
+                  </select>
+                </div>
+                <div class="cb-field">
+                  <label class="cb-label" id="calc-agents-label" for="calc-agents-select">Agents on server</label>
+                  <select class="cb-select cb-select-native" id="calc-agents-select" data-iso-select>
+                    <option value="1" data-title="1 autonomous agent" data-sub="standalone timer" data-icon="agents-1">1 agent</option>
+                    <option value="3" data-title="3 co-hosted agents" data-sub="$0.00/mo extra server" data-icon="agents-3">3 co-hosted agents</option>
+                    <option value="5" data-title="5 co-hosted agents" data-sub="$0.00/mo extra server" data-icon="agents-5">5 co-hosted agents</option>
+                    <option value="10" data-title="10 co-hosted agents" data-sub="$0.00/mo extra server" data-icon="agents-10">10 co-hosted agents</option>
+                  </select>
+                </div>
+                <div class="cb-field">
+                  <label class="cb-label" id="calc-ram-label" for="calc-ram-select">VM RAM &amp; model tier</label>
+                  <select class="cb-select cb-select-native" id="calc-ram-select" data-iso-select>
+                    <option value="1024" data-title="1 GB RAM" data-sub="free / entry tier" data-icon="ram-1">1 GB RAM · Free / entry tier</option>
+                    <option value="2048" data-title="2 GB RAM" data-sub="multi-agent / small model" data-icon="ram-2">2 GB RAM · Multi-agent / small model</option>
+                    <option value="4096" data-title="4 GB RAM" data-sub="browser use / 3B-4B model" data-icon="ram-4">4 GB RAM · Browser use / 3B-4B model</option>
+                    <option value="8192" data-title="8 GB RAM" data-sub="swarm / 7B-8B open model" data-icon="ram-8">8 GB RAM · Swarm / 7B-8B open model</option>
+                  </select>
+                </div>
+              </div>
+              <dl class="calc-ledger-strip">
+                <div class="calc-ledger-cell">
+                  <dt class="calc-ledger-dt">Monthly server bill</dt>
+                  <dd class="calc-ledger-dd" id="calc-server-usd">$0.00/mo (e2-micro free tier)</dd>
+                </div>
+                <div class="calc-ledger-cell">
+                  <dt class="calc-ledger-dt">Co-hosted extra agents</dt>
+                  <dd class="calc-ledger-dd" id="calc-cohost-usd">$0.00/mo extra (shared VM)</dd>
+                </div>
+                <div class="calc-ledger-cell">
+                  <dt class="calc-ledger-dt">AI API token bill</dt>
+                  <dd class="calc-ledger-dd" id="calc-token-usd"><span class="calc-zero-inline">$0.00/mo</span> subscription-only</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="deploy-pane">
+              <div class="deploy-pane-head">
+                <span class="deploy-pane-label">Generated CLI command (synced with deploy panel)</span>
+                <button type="button" class="copy-btn copy-btn-primary" id="modal-copy-cmd-btn">Copy command</button>
+              </div>
+              <pre class="cmd-surface" id="modal-host-cmd-code">liftoff deploy -c gcp</pre>
+              <div class="copy-status" id="modal-copy-cmd-status" aria-live="polite"></div>
+            </div>
+          </div>
+        </dialog>
       </section>
 
       <!-- Band 8: E2B-Inspired Continuous-Scroll Defense Track & Meaningful Animated Diagrams -->
@@ -10281,6 +10583,7 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
         bindCopy("copy-install-btn", "install-code", "copy-install-status");
         bindCopy("copy-host-prompt-btn", "host-prompt-code", "copy-host-prompt-status");
         bindCopy("copy-host-btn", "host-cmd-code", "copy-host-status");
+        bindCopy("modal-copy-cmd-btn", "modal-host-cmd-code", "modal-copy-cmd-status");
         bindCopy("copy-sec-btn", "sec-cmd-code", "copy-sec-status");
         bindCopy("copy-stack-prompt-btn", "stack-prompt-code", "");
         bindCopy("copy-stack-btn", "stack-cmd-code", "");
@@ -11176,6 +11479,11 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
         const calcServerUsdEl = document.getElementById("calc-server-usd");
         const calcCohostUsdEl = document.getElementById("calc-cohost-usd");
         const chooseCloudBtn = document.getElementById("choose-cloud-btn");
+        const costModal = document.getElementById("cloud-cost-modal");
+        const openCostModalBtn = document.getElementById("open-cost-modal-btn");
+        const closeCostModalBtn = document.getElementById("close-cost-modal-btn");
+        const modalHostCmdEl = document.getElementById("modal-host-cmd-code");
+        const isoSyncRegistry = new Map();
 
         const CLOUD_TIER_MATRIX = {
           gcp: {
@@ -11295,8 +11603,12 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
               agents >= 10 && ramKey === "1024"
                 ? " (Capacity guard: 10 agents exceed 1 GB RAM; 2 GB+ tier recommended)"
                 : "";
+            const fullCmd = `liftoff deploy -c ${cloudId}${targetArg}${machineArg}${paidArg}`;
             if (hostCmd) {
-              hostCmd.textContent = `liftoff deploy -c ${cloudId}${targetArg}${machineArg}${paidArg}`;
+              hostCmd.textContent = fullCmd;
+            }
+            if (modalHostCmdEl) {
+              modalHostCmdEl.textContent = fullCmd;
             }
             if (hostPrompt) {
               hostPrompt.textContent =
@@ -11313,6 +11625,8 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
                   ? `Paid tier (${usdStr}): requires explicit --allow-paid approval before creating ${tier.sku}`
                   : `Starts at $0.00/mo (${tier.sku}); pauses before any paid resize`) + capacityWarn;
             }
+          } else if (modalHostCmdEl && hostCmd) {
+            modalHostCmdEl.textContent = hostCmd.textContent || "";
           }
         }
 
@@ -11321,9 +11635,12 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
           hostBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
           if (calcCloudEl instanceof HTMLSelectElement && calcCloudEl.value !== cloudId) {
             calcCloudEl.value = cloudId;
+            const syncFn = isoSyncRegistry.get(calcCloudEl);
+            if (syncFn) syncFn();
           }
           if (hostPrompt) hostPrompt.textContent = btn.getAttribute("data-prompt") || "";
           if (hostCmd) hostCmd.textContent = btn.getAttribute("data-cmd") || "";
+          if (modalHostCmdEl) modalHostCmdEl.textContent = btn.getAttribute("data-cmd") || "";
           if (hostModel) hostModel.textContent = btn.getAttribute("data-model-cmd") || "";
           if (hostCost) hostCost.textContent = btn.getAttribute("data-cost") || "";
           if (hostStorage) hostStorage.textContent = btn.getAttribute("data-storage") || "";
@@ -11347,6 +11664,8 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
 
         if (calcCloudEl instanceof HTMLSelectElement) {
           calcCloudEl.addEventListener("change", () => {
+            const syncFn = isoSyncRegistry.get(calcCloudEl);
+            if (syncFn) syncFn();
             const match = hostBtns.find((hb) => hb.getAttribute("data-cloud") === calcCloudEl.value);
             if (match) selectHost(match, false);
             syncCloudCostCalculator(true);
@@ -11355,11 +11674,32 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
         [calcAgentsEl, calcRamEl].forEach((sel) => {
           if (sel) {
             sel.addEventListener("change", () => {
+              const syncFn = isoSyncRegistry.get(sel);
+              if (syncFn) syncFn();
               syncCloudCostCalculator(true);
               replayAnimation(hostPanel, "cmd-animate");
             });
           }
         });
+        if (openCostModalBtn && costModal instanceof HTMLDialogElement) {
+          openCostModalBtn.addEventListener("click", () => {
+            if (!costModal.open) {
+              costModal.showModal();
+            }
+          });
+          if (closeCostModalBtn) {
+            closeCostModalBtn.addEventListener("click", () => {
+              costModal.close();
+              openCostModalBtn.focus();
+            });
+          }
+          costModal.addEventListener("click", (e) => {
+            if (e.target === costModal) {
+              costModal.close();
+              openCostModalBtn.focus();
+            }
+          });
+        }
         if (chooseCloudBtn) {
           chooseCloudBtn.addEventListener("click", (e) => {
             const dep = document.getElementById("deploy-section");
@@ -11581,10 +11921,297 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
           cycleTimer = window.setTimeout(runShiftTransition, 1900);
         })();
 
+        // 11b2. Bespoke Architectural Isometric Glimmer Dropdowns (all [data-iso-select] controls)
+        (function initIsometricDropdowns() {
+          const ISO_SVGS = {
+            bigquery:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 14L35 21L21 28L7 21Z"/><path d="M7 21V24L21 31L35 24V21"/><line x1="14" y1="17.5" x2="28" y2="24.5"/><g class="iso-dd-lift"><polygon points="24,4 34,9 24,14 14,9" fill="currentColor" fill-opacity="0.08"/><circle class="iso-dd-pulse" cx="24" cy="9" r="2.1" fill="var(--primary)" stroke="none"/></g></svg>',
+            snowflake:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><g class="iso-dd-lift"><path d="M21 7L35 14L21 21L7 14Z"/><path d="M7 14V18.5L21 25.5L35 18.5V14"/><line x1="21" y1="21" x2="21" y2="25.5"/><line x1="14" y1="10.5" x2="28" y2="17.5"/><line x1="28" y1="10.5" x2="14" y2="17.5"/></g></svg>',
+            ads:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M11 17L15.5 19.2L11 21.4L6.5 19.2Z"/><path d="M6.5 19.2V25L11 27.2L15.5 25V19.2"/><line x1="11" y1="21.4" x2="11" y2="27.2"/><path d="M21 13L25.5 15.2L21 17.4L16.5 15.2Z"/><path d="M16.5 15.2V25L21 27.2L25.5 25V15.2"/><line x1="21" y1="17.4" x2="21" y2="27.2"/><g class="iso-dd-lift"><path d="M31 8L35.5 10.2L31 12.4L26.5 10.2Z"/><path d="M26.5 10.2V25L31 27.2L35.5 25V10.2"/><line x1="31" y1="12.4" x2="31" y2="27.2"/></g></svg>',
+            "slack-clickup":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16.5 17.5L26.5 22.5L16.5 27.5L6.5 22.5Z"/><path d="M6.5 22.5V25L16.5 30L26.5 25V22.5"/><g class="iso-dd-lift"><path d="M25.5 8L36 13.2L25.5 18.4L15 13.2Z" fill="var(--surface)"/><circle class="iso-dd-pulse" cx="25.5" cy="13.2" r="2.2" fill="var(--primary)" stroke="none"/></g></svg>',
+            hubspot:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><g class="iso-dd-lift"><path d="M21 6L35 12.8L21 19.6L7 12.8Z"/></g><path d="M21 13.2L30.5 17.8L21 22.4L11.5 17.8Z"/><path d="M21 20.2L26 22.7L21 25.2L16 22.7Z"/><path d="M18.5 24V27.5L21 28.8L23.5 27.5V24"/></svg>',
+            inbox:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 9.5L35 16.5L21 23.5L7 16.5Z"/><path d="M7 16.5V20L21 27L35 20V16.5"/><polyline class="iso-dd-lift" points="10.5,15.8 21,19.8 31.5,15.8"/></svg>',
+            github:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10.5 11.5L16 14.3L10.5 17.1L5 14.3Z"/><path d="M5 14.3V20.5L10.5 23.3L16 20.5V14.3"/><line x1="10.5" y1="17.1" x2="10.5" y2="23.3"/><line class="iso-dd-flow" x1="16.5" y1="17.4" x2="25.5" y2="17.4" stroke-dasharray="2 2"/><circle class="iso-dd-pulse" cx="21" cy="17.4" r="2.1" fill="var(--primary)" stroke="none"/><g class="iso-dd-lift"><path d="M31.5 11.5L37 14.3L31.5 17.1L26 14.3Z"/><path d="M26 14.3V20.5L31.5 23.3L37 20.5V14.3"/><line x1="31.5" y1="17.1" x2="31.5" y2="23.3"/></g></svg>',
+            "web-diff":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16.5 14.5L26 19.2L15 26L5.5 21.3Z"/><g class="iso-dd-lift"><path d="M26 8.5L36.5 13.8L25.5 20.6L15 15.3Z" fill="var(--surface)"/><line x1="21.5" y1="13.8" x2="29.5" y2="12.2" stroke="var(--primary)" stroke-width="1.85"/></g></svg>',
+            "portal-cu":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 15L35 22L21 29L7 22Z"/><path d="M7 22V24.6L21 31.6L35 24.6V22"/><g class="iso-dd-lift"><path d="M21 7.2L26 9.7L21 12.2L16 9.7Z"/><path d="M16 9.7V11.8L21 14.3L26 11.8V9.7"/><circle class="iso-dd-pulse" cx="21" cy="4" r="1.35" fill="currentColor" stroke="none"/></g></svg>',
+            claude:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 15L34 21.5L21 28L8 21.5Z"/><g class="iso-dd-lift"><path d="M21 6L30 10.5L21 15L12 10.5Z"/><circle class="iso-dd-pulse" cx="21" cy="10.5" r="2" fill="var(--primary)" stroke="none"/><line x1="21" y1="15" x2="21" y2="21.5" stroke-dasharray="2 2" class="iso-dd-flow"/></g></svg>',
+            codex:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><polygon points="21,6 33,12 33,22 21,28 9,22 9,12"/><g class="iso-dd-lift"><polygon points="21,11 27.5,14.3 27.5,19.7 21,23 14.5,19.7 14.5,14.3"/><circle class="iso-dd-pulse" cx="21" cy="17" r="1.9" fill="var(--primary)" stroke="none"/></g></svg>',
+            gemini:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 17L35 23.5L21 30L7 23.5Z"/><g class="iso-dd-lift"><polygon points="21,4.5 29.5,13 21,21.5 12.5,13" fill="currentColor" fill-opacity="0.07"/><circle class="iso-dd-pulse" cx="21" cy="13" r="2" fill="var(--primary)" stroke="none"/></g></svg>',
+            grok:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="21" cy="18" rx="12" ry="6"/><g class="iso-dd-lift"><line x1="11" y1="25" x2="31" y2="8" stroke-width="1.45"/><circle class="iso-dd-pulse" cx="27" cy="11.5" r="2" fill="var(--primary)" stroke="none"/></g></svg>',
+            muse:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 11L21 14.5L14 18L7 14.5Z"/><path d="M7 14.5V20.5L14 24L21 20.5V14.5"/><g class="iso-dd-lift"><path d="M28 11L35 14.5L28 18L21 14.5Z"/><path d="M21 14.5V20.5L28 24L35 20.5V14.5"/><circle class="iso-dd-pulse" cx="21" cy="14.5" r="2" fill="var(--primary)" stroke="none"/></g></svg>',
+            copilot:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 14L35 21L21 28L7 21Z"/><g class="iso-dd-lift"><path d="M21 6.5L32 12L21 17.5L10 12Z" fill="var(--surface)"/><polyline points="17.5,11 15,12.2 17.5,13.4"/><polyline points="24.5,11 27,12.2 24.5,13.4"/></g></svg>',
+            ollama:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 16L34 22.5L21 29L8 22.5Z"/><path d="M8 22.5V26L21 32.5L34 26V22.5"/><g class="iso-dd-lift"><path d="M21 6L30 10.5L21 15L12 10.5Z"/><path d="M12 10.5V15.5L21 20L30 15.5V10.5"/><circle class="iso-dd-pulse" cx="21" cy="10.5" r="1.9" fill="var(--primary)" stroke="none"/></g></svg>',
+            "sched-hourly":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8L35 15L21 22L7 15Z"/><path d="M7 15V19L21 26L35 19V15"/><g class="iso-dd-lift"><polyline points="21,11.5 21,15 26,16.5"/><circle class="iso-dd-pulse" cx="21" cy="15" r="1.8" fill="var(--primary)" stroke="none"/></g></svg>',
+            "sched-15m":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 14L20 17L14 20L8 17Z"/><path d="M28 14L34 17L28 20L22 17Z"/><path d="M21 20.5L27 23.5L21 26.5L15 23.5Z"/><g class="iso-dd-lift"><path d="M21 7.5L27 10.5L21 13.5L15 10.5Z"/><circle class="iso-dd-pulse" cx="21" cy="10.5" r="2" fill="var(--primary)" stroke="none"/></g></svg>',
+            "sched-weekday":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 13L36 20.5L21 28L6 20.5Z"/><line x1="12" y1="17.5" x2="27" y2="25"/><line x1="18" y1="14.5" x2="33" y2="22"/><g class="iso-dd-lift"><polygon points="21,6.5 27,9.5 21,12.5 15,9.5"/><circle class="iso-dd-pulse" cx="21" cy="9.5" r="1.8" fill="var(--primary)" stroke="none"/></g></svg>',
+            "sched-daily":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 16L35 23L21 30L7 23Z"/><g class="iso-dd-lift"><circle class="iso-dd-pulse" cx="21" cy="11" r="3" fill="var(--primary)" stroke="none"/><line x1="21" y1="4.5" x2="21" y2="6.5"/><line x1="14.5" y1="11" x2="16.5" y2="11"/><line x1="25.5" y1="11" x2="27.5" y2="11"/></g></svg>',
+            "cloud-gcp":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 14L35 21L21 28L7 21Z"/><path d="M7 21V24L21 31L35 24V21"/><g class="iso-dd-lift"><path d="M21 6.5L29 10.5L21 14.5L13 10.5Z"/><circle class="iso-dd-pulse" cx="21" cy="10.5" r="2" fill="var(--primary)" stroke="none"/></g></svg>',
+            "cloud-cf":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 15L35 22L21 29L7 22Z"/><g class="iso-dd-lift"><path d="M21 6L32 11.5L21 17L10 11.5Z" fill="var(--surface)"/><line class="iso-dd-flow" x1="14" y1="11.5" x2="28" y2="11.5" stroke-dasharray="2 2"/><circle class="iso-dd-pulse" cx="21" cy="11.5" r="2.1" fill="var(--primary)" stroke="none"/></g></svg>',
+            "cloud-aws":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8L33 14L21 20L9 14Z"/><path d="M9 14V23L21 29L33 23V14"/><line x1="21" y1="20" x2="21" y2="29"/><g class="iso-dd-lift"><circle class="iso-dd-pulse" cx="21" cy="14" r="2.1" fill="var(--primary)" stroke="none"/></g></svg>',
+            "cloud-azure":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 12L23 16L15 20L7 16Z"/><path d="M7 16V22L15 26L23 22V16"/><g class="iso-dd-lift"><path d="M27 8L35 12L27 16L19 12Z" fill="var(--surface)"/><path d="M19 12V18L27 22L35 18V12"/></g></svg>',
+            "cloud-do":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 13L35 20L21 27L7 20Z"/><path d="M7 20V23.5L21 30.5L35 23.5V20"/><g class="iso-dd-lift"><ellipse cx="21" cy="12" rx="7" ry="3.5"/><circle class="iso-dd-pulse" cx="21" cy="12" r="1.8" fill="var(--primary)" stroke="none"/></g></svg>',
+            "cloud-linode":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 18L34 24.5L21 31L8 24.5Z"/><path d="M21 12.5L34 19L21 25.5L8 19Z" fill="var(--surface)"/><g class="iso-dd-lift"><path d="M21 7L34 13.5L21 20L8 13.5Z" fill="var(--surface)"/><circle class="iso-dd-pulse" cx="21" cy="13.5" r="2" fill="var(--primary)" stroke="none"/></g></svg>',
+            "cloud-fly":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 17L33 23L21 29L9 23Z"/><g class="iso-dd-lift"><polygon points="21,6 35,13 21,17 7,13"/><circle class="iso-dd-pulse" cx="21" cy="12.5" r="2" fill="var(--primary)" stroke="none"/></g></svg>',
+            "cloud-hetzner":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 6.5L31 11.5L21 16.5L11 11.5Z"/><path d="M11 11.5V24.5L21 29.5L31 24.5V11.5"/><line x1="21" y1="16.5" x2="21" y2="29.5"/><g class="iso-dd-lift"><circle class="iso-dd-pulse" cx="26" cy="18" r="1.9" fill="var(--primary)" stroke="none"/></g></svg>',
+            "cloud-ssh":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 9L35 16L21 23L7 16Z"/><path d="M7 16V20L21 27L35 20V16"/><g class="iso-dd-lift"><polyline points="15.5,14.5 19,16.2 15.5,18"/><line x1="21" y1="17.8" x2="26.5" y2="17.8" stroke="var(--primary)" stroke-width="1.7"/></g></svg>',
+            "cloud-docker":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 15L21 18L15 21L9 18Z"/><path d="M9 18V23L15 26L21 23V18"/><path d="M27 15L33 18L27 21L21 18Z"/><path d="M21 18V23L27 26L33 23V18"/><g class="iso-dd-lift"><path d="M21 8.5L27 11.5L21 14.5L15 11.5Z" fill="var(--surface)"/><path d="M15 11.5V16L21 19L27 16V11.5"/></g></svg>',
+            "agents-1":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 16L35 23L21 30L7 23Z"/><g class="iso-dd-lift"><path d="M21 7.5L27.5 10.8L21 14.1L14.5 10.8Z"/><path d="M14.5 10.8V16.5L21 19.8L27.5 16.5V10.8"/><circle class="iso-dd-pulse" cx="21" cy="10.8" r="1.7" fill="var(--primary)" stroke="none"/></g></svg>',
+            "agents-3":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 17L36 24.5L21 31.5L6 24.5Z"/><path d="M13 13L18 15.5L13 18L8 15.5Z"/><path d="M29 13L34 15.5L29 18L24 15.5Z"/><g class="iso-dd-lift"><path d="M21 7.5L26 10L21 12.5L16 10Z"/><circle class="iso-dd-pulse" cx="21" cy="10" r="1.8" fill="var(--primary)" stroke="none"/></g></svg>',
+            "agents-5":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 17L36 24.5L21 31.5L6 24.5Z"/><path d="M12 14.5L16.5 16.8L12 19L7.5 16.8Z"/><path d="M30 14.5L34.5 16.8L30 19L25.5 16.8Z"/><path d="M16.5 9.5L21 11.8L16.5 14L12 11.8Z"/><path d="M25.5 9.5L30 11.8L25.5 14L21 11.8Z"/><g class="iso-dd-lift"><circle class="iso-dd-pulse" cx="21" cy="21" r="2.1" fill="var(--primary)" stroke="none"/></g></svg>',
+            "agents-10":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 11L36 18.5L21 26L6 18.5Z"/><path d="M6 18.5V22.5L21 30L36 22.5V18.5"/><line x1="13.5" y1="14.8" x2="28.5" y2="22.2"/><line x1="28.5" y1="14.8" x2="13.5" y2="22.2"/><g class="iso-dd-lift"><circle class="iso-dd-pulse" cx="21" cy="7" r="2.1" fill="var(--primary)" stroke="none"/><line class="iso-dd-flow" x1="21" y1="9" x2="21" y2="16" stroke-dasharray="2 2"/></g></svg>',
+            "ram-1":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 16L35 23L21 30L7 23Z"/><g class="iso-dd-lift"><path d="M21 11.5L35 18.5L21 25.5L7 18.5Z" fill="var(--surface)"/></g></svg>',
+            "ram-2":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 17.5L35 24.5L21 31.5L7 24.5Z"/><path d="M21 13L35 20L21 27L7 20Z" fill="var(--surface)"/><g class="iso-dd-lift"><circle class="iso-dd-pulse" cx="21" cy="19.5" r="1.9" fill="var(--primary)" stroke="none"/></g></svg>',
+            "ram-4":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 19L35 26L21 32.5L7 26Z"/><path d="M21 14L35 21L21 27.5L7 21Z" fill="var(--surface)"/><g class="iso-dd-lift"><path d="M21 8.5L35 15.5L21 22L7 15.5Z" fill="var(--surface)"/><circle class="iso-dd-pulse" cx="21" cy="15.2" r="2" fill="var(--primary)" stroke="none"/></g></svg>',
+            "ram-8":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 20L35 27L21 33L7 27Z"/><path d="M21 15.5L35 22.5L21 28.5L7 22.5Z" fill="var(--surface)"/><path d="M21 11L35 18L21 24L7 18Z" fill="var(--surface)"/><g class="iso-dd-lift"><path d="M21 6L35 13L21 19L7 13Z" fill="var(--surface)"/><circle class="iso-dd-pulse" cx="21" cy="12.5" r="2.2" fill="var(--primary)" stroke="none"/></g></svg>',
+          };
+          const CHEVRON_SVG =
+            '<svg class="iso-dd-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3.5,6 8,10.5 12.5,6"/></svg>';
+
+          let openController = null;
+          function closeOpenDropdown(returnFocus) {
+            if (!openController) return;
+            const cur = openController;
+            openController = null;
+            cur.menu.hidden = true;
+            cur.trigger.setAttribute("aria-expanded", "false");
+            if (cur.field) cur.field.removeAttribute("data-dd-open");
+            if (returnFocus) cur.trigger.focus();
+          }
+
+          document.querySelectorAll("select[data-iso-select]").forEach((sel) => {
+            if (!(sel instanceof HTMLSelectElement)) return;
+            sel.setAttribute("tabindex", "-1");
+            sel.setAttribute("aria-hidden", "true");
+            const field = sel.closest(".cb-field");
+            const labelEl = field ? field.querySelector(".cb-label") : null;
+            const selId = sel.id || `iso-sel-${Math.random().toString(36).slice(2, 7)}`;
+            const labelId = labelEl?.id || `${selId}-label`;
+            if (labelEl && !labelEl.id) labelEl.id = labelId;
+
+            const wrap = document.createElement("div");
+            wrap.className = "iso-dropdown";
+            wrap.id = `${selId}-dropdown`;
+
+            const trigger = document.createElement("button");
+            trigger.type = "button";
+            trigger.className = "iso-dd-trigger";
+            trigger.id = `${selId}-trigger`;
+            trigger.setAttribute("aria-haspopup", "listbox");
+            trigger.setAttribute("aria-expanded", "false");
+            trigger.setAttribute("aria-controls", `${selId}-menu`);
+            const valTitleId = `${selId}-val-title`;
+            trigger.setAttribute("aria-labelledby", labelEl ? `${labelId} ${valTitleId}` : valTitleId);
+
+            const trigCopy = document.createElement("span");
+            trigCopy.className = "iso-dd-copy";
+            const trigTitle = document.createElement("span");
+            trigTitle.className = "iso-dd-title";
+            trigTitle.id = valTitleId;
+            const trigSub = document.createElement("span");
+            trigSub.className = "iso-dd-sub";
+            trigCopy.appendChild(trigTitle);
+            trigCopy.appendChild(trigSub);
+
+            const trigRight = document.createElement("span");
+            trigRight.className = "iso-dd-right";
+            const trigArt = document.createElement("span");
+            trigArt.className = "iso-dd-art";
+            trigRight.appendChild(trigArt);
+            trigRight.insertAdjacentHTML("beforeend", CHEVRON_SVG);
+
+            trigger.appendChild(trigCopy);
+            trigger.appendChild(trigRight);
+
+            const menu = document.createElement("div");
+            menu.className = "iso-dd-menu";
+            menu.id = `${selId}-menu`;
+            menu.setAttribute("role", "listbox");
+            if (labelEl) menu.setAttribute("aria-labelledby", labelId);
+            menu.hidden = true;
+
+            const optBtns = [];
+            Array.from(sel.options).forEach((opt) => {
+              const title = opt.getAttribute("data-title") || opt.textContent || "";
+              const sub = opt.getAttribute("data-sub") || "";
+              const iconKey = opt.getAttribute("data-icon") || "bigquery";
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "iso-dd-option";
+              btn.setAttribute("role", "option");
+              btn.setAttribute("data-value", opt.value);
+              btn.setAttribute("aria-selected", opt.selected ? "true" : "false");
+
+              const copy = document.createElement("span");
+              copy.className = "iso-dd-copy";
+              const tSpan = document.createElement("span");
+              tSpan.className = "iso-dd-title";
+              tSpan.textContent = title;
+              const sSpan = document.createElement("span");
+              sSpan.className = "iso-dd-sub";
+              sSpan.textContent = sub;
+              copy.appendChild(tSpan);
+              copy.appendChild(sSpan);
+
+              const art = document.createElement("span");
+              art.className = "iso-dd-art";
+              art.innerHTML = ISO_SVGS[iconKey] || ISO_SVGS.bigquery;
+
+              btn.appendChild(copy);
+              btn.appendChild(art);
+
+              btn.addEventListener("click", () => {
+                sel.value = opt.value;
+                syncVisualFromSelect();
+                closeOpenDropdown(true);
+                sel.dispatchEvent(new Event("change", { bubbles: true }));
+              });
+
+              btn.addEventListener("keydown", (e) => {
+                const idx = optBtns.indexOf(btn);
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  optBtns[(idx + 1) % optBtns.length]?.focus();
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  optBtns[(idx + optBtns.length - 1) % optBtns.length]?.focus();
+                } else if (e.key === "Home") {
+                  e.preventDefault();
+                  optBtns[0]?.focus();
+                } else if (e.key === "End") {
+                  e.preventDefault();
+                  optBtns[optBtns.length - 1]?.focus();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  closeOpenDropdown(true);
+                }
+              });
+
+              optBtns.push(btn);
+              menu.appendChild(btn);
+            });
+
+            function syncVisualFromSelect() {
+              const activeOpt = sel.selectedOptions[0] || sel.options[0];
+              if (!activeOpt) return;
+              const title = activeOpt.getAttribute("data-title") || activeOpt.textContent || "";
+              const sub = activeOpt.getAttribute("data-sub") || "";
+              const iconKey = activeOpt.getAttribute("data-icon") || "bigquery";
+              trigTitle.textContent = title;
+              trigSub.textContent = sub;
+              trigArt.innerHTML = ISO_SVGS[iconKey] || ISO_SVGS.bigquery;
+              optBtns.forEach((b) => {
+                b.setAttribute("aria-selected", b.getAttribute("data-value") === activeOpt.value ? "true" : "false");
+              });
+            }
+
+            const ctrl = { trigger, menu, field, optBtns };
+            function openThisDropdown() {
+              if (openController && openController !== ctrl) {
+                closeOpenDropdown(false);
+              }
+              openController = ctrl;
+              menu.hidden = false;
+              trigger.setAttribute("aria-expanded", "true");
+              if (field) field.setAttribute("data-dd-open", "true");
+              const selectedBtn = optBtns.find((b) => b.getAttribute("aria-selected") === "true") || optBtns[0];
+              if (selectedBtn) selectedBtn.focus();
+            }
+
+            trigger.addEventListener("click", () => {
+              if (openController === ctrl) {
+                closeOpenDropdown(false);
+              } else {
+                openThisDropdown();
+              }
+            });
+
+            trigger.addEventListener("keydown", (e) => {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                openThisDropdown();
+              } else if (e.key === "Escape" && openController === ctrl) {
+                e.preventDefault();
+                e.stopPropagation();
+                closeOpenDropdown(false);
+              }
+            });
+
+            if (labelEl) {
+              labelEl.addEventListener("click", (e) => {
+                e.preventDefault();
+                trigger.focus();
+                openThisDropdown();
+              });
+            }
+
+            sel.addEventListener("change", syncVisualFromSelect);
+            isoSyncRegistry.set(sel, syncVisualFromSelect);
+            syncVisualFromSelect();
+
+            wrap.appendChild(trigger);
+            wrap.appendChild(menu);
+            sel.insertAdjacentElement("afterend", wrap);
+          });
+
+          document.addEventListener("click", (e) => {
+            if (!openController) return;
+            const t = e.target instanceof Element ? e.target : null;
+            if (!t || (!openController.trigger.contains(t) && !openController.menu.contains(t))) {
+              closeOpenDropdown(false);
+            }
+          });
+
+          document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && openController) {
+              e.preventDefault();
+              e.stopPropagation();
+              closeOpenDropdown(true);
+            }
+          });
+        })();
+
         // 11c. Cursor-Tracked Twinkling Micro-Pixel Hover Field (container-proportional pixel scale, zero idle CPU)
         (function initTwinkleHoverSurfaces() {
           const TWINKLE_SEL =
-            ".btn, .copy-btn, .tab-btn, .hb-view-tab, .ask-ai-link, .sec-nav-btn, .wt-replay-btn, .burger-btn, .bp-cli-tab, .recipe-rt-tab, .recipe-pick-btn, .bp-card-btn, .ledger-cell, .host-btn, .doc-cell";
+            ".btn, .copy-btn, .tab-btn, .hb-view-tab, .ask-ai-link, .sec-nav-btn, .wt-replay-btn, .burger-btn, .bp-cli-tab, .recipe-rt-tab, .recipe-pick-btn, .bp-card-btn, .ledger-cell, .host-btn, .doc-cell, .iso-dd-trigger, .iso-dd-option";
           const states = new WeakMap();
           const activeStates = new Set();
           let twinkleRaf = 0;

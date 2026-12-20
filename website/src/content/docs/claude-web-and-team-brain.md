@@ -205,4 +205,4 @@ npx --yes @tntgrowth/liftoff brain migrate ./my-company-brain --apply
 - [Connectors, SQL & Artifacts](/liftoff/connectors-and-artifacts/)
 - [Security & secret isolation](/liftoff/security/)
 - [Team multiplayer & playbook](/liftoff/multiplayer/)
-- [Blueprints & Day-2 ops](/liftoff/blueprints-and-day2-ops/)
+- [Blueprints & daily controls](/liftoff/blueprints-and-day2-ops/)

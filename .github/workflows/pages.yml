@@ -538,9 +538,35 @@ jobs:
               if (await page.isHidden("#custom-recipe-builder")) {
                 throw new Error("Expected clicking #recipe-custom-tab-btn to reveal #custom-recipe-builder");
               }
-              await page.selectOption("#cb-source-select", "snowflake");
-              await page.selectOption("#cb-model-select", "gemini");
-              await page.selectOption("#cb-cloud-select", "cloudflare|Teams");
+              const totalIsoDropdowns = await page.$$eval(".iso-dropdown .iso-dd-trigger .iso-dd-art svg", (els) => els.length);
+              if (totalIsoDropdowns !== 7) {
+                throw new Error(`Expected all 7 <select> controls on page to render bespoke .iso-dropdown with isometric SVG, got ${totalIsoDropdowns}`);
+              }
+              await page.click("#cb-source-select-trigger");
+              if (await page.isHidden("#cb-source-select-menu")) {
+                throw new Error("Expected clicking #cb-source-select-trigger to open #cb-source-select-menu");
+              }
+              await page.hover('#cb-source-select-menu .iso-dd-option[data-value="snowflake"]');
+              await page.waitForTimeout(140);
+              const ddOptionAudit = await page.$eval('#cb-source-select-menu .iso-dd-option[data-value="snowflake"]', (opt) => {
+                const sub = opt.querySelector(".iso-dd-sub")?.textContent?.trim() || "";
+                const hasTwinkle = Boolean(opt.querySelector("canvas.twinkle-hover-canvas"));
+                const liftEl = opt.querySelector(".iso-dd-art svg .iso-dd-lift");
+                const animName = liftEl ? getComputedStyle(liftEl).animationName : "";
+                return { sub, hasTwinkle, animName };
+              });
+              if (
+                ddOptionAudit.sub !== "read-only" ||
+                !ddOptionAudit.hasTwinkle ||
+                !ddOptionAudit.animName.includes("iso-dd-hover-float")
+              ) {
+                throw new Error(`Isometric dropdown option hover/glimmer/icon-anim audit failed: ${JSON.stringify(ddOptionAudit)}`);
+              }
+              await page.click('#cb-source-select-menu .iso-dd-option[data-value="snowflake"]');
+              await page.click("#cb-model-select-trigger");
+              await page.click('#cb-model-select-menu .iso-dd-option[data-value="gemini"]');
+              await page.click("#cb-cloud-select-trigger");
+              await page.click('#cb-cloud-select-menu .iso-dd-option[data-value="cloudflare|Teams"]');
               const customRecTitle = await page.textContent("#recipe-active-title");
               const customRecCmd = await page.textContent("#recipe-cmd-code");
               if (
@@ -735,7 +761,7 @@ jobs:
               if (!emptyVisible) throw new Error("Connector empty state did not display");
               await page.fill("#connector-search", "");
 
-              // Cloud host selector & Multi-Cloud Paid-Tier Cost Estimator
+              // Cloud host selector (zero empty bottom space on left rail) & Modal Multi-Cloud Paid-Tier Cost Estimator
               for (const [cloudId, expectedCmd] of [
                 ["aws", "liftoff deploy -c aws"],
                 ["azure", "liftoff deploy -c azure"],
@@ -750,23 +776,50 @@ jobs:
                   throw new Error(`Hero cloud logo failed for ${cloudId}: cmd=${cmdTxt}, prompt=${promptTxt}`);
                 }
               }
-              await page.selectOption("#calc-cloud-select", "gcp");
-              await page.selectOption("#calc-agents-select", "5");
-              await page.selectOption("#calc-ram-select", "4096");
+              const hostBottomFlush = await page.evaluate(() => {
+                const btns = Array.from(document.querySelectorAll("#deploy-section .host-list .host-btn"));
+                const lastBtn = btns[btns.length - 1]?.getBoundingClientRect();
+                const panel = document.getElementById("host-detail-panel")?.getBoundingClientRect();
+                if (!lastBtn || !panel) return { ok: false, gap: 999 };
+                return { ok: Math.abs(lastBtn.bottom - panel.bottom) <= 2, gap: Math.abs(lastBtn.bottom - panel.bottom) };
+              });
+              if (!hostBottomFlush.ok) {
+                throw new Error(`Expected zero empty space below last cloud host button on left rail, got bottom gap=${hostBottomFlush.gap}px`);
+              }
+              await page.click("#open-cost-modal-btn");
+              const modalOpenBefore = await page.$eval("#cloud-cost-modal", (d) => Boolean(d.open));
+              if (!modalOpenBefore) {
+                throw new Error("Expected clicking #open-cost-modal-btn to open #cloud-cost-modal dialog");
+              }
+              await page.click("#calc-cloud-select-trigger");
+              await page.click('#calc-cloud-select-menu .iso-dd-option[data-value="gcp"]');
+              await page.click("#calc-agents-select-trigger");
+              await page.click('#calc-agents-select-menu .iso-dd-option[data-value="5"]');
+              await page.click("#calc-ram-select-trigger");
+              await page.click('#calc-ram-select-menu .iso-dd-option[data-value="4096"]');
               const calcPaidServerTxt = await page.textContent("#calc-server-usd");
               const calcCohostTxt = await page.textContent("#calc-cohost-usd");
               const calcPaidCmdTxt = await page.textContent("#host-cmd-code");
+              const modalCmdTxt = await page.textContent("#modal-host-cmd-code");
               if (
                 !calcPaidServerTxt?.includes("$24.46/mo") ||
                 !calcCohostTxt?.includes("$0.00/mo extra") ||
-                !calcPaidCmdTxt?.includes("liftoff deploy -c gcp --machine e2-medium --allow-paid")
+                !calcPaidCmdTxt?.includes("liftoff deploy -c gcp --machine e2-medium --allow-paid") ||
+                modalCmdTxt !== calcPaidCmdTxt
               ) {
                 throw new Error(
-                  `Cloud Cost Calculator failed for GCP 4 GB / 5 agents: server=${calcPaidServerTxt}, cohost=${calcCohostTxt}, cmd=${calcPaidCmdTxt}`,
+                  `Cloud Cost Calculator modal failed for GCP 4 GB / 5 agents: server=${calcPaidServerTxt}, cohost=${calcCohostTxt}, cmd=${calcPaidCmdTxt}`,
                 );
               }
-              await page.selectOption("#calc-agents-select", "1");
-              await page.selectOption("#calc-ram-select", "1024");
+              await page.click("#calc-agents-select-trigger");
+              await page.click('#calc-agents-select-menu .iso-dd-option[data-value="1"]');
+              await page.click("#calc-ram-select-trigger");
+              await page.click('#calc-ram-select-menu .iso-dd-option[data-value="1024"]');
+              await page.keyboard.press("Escape");
+              const modalOpenAfter = await page.$eval("#cloud-cost-modal", (d) => Boolean(d.open));
+              if (modalOpenAfter) {
+                throw new Error("Expected Escape key to close #cloud-cost-modal dialog");
+              }
 
               // Security audit tab switcher (Prompt -> CLI -> Lockdown) + E2B-style Constant-Scroll 6-Card Security Track
               const secHeadingTxt = (await page.textContent("#security-heading"))?.replace(/\s+/g, " ").trim() || "";

@@ -321,6 +321,10 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="hero-zero-token-callout"'), "Hero summary must highlight zero API token bills");
     assert.ok(landingAstro.includes('id="custom-recipe-builder"'), "Recipes section must include interactive Custom Recipe Builder");
     assert.ok(landingAstro.includes('id="cloud-cost-calculator"'), "Deploy section must include interactive Cloud Cost Calculator");
+    assert.ok(landingAstro.includes('id="cloud-cost-modal"'), "Cloud Cost Calculator must open inside a modal dialog");
+    assert.ok(landingAstro.includes('id="open-cost-modal-btn"'), "Deploy section must include button to open cost modal");
+    assert.ok(landingAstro.includes("initIsometricDropdowns"), "All selects on page must render bespoke isometric glimmer dropdowns");
+    assert.ok(!/>[^<]*Day-2[^<]*</i.test(landingAstro), "Visible landing-page copy must avoid 'Day-2' DevOps jargon");
     assert.ok(docSlugs.has("coding-agents-and-ides"), "Starlight docs must include coding-agents-and-ides.md");
     assert.ok(landingAstro.includes("grok.com/connectors"));
     assert.ok(landingAstro.includes("Meta Muse"));

@@ -1,9 +1,9 @@
 ---
-title: Blueprints & Day-2 ops
+title: Blueprints & daily controls
 description: Import, export, and verify secret-free .liftoff.json multi-agent desk blueprints, migrate cloud hosts with zero downtime, renew logins from Slack, undo approved actions, backtest playbook rules, gate 15-second event wakeups, and audit weekly ROI across Node, Python, Go, and Rust.
 ---
 
-Shipping your first cloud agent is Day 1. Running a multi-agent desk unattended for months requires safe sharing, host portability, credential renewal without SSH, reversible actions, rule testing before promotion, webhook noise filtering, and clear weekly ROI tracking.
+Launching your first cloud agent takes a few minutes. Running a multi-agent desk unattended for months requires safe sharing, host portability, credential renewal without SSH, reversible actions, rule testing before promotion, webhook noise filtering, and clear weekly ROI tracking.
 
 Every workflow on this page runs from plain-English chat inside **Claude Desktop**, **Claude Code**, **OpenAI Codex**, or **Google Gemini**, or from your terminal across **Node.js (`npx`)**, **Python (`uvx`)**, **Go**, and **Rust** with zero third-party runtime dependencies.
 
