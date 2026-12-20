@@ -42,6 +42,7 @@ describe("Security Hardening (S1-S6) and v1.0 Rollout Essentials (R1-R5)", () =>
     try {
       fs.mkdirSync(path.join(tmpRepo, "agent"), { recursive: true });
       fs.writeFileSync(path.join(tmpRepo, "agent", "RUBRIC.md"), "# Rubric\n", "utf8");
+      fs.writeFileSync(path.join(tmpRepo, ".gitignore"), ".env\n.secrets.env\n.agent-data/\n", "utf8");
 
       // 1. Empty token in "token" mode must fail closed on GET, POST, DELETE /mcp
       const emptyTokenCfg = loadConfig({
@@ -254,6 +255,7 @@ describe("Security Hardening (S1-S6) and v1.0 Rollout Essentials (R1-R5)", () =>
     try {
       fs.mkdirSync(path.join(tmpRepo, "agent"), { recursive: true });
       fs.writeFileSync(path.join(tmpRepo, "agent", "RUBRIC.md"), "# Rubric\n", "utf8");
+      fs.writeFileSync(path.join(tmpRepo, ".gitignore"), ".env\n.secrets.env\n.agent-data/\n", "utf8");
 
       // S6a: DNS-rebinding to 169.254.169.254 or 127.0.0.1 must throw before socket connect
       await assert.rejects(
@@ -452,7 +454,11 @@ describe("Security Hardening (S1-S6) and v1.0 Rollout Essentials (R1-R5)", () =>
 
       // R5: liftoff verify-live passes all 5 live checks cleanly
       const liveVerify = await runLiveVerification({ repoDir: tmpRepo });
-      assert.equal(liveVerify.overallStatus, "pass");
+      assert.equal(
+        liveVerify.overallStatus,
+        "pass",
+        `Expected verify-live pass, got: ${JSON.stringify(liveVerify.checks)}`,
+      );
       assert.equal(liveVerify.passedCount, liveVerify.totalChecks);
     } finally {
       clearRegisteredSecretsForTests();
