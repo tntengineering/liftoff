@@ -4030,7 +4030,7 @@ export async function executeLiftoffMcpTool(
           );
         }
         const resolvedSqlite = path.resolve(repoDir, relSqlite);
-        assertWorkspacePathConfined(resolvedSqlite, [repoDir]);
+        assertWorkspacePathConfined(repoDir, resolvedSqlite);
         const res = explainReadOnlySqlSafety({
           engine: "sqlite",
           query,

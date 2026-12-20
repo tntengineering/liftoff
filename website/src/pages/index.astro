@@ -8762,7 +8762,7 @@ https://&lt;your-cloud-host&gt;/mcp
       <section class="band section-pad reveal-band" id="stack-section" aria-labelledby="connectors-heading">
         <h2 id="connectors-heading">Connect Ads, CRMs, read-only SQL, and MCP tools in one command</h2>
         <p class="section-lead">
-          Select any integration below to copy its AI prompt or CLI setup command. Inbound payloads scrub secrets before touching SQLite.
+          Select any integration below to copy its AI prompt or CLI setup command. Inbound payloads scrub secrets before touching SQLite, and <code>liftoff guard</code> blocks destructive SQL, bulk CRM wipes, and unapproved ad-spend jumps at the host boundary.
         </p>
 
         <div class="ledger-board">
@@ -9938,7 +9938,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="sec-head-copy">
             <h2 id="security-heading">Defense layers built to clear engineering security review</h2>
             <p class="section-lead">
-              Every boundary is enforced in runtime code rather than prompt instructions: fail-closed /mcp auth, null-origin Artifact sandboxes, DNS-pinned SSRF guards, and a zero-.env RAM vault.
+              Every boundary is enforced in runtime code rather than prompt instructions: fail-closed /mcp auth, <code>liftoff guard</code> SQL and SaaS blast-radius firewalls, null-origin Artifact sandboxes, DNS-pinned SSRF guards, and a zero-.env RAM vault.
             </p>
           </div>
           <div class="sec-nav-controls" role="group" aria-label="Scroll security cards">
@@ -10304,7 +10304,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   id="sec-tab-dbguard"
                   aria-selected="false"
                   aria-controls="sec-cmd-code"
-                  data-cmd="liftoff db-guard check && liftoff db-guard wrap-mcp"
+                  data-cmd="liftoff guard check && liftoff guard wrap-mcp"
                 >
                   DB &amp; API Guard
                 </button>
@@ -10330,7 +10330,7 @@ https://&lt;your-cloud-host&gt;/mcp
             <div>
               <h3>Prove every boundary live before your first run</h3>
               <p>
-                Run <code>liftoff verify-live</code>, <code>liftoff db-guard</code>, and <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, read-only SQL and SaaS blast-radius firewalls, DNS-rebinding SSRF guards, and SHA-256 SQLite audit chains before going live.
+                Run <code>liftoff verify-live</code>, <code>liftoff guard</code>, and <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, read-only SQL and SaaS blast-radius firewalls, DNS-rebinding SSRF guards, and SHA-256 SQLite audit chains before going live.
               </p>
             </div>
             <a class="inline-doc-link" href={`${base}/security/`}>Read security architecture docs</a>
@@ -10385,7 +10385,7 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-rd-title="Credentials and Skills stay inside your own cloud VM"
-              data-rd-body="Runtime secrets mount inside volatile /run RAM tmpfs (chmod 0600, wiped on exit) instead of sitting on a third-party SaaS. OAuth 2.1 tokens stay inside a 127.0.0.1 host proxy out of LLM prompts, and liftoff import skips .env and key files automatically."
+              data-rd-body="Runtime secrets mount inside volatile /run RAM tmpfs (chmod 0600, wiped on exit) instead of sitting on a third-party SaaS. OAuth 2.1 tokens stay inside a 127.0.0.1 host proxy out of LLM prompts, liftoff guard blocks DELETE/DROP and >20% budget jumps across SQL and MCPs, and liftoff import skips .env and key files automatically."
               data-rd-prompt="Verify my cloud agent's live security boundaries and import my local agent folder without copying .env or private keys."
             >
               <span class="readiness-tab-title">RAM &amp; OAuth Vault</span>

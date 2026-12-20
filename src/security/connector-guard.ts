@@ -14,7 +14,7 @@ import {
 import { parseEnvFileContent } from "../config.ts";
 import { AgentDatabase, type StagedActionRecord } from "../storage/db.ts";
 import { scrubJsonValue, scrubSecrets } from "./redact.ts";
-import { listVaultKeys, withScopedVaultSecrets } from "./vault.ts";
+import { inspectVaultStatus, withScopedVaultSecrets } from "./vault.ts";
 
 export type SqlGuardEngine = "postgres" | "mysql" | "sqlite" | "snowflake" | "bigquery" | "clickhouse";
 
@@ -785,7 +785,7 @@ export async function auditConnectorAndDbSafety(
       }
     }
 
-    const vaultKeys = listVaultKeys(repoDir);
+    const vaultKeys = inspectVaultStatus(repoDir).keyNames;
     if (vaultKeys.length > 0) {
       findings.push({
         severity: "ok",

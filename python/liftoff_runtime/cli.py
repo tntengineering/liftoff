@@ -4372,7 +4372,10 @@ def _cmd_db_guard_py(argv: List[str]) -> int:
 
     # Default: check / audit
     findings: List[Dict[str, Any]] = []
-    vault_map, _ = _load_vault_map_py(rt.repo_dir)
+    try:
+        vault_map, _ = _load_vault_map_py(rt.repo_dir)
+    except ValueError:
+        vault_map = {}
     merged_env = {**os.environ, **vault_map, **rt.env_cfg}
     conn_file = rt.repo_dir / "agent" / "connectors.json"
     if conn_file.is_file():

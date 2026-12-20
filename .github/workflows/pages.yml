@@ -906,7 +906,7 @@ jobs:
               }
               await page.click("#sec-tab-dbguard");
               const dbGuardCmdTxt = await page.textContent("#sec-cmd-code");
-              if (!dbGuardCmdTxt || !dbGuardCmdTxt.includes("liftoff db-guard")) {
+              if (!dbGuardCmdTxt || !/liftoff (?:db-)?guard/.test(dbGuardCmdTxt)) {
                 throw new Error(`Security DB & API Guard tab failed, got: ${dbGuardCmdTxt}`);
               }
               await page.click("#sec-tab-lockdown");

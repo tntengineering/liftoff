@@ -466,7 +466,7 @@ describe("Universal Connector & Database Safety Firewall (liftoff db-guard)", ()
           connector_id: "stripe",
           tool_name: "refund_payment",
         },
-        { defaultRepoDir: tmpDir },
+        { cwd: tmpDir },
       );
       assert.equal(mcpInspect.isError, true);
       assert.match(mcpInspect.content[0]?.text ?? "", /block_destructive/);
@@ -474,7 +474,7 @@ describe("Universal Connector & Database Safety Firewall (liftoff db-guard)", ()
       const remoteBlockedWrap = await executeLiftoffMcpTool(
         "liftoff_db_guard",
         { action: "wrap_mcp" },
-        { defaultRepoDir: tmpDir, transport: "http" },
+        { cwd: tmpDir, transport: "http" },
       );
       assert.equal(remoteBlockedWrap.isError, true);
     } finally {
