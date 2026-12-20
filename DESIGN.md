@@ -33,9 +33,9 @@ typography:
   display-lg:
     fontFamily: IBM Plex Sans
     fontSize: 56px
-    fontWeight: 300
-    lineHeight: 1.06
-    letterSpacing: -0.028em
+    fontWeight: 700
+    lineHeight: 1.03
+    letterSpacing: -0.024em
   headline-lg:
     fontFamily: IBM Plex Sans
     fontSize: 32px
@@ -146,7 +146,7 @@ The palette uses neutral drafting paper surfaces, carbon ink exceeding 9:1 AAA c
 
 **IBM Plex Sans** carries headlines and body prose; **Commit Mono** marks CLI commands, environment variables, SQLite tables, file paths, and host pricing.
 
-- **Display & Section Headings:** Sentence-case IBM Plex Sans Light (`300`) with tight negative tracking (`-0.028em` to `-0.022em`), letting scale and hairline structure establish hierarchy without all-caps shouting or eyebrow labels.
+- **Display & Section Headings:** Bold uppercase IBM Plex Sans (`700`, `-0.024em` tracking) on the primary hero `h1` statement; sentence-case IBM Plex Sans Light (`300`, `-0.022em` tracking) across section `h2` headings, letting scale and hairline structure establish hierarchy without eyebrow labels.
 - **Body Copy:** IBM Plex Sans Regular (`400`) at `15px` to `17px`.
 - **Technical Monospace:** Commit Mono Regular (`400`) at `12px` to `13px`.
 
@@ -169,7 +169,7 @@ Motion uses GPU-composited properties only (`transform`, `opacity`, and SVG `str
 ## Voice & Content Strategy
 
 - **Tone of voice:** Direct, factual, and terse. Avoid unnecessary secondary labels, numbered step badges, and multi-sentence preambles when a table, diagram, or control already communicates the point.
-- **Capitalization:** Sentence case across all headings, navigation links, buttons, and form labels.
+- **Capitalization:** Bold uppercase reserved for the single hero `h1` tagline; sentence case across all section `h2`/`h3` headings, navigation links, buttons, and form labels.
 - **Punctuation:** Never use em-dashes; use periods, commas, colons, or parentheses.
 - **Honesty:** Never invent testimonials, company logos, user counts, or statistics.
 - **Button and action labels:** Concrete verb phrases (`Read documentation`, `Copy`, `Save settings`, `Run practice test`).

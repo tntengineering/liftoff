@@ -16,7 +16,7 @@ import {
   replicateArtifactToCloudAgent,
   syncArtifactFromRegisteredUrl,
 } from "../src/onboarding/artifact-replicator.ts";
-import { loadCustomArtifact } from "../src/server/artifact-host.ts";
+import { detectCustomArtifact } from "../src/server/artifact-host.ts";
 import { loadSharedArtifactState } from "../src/server/multiplayer.ts";
 import { createStorageAdapter } from "../src/storage/index.ts";
 
@@ -264,7 +264,7 @@ export default function WeeklyExecBoard({ data }) {
       assert.notEqual(updated.sha256, updated.previousSha256);
       assert.ok(updated.versionId);
 
-      const diskArtifact = loadCustomArtifact(tmpRepo);
+      const diskArtifact = detectCustomArtifact(tmpRepo);
       assert.ok(diskArtifact?.sourceCode.includes("Pulse v2 (Updated KPI)"));
 
       const sharedState = await loadSharedArtifactState(storage, config);

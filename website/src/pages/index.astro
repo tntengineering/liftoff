@@ -3,6 +3,7 @@ import "@fontsource/ibm-plex-sans/300.css";
 import "@fontsource/ibm-plex-sans/400.css";
 import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-sans/700.css";
 import "@fontsource/commit-mono/400.css";
 import "@fontsource/commit-mono/700.css";
 
@@ -1818,6 +1819,7 @@ try {
         justify-content: center;
         gap: 28px;
         min-width: 0;
+        overflow-x: clip;
       }
       @media (min-width: 640px) {
         .hero-left {
@@ -1830,12 +1832,14 @@ try {
         }
       }
 
+      /* Purpose (R-06 / R-31): Bold uppercase display statement in IBM Plex Sans 700 (-0.024em tracking) gives the two-line shift headline unmistakable focal weight while staying within 564px desktop and 333px mobile column bounds. */
       h1 {
         margin: 0;
-        font-size: clamp(2.28rem, 5.15vw, 4.45rem);
-        font-weight: 300;
-        line-height: 1.04;
-        letter-spacing: -0.032em;
+        font-size: clamp(1.9rem, 4.4vw, 3.6rem);
+        font-weight: 700;
+        text-transform: uppercase;
+        line-height: 1.03;
+        letter-spacing: -0.024em;
         color: var(--ink);
         text-align: left;
       }
@@ -1845,7 +1849,23 @@ try {
         font-size: clamp(1rem, 1.3vw, 1.1rem);
         color: var(--ink-muted);
         max-width: 56ch;
-        line-height: 1.6;
+        line-height: 1.65;
+      }
+
+      /* Purpose (R-01 / R-25 / R-31): High-contrast inverse-ink callout (17.68:1 AAA dark, 18.89:1 AAA light) isolates the core economic differentiator ("zero API token bills") inside .hero-summary while keeping red strictly on primary action buttons. */
+      .hero-zero-callout {
+        display: inline-block;
+        padding: 1px 8px 2px;
+        margin-inline: 2px;
+        border-radius: 2px;
+        background: var(--inverse-bg);
+        color: var(--inverse-fg);
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        line-height: 1.35;
+        white-space: nowrap;
       }
 
       .cta-row {
@@ -2636,7 +2656,7 @@ try {
         z-index: 2;
         display: inline-block;
         color: var(--ink);
-        font-weight: 400;
+        font-weight: 700;
         white-space: nowrap;
         will-change: transform, opacity;
       }
@@ -2667,9 +2687,9 @@ try {
       }
       .hero-pixel-canvas {
         position: absolute;
-        left: -12px;
+        left: -10px;
         top: -14px;
-        width: calc(100% + 52px);
+        width: calc(100% + 28px);
         height: calc(100% + 34px);
         pointer-events: none;
         z-index: 3;
@@ -5069,6 +5089,135 @@ try {
           animation: rec-iso-sweep 1.2s var(--ease-ui-out) infinite;
         }
       }
+      /* Custom Recipe Builder & Multi-Cloud Paid-Tier Cost Estimator
+         Purpose & Hierarchy (R-14 / R-26 / R-31 / R-39): Flat 1px hairline form controls with explicit <label for> and >=44px tap targets let visitors compose custom data-source/model/schedule recipes and calculate exact paid-tier server step-ups from src/onboarding/cost.ts without nested boxes. */
+      .recipe-tile-grid[hidden],
+      .custom-recipe-builder[hidden] {
+        display: none !important;
+      }
+      .custom-recipe-builder {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1px;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+      }
+      @media (min-width: 640px) {
+        .custom-recipe-builder {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (min-width: 960px) {
+        .custom-recipe-builder {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+      .cb-field {
+        background: var(--surface-cell);
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+      .cb-label {
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: var(--ink-muted);
+        cursor: pointer;
+      }
+      .cb-select {
+        min-height: 44px;
+        width: 100%;
+        padding: 8px 12px;
+        border-radius: 2px;
+        border: 1px solid var(--outline-strong);
+        background: var(--surface);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 0.88rem;
+        line-height: 1.3;
+        cursor: pointer;
+        transition: border-color 180ms var(--ease-gleasing), background-color 180ms var(--ease-gleasing);
+      }
+      .cb-select:hover {
+        border-color: var(--ink);
+      }
+      .cb-select:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+      .cloud-cost-calc {
+        display: grid;
+        gap: 1px;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+      }
+      .calc-controls-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1px;
+        background: var(--outline);
+      }
+      @media (min-width: 640px) {
+        .calc-controls-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .calc-controls-grid .cb-field:last-child {
+          grid-column: span 2;
+        }
+      }
+      @media (min-width: 960px) {
+        .calc-controls-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .calc-controls-grid .cb-field:last-child {
+          grid-column: auto;
+        }
+      }
+      .calc-ledger-strip {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1px;
+        background: var(--outline);
+      }
+      @media (min-width: 640px) {
+        .calc-ledger-strip {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+      .calc-ledger-cell {
+        background: var(--surface);
+        padding: 12px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .calc-ledger-dt {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        color: var(--ink-muted);
+      }
+      .calc-ledger-dd {
+        margin: 0;
+        font-family: var(--font-mono);
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: var(--ink);
+        line-height: 1.35;
+      }
+      .calc-zero-inline {
+        display: inline-block;
+        padding: 1px 6px;
+        border-radius: 2px;
+        background: var(--inverse-bg);
+        color: var(--inverse-fg);
+        font-weight: 700;
+      }
+
       .recipe-inspector {
         display: grid;
         grid-template-columns: 1fr;
@@ -6304,7 +6453,7 @@ try {
               </span>
             </h1>
             <p class="hero-summary">
-              Scheduled chat tabs stay trapped in one person's account, burn your usage cap re-reading unchanged data, and stall on rate limits. LiftOff runs on your own $0/mo cloud VM with pluggable database memory and built-in token-saving mode across claude.ai, ChatGPT, Grok, Meta Muse, Copilot, Antigravity, and Slack at zero API token bills.
+              Scheduled chat tabs stay trapped in one person's account, burn your usage cap re-reading unchanged data, and stall on rate limits. LiftOff runs on your own $0/mo cloud VM with pluggable database memory and built-in token-saving mode across claude.ai, ChatGPT, Grok, Meta Muse, Copilot, Antigravity, and Slack at <strong class="hero-zero-callout" id="hero-zero-token-callout">zero API token bills</strong>.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <div class="engine-ticker-track" id="hero-engine-ticker">
@@ -6439,28 +6588,26 @@ try {
             <div class="launch-tracks" id="hb-panel-webai" role="tabpanel" aria-labelledby="hb-tab-webai">
               <div class="install-box install-box-chat">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">Zero-terminal browser launch (no CLI needed)</span>
+                  <span class="launch-track-title">Connect claude.ai, ChatGPT, or Grok to your cloud</span>
                   <a
                     class="copy-btn copy-btn-primary"
-                    id="cloud-shell-launch-btn"
-                    href="https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff&amp;cloudshell_tutorial=CLOUD_SHELL_TUTORIAL.md&amp;cloudshell_workspace=."
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    id="choose-cloud-btn"
+                    href="#deploy-section"
                     style="text-decoration:none;display:inline-flex;align-items:center;"
                   >
-                    Open Cloud Shell
+                    Choose your cloud
                   </a>
                 </div>
                 <pre class="cmd-surface" id="webai-mcp-code"># claude.ai, ChatGPT, Grok (grok.com/connectors), Meta Muse &amp; Devin:
-https://&lt;your-vm-host&gt;/mcp
+https://&lt;your-cloud-host&gt;/mcp
 
 # Custom GPT Actions &amp; Microsoft Copilot (OpenAPI 3.1):
-https://&lt;your-vm-host&gt;/openapi.json</pre>
+https://&lt;your-cloud-host&gt;/openapi.json</pre>
               </div>
               <div class="install-box install-box-cli">
                 <div class="launch-track-head" style="margin-bottom:6px;">
-                  <span class="launch-track-title">Zero-leakage OAuth &amp; MCP Vault + Git Brain Migration</span>
-                  <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Read guide</a>
+                  <span class="launch-track-title">Bring your existing logins and Markdown docs</span>
+                  <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Web AI setup guide</a>
                 </div>
                 <pre class="cmd-surface">liftoff autopilot enable &amp;&amp; liftoff brain migrate ./my-brain</pre>
               </div>
@@ -6612,6 +6759,7 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="marketing" aria-selected="false">Marketing &amp; Paid Ads (4)</button>
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="revenue" aria-selected="false">Revenue &amp; Inbox (3)</button>
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="ops" aria-selected="false">Support, Portals &amp; Engineering (4)</button>
+          <button type="button" class="tab-btn recipe-cat-btn" id="recipe-custom-tab-btn" data-recipe-cat="custom" aria-selected="false">Build your own</button>
         </div>
 
         <div class="recipe-frame">
@@ -6769,6 +6917,56 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
                 </button>
               ))
             }
+          </div>
+
+          <div class="custom-recipe-builder" id="custom-recipe-builder" role="region" aria-label="Custom recipe builder" hidden>
+            <div class="cb-field">
+              <label class="cb-label" for="cb-source-select">Data source</label>
+              <select class="cb-select" id="cb-source-select">
+                <option value="bigquery">Google BigQuery (1 GiB scan cap)</option>
+                <option value="snowflake">Snowflake SQL (read-only)</option>
+                <option value="ads">Google Ads &amp; Meta Ads</option>
+                <option value="slack-clickup">Slack + ClickUp / Linear</option>
+                <option value="hubspot">HubSpot / Salesforce CRM</option>
+                <option value="inbox">Gmail / Microsoft 365 Inbox</option>
+                <option value="github">GitHub PRs &amp; Incidents</option>
+                <option value="web-diff">Public Web URL Diff (no API)</option>
+                <option value="portal-cu">Browser Portal (no API)</option>
+              </select>
+            </div>
+            <div class="cb-field">
+              <label class="cb-label" for="cb-model-select">AI model</label>
+              <select class="cb-select" id="cb-model-select">
+                <option value="claude">Claude (Subscription / Code)</option>
+                <option value="codex">OpenAI Codex / ChatGPT</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="grok">xAI Grok</option>
+                <option value="muse">Meta Muse</option>
+                <option value="copilot">GitHub Copilot / Antigravity</option>
+                <option value="ollama">Open-weight (Ollama on VM)</option>
+              </select>
+            </div>
+            <div class="cb-field">
+              <label class="cb-label" for="cb-schedule-select">Schedule</label>
+              <select class="cb-select" id="cb-schedule-select">
+                <option value="hourly">Every hour</option>
+                <option value="every 15m">Every 15 minutes</option>
+                <option value="weekdays 8am">Weekdays at 8:00 AM</option>
+                <option value="daily 7am">Every day at 7:00 AM</option>
+              </select>
+            </div>
+            <div class="cb-field">
+              <label class="cb-label" for="cb-cloud-select">Cloud &amp; alerts</label>
+              <select class="cb-select" id="cb-cloud-select">
+                <option value="gcp|Slack">Google Cloud ($0 free tier) + Slack</option>
+                <option value="cloudflare|Teams">Cloudflare ($0 free tier) + Teams</option>
+                <option value="aws|Slack">AWS Lightsail ($0 90d) + Slack</option>
+                <option value="azure|Teams">Microsoft Azure ($0 12m) + Teams</option>
+                <option value="hetzner|Slack">Hetzner VPS ($4.50/mo) + Slack</option>
+                <option value="digitalocean|Email">DigitalOcean ($6.00/mo) + Email</option>
+                <option value="docker|Webhook">Docker / Existing Host ($0) + Webhook</option>
+              </select>
+            </div>
           </div>
 
           <div class="recipe-inspector" id="recipe-preview-stage" role="tabpanel" aria-live="polite">
@@ -8681,6 +8879,58 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
           </div>
 
           <div class="host-detail" id="host-detail-panel" role="tabpanel" aria-live="polite">
+            <div class="cloud-cost-calc" id="cloud-cost-calculator" role="region" aria-label="Cloud server and paid-tier cost estimator">
+              <div class="calc-controls-grid">
+                <div class="cb-field">
+                  <label class="cb-label" for="calc-cloud-select">Cloud platform</label>
+                  <select class="cb-select" id="calc-cloud-select">
+                    <option value="gcp">Google Cloud</option>
+                    <option value="cloudflare">Cloudflare</option>
+                    <option value="aws">AWS Lightsail</option>
+                    <option value="azure">Microsoft Azure</option>
+                    <option value="digitalocean">DigitalOcean</option>
+                    <option value="linode">Linode (Akamai)</option>
+                    <option value="fly">Fly.io</option>
+                    <option value="hetzner">Hetzner Cloud</option>
+                    <option value="ssh">Oracle Cloud ARM / SSH</option>
+                    <option value="docker">Docker / Existing Host</option>
+                  </select>
+                </div>
+                <div class="cb-field">
+                  <label class="cb-label" for="calc-agents-select">Agents on server</label>
+                  <select class="cb-select" id="calc-agents-select">
+                    <option value="1">1 agent</option>
+                    <option value="3">3 co-hosted agents</option>
+                    <option value="5">5 co-hosted agents</option>
+                    <option value="10">10 co-hosted agents</option>
+                  </select>
+                </div>
+                <div class="cb-field">
+                  <label class="cb-label" for="calc-ram-select">VM RAM &amp; model tier</label>
+                  <select class="cb-select" id="calc-ram-select">
+                    <option value="1024">1 GB RAM · Free / entry tier</option>
+                    <option value="2048">2 GB RAM · Multi-agent / small model</option>
+                    <option value="4096">4 GB RAM · Browser use / 3B-4B model</option>
+                    <option value="8192">8 GB RAM · Swarm / 7B-8B open model</option>
+                  </select>
+                </div>
+              </div>
+              <dl class="calc-ledger-strip">
+                <div class="calc-ledger-cell">
+                  <dt class="calc-ledger-dt">Monthly server bill</dt>
+                  <dd class="calc-ledger-dd" id="calc-server-usd">$0.00/mo (e2-micro free tier)</dd>
+                </div>
+                <div class="calc-ledger-cell">
+                  <dt class="calc-ledger-dt">Co-hosted extra agents</dt>
+                  <dd class="calc-ledger-dd" id="calc-cohost-usd">$0.00/mo extra (shared VM)</dd>
+                </div>
+                <div class="calc-ledger-cell">
+                  <dt class="calc-ledger-dt">AI API token bill</dt>
+                  <dd class="calc-ledger-dd" id="calc-token-usd"><span class="calc-zero-inline">$0.00/mo</span> subscription-only</dd>
+                </div>
+              </dl>
+            </div>
+
             <div class="tab-strip" style="margin-bottom:0;">
               <span id="host-cost-label" style="font-family:var(--font-mono);font-size:0.82rem;color:var(--ink);font-weight:700;">
                 $0.00/mo Always-Free e2-micro (us-east1) • alerts before paid resize
@@ -10139,10 +10389,15 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
           });
         });
 
-        // 5b. Starter Recipes (10-tile filterable grid + compact single-bar inspector)
+        // 5b. Starter Recipes (11-tile filterable grid + Custom Recipe Builder + compact single-bar inspector)
         const recipeBtns = Array.from(document.querySelectorAll(".recipe-pick-btn"));
         const recipeCatBtns = Array.from(document.querySelectorAll(".recipe-cat-btn"));
         const recipeGridEl = document.getElementById("recipe-tile-grid");
+        const customBuilderEl = document.getElementById("custom-recipe-builder");
+        const cbSourceEl = document.getElementById("cb-source-select");
+        const cbModelEl = document.getElementById("cb-model-select");
+        const cbScheduleEl = document.getElementById("cb-schedule-select");
+        const cbCloudEl = document.getElementById("cb-cloud-select");
         const recipeRtTabs = Array.from(document.querySelectorAll(".recipe-rt-tab"));
         const recTitleEl = document.getElementById("recipe-active-title");
         const recChanEl = document.getElementById("recipe-active-channel");
@@ -10152,6 +10407,92 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
         let activeRecipeBtn = recipeBtns[0] || null;
         let activeRecipeId = activeRecipeBtn?.getAttribute("data-recipe-id") || "ad-spend-guard";
         let activeRecipeRt = "npx";
+        let isCustomRecipeMode = false;
+
+        const CUSTOM_SOURCES = {
+          bigquery: {
+            label: "Google BigQuery",
+            connect: "bigquery",
+            findings: [
+              { label: "Incremental @cursor SQL poll under 1 GiB maximumBytesBilled cap", owner: "analytics", urgent: false },
+              { label: "ROAS & spend anomaly staged for approval before budget change", owner: "growth", urgent: true },
+            ],
+          },
+          snowflake: {
+            label: "Snowflake SQL",
+            connect: "snowflake",
+            findings: [
+              { label: "Read-only MULTI_STATEMENT_COUNT=1 warehouse watermark check", owner: "data", urgent: false },
+              { label: "Pipeline conversion drop flagged with query diff", owner: "revops", urgent: true },
+            ],
+          },
+          ads: {
+            label: "Google & Meta Ads",
+            connect: "http-json",
+            findings: [
+              { label: "Zero-conversion ad set above CPA target staged for pause", owner: "paid-media", urgent: true },
+              { label: "Search term & creative CTR summary cached in SQLite", owner: "growth", urgent: false },
+            ],
+          },
+          "slack-clickup": {
+            label: "Slack + ClickUp / Linear",
+            connect: "slack",
+            findings: [
+              { label: "Unclaimed P1 blocker open > 45m escalated to owner", owner: "ops", urgent: true },
+              { label: "18 unchanged threads skipped at 0 prompt cost", owner: "team", urgent: false },
+            ],
+          },
+          hubspot: {
+            label: "HubSpot / Salesforce CRM",
+            connect: "hubspot",
+            findings: [
+              { label: "Renewal deal stalled 9 days with unanswered buyer question", owner: "ae-desk", urgent: true },
+              { label: "Routine stage updates deduplicated via SHA-256 cursor", owner: "revops", urgent: false },
+            ],
+          },
+          inbox: {
+            label: "Gmail / Microsoft 365 Inbox",
+            connect: "http-json",
+            findings: [
+              { label: "VIP prospect pricing reply staged with draft response", owner: "founder", urgent: true },
+              { label: "Automated receipts & newsletters filtered silently", owner: "inbox", urgent: false },
+            ],
+          },
+          github: {
+            label: "GitHub PRs & Incidents",
+            connect: "github",
+            findings: [
+              { label: "PR #418 failing CI check correlated with deploy diff", owner: "oncall", urgent: true },
+              { label: "Routine dependency PRs grouped into morning digest", owner: "eng", urgent: false },
+            ],
+          },
+          "web-diff": {
+            label: "Public Web URL Diff",
+            connect: "web-diff",
+            findings: [
+              { label: "Competitor enterprise tier price change detected on /pricing", owner: "pmm", urgent: true },
+              { label: "12 monitored URLs unchanged (zero LLM tokens used)", owner: "research", urgent: false },
+            ],
+          },
+          "portal-cu": {
+            label: "Browser Portal (Computer Use)",
+            connect: "computer-use",
+            findings: [
+              { label: "Vendor invoice #INV-9042 (+38% spike) captured via headless Chromium", owner: "finops", urgent: true },
+              { label: "Mutating portal submit held behind Reply-to-Approve gate", owner: "security", urgent: false },
+            ],
+          },
+        };
+
+        const CUSTOM_MODELS = {
+          claude: "Claude",
+          codex: "OpenAI Codex",
+          gemini: "Google Gemini",
+          grok: "xAI Grok",
+          muse: "Meta Muse",
+          copilot: "GitHub Copilot",
+          ollama: "Ollama open-weight",
+        };
 
         function formatRecipeCommand(btn, rt) {
           const recipeId = btn?.getAttribute("data-recipe-id") || activeRecipeId;
@@ -10170,39 +10511,83 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
           return `npx --yes @tntgrowth/liftoff recipes apply ${recipeId}`;
         }
 
+        function formatCustomRecipeCommand(rt) {
+          const srcKey = cbSourceEl instanceof HTMLSelectElement ? cbSourceEl.value : "bigquery";
+          const modelKey = cbModelEl instanceof HTMLSelectElement ? cbModelEl.value : "claude";
+          const sched = cbScheduleEl instanceof HTMLSelectElement ? cbScheduleEl.value : "hourly";
+          const cloudRaw = cbCloudEl instanceof HTMLSelectElement ? cbCloudEl.value : "gcp|Slack";
+          const [cloudKey = "gcp", alertDest = "Slack"] = cloudRaw.split("|");
+          const srcMeta = CUSTOM_SOURCES[srcKey] || CUSTOM_SOURCES.bigquery;
+          const modelLabel = CUSTOM_MODELS[modelKey] || "Claude";
+          const paidFlag = cloudKey === "hetzner" || cloudKey === "digitalocean" ? " --allow-paid" : "";
+          const modelFlag = modelKey === "ollama" ? " --model qwen3:1.7b" : "";
+          if (rt === "chat") {
+            return `Install @tntgrowth/liftoff, connect ${srcMeta.label} in read-only mode, run ${modelLabel} (${sched}) with persistent database memory, send ${alertDest} alerts, and deploy to ${cloudKey}${paidFlag ? " after confirming the monthly VM price" : " on the $0 free tier"}.`;
+          }
+          if (rt === "python") {
+            return `uvx --from git+https://github.com/tntengineering/liftoff liftoff connect ${srcMeta.connect} && uvx --from git+https://github.com/tntengineering/liftoff liftoff set-agent ${modelKey} --schedule "${sched}" && uvx --from git+https://github.com/tntengineering/liftoff liftoff deploy -c ${cloudKey}${modelFlag}${paidFlag}`;
+          }
+          if (rt === "go") {
+            return `go run github.com/tntengineering/liftoff/cmd/liftoff@latest connect ${srcMeta.connect} && go run github.com/tntengineering/liftoff/cmd/liftoff@latest deploy -c ${cloudKey} --agent ${modelKey} --schedule "${sched}"${modelFlag}${paidFlag}`;
+          }
+          if (rt === "rust") {
+            return `liftoff connect ${srcMeta.connect} && liftoff set-agent ${modelKey} --schedule "${sched}" && liftoff deploy -c ${cloudKey}${modelFlag}${paidFlag}`;
+          }
+          return `npx --yes @tntgrowth/liftoff connect ${srcMeta.connect} && npx --yes @tntgrowth/liftoff set-agent ${modelKey} --schedule "${sched}" && npx --yes @tntgrowth/liftoff deploy -c ${cloudKey}${modelFlag}${paidFlag}`;
+        }
+
+        function renderFindingsRows(findings) {
+          if (!recFindingList) return;
+          recFindingList.innerHTML = "";
+          findings.forEach((f) => {
+            const li = document.createElement("li");
+            li.className = "lp-finding-row";
+            const left = document.createElement("span");
+            left.className = "lp-finding-left";
+            const strong = document.createElement("strong");
+            strong.textContent = f.label || "";
+            const own = document.createElement("span");
+            own.className = "lp-finding-owner";
+            own.textContent = `(${f.owner || "none"})`;
+            left.appendChild(strong);
+            left.appendChild(own);
+            const badge = document.createElement("span");
+            badge.className = "lp-finding-status " + (f.urgent ? "is-urgent" : "is-routine");
+            badge.textContent = f.urgent ? "Needs action" : "Routine";
+            li.appendChild(left);
+            li.appendChild(badge);
+            recFindingList.appendChild(li);
+          });
+        }
+
+        function renderCustomRecipePreview() {
+          const srcKey = cbSourceEl instanceof HTMLSelectElement ? cbSourceEl.value : "bigquery";
+          const modelKey = cbModelEl instanceof HTMLSelectElement ? cbModelEl.value : "claude";
+          const sched = cbScheduleEl instanceof HTMLSelectElement ? cbScheduleEl.value : "hourly";
+          const cloudRaw = cbCloudEl instanceof HTMLSelectElement ? cbCloudEl.value : "gcp|Slack";
+          const [cloudKey = "gcp", alertDest = "Slack"] = cloudRaw.split("|");
+          const srcMeta = CUSTOM_SOURCES[srcKey] || CUSTOM_SOURCES.bigquery;
+          const modelLabel = CUSTOM_MODELS[modelKey] || "Claude";
+          if (recTitleEl) recTitleEl.textContent = `Custom recipe: ${srcMeta.label} + ${modelLabel}`;
+          if (recChanEl) recChanEl.textContent = `${sched} · ${alertDest} · ${cloudKey}`;
+          if (recCmdEl) recCmdEl.textContent = formatCustomRecipeCommand(activeRecipeRt);
+          renderFindingsRows(srcMeta.findings);
+          replayAnimation(recStageEl, "cmd-animate");
+        }
+
         function selectStarterRecipe(btn, moveFocus) {
           if (!btn) return;
+          isCustomRecipeMode = false;
           activeRecipeBtn = btn;
           recipeBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
           activeRecipeId = btn.getAttribute("data-recipe-id") || "ad-spend-guard";
           if (recTitleEl) recTitleEl.textContent = btn.getAttribute("data-recipe-title") || "";
           if (recChanEl) recChanEl.textContent = btn.getAttribute("data-recipe-channel") || "";
           if (recCmdEl) recCmdEl.textContent = formatRecipeCommand(btn, activeRecipeRt);
-          if (recFindingList) {
-            try {
-              const findings = JSON.parse(btn.getAttribute("data-recipe-findings") || "[]");
-              recFindingList.innerHTML = "";
-              findings.forEach((f) => {
-                const li = document.createElement("li");
-                li.className = "lp-finding-row";
-                const left = document.createElement("span");
-                left.className = "lp-finding-left";
-                const strong = document.createElement("strong");
-                strong.textContent = f.label || "";
-                const own = document.createElement("span");
-                own.className = "lp-finding-owner";
-                own.textContent = `(${f.owner || "none"})`;
-                left.appendChild(strong);
-                left.appendChild(own);
-                const badge = document.createElement("span");
-                badge.className = "lp-finding-status " + (f.urgent ? "is-urgent" : "is-routine");
-                badge.textContent = f.urgent ? "Needs action" : "Routine";
-                li.appendChild(left);
-                li.appendChild(badge);
-                recFindingList.appendChild(li);
-              });
-            } catch {}
-          }
+          try {
+            const findings = JSON.parse(btn.getAttribute("data-recipe-findings") || "[]");
+            renderFindingsRows(findings);
+          } catch {}
           replayAnimation(recStageEl, "cmd-animate");
           if (moveFocus) btn.focus();
         }
@@ -10211,6 +10596,16 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
           catBtn.addEventListener("click", () => {
             const cat = catBtn.getAttribute("data-recipe-cat") || "all";
             recipeCatBtns.forEach((b) => b.setAttribute("aria-selected", b === catBtn ? "true" : "false"));
+            if (cat === "custom") {
+              isCustomRecipeMode = true;
+              if (recipeGridEl) recipeGridEl.hidden = true;
+              if (customBuilderEl) customBuilderEl.hidden = false;
+              renderCustomRecipePreview();
+              return;
+            }
+            isCustomRecipeMode = false;
+            if (customBuilderEl) customBuilderEl.hidden = true;
+            if (recipeGridEl) recipeGridEl.hidden = false;
             let visible = [];
             recipeBtns.forEach((b) => {
               const match = cat === "all" || b.getAttribute("data-recipe-cat") === cat;
@@ -10218,10 +10613,19 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
               if (match) visible.push(b);
             });
             if (recipeGridEl) recipeGridEl.setAttribute("data-count", String(visible.length));
-            if (visible.length > 0 && (!activeRecipeBtn || activeRecipeBtn.hidden)) {
-              selectStarterRecipe(visible[0], false);
+            const targetBtn = activeRecipeBtn && !activeRecipeBtn.hidden ? activeRecipeBtn : visible[0];
+            if (targetBtn) {
+              selectStarterRecipe(targetBtn, false);
             }
           });
+        });
+
+        [cbSourceEl, cbModelEl, cbScheduleEl, cbCloudEl].forEach((sel) => {
+          if (sel) {
+            sel.addEventListener("change", () => {
+              if (isCustomRecipeMode) renderCustomRecipePreview();
+            });
+          }
         });
 
         recipeBtns.forEach((btn) => {
@@ -10244,7 +10648,9 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
             activeRecipeRt = tab.getAttribute("data-recipe-rt") || "npx";
             recipeRtTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
             if (recCmdEl) {
-              recCmdEl.textContent = formatRecipeCommand(activeRecipeBtn, activeRecipeRt);
+              recCmdEl.textContent = isCustomRecipeMode
+                ? formatCustomRecipeCommand(activeRecipeRt)
+                : formatRecipeCommand(activeRecipeBtn, activeRecipeRt);
               replayAnimation(recCmdEl, "cmd-animate");
             }
           });
@@ -10733,7 +11139,7 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
           searchInput.addEventListener("input", applyConnectorFilter);
         }
 
-        // 10. Cloud host selector with smooth detail transition (Prompt + CLI + Failsafe + Open Model)
+        // 10. Cloud host selector + Multi-Cloud Paid-Tier Cost Estimator (grounded in src/onboarding/cost.ts)
         const hostBtns = Array.from(document.querySelectorAll(".host-btn"));
         const hostPrompt = document.getElementById("host-prompt-code");
         const hostCmd = document.getElementById("host-cmd-code");
@@ -10744,8 +11150,158 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
         const hostPromptStatus = document.getElementById("copy-host-prompt-status");
         const hostStatus = document.getElementById("copy-host-status");
         const hostPanel = document.getElementById("host-detail-panel");
+        const calcCloudEl = document.getElementById("calc-cloud-select");
+        const calcAgentsEl = document.getElementById("calc-agents-select");
+        const calcRamEl = document.getElementById("calc-ram-select");
+        const calcServerUsdEl = document.getElementById("calc-server-usd");
+        const calcCohostUsdEl = document.getElementById("calc-cohost-usd");
+        const chooseCloudBtn = document.getElementById("choose-cloud-btn");
+
+        const CLOUD_TIER_MATRIX = {
+          gcp: {
+            name: "Google Cloud",
+            tiers: {
+              "1024": { usd: 0, sku: "e2-micro", note: "e2-micro Always-Free" },
+              "2048": { usd: 12.23, sku: "e2-small", note: "e2-small 2 GB VM" },
+              "4096": { usd: 24.46, sku: "e2-medium", note: "e2-medium 4 GB VM" },
+              "8192": { usd: 48.92, sku: "e2-standard-2", note: "e2-standard-2 8 GB VM" },
+            },
+          },
+          cloudflare: {
+            name: "Cloudflare",
+            tiers: {
+              "1024": { usd: 0, sku: "free", note: "R2 <10 GB + Access <=50 seats" },
+              "2048": { usd: 5.0, sku: "workers-paid", note: "Workers Paid base" },
+              "4096": { usd: 9.0, sku: "standard-1", note: "Workers Paid + 4 GB container" },
+              "8192": { usd: 15.0, sku: "standard-2", note: "Workers Paid + 8 GB container" },
+            },
+          },
+          aws: {
+            name: "AWS Lightsail",
+            tiers: {
+              "1024": { usd: 0, sku: "micro_3_0", note: "$0 first 90d ($5/mo after)" },
+              "2048": { usd: 10.0, sku: "small_3_0", note: "small_3_0 2 GB bundle" },
+              "4096": { usd: 20.0, sku: "medium_3_0", note: "medium_3_0 4 GB bundle" },
+              "8192": { usd: 40.0, sku: "large_3_0", note: "large_3_0 8 GB bundle" },
+            },
+          },
+          azure: {
+            name: "Microsoft Azure",
+            tiers: {
+              "1024": { usd: 0, sku: "Standard_B1s", note: "$0 12-mo free ($7.59/mo after)" },
+              "2048": { usd: 15.18, sku: "Standard_B1ms", note: "Standard_B1ms 2 GB VM" },
+              "4096": { usd: 30.37, sku: "Standard_B2s", note: "Standard_B2s 4 GB VM" },
+              "8192": { usd: 60.74, sku: "Standard_B2ms", note: "Standard_B2ms 8 GB VM" },
+            },
+          },
+          digitalocean: {
+            name: "DigitalOcean",
+            tiers: {
+              "1024": { usd: 6.0, sku: "s-1vcpu-1gb", note: "1 GB Basic Droplet" },
+              "2048": { usd: 12.0, sku: "s-1vcpu-2gb", note: "2 GB Basic Droplet" },
+              "4096": { usd: 24.0, sku: "s-2vcpu-4gb", note: "4 GB Basic Droplet" },
+              "8192": { usd: 48.0, sku: "s-4vcpu-8gb", note: "8 GB Basic Droplet" },
+            },
+          },
+          linode: {
+            name: "Linode",
+            tiers: {
+              "1024": { usd: 5.0, sku: "g6-nanode-1", note: "1 GB Nanode" },
+              "2048": { usd: 12.0, sku: "g6-standard-1", note: "2 GB Linode" },
+              "4096": { usd: 24.0, sku: "g6-standard-2", note: "4 GB Linode" },
+              "8192": { usd: 48.0, sku: "g6-standard-4", note: "8 GB Linode" },
+            },
+          },
+          fly: {
+            name: "Fly.io",
+            tiers: {
+              "1024": { usd: 3.19, sku: "shared-cpu-1x", note: "1 GB Fly Machine" },
+              "2048": { usd: 6.38, sku: "shared-cpu-2x", note: "2 GB Fly Machine" },
+              "4096": { usd: 12.76, sku: "shared-cpu-4x", note: "4 GB Fly Machine" },
+              "8192": { usd: 25.52, sku: "shared-cpu-8x", note: "8 GB Fly Machine" },
+            },
+          },
+          hetzner: {
+            name: "Hetzner Cloud",
+            tiers: {
+              "1024": { usd: 4.5, sku: "cx22", note: "CX22 includes 4 GB RAM" },
+              "2048": { usd: 4.5, sku: "cx22", note: "CX22 includes 4 GB RAM" },
+              "4096": { usd: 4.5, sku: "cx22", note: "CX22 4 GB RAM" },
+              "8192": { usd: 8.5, sku: "cx32", note: "CX32 8 GB RAM" },
+            },
+          },
+          ssh: {
+            name: "Oracle Cloud ARM / SSH",
+            tiers: {
+              "1024": { usd: 0, sku: "VM.Standard.A1.Flex", note: "Always-Free Ampere A1" },
+              "2048": { usd: 0, sku: "VM.Standard.A1.Flex", note: "Always-Free Ampere A1" },
+              "4096": { usd: 0, sku: "VM.Standard.A1.Flex", note: "Always-Free Ampere A1 (4 GB)" },
+              "8192": { usd: 0, sku: "VM.Standard.A1.Flex", note: "Always-Free Ampere A1 (up to 24 GB)" },
+            },
+          },
+          docker: {
+            name: "Docker / Existing Host",
+            tiers: {
+              "1024": { usd: 0, sku: "compose", note: "Existing container host" },
+              "2048": { usd: 0, sku: "compose", note: "Existing container host" },
+              "4096": { usd: 0, sku: "compose", note: "Existing container host" },
+              "8192": { usd: 0, sku: "compose", note: "Existing container host" },
+            },
+          },
+        };
+
+        function syncCloudCostCalculator(overrideCommands) {
+          const cloudId = calcCloudEl instanceof HTMLSelectElement ? calcCloudEl.value : "gcp";
+          const agents = calcAgentsEl instanceof HTMLSelectElement ? Number(calcAgentsEl.value || "1") : 1;
+          const ramKey = calcRamEl instanceof HTMLSelectElement ? calcRamEl.value : "1024";
+          const entry = CLOUD_TIER_MATRIX[cloudId] || CLOUD_TIER_MATRIX.gcp;
+          const tier = entry.tiers[ramKey] || entry.tiers["1024"];
+          const usdStr = `$${tier.usd.toFixed(2)}/mo`;
+          const perAgentUsd = agents > 1 ? `$${(tier.usd / agents).toFixed(2)}/mo per agent` : "shared VM ready";
+
+          if (calcServerUsdEl) {
+            calcServerUsdEl.textContent = `${usdStr} (${tier.note})`;
+          }
+          if (calcCohostUsdEl) {
+            calcCohostUsdEl.textContent =
+              agents > 1 ? `$0.00/mo extra (${agents} agents, ${perAgentUsd})` : "$0.00/mo extra (shared VM)";
+          }
+
+          if (overrideCommands || ramKey !== "1024" || agents > 1) {
+            const targetArg = cloudId === "ssh" ? " --target ubuntu@<vm-ip>" : "";
+            const machineArg = ramKey !== "1024" && tier.sku !== "compose" ? ` --machine ${tier.sku}` : "";
+            const paidArg = tier.usd > 0 ? " --allow-paid" : "";
+            const capacityWarn =
+              agents >= 10 && ramKey === "1024"
+                ? " (Capacity guard: 10 agents exceed 1 GB RAM; 2 GB+ tier recommended)"
+                : "";
+            if (hostCmd) {
+              hostCmd.textContent = `liftoff deploy -c ${cloudId}${targetArg}${machineArg}${paidArg}`;
+            }
+            if (hostPrompt) {
+              hostPrompt.textContent =
+                tier.usd > 0
+                  ? `Deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} (${tier.sku}, ${usdStr} total server bill) and confirm before provisioning.`
+                  : `Deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} on the $0.00/mo tier (${tier.note}) and alert me before any paid upgrade.`;
+            }
+            if (hostCost) {
+              hostCost.textContent = `${usdStr} ${entry.name} (${tier.sku}) • $0.00/mo extra across ${agents} agent${agents > 1 ? "s" : ""}`;
+            }
+            if (hostFailsafe) {
+              hostFailsafe.textContent =
+                (tier.usd > 0
+                  ? `Paid tier (${usdStr}): requires explicit --allow-paid approval before creating ${tier.sku}`
+                  : `Starts at $0.00/mo (${tier.sku}); pauses before any paid resize`) + capacityWarn;
+            }
+          }
+        }
+
         function selectHost(btn, moveFocus) {
+          const cloudId = btn.getAttribute("data-cloud") || "gcp";
           hostBtns.forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
+          if (calcCloudEl instanceof HTMLSelectElement && calcCloudEl.value !== cloudId) {
+            calcCloudEl.value = cloudId;
+          }
           if (hostPrompt) hostPrompt.textContent = btn.getAttribute("data-prompt") || "";
           if (hostCmd) hostCmd.textContent = btn.getAttribute("data-cmd") || "";
           if (hostModel) hostModel.textContent = btn.getAttribute("data-model-cmd") || "";
@@ -10754,6 +11310,7 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
           if (hostFailsafe) hostFailsafe.textContent = btn.getAttribute("data-failsafe") || "";
           if (hostPromptStatus) hostPromptStatus.textContent = "";
           if (hostStatus) hostStatus.textContent = "";
+          syncCloudCostCalculator(false);
           replayAnimation(hostPanel, "cmd-animate");
           if (moveFocus) btn.focus();
         }
@@ -10767,6 +11324,34 @@ https://&lt;your-vm-host&gt;/openapi.json</pre>
             }
           });
         });
+
+        if (calcCloudEl instanceof HTMLSelectElement) {
+          calcCloudEl.addEventListener("change", () => {
+            const match = hostBtns.find((hb) => hb.getAttribute("data-cloud") === calcCloudEl.value);
+            if (match) selectHost(match, false);
+            syncCloudCostCalculator(true);
+          });
+        }
+        [calcAgentsEl, calcRamEl].forEach((sel) => {
+          if (sel) {
+            sel.addEventListener("change", () => {
+              syncCloudCostCalculator(true);
+              replayAnimation(hostPanel, "cmd-animate");
+            });
+          }
+        });
+        if (chooseCloudBtn) {
+          chooseCloudBtn.addEventListener("click", (e) => {
+            const dep = document.getElementById("deploy-section");
+            if (dep) {
+              e.preventDefault();
+              const reduced =
+                document.documentElement.getAttribute("data-motion") === "paused" ||
+                (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+              dep.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+            }
+          });
+        }
 
         // 11. Hero cloud provider logos jump to #deploy-section and select matching host
         const heroCloudBtns = Array.from(document.querySelectorAll(".hero-cloud-btn"));

@@ -308,7 +308,12 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("the holidays."));
     assert.ok(landingAstro.includes('id="hero-pixel-canvas"'), "Hero h1 must render pixel-explosion canvas");
     assert.ok(!/Canva\s*(?:&amp;|&)\s*SaaS/i.test(landingAstro), "Hero & surface copy must stay tool-agnostic rather than singling out Canva");
-    assert.ok(landingAstro.includes("Zero-leakage OAuth &amp; MCP Vault"));
+    assert.ok(!landingAstro.includes("shell.cloud.google.com"), "Hero console must stay cloud-agnostic rather than linking directly to GCP Cloud Shell");
+    assert.ok(!/Zero-terminal browser launch|Zero-leakage OAuth/i.test(landingAstro), "Hero Web AI console must avoid stacked AI-slop headings");
+    assert.ok(landingAstro.includes('id="choose-cloud-btn"'), "Hero Web AI console must render cloud-agnostic #choose-cloud-btn");
+    assert.ok(landingAstro.includes('id="hero-zero-token-callout"'), "Hero summary must highlight zero API token bills");
+    assert.ok(landingAstro.includes('id="custom-recipe-builder"'), "Recipes section must include interactive Custom Recipe Builder");
+    assert.ok(landingAstro.includes('id="cloud-cost-calculator"'), "Deploy section must include interactive Cloud Cost Calculator");
     assert.ok(docSlugs.has("coding-agents-and-ides"), "Starlight docs must include coding-agents-and-ides.md");
     assert.ok(landingAstro.includes("grok.com/connectors"));
     assert.ok(landingAstro.includes("Meta Muse"));

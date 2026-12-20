@@ -319,9 +319,13 @@ jobs:
               const darkTheme = await page.getAttribute("html", "data-theme");
               if (darkTheme !== "dark") throw new Error("Expected dark theme after second click");
 
-              // Hero Browser Window (#hero-browser-window): Web AI tab first by default, then Local & CLI + Live run + mathematical zero-overlap proof
-              if (!(await page.isVisible("#hero-browser-window")) || !(await page.isVisible("#hb-panel-webai")) || !(await page.isVisible("#cloud-shell-launch-btn"))) {
-                throw new Error("Expected #hero-browser-window with #hb-panel-webai + #cloud-shell-launch-btn visible first by default");
+              // Hero Browser Window (#hero-browser-window): Web AI tab first by default, cloud-agnostic #choose-cloud-btn, then Local & CLI + Live run + mathematical zero-overlap proof
+              if (!(await page.isVisible("#hero-browser-window")) || !(await page.isVisible("#hb-panel-webai")) || !(await page.isVisible("#choose-cloud-btn"))) {
+                throw new Error("Expected #hero-browser-window with #hb-panel-webai + cloud-agnostic #choose-cloud-btn visible first by default");
+              }
+              const chooseCloudHref = await page.getAttribute("#choose-cloud-btn", "href");
+              if (chooseCloudHref !== "#deploy-section" || (await page.$("#cloud-shell-launch-btn"))) {
+                throw new Error(`Expected cloud-agnostic #choose-cloud-btn -> #deploy-section with zero GCP Cloud Shell lock-in, got href=${chooseCloudHref}`);
               }
               const bgNonOverlap = await page.evaluate(() => {
                 const mainRect = document.getElementById("main-content")?.getBoundingClientRect();
@@ -362,7 +366,12 @@ jobs:
                 const docCount = document.querySelectorAll(".docs-grid .doc-cell").length;
                 const shiftPhrase = document.getElementById("hero-shift-phrase")?.textContent?.trim() || "";
                 const h1El = document.getElementById("hero-shift-heading");
-                const h1Fs = h1El ? Number.parseFloat(getComputedStyle(h1El).fontSize) : 0;
+                const h1Cs = h1El ? getComputedStyle(h1El) : null;
+                const h1Fs = h1Cs ? Number.parseFloat(h1Cs.fontSize) : 0;
+                const h1Fw = h1Cs ? Number.parseInt(h1Cs.fontWeight, 10) : 0;
+                const h1Tt = h1Cs ? h1Cs.textTransform : "";
+                const zeroCallout = document.getElementById("hero-zero-token-callout");
+                const zeroVisible = Boolean(zeroCallout && zeroCallout.getBoundingClientRect().width > 80);
                 const heroLeftEl = document.querySelector("#hero-section .hero-left");
                 const heroJustify = heroLeftEl ? getComputedStyle(heroLeftEl).justifyContent : "";
                 const engRect = document.querySelector("#hero-section .engine-inline-row")?.getBoundingClientRect();
@@ -374,6 +383,9 @@ jobs:
                   docCount,
                   shiftPhrase,
                   h1Fs,
+                  h1Fw,
+                  h1Tt,
+                  zeroVisible,
                   heroJustify,
                   ctaGapPx,
                 };
@@ -384,11 +396,14 @@ jobs:
                 heroCloudAndDocsAudit.docCount !== 20 ||
                 heroCloudAndDocsAudit.docCount % 4 !== 0 ||
                 !heroCloudAndDocsAudit.shiftPhrase ||
-                heroCloudAndDocsAudit.h1Fs < 62 ||
+                heroCloudAndDocsAudit.h1Fs < 52 ||
+                heroCloudAndDocsAudit.h1Fw < 700 ||
+                heroCloudAndDocsAudit.h1Tt !== "uppercase" ||
+                !heroCloudAndDocsAudit.zeroVisible ||
                 heroCloudAndDocsAudit.heroJustify !== "center" ||
                 heroCloudAndDocsAudit.ctaGapPx > 56
               ) {
-                throw new Error(`Hero scale / zero-bottom-void / cloud white-logo / 20-card docs audit failed: ${JSON.stringify(heroCloudAndDocsAudit)}`);
+                throw new Error(`Hero bold-caps / zero-callout / cloud white-logo / 20-card docs audit failed: ${JSON.stringify(heroCloudAndDocsAudit)}`);
               }
               await page.hover("#hero-section .btn-primary");
               await page.waitForTimeout(240);
@@ -488,6 +503,29 @@ jobs:
               if (!recipeNpxCmd?.includes("npx --yes @tntgrowth/liftoff recipes apply web-competitor")) {
                 throw new Error(`Expected npx recipe runtime tab to use @tntgrowth/liftoff, got: ${recipeNpxCmd}`);
               }
+              await page.click("#recipe-custom-tab-btn");
+              if (await page.isHidden("#custom-recipe-builder")) {
+                throw new Error("Expected clicking #recipe-custom-tab-btn to reveal #custom-recipe-builder");
+              }
+              await page.selectOption("#cb-source-select", "snowflake");
+              await page.selectOption("#cb-model-select", "gemini");
+              await page.selectOption("#cb-cloud-select", "cloudflare|Teams");
+              const customRecTitle = await page.textContent("#recipe-active-title");
+              const customRecCmd = await page.textContent("#recipe-cmd-code");
+              if (
+                !customRecTitle?.includes("Snowflake SQL + Google Gemini") ||
+                !customRecCmd?.includes("connect snowflake") ||
+                !customRecCmd?.includes("deploy -c cloudflare")
+              ) {
+                throw new Error(`Custom Recipe Builder did not update preview/CLI: title=${customRecTitle}, cmd=${customRecCmd}`);
+              }
+              await page.click('.recipe-rt-tab[data-recipe-rt="chat"]');
+              const customChatPrompt = await page.textContent("#recipe-cmd-code");
+              if (!customChatPrompt?.includes("Snowflake SQL") || !customChatPrompt?.includes("Google Gemini")) {
+                throw new Error(`Custom Recipe Builder chat tab failed, got: ${customChatPrompt}`);
+              }
+              await page.click('.recipe-rt-tab[data-recipe-rt="npx"]');
+              await page.click('.recipe-cat-btn[data-recipe-cat="all"]');
 
               // Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section): card switch + download link + prompt/CLI tabs
               const initBpHref = await page.getAttribute("#blueprint-download-link", "href");
@@ -666,7 +704,7 @@ jobs:
               if (!emptyVisible) throw new Error("Connector empty state did not display");
               await page.fill("#connector-search", "");
 
-              // Cloud host selector & hero cloud provider logo jump-and-select (AWS, Azure, Linode, Cloudflare, Hetzner)
+              // Cloud host selector & Multi-Cloud Paid-Tier Cost Estimator
               for (const [cloudId, expectedCmd] of [
                 ["aws", "liftoff deploy -c aws"],
                 ["azure", "liftoff deploy -c azure"],
@@ -681,6 +719,23 @@ jobs:
                   throw new Error(`Hero cloud logo failed for ${cloudId}: cmd=${cmdTxt}, prompt=${promptTxt}`);
                 }
               }
+              await page.selectOption("#calc-cloud-select", "gcp");
+              await page.selectOption("#calc-agents-select", "5");
+              await page.selectOption("#calc-ram-select", "4096");
+              const calcPaidServerTxt = await page.textContent("#calc-server-usd");
+              const calcCohostTxt = await page.textContent("#calc-cohost-usd");
+              const calcPaidCmdTxt = await page.textContent("#host-cmd-code");
+              if (
+                !calcPaidServerTxt?.includes("$24.46/mo") ||
+                !calcCohostTxt?.includes("$0.00/mo extra") ||
+                !calcPaidCmdTxt?.includes("liftoff deploy -c gcp --machine e2-medium --allow-paid")
+              ) {
+                throw new Error(
+                  `Cloud Cost Calculator failed for GCP 4 GB / 5 agents: server=${calcPaidServerTxt}, cohost=${calcCohostTxt}, cmd=${calcPaidCmdTxt}`,
+                );
+              }
+              await page.selectOption("#calc-agents-select", "1");
+              await page.selectOption("#calc-ram-select", "1024");
 
               // Security audit tab switcher (Prompt -> CLI -> Lockdown) + E2B-style Constant-Scroll 6-Card Security Track
               const secHeadingTxt = (await page.textContent("#security-heading"))?.replace(/\s+/g, " ").trim() || "";

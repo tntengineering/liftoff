@@ -25,9 +25,9 @@ LiftOff connects both sides in one deployment: teammates launch a shared cloud d
 1. **Zero-prompt delta skips:** Before waking any LLM, LiftOff's collector computes deterministic `SHA-256` digests over inbound connector cursors and active `agent/RUBRIC.md` rules. When HubSpot deals, ad-spend metrics, or Canva campaign folders have not changed since the prior tick, LiftOff records a verified `step_cache` hit and exits at `$0` prompt spend without touching your Claude or ChatGPT usage window.
 2. **Automatic cross-vendor bounce-back:** If a spiky morning campaign push exhausts Seat 1 on Claude, LiftOff's [multi-account failover chain](/liftoff/subscriptions-and-failover/) resumes from the exact SQLite batch checkpoint on Seat 2, OpenAI Codex, Google Gemini, or a local open-weight Ollama model on the same VM, then bounces back automatically once Seat 1's window resets.
 
-## Zero-terminal browser launch & Streamable HTTP `/mcp`
+## Browser setup & Streamable HTTP `/mcp`
 
-Non-technical marketers and ops leads can launch a 24/7 cloud desk and wire it into `claude.ai` Web or ChatGPT Web in under three minutes without opening macOS Terminal, installing `git`, or editing `.env` files.
+Marketers, revenue leads, and ops teams can launch a 24/7 cloud desk on any supported cloud provider and wire it into `claude.ai` Web, ChatGPT, or Grok in under three minutes without editing `.env` files.
 
 ### 1. Launch your cloud desk in a browser
 
@@ -58,17 +58,17 @@ Alongside the local stdio server (`liftoff mcp`), LiftOff serves the 2026 MCP **
 2. Enter: https://&lt;your-vm&gt;/mcp and finish browser OAuth sign-in
 3. Ask in chat:
    "Pull today's urgent Paid Media briefing, assign act-108 to @maya, and skip unchanged HubSpot rows."</code></pre></div>
-  <div class="rt-panel" data-rt="node" hidden><pre><code># Launch the cloud runner with Streamable HTTP /mcp enabled ($0.00/mo free-tier guard armed):
-npx --yes @tntgrowth/liftoff deploy -c gcp --enable-mcp-http
+  <div class="rt-panel" data-rt="node" hidden><pre><code># Launch the cloud runner on your preferred cloud (gcp, cloudflare, aws, azure, hetzner, digitalocean):
+npx --yes @tntgrowth/liftoff deploy -c &lt;cloud&gt; --enable-mcp-http
 
 # Inspect active Streamable HTTP /mcp health, TLS origin policy, and OAuth metadata:
-npx --yes @tntgrowth/liftoff mcp status --url https://&lt;your-vm&gt;/mcp</code></pre></div>
-  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff deploy -c gcp --enable-mcp-http
-uvx --from git+https://github.com/tntengineering/liftoff liftoff mcp status --url https://&lt;your-vm&gt;/mcp</code></pre></div>
+npx --yes @tntgrowth/liftoff mcp status --url https://&lt;your-cloud-host&gt;/mcp</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff deploy -c &lt;cloud&gt; --enable-mcp-http
+uvx --from git+https://github.com/tntengineering/liftoff liftoff mcp status --url https://&lt;your-cloud-host&gt;/mcp</code></pre></div>
   <div class="rt-panel" data-rt="go-rust" hidden><pre><code># Go (~4 MB static binary): go install github.com/tntengineering/liftoff/cmd/liftoff@latest
 # Rust (pure std binary):  cargo install --git https://github.com/tntengineering/liftoff
-liftoff deploy -c gcp --enable-mcp-http
-liftoff mcp status --url https://&lt;your-vm&gt;/mcp</code></pre></div>
+liftoff deploy -c &lt;cloud&gt; --enable-mcp-http
+liftoff mcp status --url https://&lt;your-cloud-host&gt;/mcp</code></pre></div>
 </div>
 
 ### Transport security on `https://<your-vm>/mcp`

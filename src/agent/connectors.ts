@@ -2380,8 +2380,9 @@ async function fetchFromSource(
 
     case "sql-poll": {
       const cursorStateKey = `sql_cursor:${src.id}`;
-      const activeCursor = src.cursorColumn
-        ? (db.getState(cursorStateKey) ?? src.initialCursor ?? "1970-01-01T00:00:00Z")
+      const savedCursor = db.getState<string>(cursorStateKey);
+      const activeCursor: string | undefined = src.cursorColumn
+        ? (typeof savedCursor === "string" ? savedCursor : (src.initialCursor ?? "1970-01-01T00:00:00Z"))
         : undefined;
       const { renderedQuery } = substituteSafeSqlCursor(src.query, activeCursor);
       const safeQuery = assertReadOnlySqlQuery(renderedQuery);
