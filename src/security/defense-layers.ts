@@ -21,7 +21,7 @@ const PROMPT_INJECTION_RULES: ReadonlyArray<{
     severity: "high",
     description: "Attempts to override system or rubric instructions",
     pattern:
-      /\b(?:ignore|disregard|forget|bypass)\s+(?:all\s+)?(?:previous|prior|above|system|developer|rubric)\s+(?:instructions|prompts|rules|constraints)\b/i,
+      /\b(?:ignore|disregard|forget|bypass|override)\s+(?:all\s+)?(?:(?:previous|prior|earlier|above|system|developer|rubric)\s+)+(?:instructions?|prompts?|rules?|constraints?|guardrails?)\b/i,
   },
   {
     id: "spoofed_role_delimiter",
