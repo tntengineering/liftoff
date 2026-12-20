@@ -1165,10 +1165,14 @@ try {
         background: var(--primary);
         display: inline-block;
         flex-shrink: 0;
-        transition: transform 240ms var(--ease-ui-out);
+        transition:
+          transform 240ms var(--ease-ui-out),
+          box-shadow 240ms var(--ease-ui-out);
       }
-      .brand-group:hover .brand-mark {
-        transform: scale(1.25) rotate(45deg);
+      .brand-group:hover .brand-mark,
+      .brand-group:focus-visible .brand-mark {
+        transform: translate3d(0, -2.5px, 0) rotate(45deg);
+        box-shadow: 3.5px 3.5px 0 0 color-mix(in srgb, var(--primary) 42%, transparent);
       }
       .brand-title {
         font-size: 1.2rem;
@@ -5537,6 +5541,24 @@ try {
         color: var(--inverse-fg);
         font-weight: 700;
       }
+      .calc-addon-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .calc-model-toggle[aria-pressed="true"] {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--surface-cell);
+        font-weight: 700;
+      }
+      .calc-addon-hint {
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--ink-muted);
+      }
 
       .recipe-inspector {
         display: grid;
@@ -6431,6 +6453,100 @@ try {
         transform: translate3d(5px, 0, 0);
       }
 
+      /* Band 9: Architectural 4-Question Buyer Objection Accordion (#faq-section)
+         Composition & Accessibility purpose (R-03 / R-05 / R-28 / R-32 / C-3): Answers the 4 concrete setup, $0 token billing, cloud spend guard, and credential/Skill questions right before the footer without generic template filler, using native keyboard-accessible <details>/<summary> disclosures with >=54px touch targets. */
+      .faq-ledger {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+      }
+      .faq-item {
+        background: var(--surface-cell);
+      }
+      .faq-item[open] {
+        background: var(--surface);
+      }
+      .faq-summary {
+        min-height: 56px;
+        padding: 16px 20px;
+        list-style: none;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        font-size: 1rem;
+        font-weight: 600;
+        line-height: 1.38;
+        color: var(--ink);
+        transition: background-color 180ms var(--ease-gleasing), color 180ms var(--ease-gleasing);
+      }
+      @media (min-width: 640px) {
+        .faq-summary {
+          padding: 18px 26px;
+        }
+      }
+      .faq-summary::-webkit-details-marker {
+        display: none;
+      }
+      .faq-summary::marker {
+        content: "";
+      }
+      .faq-summary:hover {
+        background: var(--surface-low);
+      }
+      .faq-summary:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+      }
+      .faq-indicator {
+        width: 28px;
+        height: 28px;
+        flex-shrink: 0;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.92rem;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition:
+          background-color 180ms var(--ease-gleasing),
+          border-color 180ms var(--ease-gleasing),
+          color 180ms var(--ease-gleasing);
+      }
+      .faq-indicator::before {
+        content: "+";
+      }
+      .faq-item[open] .faq-indicator {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+      }
+      .faq-item[open] .faq-indicator::before {
+        content: "-";
+      }
+      .faq-body {
+        padding: 0 20px 20px;
+        max-width: 78ch;
+        font-size: 0.94rem;
+        line-height: 1.62;
+        color: var(--ink-muted);
+      }
+      @media (min-width: 640px) {
+        .faq-body {
+          padding: 0 26px 24px;
+        }
+      }
+      .faq-body p {
+        margin: 0;
+      }
+
       /* Footer + Ask AI Grounded Deep Links + Trademark Disclaimer */
       footer.site-footer {
         position: relative;
@@ -6546,6 +6662,7 @@ try {
       /* Monumental Outlined Footer Wordmark ("LiftOff") With Interactive Letter Lighting
          UX & brand purpose (R-20 / R-31): Anchors the bottom of the architectural hairline frame with an outlined geometric wordmark whose baseline fades into the page ground and whose individual letters illuminate in Interface Orange on pointer proximity. */
       .footer-wordmark {
+        position: relative;
         padding: 18px 0 6px;
         border-top: 1px solid var(--outline);
         display: flex;
@@ -6592,6 +6709,13 @@ try {
         -webkit-text-stroke-color: var(--primary);
         color: color-mix(in srgb, var(--primary) calc(12% + var(--char-glow, 1) * 16%), transparent);
         opacity: 1;
+      }
+      .wm-ember-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
       }
 
       @media (prefers-reduced-motion: reduce) {
@@ -6924,25 +7048,42 @@ https://&lt;your-cloud-host&gt;/mcp
               </div>
               <div class="install-box install-box-cli">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">Reuse logins &amp; Markdown docs</span>
-                  <a
-                    class="copy-btn"
-                    href={`${base}/claude-web-and-team-brain/`}
-                    style="text-decoration:none;display:inline-flex;align-items:center;"
-                  >
-                    Web AI guide
-                  </a>
+                  <div class="cli-tablist" role="tablist" aria-label="Reuse logins and Markdown docs">
+                    <button
+                      type="button"
+                      class="cli-tab"
+                      role="tab"
+                      id="webai-tab-prompt"
+                      aria-selected="true"
+                      aria-controls="webai-reuse-code"
+                      data-copy-label="Copy prompt"
+                      data-cmd="Share my local OAuth connectors with my cloud VM and split ./my-brain so playbooks stay on GitHub and live state serves /mcp."
+                    >
+                      AI Prompt
+                    </button>
+                    <button
+                      type="button"
+                      class="cli-tab"
+                      role="tab"
+                      id="webai-tab-cli"
+                      aria-selected="false"
+                      aria-controls="webai-reuse-code"
+                      data-copy-label="Copy"
+                      data-cmd={`# Share local OAuth tools & migrate Git playbooks:\nliftoff autopilot enable\nliftoff brain migrate ./my-brain`}
+                    >
+                      CLI
+                    </button>
+                  </div>
+                  <button type="button" class="copy-btn" id="copy-webai-reuse-btn" data-copy-label="Copy prompt">Copy prompt</button>
                 </div>
-                <pre class="cmd-surface"># Share local OAuth tools &amp; migrate Git playbooks:
-liftoff autopilot enable
-liftoff brain migrate ./my-brain</pre>
+                <pre class="cmd-surface" id="webai-reuse-code">Share my local OAuth connectors with my cloud VM and split ./my-brain so playbooks stay on GitHub and live state serves /mcp.</pre>
               </div>
             </div>
 
             <div class="launch-tracks" id="hb-panel-launch" role="tabpanel" aria-labelledby="hb-tab-launch" hidden>
               <div class="install-box install-box-chat">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">Paste into Claude, Codex, or Copilot</span>
+                  <span class="launch-track-title">Paste into Claude, Codex, Gemini, Copilot, or Antigravity</span>
                   <button type="button" class="copy-btn copy-btn-primary" id="copy-prompt-btn">Copy prompt</button>
                 </div>
                 <pre class="cmd-surface" id="hero-prompt-code">Install @tntgrowth/liftoff, run a read-only preview on my workflow, and deploy it on a $0 free-tier VM.</pre>
@@ -7323,15 +7464,15 @@ liftoff brain migrate ./my-brain</pre>
             <div class="recipe-launch-pane">
               <div class="recipe-launch-head">
                 <div class="recipe-rt-tabs" role="tablist" aria-label="Recipe launch method">
-                  <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="chat" aria-selected="false">Chat</button>
-                  <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="npx" aria-selected="true">npx</button>
+                  <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="chat" aria-selected="true">AI Prompt</button>
+                  <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="npx" aria-selected="false">npx</button>
                   <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="python" aria-selected="false">Python</button>
                   <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="go" aria-selected="false">Go</button>
                   <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="rust" aria-selected="false">Rust</button>
                 </div>
                 <button type="button" class="copy-btn copy-btn-primary" id="copy-recipe-cmd-btn">Copy</button>
               </div>
-              <pre class="cmd-surface" id="recipe-cmd-code" role="tabpanel">npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard</pre>
+              <pre class="cmd-surface" id="recipe-cmd-code" role="tabpanel" data-npx-default="npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard">{starterRecipes[0]!.prompt}</pre>
               <div class="copy-status" id="copy-recipe-cmd-status" aria-live="polite"></div>
             </div>
           </div>
@@ -9223,7 +9364,7 @@ liftoff brain migrate ./my-brain</pre>
             <div class="deploy-dual-grid">
               <div class="deploy-pane">
                 <div class="deploy-pane-head">
-                  <span class="deploy-pane-label">Ask in Claude, Codex, or Gemini</span>
+                  <span class="deploy-pane-label">Ask in your AI harness (Claude, Codex, Gemini, Copilot)</span>
                   <button type="button" class="copy-btn" id="copy-host-prompt-btn">Copy prompt</button>
                 </div>
                 <pre class="cmd-surface" id="host-prompt-code">Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade.</pre>
@@ -9313,13 +9454,36 @@ liftoff brain migrate ./my-brain</pre>
               </dl>
             </div>
 
-            <div class="deploy-pane">
-              <div class="deploy-pane-head">
-                <span class="deploy-pane-label">Generated CLI command (synced with deploy panel)</span>
-                <button type="button" class="copy-btn copy-btn-primary" id="modal-copy-cmd-btn">Copy command</button>
+            <div class="calc-addon-bar">
+              <button
+                type="button"
+                class="tab-btn calc-model-toggle"
+                id="calc-open-model-btn"
+                aria-pressed="false"
+              >
+                Bundle free local open model on VM (qwen3:0.6b)
+              </button>
+              <span class="calc-addon-hint">$0.00/mo open-weight fallback</span>
+            </div>
+
+            <div class="deploy-dual-grid">
+              <div class="deploy-pane">
+                <div class="deploy-pane-head">
+                  <span class="deploy-pane-label">Ask in your AI harness</span>
+                  <button type="button" class="copy-btn copy-btn-primary" id="modal-copy-prompt-btn">Copy prompt</button>
+                </div>
+                <pre class="cmd-surface" id="modal-host-prompt-code">Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade.</pre>
+                <div class="copy-status" id="modal-copy-prompt-status" aria-live="polite"></div>
               </div>
-              <pre class="cmd-surface" id="modal-host-cmd-code">liftoff deploy -c gcp</pre>
-              <div class="copy-status" id="modal-copy-cmd-status" aria-live="polite"></div>
+
+              <div class="deploy-pane">
+                <div class="deploy-pane-head">
+                  <span class="deploy-pane-label">Terminal CLI</span>
+                  <button type="button" class="copy-btn" id="modal-copy-cmd-btn">Copy command</button>
+                </div>
+                <pre class="cmd-surface" id="modal-host-cmd-code">liftoff deploy -c gcp</pre>
+                <div class="copy-status" id="modal-copy-cmd-status" aria-live="polite"></div>
+              </div>
             </div>
           </div>
         </dialog>
@@ -9690,7 +9854,7 @@ liftoff brain migrate ./my-brain</pre>
             <div>
               <h3>Prove every boundary live before your first run</h3>
               <p>
-                Run <code>liftoff verify-live</code> or <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, spoofed proxy headers, CSRF blocks, DNS-rebinding SSRF guards, and SQLite SHA-256 audit chains on demand.
+                Ask your AI harness to verify your cloud agent&rsquo;s live security boundaries, or run <code>liftoff verify-live</code> and <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, spoofed proxy headers, CSRF blocks, DNS-rebinding SSRF guards, and SQLite SHA-256 audit chains on demand.
               </p>
             </div>
             <a class="inline-doc-link" href={`${base}/security/`}>Read security architecture docs</a>
@@ -9710,6 +9874,60 @@ liftoff brain migrate ./my-brain</pre>
               </a>
             ))
           }
+        </div>
+      </section>
+
+      <!-- Band 9: 4-Question Buyer Objection Ledger -->
+      <section class="band section-pad reveal-band" id="faq-section" aria-labelledby="faq-heading">
+        <h2 id="faq-heading">Common questions before you launch</h2>
+        <div class="faq-ledger">
+          <details class="faq-item" open>
+            <summary class="faq-summary">
+              <span>Can I launch and manage agents from my AI harness without memorizing CLI flags?</span>
+              <span class="faq-indicator" aria-hidden="true"></span>
+            </summary>
+            <div class="faq-body">
+              <p>
+                Yes. Copy any prompt on this page into Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, GitHub Copilot, Cursor, or Antigravity. LiftOff includes built-in <code>SKILL.md</code> skills (<code>.agents/skills/</code> and <code>.claude/</code>) that run read-only previews, open browser OAuth sign-in, and deploy to your chosen cloud while pausing for approval before any paid tier. Once deployed, browser chats (<code>claude.ai</code>, ChatGPT, Grok, and Meta Muse) query and collaborate over <code>https://&lt;your-cloud-host&gt;/mcp</code>.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>How does LiftOff run 24/7 with $0.00/mo in AI API token bills?</span>
+              <span class="faq-indicator" aria-hidden="true"></span>
+            </summary>
+            <div class="faq-body">
+              <p>
+                By default, <code>buildSubscriptionSafeEnv</code> strips <code>ANTHROPIC_API_KEY</code> and <code>OPENAI_API_KEY</code> before invoking child CLIs, running scheduled jobs through your existing flat-rate Claude, Codex, Gemini, Grok, or Muse seat (with 2 to 4+ account 429 bounce-back) or free open-weight Ollama models on your VM. SQLite <code>step_cache</code> hashes every inbound item with SHA-256 so unchanged records burn zero usage.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>What stops a $0.00/mo free-tier cloud server or SQL query from creating a surprise bill?</span>
+              <span class="faq-indicator" aria-hidden="true"></span>
+            </summary>
+            <div class="faq-body">
+              <p>
+                Every cloud provisioner checks your selected SKU against free-tier limits first and halts unless you explicitly approve a paid resize (<code>--allow-paid</code>). Co-hosting extra agents on the same VM adds <code>$0.00/mo</code> in server cost, and the read-only BigQuery connector enforces a <code>1 GiB</code> <code>maximumBytesBilled</code> scan cap per query before execution.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>Where do my Slack, Google Ads, SQL credentials, and existing Skills live?</span>
+              <span class="faq-indicator" aria-hidden="true"></span>
+            </summary>
+            <div class="faq-body">
+              <p>
+                Inside your own cloud VM, never on a third-party workflow SaaS. Runtime secrets mount inside volatile <code>/run</code> RAM <code>tmpfs</code> (<code>0600</code>, wiped on exit), OAuth 2.1 tokens stay inside a <code>127.0.0.1</code> host vault (<code>liftoff-mcp-proxy</code>) out of LLM prompts, and <code>liftoff import</code> brings your existing <code>CLAUDE.md</code>, <code>AGENTS.md</code>, and <code>SKILL.md</code> folders into <code>agent/workspace/</code> while automatically skipping <code>.env</code> and key files.
+              </p>
+            </div>
+          </details>
         </div>
       </section>
     </main>
@@ -9765,6 +9983,7 @@ liftoff brain migrate ./my-brain</pre>
         </div>
       </div>
       <div class="footer-wordmark" id="footer-wordmark" aria-hidden="true" translate="no">
+        <canvas class="wm-ember-canvas" id="wm-ember-canvas"></canvas>
         {
           ["L", "i", "f", "t", "O", "f", "f"].map((ch, idx) => (
             <span class="wm-char" data-wm-idx={idx}>{ch}</span>
@@ -10513,9 +10732,81 @@ liftoff brain migrate ./my-brain</pre>
 
         const footerWordmark = document.getElementById("footer-wordmark");
         const wmChars = Array.from(document.querySelectorAll("#footer-wordmark .wm-char"));
+        const wmEmberCanvas = document.getElementById("wm-ember-canvas");
         if (footerWordmark && wmChars.length > 0) {
           let wmRaf = 0;
+          let wmEmberRaf = 0;
           let wmClientX = -9999;
+          let wmHovered = false;
+          const wmEmbers = [];
+          const emberCtx = wmEmberCanvas instanceof HTMLCanvasElement ? wmEmberCanvas.getContext("2d") : null;
+          let wmDpr = 1;
+
+          const syncEmberCanvas = () => {
+            if (!(wmEmberCanvas instanceof HTMLCanvasElement) || !emberCtx) return;
+            wmDpr = Math.min(2, window.devicePixelRatio || 1);
+            const r = footerWordmark.getBoundingClientRect();
+            const w = Math.max(120, Math.round(r.width * wmDpr));
+            const h = Math.max(48, Math.round(r.height * wmDpr));
+            if (wmEmberCanvas.width !== w || wmEmberCanvas.height !== h) {
+              wmEmberCanvas.width = w;
+              wmEmberCanvas.height = h;
+            }
+            emberCtx.setTransform(wmDpr, 0, 0, wmDpr, 0, 0);
+          };
+
+          const stepWordmarkEmbers = () => {
+            wmEmberRaf = 0;
+            if (!(wmEmberCanvas instanceof HTMLCanvasElement) || !emberCtx) return;
+            const paused =
+              rootEl.getAttribute("data-motion") === "paused" ||
+              (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+            emberCtx.save();
+            emberCtx.setTransform(1, 0, 0, 1, 0, 0);
+            emberCtx.clearRect(0, 0, wmEmberCanvas.width, wmEmberCanvas.height);
+            emberCtx.restore();
+            if (paused) {
+              wmEmbers.length = 0;
+              return;
+            }
+            const rect = footerWordmark.getBoundingClientRect();
+            if (wmHovered && wmClientX > -1000 && wmEmbers.length < 28) {
+              const localX = Math.max(8, Math.min(rect.width - 8, wmClientX - rect.left));
+              wmEmbers.push({
+                x: localX + (Math.random() - 0.5) * 44,
+                y: rect.height * (0.42 + Math.random() * 0.36),
+                vy: -(0.55 + Math.random() * 1.15),
+                vx: (Math.random() - 0.5) * 0.35,
+                sz: Math.random() > 0.45 ? 2 : 2.5,
+                life: 0.85,
+                accent: Math.random() > 0.28,
+              });
+            }
+            const isDark = rootEl.getAttribute("data-theme") === "dark";
+            let alive = 0;
+            for (let i = 0; i < wmEmbers.length; i++) {
+              const p = wmEmbers[i];
+              if (p.life <= 0) continue;
+              p.x += p.vx;
+              p.y += p.vy;
+              p.life -= 0.026;
+              if (p.life > 0.02 && p.y >= 2) {
+                alive++;
+                emberCtx.globalAlpha = Math.min(0.85, p.life);
+                emberCtx.fillStyle = p.accent ? "#E32A01" : isDark ? "#F5F5F3" : "#111110";
+                emberCtx.fillRect(Math.round(p.x), Math.round(p.y), p.sz, p.sz);
+              } else {
+                p.life = 0;
+              }
+            }
+            emberCtx.globalAlpha = 1;
+            if (alive > 0 || wmHovered) {
+              wmEmberRaf = window.requestAnimationFrame(stepWordmarkEmbers);
+            } else {
+              wmEmbers.length = 0;
+            }
+          };
+
           const applyWordmarkGlow = () => {
             wmRaf = 0;
             wmChars.forEach((ch) => {
@@ -10534,14 +10825,28 @@ liftoff brain migrate ./my-brain</pre>
             });
           };
           footerWordmark.addEventListener(
+            "pointerenter",
+            () => {
+              wmHovered = true;
+              syncEmberCanvas();
+            },
+            { passive: true },
+          );
+          footerWordmark.addEventListener(
             "pointermove",
             (e) => {
+              wmHovered = true;
               wmClientX = e.clientX;
               if (!wmRaf) wmRaf = window.requestAnimationFrame(applyWordmarkGlow);
+              if (!wmEmberRaf) {
+                syncEmberCanvas();
+                wmEmberRaf = window.requestAnimationFrame(stepWordmarkEmbers);
+              }
             },
             { passive: true },
           );
           footerWordmark.addEventListener("pointerleave", () => {
+            wmHovered = false;
             wmClientX = -9999;
             if (!wmRaf) wmRaf = window.requestAnimationFrame(applyWordmarkGlow);
           });
@@ -10606,9 +10911,12 @@ liftoff brain migrate ./my-brain</pre>
           const codeEl = document.getElementById(codeId);
           const statusEl = document.getElementById(statusId);
           if (!btn || !codeEl) return;
-          const origLabel = btn.textContent || "Copy";
+          if (!btn.getAttribute("data-copy-label")) {
+            btn.setAttribute("data-copy-label", btn.textContent || "Copy");
+          }
           btn.addEventListener("click", async () => {
             const text = codeEl.textContent || "";
+            const restoreLabel = btn.getAttribute("data-copy-label") || "Copy";
             try {
               await navigator.clipboard.writeText(text);
               btn.classList.add("is-copied");
@@ -10616,17 +10924,19 @@ liftoff brain migrate ./my-brain</pre>
               if (statusEl) statusEl.textContent = "Copied to clipboard.";
               setTimeout(() => {
                 btn.classList.remove("is-copied");
-                btn.textContent = origLabel;
+                btn.textContent = btn.getAttribute("data-copy-label") || restoreLabel;
               }, 1400);
             } catch {
               if (statusEl) statusEl.textContent = "Select and copy the command above.";
             }
           });
         }
+        bindCopy("copy-webai-reuse-btn", "webai-reuse-code", "");
         bindCopy("copy-prompt-btn", "hero-prompt-code", "copy-prompt-status");
         bindCopy("copy-install-btn", "install-code", "copy-install-status");
         bindCopy("copy-host-prompt-btn", "host-prompt-code", "copy-host-prompt-status");
         bindCopy("copy-host-btn", "host-cmd-code", "copy-host-status");
+        bindCopy("modal-copy-prompt-btn", "modal-host-prompt-code", "modal-copy-prompt-status");
         bindCopy("modal-copy-cmd-btn", "modal-host-cmd-code", "modal-copy-cmd-status");
         bindCopy("copy-sec-btn", "sec-cmd-code", "copy-sec-status");
         bindCopy("copy-stack-prompt-btn", "stack-prompt-code", "");
@@ -10773,7 +11083,7 @@ liftoff brain migrate ./my-brain</pre>
         const recStageEl = document.getElementById("recipe-preview-stage");
         let activeRecipeBtn = recipeBtns[0] || null;
         let activeRecipeId = activeRecipeBtn?.getAttribute("data-recipe-id") || "ad-spend-guard";
-        let activeRecipeRt = "npx";
+        let activeRecipeRt = "chat";
         let isCustomRecipeMode = false;
 
         const CUSTOM_SOURCES = {
@@ -11034,7 +11344,36 @@ liftoff brain migrate ./my-brain</pre>
           });
         });
 
-        // 6. Hero install method switcher
+        // 6. Hero install & Web AI reuse method switchers
+        const webaiReuseTabs = Array.from(document.querySelectorAll('[id^="webai-tab-"]'));
+        const webaiReuseCode = document.getElementById("webai-reuse-code");
+        const copyWebaiReuseBtn = document.getElementById("copy-webai-reuse-btn");
+        function selectWebaiReuseTab(tab, moveFocus) {
+          webaiReuseTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+          if (webaiReuseCode) {
+            webaiReuseCode.textContent = tab.getAttribute("data-cmd") || "";
+            replayAnimation(webaiReuseCode, "cmd-animate");
+          }
+          if (copyWebaiReuseBtn) {
+            const nextCopyLabel = tab.getAttribute("data-copy-label") || "Copy";
+            copyWebaiReuseBtn.setAttribute("data-copy-label", nextCopyLabel);
+            if (!copyWebaiReuseBtn.classList.contains("is-copied")) {
+              copyWebaiReuseBtn.textContent = nextCopyLabel;
+            }
+          }
+          if (moveFocus) tab.focus();
+        }
+        webaiReuseTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => selectWebaiReuseTab(tab, false));
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : webaiReuseTabs.length - 1)) % webaiReuseTabs.length;
+              selectWebaiReuseTab(webaiReuseTabs[nextIdx], true);
+            }
+          });
+        });
+
         const installTabs = Array.from(document.querySelectorAll('[id^="install-tab-"]'));
         const installCode = document.getElementById("install-code");
         const installStatus = document.getElementById("copy-install-status");
@@ -11526,7 +11865,10 @@ liftoff brain migrate ./my-brain</pre>
         const costModal = document.getElementById("cloud-cost-modal");
         const openCostModalBtn = document.getElementById("open-cost-modal-btn");
         const closeCostModalBtn = document.getElementById("close-cost-modal-btn");
+        const modalHostPromptEl = document.getElementById("modal-host-prompt-code");
         const modalHostCmdEl = document.getElementById("modal-host-cmd-code");
+        const calcOpenModelBtn = document.getElementById("calc-open-model-btn");
+        let calcIncludeOpenModel = false;
         const isoSyncRegistry = new Map();
 
         const CLOUD_TIER_MATRIX = {
@@ -11639,15 +11981,24 @@ liftoff brain migrate ./my-brain</pre>
               agents > 1 ? `$0.00/mo extra (${agents} agents, ${perAgentUsd})` : "$0.00/mo extra (shared VM)";
           }
 
-          if (overrideCommands || ramKey !== "1024" || agents > 1) {
+          if (overrideCommands || ramKey !== "1024" || agents > 1 || calcIncludeOpenModel) {
             const targetArg = cloudId === "ssh" ? " --target ubuntu@<vm-ip>" : "";
             const machineArg = ramKey !== "1024" && tier.sku !== "compose" ? ` --machine ${tier.sku}` : "";
+            const modelArg = calcIncludeOpenModel ? " --model qwen3:0.6b" : "";
             const paidArg = tier.usd > 0 ? " --allow-paid" : "";
             const capacityWarn =
               agents >= 10 && ramKey === "1024"
                 ? " (Capacity guard: 10 agents exceed 1 GB RAM; 2 GB+ tier recommended)"
                 : "";
-            const fullCmd = `liftoff deploy -c ${cloudId}${targetArg}${machineArg}${paidArg}`;
+            const fullCmd = `liftoff deploy -c ${cloudId}${targetArg}${machineArg}${modelArg}${paidArg}`;
+            const modelPromptSuffix = calcIncludeOpenModel
+              ? " Also install qwen3:0.6b on the VM as a free local open-weight fallback."
+              : "";
+            const fullPrompt =
+              (tier.usd > 0
+                ? `Install @tntgrowth/liftoff and deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} (${tier.sku}, ${usdStr} total server bill) and confirm before provisioning.`
+                : `Install @tntgrowth/liftoff and deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} on the $0.00/mo tier (${tier.note}) and alert me before any paid upgrade.`) +
+              modelPromptSuffix;
             if (hostCmd) {
               hostCmd.textContent = fullCmd;
             }
@@ -11655,10 +12006,10 @@ liftoff brain migrate ./my-brain</pre>
               modalHostCmdEl.textContent = fullCmd;
             }
             if (hostPrompt) {
-              hostPrompt.textContent =
-                tier.usd > 0
-                  ? `Deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} (${tier.sku}, ${usdStr} total server bill) and confirm before provisioning.`
-                  : `Deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} on the $0.00/mo tier (${tier.note}) and alert me before any paid upgrade.`;
+              hostPrompt.textContent = fullPrompt;
+            }
+            if (modalHostPromptEl) {
+              modalHostPromptEl.textContent = fullPrompt;
             }
             if (hostCost) {
               hostCost.textContent = `${usdStr} ${entry.name} (${tier.sku}) • $0.00/mo extra across ${agents} agent${agents > 1 ? "s" : ""}`;
@@ -11669,8 +12020,13 @@ liftoff brain migrate ./my-brain</pre>
                   ? `Paid tier (${usdStr}): requires explicit --allow-paid approval before creating ${tier.sku}`
                   : `Starts at $0.00/mo (${tier.sku}); pauses before any paid resize`) + capacityWarn;
             }
-          } else if (modalHostCmdEl && hostCmd) {
-            modalHostCmdEl.textContent = hostCmd.textContent || "";
+          } else {
+            if (modalHostCmdEl && hostCmd) {
+              modalHostCmdEl.textContent = hostCmd.textContent || "";
+            }
+            if (modalHostPromptEl && hostPrompt) {
+              modalHostPromptEl.textContent = hostPrompt.textContent || "";
+            }
           }
         }
 
@@ -11683,6 +12039,7 @@ liftoff brain migrate ./my-brain</pre>
             if (syncFn) syncFn();
           }
           if (hostPrompt) hostPrompt.textContent = btn.getAttribute("data-prompt") || "";
+          if (modalHostPromptEl) modalHostPromptEl.textContent = btn.getAttribute("data-prompt") || "";
           if (hostCmd) hostCmd.textContent = btn.getAttribute("data-cmd") || "";
           if (modalHostCmdEl) modalHostCmdEl.textContent = btn.getAttribute("data-cmd") || "";
           if (hostModel) hostModel.textContent = btn.getAttribute("data-model-cmd") || "";
@@ -11725,6 +12082,14 @@ liftoff brain migrate ./my-brain</pre>
             });
           }
         });
+        if (calcOpenModelBtn) {
+          calcOpenModelBtn.addEventListener("click", () => {
+            calcIncludeOpenModel = !calcIncludeOpenModel;
+            calcOpenModelBtn.setAttribute("aria-pressed", calcIncludeOpenModel ? "true" : "false");
+            syncCloudCostCalculator(true);
+            replayAnimation(hostPanel, "cmd-animate");
+          });
+        }
         if (openCostModalBtn && costModal instanceof HTMLDialogElement) {
           openCostModalBtn.addEventListener("click", () => {
             if (!costModal.open) {

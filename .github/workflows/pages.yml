@@ -319,10 +319,22 @@ jobs:
               const darkTheme = await page.getAttribute("html", "data-theme");
               if (darkTheme !== "dark") throw new Error("Expected dark theme after second click");
 
-              // Hero Browser Window (#hero-browser-window): Web AI tab first by default, cloud-agnostic #choose-cloud-btn, then Local & CLI + Live run + mathematical zero-overlap proof
-              if (!(await page.isVisible("#hero-browser-window")) || !(await page.isVisible("#hb-panel-webai")) || !(await page.isVisible("#choose-cloud-btn"))) {
-                throw new Error("Expected #hero-browser-window with #hb-panel-webai + cloud-agnostic #choose-cloud-btn visible first by default");
+              // Hero Browser Window (#hero-browser-window): Web AI tab first by default, cloud-agnostic #choose-cloud-btn, AI Prompt / CLI switch, then Local & CLI + Live run + mathematical zero-overlap proof
+              if (
+                !(await page.isVisible("#hero-browser-window")) ||
+                !(await page.isVisible("#hb-panel-webai")) ||
+                !(await page.isVisible("#choose-cloud-btn")) ||
+                (await page.getAttribute("#webai-tab-prompt", "aria-selected")) !== "true" ||
+                !(await page.isVisible("#copy-webai-reuse-btn"))
+              ) {
+                throw new Error("Expected #hero-browser-window with #hb-panel-webai + #choose-cloud-btn + #webai-tab-prompt active first by default");
               }
+              await page.click("#webai-tab-cli");
+              const webaiCliTxt = await page.textContent("#webai-reuse-code");
+              if (!webaiCliTxt?.includes("liftoff brain migrate")) {
+                throw new Error(`Expected #webai-tab-cli to display liftoff brain migrate CLI, got: ${webaiCliTxt}`);
+              }
+              await page.click("#webai-tab-prompt");
               const chooseCloudHref = await page.getAttribute("#choose-cloud-btn", "href");
               if (chooseCloudHref !== "#deploy-section" || (await page.$("#cloud-shell-launch-btn"))) {
                 throw new Error(`Expected cloud-agnostic #choose-cloud-btn -> #deploy-section with zero GCP Cloud Shell lock-in, got href=${chooseCloudHref}`);
@@ -492,7 +504,12 @@ jobs:
                 throw new Error(`Hero continuous engine ticker audit failed: ${JSON.stringify(tickerAudit)}`);
               }
 
-              // Starter Recipes 10-tile grid + category filter + compact Live Inspector on Landing Page
+              // Starter Recipes 11-tile grid + AI Prompt default + category filter + compact Live Inspector on Landing Page
+              const initRecipeRtSelected = await page.getAttribute('.recipe-rt-tab[data-recipe-rt="chat"]', "aria-selected");
+              const initRecipePromptTxt = await page.textContent("#recipe-cmd-code");
+              if (initRecipeRtSelected !== "true" || !initRecipePromptTxt?.includes("Install @tntgrowth/liftoff")) {
+                throw new Error(`Expected Starter Recipes to default to AI Prompt tab on initial load, got selected=${initRecipeRtSelected}, txt=${initRecipePromptTxt}`);
+              }
               await page.click('.recipe-cat-btn[data-recipe-cat="marketing"]');
               const mktCount = await page.$$eval(".recipe-pick-btn:not([hidden])", (els) => els.length);
               if (mktCount !== 4) {
@@ -808,16 +825,26 @@ jobs:
               const calcCohostTxt = await page.textContent("#calc-cohost-usd");
               const calcPaidCmdTxt = await page.textContent("#host-cmd-code");
               const modalCmdTxt = await page.textContent("#modal-host-cmd-code");
+              const modalPromptTxt = await page.textContent("#modal-host-prompt-code");
               if (
                 !calcPaidServerTxt?.includes("$24.46/mo") ||
                 !calcCohostTxt?.includes("$0.00/mo extra") ||
                 !calcPaidCmdTxt?.includes("liftoff deploy -c gcp --machine e2-medium --allow-paid") ||
-                modalCmdTxt !== calcPaidCmdTxt
+                modalCmdTxt !== calcPaidCmdTxt ||
+                !modalPromptTxt?.includes("5 co-hosted agents") ||
+                !modalPromptTxt?.includes("$24.46/mo")
               ) {
                 throw new Error(
-                  `Cloud Cost Calculator modal failed for GCP 4 GB / 5 agents: server=${calcPaidServerTxt}, cohost=${calcCohostTxt}, cmd=${calcPaidCmdTxt}`,
+                  `Cloud Cost Calculator modal failed for GCP 4 GB / 5 agents: server=${calcPaidServerTxt}, cohost=${calcCohostTxt}, cmd=${calcPaidCmdTxt}, prompt=${modalPromptTxt}`,
                 );
               }
+              await page.click("#calc-open-model-btn");
+              const modalOpenModelCmd = await page.textContent("#modal-host-cmd-code");
+              const modalOpenModelPrompt = await page.textContent("#modal-host-prompt-code");
+              if (!modalOpenModelCmd?.includes("--model qwen3:0.6b") || !modalOpenModelPrompt?.includes("qwen3:0.6b")) {
+                throw new Error(`Expected #calc-open-model-btn toggle to append qwen3:0.6b to modal prompt & CLI, got cmd=${modalOpenModelCmd}, prompt=${modalOpenModelPrompt}`);
+              }
+              await page.click("#calc-open-model-btn");
               await page.click("#calc-agents-select-trigger");
               await page.click('#calc-agents-select-menu .iso-dd-option[data-value="1"]');
               await page.click("#calc-ram-select-trigger");
@@ -970,6 +997,25 @@ jobs:
                 throw new Error(`Band 2 clean 3-slab / segmented bar audit failed: ${JSON.stringify(isoCleanAudit)}`);
               }
               await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+              await page.locator("#faq-section").scrollIntoViewIfNeeded();
+              const faqAudit = await page.evaluate(() => {
+                const items = Array.from(document.querySelectorAll("#faq-section details.faq-item"));
+                const summaries = items.map((d) => {
+                  const s = d.querySelector("summary.faq-summary");
+                  const r = s?.getBoundingClientRect();
+                  return { open: d.open, h: r ? Math.round(r.height) : 0 };
+                });
+                return { count: items.length, summaries };
+              });
+              if (faqAudit.count !== 4 || !faqAudit.summaries[0]?.open || faqAudit.summaries.some((s) => s.h < 44)) {
+                throw new Error(`FAQ buyer objection ledger audit failed: ${JSON.stringify(faqAudit)}`);
+              }
+              await page.click("#faq-section details.faq-item:nth-child(2) summary.faq-summary");
+              const secondFaqOpen = await page.$eval("#faq-section details.faq-item:nth-child(2)", (d) => Boolean(d.open));
+              if (!secondFaqOpen) {
+                throw new Error("Expected clicking 2nd FAQ summary to expand disclosure");
+              }
+
               await page.locator("#footer-wordmark").scrollIntoViewIfNeeded();
               const wmAudit = await page.evaluate(() => {
                 const chars = Array.from(document.querySelectorAll("#footer-wordmark .wm-char"));
