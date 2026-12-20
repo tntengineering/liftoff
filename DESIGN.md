@@ -139,6 +139,7 @@ The palette uses neutral drafting paper surfaces, carbon ink exceeding 9:1 AAA c
 - **Primary (`#E32A01`):** LiftOff Interface Orange paired with pure white (`#FFFFFF`, `4.57:1` AA; hover `#BF2400` at `6.02:1` AA) on primary action controls.
 - **Secondary (`#444440`):** Graphite (`9.20:1` AAA on `#F8F8F6`, `9.78:1` on `#FFFFFF`) for supporting copy.
 - **Tertiary (`#C22500`):** Deep signal orange (`5.55:1` AA on `#F8F8F6`, `5.90:1` on `#FFFFFF`) for inline accent links in light mode; `#FF784F` (`7.40:1` AAA) in dark mode.
+- **Chisel Marker Highlight (`--marker-wash` / `--marker-edge`):** Translucent angled chisel-nib highlighter wash (`rgba(250, 224, 92, 0.56)` compositing to `#FAE796` at `15.24:1` AAA in light mode; `rgba(245, 206, 66, 0.24)` compositing to `#463B16` at `10.14:1` AAA in dark mode) strictly capped at two conversion anchors (`zero API token bills` in the hero summary and `$0/mo` in `#deploy-heading`) so primary CTA buttons remain the sole solid vermilion surface in the hero.
 - **Light Surface (`#F8F8F6` & `#FFFFFF`):** Default paper ground and flush grid cells divided by `1px` `#E2E1DC` hairlines.
 - **Dark Surface (`#0E0E0E` & `#161616`):** Opt-in dark theme divided by `1px` `#282828` hairlines.
 

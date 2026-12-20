@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -667,6 +668,145 @@ describe("Zero-dependency Observability, Context Slimmer + FTS5 Scoped Memory, a
       assert.equal(parsedEvalMcp.totalCases, 4);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("maintains standalone Python runtime parity for telemetry, context-slim, and eval without Node delegation", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-py-standalone-"));
+    const keyDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-py-keys-"));
+    try {
+      const pyPath = path.resolve("python");
+      const env = {
+        ...process.env,
+        PYTHONPATH: pyPath,
+        LIFTOFF_KEY_DIR: keyDir,
+      };
+      fs.mkdirSync(path.join(tmpDir, "agent"), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmpDir, "agent.config.env"),
+        'AGENT_SLUG="py-parity"\nAGENT_NAME="Py Parity"\n',
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(tmpDir, "agent", "sample-signals.json"),
+        JSON.stringify(
+          [
+            {
+              id: "sig-py-1",
+              title: "BigQuery CPA alert",
+              source: "bigquery",
+              status: "open",
+              updatedAt: "2026-12-20T09:00:00Z",
+              evidence: [
+                {
+                  id: "ev-1",
+                  timestamp: "2026-12-20T09:00:00Z",
+                  author: "api",
+                  text: JSON.stringify(
+                    {
+                      id: 1,
+                      cpa: 95,
+                      empty: "",
+                      nullVal: null,
+                      avatar_url: "https://cdn.example.com/a.png",
+                      gravatar_id: "0000",
+                    },
+                    null,
+                    2,
+                  ),
+                },
+              ],
+            },
+          ],
+          null,
+          2,
+        ),
+        "utf8",
+      );
+
+      // 1. Standalone telemetry set + SSRF block check
+      const setOut = JSON.parse(
+        execFileSync(
+          "python3",
+          [
+            "-m",
+            "liftoff_runtime.cli",
+            "telemetry",
+            "set",
+            "langfuse",
+            "--public-key",
+            "pk-lf-py",
+            "--secret-key",
+            "sk-lf-py-secret",
+          ],
+          { cwd: tmpDir, env, encoding: "utf8" },
+        ),
+      ) as { runtime: string; provider: string; vaultedSecretKeys: string[] };
+      assert.equal(setOut.runtime, "python");
+      assert.equal(setOut.provider, "langfuse");
+      assert.ok(setOut.vaultedSecretKeys.includes("LANGFUSE_SECRET_KEY"));
+      assert.ok(fs.existsSync(path.join(tmpDir, "agent", "secrets.vault.enc")));
+
+      assert.throws(() => {
+        execFileSync(
+          "python3",
+          [
+            "-m",
+            "liftoff_runtime.cli",
+            "telemetry",
+            "set",
+            "otlp",
+            "--endpoint",
+            "http://169.254.169.254/v1/traces",
+          ],
+          { cwd: tmpDir, env, stdio: "pipe" },
+        );
+      });
+
+      // 2. Standalone context-slim preview
+      const slimOut = JSON.parse(
+        execFileSync(
+          "python3",
+          ["-m", "liftoff_runtime.cli", "context-slim", "preview", "--mode", "balanced"],
+          { cwd: tmpDir, env, encoding: "utf8" },
+        ),
+      ) as { runtime: string; stats: { savedPct: number; prunedJsonFields: number } };
+      assert.equal(slimOut.runtime, "python");
+      assert.ok(slimOut.stats.savedPct > 20);
+      assert.ok(slimOut.stats.prunedJsonFields >= 4);
+
+      // 3. Standalone eval add + run
+      execFileSync(
+        "python3",
+        [
+          "-m",
+          "liftoff_runtime.cli",
+          "eval",
+          "add",
+          "--item-id",
+          "sig-py-urgent",
+          "--title",
+          "Urgent 502 outage",
+          "--text",
+          "Checkout 502 outage",
+          "--expect-action",
+          "true",
+        ],
+        { cwd: tmpDir, env, encoding: "utf8" },
+      );
+      const evalRunOut = JSON.parse(
+        execFileSync("python3", ["-m", "liftoff_runtime.cli", "eval", "run"], {
+          cwd: tmpDir,
+          env,
+          encoding: "utf8",
+        }),
+      ) as { runtime: string; passed: boolean; totalCases: number };
+      assert.equal(evalRunOut.runtime, "python");
+      assert.equal(evalRunOut.passed, true);
+      assert.equal(evalRunOut.totalCases, 1);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      fs.rmSync(keyDir, { recursive: true, force: true });
     }
   });
 });

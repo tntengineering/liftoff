@@ -3711,7 +3711,23 @@ export async function executeLiftoffMcpTool(
           cfgUpdates.AGENT_MEMORY_SCOPED_TOP_K = String(Math.max(1, Math.round(args.scoped_top_k)));
         }
         if (Object.keys(cfgUpdates).length > 0) {
-          saveWizardSettings(repoDir, cfgUpdates, {});
+          const cfgPath = path.join(repoDir, "agent.config.env");
+          const exPath = path.join(repoDir, "agent.config.env.example");
+          let content = fs.existsSync(cfgPath)
+            ? fs.readFileSync(cfgPath, "utf8")
+            : fs.existsSync(exPath)
+              ? fs.readFileSync(exPath, "utf8")
+              : "";
+          for (const [k, v] of Object.entries(cfgUpdates)) {
+            const escapedVal = v.replace(/"/g, '\\"');
+            const re = new RegExp(`^${k}=.*$`, "m");
+            if (re.test(content)) {
+              content = content.replace(re, `${k}="${escapedVal}"`);
+            } else {
+              content = `${content.trimEnd()}\n${k}="${escapedVal}"\n`;
+            }
+          }
+          fs.writeFileSync(cfgPath, content, "utf8");
         }
         const vaultUpdates: Record<string, string> = {};
         if (typeof args.secret_key === "string" && args.secret_key.trim()) {

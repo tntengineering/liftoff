@@ -83,16 +83,22 @@ liftoff connect postgres --mcp</code></pre></div>
   <div class="rt-panel" data-rt="chat" hidden><pre><code>"Sync my local Claude and Codex MCP servers, connect BigQuery in read-only mode with a 1 GB scan cap, and watch https://competitor.com/pricing every morning."</code></pre></div>
   <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff connect sync-local
 uvx --from git+https://github.com/tntengineering/liftoff liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
-uvx --from git+https://github.com/tntengineering/liftoff liftoff connect snowflake --warehouse COMPUTE_WH --target "SELECT ID, TITLE, SUMMARY FROM ANALYTICS.PUBLIC.SIGNALS LIMIT 25"
-uvx --from git+https://github.com/tntengineering/liftoff liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts LIMIT 25"</code></pre></div>
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect databricks --warehouse 4b9e12a --target "SELECT id, title, summary, updated_at FROM main.analytics.signals LIMIT 25"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect clickhouse --target "SELECT id, title, summary, updated_at FROM events_signals LIMIT 25"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect dbt --target "roas,cac"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff connect posthog --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"</code></pre></div>
   <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff connect sync-local
 liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
-liftoff connect snowflake --warehouse COMPUTE_WH --target "SELECT ID, TITLE, SUMMARY FROM ANALYTICS.PUBLIC.SIGNALS LIMIT 25"
-liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts LIMIT 25"</code></pre></div>
+liftoff connect databricks --warehouse 4b9e12a --target "SELECT id, title, summary, updated_at FROM main.analytics.signals LIMIT 25"
+liftoff connect clickhouse --target "SELECT id, title, summary, updated_at FROM events_signals LIMIT 25"
+liftoff connect dbt --target "roas,cac"
+liftoff connect posthog --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"</code></pre></div>
   <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff connect sync-local
 liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
-liftoff connect snowflake --warehouse COMPUTE_WH --target "SELECT ID, TITLE, SUMMARY FROM ANALYTICS.PUBLIC.SIGNALS LIMIT 25"
-liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts LIMIT 25"</code></pre></div>
+liftoff connect databricks --warehouse 4b9e12a --target "SELECT id, title, summary, updated_at FROM main.analytics.signals LIMIT 25"
+liftoff connect clickhouse --target "SELECT id, title, summary, updated_at FROM events_signals LIMIT 25"
+liftoff connect dbt --target "roas,cac"
+liftoff connect posthog --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"</code></pre></div>
   <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff connect sync-local
 npx --yes @tntgrowth/liftoff connect bigquery --project my-gcp-proj --cursor updated_at --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
 npx --yes @tntgrowth/liftoff connect snowflake --warehouse COMPUTE_WH --target "SELECT ID, TITLE, SUMMARY FROM ANALYTICS.PUBLIC.SIGNALS LIMIT 25"

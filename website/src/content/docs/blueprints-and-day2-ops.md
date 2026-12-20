@@ -183,13 +183,20 @@ liftoff roi --days 30 --json
 
 ## Zero-dependency observability (`liftoff telemetry`), context slimming & golden eval (`liftoff eval`)
 
-Measure live agent accuracy, cut inbound prompt bloat by 50% to 80%, and block regressions before changing `RUBRIC.md` or switching models:
+Measure live agent accuracy, cut inbound prompt bloat by 50% to 80%, and block regressions before changing `RUBRIC.md` or switching models across **Node.js**, **Python**, **Go**, and **Rust**:
 
-```bash
-# 1. Export scrubbed OpenTelemetry GenAI spans + Slack Approve/Dismiss human scores ($0 tiers):
+<div class="runtime-tabs" data-runtime-tabs>
+  <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
+    <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
+  </div>
+  <div class="rt-panel" data-rt="cli"><pre><code># 1. Export scrubbed OpenTelemetry GenAI spans + Slack Approve/Dismiss human scores:
 liftoff telemetry set langfuse --public-key "pk-lf-..." --secret-key "sk-lf-..."
 liftoff telemetry set phoenix --endpoint "http://127.0.0.1:6006"
-liftoff telemetry set posthog --api-key "phc_..."
 liftoff telemetry test
 
 # 2. Preview Inbound Context Slimmer savings + SQLite FTS5 BM25 Scoped Memory:
@@ -198,8 +205,21 @@ liftoff context-slim set balanced --scoped-top-k 12 --half-life-days 45
 
 # 3. Replay auto-captured human corrections (Dismiss, Undo, overrides) as a CI gate:
 liftoff eval capture
-liftoff eval run --cli gemini --min-pass-rate 0.90
-```
+liftoff eval run --cli gemini --min-pass-rate 0.90</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Connect Langfuse or Arize Phoenix to track agent traces, preview how much input context we can slim, and run our Golden Eval regression suite before switching to Gemini."</code></pre></div>
+  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff telemetry set phoenix --endpoint "http://127.0.0.1:6006"
+uvx --from git+https://github.com/tntengineering/liftoff liftoff context-slim preview --mode balanced
+uvx --from git+https://github.com/tntengineering/liftoff liftoff eval run --min-pass-rate 0.90</code></pre></div>
+  <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff telemetry set phoenix --endpoint "http://127.0.0.1:6006"
+liftoff context-slim preview --mode balanced
+liftoff eval run --min-pass-rate 0.90</code></pre></div>
+  <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff telemetry set phoenix --endpoint "http://127.0.0.1:6006"
+liftoff context-slim preview --mode balanced
+liftoff eval run --min-pass-rate 0.90</code></pre></div>
+  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff telemetry set langfuse --public-key "pk-lf-..." --secret-key "sk-lf-..."
+npx --yes @tntgrowth/liftoff context-slim preview --mode balanced
+npx --yes @tntgrowth/liftoff eval run --cli gemini --min-pass-rate 0.90</code></pre></div>
+</div>
 
 - **Scrubbed OTLP, Langfuse, Arize Phoenix & PostHog LLM Analytics (`src/agent/observability.ts`):** Deterministically derives W3C `traceId` values from `(agentSlug, runId)` so asynchronous Slack or Web UI `Approve` (`1.0`), `Dismiss` (`0.0`), and `Undo` (`0.0`) decisions attach directly to the originating run trace. Every span attribute and comment passes through `scrubSecrets()` and `safeExternalFetch()`.
 - **Inbound Context Slimmer & FTS5 Scoped Memory (`src/agent/context-slimmer.ts` & `src/agent/memory.ts`):** Prunes `null`/empty JSON fields and UI metadata, collapses quoted email reply chains, deduplicates repeated log lines, masks oversized blobs behind SQLite references (`#ev-...`), and ranks `learned_rules` + `memory_entries` per batch via SQLite FTS5 BM25 + exponential recency decay.

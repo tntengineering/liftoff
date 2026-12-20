@@ -46,6 +46,15 @@ jobs:
           test -f dist/blueprints/paid-media-command-desk.liftoff.json
           touch dist/.nojekyll
 
+      - name: Run miqdadbadjuber/anti-slop v4.1.1 contrast & R-01..R-40 gate
+        run: |
+          python3 .agents/skills/antislop-human/contrast-check.py --selftest
+          python3 .agents/skills/antislop-human/contrast-check.py "#F5F5F3" "#0E0E0E"
+          python3 .agents/skills/antislop-human/contrast-check.py "#111110" "#F8F8F6"
+          python3 .agents/skills/antislop-human/contrast-check.py "#F5F5F3" "#463B16"
+          python3 .agents/skills/antislop-human/contrast-check.py "#111110" "#FAE796"
+          node --experimental-strip-types --test tests/antislop-and-pages.test.ts
+
       - name: Check with Design Slop Cop & Interactive Playwright Audit
         run: |
           for attempt in 1 2 3 4; do
@@ -386,7 +395,12 @@ jobs:
                 const h1Fw = h1Cs ? Number.parseInt(h1Cs.fontWeight, 10) : 0;
                 const h1Tt = h1Cs ? h1Cs.textTransform : "";
                 const zeroCallout = document.getElementById("hero-zero-token-callout");
-                const zeroVisible = Boolean(zeroCallout && zeroCallout.getBoundingClientRect().width > 80);
+                const zeroVisible = Boolean(
+                  zeroCallout &&
+                    zeroCallout.getBoundingClientRect().width > 80 &&
+                    zeroCallout.querySelector("svg.chisel-marker-svg")
+                );
+                const totalMarkerSvgs = document.querySelectorAll("svg.chisel-marker-svg").length;
                 const heroLeftEl = document.querySelector("#hero-section .hero-left");
                 const heroJustify = heroLeftEl ? getComputedStyle(heroLeftEl).justifyContent : "";
                 const engRect = document.querySelector("#hero-section .engine-inline-row")?.getBoundingClientRect();
@@ -401,6 +415,7 @@ jobs:
                   h1Fw,
                   h1Tt,
                   zeroVisible,
+                  totalMarkerSvgs,
                   heroJustify,
                   ctaGapPx,
                 };
@@ -413,6 +428,7 @@ jobs:
                 !heroCloudAndDocsAudit.shiftPhrase ||
                 heroCloudAndDocsAudit.h1Fs < 52 ||
                 heroCloudAndDocsAudit.h1Fw < 700 ||
+                heroCloudAndDocsAudit.totalMarkerSvgs !== 2 ||
                 heroCloudAndDocsAudit.h1Tt !== "uppercase" ||
                 !heroCloudAndDocsAudit.zeroVisible ||
                 heroCloudAndDocsAudit.heroJustify !== "center" ||

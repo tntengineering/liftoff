@@ -379,7 +379,7 @@ const connectors: Array<{
     brandLogo: "cloudflare",
     brandColor: "#F38020",
     mode: "$0 snapshot buckets",
-    prompt: "Store my cloud agent snapshots in Cloudflare R2 or Google Cloud Storage for $0.00/mo.",
+    prompt: "Store my cloud agent snapshots in Cloudflare R2 or Google Cloud Storage at $0/mo.",
     cmd: "liftoff persistence add r2",
     search: "cloudflare r2 google cloud storage gcs s3 object bucket",
   },
@@ -543,7 +543,7 @@ const connectors: Array<{
     name: "Langfuse",
     category: "outbound",
     icon: "judge-scale",
-    mode: "$0 OTLP + feedback scores",
+    mode: "OTLP + feedback scores",
     prompt: "Export scrubbed OpenTelemetry GenAI traces and Slack Approve/Dismiss human feedback scores to Langfuse.",
     cmd: 'liftoff telemetry set langfuse --public-key "pk-lf-..."',
     search: "langfuse otel opentelemetry traces observability human feedback scores eval",
@@ -552,7 +552,7 @@ const connectors: Array<{
     name: "Arize Phoenix",
     category: "outbound",
     icon: "judge-scale",
-    mode: "$0 OSS trace & eval UI",
+    mode: "OSS trace & eval UI",
     prompt: "Stream zero-dependency OpenInference and OTLP run spans to my self-hosted or cloud Arize Phoenix collector.",
     cmd: 'liftoff telemetry set phoenix --endpoint "http://127.0.0.1:6006"',
     search: "arize phoenix openinference otel opentelemetry traces observability eval",
@@ -741,13 +741,13 @@ const shareableBlueprints = [
     category: "MARKETING",
     title: "Paid Media & ROAS Command Desk",
     tagline:
-      "Co-hosts spend pacing, search waste negative-keyword staging, and paid landing page pixel QA on one $0.00/mo free-tier host.",
+      "Co-hosts spend pacing, search waste negative-keyword staging, and paid landing page pixel QA on one shared VM.",
     quietLabel: "Quiet hours 22:00-06:00",
     shaShort: "sha256:e01f0a31..094b20",
     url: "https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json",
     downloadHref: `${base}/blueprints/paid-media-command-desk.liftoff.json`,
     prompt:
-      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json onto a $0.00/mo free-tier VM, then show a read-only preview.",
+      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json onto a $0/mo VM, then show a read-only preview.",
     safeguards: [
       "1-Reply Undo + 4h Verify",
       "15s VIP Wakeups",
@@ -778,13 +778,13 @@ const shareableBlueprints = [
     category: "REVENUE",
     title: "Inbound Call & Speed-to-Lead Desk",
     tagline:
-      "Pairs 15-second signed webhook wakeups with call-transcript buyer scoring and HubSpot CRM owner routing at $0.00/mo.",
-    quietLabel: "15s $0 Webhook Pre-Filter",
+      "Pairs 15-second signed webhook wakeups with call-transcript buyer scoring and HubSpot CRM owner routing.",
+    quietLabel: "15s Webhook Pre-Filter",
     shaShort: "sha256:9b244fdb..923b85",
     url: "https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json",
     downloadHref: `${base}/blueprints/inbound-call-and-revops-desk.liftoff.json`,
     prompt:
-      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json onto a $0.00/mo free-tier VM, then show a read-only preview.",
+      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json onto a $0/mo VM, then show a read-only preview.",
     safeguards: [
       "15s VIP Wakeups",
       "1-Reply Undo + 4h Verify",
@@ -810,13 +810,13 @@ const shareableBlueprints = [
     category: "REVENUE",
     title: "Customer Retention & VIP Inbox Desk",
     tagline:
-      "Delivers a 7:30am renewal risk radar, VIP inbox brief, and support SLA watchdog with quiet hours on $0.00/mo infra.",
+      "Delivers a 7:30am renewal risk radar, VIP inbox brief, and support SLA watchdog with quiet hours.",
     quietLabel: "Quiet hours 20:00-07:00",
     shaShort: "sha256:f372a63f..58bdc6",
     url: "https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json",
     downloadHref: `${base}/blueprints/retention-and-vip-ops-desk.liftoff.json`,
     prompt:
-      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json onto a $0.00/mo free-tier VM, then show a read-only preview.",
+      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json onto a $0/mo VM, then show a read-only preview.",
     safeguards: [
       "Quiet Hours 20:00-07:00",
       "15s VIP Wakeups",
@@ -853,7 +853,7 @@ const shareableBlueprints = [
     url: "https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json",
     downloadHref: `${base}/blueprints/no-api-portal-and-finops-desk.liftoff.json`,
     prompt:
-      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json onto a $0.00/mo free-tier VM, then show a read-only preview.",
+      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json onto a $0/mo VM, then show a read-only preview.",
     safeguards: [
       "1-Reply Undo + 4h Verify",
       "Xvfb Spend Click Guard",
@@ -879,13 +879,13 @@ const shareableBlueprints = [
     category: "ENGINEERING",
     title: "Engineering PR, Incident & Security Desk",
     tagline:
-      "Runs morning GitHub PR and Linear triage, cross-CLI /teamwork release QA, and nightly security audit verification at $0.00/mo.",
+      "Runs morning GitHub PR and Linear triage, cross-CLI /teamwork release QA, and nightly security audit verification.",
     quietLabel: "Nightly SHA-256 Chain",
     shaShort: "sha256:22a2abb8..3e81ed",
     url: "https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json",
     downloadHref: `${base}/blueprints/engineering-release-and-security-desk.liftoff.json`,
     prompt:
-      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json onto a $0.00/mo free-tier VM, then show a read-only preview.",
+      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json onto a $0/mo VM, then show a read-only preview.",
     safeguards: [
       "15s P0/5xx Wakeups",
       "1-Reply Undo + 4h Verify",
@@ -1099,6 +1099,8 @@ try {
         --bg-mx: 0;
         --bg-my: 0;
         --iso-dim-opacity: 0.58;
+        --marker-wash: rgba(250, 224, 92, 0.56);
+        --marker-edge: rgba(217, 174, 18, 0.72);
         --lattice-on-primary: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='16' viewBox='0 0 220 16'%3E%3Cpath fill='%23590D00' fill-opacity='0.60' d='M4 1.3L6.7 4L4 6.7L1.3 4ZM12 1.3L14.7 4L12 6.7L9.3 4ZM20 1.3L22.7 4L20 6.7L17.3 4ZM28 1.3L30.7 4L28 6.7L25.3 4ZM36 1.3L38.7 4L36 6.7L33.3 4ZM44 1.3L46.7 4L44 6.7L41.3 4ZM52 1.3L54.7 4L52 6.7L49.3 4ZM60 1.3L62.7 4L60 6.7L57.3 4ZM68 1.3L70.7 4L68 6.7L65.3 4ZM8 9.3L10.7 12L8 14.7L5.3 12ZM16 9.3L18.7 12L16 14.7L13.3 12ZM24 9.3L26.7 12L24 14.7L21.3 12ZM32 9.3L34.7 12L32 14.7L29.3 12ZM40 9.3L42.7 12L40 14.7L37.3 12ZM48 9.3L50.7 12L48 14.7L45.3 12ZM56 9.3L58.7 12L56 14.7L53.3 12ZM64 9.3L66.7 12L64 14.7L61.3 12Z'/%3E%3Cpath fill='%23590D00' fill-opacity='0.38' d='M76 1.9L78.1 4L76 6.1L73.9 4ZM84 1.9L86.1 4L84 6.1L81.9 4ZM100 1.9L102.1 4L100 6.1L97.9 4ZM108 1.9L110.1 4L108 6.1L105.9 4ZM124 1.9L126.1 4L124 6.1L121.9 4ZM72 9.9L74.1 12L72 14.1L69.9 12ZM80 9.9L82.1 12L80 14.1L77.9 12ZM96 9.9L98.1 12L96 14.1L93.9 12ZM104 9.9L106.1 12L104 14.1L101.9 12ZM120 9.9L122.1 12L120 14.1L117.9 12Z'/%3E%3Cpath fill='%23590D00' fill-opacity='0.22' d='M132 2.4L133.6 4L132 5.6L130.4 4ZM148 2.4L149.6 4L148 5.6L146.4 4ZM164 2.4L165.6 4L164 5.6L162.4 4ZM128 10.4L129.6 12L128 13.6L126.4 12ZM144 10.4L145.6 12L144 13.6L142.4 12ZM160 10.4L161.6 12L160 13.6L158.4 12Z'/%3E%3Cpath fill='%23590D00' fill-opacity='0.11' d='M196 2.8L197.2 4L196 5.2L194.8 4ZM176 10.8L177.2 12L176 13.2L174.8 12Z'/%3E%3C/svg%3E");
         --lattice-btn-surface: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='16' viewBox='0 0 220 16'%3E%3Cpath fill='%23111110' fill-opacity='0.11' d='M4 1.3L6.7 4L4 6.7L1.3 4ZM12 1.3L14.7 4L12 6.7L9.3 4ZM20 1.3L22.7 4L20 6.7L17.3 4ZM28 1.3L30.7 4L28 6.7L25.3 4ZM36 1.3L38.7 4L36 6.7L33.3 4ZM44 1.3L46.7 4L44 6.7L41.3 4ZM52 1.3L54.7 4L52 6.7L49.3 4ZM60 1.3L62.7 4L60 6.7L57.3 4ZM68 1.3L70.7 4L68 6.7L65.3 4ZM8 9.3L10.7 12L8 14.7L5.3 12ZM16 9.3L18.7 12L16 14.7L13.3 12ZM24 9.3L26.7 12L24 14.7L21.3 12ZM32 9.3L34.7 12L32 14.7L29.3 12ZM40 9.3L42.7 12L40 14.7L37.3 12ZM48 9.3L50.7 12L48 14.7L45.3 12ZM56 9.3L58.7 12L56 14.7L53.3 12ZM64 9.3L66.7 12L64 14.7L61.3 12Z'/%3E%3Cpath fill='%23111110' fill-opacity='0.07' d='M76 1.9L78.1 4L76 6.1L73.9 4ZM84 1.9L86.1 4L84 6.1L81.9 4ZM100 1.9L102.1 4L100 6.1L97.9 4ZM108 1.9L110.1 4L108 6.1L105.9 4ZM124 1.9L126.1 4L124 6.1L121.9 4ZM72 9.9L74.1 12L72 14.1L69.9 12ZM80 9.9L82.1 12L80 14.1L77.9 12ZM96 9.9L98.1 12L96 14.1L93.9 12ZM104 9.9L106.1 12L104 14.1L101.9 12ZM120 9.9L122.1 12L120 14.1L117.9 12Z'/%3E%3Cpath fill='%23111110' fill-opacity='0.04' d='M132 2.4L133.6 4L132 5.6L130.4 4ZM148 2.4L149.6 4L148 5.6L146.4 4ZM164 2.4L165.6 4L164 5.6L162.4 4ZM128 10.4L129.6 12L128 13.6L126.4 12ZM144 10.4L145.6 12L144 13.6L142.4 12ZM160 10.4L161.6 12L160 13.6L158.4 12Z'/%3E%3C/svg%3E");
         --lattice-card-tint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='16' viewBox='0 0 220 16'%3E%3Cpath fill='%23E32A01' fill-opacity='0.14' d='M4 1.3L6.7 4L4 6.7L1.3 4ZM12 1.3L14.7 4L12 6.7L9.3 4ZM20 1.3L22.7 4L20 6.7L17.3 4ZM28 1.3L30.7 4L28 6.7L25.3 4ZM36 1.3L38.7 4L36 6.7L33.3 4ZM44 1.3L46.7 4L44 6.7L41.3 4ZM52 1.3L54.7 4L52 6.7L49.3 4ZM60 1.3L62.7 4L60 6.7L57.3 4ZM68 1.3L70.7 4L68 6.7L65.3 4ZM8 9.3L10.7 12L8 14.7L5.3 12ZM16 9.3L18.7 12L16 14.7L13.3 12ZM24 9.3L26.7 12L24 14.7L21.3 12ZM32 9.3L34.7 12L32 14.7L29.3 12ZM40 9.3L42.7 12L40 14.7L37.3 12ZM48 9.3L50.7 12L48 14.7L45.3 12ZM56 9.3L58.7 12L56 14.7L53.3 12ZM64 9.3L66.7 12L64 14.7L61.3 12Z'/%3E%3Cpath fill='%23E32A01' fill-opacity='0.09' d='M76 1.9L78.1 4L76 6.1L73.9 4ZM84 1.9L86.1 4L84 6.1L81.9 4ZM100 1.9L102.1 4L100 6.1L97.9 4ZM108 1.9L110.1 4L108 6.1L105.9 4ZM124 1.9L126.1 4L124 6.1L121.9 4ZM72 9.9L74.1 12L72 14.1L69.9 12ZM80 9.9L82.1 12L80 14.1L77.9 12ZM96 9.9L98.1 12L96 14.1L93.9 12ZM104 9.9L106.1 12L104 14.1L101.9 12ZM120 9.9L122.1 12L120 14.1L117.9 12Z'/%3E%3Cpath fill='%23E32A01' fill-opacity='0.045' d='M132 2.4L133.6 4L132 5.6L130.4 4ZM148 2.4L149.6 4L148 5.6L146.4 4ZM164 2.4L165.6 4L164 5.6L162.4 4ZM128 10.4L129.6 12L128 13.6L126.4 12ZM144 10.4L145.6 12L144 13.6L142.4 12ZM160 10.4L161.6 12L160 13.6L158.4 12Z'/%3E%3C/svg%3E");
@@ -1124,6 +1126,8 @@ try {
         --warn-bg: #291811;
         --warn-fg: #FDBA74;
         --iso-dim-opacity: 0.5;
+        --marker-wash: rgba(245, 206, 66, 0.24);
+        --marker-edge: rgba(245, 206, 66, 0.56);
         --lattice-btn-surface: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='16' viewBox='0 0 220 16'%3E%3Cpath fill='%23F5F5F3' fill-opacity='0.14' d='M4 1.3L6.7 4L4 6.7L1.3 4ZM12 1.3L14.7 4L12 6.7L9.3 4ZM20 1.3L22.7 4L20 6.7L17.3 4ZM28 1.3L30.7 4L28 6.7L25.3 4ZM36 1.3L38.7 4L36 6.7L33.3 4ZM44 1.3L46.7 4L44 6.7L41.3 4ZM52 1.3L54.7 4L52 6.7L49.3 4ZM60 1.3L62.7 4L60 6.7L57.3 4ZM68 1.3L70.7 4L68 6.7L65.3 4ZM8 9.3L10.7 12L8 14.7L5.3 12ZM16 9.3L18.7 12L16 14.7L13.3 12ZM24 9.3L26.7 12L24 14.7L21.3 12ZM32 9.3L34.7 12L32 14.7L29.3 12ZM40 9.3L42.7 12L40 14.7L37.3 12ZM48 9.3L50.7 12L48 14.7L45.3 12ZM56 9.3L58.7 12L56 14.7L53.3 12ZM64 9.3L66.7 12L64 14.7L61.3 12Z'/%3E%3Cpath fill='%23F5F5F3' fill-opacity='0.09' d='M76 1.9L78.1 4L76 6.1L73.9 4ZM84 1.9L86.1 4L84 6.1L81.9 4ZM100 1.9L102.1 4L100 6.1L97.9 4ZM108 1.9L110.1 4L108 6.1L105.9 4ZM124 1.9L126.1 4L124 6.1L121.9 4ZM72 9.9L74.1 12L72 14.1L69.9 12ZM80 9.9L82.1 12L80 14.1L77.9 12ZM96 9.9L98.1 12L96 14.1L93.9 12ZM104 9.9L106.1 12L104 14.1L101.9 12ZM120 9.9L122.1 12L120 14.1L117.9 12Z'/%3E%3Cpath fill='%23F5F5F3' fill-opacity='0.05' d='M132 2.4L133.6 4L132 5.6L130.4 4ZM148 2.4L149.6 4L148 5.6L146.4 4ZM164 2.4L165.6 4L164 5.6L162.4 4ZM128 10.4L129.6 12L128 13.6L126.4 12ZM144 10.4L145.6 12L144 13.6L142.4 12ZM160 10.4L161.6 12L160 13.6L158.4 12Z'/%3E%3Cpath fill='%23F5F5F3' fill-opacity='0.025' d='M196 2.8L197.2 4L196 5.2L194.8 4ZM176 10.8L177.2 12L176 13.2L174.8 12Z'/%3E%3C/svg%3E");
         --lattice-card-tint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='16' viewBox='0 0 220 16'%3E%3Cpath fill='%23E32A01' fill-opacity='0.20' d='M4 1.3L6.7 4L4 6.7L1.3 4ZM12 1.3L14.7 4L12 6.7L9.3 4ZM20 1.3L22.7 4L20 6.7L17.3 4ZM28 1.3L30.7 4L28 6.7L25.3 4ZM36 1.3L38.7 4L36 6.7L33.3 4ZM44 1.3L46.7 4L44 6.7L41.3 4ZM52 1.3L54.7 4L52 6.7L49.3 4ZM60 1.3L62.7 4L60 6.7L57.3 4ZM68 1.3L70.7 4L68 6.7L65.3 4ZM8 9.3L10.7 12L8 14.7L5.3 12ZM16 9.3L18.7 12L16 14.7L13.3 12ZM24 9.3L26.7 12L24 14.7L21.3 12ZM32 9.3L34.7 12L32 14.7L29.3 12ZM40 9.3L42.7 12L40 14.7L37.3 12ZM48 9.3L50.7 12L48 14.7L45.3 12ZM56 9.3L58.7 12L56 14.7L53.3 12ZM64 9.3L66.7 12L64 14.7L61.3 12Z'/%3E%3Cpath fill='%23E32A01' fill-opacity='0.13' d='M76 1.9L78.1 4L76 6.1L73.9 4ZM84 1.9L86.1 4L84 6.1L81.9 4ZM100 1.9L102.1 4L100 6.1L97.9 4ZM108 1.9L110.1 4L108 6.1L105.9 4ZM124 1.9L126.1 4L124 6.1L121.9 4ZM72 9.9L74.1 12L72 14.1L69.9 12ZM80 9.9L82.1 12L80 14.1L77.9 12ZM96 9.9L98.1 12L96 14.1L93.9 12ZM104 9.9L106.1 12L104 14.1L101.9 12ZM120 9.9L122.1 12L120 14.1L117.9 12Z'/%3E%3Cpath fill='%23E32A01' fill-opacity='0.07' d='M132 2.4L133.6 4L132 5.6L130.4 4ZM148 2.4L149.6 4L148 5.6L146.4 4ZM164 2.4L165.6 4L164 5.6L162.4 4ZM128 10.4L129.6 12L128 13.6L126.4 12ZM144 10.4L145.6 12L144 13.6L142.4 12ZM160 10.4L161.6 12L160 13.6L158.4 12Z'/%3E%3Cpath fill='%23E32A01' fill-opacity='0.03' d='M196 2.8L197.2 4L196 5.2L194.8 4ZM176 10.8L177.2 12L176 13.2L174.8 12Z'/%3E%3C/svg%3E");
       }
@@ -1807,8 +1811,12 @@ try {
         background: var(--outline-strong);
       }
       section.band h2 :global(.hw-word-accent) {
-        color: var(--accent-text);
-        font-weight: 500;
+        color: var(--ink);
+        font-weight: 600;
+        padding-inline: 5px;
+      }
+      :global(.hw-mask.hw-mask-marker)::after {
+        display: none;
       }
       section.band h2 :global(.hw-word.is-decoding) {
         color: var(--accent-text);
@@ -1953,20 +1961,76 @@ try {
         line-height: 1.65;
       }
 
-      /* Purpose (R-01 / R-25 / R-31): High-contrast inverse-ink callout (17.68:1 AAA dark, 18.89:1 AAA light) isolates the core economic differentiator ("zero API token bills") inside .hero-summary while keeping red strictly on primary action buttons. */
+      /* Purpose (R-01 / R-13 / R-25 / R-29 / R-31): Realistic angled chisel-marker stroke (--marker-wash, 10.14:1 AAA dark, 15.24:1 AAA light) strictly capped at 2 pricing anchors (#hero-zero-token-callout and #deploy-heading $0/mo) so primary CTA buttons stay the sole vermilion surface in the hero. */
       .hero-zero-callout {
+        position: relative;
+        isolation: isolate;
         display: inline-block;
-        padding: 1px 8px 2px;
+        padding: 1px 7px 2px;
         margin-inline: 2px;
-        border-radius: 2px;
-        background: var(--inverse-bg);
-        color: var(--inverse-fg);
+        color: var(--ink);
         font-family: var(--font-mono);
-        font-size: 0.88em;
+        font-size: 0.9em;
         font-weight: 700;
         letter-spacing: -0.01em;
         line-height: 1.35;
         white-space: nowrap;
+      }
+      :global(.chisel-marker-svg) {
+        position: absolute;
+        inset: 1px -2px 1px -2px;
+        width: calc(100% + 4px);
+        height: calc(100% - 2px);
+        z-index: -1;
+        pointer-events: none;
+        transform-origin: left center;
+        transform: scaleX(1);
+      }
+      :global(.chisel-pass-fill) {
+        fill: var(--marker-wash);
+      }
+      :global(.chisel-pass-edge) {
+        fill: none;
+        stroke: var(--marker-edge);
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-dasharray: 1;
+        stroke-dashoffset: 0;
+      }
+      @keyframes chisel-marker-sweep {
+        from {
+          transform: scaleX(0);
+          opacity: 0.35;
+        }
+        to {
+          transform: scaleX(1);
+          opacity: 1;
+        }
+      }
+      @keyframes chisel-edge-draw {
+        from {
+          stroke-dashoffset: 1;
+        }
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) #hero-zero-token-callout .chisel-marker-svg {
+          animation: chisel-marker-sweep 520ms cubic-bezier(0.23, 1, 0.32, 1) 460ms 1 both;
+        }
+        html:not([data-motion="paused"]) #hero-zero-token-callout .chisel-pass-edge {
+          animation: chisel-edge-draw 460ms cubic-bezier(0.23, 1, 0.32, 1) 540ms 1 both;
+        }
+        html[data-kinetic="armed"]:not([data-motion="paused"]) #deploy-heading:not(.is-revealed) :global(.chisel-marker-svg) {
+          transform: scaleX(0);
+        }
+        html:not([data-motion="paused"]) #deploy-heading.is-revealed :global(.chisel-marker-svg) {
+          animation: chisel-marker-sweep 520ms cubic-bezier(0.23, 1, 0.32, 1) 240ms 1 both;
+        }
+        html:not([data-motion="paused"]) #deploy-heading.is-revealed :global(.chisel-pass-edge) {
+          animation: chisel-edge-draw 460ms cubic-bezier(0.23, 1, 0.32, 1) 320ms 1 both;
+        }
       }
 
       .cta-row {
@@ -7024,7 +7088,7 @@ try {
               </span>
             </a>
           </nav>
-          <a class="copy-btn copy-btn-primary topbar-launch-cta" id="topbar-deploy-cta" href="#deploy-section">Deploy $0 VM</a>
+          <a class="copy-btn copy-btn-primary topbar-launch-cta" id="topbar-deploy-cta" href="#deploy-section">1-click deploy</a>
           <button
             type="button"
             class="theme-toggle"
@@ -7075,7 +7139,7 @@ try {
             <a href="#recipes-section" style="--m-idx:0"><span>Starter Recipes</span><span class="mobile-nav-meta">#recipes</span></a>
             <a href="#comparison-section" style="--m-idx:1"><span>Why LiftOff</span><span class="mobile-nav-meta">#why-liftoff</span></a>
             <a href="#stack-section" style="--m-idx:2"><span>Connectors &amp; SQL</span><span class="mobile-nav-meta">#connectors</span></a>
-            <a href="#deploy-section" style="--m-idx:3"><span>Deploy on $0/mo Cloud</span><span class="mobile-nav-meta">#deploy</span></a>
+            <a href="#deploy-section" style="--m-idx:3"><span>Cloud Deploy</span><span class="mobile-nav-meta">#deploy</span></a>
             <a href="#blueprints-section" style="--m-idx:4"><span>Shareable Blueprints</span><span class="mobile-nav-meta">#blueprints</span></a>
             <a href={`${base}/deploy/`} style="--m-idx:5"><span>Deploy Guide</span><span class="mobile-nav-meta">/deploy</span></a>
             <a href={`${base}/security/`} style="--m-idx:6"><span>Security Specs</span><span class="mobile-nav-meta">/security</span></a>
@@ -7111,7 +7175,7 @@ try {
               </span>
             </h1>
             <p class="hero-summary">
-              Run 24/7 AI agents for your team on a $0.00/mo cloud VM you own. Connect Ads, CRMs, SQL, and Slack with persistent memory, automatic rate-limit failover, and <strong class="hero-zero-callout" id="hero-zero-token-callout">zero API token bills</strong>.
+              Run 24/7 AI agents for your team on a $0/mo cloud VM you own. Connect Ads, CRMs, SQL, and Slack with persistent memory, automatic rate-limit failover, and <strong class="hero-zero-callout" id="hero-zero-token-callout"><svg class="chisel-marker-svg" viewBox="0 0 220 32" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs><linearGradient id="hero-chisel-grad" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.32" /><stop offset="5%" stop-color="#ffffff" stop-opacity="0.96" /><stop offset="93%" stop-color="#ffffff" stop-opacity="1" /><stop offset="100%" stop-color="#ffffff" stop-opacity="0.72" /></linearGradient><mask id="hero-chisel-feather"><rect x="0" y="0" width="220" height="32" fill="url(#hero-chisel-grad)" /></mask></defs><g mask="url(#hero-chisel-feather)"><path class="chisel-pass-fill" d="M 6 3.2 Q 110 1.8 211 2.9 Q 218.5 4.2 219.2 16.5 Q 219.6 27.2 212.5 29.4 Q 112 30.2 7.5 29.5 Q 1.2 28.4 1.6 17.5 Q 1.9 5.2 6 3.2 Z" /><path class="chisel-pass-edge" pathLength="1" d="M 5 28.4 Q 112 29.3 212 28.1" /></g></svg><span>zero API token bills</span></strong>.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <div class="engine-ticker-track" id="hero-engine-ticker">
@@ -7181,8 +7245,8 @@ try {
             </div>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href="#recipes-section">Launch a free starter agent</a>
-            <a class="btn btn-secondary" href="#deploy-section">Deploy on a $0/mo cloud</a>
+            <a class="btn btn-primary" href="#recipes-section">Launch a starter agent</a>
+            <a class="btn btn-secondary" href="#deploy-section">Deploy to your cloud</a>
           </div>
           <p class="hero-trust-note" id="hero-trust-note">
             MIT open source &middot; Read-only preview first &middot; Node, Python, Go &amp; Rust
@@ -7249,7 +7313,7 @@ try {
             <div class="launch-tracks" id="hb-panel-webai" role="tabpanel" aria-labelledby="hb-tab-webai">
               <div class="install-box install-box-chat">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">Connect claude.ai, ChatGPT &amp; Grok to your $0/mo cloud</span>
+                  <span class="launch-track-title">Connect claude.ai, ChatGPT &amp; Grok to your cloud</span>
                   <a
                     class="copy-btn copy-btn-primary"
                     id="choose-cloud-btn"
@@ -7274,7 +7338,7 @@ https://&lt;your-cloud-host&gt;/mcp
                       aria-selected="true"
                       aria-controls="webai-reuse-code"
                       data-copy-label="Copy prompt"
-                      data-cmd="Install @tntgrowth/liftoff, deploy a $0/mo cloud VM with /mcp for claude.ai, ChatGPT & Grok, and preview first."
+                      data-cmd="Install @tntgrowth/liftoff, preview my workflow in read-only mode, and enable /mcp for claude.ai, ChatGPT & Grok."
                     >
                       AI Prompt
                     </button>
@@ -7293,7 +7357,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   </div>
                   <button type="button" class="copy-btn" id="copy-webai-reuse-btn" data-copy-label="Copy prompt">Copy prompt</button>
                 </div>
-                <pre class="cmd-surface" id="webai-reuse-code">Install @tntgrowth/liftoff, deploy a $0/mo cloud VM with /mcp for claude.ai, ChatGPT &amp; Grok, and preview first.</pre>
+                <pre class="cmd-surface" id="webai-reuse-code">Install @tntgrowth/liftoff, preview my workflow in read-only mode, and enable /mcp for claude.ai, ChatGPT &amp; Grok.</pre>
               </div>
             </div>
 
@@ -7408,7 +7472,7 @@ https://&lt;your-cloud-host&gt;/mcp
 
         <div class="hero-cloud-rail" role="group" aria-label="Supported cloud providers">
           <p class="hero-cloud-label" id="hero-cloud-label">
-            1-click deploy on your own cloud starting at $0.00/mo. Select any provider to configure:
+            Self-host on any cloud starting at $0/mo. Select a provider to configure:
           </p>
           <div class="hero-cloud-grid">
             {
@@ -7441,7 +7505,7 @@ https://&lt;your-cloud-host&gt;/mcp
       <section class="band section-pad reveal-band" id="recipes-section" aria-labelledby="recipes-heading">
         <h2 id="recipes-heading">Ready-to-run agents for marketing, revenue, and engineering</h2>
         <p class="section-lead">
-          Select an agent template or configure your own stack. Every workflow runs a safe read-only preview before deploying to your $0.00/mo VM.
+          Select an agent template or configure your own stack. Every workflow runs a safe read-only preview before touching live channels.
         </p>
 
         <div class="recipe-filter-bar" role="group" aria-label="Recipe category">
@@ -7652,13 +7716,13 @@ https://&lt;your-cloud-host&gt;/mcp
             <div class="cb-field">
               <label class="cb-label" id="cb-cloud-label" for="cb-cloud-select">Cloud &amp; alerts</label>
               <select class="cb-select cb-select-native" id="cb-cloud-select" data-iso-select>
-                <option value="gcp|Slack" data-title="Google Cloud + Slack" data-sub="$0.00/mo free tier" data-icon="cloud-gcp">Google Cloud ($0 free tier) + Slack</option>
-                <option value="cloudflare|Teams" data-title="Cloudflare + Teams" data-sub="$0.00/mo free tier" data-icon="cloud-cf">Cloudflare ($0 free tier) + Teams</option>
+                <option value="gcp|Slack" data-title="Google Cloud + Slack" data-sub="$0/mo free tier" data-icon="cloud-gcp">Google Cloud ($0 free tier) + Slack</option>
+                <option value="cloudflare|Teams" data-title="Cloudflare + Teams" data-sub="$0/mo free tier" data-icon="cloud-cf">Cloudflare ($0 free tier) + Teams</option>
                 <option value="aws|Slack" data-title="AWS Lightsail + Slack" data-sub="$0 first 90 days" data-icon="cloud-aws">AWS Lightsail ($0 90d) + Slack</option>
                 <option value="azure|Teams" data-title="Microsoft Azure + Teams" data-sub="$0 12-month tier" data-icon="cloud-azure">Microsoft Azure ($0 12m) + Teams</option>
                 <option value="hetzner|Slack" data-title="Hetzner VPS + Slack" data-sub="$4.50/mo 4 GB RAM" data-icon="cloud-hetzner">Hetzner VPS ($4.50/mo) + Slack</option>
                 <option value="digitalocean|Email" data-title="DigitalOcean + Email" data-sub="$6.00/mo Droplet" data-icon="cloud-do">DigitalOcean ($6.00/mo) + Email</option>
-                <option value="docker|Webhook" data-title="Docker / Existing Host" data-sub="$0.00/mo + Webhook" data-icon="cloud-docker">Docker / Existing Host ($0) + Webhook</option>
+                <option value="docker|Webhook" data-title="Docker / Existing Host" data-sub="$0/mo existing host" data-icon="cloud-docker">Docker / Existing Host ($0) + Webhook</option>
               </select>
             </div>
           </div>
@@ -8542,7 +8606,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <td>Runs when laptop is closed</td>
                 <td>Consumer chat sandbox only</td>
                 <td>Stops on sleep or Wi-Fi drop</td>
-                <td>24/7 on a $0.00 to $7.59/mo cloud VM you own</td>
+                <td>24/7 on a $0 to $7.59/mo cloud VM you own</td>
               </tr>
               <tr>
                 <td>Private SQL, webhooks &amp; no-API portals</td>
@@ -8579,7 +8643,7 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
 
         <div class="comparison-cta-bar">
-          <a class="btn btn-primary" href="#deploy-section">Deploy on your $0/mo cloud</a>
+          <a class="btn btn-primary" href="#deploy-section">Deploy to your cloud</a>
           <a class="inline-doc-link" href={`${base}/overview/`}>Read full architecture comparison</a>
         </div>
       </section>
@@ -8868,9 +8932,9 @@ https://&lt;your-cloud-host&gt;/mcp
 
       <!-- Band 7: Interactive Cloud Host Selector (Chat Prompt + liftoff deploy -c <cloud> + Free-Tier Failsafe) -->
       <section class="band section-pad reveal-band" id="deploy-section" aria-labelledby="deploy-heading">
-        <h2 id="deploy-heading">Self-host on your cloud starting at $0.00/mo, with zero vendor lock-in</h2>
+        <h2 id="deploy-heading">Self-host on your cloud starting at $0/mo, with zero vendor lock-in</h2>
         <p class="section-lead">
-          Built-in spend guards pause before creating any paid VM without <code>--allow-paid</code>, and co-hosting extra agents on the same server adds $0.00/mo.
+          Built-in spend guards pause before creating any paid VM without <code>--allow-paid</code>, and co-hosting extra agents on the same server adds no extra server cost.
         </p>
 
         <div class="host-layout">
@@ -9166,7 +9230,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="cost-modal-head">
             <div>
               <h3 class="cost-modal-title" id="cost-modal-title">Cloud &amp; paid-tier cost estimator</h3>
-              <p class="cost-modal-sub">Compare $0.00/mo free tiers against paid RAM upgrades and co-hosted agent counts.</p>
+              <p class="cost-modal-sub">Compare $0/mo free tiers against paid RAM upgrades and co-hosted agent counts.</p>
             </div>
             <button type="button" class="copy-btn" id="close-cost-modal-btn">Close</button>
           </div>
@@ -9262,9 +9326,9 @@ https://&lt;your-cloud-host&gt;/mcp
       <section class="band band-canvas section-pad reveal-band" id="blueprints-section" aria-labelledby="blueprints-heading">
         <div class="bp-head-row">
           <div class="bp-head-copy">
-            <h2 id="blueprints-heading">Import a multi-agent department desk onto one $0.00/mo VM</h2>
+            <h2 id="blueprints-heading">Import a multi-agent department desk onto one $0/mo VM</h2>
             <p class="section-lead">
-              Co-host 2 to 3 coordinated agents on the same server at $0.00/mo extra. Download a SHA-256 verified .liftoff.json bundle with zero embedded secrets, or export your own desk to share.
+              Co-host 2 to 3 coordinated agents on a single server. Download a SHA-256 verified .liftoff.json bundle with zero embedded secrets, or export your own desk to share.
             </p>
           </div>
           <a class="inline-doc-link" href={`${base}/blueprints-and-day2-ops/`}>Blueprints &amp; daily controls guide</a>
@@ -9291,7 +9355,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 >
                   <span class="bp-card-top">
                     <span class="bp-card-cat">{bp.category}</span>
-                    <span>{bp.agents.length} agents &middot; $0.00/mo VM</span>
+                    <span>{bp.agents.length} agents &middot; 1 shared VM</span>
                   </span>
                   <span class="bp-card-title">{bp.title}</span>
                   <span class="bp-card-tagline">{bp.tagline}</span>
@@ -9306,7 +9370,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <div class="bp-insp-title-wrap">
                   <h3 class="bp-insp-title" id="bp-active-title">{shareableBlueprints[0]!.title}</h3>
                   <span class="bp-insp-sub">
-                    Co-hosted on 1 VM ($0.00/mo) &middot; <span id="bp-active-quiet">{shareableBlueprints[0]!.quietLabel}</span>
+                    Co-hosted on 1 VM ($0/mo) &middot; <span id="bp-active-quiet">{shareableBlueprints[0]!.quietLabel}</span>
                   </span>
                 </div>
                 <a
@@ -9507,7 +9571,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <div class="iso-layer-specs">
                   <div class="iso-spec-row">
                     <span class="iso-spec-key">Compute guard</span>
-                    <span class="iso-spec-val">$0.00/mo free-tier failsafe</span>
+                    <span class="iso-spec-val">$0/mo free-tier failsafe</span>
                   </div>
                   <div class="iso-spec-row">
                     <span class="iso-spec-key">Secrets</span>
@@ -10154,7 +10218,7 @@ https://&lt;your-cloud-host&gt;/mcp
               aria-selected="true"
               data-rd-title="Drive setup, SKILL.md installs, and daily ops from your AI harness"
               data-rd-body="Paste any prompt on this page into Claude Code, Codex, Gemini CLI, Copilot, Cursor, or Antigravity to preview and deploy. Running liftoff skills add <owner/repo> scans third-party SKILL.md bundles for prompt injection and secret exfiltration before installing."
-              data-rd-prompt="Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0.00/mo free-tier VM."
+              data-rd-prompt="Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0/mo VM."
             >
               <span class="readiness-tab-title">AI Harness &amp; SKILL.md</span>
               <span class="readiness-tab-sub">liftoff skills add + scanner</span>
@@ -10164,11 +10228,11 @@ https://&lt;your-cloud-host&gt;/mcp
               class="readiness-tab"
               role="tab"
               aria-selected="false"
-              data-rd-title="Run 24/7 with $0.00/mo in AI API token bills"
+              data-rd-title="Run 24/7 with zero AI API token bills"
               data-rd-body="By default, buildSubscriptionSafeEnv strips ANTHROPIC_API_KEY and OPENAI_API_KEY so scheduled runs use your flat-rate subscription seats (with 2 to 4+ account 429 bounce-back) or free local Ollama weights. SQLite step_cache hashes inbound items with SHA-256 so unchanged records consume zero prompt work."
               data-rd-prompt="Check my LiftOff subscription seat status, configure a backup 429 failover seat, and confirm paid API key billing is disabled."
             >
-              <span class="readiness-tab-title">$0.00 AI Token Billing</span>
+              <span class="readiness-tab-title">Zero AI Token Billing</span>
               <span class="readiness-tab-sub">Subscription &amp; open-weight seats</span>
             </button>
             <button
@@ -10177,7 +10241,7 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-rd-title="Hard pre-provision guard against surprise cloud or SQL bills"
-              data-rd-body="Every cloud provisioner checks your selected SKU against free-tier limits first and halts unless you pass --allow-paid. Co-hosting extra agents on the same VM adds $0.00/mo, and read-only BigQuery enforces a 1 GiB maximumBytesBilled cap per query."
+              data-rd-body="Every cloud provisioner checks your selected SKU against free-tier limits first and halts unless you pass --allow-paid. Co-hosting extra agents on the same VM adds $0/mo, and read-only BigQuery enforces a 1 GiB maximumBytesBilled cap per query."
               data-rd-prompt="Show my current monthly cloud server cost across all co-hosted agents and alert me before any paid VM resize."
             >
               <span class="readiness-tab-title">Free-Tier Spend Failsafe</span>
@@ -10209,7 +10273,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <span class="deploy-pane-label">Ask in your AI harness</span>
                 <button type="button" class="copy-btn copy-btn-primary" id="copy-readiness-prompt-btn">Copy prompt</button>
               </div>
-              <pre class="cmd-surface" id="readiness-prompt-code">Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0.00/mo free-tier VM.</pre>
+              <pre class="cmd-surface" id="readiness-prompt-code">Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0/mo VM.</pre>
               <div class="copy-status" id="copy-readiness-status" aria-live="polite"></div>
             </div>
           </div>
@@ -10235,12 +10299,12 @@ https://&lt;your-cloud-host&gt;/mcp
       <section class="band closer-band reveal-band" id="launch-closer-section" aria-labelledby="closer-heading">
         <div class="closer-split">
           <div class="closer-copy-cell">
-            <h2 id="closer-heading">Start with a read-only preview on a $0.00/mo cloud VM</h2>
+            <h2 id="closer-heading">Start with a read-only preview on a $0/mo cloud VM</h2>
             <p class="closer-lead">
               MIT-licensed and self-hosted on infrastructure you own. Connect your stack, verify findings in read-only mode, and run 24/7 with zero API token bills.
             </p>
             <div class="cta-row">
-              <a class="btn btn-primary" id="closer-deploy-btn" href="#deploy-section">Choose your $0/mo cloud</a>
+              <a class="btn btn-primary" id="closer-deploy-btn" href="#deploy-section">Choose your cloud host</a>
               <a
                 class="btn btn-secondary"
                 id="closer-blueprint-dl"
@@ -10263,7 +10327,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   aria-selected="true"
                   aria-controls="closer-cmd-code"
                   data-copy-label="Copy prompt"
-                  data-cmd="Install @tntgrowth/liftoff, run a safe read-only preview on my workflow, and deploy to a $0.00/mo cloud VM."
+                  data-cmd="Install @tntgrowth/liftoff, run a safe read-only preview on my workflow, and deploy to a $0/mo cloud VM."
                 >
                   AI Prompt
                 </button>
@@ -10282,9 +10346,9 @@ https://&lt;your-cloud-host&gt;/mcp
               </div>
               <button type="button" class="copy-btn copy-btn-primary" id="copy-closer-btn" data-copy-label="Copy prompt">Copy prompt</button>
             </div>
-            <pre class="cmd-surface" id="closer-cmd-code">Install @tntgrowth/liftoff, run a safe read-only preview on my workflow, and deploy to a $0.00/mo cloud VM.</pre>
+            <pre class="cmd-surface" id="closer-cmd-code">Install @tntgrowth/liftoff, run a safe read-only preview on my workflow, and deploy to a $0/mo cloud VM.</pre>
             <div class="copy-status" id="copy-closer-status" aria-live="polite"></div>
-            <p class="closer-meta">0 API token bills &middot; /run RAM secret vault &middot; Node, Python, Go &amp; Rust</p>
+            <p class="closer-meta">Subscription-safe env &middot; /run RAM secret vault &middot; Node, Python, Go &amp; Rust</p>
           </div>
         </div>
       </section>
@@ -10718,7 +10782,7 @@ https://&lt;your-cloud-host&gt;/mcp
             (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
           const TELEMETRY_GLYPHS = "0123456789ABCDEF/<>[]+$#";
           const accentPhrases = [
-            "$0.00/mo,",
+            "$0/mo,",
           ];
           const decodePhrases = [
             "Zero API token bills.",
@@ -10726,7 +10790,7 @@ https://&lt;your-cloud-host&gt;/mcp
             "query live context",
             "laptop cron jobs",
             "in one command",
-            "$0.00/mo,",
+            "$0/mo,",
             "department desk",
             "persistent memory",
             "429 usage caps",
@@ -10734,7 +10798,7 @@ https://&lt;your-cloud-host&gt;/mcp
             "security review",
             "zero-token billing,",
             "architecture specs",
-            "$0.00/mo cloud VM",
+            "$0/mo cloud VM",
           ];
 
           function runTelemetryLockOn(heading, masks) {
@@ -10845,8 +10909,33 @@ https://&lt;your-cloud-host&gt;/mcp
               const isAccent = accentStart !== -1 && wordStart >= accentStart && wordEnd <= accentEnd;
               const isDecode = decodeStart !== -1 && wordStart >= decodeStart && wordEnd <= decodeEnd;
               const mask = document.createElement("span");
-              mask.className = "hw-mask";
+              mask.className = isAccent ? "hw-mask hw-mask-marker" : "hw-mask";
               mask.style.zIndex = String((words.length - wIdx) * 2);
+              if (isAccent) {
+                mask.style.isolation = "isolate";
+                const svgNs = "http://www.w3.org/2000/svg";
+                const markerSvg = document.createElementNS(svgNs, "svg");
+                markerSvg.setAttribute("class", "chisel-marker-svg");
+                markerSvg.setAttribute("viewBox", "0 0 220 32");
+                markerSvg.setAttribute("preserveAspectRatio", "none");
+                markerSvg.setAttribute("aria-hidden", "true");
+                const fillPath = document.createElementNS(svgNs, "path");
+                fillPath.setAttribute("class", "chisel-pass-fill");
+                fillPath.setAttribute(
+                  "d",
+                  "M 6 3.2 Q 110 1.8 211 2.9 Q 218.5 4.2 219.2 16.5 Q 219.6 27.2 212.5 29.4 Q 112 30.2 7.5 29.5 Q 1.2 28.4 1.6 17.5 Q 1.9 5.2 6 3.2 Z"
+                );
+                const edgePath = document.createElementNS(svgNs, "path");
+                edgePath.setAttribute("class", "chisel-pass-edge");
+                edgePath.setAttribute("pathLength", "1");
+                edgePath.setAttribute("d", "M 5 28.4 Q 112 29.3 212 28.1");
+                const featherGroup = document.createElementNS(svgNs, "g");
+                featherGroup.setAttribute("mask", "url(#hero-chisel-feather)");
+                featherGroup.appendChild(fillPath);
+                featherGroup.appendChild(edgePath);
+                markerSvg.appendChild(featherGroup);
+                mask.appendChild(markerSvg);
+              }
               const inner = document.createElement("span");
               inner.className = isAccent ? "hw-word hw-word-accent" : "hw-word";
               inner.setAttribute("data-orig", word);
@@ -12467,7 +12556,7 @@ https://&lt;your-cloud-host&gt;/mcp
             const fullPrompt =
               (tier.usd > 0
                 ? `Install @tntgrowth/liftoff and deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} (${tier.sku}, ${usdStr} total server bill) and confirm before provisioning.`
-                : `Install @tntgrowth/liftoff and deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} on the $0.00/mo tier (${tier.note}) and alert me before any paid upgrade.`) +
+                : `Install @tntgrowth/liftoff and deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} on the $0/mo tier (${tier.note}) and alert me before any paid upgrade.`) +
               modelPromptSuffix;
             if (hostCmd) {
               hostCmd.textContent = fullCmd;

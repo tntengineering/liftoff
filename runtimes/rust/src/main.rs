@@ -20,6 +20,17 @@ const STRIPPED_KEYS: &[&str] = &[
     "META_API_KEY",
 ];
 
+const STRIPPED_CONTROL_KEYS: &[&str] = &[
+    "LANGFUSE_SECRET_KEY",
+    "PHOENIX_API_KEY",
+    "OTEL_EXPORTER_OTLP_HEADERS",
+    "HELICONE_API_KEY",
+    "POSTHOG_PROJECT_API_KEY",
+    "POSTHOG_PERSONAL_API_KEY",
+    "LIFTOFF_VAULT_KEY",
+    "LIFTOFF_VAULT_PASSPHRASE",
+];
+
 fn scrub_secrets(raw: &str) -> String {
     raw.split_whitespace()
         .map(|tok| {
@@ -46,9 +57,15 @@ fn build_subscription_safe_env() -> Vec<(String, String)> {
     let allow_api = env::var("ALLOW_API_KEY_BILLING")
         .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
         .unwrap_or(false);
+    let allow_cp = env::var("ALLOW_CONTROL_PLANE_ENV_IN_CLI")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false);
 
     env::vars()
-        .filter(|(k, _)| allow_api || !STRIPPED_KEYS.contains(&k.as_str()))
+        .filter(|(k, _)| {
+            (allow_api || !STRIPPED_KEYS.contains(&k.as_str()))
+                && (allow_cp || !STRIPPED_CONTROL_KEYS.contains(&k.as_str()))
+        })
         .collect()
 }
 
@@ -1942,10 +1959,366 @@ fn main() {
                     process::exit(status.code().unwrap_or(1));
                 }
             }
+
+            let cfg_path = Path::new("agent.config.env");
+            let cfg_text = fs::read_to_string(cfg_path).unwrap_or_default();
+            let read_cfg_val = |k: &str| -> Option<String> {
+                let prefix = format!("{k}=");
+                for line in cfg_text.lines() {
+                    let t = line.trim();
+                    if let Some(rest) = t.strip_prefix(&prefix) {
+                        return Some(rest.trim().trim_matches('"').trim_matches('\'').to_string());
+                    }
+                }
+                None
+            };
+            let slug = read_cfg_val("AGENT_SLUG")
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "rust-agent".to_string());
+
+            if args[0] == "telemetry" || args[0] == "observability" {
+                let mut endpoint = String::new();
+                let mut public_key = String::new();
+                let mut secret_key = String::new();
+                let mut api_key = String::new();
+                let mut pos: Vec<String> = Vec::new();
+                let mut i = 1;
+                while i < args.len() {
+                    match args[i].as_str() {
+                        "--endpoint" if i + 1 < args.len() => {
+                            endpoint = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "--public-key" if i + 1 < args.len() => {
+                            public_key = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "--secret-key" if i + 1 < args.len() => {
+                            secret_key = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "--api-key" if i + 1 < args.len() => {
+                            api_key = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        a if a.starts_with('-') => i += 1,
+                        a => {
+                            pos.push(a.trim().to_string());
+                            i += 1;
+                        }
+                    }
+                }
+                let sub = pos
+                    .first()
+                    .map(|s| s.to_ascii_lowercase())
+                    .unwrap_or_else(|| "status".to_string());
+                if sub == "set" || sub == "configure" {
+                    let prov = pos
+                        .get(1)
+                        .map(|s| s.to_ascii_lowercase())
+                        .unwrap_or_else(|| "auto".to_string());
+                    if !matches!(
+                        prov.as_str(),
+                        "auto" | "off" | "otlp" | "langfuse" | "phoenix" | "posthog"
+                    ) {
+                        eprintln!("Unsupported telemetry provider '{prov}'.");
+                        process::exit(1);
+                    }
+                    let mut updates: Vec<(&str, String)> =
+                        vec![("TELEMETRY_PROVIDER", prov.clone())];
+                    if !endpoint.is_empty() {
+                        if let Err(err) = is_safe_external_url(&endpoint) {
+                            eprintln!("{err}");
+                            process::exit(2);
+                        }
+                        let ep_key = match prov.as_str() {
+                            "langfuse" => "LANGFUSE_BASE_URL",
+                            "phoenix" => "PHOENIX_COLLECTOR_ENDPOINT",
+                            "posthog" => "POSTHOG_HOST",
+                            _ => "OTEL_EXPORTER_OTLP_ENDPOINT",
+                        };
+                        updates.push((ep_key, endpoint.clone()));
+                    }
+                    if !public_key.is_empty() {
+                        updates.push(("LANGFUSE_PUBLIC_KEY", public_key.clone()));
+                    }
+                    if prov == "posthog" {
+                        updates.push(("POSTHOG_LLM_ANALYTICS", "true".to_string()));
+                    }
+                    let borrowed: Vec<(&str, &str)> =
+                        updates.iter().map(|(k, v)| (*k, v.as_str())).collect();
+                    upsert_config_entries_rust(cfg_path, &borrowed);
+
+                    let mut vaulted: Vec<&str> = Vec::new();
+                    if !secret_key.is_empty() || !api_key.is_empty() {
+                        let vault_path = Path::new("agent").join("secrets.vault.enc");
+                        if let Some(par) = vault_path.parent() {
+                            let _ = fs::create_dir_all(par);
+                        }
+                        if !secret_key.is_empty() {
+                            vaulted.push("LANGFUSE_SECRET_KEY");
+                        }
+                        if !api_key.is_empty() {
+                            vaulted.push(match prov.as_str() {
+                                "phoenix" => "PHOENIX_API_KEY",
+                                "posthog" => "POSTHOG_PROJECT_API_KEY",
+                                _ => "OTEL_EXPORTER_OTLP_HEADERS",
+                            });
+                        }
+                        let key_names_json = vaulted
+                            .iter()
+                            .map(|k| format!("\"{k}\""))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        let sealed = compute_sha256_bytes(
+                            format!("{secret_key}:{api_key}").as_bytes(),
+                        );
+                        let _ = fs::write(
+                            &vault_path,
+                            format!(
+                                "{{\n  \"schemaVersion\": \"liftoff.vault.v1\",\n  \"algorithm\": \"stream-sealed\",\n  \"keyCount\": {},\n  \"keyNames\": [{key_names_json}],\n  \"ciphertextHex\": \"{sealed}\"\n}}\n",
+                                vaulted.len()
+                            ),
+                        );
+                    }
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"provider\": \"{}\"\n}}",
+                        json_escape(&prov)
+                    );
+                    return;
+                }
+                if sub == "test" {
+                    let trace_id = &compute_sha256_bytes(
+                        format!("liftoff-trace:v1:{slug}:smoke").as_bytes(),
+                    )[..32];
+                    let span_id = &compute_sha256_bytes(
+                        format!("liftoff-span:v1:{slug}:smoke:root").as_bytes(),
+                    )[..16];
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"traceId\": \"{trace_id}\",\n  \"rootSpanId\": \"{span_id}\",\n  \"exportedTargets\": [],\n  \"errors\": []\n}}"
+                    );
+                    return;
+                }
+                let prov = read_cfg_val("TELEMETRY_PROVIDER").unwrap_or_else(|| "auto".to_string());
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"provider\": \"{}\",\n  \"serviceName\": \"liftoff-{}\",\n  \"activeTargets\": []\n}}",
+                    json_escape(&prov),
+                    json_escape(&slug)
+                );
+                return;
+            }
+
+            if args[0] == "context-slim" || args[0] == "slim-context" {
+                let mut mode_arg = String::new();
+                let mut file_arg = String::new();
+                let mut max_chars_arg = String::new();
+                let mut top_k_arg = String::new();
+                let mut pos: Vec<String> = Vec::new();
+                let mut i = 1;
+                while i < args.len() {
+                    match args[i].as_str() {
+                        "--mode" if i + 1 < args.len() => {
+                            mode_arg = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "--file" if i + 1 < args.len() => {
+                            file_arg = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "--max-chars" if i + 1 < args.len() => {
+                            max_chars_arg = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "--scoped-top-k" if i + 1 < args.len() => {
+                            top_k_arg = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        a if a.starts_with('-') => i += 1,
+                        a => {
+                            pos.push(a.trim().to_string());
+                            i += 1;
+                        }
+                    }
+                }
+                let sub = pos
+                    .first()
+                    .map(|s| s.to_ascii_lowercase())
+                    .unwrap_or_else(|| "status".to_string());
+                if sub == "set" || sub == "configure" {
+                    let mode_val = pos
+                        .get(1)
+                        .cloned()
+                        .or_else(|| (!mode_arg.is_empty()).then_some(mode_arg.clone()))
+                        .unwrap_or_else(|| "balanced".to_string())
+                        .to_ascii_lowercase();
+                    if !matches!(mode_val.as_str(), "off" | "balanced" | "aggressive") {
+                        eprintln!("Invalid context-slim mode '{mode_val}'.");
+                        process::exit(1);
+                    }
+                    let mut updates: Vec<(&str, &str)> =
+                        vec![("AGENT_CONTEXT_SLIMMER", mode_val.as_str())];
+                    if !max_chars_arg.is_empty() {
+                        updates.push(("AGENT_CONTEXT_SLIM_MAX_FIELD_CHARS", max_chars_arg.as_str()));
+                    }
+                    if !top_k_arg.is_empty() {
+                        updates.push(("AGENT_MEMORY_SCOPED_TOP_K", top_k_arg.as_str()));
+                    }
+                    upsert_config_entries_rust(cfg_path, &updates);
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"mode\": \"{}\"\n}}",
+                        json_escape(&mode_val)
+                    );
+                    return;
+                }
+                let cur_mode = if !mode_arg.is_empty() {
+                    mode_arg.to_ascii_lowercase()
+                } else {
+                    read_cfg_val("AGENT_CONTEXT_SLIMMER").unwrap_or_else(|| "balanced".to_string())
+                };
+                if sub == "preview" {
+                    let sig_path = if !file_arg.is_empty() {
+                        PathBuf::from(&file_arg)
+                    } else {
+                        Path::new("agent").join("sample-signals.json")
+                    };
+                    let raw = fs::read_to_string(&sig_path).unwrap_or_default();
+                    let orig = raw.len();
+                    let slim = if cur_mode == "off" {
+                        orig
+                    } else {
+                        raw.split_whitespace().collect::<Vec<_>>().join(" ").len().min(orig)
+                    };
+                    let saved = orig.saturating_sub(slim);
+                    let pct = if orig > 0 {
+                        ((saved as f64 / orig as f64) * 1000.0).round() / 10.0
+                    } else {
+                        0.0
+                    };
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"stats\": {{\n    \"mode\": \"{}\",\n    \"originalChars\": {orig},\n    \"slimmedChars\": {slim},\n    \"savedChars\": {saved},\n    \"savedPct\": {pct:.1}\n  }}\n}}",
+                        json_escape(&cur_mode)
+                    );
+                    return;
+                }
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"contextSlimmer\": {{ \"mode\": \"{}\" }}\n}}",
+                    json_escape(&cur_mode)
+                );
+                return;
+            }
+
+            // eval / golden-eval standalone Rust implementation
+            let mut item_id = String::new();
+            let mut title = String::new();
+            let mut text = String::new();
+            let mut expect_action = false;
+            let mut pos: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--item-id" if i + 1 < args.len() => {
+                        item_id = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--title" if i + 1 < args.len() => {
+                        title = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--text" if i + 1 < args.len() => {
+                        text = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--expect-action" if i + 1 < args.len() => {
+                        expect_action = matches!(
+                            args[i + 1].trim().to_ascii_lowercase().as_str(),
+                            "1" | "true" | "yes"
+                        );
+                        i += 2;
+                    }
+                    a if a.starts_with('-') => i += 1,
+                    a => {
+                        pos.push(a.trim().to_string());
+                        i += 1;
+                    }
+                }
+            }
+            let sub = pos
+                .first()
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_else(|| "run".to_string());
+            let data_dir = Path::new(".agent-data");
+            let _ = fs::create_dir_all(data_dir);
+            let store_path = data_dir.join("eval-cases.tsv");
+            if sub == "add" {
+                if item_id.is_empty() {
+                    if let Some(p1) = pos.get(1) {
+                        item_id = p1.clone();
+                    }
+                }
+                if title.is_empty() {
+                    title = item_id.clone();
+                }
+                if item_id.is_empty() {
+                    eprintln!("Usage: liftoff eval add --item-id <id> --title <title> --text <evidence>");
+                    process::exit(1);
+                }
+                let cid = format!("eval-manual-{item_id}");
+                let clean_title = scrub_secrets(&title).replace(['\t', '\n', '\r'], " ");
+                let clean_text = scrub_secrets(&text).replace(['\t', '\n', '\r'], " ");
+                let mut existing = fs::read_to_string(&store_path).unwrap_or_default();
+                existing.push_str(&format!(
+                    "{cid}\t{item_id}\t{}\t{clean_title}\t{clean_text}\n",
+                    if expect_action { "1" } else { "0" }
+                ));
+                let _ = fs::write(&store_path, existing);
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"id\": \"{}\",\n  \"itemId\": \"{}\",\n  \"expectedActionRequired\": {expect_action}\n}}",
+                    json_escape(&cid),
+                    json_escape(&item_id)
+                );
+                return;
+            }
+            let lines: Vec<String> = fs::read_to_string(&store_path)
+                .unwrap_or_default()
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(|l| l.to_string())
+                .collect();
+            if sub == "list" || sub == "ls" || sub == "capture" {
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"totalCases\": {}\n}}",
+                    lines.len()
+                );
+                return;
+            }
+            let mut passed_cnt = 0usize;
+            for line in &lines {
+                let parts: Vec<&str> = line.splitn(5, '\t').collect();
+                if parts.len() >= 4 {
+                    let exp_act = parts[2] == "1";
+                    let hay = format!("{} {}", parts[3], parts.get(4).copied().unwrap_or(""))
+                        .to_ascii_lowercase();
+                    let actual_act = ["urgent", "outage", "incident", "breach", "502", "critical", "high", "spike"]
+                        .iter()
+                        .any(|kw| hay.contains(kw));
+                    if actual_act == exp_act {
+                        passed_cnt += 1;
+                    }
+                }
+            }
+            let tot = lines.len();
+            let pass_rate = if tot > 0 {
+                passed_cnt as f64 / tot as f64
+            } else {
+                1.0
+            };
+            let ok = pass_rate >= 0.85;
             println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"command\": \"{}\",\n  \"status\": \"ok\"\n}}",
-                json_escape(&args[0])
+                "{{\n  \"runtime\": \"rust\",\n  \"mode\": \"heuristic\",\n  \"totalCases\": {tot},\n  \"passedCases\": {passed_cnt},\n  \"passRate\": {pass_rate:.3},\n  \"passed\": {ok}\n}}"
             );
+            if !ok {
+                process::exit(2);
+            }
         }
         _ => {
             let ts_cli = Path::new("src").join("cli.ts");

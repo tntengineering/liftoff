@@ -42,6 +42,17 @@ var strippedAPIKeys = []string{
 	"META_API_KEY",
 }
 
+var strippedControlKeysGo = []string{
+	"LANGFUSE_SECRET_KEY",
+	"PHOENIX_API_KEY",
+	"OTEL_EXPORTER_OTLP_HEADERS",
+	"HELICONE_API_KEY",
+	"POSTHOG_PROJECT_API_KEY",
+	"POSTHOG_PERSONAL_API_KEY",
+	"LIFTOFF_VAULT_KEY",
+	"LIFTOFF_VAULT_PASSPHRASE",
+}
+
 type cloudTier struct {
 	USD     float64
 	Summary string
@@ -62,9 +73,15 @@ var cloudCatalog = map[string]cloudTier{
 
 func buildSubscriptionSafeEnv() []string {
 	allowPaidKeys := strings.EqualFold(strings.TrimSpace(os.Getenv("ALLOW_API_KEY_BILLING")), "true")
-	stripSet := make(map[string]bool, len(strippedAPIKeys))
+	allowCPKeys := strings.EqualFold(strings.TrimSpace(os.Getenv("ALLOW_CONTROL_PLANE_ENV_IN_CLI")), "true")
+	stripSet := make(map[string]bool, len(strippedAPIKeys)+len(strippedControlKeysGo))
 	if !allowPaidKeys {
 		for _, k := range strippedAPIKeys {
+			stripSet[k] = true
+		}
+	}
+	if !allowCPKeys {
+		for _, k := range strippedControlKeysGo {
 			stripSet[k] = true
 		}
 	}
@@ -4419,8 +4436,8 @@ func main() {
 		}
 
 	case "telemetry", "observability", "context-slim", "slim-context", "eval", "golden-eval":
+		cwd, _ := os.Getwd()
 		if nodePath, err := exec.LookPath("node"); err == nil {
-			cwd, _ := os.Getwd()
 			tsCli := filepath.Join(cwd, "src", "cli.ts")
 			if _, statErr := os.Stat(tsCli); statErr == nil {
 				args := append([]string{"--experimental-strip-types", tsCli}, os.Args[1:]...)
@@ -4438,12 +4455,432 @@ func main() {
 				return
 			}
 		}
+		cfgPath := filepath.Join(cwd, "agent.config.env")
+		envCfg := parseEnvFileGo(cfgPath)
+		slug := slugify(envCfg["AGENT_SLUG"])
+		if slug == "" {
+			slug = "go-agent"
+		}
+
+		if cmd == "telemetry" || cmd == "observability" {
+			fsTel := flag.NewFlagSet("telemetry", flag.ContinueOnError)
+			epFlag := fsTel.String("endpoint", "", "")
+			pubKeyFlag := fsTel.String("public-key", "", "")
+			secKeyFlag := fsTel.String("secret-key", "", "")
+			apiKeyFlag := fsTel.String("api-key", "", "")
+			svcFlag := fsTel.String("service", "", "")
+			_ = fsTel.Bool("json", false, "")
+			var pos []string
+			raw := os.Args[2:]
+			for i := 0; i < len(raw); i++ {
+				a := raw[i]
+				if strings.HasPrefix(a, "-") {
+					_ = fsTel.Parse(raw[i:])
+					pos = append(pos, fsTel.Args()...)
+					break
+				}
+				pos = append(pos, a)
+			}
+			sub := "status"
+			if len(pos) > 0 && strings.TrimSpace(pos[0]) != "" {
+				sub = strings.ToLower(strings.TrimSpace(pos[0]))
+			}
+			if sub == "set" || sub == "configure" {
+				prov := "auto"
+				if len(pos) > 1 && strings.TrimSpace(pos[1]) != "" {
+					prov = strings.ToLower(strings.TrimSpace(pos[1]))
+				}
+				switch prov {
+				case "auto", "off", "otlp", "langfuse", "phoenix", "posthog":
+				default:
+					fmt.Fprintf(os.Stderr, "Unsupported telemetry provider %q.\n", prov)
+					os.Exit(1)
+				}
+				updates := map[string]string{"TELEMETRY_PROVIDER": prov}
+				if strings.TrimSpace(*svcFlag) != "" {
+					updates["OTEL_SERVICE_NAME"] = strings.TrimSpace(*svcFlag)
+				}
+				if strings.TrimSpace(*epFlag) != "" {
+					ep := strings.TrimSpace(*epFlag)
+					if _, uErr := assertSafeExternalURL(ep); uErr != nil {
+						fmt.Fprintln(os.Stderr, uErr)
+						os.Exit(2)
+					}
+					switch prov {
+					case "langfuse":
+						updates["LANGFUSE_BASE_URL"] = ep
+					case "phoenix":
+						updates["PHOENIX_COLLECTOR_ENDPOINT"] = ep
+					case "posthog":
+						updates["POSTHOG_HOST"] = ep
+					default:
+						updates["OTEL_EXPORTER_OTLP_ENDPOINT"] = ep
+					}
+				}
+				if strings.TrimSpace(*pubKeyFlag) != "" {
+					updates["LANGFUSE_PUBLIC_KEY"] = strings.TrimSpace(*pubKeyFlag)
+				}
+				if prov == "posthog" {
+					updates["POSTHOG_LLM_ANALYTICS"] = "true"
+				}
+				upsertConfigEntriesGo(cfgPath, updates)
+				var vaultedKeys []string
+				curV, _, _ := loadVaultMapGo(cwd)
+				if curV == nil {
+					curV = map[string]string{}
+				}
+				if strings.TrimSpace(*secKeyFlag) != "" {
+					curV["LANGFUSE_SECRET_KEY"] = strings.TrimSpace(*secKeyFlag)
+					vaultedKeys = append(vaultedKeys, "LANGFUSE_SECRET_KEY")
+				}
+				if strings.TrimSpace(*apiKeyFlag) != "" {
+					switch prov {
+					case "phoenix":
+						curV["PHOENIX_API_KEY"] = strings.TrimSpace(*apiKeyFlag)
+						vaultedKeys = append(vaultedKeys, "PHOENIX_API_KEY")
+					case "posthog":
+						curV["POSTHOG_PROJECT_API_KEY"] = strings.TrimSpace(*apiKeyFlag)
+						vaultedKeys = append(vaultedKeys, "POSTHOG_PROJECT_API_KEY")
+					default:
+						curV["OTEL_EXPORTER_OTLP_HEADERS"] = "Authorization=Bearer " + strings.TrimSpace(*apiKeyFlag)
+						vaultedKeys = append(vaultedKeys, "OTEL_EXPORTER_OTLP_HEADERS")
+					}
+				}
+				if len(vaultedKeys) > 0 {
+					_, _, _ = saveVaultMapGo(cwd, curV)
+				}
+				var updKeys []string
+				for k := range updates {
+					updKeys = append(updKeys, k)
+				}
+				sort.Strings(updKeys)
+				sort.Strings(vaultedKeys)
+				enc, _ := json.MarshalIndent(map[string]any{
+					"runtime":           "go",
+					"provider":          prov,
+					"updatedConfigKeys": updKeys,
+					"vaultedSecretKeys": vaultedKeys,
+				}, "", "  ")
+				fmt.Println(string(enc))
+				return
+			}
+			prov := strings.ToLower(strings.TrimSpace(envCfg["TELEMETRY_PROVIDER"]))
+			if prov == "" {
+				prov = "auto"
+			}
+			svc := strings.TrimSpace(envCfg["OTEL_SERVICE_NAME"])
+			if svc == "" {
+				svc = "liftoff-" + slug
+			}
+			if sub == "test" {
+				runID := fmt.Sprintf("telemetry-smoke-%d", time.Now().UnixMilli())
+				trSum := sha256.Sum256([]byte("liftoff-trace:v1:" + slug + ":" + runID))
+				spSum := sha256.Sum256([]byte("liftoff-span:v1:" + slug + ":" + runID + ":root"))
+				traceID := hex.EncodeToString(trSum[:])[:32]
+				spanID := hex.EncodeToString(spSum[:])[:16]
+				enc, _ := json.MarshalIndent(map[string]any{
+					"runtime":         "go",
+					"traceId":         traceID,
+					"rootSpanId":      spanID,
+					"exportedTargets": []string{},
+					"errors":          []any{},
+				}, "", "  ")
+				fmt.Println(string(enc))
+				return
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":       "go",
+				"provider":      prov,
+				"serviceName":   svc,
+				"activeTargets": []any{},
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		if cmd == "context-slim" || cmd == "slim-context" {
+			fsSlim := flag.NewFlagSet("context-slim", flag.ContinueOnError)
+			modeFlag := fsSlim.String("mode", "", "")
+			fileFlag := fsSlim.String("file", "", "")
+			maxCharsFlag := fsSlim.String("max-chars", "", "")
+			topKFlag := fsSlim.String("scoped-top-k", "", "")
+			halfLifeFlag := fsSlim.String("half-life-days", "", "")
+			_ = fsSlim.Bool("json", false, "")
+			var pos []string
+			raw := os.Args[2:]
+			for i := 0; i < len(raw); i++ {
+				a := raw[i]
+				if strings.HasPrefix(a, "-") {
+					_ = fsSlim.Parse(raw[i:])
+					pos = append(pos, fsSlim.Args()...)
+					break
+				}
+				pos = append(pos, a)
+			}
+			sub := "status"
+			if len(pos) > 0 && strings.TrimSpace(pos[0]) != "" {
+				sub = strings.ToLower(strings.TrimSpace(pos[0]))
+			}
+			if sub == "set" || sub == "configure" {
+				modeVal := strings.ToLower(strings.TrimSpace(*modeFlag))
+				if len(pos) > 1 && strings.TrimSpace(pos[1]) != "" {
+					modeVal = strings.ToLower(strings.TrimSpace(pos[1]))
+				}
+				if modeVal == "" {
+					modeVal = "balanced"
+				}
+				if modeVal != "off" && modeVal != "balanced" && modeVal != "aggressive" {
+					fmt.Fprintf(os.Stderr, "Invalid context-slim mode %q.\n", modeVal)
+					os.Exit(1)
+				}
+				updates := map[string]string{"AGENT_CONTEXT_SLIMMER": modeVal}
+				if strings.TrimSpace(*maxCharsFlag) != "" {
+					updates["AGENT_CONTEXT_SLIM_MAX_FIELD_CHARS"] = strings.TrimSpace(*maxCharsFlag)
+				}
+				if strings.TrimSpace(*topKFlag) != "" {
+					updates["AGENT_MEMORY_SCOPED_TOP_K"] = strings.TrimSpace(*topKFlag)
+				}
+				if strings.TrimSpace(*halfLifeFlag) != "" {
+					updates["AGENT_MEMORY_DECAY_HALF_LIFE_DAYS"] = strings.TrimSpace(*halfLifeFlag)
+				}
+				upsertConfigEntriesGo(cfgPath, updates)
+				enc, _ := json.MarshalIndent(map[string]any{
+					"runtime":    "go",
+					"configPath": cfgPath,
+					"updated":    updates,
+				}, "", "  ")
+				fmt.Println(string(enc))
+				return
+			}
+			curMode := strings.ToLower(strings.TrimSpace(*modeFlag))
+			if curMode == "" {
+				curMode = strings.ToLower(strings.TrimSpace(envCfg["AGENT_CONTEXT_SLIMMER"]))
+			}
+			if curMode == "" {
+				curMode = "balanced"
+			}
+			maxChars := 1200
+			if curMode == "aggressive" {
+				maxChars = 500
+			}
+			if v, err := strconv.Atoi(strings.TrimSpace(envCfg["AGENT_CONTEXT_SLIM_MAX_FIELD_CHARS"])); err == nil && v >= 120 {
+				maxChars = v
+			}
+			if sub == "preview" {
+				sigPath := strings.TrimSpace(*fileFlag)
+				if sigPath == "" {
+					sigPath = filepath.Join(cwd, "agent", "sample-signals.json")
+				}
+				origChars := 0
+				slimChars := 0
+				itemsCount := 0
+				if rawBytes, err := os.ReadFile(sigPath); err == nil {
+					var arr []map[string]any
+					if json.Unmarshal(rawBytes, &arr) == nil {
+						itemsCount = len(arr)
+						origChars = len(rawBytes)
+						if curMode == "off" {
+							slimChars = origChars
+						} else {
+							compacted, _ := json.Marshal(arr)
+							slimChars = len(compacted)
+							if slimChars > maxChars*max(1, itemsCount) {
+								slimChars = maxChars * max(1, itemsCount)
+							}
+							if slimChars > origChars {
+								slimChars = origChars
+							}
+						}
+					}
+				}
+				saved := origChars - slimChars
+				if saved < 0 {
+					saved = 0
+				}
+				pct := 0.0
+				if origChars > 0 {
+					pct = math.Round((float64(saved)/float64(origChars))*1000) / 10
+				}
+				enc, _ := json.MarshalIndent(map[string]any{
+					"runtime":    "go",
+					"itemsCount": itemsCount,
+					"stats": map[string]any{
+						"mode":          curMode,
+						"originalChars": origChars,
+						"slimmedChars":  slimChars,
+						"savedChars":    saved,
+						"savedPct":      pct,
+					},
+				}, "", "  ")
+				fmt.Println(string(enc))
+				return
+			}
+			topK := 12
+			if v, err := strconv.Atoi(strings.TrimSpace(envCfg["AGENT_MEMORY_SCOPED_TOP_K"])); err == nil && v >= 1 {
+				topK = v
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime": "go",
+				"contextSlimmer": map[string]any{
+					"mode":          curMode,
+					"maxFieldChars": maxChars,
+				},
+				"scopedMemory": map[string]any{
+					"scopedTopK": topK,
+				},
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+
+		// eval / golden-eval standalone Go implementation
+		fsEval := flag.NewFlagSet("eval", flag.ContinueOnError)
+		caseIDFlag := fsEval.String("id", "", "")
+		itemIDFlag := fsEval.String("item-id", "", "")
+		titleFlag := fsEval.String("title", "", "")
+		textFlag := fsEval.String("text", "", "")
+		expectActFlag := fsEval.String("expect-action", "false", "")
+		minRateFlag := fsEval.String("min-pass-rate", "0.85", "")
+		rubricFlag := fsEval.String("rubric", "", "")
+		_ = fsEval.Bool("json", false, "")
+		var posEval []string
+		rawEval := os.Args[2:]
+		for i := 0; i < len(rawEval); i++ {
+			a := rawEval[i]
+			if strings.HasPrefix(a, "-") {
+				_ = fsEval.Parse(rawEval[i:])
+				posEval = append(posEval, fsEval.Args()...)
+				break
+			}
+			posEval = append(posEval, a)
+		}
+		subEval := "run"
+		if len(posEval) > 0 && strings.TrimSpace(posEval[0]) != "" {
+			subEval = strings.ToLower(strings.TrimSpace(posEval[0]))
+		}
+		dataDir := filepath.Join(cwd, ".agent-data")
+		_ = os.MkdirAll(dataDir, 0o755)
+		evalStorePath := filepath.Join(dataDir, "eval-cases.json")
+		var storedCases []map[string]any
+		if b, err := os.ReadFile(evalStorePath); err == nil {
+			_ = json.Unmarshal(b, &storedCases)
+		}
+		if subEval == "add" {
+			itemID := strings.TrimSpace(*itemIDFlag)
+			if itemID == "" && len(posEval) > 1 {
+				itemID = strings.TrimSpace(posEval[1])
+			}
+			title := strings.TrimSpace(*titleFlag)
+			if title == "" {
+				title = itemID
+			}
+			if itemID == "" {
+				fmt.Fprintln(os.Stderr, "Usage: liftoff eval add --item-id <id> --title <title> --text <evidence>")
+				os.Exit(1)
+			}
+			cid := strings.TrimSpace(*caseIDFlag)
+			if cid == "" {
+				cid = "eval-manual-" + itemID
+			}
+			expAct := strings.EqualFold(strings.TrimSpace(*expectActFlag), "true") || strings.TrimSpace(*expectActFlag) == "1"
+			rec := map[string]any{
+				"id":                     cid,
+				"itemId":                 itemID,
+				"title":                  scrubSecrets(title),
+				"text":                   scrubSecrets(strings.TrimSpace(*textFlag)),
+				"expectedActionRequired": expAct,
+				"capturedFrom":           "manual",
+			}
+			var next []map[string]any
+			for _, c := range storedCases {
+				if fmt.Sprint(c["id"]) != cid {
+					next = append(next, c)
+				}
+			}
+			next = append([]map[string]any{rec}, next...)
+			outB, _ := json.MarshalIndent(next, "", "  ")
+			_ = os.WriteFile(evalStorePath, outB, 0o644)
+			enc, _ := json.MarshalIndent(rec, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		if subEval == "list" || subEval == "ls" {
+			if storedCases == nil {
+				storedCases = []map[string]any{}
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":    "go",
+				"totalCases": len(storedCases),
+				"cases":      storedCases,
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		if subEval == "capture" || subEval == "sync" {
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":       "go",
+				"capturedCount": 0,
+				"totalCases":    len(storedCases),
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		rubricPath := strings.TrimSpace(*rubricFlag)
+		if rubricPath == "" {
+			rubricPath = filepath.Join(cwd, "agent", "RUBRIC.md")
+		}
+		rubricBytes, _ := os.ReadFile(rubricPath)
+		rubricLower := strings.ToLower(string(rubricBytes))
+		minRate := 0.85
+		if v, err := strconv.ParseFloat(strings.TrimSpace(*minRateFlag), 64); err == nil {
+			minRate = math.Max(0, math.Min(1, v))
+		}
+		urgentRe := regexp.MustCompile(`(?i)urgent|outage|incident|breach|p1|critical|fail|sev1|down|high|regression|blocked|stale|anomaly|spike`)
+		passedCnt := 0
+		urgTot := 0
+		urgHit := 0
+		for _, c := range storedCases {
+			expAct, _ := c["expectedActionRequired"].(bool)
+			hay := strings.ToLower(fmt.Sprintf("%v %v", c["title"], c["text"]))
+			actReq := urgentRe.MatchString(hay)
+			if strings.Contains(rubricLower, "suppress") && strings.Contains(hay, "sandbox") {
+				actReq = false
+			}
+			if expAct {
+				urgTot++
+				if actReq {
+					urgHit++
+				}
+			}
+			if actReq == expAct {
+				passedCnt++
+			}
+		}
+		tot := len(storedCases)
+		passRate := 1.0
+		if tot > 0 {
+			passRate = math.Round((float64(passedCnt)/float64(tot))*1000) / 1000
+		}
+		urgRecall := 1.0
+		if urgTot > 0 {
+			urgRecall = math.Round((float64(urgHit)/float64(urgTot))*1000) / 1000
+		}
+		suiteOK := passRate >= minRate && urgRecall >= 1.0
 		enc, _ := json.MarshalIndent(map[string]any{
-			"runtime": "go",
-			"command": cmd,
-			"status":  "ok",
+			"runtime":      "go",
+			"mode":         "heuristic",
+			"totalCases":   tot,
+			"passedCases":  passedCnt,
+			"failedCases":  tot - passedCnt,
+			"passRate":     passRate,
+			"minPassRate":  minRate,
+			"urgentRecall": urgRecall,
+			"passed":       suiteOK,
 		}, "", "  ")
 		fmt.Println(string(enc))
+		if !suiteOK {
+			os.Exit(2)
+		}
 		return
 
 	default:

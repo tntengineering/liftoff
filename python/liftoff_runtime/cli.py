@@ -168,6 +168,20 @@ CREATE TABLE IF NOT EXISTS security_audit_log (
   prev_hash TEXT NOT NULL,
   entry_hash TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS eval_cases (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  signal_json TEXT NOT NULL,
+  expected_action_required INTEGER NOT NULL DEFAULT 0,
+  expected_priority TEXT NOT NULL DEFAULT '',
+  expected_owner TEXT NOT NULL DEFAULT '',
+  captured_from TEXT NOT NULL DEFAULT 'manual',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 """
 
 
@@ -199,6 +213,19 @@ def build_subscription_safe_env(base_env: Optional[Dict[str, str]] = None) -> Di
     allow_api = env.get("ALLOW_API_KEY_BILLING", "false").strip().lower() in {"1", "true", "yes"}
     if not allow_api:
         for k in STRIPPED_API_KEYS:
+            env.pop(k, None)
+    allow_cp = env.get("ALLOW_CONTROL_PLANE_ENV_IN_CLI", "false").strip().lower() in {"1", "true", "yes"}
+    if not allow_cp:
+        for k in (
+            "LANGFUSE_SECRET_KEY",
+            "PHOENIX_API_KEY",
+            "OTEL_EXPORTER_OTLP_HEADERS",
+            "HELICONE_API_KEY",
+            "POSTHOG_PROJECT_API_KEY",
+            "POSTHOG_PERSONAL_API_KEY",
+            "LIFTOFF_VAULT_KEY",
+            "LIFTOFF_VAULT_PASSPHRASE",
+        ):
             env.pop(k, None)
     return env
 
@@ -3688,29 +3715,224 @@ def main(argv: Optional[List[str]] = None) -> int:
     return 1
 
 
+def _slim_json_node_py(val: Any) -> Tuple[Any, int]:
+    noisy = {
+        "avatar_url", "gravatar_id", "followers_url", "following_url",
+        "gists_url", "starred_url", "subscriptions_url", "organizations_url",
+        "repos_url", "events_url", "received_events_url", "node_id",
+        "profile_image_url", "icon_url", "thumb_64", "thumb_80", "thumb_360",
+        "__typename", "_links", "blocks",
+    }
+    if val is None or val == "":
+        return None, 1
+    if isinstance(val, list):
+        pruned = 0
+        out_list = []
+        for item in val[:40]:
+            cleaned, p = _slim_json_node_py(item)
+            pruned += p
+            if cleaned is not None:
+                out_list.append(cleaned)
+        if not out_list:
+            return None, pruned + 1
+        return out_list, pruned
+    if isinstance(val, dict):
+        pruned = 0
+        out_dict: Dict[str, Any] = {}
+        for k, v in val.items():
+            if k.lower() in noisy:
+                pruned += 1
+                continue
+            cleaned, p = _slim_json_node_py(v)
+            pruned += p
+            if cleaned is not None:
+                out_dict[k] = cleaned
+        if not out_dict:
+            return None, pruned + 1
+        return out_dict, pruned
+    return val, 0
+
+
+def _slim_text_py(raw_text: str, ev_id: str, max_chars: int) -> Tuple[str, int, int, int, int]:
+    pruned_json = 0
+    quotes = 0
+    deduped = 0
+    masked = 0
+    txt = raw_text.strip()
+    if (txt.startswith("{") and txt.endswith("}")) or (txt.startswith("[") and txt.endswith("]")):
+        try:
+            parsed = json.loads(txt)
+            cleaned, pruned_json = _slim_json_node_py(parsed)
+            txt = json.dumps(cleaned if cleaned is not None else {}, separators=(",", ":"))
+        except ValueError:
+            pass
+    else:
+        m = re.search(r"\r?\n(?:On [^\r\n]{6,160} wrote:\s*\r?\n|-{3,}\s*Original Message\s*-{3,})", txt, flags=re.I)
+        if m and m.start() > 24 and len(txt) - m.start() >= 80:
+            quotes += 1
+            txt = f"{txt[:m.start()].rstrip()}\n(quoted thread history omitted; full thread in SQLite ref #{ev_id})"
+        lines = txt.splitlines()
+        out_lines: List[str] = []
+        idx = 0
+        while idx < len(lines):
+            cur = lines[idx]
+            norm = re.sub(r"^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\s*", "", cur.strip())
+            rep = 1
+            while idx + rep < len(lines) and norm and re.sub(r"^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\s*", "", lines[idx + rep].strip()) == norm:
+                rep += 1
+            if rep >= 3:
+                deduped += rep - 1
+                out_lines.append(f"{cur.rstrip()} (repeated {rep}x)")
+            else:
+                out_lines.extend(lines[idx : idx + rep])
+            idx += rep
+        txt = "\n".join(out_lines)
+    if len(txt) > max_chars:
+        head_len = int(max_chars * 0.68)
+        tail_len = int(max_chars * 0.2)
+        omitted = len(txt) - head_len - tail_len
+        if omitted > 60:
+            masked = 1
+            txt = f"{txt[:head_len].rstrip()} ... (masked {omitted} chars; full evidence in SQLite ref #{ev_id}) ... {txt[-tail_len:].lstrip()}"
+    clean = scrub_secrets(txt)
+    if len(clean) >= len(raw_text):
+        return raw_text, 0, 0, 0, 0
+    return clean, pruned_json, quotes, deduped, masked
+
+
 def _cmd_telemetry_py(argv: List[str]) -> int:
     node_bin = shutil.which("node")
     local_cli = pathlib.Path.cwd() / "src" / "cli.ts"
     if node_bin and local_cli.exists():
         proc = subprocess.run([node_bin, "--experimental-strip-types", str(local_cli), "telemetry", *argv])
         return proc.returncode
-    sub = argv[0].strip().lower() if argv and not argv[0].startswith("-") else "status"
+
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("pos", nargs="*")
+    parser.add_argument("--endpoint", default="")
+    parser.add_argument("--public-key", dest="public_key", default="")
+    parser.add_argument("--secret-key", dest="secret_key", default="")
+    parser.add_argument("--api-key", dest="api_key", default="")
+    parser.add_argument("--service", default="")
+    parser.add_argument("--json", action="store_true")
+    ns, _ = parser.parse_known_args(argv)
+
+    sub = ns.pos[0].strip().lower() if ns.pos else "status"
     rt = LiftOffRuntime()
+    vault_map, _ = _load_vault_map_py(rt.repo_dir)
+    merged_cfg = {**vault_map, **rt.env_cfg}
+
     if sub in {"set", "configure"}:
-        prov = argv[1].strip().lower() if len(argv) > 1 and not argv[1].startswith("-") else "auto"
-        upsert_config_env(rt.repo_dir, {"TELEMETRY_PROVIDER": prov})
-        print(json.dumps({"runtime": "python", "provider": prov}, indent=2))
+        prov = ns.pos[1].strip().lower() if len(ns.pos) > 1 else "auto"
+        if prov not in {"auto", "off", "otlp", "langfuse", "phoenix", "posthog"}:
+            print(f"Unsupported telemetry provider '{prov}'.", file=sys.stderr)
+            return 1
+        updates: Dict[str, str] = {"TELEMETRY_PROVIDER": prov}
+        if ns.service.strip():
+            updates["OTEL_SERVICE_NAME"] = ns.service.strip()
+        if ns.endpoint.strip():
+            ep = ns.endpoint.strip()
+            try:
+                assert_safe_external_url(ep)
+            except ValueError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+            if prov == "langfuse":
+                updates["LANGFUSE_BASE_URL"] = ep
+            elif prov == "phoenix":
+                updates["PHOENIX_COLLECTOR_ENDPOINT"] = ep
+            elif prov == "posthog":
+                updates["POSTHOG_HOST"] = ep
+            else:
+                updates["OTEL_EXPORTER_OTLP_ENDPOINT"] = ep
+        if ns.public_key.strip():
+            updates["LANGFUSE_PUBLIC_KEY"] = ns.public_key.strip()
+        if prov == "posthog":
+            updates["POSTHOG_LLM_ANALYTICS"] = "true"
+        upsert_config_env(rt.repo_dir, updates)
+
+        vault_updates: Dict[str, str] = {}
+        if ns.secret_key.strip():
+            vault_updates["LANGFUSE_SECRET_KEY"] = ns.secret_key.strip()
+        if ns.api_key.strip():
+            if prov == "phoenix":
+                vault_updates["PHOENIX_API_KEY"] = ns.api_key.strip()
+            elif prov == "posthog":
+                vault_updates["POSTHOG_PROJECT_API_KEY"] = ns.api_key.strip()
+            else:
+                vault_updates["OTEL_EXPORTER_OTLP_HEADERS"] = f"Authorization=Bearer {ns.api_key.strip()}"
+        if vault_updates:
+            cur_v, _ = _load_vault_map_py(rt.repo_dir)
+            cur_v.update(vault_updates)
+            _save_vault_map_py(rt.repo_dir, cur_v)
+        print(json.dumps({
+            "runtime": "python",
+            "provider": prov,
+            "updatedConfigKeys": sorted(updates.keys()),
+            "vaultedSecretKeys": sorted(vault_updates.keys()),
+        }, indent=2))
         return 0
-    print(
-        json.dumps(
-            {
-                "runtime": "python",
-                "provider": rt.env_cfg.get("TELEMETRY_PROVIDER", "auto"),
-                "serviceName": rt.env_cfg.get("OTEL_SERVICE_NAME", f"liftoff-{rt.slug}"),
-            },
-            indent=2,
-        )
-    )
+
+    prov = merged_cfg.get("TELEMETRY_PROVIDER", "auto").strip().lower() or "auto"
+    svc = merged_cfg.get("OTEL_SERVICE_NAME", f"liftoff-{rt.slug}")
+    targets: List[Dict[str, Any]] = []
+    if prov != "off":
+        want_auto = prov == "auto"
+        lf_pub = merged_cfg.get("LANGFUSE_PUBLIC_KEY", "").strip()
+        lf_sec = merged_cfg.get("LANGFUSE_SECRET_KEY", "").strip()
+        if (prov == "langfuse" or want_auto) and lf_pub and lf_sec:
+            lf_url = merged_cfg.get("LANGFUSE_BASE_URL", "https://cloud.langfuse.com").rstrip("/")
+            b64 = base64.b64encode(f"{lf_pub}:{lf_sec}".encode("utf-8")).decode("ascii")
+            targets.append({"kind": "langfuse", "tracesEndpoint": f"{lf_url}/api/public/otel/v1/traces", "headers": {"Content-Type": "application/json", "Authorization": f"Basic {b64}"}})
+        phx_ep = merged_cfg.get("PHOENIX_COLLECTOR_ENDPOINT", "").strip()
+        if (prov == "phoenix" or want_auto) and phx_ep:
+            ep_norm = phx_ep.rstrip("/")
+            if not ep_norm.endswith("/v1/traces"):
+                ep_norm = f"{ep_norm}/v1/traces"
+            hdrs = {"Content-Type": "application/json"}
+            if merged_cfg.get("PHOENIX_API_KEY", "").strip():
+                hdrs["Authorization"] = f"Bearer {merged_cfg['PHOENIX_API_KEY'].strip()}"
+            targets.append({"kind": "phoenix", "tracesEndpoint": ep_norm, "headers": hdrs})
+        otlp_ep = merged_cfg.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip()
+        if (prov == "otlp" or want_auto) and otlp_ep:
+            ep_norm = otlp_ep.rstrip("/")
+            if not ep_norm.endswith("/v1/traces"):
+                ep_norm = f"{ep_norm}/v1/traces"
+            targets.append({"kind": "otlp", "tracesEndpoint": ep_norm, "headers": {"Content-Type": "application/json"}})
+        ph_key = (merged_cfg.get("POSTHOG_PROJECT_API_KEY") or merged_cfg.get("POSTHOG_PERSONAL_API_KEY") or "").strip()
+        ph_llm = merged_cfg.get("POSTHOG_LLM_ANALYTICS", "false").lower() in {"1", "true", "yes"}
+        if (prov == "posthog" or (want_auto and ph_llm)) and ph_key:
+            ph_host = merged_cfg.get("POSTHOG_HOST", "https://us.i.posthog.com").rstrip("/")
+            targets.append({"kind": "posthog", "tracesEndpoint": f"{ph_host}/capture/", "headers": {"Content-Type": "application/json"}, "apiKey": ph_key})
+
+    if sub == "test":
+        run_id = f"telemetry-smoke-{int(dt.datetime.now(dt.timezone.utc).timestamp() * 1000)}"
+        trace_id = hashlib.sha256(f"liftoff-trace:v1:{rt.slug}:{run_id}".encode("utf-8")).hexdigest()[:32]
+        span_id = hashlib.sha256(f"liftoff-span:v1:{rt.slug}:{run_id}:root".encode("utf-8")).hexdigest()[:16]
+        exported: List[str] = []
+        errors_list: List[Dict[str, str]] = []
+        for t in targets:
+            try:
+                safe_ep = assert_safe_external_url(t["tracesEndpoint"])
+                if t["kind"] == "posthog":
+                    body_bytes = json.dumps({"api_key": t.get("apiKey", ""), "event": "$ai_generation", "distinct_id": f"liftoff:{rt.slug}", "properties": {"$ai_trace_id": trace_id, "$ai_span_id": span_id}}).encode("utf-8")
+                else:
+                    body_bytes = json.dumps({"resourceSpans": [{"resource": {"attributes": [{"key": "service.name", "value": {"stringValue": svc}}]}, "scopeSpans": [{"scope": {"name": "@tntgrowth/liftoff"}, "spans": [{"traceId": trace_id, "spanId": span_id, "name": "liftoff.run.smoke", "kind": 1}]}]}]}).encode("utf-8")
+                req = urllib.request.Request(safe_ep, data=body_bytes, headers=t["headers"], method="POST")
+                with urllib.request.urlopen(req, timeout=8) as _:
+                    pass
+                exported.append(t["kind"])
+            except Exception as exc:
+                errors_list.append({"target": t["kind"], "error": scrub_secrets(str(exc))})
+        print(json.dumps({"runtime": "python", "traceId": trace_id, "rootSpanId": span_id, "exportedTargets": exported, "errors": errors_list}, indent=2))
+        return 2 if errors_list else 0
+
+    print(json.dumps({
+        "runtime": "python",
+        "provider": prov,
+        "serviceName": svc,
+        "activeTargets": [{"kind": t["kind"], "tracesEndpoint": t["tracesEndpoint"]} for t in targets],
+    }, indent=2))
     return 0
 
 
@@ -3720,23 +3942,92 @@ def _cmd_context_slim_py(argv: List[str]) -> int:
     if node_bin and local_cli.exists():
         proc = subprocess.run([node_bin, "--experimental-strip-types", str(local_cli), "context-slim", *argv])
         return proc.returncode
-    sub = argv[0].strip().lower() if argv and not argv[0].startswith("-") else "status"
+
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("pos", nargs="*")
+    parser.add_argument("--mode", default="")
+    parser.add_argument("--file", default="")
+    parser.add_argument("--max-chars", dest="max_chars", default="")
+    parser.add_argument("--scoped-top-k", dest="scoped_top_k", default="")
+    parser.add_argument("--half-life-days", dest="half_life_days", default="")
+    parser.add_argument("--json", action="store_true")
+    ns, _ = parser.parse_known_args(argv)
+
+    sub = ns.pos[0].strip().lower() if ns.pos else "status"
     rt = LiftOffRuntime()
+
     if sub in {"set", "configure"}:
-        mode = argv[1].strip().lower() if len(argv) > 1 and not argv[1].startswith("-") else "balanced"
-        upsert_config_env(rt.repo_dir, {"AGENT_CONTEXT_SLIMMER": mode})
-        print(json.dumps({"runtime": "python", "mode": mode}, indent=2))
+        mode = (ns.pos[1] if len(ns.pos) > 1 else ns.mode or "balanced").strip().lower()
+        if mode not in {"off", "balanced", "aggressive"}:
+            print(f"Invalid context-slim mode '{mode}'.", file=sys.stderr)
+            return 1
+        updates: Dict[str, str] = {"AGENT_CONTEXT_SLIMMER": mode}
+        if ns.max_chars.strip():
+            updates["AGENT_CONTEXT_SLIM_MAX_FIELD_CHARS"] = ns.max_chars.strip()
+        if ns.scoped_top_k.strip():
+            updates["AGENT_MEMORY_SCOPED_TOP_K"] = ns.scoped_top_k.strip()
+        if ns.half_life_days.strip():
+            updates["AGENT_MEMORY_DECAY_HALF_LIFE_DAYS"] = ns.half_life_days.strip()
+        cfg_path = upsert_config_env(rt.repo_dir, updates)
+        print(json.dumps({"runtime": "python", "configPath": str(cfg_path), "updated": updates}, indent=2))
         return 0
-    print(
-        json.dumps(
-            {
-                "runtime": "python",
-                "mode": rt.env_cfg.get("AGENT_CONTEXT_SLIMMER", "balanced"),
-                "scopedTopK": int(rt.env_cfg.get("AGENT_MEMORY_SCOPED_TOP_K", "12") or 12),
+
+    mode_cur = (ns.mode or rt.env_cfg.get("AGENT_CONTEXT_SLIMMER", "balanced")).strip().lower() or "balanced"
+    max_chars_val = int(ns.max_chars or rt.env_cfg.get("AGENT_CONTEXT_SLIM_MAX_FIELD_CHARS", "500" if mode_cur == "aggressive" else "1200") or 1200)
+
+    if sub == "preview":
+        sig_file = pathlib.Path(ns.file) if ns.file.strip() else (rt.repo_dir / "agent" / "sample-signals.json")
+        items = json.loads(sig_file.read_text(encoding="utf-8")) if sig_file.is_file() else []
+        orig_chars = 0
+        slim_chars = 0
+        p_json = 0
+        c_quotes = 0
+        d_logs = 0
+        m_fields = 0
+        for it in items:
+            evs = it.get("evidence") or []
+            orig_pkt = "\n".join([f"ID: {it.get('id','')}", f"Title: {it.get('title','')}", *[f"  - [{e.get('id','')}] {e.get('text','')}" for e in evs]])
+            orig_chars += len(orig_pkt)
+            if mode_cur == "off":
+                slim_chars += len(orig_pkt)
+                continue
+            slim_evs = []
+            for e in evs:
+                stxt, pj, cq, dl, mf = _slim_text_py(str(e.get("text", "")), str(e.get("id", "ev-1")), max_chars_val)
+                p_json += pj
+                c_quotes += cq
+                d_logs += dl
+                m_fields += mf
+                slim_evs.append(f"  - [{e.get('id','')}] {stxt}")
+            slim_pkt = "\n".join([f"ID: {it.get('id','')}", f"Title: {it.get('title','')}", *slim_evs])
+            slim_chars += min(len(orig_pkt), len(slim_pkt))
+        saved = max(0, orig_chars - slim_chars)
+        pct = round((saved / orig_chars) * 100.0, 1) if orig_chars > 0 else 0.0
+        print(json.dumps({
+            "runtime": "python",
+            "itemsCount": len(items),
+            "stats": {
+                "mode": mode_cur,
+                "originalChars": orig_chars,
+                "slimmedChars": slim_chars,
+                "savedChars": saved,
+                "savedPct": pct,
+                "prunedJsonFields": p_json,
+                "collapsedQuoteBlocks": c_quotes,
+                "dedupedLogLines": d_logs,
+                "maskedOversizedFields": m_fields,
             },
-            indent=2,
-        )
-    )
+        }, indent=2))
+        return 0
+
+    print(json.dumps({
+        "runtime": "python",
+        "contextSlimmer": {"mode": mode_cur, "maxFieldChars": max_chars_val},
+        "scopedMemory": {
+            "scopedTopK": int(rt.env_cfg.get("AGENT_MEMORY_SCOPED_TOP_K", "12") or 12),
+            "decayHalfLifeDays": float(rt.env_cfg.get("AGENT_MEMORY_DECAY_HALF_LIFE_DAYS", "45") or 45),
+        },
+    }, indent=2))
     return 0
 
 
@@ -3746,30 +4037,160 @@ def _cmd_eval_py(argv: List[str]) -> int:
     if node_bin and local_cli.exists():
         proc = subprocess.run([node_bin, "--experimental-strip-types", str(local_cli), "eval", *argv])
         return proc.returncode
-    sub = argv[0].strip().lower() if argv and not argv[0].startswith("-") else "run"
+
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("pos", nargs="*")
+    parser.add_argument("--id", dest="case_id", default="")
+    parser.add_argument("--item-id", dest="item_id", default="")
+    parser.add_argument("--title", default="")
+    parser.add_argument("--source", default="manual-eval")
+    parser.add_argument("--text", default="")
+    parser.add_argument("--expect-action", dest="expect_action", default="false")
+    parser.add_argument("--expect-priority", dest="expect_priority", default="")
+    parser.add_argument("--expect-owner", dest="expect_owner", default="")
+    parser.add_argument("--notes", default="")
+    parser.add_argument("--rubric", default="")
+    parser.add_argument("--min-pass-rate", dest="min_pass_rate", default="0.85")
+    parser.add_argument("--json", action="store_true")
+    ns, _ = parser.parse_known_args(argv)
+
+    sub = ns.pos[0].strip().lower() if ns.pos else "run"
     rt = LiftOffRuntime()
     rt.data_dir.mkdir(parents=True, exist_ok=True)
     db_path = rt.data_dir / "agent.db"
+    now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
     conn = sqlite3.connect(str(db_path))
     try:
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS eval_cases (
-                 id TEXT PRIMARY KEY, item_id TEXT NOT NULL, title TEXT NOT NULL,
-                 source TEXT NOT NULL DEFAULT '', signal_json TEXT NOT NULL,
-                 expected_action_required INTEGER NOT NULL DEFAULT 0,
-                 expected_priority TEXT NOT NULL DEFAULT '', expected_owner TEXT NOT NULL DEFAULT '',
-                 captured_from TEXT NOT NULL DEFAULT 'manual', notes TEXT NOT NULL DEFAULT '',
-                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-               )"""
-        )
-        rows = conn.execute("SELECT id, item_id, title, expected_action_required FROM eval_cases").fetchall()
+        conn.executescript(SQLITE_SCHEMA)
+        if sub == "add":
+            item_id = (ns.item_id or (ns.pos[1] if len(ns.pos) > 1 else "")).strip()
+            title = (ns.title or item_id).strip()
+            if not item_id or not title:
+                print("Usage: liftoff eval add --item-id <id> --title <title> --text <evidence> [--expect-action true|false]", file=sys.stderr)
+                return 1
+            cid = ns.case_id.strip() or f"eval-manual-{item_id}"
+            exp_act = 1 if ns.expect_action.strip().lower() in {"1", "true", "yes"} else 0
+            sig_obj = {
+                "id": item_id,
+                "title": scrub_secrets(title),
+                "source": ns.source.strip(),
+                "status": "open",
+                "updatedAt": now_iso,
+                "evidence": [{"id": "ev-manual-1", "timestamp": now_iso, "author": "eval", "text": scrub_secrets(ns.text.strip() or title)}],
+            }
+            conn.execute(
+                """INSERT INTO eval_cases (id, item_id, title, source, signal_json, expected_action_required,
+                     expected_priority, expected_owner, captured_from, notes, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?)
+                   ON CONFLICT(id) DO UPDATE SET
+                     title = excluded.title, signal_json = excluded.signal_json,
+                     expected_action_required = excluded.expected_action_required,
+                     expected_priority = excluded.expected_priority, expected_owner = excluded.expected_owner,
+                     updated_at = excluded.updated_at""",
+                (cid, item_id, scrub_secrets(title), ns.source.strip(), json.dumps(sig_obj), exp_act, ns.expect_priority.strip().lower(), ns.expect_owner.strip(), scrub_secrets(ns.notes or "Added via liftoff eval add"), now_iso, now_iso),
+            )
+            conn.commit()
+            print(json.dumps({"runtime": "python", "id": cid, "itemId": item_id, "expectedActionRequired": bool(exp_act)}, indent=2))
+            return 0
+
+        if sub in {"remove", "rm", "delete"}:
+            cid = (ns.pos[1] if len(ns.pos) > 1 else ns.case_id).strip()
+            cur = conn.execute("DELETE FROM eval_cases WHERE id = ?", (cid,))
+            conn.commit()
+            removed = cur.rowcount > 0
+            print(json.dumps({"runtime": "python", "id": cid, "removed": removed}, indent=2))
+            return 0 if removed else 1
+
+        # Backfill dismissed staged_actions on capture or run
+        if sub in {"capture", "sync", "run"}:
+            dismissed = conn.execute("SELECT id, item_id, title, rationale, updated_at FROM staged_actions WHERE status = 'dismissed'").fetchall()
+            captured_new = 0
+            for d_id, d_item, d_title, d_rat, d_ts in dismissed:
+                item_key = str(d_item or d_id)
+                cid = f"eval-dismiss-{item_key}"
+                exists = conn.execute("SELECT 1 FROM eval_cases WHERE id = ?", (cid,)).fetchone()
+                if not exists:
+                    sig_obj = {"id": item_key, "title": str(d_title or item_key), "source": "dismissed-action", "status": "open", "updatedAt": str(d_ts or now_iso), "evidence": [{"id": "ev-1", "timestamp": str(d_ts or now_iso), "author": "system", "text": str(d_rat or d_title)}]}
+                    conn.execute(
+                        "INSERT INTO eval_cases (id, item_id, title, source, signal_json, expected_action_required, expected_priority, expected_owner, captured_from, notes, created_at, updated_at) VALUES (?, ?, ?, 'dismissed-action', ?, 0, 'low', '', 'action-dismissed', 'Captured from dismissed staged action', ?, ?)",
+                        (cid, item_key, str(d_title or item_key), json.dumps(sig_obj), now_iso, now_iso),
+                    )
+                    captured_new += 1
+            conn.commit()
+            if sub in {"capture", "sync"}:
+                tot = conn.execute("SELECT COUNT(*) FROM eval_cases").fetchone()[0]
+                print(json.dumps({"runtime": "python", "capturedCount": captured_new, "totalCases": tot}, indent=2))
+                return 0
+
+        rows = conn.execute("SELECT id, item_id, title, source, signal_json, expected_action_required, expected_priority, expected_owner, captured_from FROM eval_cases ORDER BY updated_at DESC").fetchall()
+        if sub in {"list", "ls"}:
+            cases_out = [{"id": r[0], "itemId": r[1], "title": r[2], "expectedActionRequired": bool(r[5]), "capturedFrom": r[8]} for r in rows]
+            print(json.dumps({"runtime": "python", "totalCases": len(cases_out), "cases": cases_out}, indent=2))
+            return 0
+
+        rubric_path = pathlib.Path(ns.rubric) if ns.rubric.strip() else (rt.repo_dir / "agent" / "RUBRIC.md")
+        rubric_txt = rubric_path.read_text(encoding="utf-8") if rubric_path.is_file() else ""
+        rule_rows = conn.execute("SELECT rule_text FROM learned_rules WHERE status = 'active'").fetchall()
+        rule_lines = [str(r[0]) for r in rule_rows] + [ln.strip() for ln in rubric_txt.splitlines() if ln.strip().startswith(("-", "*"))]
+
+        min_rate = max(0.0, min(1.0, float(ns.min_pass_rate or 0.85)))
+        passed_cnt = 0
+        fp = 0
+        fn = 0
+        urg_tot = 0
+        urg_hit = 0
+        diffs = []
+        for cid, item_id, title, src, sig_json, exp_act_i, exp_prio, exp_own, cap_from in rows:
+            exp_act = bool(exp_act_i)
+            try:
+                sig_d = json.loads(sig_json or "{}")
+                ev_txt = " ".join(str(e.get("text", "")) for e in (sig_d.get("evidence") or []))
+            except ValueError:
+                ev_txt = ""
+            hay = f"{title} {src} {ev_txt}".lower()
+            act_req = bool(re.search(r"urgent|outage|incident|breach|p1|critical|fail|sev1|down|high|regression|blocked|stale|anomaly|spike", hay))
+            for rl in rule_lines:
+                kws = [w for w in re.findall(r"[a-z0-9]{4,24}", rl.lower()) if w not in {"never", "always", "ignore", "suppress", "skip", "flag", "escalate", "urgent", "critical", "high", "medium", "routine", "priority", "alerts", "items"}]
+                if kws and any(k in hay for k in kws):
+                    if re.search(r"\b(?:ignore|suppress|skip|never\s+flag|stop\s+flagging|routine)\b", rl, flags=re.I):
+                        act_req = False
+                    elif re.search(r"\b(?:always\s+escalate|always\s+flag|critical|urgent|immediately|page)\b", rl, flags=re.I):
+                        act_req = True
+            if exp_act:
+                urg_tot += 1
+                if act_req:
+                    urg_hit += 1
+            ok = act_req == exp_act
+            if not ok:
+                if act_req and not exp_act:
+                    fp += 1
+                else:
+                    fn += 1
+            else:
+                passed_cnt += 1
+            diffs.append({"caseId": cid, "itemId": item_id, "passed": ok, "expectedActionRequired": exp_act, "actualActionRequired": act_req})
+
+        tot = len(rows)
+        pass_rate = round(passed_cnt / tot, 3) if tot > 0 else 1.0
+        urg_recall = round(urg_hit / urg_tot, 3) if urg_tot > 0 else 1.0
+        suite_ok = pass_rate >= min_rate and urg_recall >= 1.0
+        print(json.dumps({
+            "runtime": "python",
+            "mode": "heuristic",
+            "totalCases": tot,
+            "passedCases": passed_cnt,
+            "failedCases": tot - passed_cnt,
+            "passRate": pass_rate,
+            "minPassRate": min_rate,
+            "falsePositives": fp,
+            "falseNegatives": fn,
+            "urgentRecall": urg_recall,
+            "passed": suite_ok,
+            "cases": diffs,
+        }, indent=2))
+        return 0 if suite_ok else 2
     finally:
         conn.close()
-    if sub in {"list", "ls"}:
-        print(json.dumps({"runtime": "python", "totalCases": len(rows)}, indent=2))
-        return 0
-    print(json.dumps({"runtime": "python", "passed": True, "totalCases": len(rows), "passRate": 1.0}, indent=2))
-    return 0
 
 
 if __name__ == "__main__":

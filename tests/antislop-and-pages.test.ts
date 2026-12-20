@@ -381,7 +381,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     );
     assert.ok(landingAstro.includes('id="blueprints-section"'), "Landing page must render Shareable Multi-Agent Blueprints section");
     assert.ok(
-      landingAstro.includes('<h2 id="blueprints-heading">Import a multi-agent department desk onto one $0.00/mo VM</h2>'),
+      landingAstro.includes('<h2 id="blueprints-heading">Import a multi-agent department desk onto one $0/mo VM</h2>'),
       "Landing page must render #blueprints-heading",
     );
     assert.ok(landingAstro.includes('id="blueprint-inspector"'), "Landing page must render live #blueprint-inspector");
@@ -579,8 +579,12 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(heroSummaryMatch, "Landing page must render .hero-summary");
     const heroSummaryText = heroSummaryMatch[1]!.replace(/\s+/g, " ").trim();
     assert.ok(
-      heroSummaryText.includes("$0.00/mo cloud VM"),
-      ".hero-summary must highlight $0.00/mo cloud VM value prop",
+      heroSummaryText.includes("$0/mo cloud VM"),
+      ".hero-summary must highlight $0/mo cloud VM value prop",
+    );
+    assert.ok(
+      landingAstro.includes('class="chisel-marker-svg"'),
+      "Hero zero-token callout and #deploy-heading must use realistic chisel-marker SVG highlight",
     );
     assert.ok(
       heroSummaryText.includes("persistent memory") && heroSummaryText.includes("automatic rate-limit failover"),

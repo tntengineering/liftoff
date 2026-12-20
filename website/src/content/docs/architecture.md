@@ -3,13 +3,13 @@ title: Runtimes, Security & 12-Backend Persistence
 description: Multi-runtime internals (Node.js, Python, Go, Rust), 12-layer security, System-1 specialty judges, and 12 persistence and vector memory backends.
 ---
 
-LiftOff ships **four zero-dependency native runtimes** (`Node.js >= 22.13`, `Python >= 3.10`, `Go >= 1.22`, and pure-`std` `Rust`) that read and write the same `agent.config.env`, `.secrets.env`, `agent/connectors.json`, and SQLite schema without native C++ addons or third-party supply-chain bloat.
+LiftOff ships **four zero-dependency native runtimes** (`Node.js >= 22.13`, `Python >= 3.10`, `Go >= 1.22`, and pure-`std` `Rust`) that read and write the same `agent.config.env`, `agent/secrets.vault.enc`, `agent/connectors.json`, and SQLite schema without native C++ addons or third-party supply-chain bloat.
 
 ## Four zero-dependency runtimes
 
 | Runtime | Install / Entrypoint | Standard-library primitives | Best fit |
 |---|---|---|---|
-| **Node.js (`>= 22.13`)** | `npx --yes @tntgrowth/liftoff` (`src/cli.ts`) | `node:sqlite`, `node:http`, `node:crypto`, `node:child_process`, `fetch` | Full pipeline, `/setup` Studio, multiplayer UI, and 20-tool stdio MCP server |
+| **Node.js (`>= 22.13`)** | `npx --yes @tntgrowth/liftoff` (`src/cli.ts`) | `node:sqlite`, `node:http`, `node:crypto`, `node:child_process`, `fetch` | Full pipeline, `/setup` Studio, multiplayer UI, and 34-tool Streamable HTTP + stdio MCP server |
 | **Python (`>= 3.10`)** | `uvx --from git+https://github.com/tntengineering/liftoff liftoff` (`python/liftoff_runtime/cli.py`) | `sqlite3`, `urllib.request`, `subprocess`, `hashlib` | Data, analytics, and Python-first engineering teams |
 | **Go (`>= 1.22`)** | `go install github.com/tntengineering/liftoff/cmd/liftoff@latest` (`cmd/liftoff/main.go`) | `net/http`, `crypto/sha256`, `os/exec`, `encoding/json` | Single static binary daemon on `1 GB` free-tier VMs (`e2-micro`, `Standard_B1s`) |
 | **Rust (pure `std`)** | `cargo install --git https://github.com/tntengineering/liftoff` (`runtimes/rust/src/main.rs`) | `std::process`, `std::fs`, `std::env` (0 Cargo crates) | Minimal binary size, fast CLI orchestration, and strict SSRF/secret guards |
@@ -32,7 +32,7 @@ LiftOff ships **four zero-dependency native runtimes** (`Node.js >= 22.13`, `Pyt
 1. **Runner (`flock` single writer):**
    - Checks remote `db/agent.db` generation (`generation` on GCS, `ETag` on S3/R2) and downloads when newer.
    - Merges append-only `annotations/*.json` objects (`INSERT ... ON CONFLICT(id) DO NOTHING`).
-   - Runs evaluations in WAL mode (with optional `AGENT_TOKEN_SAVER=caveman` cutting output tokens by ~65%), caches deterministic digests in `step_cache`, executes secret/size gates, compacts via `VACUUM INTO`, and uploads with `ifVersionMatch` optimistic locking (`HTTP 412` guard) plus a point-in-time `db/backups/agent-<runId>.db` snapshot (`BACKUP_RETENTION_DAYS`, default `365` days or `0` to keep backups without auto-deletion).
+   - Runs evaluations in WAL mode (with `AGENT_CONTEXT_SLIMMER=balanced` trimming inbound JSON/email/log bloat by 50% to 80%, SQLite FTS5 BM25 + recency-decay scoped memory routing, and optional `AGENT_TOKEN_SAVER=caveman` cutting output tokens by ~65%), caches deterministic digests in `step_cache`, exports scrubbed OTLP/Langfuse/Phoenix/PostHog spans, executes secret/size gates, compacts via `VACUUM INTO`, and uploads with `ifVersionMatch` optimistic locking (`HTTP 412` guard) plus a point-in-time `db/backups/agent-<runId>.db` snapshot (`BACKUP_RETENTION_DAYS`, default `365` days or `0` to keep backups without auto-deletion).
 2. **UI & MCP servers (stateless readers):**
    - Poll `statObject("db/agent.db")` at most once per 60s (or immediately on `?refresh=1`) and open read-only SQLite connections, including bridges to **Claude Duet** (`liftoff connect claude-duet`) and **OpenAI Dots** (`liftoff connect dots`).
    - Write operator actions (`POST /annotations`, `POST /trigger`, Slack/Teams/Email replies) as append-only objects so human edits never race an active VM run.
