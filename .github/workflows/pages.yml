@@ -405,39 +405,70 @@ jobs:
               ) {
                 throw new Error(`Hero bold-caps / zero-callout / cloud white-logo / 20-card docs audit failed: ${JSON.stringify(heroCloudAndDocsAudit)}`);
               }
-              await page.hover("#hero-section .btn-primary");
-              await page.waitForTimeout(240);
-              const priHoverLattice = await page.$eval("#hero-section .btn-primary", (el) => {
-                const cs = getComputedStyle(el, "::before");
-                return { bg: cs.backgroundImage, opacity: Number.parseFloat(cs.opacity) };
-              });
+              // Verify cursor-tracked twinkling micro-pixel hover canvas (smaller pixels on compact controls -> larger on cards) + zero leftover glitch pixels
+              await page.hover("#copy-prompt-btn");
+              await page.waitForTimeout(140);
+              const copyPxSize = await page.$eval(
+                "#copy-prompt-btn canvas.twinkle-hover-canvas",
+                (c) => Number.parseFloat(c.getAttribute("data-px-size") || "0"),
+              );
+              const priBox = await page.locator("#hero-section .btn-primary").boundingBox();
+              if (!priBox) throw new Error("Missing #hero-section .btn-primary boundingBox");
+              await page.mouse.move(priBox.x + 26, priBox.y + priBox.height * 0.5);
+              await page.waitForTimeout(140);
+              const priLeftSample = await page.$eval("#hero-section .btn-primary canvas.twinkle-hover-canvas", (c) => ({
+                pxSize: Number.parseFloat(c.getAttribute("data-px-size") || "0"),
+                cx: Number.parseFloat(c.getAttribute("data-cursor-x") || "0"),
+                dataUrl: c.toDataURL(),
+              }));
+              await page.waitForTimeout(160);
+              const priTwinkleNextUrl = await page.$eval("#hero-section .btn-primary canvas.twinkle-hover-canvas", (c) =>
+                c.toDataURL(),
+              );
+              await page.mouse.move(priBox.x + priBox.width - 26, priBox.y + priBox.height * 0.5);
+              await page.waitForTimeout(180);
+              const priRightCx = await page.$eval("#hero-section .btn-primary canvas.twinkle-hover-canvas", (c) =>
+                Number.parseFloat(c.getAttribute("data-cursor-x") || "0"),
+              );
               await page.hover("#hero-section .btn-secondary");
-              await page.waitForTimeout(240);
-              const secHoverLattice = await page.$eval("#hero-section .btn-secondary", (el) => {
-                const cs = getComputedStyle(el, "::before");
-                return { bg: cs.backgroundImage, opacity: Number.parseFloat(cs.opacity) };
-              });
+              await page.waitForTimeout(140);
+              const secHasCanvas = Boolean(await page.$("#hero-section .btn-secondary canvas.twinkle-hover-canvas"));
               await page.locator('#blueprints-section .bp-card-btn[data-bp-id="inbound-call-and-revops-desk"]').scrollIntoViewIfNeeded();
               await page.hover('#blueprints-section .bp-card-btn[data-bp-id="inbound-call-and-revops-desk"]');
-              await page.waitForTimeout(260);
-              const cardHoverLattice = await page.$eval(
-                '#blueprints-section .bp-card-btn[data-bp-id="inbound-call-and-revops-desk"]',
-                (el) => {
-                  const cs = getComputedStyle(el, "::before");
-                  return { bg: cs.backgroundImage, opacity: Number.parseFloat(cs.opacity) };
-                },
+              await page.waitForTimeout(160);
+              const cardPxSize = await page.$eval(
+                '#blueprints-section .bp-card-btn[data-bp-id="inbound-call-and-revops-desk"] canvas.twinkle-hover-canvas',
+                (c) => Number.parseFloat(c.getAttribute("data-px-size") || "0"),
               );
               if (
-                !priHoverLattice.bg.includes("data:image/svg+xml") ||
-                priHoverLattice.opacity < 0.85 ||
-                !secHoverLattice.bg.includes("data:image/svg+xml") ||
-                secHoverLattice.opacity < 0.85 ||
-                !cardHoverLattice.bg.includes("data:image/svg+xml") ||
-                cardHoverLattice.opacity < 0.85
+                !(copyPxSize > 0 && copyPxSize < priLeftSample.pxSize && priLeftSample.pxSize < cardPxSize) ||
+                priLeftSample.dataUrl === priTwinkleNextUrl ||
+                priRightCx <= priLeftSample.cx + 40 ||
+                !secHasCanvas
               ) {
-                throw new Error(`Hover lattice check failed: pri=${JSON.stringify(priHoverLattice)}, sec=${JSON.stringify(secHoverLattice)}, card=${JSON.stringify(cardHoverLattice)}`);
+                throw new Error(
+                  `Twinkle hover audit failed: copyPx=${copyPxSize}, btnPx=${priLeftSample.pxSize}, cardPx=${cardPxSize}, leftCx=${priLeftSample.cx}, rightCx=${priRightCx}, sec=${secHasCanvas}`,
+                );
               }
               await page.evaluate(() => window.scrollTo(0, 0));
+              await page.waitForFunction(
+                () => document.getElementById("hero-pixel-canvas")?.getAttribute("data-burst-active") === "0",
+                null,
+                { timeout: 5000 },
+              );
+              const leftoverGlitchPixels = await page.$eval("#hero-pixel-canvas", (c) => {
+                const ctx = c.getContext("2d");
+                if (!ctx || !c.width || !c.height) return 0;
+                const data = ctx.getImageData(0, 0, c.width, c.height).data;
+                let nonZero = 0;
+                for (let i = 3; i < data.length; i += 4) {
+                  if (data[i] > 0) nonZero++;
+                }
+                return nonZero;
+              });
+              if (leftoverGlitchPixels !== 0) {
+                throw new Error(`Expected 0 leftover pixels on #hero-pixel-canvas after burst completed, got ${leftoverGlitchPixels}`);
+              }
 
               // Verify continuous 1-row seamless Hero Engine Ticker (#hero-engine-ticker)
               const tickerAudit = await page.evaluate(() => {

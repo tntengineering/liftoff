@@ -570,6 +570,8 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("--lattice-on-primary:"));
     assert.ok(landingAstro.includes("--lattice-btn-surface:"));
     assert.ok(landingAstro.includes("--lattice-card-tint:"));
+    assert.ok(landingAstro.includes("twinkle-hover-canvas"), "Interactive buttons and cards must mount live twinkling micro-pixel canvas");
+    assert.ok(landingAstro.includes("clearFullPixelCanvas"), "Hero glitch burst canvas must clear full device-pixel backing buffer");
 
     const imgTags = [...landingAstro.matchAll(/<img[\s\S]*?\/>/g)].map((m) => m[0]);
     assert.ok(imgTags.length >= 14);
