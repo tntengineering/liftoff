@@ -42,6 +42,7 @@ const EVENODD_BRAND_MARKS = new Set<BrandMarkKey>([
   "bedrock",
   "copilotkit",
   "openclaw",
+  "dbt",
 ]);
 
 const base = "/liftoff";
@@ -117,6 +118,50 @@ const connectors: Array<{
     prompt: "Connect read-only Snowflake SQL API v2 with incremental cursor polling and single-statement safety.",
     cmd: 'liftoff connect snowflake --target "SELECT ID, TITLE, SUMMARY FROM ANALYTICS.PUBLIC.SIGNALS LIMIT 25"',
     search: "snowflake cloud data warehouse sql v2 analytics",
+  },
+  {
+    name: "Databricks",
+    category: "sql",
+    icon: "sql-cylinder",
+    brandLogo: "databricks",
+    brandColor: "#FF3621",
+    mode: "Unity Catalog + 1 GiB cap",
+    prompt: "Poll Databricks Unity Catalog SQL in read-only mode with a 1 GiB byte_limit cost guard.",
+    cmd: 'liftoff connect databricks --target "SELECT id, title, summary, updated_at FROM main.analytics.signals LIMIT 25"',
+    search: "databricks lakehouse unity catalog sql warehouse byte_limit analytics",
+  },
+  {
+    name: "ClickHouse",
+    category: "sql",
+    icon: "sql-cylinder",
+    brandLogo: "clickhouse",
+    brandColor: "#FFCC01",
+    mode: "readonly=1 + 1 GiB cap",
+    prompt: "Poll ClickHouse real-time event logs with readonly=1 and a 1 GiB max_bytes_to_read scan guard.",
+    cmd: 'liftoff connect clickhouse --target "SELECT id, title, summary, updated_at FROM events_signals LIMIT 25"',
+    search: "clickhouse cloud real-time olap events adtech sql max_bytes_to_read analytics",
+  },
+  {
+    name: "dbt Cloud & Core",
+    category: "sql",
+    icon: "mcp-bridge",
+    brandLogo: "dbt",
+    brandColor: "#FF694A",
+    mode: "Semantic Layer + freshness",
+    prompt: "Check dbt model freshness before firing morning spend alerts and query governed MetricFlow ROAS & CAC.",
+    cmd: 'liftoff connect dbt --target "roas,cac,net_arr"',
+    search: "dbt cloud core metricflow semantic layer manifest freshness circuit breaker sql",
+  },
+  {
+    name: "PostHog",
+    category: "sql",
+    icon: "edge-db",
+    brandLogo: "posthog",
+    brandColor: "#F54E00",
+    mode: "HogQL + Official MCP",
+    prompt: "Monitor PostHog funnel drop-offs via zero-token HogQL caching and expose PostHog MCP to workspace runs.",
+    cmd: 'liftoff connect posthog --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"',
+    search: "posthog hogql product analytics funnels feature flags session replay mcp",
   },
   {
     name: "PostgreSQL",
@@ -7534,6 +7579,10 @@ https://&lt;your-cloud-host&gt;/mcp
               <select class="cb-select cb-select-native" id="cb-source-select" data-iso-select>
                 <option value="bigquery" data-title="Google BigQuery" data-sub="1 GiB scan cap" data-icon="bigquery">Google BigQuery (1 GiB scan cap)</option>
                 <option value="snowflake" data-title="Snowflake SQL" data-sub="read-only" data-icon="snowflake">Snowflake SQL (read-only)</option>
+                <option value="databricks" data-title="Databricks SQL" data-sub="Unity Catalog 1 GiB cap" data-icon="databricks">Databricks SQL (Unity Catalog)</option>
+                <option value="clickhouse" data-title="ClickHouse" data-sub="readonly=1 + 1 GiB cap" data-icon="clickhouse">ClickHouse (real-time SQL)</option>
+                <option value="dbt" data-title="dbt Semantic Layer" data-sub="governed metrics &amp; freshness" data-icon="dbt">dbt Semantic Layer &amp; Freshness</option>
+                <option value="posthog" data-title="PostHog HogQL" data-sub="funnels &amp; official MCP" data-icon="posthog">PostHog (HogQL + MCP)</option>
                 <option value="ads" data-title="Google &amp; Meta Ads" data-sub="spend and ROAS" data-icon="ads">Google &amp; Meta Ads</option>
                 <option value="slack-clickup" data-title="Slack + ClickUp / Linear" data-sub="messages and tasks" data-icon="slack-clickup">Slack + ClickUp / Linear</option>
                 <option value="hubspot" data-title="HubSpot / Salesforce" data-sub="CRM pipeline" data-icon="hubspot">HubSpot / Salesforce CRM</option>
@@ -10264,7 +10313,7 @@ https://&lt;your-cloud-host&gt;/mcp
         }
       </div>
       <p class="trademark-disclaimer" id="trademark-disclaimer">
-        All third-party product names, logos, and brands (including AWS, AWS Kiro, Amazon Bedrock, Amazon Ergo, Microsoft Azure, Microsoft Teams, GitHub, GitHub Copilot, Google Cloud, Google BigQuery, Google Antigravity, Google Ads, Google Analytics, Gmail, Google Gemini, Snowflake, Oracle Cloud, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Render, Docker, Anthropic Claude, OpenAI, Perplexity, xAI Grok, Meta, Cognition Devin, Factory Droid, Prime Intellect, Alibaba Qwen, PostgreSQL, MySQL, SQLite, Turso, Slack, ClickUp, HubSpot, Linear, Atlassian Jira, Zendesk, ServiceNow, Qdrant, MongoDB, Redis, Z.ai GLM, Moonshot Kimi, Nous Research Hermes, CopilotKit OpenBot, and OpenClaw) are property of their respective owners and are used strictly under nominative fair use to identify supported integrations, models, and migration targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
+        All third-party product names, logos, and brands (including AWS, AWS Kiro, Amazon Bedrock, Amazon Ergo, Microsoft Azure, Microsoft Teams, GitHub, GitHub Copilot, Google Cloud, Google BigQuery, Google Antigravity, Google Ads, Google Analytics, Gmail, Google Gemini, Snowflake, Databricks, ClickHouse, dbt Labs, PostHog, Oracle Cloud, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Render, Docker, Anthropic Claude, OpenAI, Perplexity, xAI Grok, Meta, Cognition Devin, Factory Droid, Prime Intellect, Alibaba Qwen, PostgreSQL, MySQL, SQLite, Turso, Slack, ClickUp, HubSpot, Linear, Atlassian Jira, Zendesk, ServiceNow, Qdrant, MongoDB, Redis, Z.ai GLM, Moonshot Kimi, Nous Research Hermes, CopilotKit OpenBot, and OpenClaw) are property of their respective owners and are used strictly under nominative fair use to identify supported integrations, models, and migration targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
       </p>
     </footer>
 
@@ -11446,6 +11495,38 @@ https://&lt;your-cloud-host&gt;/mcp
             findings: [
               { label: "Read-only MULTI_STATEMENT_COUNT=1 warehouse watermark check", owner: "data", urgent: false },
               { label: "Pipeline conversion drop flagged with query diff", owner: "revops", urgent: true },
+            ],
+          },
+          databricks: {
+            label: "Databricks SQL",
+            connect: "databricks",
+            findings: [
+              { label: "Unity Catalog read-only query under 1 GiB byte_limit guard", owner: "data-eng", urgent: false },
+              { label: "Enterprise churn cohort spike staged for Slack review", owner: "revops", urgent: true },
+            ],
+          },
+          clickhouse: {
+            label: "ClickHouse",
+            connect: "clickhouse",
+            findings: [
+              { label: "Sub-second readonly=1 scan under 1 GiB max_bytes_to_read cap", owner: "analytics", urgent: false },
+              { label: "Ad-impression & checkout latency anomaly flagged", owner: "growth", urgent: true },
+            ],
+          },
+          dbt: {
+            label: "dbt Semantic Layer",
+            connect: "dbt",
+            findings: [
+              { label: "Upstream fct_ad_spend freshness verified before ROAS eval", owner: "analytics-eng", urgent: false },
+              { label: "Governed MetricFlow CAC & ROAS drift staged for review", owner: "growth", urgent: true },
+            ],
+          },
+          posthog: {
+            label: "PostHog HogQL",
+            connect: "posthog",
+            findings: [
+              { label: "Unchanged onboarding funnel cached in SQLite at 0 LLM tokens", owner: "product", urgent: false },
+              { label: "Signup-to-activation step 2 drop (-18%) staged in Slack", owner: "growth", urgent: true },
             ],
           },
           ads: {
@@ -12698,6 +12779,14 @@ https://&lt;your-cloud-host&gt;/mcp
               '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 14L35 21L21 28L7 21Z"/><path d="M7 21V24L21 31L35 24V21"/><line x1="14" y1="17.5" x2="28" y2="24.5"/><g class="iso-dd-lift"><polygon points="24,4 34,9 24,14 14,9" fill="currentColor" fill-opacity="0.08"/><circle class="iso-dd-pulse" cx="24" cy="9" r="2.1" fill="var(--primary)" stroke="none"/></g></svg>',
             snowflake:
               '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><g class="iso-dd-lift"><path d="M21 7L35 14L21 21L7 14Z"/><path d="M7 14V18.5L21 25.5L35 18.5V14"/><line x1="21" y1="21" x2="21" y2="25.5"/><line x1="14" y1="10.5" x2="28" y2="17.5"/><line x1="28" y1="10.5" x2="14" y2="17.5"/></g></svg>',
+            databricks:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 16L35 23L21 30L7 23Z"/><path d="M21 11L35 18L21 25L7 18Z"/><g class="iso-dd-lift"><path d="M21 5L35 12L21 19L7 12Z" fill="currentColor" fill-opacity="0.08"/><circle class="iso-dd-pulse" cx="21" cy="12" r="2" fill="var(--primary)" stroke="none"/></g></svg>',
+            clickhouse:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="8" y="8" width="4" height="18"/><rect x="15" y="8" width="4" height="18"/><rect x="22" y="8" width="4" height="18"/><g class="iso-dd-lift"><rect x="29" y="12" width="4" height="10" stroke="var(--primary)"/></g></svg>',
+            dbt:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><line x1="11" y1="10" x2="31" y2="24"/><line x1="31" y1="10" x2="11" y2="24"/><g class="iso-dd-lift"><polygon points="21,8 29,17 21,26 13,17" fill="currentColor" fill-opacity="0.08"/><circle class="iso-dd-pulse" cx="21" cy="17" r="2.2" fill="var(--primary)" stroke="none"/></g></svg>',
+            posthog:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="8" y="19" width="4.5" height="8"/><rect x="15.5" y="14.5" width="4.5" height="12.5"/><rect x="23" y="10" width="4.5" height="17"/><g class="iso-dd-lift"><rect x="30.5" y="6" width="4.5" height="21" stroke="var(--primary)"/></g></svg>',
             ads:
               '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M11 17L15.5 19.2L11 21.4L6.5 19.2Z"/><path d="M6.5 19.2V25L11 27.2L15.5 25V19.2"/><line x1="11" y1="21.4" x2="11" y2="27.2"/><path d="M21 13L25.5 15.2L21 17.4L16.5 15.2Z"/><path d="M16.5 15.2V25L21 27.2L25.5 25V15.2"/><line x1="21" y1="17.4" x2="21" y2="27.2"/><g class="iso-dd-lift"><path d="M31 8L35.5 10.2L31 12.4L26.5 10.2Z"/><path d="M26.5 10.2V25L31 27.2L35.5 25V10.2"/><line x1="31" y1="12.4" x2="31" y2="27.2"/></g></svg>',
             "slack-clickup":

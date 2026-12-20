@@ -334,6 +334,61 @@ export function inferConnectorsFromArtifactCode(code: string): DetectedConnector
       secretEnvVars: ["SNOWFLAKE_ACCOUNT", "SNOWFLAKE_ACCESS_TOKEN"],
     });
   }
+  if (/\bdatabricks\b|cloud\.databricks\.com/.test(lower)) {
+    hints.push({
+      id: "databricks",
+      spec: {
+        id: "sql-databricks-1",
+        type: "sql-poll",
+        engine: "databricks",
+        maxBytesBilled: DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
+        cursorColumn: "updated_at",
+        query:
+          "SELECT id, title, summary, status, updated_at FROM main.analytics.signals WHERE updated_at > '{{cursor}}' ORDER BY updated_at DESC LIMIT 50",
+      },
+      secretEnvVars: ["DATABRICKS_HOST", "DATABRICKS_WAREHOUSE_ID", "DATABRICKS_TOKEN"],
+    });
+  }
+  if (/\bclickhouse\b|clickhouse\.cloud/.test(lower)) {
+    hints.push({
+      id: "clickhouse",
+      spec: {
+        id: "sql-clickhouse-1",
+        type: "sql-poll",
+        engine: "clickhouse",
+        maxBytesBilled: DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
+        cursorColumn: "updated_at",
+        query:
+          "SELECT id, title, summary, status, updated_at FROM events_signals WHERE updated_at > '{{cursor}}' ORDER BY updated_at DESC LIMIT 50",
+      },
+      secretEnvVars: ["CLICKHOUSE_URL", "CLICKHOUSE_PASSWORD"],
+    });
+  }
+  if (/\bdbt\b|getdbt\.com|metricflow/.test(lower)) {
+    hints.push({
+      id: "dbt",
+      spec: {
+        id: "dbt-1",
+        type: "dbt",
+        onlyFailuresOrAnomalies: true,
+      },
+      secretEnvVars: ["DBT_CLOUD_ACCOUNT_ID", "DBT_SERVICE_TOKEN"],
+    });
+  }
+  if (/\bposthog\b|posthog\.com|hogql/.test(lower)) {
+    hints.push({
+      id: "posthog",
+      spec: {
+        id: "sql-posthog-1",
+        type: "sql-poll",
+        engine: "posthog",
+        cursorColumn: "updated_at",
+        query:
+          "SELECT uuid AS id, event AS title, toString(properties) AS summary, timestamp AS updated_at FROM events WHERE timestamp > '{{cursor}}' ORDER BY timestamp DESC LIMIT 50",
+      },
+      secretEnvVars: ["POSTHOG_PROJECT_ID", "POSTHOG_PERSONAL_API_KEY"],
+    });
+  }
 
   return hints;
 }

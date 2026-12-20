@@ -654,7 +654,7 @@ export const LIFTOFF_MCP_TOOLS = [
         connector_kind: {
           type: "string",
           description:
-            "For `add_connector`: bigquery | sql-bigquery | snowflake | sql-snowflake | sql-postgres | sql-mysql | sql-sqlite | claude-duet | dots | openbot | computer-use | web-diff | clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
+            "For `add_connector`: bigquery | sql-bigquery | snowflake | sql-snowflake | databricks | sql-databricks | clickhouse | sql-clickhouse | dbt | posthog | sql-posthog | sql-postgres | sql-mysql | sql-sqlite | claude-duet | dots | openbot | computer-use | web-diff | clay | gmail | outlook | zendesk | servicenow | slack | teams-digest | slack-digest | jira | linear | github | clickup | hubspot | http-json | mcp:<preset>.",
         },
         connector_type: {
           type: "string",
@@ -2200,6 +2200,56 @@ export async function executeLiftoffMcpTool(
             query:
               target ||
               "SELECT id, title, summary, status, updated_at FROM ANALYTICS.PUBLIC.SIGNALS ORDER BY updated_at DESC LIMIT 25",
+          });
+        } else if (kind === "databricks" || kind === "sql-databricks") {
+          const cap =
+            typeof args.max_bytes_billed === "number" && args.max_bytes_billed > 0
+              ? Math.floor(args.max_bytes_billed)
+              : DEFAULT_BIGQUERY_MAX_BYTES_BILLED;
+          connCfg.sources.push({
+            id: `sql-databricks-${connCfg.sources.length + 1}`,
+            type: "sql-poll",
+            engine: "databricks",
+            maxBytesBilled: cap,
+            query:
+              target ||
+              "SELECT id, title, summary, status, updated_at FROM main.analytics.signals ORDER BY updated_at DESC LIMIT 25",
+          });
+        } else if (kind === "clickhouse" || kind === "sql-clickhouse") {
+          const cap =
+            typeof args.max_bytes_billed === "number" && args.max_bytes_billed > 0
+              ? Math.floor(args.max_bytes_billed)
+              : DEFAULT_BIGQUERY_MAX_BYTES_BILLED;
+          connCfg.sources.push({
+            id: `sql-clickhouse-${connCfg.sources.length + 1}`,
+            type: "sql-poll",
+            engine: "clickhouse",
+            maxBytesBilled: cap,
+            query:
+              target ||
+              "SELECT id, title, summary, status, updated_at FROM events_signals ORDER BY updated_at DESC LIMIT 25",
+          });
+        } else if (kind === "posthog" || kind === "sql-posthog") {
+          connCfg.sources.push({
+            id: `sql-posthog-${connCfg.sources.length + 1}`,
+            type: "sql-poll",
+            engine: "posthog",
+            query:
+              target ||
+              "SELECT uuid AS id, event AS title, toString(properties) AS summary, timestamp AS updated_at FROM events ORDER BY timestamp DESC LIMIT 25",
+          });
+        } else if (kind === "dbt" || kind === "dbt-cloud") {
+          const isJsonPath =
+            target.endsWith(".json") || target.startsWith("./") || target.startsWith("/");
+          const metrics =
+            !isJsonPath && target
+              ? target.split(",").map((s) => s.trim()).filter(Boolean)
+              : undefined;
+          connCfg.sources.push({
+            id: `dbt-${connCfg.sources.length + 1}`,
+            type: "dbt",
+            ...(isJsonPath ? { manifestPath: target } : {}),
+            ...(metrics && metrics.length > 0 ? { metrics } : {}),
           });
         } else if (kind === "sql-postgres" || kind === "sql-mysql" || kind === "sql-sqlite") {
           const engine =

@@ -599,6 +599,37 @@ fn main() {
                     };
                     format!("{{\"id\":\"snowflake-1\",\"type\":\"snowflake\",\"enabled\":true,\"readOnly\":true,\"query\":\"{q}\"}}")
                 }
+                "databricks" | "sql-databricks" => {
+                    let q = if safe_target.is_empty() {
+                        "SELECT id, title, summary, status, updated_at FROM main.analytics.signals LIMIT 25"
+                    } else {
+                        &safe_target
+                    };
+                    format!("{{\"id\":\"sql-databricks-1\",\"type\":\"sql-poll\",\"engine\":\"databricks\",\"enabled\":true,\"maxBytesBilled\":1073741824,\"query\":\"{q}\"}}")
+                }
+                "clickhouse" | "sql-clickhouse" => {
+                    let q = if safe_target.is_empty() {
+                        "SELECT id, title, summary, status, updated_at FROM events_signals LIMIT 25"
+                    } else {
+                        &safe_target
+                    };
+                    format!("{{\"id\":\"sql-clickhouse-1\",\"type\":\"sql-poll\",\"engine\":\"clickhouse\",\"enabled\":true,\"maxBytesBilled\":1073741824,\"query\":\"{q}\"}}")
+                }
+                "posthog" | "sql-posthog" => {
+                    let q = if safe_target.is_empty() {
+                        "SELECT uuid AS id, event AS title, toString(properties) AS summary, timestamp AS updated_at FROM events LIMIT 25"
+                    } else {
+                        &safe_target
+                    };
+                    format!("{{\"id\":\"sql-posthog-1\",\"type\":\"sql-poll\",\"engine\":\"posthog\",\"enabled\":true,\"query\":\"{q}\"}}")
+                }
+                "dbt" | "dbt-cloud" => {
+                    if safe_target.ends_with(".json") || safe_target.starts_with("./") || safe_target.starts_with('/') {
+                        format!("{{\"id\":\"dbt-1\",\"type\":\"dbt\",\"enabled\":true,\"manifestPath\":\"{safe_target}\"}}")
+                    } else {
+                        "{\"id\":\"dbt-1\",\"type\":\"dbt\",\"enabled\":true}".to_string()
+                    }
+                }
                 "openbot" => {
                     "{\"id\":\"openbot\",\"type\":\"inbound-webhook\",\"enabled\":true,\"webhookSourceId\":\"openbot\"}".to_string()
                 }

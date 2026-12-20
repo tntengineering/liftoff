@@ -1549,6 +1549,48 @@ export async function startUiServer(opts: {
                   target ||
                   "SELECT id, title, summary, status, updated_at FROM ANALYTICS.PUBLIC.SIGNALS ORDER BY updated_at DESC LIMIT 25",
               });
+            } else if (kind === "databricks" || kind === "sql-databricks") {
+              connCfg.sources.push({
+                id: `sql-databricks-${connCfg.sources.length + 1}`,
+                type: "sql-poll",
+                engine: "databricks",
+                maxBytesBilled: 1_073_741_824,
+                query:
+                  target ||
+                  "SELECT id, title, summary, status, updated_at FROM main.analytics.signals ORDER BY updated_at DESC LIMIT 25",
+              });
+            } else if (kind === "clickhouse" || kind === "sql-clickhouse") {
+              connCfg.sources.push({
+                id: `sql-clickhouse-${connCfg.sources.length + 1}`,
+                type: "sql-poll",
+                engine: "clickhouse",
+                maxBytesBilled: 1_073_741_824,
+                query:
+                  target ||
+                  "SELECT id, title, summary, status, updated_at FROM events_signals ORDER BY updated_at DESC LIMIT 25",
+              });
+            } else if (kind === "posthog" || kind === "sql-posthog") {
+              connCfg.sources.push({
+                id: `sql-posthog-${connCfg.sources.length + 1}`,
+                type: "sql-poll",
+                engine: "posthog",
+                query:
+                  target ||
+                  "SELECT uuid AS id, event AS title, toString(properties) AS summary, timestamp AS updated_at FROM events ORDER BY timestamp DESC LIMIT 25",
+              });
+            } else if (kind === "dbt" || kind === "dbt-cloud") {
+              const isJsonPath =
+                target.endsWith(".json") || target.startsWith("./") || target.startsWith("/");
+              const metrics =
+                !isJsonPath && target
+                  ? target.split(",").map((s) => s.trim()).filter(Boolean)
+                  : undefined;
+              connCfg.sources.push({
+                id: `dbt-${connCfg.sources.length + 1}`,
+                type: "dbt",
+                ...(isJsonPath ? { manifestPath: target } : {}),
+                ...(metrics && metrics.length > 0 ? { metrics } : {}),
+              });
             } else if (kind === "sql-postgres" || kind === "sql-mysql" || kind === "sql-sqlite") {
               const engine =
                 kind === "sql-postgres" ? "postgres" : kind === "sql-mysql" ? "mysql" : "sqlite";

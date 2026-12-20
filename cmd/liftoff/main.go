@@ -1677,6 +1677,32 @@ func main() {
 				q = "SELECT id, title, summary, status, updated_at FROM SIGNALS LIMIT 25"
 			}
 			sources = append(sources, map[string]any{"id": fmt.Sprintf("snowflake-%d", idx), "type": "snowflake", "enabled": true, "readOnly": true, "query": q})
+		case "databricks", "sql-databricks":
+			q := t
+			if q == "" {
+				q = "SELECT id, title, summary, status, updated_at FROM main.analytics.signals LIMIT 25"
+			}
+			sources = append(sources, map[string]any{"id": fmt.Sprintf("sql-databricks-%d", idx), "type": "sql-poll", "engine": "databricks", "enabled": true, "maxBytesBilled": 1073741824, "query": q})
+		case "clickhouse", "sql-clickhouse":
+			q := t
+			if q == "" {
+				q = "SELECT id, title, summary, status, updated_at FROM events_signals LIMIT 25"
+			}
+			sources = append(sources, map[string]any{"id": fmt.Sprintf("sql-clickhouse-%d", idx), "type": "sql-poll", "engine": "clickhouse", "enabled": true, "maxBytesBilled": 1073741824, "query": q})
+		case "posthog", "sql-posthog":
+			q := t
+			if q == "" {
+				q = "SELECT uuid AS id, event AS title, toString(properties) AS summary, timestamp AS updated_at FROM events LIMIT 25"
+			}
+			sources = append(sources, map[string]any{"id": fmt.Sprintf("sql-posthog-%d", idx), "type": "sql-poll", "engine": "posthog", "enabled": true, "query": q})
+		case "dbt", "dbt-cloud":
+			dbtSrc := map[string]any{"id": fmt.Sprintf("dbt-%d", idx), "type": "dbt", "enabled": true}
+			if strings.HasSuffix(t, ".json") || strings.HasPrefix(t, "./") || strings.HasPrefix(t, "/") {
+				dbtSrc["manifestPath"] = t
+			} else if t != "" {
+				dbtSrc["metrics"] = strings.Split(t, ",")
+			}
+			sources = append(sources, dbtSrc)
 		case "openbot":
 			sources = append(sources, map[string]any{"id": "openbot", "type": "inbound-webhook", "enabled": true, "webhookSourceId": "openbot"})
 			if t != "" {

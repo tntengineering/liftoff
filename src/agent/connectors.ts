@@ -134,7 +134,15 @@ export type ConnectorSourceSpec =
       id: string;
       type: "sql-poll";
       enabled?: boolean;
-      engine: "postgres" | "mysql" | "sqlite" | "bigquery" | "snowflake";
+      engine:
+        | "postgres"
+        | "mysql"
+        | "sqlite"
+        | "bigquery"
+        | "snowflake"
+        | "databricks"
+        | "clickhouse"
+        | "posthog";
       connectionEnvVar?: string;
       sqlitePath?: string;
       projectId?: string;
@@ -142,6 +150,12 @@ export type ConnectorSourceSpec =
       location?: string;
       maxBytesBilled?: number;
       snowflakeAccount?: string;
+      databricksHost?: string;
+      warehouseId?: string;
+      catalog?: string;
+      clickhouseUrl?: string;
+      clickhouseUser?: string;
+      posthogHost?: string;
       warehouse?: string;
       database?: string;
       schema?: string;
@@ -153,6 +167,23 @@ export type ConnectorSourceSpec =
       titleColumn?: string;
       textColumn?: string;
       ownerColumn?: string;
+    }
+  | {
+      id: string;
+      type: "dbt";
+      enabled?: boolean;
+      accountId?: string;
+      environmentId?: string;
+      jobId?: string;
+      host?: string;
+      semanticLayerUrl?: string;
+      tokenEnvVar?: string;
+      manifestPath?: string;
+      runResultsPath?: string;
+      metrics?: string[];
+      groupBy?: string[];
+      onlyFailuresOrAnomalies?: boolean;
+      limit?: number;
     }
   | {
       id: string;
@@ -558,6 +589,66 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
       env: {
         SNOWFLAKE_ACCOUNT: "${SNOWFLAKE_ACCOUNT}",
         SNOWFLAKE_ACCESS_TOKEN: "${SNOWFLAKE_ACCESS_TOKEN}",
+      },
+    },
+  },
+  databricks: {
+    id: "databricks",
+    label: "Databricks Unity Catalog & Read-Only SQL Warehouse MCP (1 GiB Byte Cap)",
+    requiredEnvVars: ["DATABRICKS_HOST", "DATABRICKS_WAREHOUSE_ID", "DATABRICKS_TOKEN"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        DATABRICKS_HOST: "${DATABRICKS_HOST}",
+        DATABRICKS_WAREHOUSE_ID: "${DATABRICKS_WAREHOUSE_ID}",
+        DATABRICKS_TOKEN: "${DATABRICKS_TOKEN}",
+      },
+    },
+  },
+  clickhouse: {
+    id: "clickhouse",
+    label: "ClickHouse Cloud & Real-Time HTTP Analytics MCP (readonly=1 + 1 GiB Cap)",
+    requiredEnvVars: ["CLICKHOUSE_URL", "CLICKHOUSE_PASSWORD"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        CLICKHOUSE_URL: "${CLICKHOUSE_URL}",
+        CLICKHOUSE_USER: "${CLICKHOUSE_USER}",
+        CLICKHOUSE_PASSWORD: "${CLICKHOUSE_PASSWORD}",
+      },
+    },
+  },
+  dbt: {
+    id: "dbt",
+    label: "dbt Semantic Layer (MetricFlow) & Upstream Freshness Circuit-Breaker MCP",
+    requiredEnvVars: ["DBT_SERVICE_TOKEN"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@tntgrowth/liftoff", "mcp"],
+      env: {
+        DBT_CLOUD_ACCOUNT_ID: "${DBT_CLOUD_ACCOUNT_ID}",
+        DBT_ENVIRONMENT_ID: "${DBT_ENVIRONMENT_ID}",
+        DBT_SERVICE_TOKEN: "${DBT_SERVICE_TOKEN}",
+      },
+    },
+  },
+  posthog: {
+    id: "posthog",
+    label: "PostHog Official MCP & Read-Only HogQL Product Analytics Bridge",
+    requiredEnvVars: ["POSTHOG_PERSONAL_API_KEY"],
+    mcpConfig: {
+      command: "npx",
+      args: [
+        "-y",
+        "mcp-remote@latest",
+        "https://mcp.posthog.com/mcp",
+        "--header",
+        "Authorization:Bearer ${POSTHOG_PERSONAL_API_KEY}",
+      ],
+      env: {
+        POSTHOG_PERSONAL_API_KEY: "${POSTHOG_PERSONAL_API_KEY}",
       },
     },
   },
@@ -1332,6 +1423,668 @@ export async function executeReadOnlySnowflakePoll(opts: {
   };
 }
 
+export interface DatabricksPollResult {
+  rows: Array<Record<string, unknown>>;
+  byteLimit: number;
+  nextCursor?: string;
+}
+
+/**
+ * Zero-dependency read-only Databricks SQL Statement Execution API v2.0 poller
+ * with Unity Catalog support, single-statement `SELECT`/`WITH` guard, and `byte_limit` cost cap.
+ */
+export async function executeReadOnlyDatabricksPoll(opts: {
+  query: string;
+  databricksHost?: string;
+  warehouseId?: string;
+  catalog?: string;
+  schema?: string;
+  maxBytesBilled?: number;
+  connectionEnvVar?: string;
+  accessToken?: string;
+  cursorColumn?: string;
+  cursorValue?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<DatabricksPollResult> {
+  const { renderedQuery } = substituteSafeSqlCursor(opts.query, opts.cursorValue);
+  const safeQuery = assertReadOnlySqlQuery(renderedQuery);
+
+  const rawHost = (opts.databricksHost ?? process.env.DATABRICKS_HOST ?? "").trim();
+  const warehouseId = (
+    opts.warehouseId ??
+    process.env.DATABRICKS_WAREHOUSE_ID ??
+    process.env.DATABRICKS_HTTP_PATH?.split("/").pop() ??
+    ""
+  ).trim();
+  const envVarName = opts.connectionEnvVar ?? "DATABRICKS_TOKEN";
+  const token = (opts.accessToken ?? process.env[envVarName] ?? "").trim();
+
+  if (!rawHost || !warehouseId || !token) {
+    throw new Error(
+      `Databricks connector requires DATABRICKS_HOST, DATABRICKS_WAREHOUSE_ID, and ${envVarName}.`,
+    );
+  }
+
+  const normalizedHost = /^https?:\/\//i.test(rawHost) ? rawHost : `https://${rawHost}`;
+  const apiBase = normalizedHost.replace(/\/+$/, "");
+  if (!opts.fetchImpl) {
+    assertSafeExternalUrl(apiBase);
+  }
+
+  const effectiveByteLimit =
+    opts.maxBytesBilled && opts.maxBytesBilled > 0
+      ? Math.floor(opts.maxBytesBilled)
+      : DEFAULT_BIGQUERY_MAX_BYTES_BILLED;
+  const catalog = (opts.catalog ?? process.env.DATABRICKS_CATALOG ?? "").trim();
+  const schema = (opts.schema ?? process.env.DATABRICKS_SCHEMA ?? "").trim();
+
+  const payload: Record<string, unknown> = {
+    warehouse_id: warehouseId,
+    statement: safeQuery,
+    wait_timeout: "25s",
+    on_wait_timeout: "CANCEL",
+    disposition: "INLINE",
+    format: "JSON_ARRAY",
+    byte_limit: effectiveByteLimit,
+    row_limit: 250,
+  };
+  if (catalog) payload.catalog = catalog;
+  if (schema) payload.schema = schema;
+
+  const fetchFn = opts.fetchImpl ?? safeExternalFetch;
+  const resp = await fetchFn(`${apiBase}/api/2.0/sql/statements`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  const rawText = await resp.text();
+  if (!resp.ok) {
+    throw new Error(
+      `Databricks SQL API HTTP ${resp.status}: ${scrubSecrets(rawText.slice(0, 260))}`,
+    );
+  }
+  const parsed = (rawText ? JSON.parse(rawText) : {}) as {
+    status?: { state?: string; error?: { message?: string } };
+    manifest?: { schema?: { columns?: Array<{ name?: string }> } };
+    result?: { data_array?: unknown[][] };
+  };
+  if (parsed.status?.state === "FAILED" || parsed.status?.error?.message) {
+    throw new Error(
+      `Databricks SQL statement failed: ${scrubSecrets(parsed.status?.error?.message ?? "FAILED")}`,
+    );
+  }
+
+  const colNames = (parsed.manifest?.schema?.columns ?? []).map(
+    (c, idx) => c.name?.toLowerCase() ?? `col_${idx}`,
+  );
+  const rows: Array<Record<string, unknown>> = (parsed.result?.data_array ?? []).map((tuple) => {
+    const obj: Record<string, unknown> = {};
+    colNames.forEach((col, idx) => {
+      obj[col] = tuple[idx] ?? null;
+    });
+    return obj;
+  });
+
+  return {
+    rows,
+    byteLimit: effectiveByteLimit,
+    nextCursor: computeNextSqlCursor(rows, opts.cursorColumn?.toLowerCase()),
+  };
+}
+
+export interface ClickHousePollResult {
+  rows: Array<Record<string, unknown>>;
+  bytesRead: number;
+  maxBytesToRead: number;
+  nextCursor?: string;
+}
+
+/**
+ * Zero-dependency read-only ClickHouse HTTP interface poller (`readonly=1` + `max_bytes_to_read`
+ * kernel scan cap + single-statement `SELECT`/`WITH` guard).
+ */
+export async function executeReadOnlyClickHousePoll(opts: {
+  query: string;
+  clickhouseUrl?: string;
+  clickhouseUser?: string;
+  database?: string;
+  maxBytesBilled?: number;
+  connectionEnvVar?: string;
+  password?: string;
+  cursorColumn?: string;
+  cursorValue?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<ClickHousePollResult> {
+  const { renderedQuery } = substituteSafeSqlCursor(opts.query, opts.cursorValue);
+  const safeQuery = assertReadOnlySqlQuery(renderedQuery);
+
+  const rawUrl = (opts.clickhouseUrl ?? process.env.CLICKHOUSE_URL ?? "").trim();
+  const user = (opts.clickhouseUser ?? process.env.CLICKHOUSE_USER ?? "default").trim() || "default";
+  const envVarName = opts.connectionEnvVar ?? "CLICKHOUSE_PASSWORD";
+  const password = (opts.password ?? process.env[envVarName] ?? "").trim();
+  const database = (opts.database ?? process.env.CLICKHOUSE_DATABASE ?? "default").trim() || "default";
+
+  if (!rawUrl) {
+    throw new Error(`ClickHouse connector requires CLICKHOUSE_URL (e.g. https://<host>:8443).`);
+  }
+
+  const effectiveMaxBytes =
+    opts.maxBytesBilled && opts.maxBytesBilled > 0
+      ? Math.floor(opts.maxBytesBilled)
+      : DEFAULT_BIGQUERY_MAX_BYTES_BILLED;
+
+  const parsedUrl = opts.fetchImpl ? new URL(rawUrl) : assertSafeExternalUrl(rawUrl);
+  parsedUrl.searchParams.set("database", database);
+  parsedUrl.searchParams.set("default_format", "JSON");
+  parsedUrl.searchParams.set("readonly", "1");
+  parsedUrl.searchParams.set("max_result_rows", "250");
+  parsedUrl.searchParams.set("max_bytes_to_read", String(effectiveMaxBytes));
+
+  const headers: Record<string, string> = {
+    "X-ClickHouse-User": user,
+    "Content-Type": "text/plain; charset=utf-8",
+    Accept: "application/json",
+  };
+  if (password) {
+    headers["X-ClickHouse-Key"] = password;
+  }
+
+  const fetchFn = opts.fetchImpl ?? safeExternalFetch;
+  const resp = await fetchFn(parsedUrl.toString(), {
+    method: "POST",
+    headers,
+    body: safeQuery,
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  const rawText = await resp.text();
+  if (!resp.ok) {
+    if (/MAX_BYTES_TO_READ|Code:\s*158\b/i.test(rawText)) {
+      throw new Error(
+        `ClickHouse scan-cost guardrail blocked query above max_bytes_to_read=${effectiveMaxBytes} bytes. Filter by partition key or raise maxBytesBilled.`,
+      );
+    }
+    throw new Error(`ClickHouse HTTP ${resp.status}: ${scrubSecrets(rawText.slice(0, 260))}`);
+  }
+
+  let rows: Array<Record<string, unknown>> = [];
+  let bytesRead = 0;
+  const trimmed = rawText.trim();
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        data?: Array<Record<string, unknown>>;
+        statistics?: { bytes_read?: number };
+      };
+      if (Array.isArray(parsed.data)) {
+        rows = parsed.data;
+        bytesRead = Number(parsed.statistics?.bytes_read ?? 0) || 0;
+      } else {
+        rows = trimmed
+          .split(/\r?\n/)
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as Record<string, unknown>);
+      }
+    } catch {
+      rows = trimmed
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+    }
+  }
+
+  return {
+    rows,
+    bytesRead,
+    maxBytesToRead: effectiveMaxBytes,
+    nextCursor: computeNextSqlCursor(rows, opts.cursorColumn),
+  };
+}
+
+export interface PostHogPollResult {
+  rows: Array<Record<string, unknown>>;
+  nextCursor?: string;
+}
+
+/**
+ * Zero-dependency read-only PostHog HogQL poller (`POST /api/projects/<id>/query/`).
+ * Evaluates product analytics funnels, conversion drops, and error spikes on the host so
+ * SQLite `step_cache` skips unchanged metrics at $0 LLM token cost across all 17+ engines.
+ */
+export async function executeReadOnlyPostHogPoll(opts: {
+  query: string;
+  projectId?: string;
+  posthogHost?: string;
+  connectionEnvVar?: string;
+  apiKey?: string;
+  cursorColumn?: string;
+  cursorValue?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<PostHogPollResult> {
+  const { renderedQuery } = substituteSafeSqlCursor(opts.query, opts.cursorValue);
+  const safeQuery = assertReadOnlySqlQuery(renderedQuery);
+
+  const projectId = (opts.projectId ?? process.env.POSTHOG_PROJECT_ID ?? "").trim();
+  const host = (opts.posthogHost ?? process.env.POSTHOG_HOST ?? "https://us.posthog.com")
+    .trim()
+    .replace(/\/+$/, "");
+  const envVarName = opts.connectionEnvVar ?? "POSTHOG_PERSONAL_API_KEY";
+  const apiKey = (opts.apiKey ?? process.env[envVarName] ?? "").trim();
+
+  if (!projectId || !apiKey) {
+    throw new Error(
+      `PostHog HogQL connector requires POSTHOG_PROJECT_ID and ${envVarName}.`,
+    );
+  }
+  if (!opts.fetchImpl) {
+    assertSafeExternalUrl(host);
+  }
+
+  const fetchFn = opts.fetchImpl ?? safeExternalFetch;
+  const resp = await fetchFn(`${host}/api/projects/${encodeURIComponent(projectId)}/query/`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      query: {
+        kind: "HogQLQuery",
+        query: safeQuery,
+      },
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  const rawText = await resp.text();
+  if (!resp.ok) {
+    throw new Error(`PostHog HogQL API HTTP ${resp.status}: ${scrubSecrets(rawText.slice(0, 260))}`);
+  }
+  const parsed = (rawText ? JSON.parse(rawText) : {}) as {
+    columns?: string[];
+    results?: unknown[][];
+  };
+  const cols = (parsed.columns ?? []).map((c, idx) => String(c || `col_${idx}`));
+  const rows: Array<Record<string, unknown>> = (parsed.results ?? []).map((tuple) => {
+    const obj: Record<string, unknown> = {};
+    cols.forEach((col, idx) => {
+      obj[col] = Array.isArray(tuple) ? (tuple[idx] ?? null) : null;
+    });
+    return obj;
+  });
+
+  return {
+    rows,
+    nextCursor: computeNextSqlCursor(rows, opts.cursorColumn),
+  };
+}
+
+export interface DbtSignalSummary {
+  items: RawSignalItem[];
+  upstreamHealthy: boolean;
+  failedOrStaleCount: number;
+  governedMetricCount: number;
+}
+
+/**
+ * Zero-dependency dbt connector combining:
+ * 1. Upstream Freshness & Job Circuit-Breaker (`dbt Core` local `manifest.json`/`run_results.json` or
+ *    `dbt Cloud` Runs API v2) so warehouse agents pause false-alarm spend/revenue alerts when an overnight
+ *    ETL or `dbt build` failed, and
+ * 2. dbt Semantic Layer (`MetricFlow` GraphQL) governed metric snapshots so agents evaluate finance-approved
+ *    `ROAS` / `CAC` / `Net ARR` definitions without hallucinating SQL joins.
+ */
+export async function executeReadOnlyDbtPoll(opts: {
+  sourceId: string;
+  repoDir: string;
+  accountId?: string;
+  environmentId?: string;
+  jobId?: string;
+  host?: string;
+  semanticLayerUrl?: string;
+  tokenEnvVar?: string;
+  apiToken?: string;
+  manifestPath?: string;
+  runResultsPath?: string;
+  metrics?: string[];
+  groupBy?: string[];
+  onlyFailuresOrAnomalies?: boolean;
+  limit?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<DbtSignalSummary> {
+  const items: RawSignalItem[] = [];
+  let failedOrStaleCount = 0;
+  let governedMetricCount = 0;
+  const nowIso = new Date().toISOString();
+  const maxItems = Math.min(50, Math.max(1, opts.limit ?? 20));
+  const onlyFailures = opts.onlyFailuresOrAnomalies ?? false;
+
+  // 1. Local dbt Core manifest.json + run_results.json inspection ($0 self-hosted dbt Core)
+  if (opts.manifestPath || opts.runResultsPath) {
+    const rrCandidate = opts.runResultsPath
+      ? path.isAbsolute(opts.runResultsPath)
+        ? opts.runResultsPath
+        : path.resolve(opts.repoDir, opts.runResultsPath)
+      : path.resolve(
+          path.dirname(
+            path.isAbsolute(opts.manifestPath!)
+              ? opts.manifestPath!
+              : path.resolve(opts.repoDir, opts.manifestPath!),
+          ),
+          "run_results.json",
+        );
+
+    let modelMeta: Record<string, { name?: string; description?: string }> = {};
+    if (opts.manifestPath) {
+      const manFull = path.isAbsolute(opts.manifestPath)
+        ? opts.manifestPath
+        : path.resolve(opts.repoDir, opts.manifestPath);
+      if (fs.existsSync(manFull)) {
+        const manJson = JSON.parse(fs.readFileSync(manFull, "utf8")) as {
+          nodes?: Record<string, { name?: string; description?: string }>;
+          metrics?: Record<string, { name?: string; label?: string; description?: string }>;
+        };
+        modelMeta = manJson.nodes ?? {};
+        for (const [mKey, mDef] of Object.entries(manJson.metrics ?? {})) {
+          if (opts.metrics && opts.metrics.length > 0 && !opts.metrics.includes(mDef.name ?? mKey)) {
+            continue;
+          }
+          governedMetricCount += 1;
+          if (!onlyFailures) {
+            const cleanId = `dbt-metric-${(mDef.name ?? mKey).replace(/[^A-Za-z0-9_-]/g, "-")}`;
+            items.push({
+              id: cleanId,
+              title: `Governed dbt metric: ${mDef.label ?? mDef.name ?? mKey}`,
+              source: `dbt:manifest:${opts.sourceId}`,
+              status: "governed_definition",
+              updatedAt: nowIso,
+              evidence: [
+                {
+                  id: `ev-${cleanId}`,
+                  timestamp: nowIso,
+                  author: "dbt-manifest",
+                  text: scrubSecrets(
+                    `Metric "${mDef.name ?? mKey}": ${mDef.description ?? "Approved MetricFlow definition"}`,
+                  ),
+                },
+              ],
+            });
+          }
+        }
+      }
+    }
+
+    if (fs.existsSync(rrCandidate)) {
+      const rrJson = JSON.parse(fs.readFileSync(rrCandidate, "utf8")) as {
+        metadata?: { generated_at?: string };
+        results?: Array<{
+          unique_id?: string;
+          status?: string;
+          message?: string;
+          execution_time?: number;
+        }>;
+      };
+      const generatedAt = rrJson.metadata?.generated_at ?? nowIso;
+      for (const r of (rrJson.results ?? []).slice(0, maxItems)) {
+        const statusLower = (r.status ?? "unknown").toLowerCase();
+        const isFailure = ["error", "fail", "warn", "runtime error"].includes(statusLower);
+        if (isFailure) failedOrStaleCount += 1;
+        if (onlyFailures && !isFailure) continue;
+        const uid = r.unique_id ?? "dbt.node";
+        const nodeInfo = modelMeta[uid];
+        const cleanId = `dbt-run-${uid.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+        items.push({
+          id: cleanId,
+          title: isFailure
+            ? `[CIRCUIT BREAKER] Upstream dbt node failed: ${nodeInfo?.name ?? uid} (${statusLower})`
+            : `dbt node ${nodeInfo?.name ?? uid}: ${statusLower}`,
+          source: `dbt:freshness:${opts.sourceId}`,
+          status: isFailure ? "upstream_failed" : "healthy",
+          updatedAt: generatedAt,
+          evidence: [
+            {
+              id: `ev-${cleanId}`,
+              timestamp: generatedAt,
+              author: "dbt-core",
+              text: scrubSecrets(
+                `${uid} finished with status=${statusLower}${r.message ? `: ${r.message}` : ""}`,
+              ),
+            },
+          ],
+        });
+      }
+    }
+  }
+
+  // 2. dbt Cloud Runs API v2 (upstream job health & freshness circuit-breaker)
+  const envVarName = opts.tokenEnvVar ?? "DBT_SERVICE_TOKEN";
+  const token = (opts.apiToken ?? process.env[envVarName] ?? "").trim();
+  const accountId = (opts.accountId ?? process.env.DBT_CLOUD_ACCOUNT_ID ?? "").trim();
+  const environmentId = (opts.environmentId ?? process.env.DBT_ENVIRONMENT_ID ?? "").trim();
+  const fetchFn = opts.fetchImpl ?? safeExternalFetch;
+
+  if (accountId && token) {
+    const cloudHost = (opts.host ?? process.env.DBT_CLOUD_HOST ?? "https://cloud.getdbt.com")
+      .trim()
+      .replace(/\/+$/, "");
+    if (!opts.fetchImpl) {
+      assertSafeExternalUrl(cloudHost);
+    }
+    const runsUrl = new URL(
+      `${cloudHost}/api/v2/accounts/${encodeURIComponent(accountId)}/runs/`,
+    );
+    runsUrl.searchParams.set("limit", String(Math.min(15, maxItems)));
+    runsUrl.searchParams.set("order_by", "-finished_at");
+    const jobId = (opts.jobId ?? process.env.DBT_JOB_ID ?? "").trim();
+    if (jobId) {
+      runsUrl.searchParams.set("job_definition_id", jobId);
+    }
+
+    const resp = await fetchFn(runsUrl.toString(), {
+      headers: {
+        Authorization: `Token ${token}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(25_000),
+    });
+    const rawTxt = await resp.text();
+    if (!resp.ok) {
+      throw new Error(`dbt Cloud API HTTP ${resp.status}: ${scrubSecrets(rawTxt.slice(0, 240))}`);
+    }
+    const parsed = (rawTxt ? JSON.parse(rawTxt) : {}) as {
+      data?: Array<{
+        id?: number | string;
+        status_humanized?: string;
+        is_error?: boolean;
+        is_cancelled?: boolean;
+        finished_at?: string;
+        status_message?: string;
+        job_id?: number | string;
+      }>;
+    };
+    for (const run of parsed.data ?? []) {
+      const isErr = Boolean(
+        run.is_error ||
+          run.is_cancelled ||
+          /error|fail|cancel/i.test(run.status_humanized ?? ""),
+      );
+      if (isErr) failedOrStaleCount += 1;
+      if (onlyFailures && !isErr) continue;
+      const runId = String(run.id ?? "latest");
+      const ts = run.finished_at ?? nowIso;
+      items.push({
+        id: `dbt-cloud-run-${runId}`,
+        title: isErr
+          ? `[CIRCUIT BREAKER] dbt Cloud job #${run.job_id ?? "job"} failed (run #${runId}: ${run.status_humanized ?? "Error"})`
+          : `dbt Cloud job #${run.job_id ?? "job"} healthy (run #${runId})`,
+        source: `dbt:cloud:${opts.sourceId}`,
+        status: isErr ? "upstream_failed" : "healthy",
+        updatedAt: ts,
+        evidence: [
+          {
+            id: `ev-dbt-run-${runId}`,
+            timestamp: ts,
+            author: "dbt-cloud",
+            text: scrubSecrets(
+              `dbt Cloud run #${runId} status=${run.status_humanized ?? "unknown"}${run.status_message ? ` (${run.status_message})` : ""}`,
+            ),
+          },
+        ],
+      });
+    }
+  }
+
+  // 3. dbt Semantic Layer (MetricFlow GraphQL) governed metric query
+  if (opts.metrics && opts.metrics.length > 0 && environmentId && token) {
+    const slUrl = (
+      opts.semanticLayerUrl ??
+      process.env.DBT_SEMANTIC_LAYER_URL ??
+      "https://semantic-layer.cloud.getdbt.com/api/graphql"
+    ).trim();
+    if (!opts.fetchImpl) {
+      assertSafeExternalUrl(slUrl);
+    }
+    const metricInputs = opts.metrics.map((m) => ({ name: m.trim() })).filter((m) => m.name);
+    const groupByInputs = (opts.groupBy ?? []).map((g) => ({ name: g.trim() })).filter((g) => g.name);
+    const gqlQuery = [
+      "mutation CreateGovernedMetricQuery($environmentId: BigInt!, $metrics: [MetricInput!]!, $groupBy: [GroupByInput!]) {",
+      "  createQuery(environmentId: $environmentId, metrics: $metrics, groupBy: $groupBy, limit: 50) {",
+      "    queryId",
+      "  }",
+      "}",
+    ].join("\n");
+
+    const createResp = await fetchFn(slUrl, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        query: gqlQuery,
+        variables: {
+          environmentId: Number.isFinite(Number(environmentId)) ? Number(environmentId) : environmentId,
+          metrics: metricInputs,
+          groupBy: groupByInputs,
+        },
+      }),
+      signal: AbortSignal.timeout(25_000),
+    });
+    const createRaw = await createResp.text();
+    if (!createResp.ok) {
+      throw new Error(
+        `dbt Semantic Layer HTTP ${createResp.status}: ${scrubSecrets(createRaw.slice(0, 240))}`,
+      );
+    }
+    const createJson = (createRaw ? JSON.parse(createRaw) : {}) as {
+      data?: {
+        createQuery?: { queryId?: string };
+        query?: { status?: string; jsonResult?: string };
+      };
+      errors?: Array<{ message?: string }>;
+    };
+    if (createJson.errors && createJson.errors.length > 0) {
+      throw new Error(
+        `dbt Semantic Layer GraphQL error: ${scrubSecrets(createJson.errors[0]?.message ?? "unknown")}`,
+      );
+    }
+
+    let jsonRows: Array<Record<string, unknown>> = [];
+    const inlineJson = createJson.data?.query?.jsonResult;
+    const queryId = createJson.data?.createQuery?.queryId;
+    if (inlineJson) {
+      const decoded = Buffer.from(inlineJson, "base64").toString("utf8");
+      const parsedTable = JSON.parse(decoded) as { data?: Array<Record<string, unknown>> } | Array<Record<string, unknown>>;
+      jsonRows = Array.isArray(parsedTable) ? parsedTable : (parsedTable.data ?? []);
+    } else if (queryId) {
+      const pollGql = [
+        "query FetchGovernedMetricResult($environmentId: BigInt!, $queryId: String!) {",
+        "  query(environmentId: $environmentId, queryId: $queryId) {",
+        "    status",
+        "    error",
+        "    jsonResult",
+        "  }",
+        "}",
+      ].join("\n");
+      const resResp = await fetchFn(slUrl, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          query: pollGql,
+          variables: {
+            environmentId: Number.isFinite(Number(environmentId)) ? Number(environmentId) : environmentId,
+            queryId,
+          },
+        }),
+        signal: AbortSignal.timeout(25_000),
+      });
+      const resRaw = await resResp.text();
+      if (resResp.ok && resRaw) {
+        const resJson = JSON.parse(resRaw) as {
+          data?: { query?: { status?: string; error?: string; jsonResult?: string } };
+        };
+        if (resJson.data?.query?.error) {
+          throw new Error(`dbt Semantic Layer query failed: ${scrubSecrets(resJson.data.query.error)}`);
+        }
+        const b64 = resJson.data?.query?.jsonResult;
+        if (b64) {
+          const decoded = Buffer.from(b64, "base64").toString("utf8");
+          const parsedTable = JSON.parse(decoded) as
+            | { data?: Array<Record<string, unknown>> }
+            | Array<Record<string, unknown>>;
+          jsonRows = Array.isArray(parsedTable) ? parsedTable : (parsedTable.data ?? []);
+        }
+      }
+    }
+
+    for (const [idx, row] of jsonRows.slice(0, maxItems).entries()) {
+      governedMetricCount += 1;
+      const metricSummary = scrubSecrets(JSON.stringify(row).slice(0, 900));
+      const rowId = `dbt-sl-${opts.sourceId}-${idx + 1}`;
+      items.push({
+        id: rowId,
+        title: `Governed MetricFlow snapshot (${opts.metrics.join(", ")}) #${idx + 1}`,
+        source: `dbt:semantic-layer:${opts.sourceId}`,
+        status: failedOrStaleCount > 0 ? "upstream_stale_warning" : "governed_verified",
+        updatedAt: nowIso,
+        evidence: [
+          {
+            id: `ev-${rowId}`,
+            timestamp: nowIso,
+            author: "dbt-semantic-layer",
+            text: metricSummary,
+          },
+        ],
+      });
+    }
+  }
+
+  if (!opts.manifestPath && !opts.runResultsPath && !(accountId && token) && !(opts.metrics?.length && environmentId && token)) {
+    throw new Error(
+      `dbt connector "${opts.sourceId}" requires either local manifestPath/runResultsPath (dbt Core) or DBT_SERVICE_TOKEN + DBT_CLOUD_ACCOUNT_ID / DBT_ENVIRONMENT_ID.`,
+    );
+  }
+
+  return {
+    items,
+    upstreamHealthy: failedOrStaleCount === 0,
+    failedOrStaleCount,
+    governedMetricCount,
+  };
+}
+
 async function resolveGmailAccessToken(tokenEnvVar?: string): Promise<string> {
   const direct = (process.env[tokenEnvVar ?? "GMAIL_ACCESS_TOKEN"] ?? "").trim();
   const refreshToken = (process.env.GMAIL_REFRESH_TOKEN ?? "").trim();
@@ -1587,6 +2340,14 @@ export interface AddConnectorPresetOptions {
   datasetId?: string;
   maxBytesBilled?: number;
   snowflakeAccount?: string;
+  databricksHost?: string;
+  warehouseId?: string;
+  clickhouseUrl?: string;
+  posthogHost?: string;
+  dbtAccountId?: string;
+  dbtEnvironmentId?: string;
+  manifestPath?: string;
+  metrics?: string[];
   warehouse?: string;
   cursorColumn?: string;
 }
@@ -1735,6 +2496,69 @@ export function addConnectorPreset(
       query:
         targetVal ||
         "SELECT id, title, summary, status, updated_at FROM ANALYTICS.PUBLIC.SIGNALS ORDER BY updated_at DESC LIMIT 25",
+    });
+  } else if (clean === "databricks" || clean === "sql-databricks") {
+    connCfg.sources.push({
+      id: `sql-databricks-${nextIdx}`,
+      type: "sql-poll",
+      engine: "databricks",
+      ...(opts?.databricksHost?.trim() ? { databricksHost: opts.databricksHost.trim() } : {}),
+      ...(opts?.warehouseId?.trim() ? { warehouseId: opts.warehouseId.trim() } : {}),
+      maxBytesBilled:
+        opts?.maxBytesBilled && opts.maxBytesBilled > 0
+          ? Math.floor(opts.maxBytesBilled)
+          : DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
+      ...(opts?.cursorColumn?.trim() ? { cursorColumn: opts.cursorColumn.trim() } : {}),
+      query:
+        targetVal ||
+        "SELECT id, title, summary, status, updated_at FROM main.analytics.signals ORDER BY updated_at DESC LIMIT 25",
+    });
+  } else if (clean === "clickhouse" || clean === "sql-clickhouse") {
+    connCfg.sources.push({
+      id: `sql-clickhouse-${nextIdx}`,
+      type: "sql-poll",
+      engine: "clickhouse",
+      ...(opts?.clickhouseUrl?.trim() ? { clickhouseUrl: opts.clickhouseUrl.trim() } : {}),
+      maxBytesBilled:
+        opts?.maxBytesBilled && opts.maxBytesBilled > 0
+          ? Math.floor(opts.maxBytesBilled)
+          : DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
+      ...(opts?.cursorColumn?.trim() ? { cursorColumn: opts.cursorColumn.trim() } : {}),
+      query:
+        targetVal ||
+        "SELECT id, title, summary, status, updated_at FROM events_signals ORDER BY updated_at DESC LIMIT 25",
+    });
+  } else if (clean === "posthog" || clean === "sql-posthog") {
+    connCfg.sources.push({
+      id: `sql-posthog-${nextIdx}`,
+      type: "sql-poll",
+      engine: "posthog",
+      ...(opts?.projectId?.trim() ? { projectId: opts.projectId.trim() } : {}),
+      ...(opts?.posthogHost?.trim() ? { posthogHost: opts.posthogHost.trim() } : {}),
+      ...(opts?.cursorColumn?.trim() ? { cursorColumn: opts.cursorColumn.trim() } : {}),
+      query:
+        targetVal ||
+        "SELECT uuid AS id, event AS title, toString(properties) AS summary, timestamp AS updated_at FROM events ORDER BY timestamp DESC LIMIT 25",
+    });
+  } else if (clean === "dbt" || clean === "dbt-cloud") {
+    const isJsonPath = targetVal.endsWith(".json") || targetVal.startsWith("./") || targetVal.startsWith("/");
+    const parsedMetrics =
+      opts?.metrics && opts.metrics.length > 0
+        ? opts.metrics
+        : !isJsonPath && targetVal
+          ? targetVal.split(",").map((s) => s.trim()).filter(Boolean)
+          : undefined;
+    connCfg.sources.push({
+      id: `dbt-${nextIdx}`,
+      type: "dbt",
+      ...(opts?.dbtAccountId?.trim() ? { accountId: opts.dbtAccountId.trim() } : {}),
+      ...(opts?.dbtEnvironmentId?.trim() ? { environmentId: opts.dbtEnvironmentId.trim() } : {}),
+      ...(isJsonPath
+        ? { manifestPath: targetVal }
+        : opts?.manifestPath?.trim()
+          ? { manifestPath: opts.manifestPath.trim() }
+          : {}),
+      ...(parsedMetrics && parsedMetrics.length > 0 ? { metrics: parsedMetrics } : {}),
     });
   } else if (clean === "sql-postgres" || clean === "sql-mysql" || clean === "sql-sqlite") {
     const engine =
@@ -2421,6 +3245,44 @@ async function fetchFromSource(
         });
         rows = sfRes.rows;
         nextCursor = sfRes.nextCursor;
+      } else if (src.engine === "databricks") {
+        const dbxRes = await executeReadOnlyDatabricksPoll({
+          query: src.query,
+          databricksHost: src.databricksHost,
+          warehouseId: src.warehouseId,
+          catalog: src.catalog,
+          schema: src.schema,
+          maxBytesBilled: src.maxBytesBilled,
+          connectionEnvVar: src.connectionEnvVar,
+          cursorColumn: src.cursorColumn,
+          cursorValue: activeCursor,
+        });
+        rows = dbxRes.rows;
+        nextCursor = dbxRes.nextCursor;
+      } else if (src.engine === "clickhouse") {
+        const chRes = await executeReadOnlyClickHousePoll({
+          query: src.query,
+          clickhouseUrl: src.clickhouseUrl,
+          clickhouseUser: src.clickhouseUser,
+          database: src.database,
+          maxBytesBilled: src.maxBytesBilled,
+          connectionEnvVar: src.connectionEnvVar,
+          cursorColumn: src.cursorColumn,
+          cursorValue: activeCursor,
+        });
+        rows = chRes.rows;
+        nextCursor = chRes.nextCursor;
+      } else if (src.engine === "posthog") {
+        const phRes = await executeReadOnlyPostHogPoll({
+          query: src.query,
+          projectId: src.projectId,
+          posthogHost: src.posthogHost,
+          connectionEnvVar: src.connectionEnvVar,
+          cursorColumn: src.cursorColumn,
+          cursorValue: activeCursor,
+        });
+        rows = phRes.rows;
+        nextCursor = phRes.nextCursor;
       } else if (src.engine === "sqlite") {
         const sqliteFile =
           src.sqlitePath ??
@@ -2536,6 +3398,26 @@ async function fetchFromSource(
           ],
         });
       });
+    }
+
+    case "dbt": {
+      const dbtRes = await executeReadOnlyDbtPoll({
+        sourceId: src.id,
+        repoDir: config.repoDir,
+        accountId: src.accountId,
+        environmentId: src.environmentId,
+        jobId: src.jobId,
+        host: src.host,
+        semanticLayerUrl: src.semanticLayerUrl,
+        tokenEnvVar: src.tokenEnvVar,
+        manifestPath: src.manifestPath,
+        runResultsPath: src.runResultsPath,
+        metrics: src.metrics,
+        groupBy: src.groupBy,
+        onlyFailuresOrAnomalies: src.onlyFailuresOrAnomalies,
+        limit: src.limit,
+      });
+      return dbtRes.items;
     }
 
     case "clay":

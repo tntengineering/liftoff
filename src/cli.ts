@@ -269,7 +269,7 @@ Easy Onboarding & Day-2 Commands:
   reply "<message>"     Two-way reply handler: Approve [act-id], Dismiss [act-id], Undo [act-id], Assign <id> to @owner, or Learn: <rule>
   create <folder>       Create a standalone local agent project (zero GitHub account or git required!)
   setup                 Launch the point-and-click Browser Setup Wizard (http://127.0.0.1:8080/setup)
-  connect <provider>    Add a zero-code connector, BigQuery/Snowflake warehouse, Slack/webhook alert, or MCP server (--target ..., --mcp)
+  connect <provider>    Add a zero-code connector, BigQuery/Snowflake/Databricks/ClickHouse/dbt/PostHog source, Slack/webhook alert, or MCP server (--target ..., --mcp)
   import-artifact <f>   Drop in or replicate an Artifact/Gist URL to host live at / (--auto-sync for zero-GitHub URL updates)
   sync-artifact         Check registered Artifact URL SHA-256 and hot-update agent/artifact/ when changed (--force, --json)
   agents <subcommand>   Manage multiple agents & team sub-agents:
@@ -2999,6 +2999,65 @@ async function main(): Promise<void> {
           query:
             targetVal ||
             "SELECT id, title, summary, status, updated_at FROM ANALYTICS.PUBLIC.SIGNALS ORDER BY updated_at DESC LIMIT 25",
+        });
+      } else if (provider === "databricks" || provider === "sql-databricks") {
+        const parsedMaxBytes = values["max-bytes"]
+          ? Number.parseInt(values["max-bytes"], 10)
+          : DEFAULT_BIGQUERY_MAX_BYTES_BILLED;
+        connCfg.sources.push({
+          id: `sql-databricks-${connCfg.sources.length + 1}`,
+          type: "sql-poll",
+          engine: "databricks",
+          ...(values.warehouse?.trim() ? { warehouseId: values.warehouse.trim() } : {}),
+          ...(values.cursor?.trim() ? { cursorColumn: values.cursor.trim() } : {}),
+          maxBytesBilled:
+            Number.isFinite(parsedMaxBytes) && parsedMaxBytes > 0
+              ? parsedMaxBytes
+              : DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
+          query:
+            targetVal ||
+            "SELECT id, title, summary, status, updated_at FROM main.analytics.signals ORDER BY updated_at DESC LIMIT 25",
+        });
+      } else if (provider === "clickhouse" || provider === "sql-clickhouse") {
+        const parsedMaxBytes = values["max-bytes"]
+          ? Number.parseInt(values["max-bytes"], 10)
+          : DEFAULT_BIGQUERY_MAX_BYTES_BILLED;
+        connCfg.sources.push({
+          id: `sql-clickhouse-${connCfg.sources.length + 1}`,
+          type: "sql-poll",
+          engine: "clickhouse",
+          ...(values.cursor?.trim() ? { cursorColumn: values.cursor.trim() } : {}),
+          maxBytesBilled:
+            Number.isFinite(parsedMaxBytes) && parsedMaxBytes > 0
+              ? parsedMaxBytes
+              : DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
+          query:
+            targetVal ||
+            "SELECT id, title, summary, status, updated_at FROM events_signals ORDER BY updated_at DESC LIMIT 25",
+        });
+      } else if (provider === "posthog" || provider === "sql-posthog") {
+        connCfg.sources.push({
+          id: `sql-posthog-${connCfg.sources.length + 1}`,
+          type: "sql-poll",
+          engine: "posthog",
+          ...(values.project?.trim() ? { projectId: values.project.trim() } : {}),
+          ...(values.cursor?.trim() ? { cursorColumn: values.cursor.trim() } : {}),
+          query:
+            targetVal ||
+            "SELECT uuid AS id, event AS title, toString(properties) AS summary, timestamp AS updated_at FROM events ORDER BY timestamp DESC LIMIT 25",
+        });
+      } else if (provider === "dbt" || provider === "dbt-cloud") {
+        const isJsonPath =
+          targetVal.endsWith(".json") || targetVal.startsWith("./") || targetVal.startsWith("/");
+        const metrics =
+          !isJsonPath && targetVal
+            ? targetVal.split(",").map((s) => s.trim()).filter(Boolean)
+            : undefined;
+        connCfg.sources.push({
+          id: `dbt-${connCfg.sources.length + 1}`,
+          type: "dbt",
+          ...(isJsonPath ? { manifestPath: targetVal } : {}),
+          ...(metrics && metrics.length > 0 ? { metrics } : {}),
         });
       } else if (
         provider === "sql-postgres" ||

@@ -558,6 +558,22 @@ def configure_connector_py(repo_dir: pathlib.Path, provider: str, target: str, u
     elif provider == "snowflake":
         q = target or "SELECT id, title, summary, status, updated_at FROM SIGNALS LIMIT 25"
         sources.append({"id": f"snowflake-{idx}", "type": "snowflake", "enabled": True, "readOnly": True, "query": q})
+    elif provider in {"databricks", "sql-databricks"}:
+        q = target or "SELECT id, title, summary, status, updated_at FROM main.analytics.signals LIMIT 25"
+        sources.append({"id": f"sql-databricks-{idx}", "type": "sql-poll", "engine": "databricks", "enabled": True, "maxBytesBilled": 1073741824, "query": q})
+    elif provider in {"clickhouse", "sql-clickhouse"}:
+        q = target or "SELECT id, title, summary, status, updated_at FROM events_signals LIMIT 25"
+        sources.append({"id": f"sql-clickhouse-{idx}", "type": "sql-poll", "engine": "clickhouse", "enabled": True, "maxBytesBilled": 1073741824, "query": q})
+    elif provider in {"posthog", "sql-posthog"}:
+        q = target or "SELECT uuid AS id, event AS title, toString(properties) AS summary, timestamp AS updated_at FROM events LIMIT 25"
+        sources.append({"id": f"sql-posthog-{idx}", "type": "sql-poll", "engine": "posthog", "enabled": True, "query": q})
+    elif provider in {"dbt", "dbt-cloud"}:
+        entry: Dict[str, Any] = {"id": f"dbt-{idx}", "type": "dbt", "enabled": True}
+        if target.endswith(".json") or target.startswith("./") or target.startswith("/"):
+            entry["manifestPath"] = target
+        elif target:
+            entry["metrics"] = [m.strip() for m in target.split(",") if m.strip()]
+        sources.append(entry)
     elif provider == "openbot":
         sources.append({"id": "openbot", "type": "inbound-webhook", "enabled": True, "webhookSourceId": "openbot"})
         if target:

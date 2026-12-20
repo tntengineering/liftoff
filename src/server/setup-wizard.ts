@@ -1536,6 +1536,10 @@ export function renderSetupWizardPage(opts: {
                     <option value="inbound-webhook">Any signed inbound webhook (HMAC-SHA256 / Stripe / Zapier / n8n)</option>
                     <option value="sql-bigquery">Read-only BigQuery warehouse poller (1 GB maximumBytesBilled cost guard)</option>
                     <option value="sql-snowflake">Read-only Snowflake SQL v2 poller (SNOWFLAKE_ACCESS_TOKEN)</option>
+                    <option value="sql-databricks">Read-only Databricks Unity Catalog SQL poller (1 GB byte_limit guard)</option>
+                    <option value="sql-clickhouse">Read-only ClickHouse HTTP poller (readonly=1 + 1 GB max_bytes_to_read)</option>
+                    <option value="dbt">dbt Semantic Layer &amp; upstream freshness circuit-breaker (DBT_SERVICE_TOKEN / manifest.json)</option>
+                    <option value="sql-posthog">Read-only PostHog HogQL product analytics poller (POSTHOG_PERSONAL_API_KEY)</option>
                     <option value="sql-postgres">Read-only PostgreSQL poller (POSTGRES_READONLY_URL)</option>
                     <option value="sql-mysql">Read-only MySQL poller (MYSQL_READONLY_URL)</option>
                     <option value="sql-sqlite">Read-only SQLite poller (SQLITE_READONLY_PATH)</option>
@@ -1561,7 +1565,11 @@ export function renderSetupWizardPage(opts: {
                   <optgroup label="Workspace MCP Server Presets">
                     <option value="mcp:bigquery">Google BigQuery read-only MCP</option>
                     <option value="mcp:snowflake">Snowflake read-only warehouse MCP</option>
-                    <option value="mcp:postgres">PostgreSQL read-only MCP</option></option>
+                    <option value="mcp:databricks">Databricks Unity Catalog read-only MCP</option>
+                    <option value="mcp:clickhouse">ClickHouse real-time analytics MCP</option>
+                    <option value="mcp:dbt">dbt Semantic Layer &amp; freshness MCP</option>
+                    <option value="mcp:posthog">PostHog official MCP + HogQL bridge</option>
+                    <option value="mcp:postgres">PostgreSQL read-only MCP</option>
                     <option value="mcp:github">GitHub MCP</option>
                     <option value="mcp:slack">Slack MCP</option>
                     <option value="mcp:linear">Linear MCP</option>

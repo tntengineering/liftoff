@@ -65,9 +65,14 @@ liftoff connect web-diff --target "https://competitor.com/pricing,https://vendor
 # Connect any REST/GraphQL JSON endpoint, signed inbound webhook, or read-only SQL database:
 liftoff connect http-json --target "https://api.yourcompany.com/v1/events"
 liftoff connect inbound-webhook --target "events"
-# Connect read-only cloud warehouses (BigQuery with 1 GB maximumBytesBilled cost cap, Snowflake SQL v2) or SQL DBs:
+# Connect read-only cloud warehouses, real-time OLAP, dbt Semantic Layer & PostHog HogQL:
 liftoff connect bigquery --project my-gcp-proj --cursor updated_at --max-bytes 1073741824 --target "SELECT id, title, summary, updated_at FROM \`my-gcp-proj.growth.campaigns\` WHERE updated_at &gt; @cursor LIMIT 25"
 liftoff connect snowflake --warehouse COMPUTE_WH --cursor UPDATED_AT --target "SELECT ID, TITLE, SUMMARY, UPDATED_AT FROM ANALYTICS.PUBLIC.SIGNALS WHERE UPDATED_AT &gt; '{{cursor}}' LIMIT 25"
+liftoff connect databricks --warehouse 4b9e12a --max-bytes 1073741824 --target "SELECT id, title, summary, updated_at FROM main.analytics.signals LIMIT 25"
+liftoff connect clickhouse --max-bytes 1073741824 --target "SELECT id, title, summary, updated_at FROM events_signals LIMIT 25"
+liftoff connect dbt --target "roas,cac,net_arr"
+liftoff connect posthog --project 48120 --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"
+liftoff connect posthog --mcp
 liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts WHERE arr &gt; 50000"
 # Built-in issue trackers, support queues, CRMs, and workspace MCP presets:
 liftoff connect github --target "owner/repo"
@@ -103,6 +108,10 @@ npx --yes @tntgrowth/liftoff connect inbound-webhook --target "events"</code></p
 | `inbound-webhook` | `INBOUND_WEBHOOK_SECRET` | Verifies `HMAC-SHA256`, Slack `v0=`, Microsoft Teams `HMAC`, or Stripe `t=,v1=` signatures at `POST /api/webhooks/inbound/:id` (`?trigger=1` wakes runner). |
 | `sql-poll` (`bigquery`) | `GOOGLE_APPLICATION_CREDENTIALS` (read-only SA JWT), `BIGQUERY_SERVICE_ACCOUNT_JSON`, or `BIGQUERY_ACCESS_TOKEN` | Zero-dependency BigQuery REST v2 poller enforcing `SELECT`/`WITH`, incremental `@cursor` / `{{cursor}}` watermarks, and a mandatory **`maximumBytesBilled` scan-cost guardrail** (default `1,073,741,824` bytes = 1 GiB / `~$0.005` cap). |
 | `sql-poll` (`snowflake`) | `SNOWFLAKE_ACCOUNT` + `SNOWFLAKE_ACCESS_TOKEN` | Zero-dependency Snowflake SQL API v2 poller enforcing single-statement `SELECT`/`WITH` (`MULTI_STATEMENT_COUNT=1`) and incremental `{{cursor}}` watermarks. |
+| `sql-poll` (`databricks`) | `DATABRICKS_HOST` + `DATABRICKS_WAREHOUSE_ID` + `DATABRICKS_TOKEN` | Zero-dependency Databricks SQL Statement Execution API v2.0 poller with Unity Catalog support, single-statement `SELECT`/`WITH` guard, and `byte_limit` (`1 GiB` default) scan cap. |
+| `sql-poll` (`clickhouse`) | `CLICKHOUSE_URL` + `CLICKHOUSE_PASSWORD` | Stateless ClickHouse HTTPS poller enforcing `readonly=1`, single-statement `SELECT`/`WITH`, and `max_bytes_to_read` (`1 GiB` default) scan guardrail. |
+| `dbt` (`dbt Cloud` / `dbt Core`) | `DBT_SERVICE_TOKEN` + `DBT_CLOUD_ACCOUNT_ID` / `DBT_ENVIRONMENT_ID` or local `manifest.json` | Upstream model freshness circuit-breaker (pauses false-alarm warehouse alerts when overnight ETL jobs fail) plus MetricFlow Semantic Layer GraphQL queries. |
+| `sql-poll` (`posthog`) + `posthog --mcp` | `POSTHOG_PROJECT_ID` + `POSTHOG_PERSONAL_API_KEY` | Host-side read-only HogQL poller (zero LLM tokens burned when product metrics are unchanged via SQLite `step_cache`) plus 1-click official `mcp.posthog.com` workspace preset. |
 | `sql-poll` (`postgres` / `mysql` / `sqlite`) | `POSTGRES_READONLY_URL` / `MYSQL_READONLY_URL` / `SQLITE_READONLY_PATH` | Enforces read-only `SELECT` / `WITH` queries (`default_transaction_read_only=on`) and incremental `{{cursor}}` watermarks. |
 | `slack` | Browser OAuth (`liftoff auth slack`) or `SLACK_READ_TOKEN` | Incremental `conversations.history` poller with automatic OAuth token refresh and secret scrubbing. |
 | `gmail` | Browser OAuth (`liftoff auth gmail`) or `GMAIL_ACCESS_TOKEN` | Queries unread Gmail threads via REST v1 with automatic PKCE `refresh_token` rotation. |
