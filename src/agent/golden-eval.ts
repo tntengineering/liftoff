@@ -534,7 +534,7 @@ export async function runGoldenEvalSuite(opts: {
     for (const sig of slimmed.items) {
       outputsByItemId.set(
         sig.id,
-        evaluateSignalHeuristically(sig, memCtx.effectiveRubric, activeRules),
+        evaluateSignalHeuristically(sig, baseRubric, activeRules),
       );
     }
   } else {
