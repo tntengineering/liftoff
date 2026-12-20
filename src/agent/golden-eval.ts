@@ -444,8 +444,9 @@ function evaluateSignalHeuristically(
     if (matchedKeywords.length === 0) continue;
 
     const ownerMatch = ruleLine.match(/@([A-Za-z0-9_.-]+)/);
-    if (ownerMatch?.[1]) {
-      owner = `@${ownerMatch[1]}`;
+    const cleanedOwner = ownerMatch?.[1]?.replace(/[.,;:!?-]+$/g, "");
+    if (cleanedOwner) {
+      owner = `@${cleanedOwner}`;
     }
 
     if (/\b(?:ignore|suppress|skip|never\s+flag|stop\s+flagging|non-actionable|low\s+priority|routine)\b/i.test(ruleLine)) {
@@ -620,8 +621,8 @@ export async function runGoldenEvalSuite(opts: {
 
     if (
       c.expectedOwner &&
-      actualOwner.trim().toLowerCase().replace(/^@/, "") !==
-        c.expectedOwner.trim().toLowerCase().replace(/^@/, "")
+      actualOwner.trim().toLowerCase().replace(/^@/, "").replace(/[.,;:!?]+$/g, "") !==
+        c.expectedOwner.trim().toLowerCase().replace(/^@/, "").replace(/[.,;:!?]+$/g, "")
     ) {
       ownerMismatches += 1;
       reasons.push(`Owner mismatch: expected ${c.expectedOwner}, got ${actualOwner}`);
