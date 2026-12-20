@@ -372,7 +372,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id: "synter-cross-channel-ads"'), "Landing page starterRecipes must include synter-cross-channel-ads");
     assert.ok(landingAstro.includes('id="bp-book-setup-link"'), "Blueprints section must offer selective TNT Growth setup call link");
     assert.ok(landingAstro.includes('id="closer-book-setup-link"'), "Closer section must offer selective architecture review call link");
-    assert.ok(landingAstro.includes("https://tntgrowth.com/schedule-a-call/"), "Selective concierge links must point to TNT Growth schedule-a-call");
+    assert.ok(landingAstro.includes("https://tntgrowth.com/book-a-call"), "Selective concierge links must point to TNT Growth book-a-call");
     assert.ok(readme.includes('href="#computer-use-agents"'), "README top anchor bar must link to #computer-use-agents");
     assert.ok(readme.includes('<a id="computer-use-agents"></a>'), "README must include #computer-use-agents section");
     assert.ok(readme.includes('href="#shareable-blueprints"'), "README top anchor bar must link to #shareable-blueprints");

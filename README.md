@@ -8,7 +8,7 @@
 <h1 align="center">LiftOff <code>v0.9-beta</code></h1>
 
 <p align="center">
-  <strong>Public Beta (<code>@tntgrowth/liftoff@0.9.0-beta.1</code>) · MIT License · <a href="SECURITY.md">Security Policy</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://tntgrowth.com/schedule-a-call/">Done-For-You Rollout</a></strong>
+  <strong>Public Beta (<code>@tntgrowth/liftoff@0.9.0-beta.1</code>) · MIT License · <a href="SECURITY.md">Security Policy</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://tntgrowth.com/book-a-call">Done-For-You Rollout</a></strong>
 </p>
 
 <p align="center">
