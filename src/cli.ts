@@ -152,6 +152,14 @@ import {
   runLiveVerification,
 } from "./onboarding/verify-live.ts";
 import { setEmergencyLockdownState } from "./security/defense-layers.ts";
+import {
+  inspectVaultStatus,
+  migratePlaintextEnvToVault,
+  removeVaultSecret,
+  rotateVaultKey,
+  setVaultSecrets,
+  syncVaultToCloudProvider,
+} from "./security/vault.ts";
 import { estimateFleetInfraCost, formatFleetCostText } from "./onboarding/cost.ts";
 import {
   addFleetAgent,
@@ -239,6 +247,8 @@ Easy Onboarding & Day-2 Commands:
   roi                   Factual weekly ROI, cache savings & signal-acceptance ledger (--days 7, --send, --json)
   models <subcommand>   Manage open-weight VM models (list | install <model> [--ssh user@ip | --gcp] [--dry-run])
   security-audit        Run 12-point defense-in-depth security, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
+  vault <subcommand>    Zero-.env AES-256-GCM & OS Keychain vault (status | set <KEY> [VAL] | remove <KEY> | migrate --shred | rotate-key | sync -c <cloud>)
+                        Works $0 across Cloudflare KMS, AWS SSM SecureString, GCP Secret Manager, Fly, systemd-creds, Docker & macOS/Linux Keychain.
   verify-live           Post-deploy live verification self-probe across SQLite WAL, secret redaction, /mcp auth & SSRF (--send-test-card, --json)
   lockdown / unlock     Engage or clear the 1-command Emergency Kill-Switch (freezes runs & outbound staged actions)
   skills <subcommand>   Security-scan & install SKILL.md bundles (add <owner/repo|url|path> | scan <src> | list | remove <slug>)
@@ -323,21 +333,15 @@ function tryOpenBrowser(url: string): void {
 }
 
 async function cmdInit(repoDir: string): Promise<void> {
-  const pairs: Array<[string, string]> = [
-    ["agent.config.env.example", "agent.config.env"],
-    [".env.example", ".env"],
-  ];
-  for (const [srcName, destName] of pairs) {
-    const src = path.join(repoDir, srcName);
-    const dest = path.join(repoDir, destName);
-    if (fs.existsSync(dest)) {
-      console.log(`[skip] ${destName} already exists`);
-    } else if (fs.existsSync(src)) {
-      fs.copyFileSync(src, dest);
-      console.log(`[ok]   Created ${destName} from ${srcName}`);
-    }
+  const src = path.join(repoDir, "agent.config.env.example");
+  const dest = path.join(repoDir, "agent.config.env");
+  if (fs.existsSync(dest)) {
+    console.log("[skip] agent.config.env already exists");
+  } else if (fs.existsSync(src)) {
+    fs.copyFileSync(src, dest);
+    console.log("[ok]   Created agent.config.env from agent.config.env.example (zero .env files)");
   }
-  console.log("\nTip: Run `npm run setup` for the visual browser wizard, or type `/launch` in Claude Code / Codex!");
+  console.log("\nTip: Store secrets with zero .env files via `liftoff vault set <KEY> <VALUE>`, or run `npm run setup`!");
 }
 
 async function cmdDoctor(overrides: Partial<NodeJS.ProcessEnv>): Promise<void> {
@@ -969,6 +973,134 @@ async function handleMigrateHostCli(rawArgv: string[]): Promise<void> {
   }
 }
 
+async function handleVaultCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      cloud: { type: "string", short: "c" },
+      value: { type: "string" },
+      target: { type: "string" },
+      shred: { type: "boolean", default: true },
+      "keep-plaintext": { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "LiftOff Vault - Zero-.env AES-256-GCM, OS Keychain & Multi-Cloud Secret Store ($0.00/mo)",
+        "",
+        "Usage:",
+        "  liftoff vault status                     Show vault key source, stored key names, and plaintext .env warnings",
+        "  liftoff vault set <KEY> [VALUE]          Encrypt secret into agent/secrets.vault.enc (or pipe via stdin)",
+        "  liftoff vault remove <KEY>               Delete a key from agent/secrets.vault.enc",
+        "  liftoff vault migrate [--shred]          Encrypt .env & .secrets.env into vault and shred plaintext files",
+        "  liftoff vault rotate-key                 Re-encrypt vault under a fresh 256-bit master key",
+        "  liftoff vault sync -c <cloud> [--dry-run] Sync to Cloudflare KMS, AWS SSM, GCP Secret Manager, Fly, or systemd-creds",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const repoDir = process.cwd();
+  const sub = (positionals[1] ?? "status").trim().toLowerCase();
+
+  if (sub === "status" || sub === "list" || sub === "ls") {
+    const status = inspectVaultStatus(repoDir);
+    if (values.json) {
+      console.log(JSON.stringify(status, null, 2));
+    } else {
+      console.log(`=== LiftOff Encrypted Vault (${status.agentSlug}) ===`);
+      console.log(`Vault file:  ${status.vaultPath} (${status.encryptedVaultExists ? "AES-256-GCM active" : "not created yet"})`);
+      console.log(`Key unlock:  ${status.keySource} (unlocked=${status.unlocked})`);
+      console.log(`Stored keys: ${status.keyNames.length > 0 ? status.keyNames.join(", ") : "(none)"}`);
+      for (const rec of status.recommendations) {
+        console.log(`Tip: ${rec}`);
+      }
+    }
+    return;
+  }
+
+  if (sub === "set" || sub === "add") {
+    const rawArg = (positionals[2] ?? "").trim();
+    if (!rawArg) {
+      throw new Error("Usage: liftoff vault set <KEY> [VALUE] (or KEY=VALUE, or pipe value via stdin)");
+    }
+    let key = rawArg;
+    let secretVal = values.value ?? positionals.slice(3).join(" ");
+    const eqIdx = rawArg.indexOf("=");
+    if (eqIdx > 0) {
+      key = rawArg.slice(0, eqIdx).trim();
+      secretVal = rawArg.slice(eqIdx + 1);
+    } else if (!secretVal && !process.stdin.isTTY) {
+      secretVal = fs.readFileSync(0, "utf8").replace(/[\r\n]+$/, "");
+    }
+    if (!secretVal) {
+      throw new Error(`Missing secret value for "${key}". Pass a value or pipe via stdin.`);
+    }
+    const saved = setVaultSecrets(repoDir, { [key]: secretVal });
+    if (values.json) {
+      console.log(JSON.stringify(saved, null, 2));
+    } else {
+      console.log(
+        `[ok] Encrypted ${saved.savedKeys.join(", ")} into ${saved.vaultPath} (unlocked via ${saved.keySource}; zero .env files).`,
+      );
+    }
+    return;
+  }
+
+  if (sub === "remove" || sub === "rm" || sub === "delete") {
+    const key = (positionals[2] ?? "").trim();
+    if (!key) {
+      throw new Error("Usage: liftoff vault remove <KEY>");
+    }
+    const res = removeVaultSecret(repoDir, key);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.removed) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (sub === "migrate" || sub === "import-env") {
+    const shred = values["keep-plaintext"] ? false : (values.shred ?? true);
+    const res = migratePlaintextEnvToVault(repoDir, { shredPlaintext: shred });
+    if (values.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `[ok] Migrated ${res.migratedSecretKeys.length} secret(s) into ${res.vaultPath} (${res.keySource}).` +
+          (res.shreddedFiles.length > 0 ? ` Shredded plaintext: ${res.shreddedFiles.join(", ")}.` : ""),
+      );
+    }
+    return;
+  }
+
+  if (sub === "rotate-key" || sub === "rotate") {
+    const res = rotateVaultKey(repoDir);
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  if (sub === "sync" || sub === "push") {
+    const cloudTarget = (values.cloud ?? positionals[2] ?? "cloudflare").trim();
+    const res = syncVaultToCloudProvider(repoDir, cloudTarget, {
+      dryRun: values["dry-run"] ?? false,
+      sshTarget: values.target,
+    });
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  throw new Error(
+    `Unknown vault subcommand "${sub}". Expected status, set, remove, migrate, rotate-key, or sync.`,
+  );
+}
+
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "deploy" || firstArg === "deply") {
@@ -977,6 +1109,10 @@ async function main(): Promise<void> {
   }
   if (firstArg === "migrate-host" || firstArg === "migrate") {
     await handleMigrateHostCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "vault" || firstArg === "secrets") {
+    await handleVaultCli(process.argv.slice(2));
     return;
   }
 

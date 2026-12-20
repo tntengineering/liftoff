@@ -5,6 +5,7 @@ import {
   parseAccountCandidateTarget,
 } from "./cli-runner/accounts.ts";
 import { registerRuntimeSecrets } from "./security/redact.ts";
+import { loadUnlockedVaultSecrets } from "./security/vault.ts";
 
 export type CliProvider =
   | "claude"
@@ -334,7 +335,9 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   loadEnvFileIfPresent(path.join(baseRepoDir, ".env"), process.env, false);
   loadEnvFileIfPresent(path.join(baseRepoDir, "agent.config.env"), process.env, false);
 
-  const localVaultEnv: NodeJS.ProcessEnv = {};
+  const localVaultEnv: NodeJS.ProcessEnv = {
+    ...loadUnlockedVaultSecrets(baseRepoDir),
+  };
   loadEnvFileIfPresent(path.join(baseRepoDir, ".secrets.env"), localVaultEnv, true);
 
   const prelimDataDir = path.resolve(

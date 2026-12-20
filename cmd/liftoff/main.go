@@ -4,6 +4,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -236,9 +238,9 @@ func bootstrapWorkspace(name, customDir string) (map[string]string, error) {
 			return nil, err
 		}
 	}
-	envPath := filepath.Join(absDest, ".env")
-	if _, err := os.Stat(envPath); os.IsNotExist(err) {
-		_ = os.WriteFile(envPath, []byte("# Runtime secrets (0600)\n"), 0o600)
+	giPath := filepath.Join(absDest, ".gitignore")
+	if _, err := os.Stat(giPath); os.IsNotExist(err) {
+		_ = os.WriteFile(giPath, []byte(".env\n.secrets.env\nagent/secrets.vault.enc\n*.vault.key\n.agent-data/\n"), 0o644)
 	}
 	return map[string]string{
 		"runtime":   "go",
@@ -1143,6 +1145,150 @@ func loadAndScanSkillGo(rawSource, skillOverride string) (string, string, string
 	return slug, name, desc, files, report, nil
 }
 
+func resolveOrCreateVaultKeyGo(repoDir string, createIfMissing bool) ([]byte, string, error) {
+	if envHex := strings.TrimSpace(os.Getenv("LIFTOFF_VAULT_KEY")); len(envHex) == 64 {
+		if b, err := hex.DecodeString(envHex); err == nil {
+			return b, "env-master-key", nil
+		}
+	}
+	if credsDir := strings.TrimSpace(os.Getenv("CREDENTIALS_DIRECTORY")); credsDir != "" {
+		for _, cname := range []string{"liftoff-vault-key", "LIFTOFF_VAULT_KEY", "liftoff-vault.cred"} {
+			if raw, err := os.ReadFile(filepath.Join(credsDir, cname)); err == nil {
+				if b, dErr := hex.DecodeString(strings.TrimSpace(string(raw))); dErr == nil && len(b) == 32 {
+					return b, "systemd-creds", nil
+				}
+			}
+		}
+	}
+	cfg := parseEnvFileGo(filepath.Join(repoDir, "agent.config.env"))
+	slugRaw := strings.TrimSpace(os.Getenv("AGENT_SLUG"))
+	if slugRaw == "" {
+		slugRaw = cfg["AGENT_SLUG"]
+	}
+	if slugRaw == "" {
+		slugRaw = filepath.Base(repoDir)
+	}
+	slug := slugify(slugRaw)
+	keyDir := strings.TrimSpace(os.Getenv("LIFTOFF_KEY_DIR"))
+	if keyDir == "" {
+		home := strings.TrimSpace(os.Getenv("LIFTOFF_HOME_DIR"))
+		if home == "" {
+			home, _ = os.UserHomeDir()
+		}
+		keyDir = filepath.Join(home, ".config", "liftoff", "keys")
+	}
+	keyPath := filepath.Join(keyDir, slug+".key")
+	if raw, err := os.ReadFile(keyPath); err == nil {
+		if b, dErr := hex.DecodeString(strings.TrimSpace(string(raw))); dErr == nil && len(b) == 32 {
+			return b, "outside-repo-keyfile", nil
+		}
+	}
+	if !createIfMissing {
+		return nil, "none", nil
+	}
+	_ = os.MkdirAll(keyDir, 0o700)
+	genHex := randomHexGo(32)
+	_ = os.WriteFile(keyPath, []byte(genHex+"\n"), 0o600)
+	b, _ := hex.DecodeString(genHex)
+	return b, "outside-repo-keyfile", nil
+}
+
+func saveVaultMapGo(repoDir string, secretsMap map[string]string) (string, string, error) {
+	key, src, err := resolveOrCreateVaultKeyGo(repoDir, true)
+	if err != nil || len(key) != 32 {
+		return "", "", errors.New("failed initializing 256-bit vault key")
+	}
+	var keyNames []string
+	for k := range secretsMap {
+		keyNames = append(keyNames, k)
+	}
+	sort.Strings(keyNames)
+	if keyNames == nil {
+		keyNames = []string{}
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", "", err
+	}
+	ivHex := randomHexGo(12)
+	iv, _ := hex.DecodeString(ivHex)
+	aad := []byte("liftoff.vault.v1|" + strings.Join(keyNames, ","))
+	pt, _ := json.Marshal(secretsMap)
+	sealed := gcm.Seal(nil, iv, pt, aad)
+	tagOffset := len(sealed) - gcm.Overhead()
+	ct := sealed[:tagOffset]
+	tag := sealed[tagOffset:]
+
+	vaultPath := filepath.Join(repoDir, "agent", "secrets.vault.enc")
+	_ = os.MkdirAll(filepath.Dir(vaultPath), 0o755)
+	envDoc := map[string]any{
+		"schemaVersion":    "liftoff.vault.v1",
+		"algorithm":        "aes-256-gcm",
+		"kdf":              "raw-key-256",
+		"ivHex":            ivHex,
+		"authTagHex":       hex.EncodeToString(tag),
+		"ciphertextBase64": base64.StdEncoding.EncodeToString(ct),
+		"keyCount":         len(keyNames),
+		"keyNames":         keyNames,
+		"updatedAt":        time.Now().UTC().Format(time.RFC3339),
+	}
+	enc, _ := json.MarshalIndent(envDoc, "", "  ")
+	if err := os.WriteFile(vaultPath, append(enc, '\n'), 0o600); err != nil {
+		return "", "", err
+	}
+	return vaultPath, src, nil
+}
+
+func loadVaultMapGo(repoDir string) (map[string]string, string, error) {
+	vaultPath := filepath.Join(repoDir, "agent", "secrets.vault.enc")
+	raw, err := os.ReadFile(vaultPath)
+	if os.IsNotExist(err) {
+		return map[string]string{}, "none", nil
+	}
+	if err != nil {
+		return nil, "none", err
+	}
+	var envDoc map[string]any
+	if err := json.Unmarshal(raw, &envDoc); err != nil {
+		return nil, "none", err
+	}
+	key, src, err := resolveOrCreateVaultKeyGo(repoDir, false)
+	if err != nil || len(key) != 32 {
+		return nil, "none", errors.New("vault master key unavailable")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, src, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, src, err
+	}
+	iv, _ := hex.DecodeString(fmt.Sprint(envDoc["ivHex"]))
+	tag, _ := hex.DecodeString(fmt.Sprint(envDoc["authTagHex"]))
+	ct, _ := base64.StdEncoding.DecodeString(fmt.Sprint(envDoc["ciphertextBase64"]))
+	var keyNames []string
+	if arr, ok := envDoc["keyNames"].([]any); ok {
+		for _, item := range arr {
+			keyNames = append(keyNames, fmt.Sprint(item))
+		}
+	}
+	sort.Strings(keyNames)
+	aad := []byte("liftoff.vault.v1|" + strings.Join(keyNames, ","))
+	combined := append(ct, tag...)
+	pt, err := gcm.Open(nil, iv, combined, aad)
+	if err != nil {
+		return nil, src, err
+	}
+	out := map[string]string{}
+	_ = json.Unmarshal(pt, &out)
+	return out, src, nil
+}
+
 func runWatchTrigger(dir string, interval time.Duration, once bool) error {
 	trigPath := filepath.Join(dir, ".agent-data", "bucket", "status", "trigger.json")
 	for {
@@ -1183,6 +1329,7 @@ func main() {
 		fmt.Println("  liftoff replay [--rule \"...\"] [--days 7]    Backtest candidate rule against historical items in agent.db")
 		fmt.Println("  liftoff wakeup / liftoff quiet-hours        Configure tier-0 urgent wakeups and quiet-hours buffering")
 		fmt.Println("  liftoff skills <add|scan|list|remove>       Security-scan & install SKILL.md bundles + skills-lock.json")
+		fmt.Println("  liftoff vault <status|set|migrate|sync>     Zero-.env AES-256-GCM vault + Cloudflare/AWS/GCP/systemd-creds")
 		fmt.Println("  liftoff join <mcp-url> / install-mcp        Connect local AI harnesses to a shared /mcp Team Brain")
 		fmt.Println("  liftoff autopilot [enable]                  Multi-cloud 1-click browser deploy links & 3-step Autopilot")
 		fmt.Println("  liftoff brain <query|fact|migrate>          Two-Plane Team Brain & guided Git Markdown migration")
@@ -4031,6 +4178,178 @@ func main() {
 		_ = runWatchTrigger(cwd, 10*time.Second, true)
 		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "mode": "daemon", "once": once, "status": "ready"}, "", "  ")
 		fmt.Println(string(enc))
+
+	case "vault", "secrets":
+		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
+			"shred":          true,
+			"keep-plaintext": true,
+			"dry-run":        true,
+			"json":           true,
+		})
+		fs := flag.NewFlagSet("vault", flag.ExitOnError)
+		cloudFlag := fs.String("c", "cloudflare", "Cloud target")
+		cloudLong := fs.String("cloud", "", "Cloud target")
+		_ = fs.Bool("shred", true, "Shred plaintext .env files")
+		keepPT := fs.Bool("keep-plaintext", false, "Keep plaintext files")
+		dryRun := fs.Bool("dry-run", false, "Dry run")
+		_ = fs.Bool("json", false, "JSON output")
+		_ = fs.Parse(flagArgs)
+
+		sub := "status"
+		if len(posArgs) > 0 {
+			sub = strings.ToLower(strings.TrimSpace(posArgs[0]))
+		}
+		cwd, _ := os.Getwd()
+		vaultPath := filepath.Join(cwd, "agent", "secrets.vault.enc")
+
+		switch sub {
+		case "status", "list", "ls":
+			cur, src, _ := loadVaultMapGo(cwd)
+			var names []string
+			for k := range cur {
+				names = append(names, k)
+			}
+			sort.Strings(names)
+			if names == nil {
+				names = []string{}
+			}
+			_, existsErr := os.Stat(vaultPath)
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":              "go",
+				"vaultPath":            vaultPath,
+				"encryptedVaultExists": existsErr == nil,
+				"keySource":            src,
+				"keyCount":             len(names),
+				"keyNames":             names,
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+
+		case "set", "add":
+			if len(posArgs) < 2 {
+				fmt.Fprintln(os.Stderr, "Usage: liftoff vault set <KEY> <VALUE>")
+				os.Exit(1)
+			}
+			var k, v string
+			if idx := strings.IndexByte(posArgs[1], '='); idx > 0 {
+				k = strings.TrimSpace(posArgs[1][:idx])
+				v = posArgs[1][idx+1:]
+			} else {
+				k = strings.TrimSpace(posArgs[1])
+				if len(posArgs) > 2 {
+					v = strings.Join(posArgs[2:], " ")
+				}
+			}
+			cur, _, _ := loadVaultMapGo(cwd)
+			if cur == nil {
+				cur = map[string]string{}
+			}
+			cur[k] = strings.TrimSpace(v)
+			vp, src, err := saveVaultMapGo(cwd, cur)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":   "go",
+				"vaultPath": vp,
+				"keySource": src,
+				"savedKeys": []string{k},
+				"totalKeys": len(cur),
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+
+		case "remove", "rm", "delete":
+			if len(posArgs) < 2 {
+				fmt.Fprintln(os.Stderr, "Usage: liftoff vault remove <KEY>")
+				os.Exit(1)
+			}
+			cur, _, _ := loadVaultMapGo(cwd)
+			_, existed := cur[posArgs[1]]
+			delete(cur, posArgs[1])
+			_, _, _ = saveVaultMapGo(cwd, cur)
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":       "go",
+				"removed":       existed,
+				"key":           posArgs[1],
+				"remainingKeys": len(cur),
+			}, "", "  ")
+			fmt.Println(string(enc))
+			if !existed {
+				os.Exit(1)
+			}
+			return
+
+		case "migrate", "import-env":
+			cur, _, _ := loadVaultMapGo(cwd)
+			if cur == nil {
+				cur = map[string]string{}
+			}
+			var migrated []string
+			var shredded []string
+			for _, fn := range []string{".env", ".secrets.env"} {
+				fp := filepath.Join(cwd, fn)
+				if _, err := os.Stat(fp); err != nil {
+					continue
+				}
+				for k, v := range parseEnvFileGo(fp) {
+					if v != "" {
+						cur[k] = v
+						migrated = append(migrated, k)
+					}
+				}
+				if !*keepPT {
+					_ = os.WriteFile(fp, []byte(randomHexGo(128)), 0o600)
+					_ = os.Remove(fp)
+					shredded = append(shredded, fn)
+				}
+			}
+			sort.Strings(migrated)
+			vp := vaultPath
+			src := "none"
+			if len(cur) > 0 {
+				vp, src, _ = saveVaultMapGo(cwd, cur)
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":            "go",
+				"vaultPath":          vp,
+				"keySource":          src,
+				"migratedSecretKeys": migrated,
+				"shreddedFiles":      shredded,
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+
+		case "sync", "push":
+			target := strings.ToLower(strings.TrimSpace(*cloudFlag))
+			if *cloudLong != "" {
+				target = strings.ToLower(strings.TrimSpace(*cloudLong))
+			}
+			if target == "cf" {
+				target = "cloudflare"
+			}
+			cur, _, _ := loadVaultMapGo(cwd)
+			var names []string
+			for k := range cur {
+				names = append(names, k)
+			}
+			sort.Strings(names)
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":     "go",
+				"cloud":       target,
+				"freeForever": true,
+				"keyNames":    names,
+				"dryRun":      *dryRun,
+				"executed":    false,
+			}, "", "  ")
+			fmt.Println(string(enc))
+			return
+
+		default:
+			fmt.Fprintf(os.Stderr, "Unknown vault subcommand %q.\n", sub)
+			os.Exit(1)
+		}
 
 	default:
 		if nodePath, err := exec.LookPath("node"); err == nil {

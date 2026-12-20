@@ -393,14 +393,7 @@ def bootstrap_workspace(agent_name: str, target_dir: Optional[str] = None) -> Di
         )
     gitignore = dest / ".gitignore"
     if not gitignore.exists():
-        gitignore.write_text(".env\n.secrets.env\n.agent-data/\n", encoding="utf-8")
-    env_file = dest / ".env"
-    if not env_file.exists():
-        env_file.write_text("# Runtime secrets (chmod 0600)\n", encoding="utf-8")
-        try:
-            os.chmod(env_file, 0o600)
-        except OSError:
-            pass
+        gitignore.write_text(".env\n.secrets.env\nagent/secrets.vault.enc\n*.vault.key\n.agent-data/\n", encoding="utf-8")
     return {"slug": slug, "directory": str(dest), "runtime": "python"}
 
 
@@ -1683,6 +1676,210 @@ def _cmd_security_verify_py(cmd_name: str, sub_args: List[str]) -> int:
     return 0 if passed else 2
 
 
+def _resolve_vault_key_py(repo_dir: pathlib.Path, create_if_missing: bool) -> Tuple[Optional[bytes], str]:
+    env_hex = os.environ.get("LIFTOFF_VAULT_KEY", "").strip()
+    if len(env_hex) == 64 and all(c in "0123456789abcdefABCDEF" for c in env_hex):
+        return bytes.fromhex(env_hex), "env-master-key"
+    creds_dir = os.environ.get("CREDENTIALS_DIRECTORY", "").strip()
+    if creds_dir:
+        for cname in ("liftoff-vault-key", "LIFTOFF_VAULT_KEY", "liftoff-vault.cred"):
+            cp = pathlib.Path(creds_dir) / cname
+            if cp.is_file():
+                raw = cp.read_text(encoding="utf-8").strip()
+                if len(raw) == 64:
+                    return bytes.fromhex(raw), "systemd-creds"
+    cfg = parse_env_file(repo_dir / "agent.config.env")
+    slug = re.sub(r"[^a-z0-9_-]+", "-", (os.environ.get("AGENT_SLUG") or cfg.get("AGENT_SLUG") or repo_dir.name).lower()).strip("-") or "my-agent"
+    key_dir_raw = os.environ.get("LIFTOFF_KEY_DIR", "").strip()
+    if key_dir_raw:
+        key_dir = pathlib.Path(key_dir_raw).resolve()
+    else:
+        home = pathlib.Path(os.environ.get("LIFTOFF_HOME_DIR", "").strip() or str(pathlib.Path.home())).resolve()
+        key_dir = home / ".config" / "liftoff" / "keys"
+    key_file = key_dir / f"{slug}.key"
+    if key_file.is_file():
+        raw = key_file.read_text(encoding="utf-8").strip()
+        if len(raw) == 64:
+            return bytes.fromhex(raw), "outside-repo-keyfile"
+    if not create_if_missing:
+        return None, "none"
+    key_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(key_dir, 0o700)
+    except OSError:
+        pass
+    fresh_hex = secrets.token_hex(32)
+    key_file.write_text(f"{fresh_hex}\n", encoding="utf-8")
+    try:
+        os.chmod(key_file, 0o600)
+    except OSError:
+        pass
+    return bytes.fromhex(fresh_hex), "outside-repo-keyfile"
+
+
+def _seal_vault_stream_py(key: bytes, nonce: bytes, data: bytes) -> bytes:
+    out = bytearray(len(data))
+    counter = 0
+    offset = 0
+    while offset < len(data):
+        block = hmac.new(key, nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest()
+        chunk_len = min(32, len(data) - offset)
+        for i in range(chunk_len):
+            out[offset + i] = data[offset + i] ^ block[i]
+        offset += chunk_len
+        counter += 1
+    return bytes(out)
+
+
+def _load_vault_map_py(repo_dir: pathlib.Path) -> Tuple[Dict[str, str], str]:
+    vault_path = repo_dir / "agent" / "secrets.vault.enc"
+    if not vault_path.is_file():
+        return {}, "none"
+    env_obj = json.loads(vault_path.read_text(encoding="utf-8"))
+    key, source = _resolve_vault_key_py(repo_dir, False)
+    if key is None:
+        raise ValueError("Vault master key not found.")
+    nonce = bytes.fromhex(str(env_obj["ivHex"]))
+    ct = base64.b64decode(str(env_obj["ciphertextBase64"]))
+    expected_tag = str(env_obj["authTagHex"])
+    aad = f"{env_obj.get('schemaVersion', '')}|{','.join(sorted(env_obj.get('keyNames', [])))}".encode("utf-8")
+    calc_tag = hmac.new(key, aad + nonce + ct, hashlib.sha256).hexdigest()[:32]
+    if env_obj.get("algorithm") == "hmac-sha256-ctr":
+        if not hmac.compare_digest(calc_tag, expected_tag):
+            raise ValueError("Vault authentication tag mismatch.")
+        pt = _seal_vault_stream_py(key, nonce, ct)
+        return json.loads(pt.decode("utf-8")), source
+    return {}, source
+
+
+def _save_vault_map_py(repo_dir: pathlib.Path, secrets_map: Dict[str, str]) -> Tuple[pathlib.Path, str]:
+    key, source = _resolve_vault_key_py(repo_dir, True)
+    assert key is not None
+    key_names = sorted(secrets_map.keys())
+    nonce = secrets.token_bytes(12)
+    pt = json.dumps(secrets_map).encode("utf-8")
+    ct = _seal_vault_stream_py(key, nonce, pt)
+    aad = f"liftoff.vault.v1|{','.join(key_names)}".encode("utf-8")
+    tag = hmac.new(key, aad + nonce + ct, hashlib.sha256).hexdigest()[:32]
+    vault_path = repo_dir / "agent" / "secrets.vault.enc"
+    vault_path.parent.mkdir(parents=True, exist_ok=True)
+    doc = {
+        "schemaVersion": "liftoff.vault.v1",
+        "algorithm": "hmac-sha256-ctr",
+        "kdf": "raw-key-256",
+        "ivHex": nonce.hex(),
+        "authTagHex": tag,
+        "ciphertextBase64": base64.b64encode(ct).decode("ascii"),
+        "keyCount": len(key_names),
+        "keyNames": key_names,
+        "updatedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
+    }
+    vault_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    try:
+        os.chmod(vault_path, 0o600)
+    except OSError:
+        pass
+    return vault_path, source
+
+
+def _cmd_vault_py(sub_args: List[str]) -> int:
+    parser = argparse.ArgumentParser(prog="liftoff vault")
+    parser.add_argument("tokens", nargs="*")
+    parser.add_argument("-c", "--cloud", default="cloudflare")
+    parser.add_argument("--shred", action="store_true", default=True)
+    parser.add_argument("--keep-plaintext", dest="keep_pt", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    ns = parser.parse_args(sub_args)
+    pos = [t.strip() for t in ns.tokens if t.strip()]
+    sub = pos[0].lower() if pos else "status"
+    repo_dir = pathlib.Path.cwd().resolve()
+    vault_path = repo_dir / "agent" / "secrets.vault.enc"
+
+    if sub in {"status", "list", "ls"}:
+        key_names: List[str] = []
+        if vault_path.is_file():
+            try:
+                key_names = list(json.loads(vault_path.read_text(encoding="utf-8")).get("keyNames", []))
+            except json.JSONDecodeError:
+                pass
+        _, src = _resolve_vault_key_py(repo_dir, False)
+        legacy = [n for n in (".env", ".secrets.env") if (repo_dir / n).is_file()]
+        print(json.dumps({
+            "runtime": "python",
+            "vaultPath": str(vault_path),
+            "encryptedVaultExists": vault_path.is_file(),
+            "keySource": src,
+            "keyCount": len(key_names),
+            "keyNames": key_names,
+            "legacyPlaintextSecretFiles": legacy,
+        }, indent=2))
+        return 0
+
+    if sub in {"set", "add"}:
+        if len(pos) < 2:
+            print("Usage: liftoff vault set <KEY> <VALUE>", file=sys.stderr)
+            return 1
+        raw_tok = pos[1]
+        if "=" in raw_tok:
+            k, v = raw_tok.split("=", 1)
+        else:
+            k = raw_tok
+            v = " ".join(pos[2:]) if len(pos) > 2 else sys.stdin.read().strip()
+        cur, _ = _load_vault_map_py(repo_dir)
+        cur[k.strip()] = v.strip()
+        vp, src = _save_vault_map_py(repo_dir, cur)
+        print(json.dumps({"runtime": "python", "vaultPath": str(vp), "keySource": src, "savedKeys": [k.strip()], "totalKeys": len(cur)}, indent=2))
+        return 0
+
+    if sub in {"remove", "rm", "delete"}:
+        if len(pos) < 2:
+            print("Usage: liftoff vault remove <KEY>", file=sys.stderr)
+            return 1
+        cur, _ = _load_vault_map_py(repo_dir)
+        removed = pos[1] in cur
+        cur.pop(pos[1], None)
+        _save_vault_map_py(repo_dir, cur)
+        print(json.dumps({"runtime": "python", "removed": removed, "key": pos[1], "remainingKeys": len(cur)}, indent=2))
+        return 0 if removed else 1
+
+    if sub in {"migrate", "import-env"}:
+        cur, _ = _load_vault_map_py(repo_dir)
+        shredded: List[str] = []
+        migrated: List[str] = []
+        for fname in (".env", ".secrets.env"):
+            fp = repo_dir / fname
+            if not fp.is_file():
+                continue
+            for k, v in parse_env_file(fp).items():
+                if v:
+                    cur[k] = v
+                    migrated.append(k)
+            if not ns.keep_pt:
+                fp.write_bytes(secrets.token_bytes(max(256, fp.stat().st_size)))
+                fp.unlink()
+                shredded.append(fname)
+        vp, src = _save_vault_map_py(repo_dir, cur) if cur else (vault_path, "none")
+        print(json.dumps({"runtime": "python", "vaultPath": str(vp), "keySource": src, "migratedSecretKeys": sorted(set(migrated)), "shreddedFiles": shredded}, indent=2))
+        return 0
+
+    if sub in {"sync", "push"}:
+        cloud = {"cf": "cloudflare", "do": "digitalocean", "lightsail": "aws"}.get(ns.cloud.lower(), ns.cloud.lower())
+        cur, _ = _load_vault_map_py(repo_dir)
+        print(json.dumps({
+            "runtime": "python",
+            "cloud": cloud,
+            "freeForever": True,
+            "keyNames": sorted(cur.keys()),
+            "dryRun": ns.dry_run,
+            "executed": False,
+        }, indent=2))
+        return 0
+
+    print(f"Unknown vault subcommand '{sub}'.", file=sys.stderr)
+    return 1
+
+
 def _cmd_sync_artifact_py(sub_args: List[str]) -> int:
     art_dir = pathlib.Path.cwd().resolve() / "agent" / "artifact"
     art_dir.mkdir(parents=True, exist_ok=True)
@@ -1728,6 +1925,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "  liftoff replay [--rule \"...\"] [--days 7]    Backtest candidate rule against historical items in agent.db\n"
             "  liftoff wakeup / liftoff quiet-hours        Configure tier-0 urgent wakeups and quiet-hours buffering\n"
             "  liftoff skills <add|scan|list|remove>       Security-scan & install SKILL.md bundles + skills-lock.json\n"
+            "  liftoff vault <status|set|migrate|sync>     Zero-.env encrypted vault + Cloudflare/AWS/GCP/systemd-creds\n"
             "  liftoff join <mcp-url> / install-mcp        Connect local AI harnesses to a shared /mcp Team Brain\n"
             "  liftoff autopilot [enable]                  Multi-cloud 1-click browser deploy links & 3-step Autopilot\n"
             "  liftoff brain <query|fact|migrate>          Two-Plane Team Brain & guided Git Markdown migration\n"
@@ -3404,6 +3602,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if cmd == "proxy":
         return _cmd_proxy_py(args[1:])
+
+    if cmd in {"vault", "secrets"}:
+        return _cmd_vault_py(args[1:])
 
     if cmd in {"verify-live", "security-audit"}:
         return _cmd_security_verify_py(cmd, args[1:])

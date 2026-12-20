@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { type AgentConfig, parseEnvFileContent } from "../config.ts";
 import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
+import { loadUnlockedVaultSecrets, withScopedVaultSecrets } from "../security/vault.ts";
 import {
   readInboundWebhookEvents,
   signOutboundWebhookHeaders,
@@ -2775,16 +2776,18 @@ export async function collectConfiguredConnectorSignals(
     };
   }
 
-  const allItems: RawSignalItem[] = [];
-  for (const src of enabledSources) {
-    const batch = await fetchFromSource(src, db, config);
-    allItems.push(...batch);
-  }
-  return {
-    items: allItems,
-    activeSourcesCount: enabledSources.length,
-    useSampleFallback: false,
-  };
+  return withScopedVaultSecrets(config.repoDir, async () => {
+    const allItems: RawSignalItem[] = [];
+    for (const src of enabledSources) {
+      const batch = await fetchFromSource(src, db, config);
+      allItems.push(...batch);
+    }
+    return {
+      items: allItems,
+      activeSourcesCount: enabledSources.length,
+      useSampleFallback: false,
+    };
+  });
 }
 
 export const collectFromConnectorSources = collectConfiguredConnectorSignals;
@@ -2810,6 +2813,7 @@ function resolveWebhookSigningSecret(
   repoDir: string,
   sink: Extract<NotificationSinkSpec, { type: "webhook" }>,
 ): string {
+  const vaultSecrets = loadUnlockedVaultSecrets(repoDir);
   const fileSecrets = fs.existsSync(path.join(repoDir, ".secrets.env"))
     ? parseEnvFileContent(fs.readFileSync(path.join(repoDir, ".secrets.env"), "utf8"))
     : {};
@@ -2821,6 +2825,8 @@ function resolveWebhookSigningSecret(
     if (!key) return "";
     const fromEnv = (process.env[key] ?? "").trim();
     if (fromEnv) return fromEnv;
+    const fromVault = (vaultSecrets[key] ?? "").trim();
+    if (fromVault) return fromVault;
     const fromSecrets = (fileSecrets[key] ?? "").trim();
     if (fromSecrets) return fromSecrets;
     return (fileDotEnv[key] ?? "").trim();
@@ -2861,6 +2867,8 @@ export async function dispatchConfiguredNotifications(opts: {
   const connCfg = loadConnectorsConfig(config.repoDir);
   const sinks = connCfg.notifications.filter((n) => n.enabled !== false);
   if (sinks.length === 0) return 0;
+
+  return withScopedVaultSecrets(config.repoDir, async () => {
 
   const urgentItems = items.filter((i) => i.actionRequired);
   const replyReady = Boolean(
@@ -2969,4 +2977,5 @@ export async function dispatchConfiguredNotifications(opts: {
   }
 
   return sentCount;
+  });
 }

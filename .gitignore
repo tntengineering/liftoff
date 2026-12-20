@@ -27,6 +27,8 @@ release/
 .env.*
 !.env.example
 .secrets.env
+agent/secrets.vault.enc
+*.vault.key
 agent.config.env
 !agent.config.env.example
 fly.toml

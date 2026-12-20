@@ -18,6 +18,7 @@ import {
 import { assertNotInEmergencyLockdown } from "../security/defense-layers.ts";
 import { assertSafeExternalUrl } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
+import { loadUnlockedVaultSecrets } from "../security/vault.ts";
 import {
   verifyInboundWebhookSignature,
   type WebhookVerificationResult,
@@ -505,6 +506,7 @@ export function resolveBotBridgeSecrets(
   repoDir?: string,
   env: NodeJS.ProcessEnv = process.env,
 ): string[] {
+  const vaultSecrets = repoDir ? loadUnlockedVaultSecrets(repoDir) : {};
   const fileSecrets =
     repoDir && fs.existsSync(path.join(repoDir, ".secrets.env"))
       ? parseEnvFileContent(fs.readFileSync(path.join(repoDir, ".secrets.env"), "utf8"))
@@ -535,7 +537,7 @@ export function resolveBotBridgeSecrets(
 
   const unique: string[] = [];
   for (const k of keys) {
-    const val = (env[k] ?? fileSecrets[k] ?? fileEnv[k] ?? "").trim();
+    const val = (env[k] ?? vaultSecrets[k] ?? fileSecrets[k] ?? fileEnv[k] ?? "").trim();
     if (val && !unique.includes(val)) {
       unique.push(val);
     }

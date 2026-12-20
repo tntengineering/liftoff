@@ -9177,7 +9177,7 @@ https://&lt;your-cloud-host&gt;/mcp
               data-cmd="liftoff deploy -c cloudflare"
               data-model-cmd="liftoff deploy -c gcp --model qwen3:0.6b"
               data-cost="$0.00/mo Free Tier (R2 <10 GB + Access <=50 seats) • alerts before paid plan"
-              data-storage="Zero-egress R2 + Containers + Cloudflare Zero Trust Access"
+              data-storage="Zero-egress R2 + KMS encrypted vault (zero .env) + Zero Trust Access"
               data-failsafe="Starts at $0.00/mo; blocks Workers Paid ($5/mo) unless approved"
             >
               <span class="host-btn-label">
@@ -9531,7 +9531,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="sec-head-copy">
             <h2 id="security-heading">Defense layers built to clear engineering security review</h2>
             <p class="section-lead">
-              Every boundary is enforced in runtime code, not prompt instructions: fail-closed /mcp auth, null-origin Artifact sandboxing, DNS-pinned SSRF guards, root-owned VM runners, and RAM-only tmpfs secrets.
+              Every boundary is enforced in runtime code, not prompt instructions: fail-closed /mcp auth, null-origin Artifact sandboxing, DNS-pinned SSRF guards, root-owned VM runners, and a zero-.env AES-256-GCM &amp; OS Keychain vault.
             </p>
           </div>
           <div class="sec-nav-controls" role="group" aria-label="Scroll security cards">
@@ -9878,6 +9878,17 @@ https://&lt;your-cloud-host&gt;/mcp
                   data-cmd="liftoff skills add owner/repo --skill my-skill"
                 >
                   Skill Scanner
+                </button>
+                <button
+                  type="button"
+                  class="tab-btn"
+                  role="tab"
+                  id="sec-tab-vault"
+                  aria-selected="false"
+                  aria-controls="sec-cmd-code"
+                  data-cmd="liftoff vault migrate --shred && liftoff vault sync -c cloudflare"
+                >
+                  Zero-.env Vault
                 </button>
                 <button
                   type="button"

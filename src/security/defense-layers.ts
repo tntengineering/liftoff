@@ -197,6 +197,8 @@ export function inspectCommandSafety(commandLine: string): CommandSafetyVerdict 
 const PROTECTED_WORKSPACE_NAMES = new Set([
   ".env",
   ".secrets.env",
+  "secrets.vault.enc",
+  ".vault.key",
   "agent.config.env",
   "id_rsa",
   "id_ed25519",

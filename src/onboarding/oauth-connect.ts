@@ -6,6 +6,11 @@ import path from "node:path";
 import { loadConnectorsConfig, saveConnectorsConfig } from "../agent/connectors.ts";
 import { parseEnvFileContent } from "../config.ts";
 import { scrubSecrets } from "../security/redact.ts";
+import {
+  loadUnlockedVaultSecrets,
+  resolveVaultFilePath,
+  setVaultSecrets,
+} from "../security/vault.ts";
 
 export type OAuthProviderId =
   | "slack"
@@ -181,6 +186,7 @@ function readMergedSecretsMap(repoDir: string): Record<string, string> {
       Object.assign(merged, parseEnvFileContent(fs.readFileSync(p, "utf8")));
     }
   }
+  Object.assign(merged, loadUnlockedVaultSecrets(repoDir));
   for (const [k, v] of Object.entries(process.env)) {
     if (typeof v === "string" && v.trim()) {
       merged[k] = v.trim();
@@ -192,8 +198,27 @@ function readMergedSecretsMap(repoDir: string): Record<string, string> {
 export function upsertSecretEnvEntries(
   repoDir: string,
   entries: Record<string, string>,
-  opts?: { syncProcessEnv?: boolean },
+  opts?: { syncProcessEnv?: boolean; preferVault?: boolean },
 ): string {
+  const vaultFile = resolveVaultFilePath(repoDir);
+  const useVaultOnly =
+    opts?.preferVault === true ||
+    fs.existsSync(vaultFile) ||
+    ["1", "true", "yes"].includes((process.env.LIFTOFF_VAULT_ONLY ?? "").trim().toLowerCase());
+
+  if (useVaultOnly) {
+    const cleanEntries: Record<string, string> = {};
+    for (const [key, val] of Object.entries(entries)) {
+      if (!val) continue;
+      const cleanVal = val.replace(/[\r\n"]/g, "").trim();
+      cleanEntries[key] = cleanVal;
+      if (opts?.syncProcessEnv) {
+        process.env[key] = cleanVal;
+      }
+    }
+    setVaultSecrets(repoDir, cleanEntries);
+    return vaultFile;
+  }
   const secretsPath = path.join(repoDir, ".secrets.env");
   let content = fs.existsSync(secretsPath) ? fs.readFileSync(secretsPath, "utf8") : "";
   for (const [key, val] of Object.entries(entries)) {

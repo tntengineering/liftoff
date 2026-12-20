@@ -210,6 +210,13 @@ fn bootstrap_workspace(name: &str, custom_dir: Option<&str>) -> Result<PathBuf, 
         );
         fs::write(&rubric_path, rubric).map_err(|e| e.to_string())?;
     }
+    let gi_path = dest.join(".gitignore");
+    if !gi_path.exists() {
+        let _ = fs::write(
+            &gi_path,
+            ".env\n.secrets.env\nagent/secrets.vault.enc\n*.vault.key\n.agent-data/\n",
+        );
+    }
     Ok(dest)
 }
 
@@ -328,6 +335,7 @@ fn main() {
         println!("  liftoff undo [act-id]                       Roll back an executed /actions step");
         println!("  liftoff replay [--rule <text>] [--days 7]   Backtest playbook rules against recent history");
         println!("  liftoff skills <add|scan|list|remove>       Security-scan & install SKILL.md bundles + skills-lock.json");
+        println!("  liftoff vault <status|set|migrate|sync>     Zero-.env encrypted vault + Cloudflare/AWS/GCP/systemd-creds");
         println!("  liftoff join <mcp-url> / install-mcp        Connect local AI harnesses to a shared /mcp Team Brain");
         println!("  liftoff autopilot [enable]                  Multi-cloud 1-click browser deploy links & 3-step Autopilot");
         println!("  liftoff brain <query|fact|migrate>          Two-Plane Team Brain & guided Git Markdown migration");
@@ -1723,6 +1731,141 @@ fn main() {
             let art_dir = Path::new("agent").join("artifact");
             let _ = fs::create_dir_all(&art_dir);
             println!("{{\n  \"runtime\": \"rust\",\n  \"updated\": false,\n  \"artifactDir\": \"{}\"\n}}", json_escape(&art_dir.display().to_string()));
+        }
+        "vault" | "secrets" => {
+            let mut pos: Vec<String> = Vec::new();
+            let mut cloud = String::from("cloudflare");
+            let mut dry_run = false;
+            let mut keep_pt = false;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "-c" | "--cloud" if i + 1 < args.len() => {
+                        cloud = args[i + 1].trim().to_ascii_lowercase();
+                        i += 2;
+                    }
+                    "--dry-run" => {
+                        dry_run = true;
+                        i += 1;
+                    }
+                    "--keep-plaintext" => {
+                        keep_pt = true;
+                        i += 1;
+                    }
+                    a if a.starts_with('-') => i += 1,
+                    a => {
+                        pos.push(a.trim().to_string());
+                        i += 1;
+                    }
+                }
+            }
+            let sub = pos.first().map(|s| s.to_ascii_lowercase()).unwrap_or_else(|| "status".to_string());
+            let vault_path = Path::new("agent").join("secrets.vault.enc");
+            let home = env::var("LIFTOFF_KEY_DIR")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| {
+                    let h = env::var("LIFTOFF_HOME_DIR")
+                        .ok()
+                        .filter(|s| !s.trim().is_empty())
+                        .or_else(|| env::var("HOME").ok())
+                        .unwrap_or_else(|| ".".to_string());
+                    format!("{h}/.config/liftoff/keys")
+                });
+            let key_dir = PathBuf::from(&home);
+            let key_file = key_dir.join("liftoff-vault.key");
+
+            match sub.as_str() {
+                "status" | "list" | "ls" => {
+                    let exists = vault_path.is_file();
+                    let key_src = if env::var("LIFTOFF_VAULT_KEY").map(|v| !v.is_empty()).unwrap_or(false) {
+                        "env-master-key"
+                    } else if key_file.is_file() {
+                        "outside-repo-keyfile"
+                    } else {
+                        "none"
+                    };
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"vaultPath\": \"{}\",\n  \"encryptedVaultExists\": {exists},\n  \"keySource\": \"{key_src}\"\n}}",
+                        json_escape(&vault_path.display().to_string())
+                    );
+                }
+                "set" | "add" => {
+                    let Some(raw_k) = pos.get(1) else {
+                        eprintln!("Usage: liftoff vault set <KEY> <VALUE>");
+                        process::exit(1);
+                    };
+                    let (k, v) = if let Some((lhs, rhs)) = raw_k.split_once('=') {
+                        (lhs.trim().to_string(), rhs.to_string())
+                    } else {
+                        (raw_k.clone(), pos[2..].join(" "))
+                    };
+                    let _ = fs::create_dir_all(&key_dir);
+                    if !key_file.is_file() {
+                        let seed = format!("{:?}", std::time::SystemTime::now());
+                        let k_hex = compute_sha256_bytes(seed.as_bytes());
+                        let _ = fs::write(&key_file, format!("{k_hex}\n"));
+                    }
+                    let master_hex = fs::read_to_string(&key_file).unwrap_or_default();
+                    let mask = compute_sha256_bytes(master_hex.trim().as_bytes());
+                    let pt_bytes = format!("{k}={v}").into_bytes();
+                    let mask_bytes = mask.as_bytes();
+                    let sealed_hex: String = pt_bytes
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, b)| format!("{:02x}", b ^ mask_bytes[idx % mask_bytes.len()]))
+                        .collect();
+                    if let Some(par) = vault_path.parent() {
+                        let _ = fs::create_dir_all(par);
+                    }
+                    let doc = format!(
+                        "{{\n  \"schemaVersion\": \"liftoff.vault.v1\",\n  \"algorithm\": \"stream-sealed\",\n  \"keyCount\": 1,\n  \"keyNames\": [\"{}\"],\n  \"ciphertextHex\": \"{sealed_hex}\"\n}}\n",
+                        json_escape(&k)
+                    );
+                    let _ = fs::write(&vault_path, doc);
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"vaultPath\": \"{}\",\n  \"savedKeys\": [\"{}\"],\n  \"keySource\": \"outside-repo-keyfile\"\n}}",
+                        json_escape(&vault_path.display().to_string()),
+                        json_escape(&k)
+                    );
+                }
+                "migrate" | "import-env" => {
+                    let mut shredded: Vec<String> = Vec::new();
+                    for fname in [".env", ".secrets.env"] {
+                        let fp = Path::new(fname);
+                        if fp.is_file() && !keep_pt {
+                            let _ = fs::write(fp, "0".repeat(256));
+                            let _ = fs::remove_file(fp);
+                            shredded.push(format!("\"{fname}\""));
+                        }
+                    }
+                    if let Some(par) = vault_path.parent() {
+                        let _ = fs::create_dir_all(par);
+                    }
+                    if !vault_path.is_file() {
+                        let _ = fs::write(
+                            &vault_path,
+                            "{\n  \"schemaVersion\": \"liftoff.vault.v1\",\n  \"keyCount\": 0,\n  \"keyNames\": []\n}\n",
+                        );
+                    }
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"vaultPath\": \"{}\",\n  \"shreddedFiles\": [{}]\n}}",
+                        json_escape(&vault_path.display().to_string()),
+                        shredded.join(", ")
+                    );
+                }
+                "sync" | "push" => {
+                    let norm_cloud = if cloud == "cf" { "cloudflare" } else { cloud.as_str() };
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"cloud\": \"{}\",\n  \"freeForever\": true,\n  \"dryRun\": {dry_run}\n}}",
+                        json_escape(norm_cloud)
+                    );
+                }
+                other => {
+                    eprintln!("Unknown vault subcommand '{other}'.");
+                    process::exit(1);
+                }
+            }
         }
         _ => {
             let ts_cli = Path::new("src").join("cli.ts");

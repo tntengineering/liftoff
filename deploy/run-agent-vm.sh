@@ -109,8 +109,29 @@ if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
       fi
     fi
   done
+elif [[ -n "${CREDENTIALS_DIRECTORY:-}" ]] && [[ -d "${CREDENTIALS_DIRECTORY}" ]]; then
+  # Linux systemd-creds encrypted store ($CREDENTIALS_DIRECTORY in kernel ramfs, $0 on any Ubuntu 24.04 VM)
+  for cred_file in "${CREDENTIALS_DIRECTORY}"/*; do
+    [[ -f "${cred_file}" ]] || continue
+    cred_key="$(basename "${cred_file}")"
+    if [[ "${cred_key}" == "liftoff-vault-key" || "${cred_key}" == "liftoff-vault-key.cred" ]]; then
+      printf 'LIFTOFF_VAULT_KEY=%s\n' "$(tr -d '\r\n' < "${cred_file}")" >> "${ENV_FILE}"
+    elif [[ "${cred_key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      printf '%s=%s\n' "${cred_key}" "$(tr -d '\r\n' < "${cred_file}")" >> "${ENV_FILE}"
+    fi
+  done
+elif command -v aws >/dev/null 2>&1 && [[ "${HOST_PROVIDER:-${DEPLOY_TARGET:-}}" == "aws" ]]; then
+  # AWS Systems Manager Parameter Store Standard SecureString ($0.00/mo forever, AWS KMS encrypted)
+  aws ssm get-parameters-by-path --path "/liftoff/${AGENT_SLUG}/" --with-decryption \
+    --query "Parameters[*].[Name,Value]" --output text 2>/dev/null \
+    | while IFS=$'\t' read -r p_name p_val; do
+        p_key="${p_name##*/}"
+        if [[ -n "${p_key}" && -n "${p_val}" ]]; then
+          printf '%s=%s\n' "${p_key}" "${p_val}" >> "${ENV_FILE}"
+        fi
+      done || true
 elif [[ -f "/etc/${AGENT_SLUG}/secrets.env" ]]; then
-  # Non-GCP VPS fallback
+  # Legacy VPS fallback
   cat "/etc/${AGENT_SLUG}/secrets.env" >> "${ENV_FILE}"
 fi
 chown agent:agent "${ENV_FILE}"

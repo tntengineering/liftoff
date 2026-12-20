@@ -7,6 +7,7 @@ import {
   isEmergencyLockdownActive,
   parseAllowedEgressHosts,
 } from "./defense-layers.ts";
+import { inspectVaultStatus } from "./vault.ts";
 
 export interface SecurityCheckItem {
   id: string;
@@ -108,11 +109,12 @@ export function runSecurityAudit(opts: {
       }
     }
   }
+  const vaultStatus = inspectVaultStatus(repoDir);
   checks.push(
     !ignoresEnv || permIssues.length > 0
       ? {
           id: "secret_file_hygiene",
-          title: "Local secret file permissions & gitignore",
+          title: "Encrypted vault & local secret file hygiene",
           status: !ignoresEnv ? "fail" : "warn",
           detail: [
             !ignoresEnv ? ".env is missing from .gitignore" : "",
@@ -120,14 +122,16 @@ export function runSecurityAudit(opts: {
           ]
             .filter(Boolean)
             .join("; "),
-          remediation: "Run 'liftoff security-audit --fix' (chmod 0600) and ensure .env is in .gitignore.",
+          remediation:
+            "Run 'liftoff vault migrate --shred' (AES-256-GCM zero-.env vault) or 'liftoff security-audit --fix'.",
         }
       : {
           id: "secret_file_hygiene",
-          title: "Local secret file permissions & gitignore",
+          title: "Encrypted vault & local secret file hygiene",
           status: "pass",
-          detail:
-            "Secret files excluded from git; cloud runner mounts secrets in RAM-only tmpfs (/run/<slug>) and wipes on exit.",
+          detail: vaultStatus.encryptedVaultExists
+            ? `AES-256-GCM vault active (${vaultStatus.keyCount} key(s), unlocked via ${vaultStatus.keySource}); cloud runs use systemd-creds, Cloudflare KMS, AWS SSM SecureString, or RAM tmpfs.`
+            : "Secret files excluded from git; run 'liftoff vault set <KEY>' or 'liftoff vault migrate --shred' for zero-.env AES-256-GCM storage.",
         },
   );
 

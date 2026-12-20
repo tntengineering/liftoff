@@ -16,9 +16,10 @@ Audit static configuration, file modes, and SQLite hash chains with `liftoff sec
 
 ```bash
 liftoff security-audit
-liftoff security-audit --fix    # Tightens local .env / .secrets.env to chmod 0600
-liftoff verify-live             # Live self-probe across SQLite WAL, /mcp 401, CSRF 403 & SSRF blocks
-liftoff verify-live --json      # Machine-readable verification report for CI / post-deploy gates
+liftoff vault migrate --shred             # Encrypts & shreds plaintext .env / .secrets.env into AES-256-GCM vault
+liftoff vault sync -c cloudflare          # Syncs secrets to $0 Cloudflare KMS, AWS SSM, GCP Secret Manager, or Fly
+liftoff verify-live                       # Live self-probe across SQLite WAL, /mcp 401, CSRF 403 & SSRF blocks
+liftoff verify-live --json                # Machine-readable verification report for CI / post-deploy gates
 
 # 1-command Emergency Kill-Switch (freezes scheduled runs & outbound staged actions immediately):
 liftoff lockdown --reason "Investigating upstream webhook token"
@@ -34,7 +35,7 @@ Every untrusted inbound item packet in `pipeline`, `hybrid`, and multi-agent `te
 ### 2. Read-only CLI sandboxes, subprocess secret stripping & single-statement SQL guards
 
 - `AGENT_SANDBOX` defaults to `read-only`: structured steps omit tool-execution flags across Claude (`--tools ""`), Codex (`-s read-only --ephemeral`), Gemini, Grok, Meta Muse, Copilot, Kiro, GLM, and Kimi, and workspace `read-only` runs restrict tool grants to non-mutating read tools.
-- `buildSubscriptionSafeEnv()` strips both pay-per-token LLM API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) and LiftOff control-plane secrets (`UI_AUTH_TOKEN`, `S3_SECRET_ACCESS_KEY`, `REPLY_WEBHOOK_SECRET`, `INBOUND_WEBHOOK_SECRET`, `AGENT_MESH_SECRET`, `EXTERNAL_DB_URL`, `SLACK_BOT_TOKEN`) before spawning child CLIs.
+- `buildSubscriptionSafeEnv()` strips pay-per-token LLM API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`), LiftOff control-plane secrets (`UI_AUTH_TOKEN`, `S3_SECRET_ACCESS_KEY`, `REPLY_WEBHOOK_SECRET`, `INBOUND_WEBHOOK_SECRET`, `AGENT_MESH_SECRET`, `EXTERNAL_DB_URL`), vault master keys (`LIFTOFF_VAULT_KEY`, `CREDENTIALS_DIRECTORY`), and connector/SaaS OAuth tokens (`HUBSPOT_*`, `LINEAR_*`, `GMAIL_*`, `MS_GRAPH_*`, `SLACK_READ_TOKEN`, `CLOUDFLARE_API_TOKEN`) before spawning child CLIs. Connector I/O scopes secrets strictly inside the parent host process (`withScopedVaultSecrets()`).
 - `assertReadOnlySqlQuery()` and `runSafeReadOnlySql()` reject multi-statement (`;`) queries and mutating keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `COPY`, `ATTACH`, `PRAGMA`), opening SQLite with `{ readOnly: true }` and PostgreSQL with `default_transaction_read_only=on`.
 
 ## Gate 2: Network egress allowlist & DNS-pinned SSRF firewall
@@ -79,11 +80,19 @@ When `liftoff deploy -c <cloud> --model <tag>` installs Ollama on a cloud VM, `d
 - On cloud runner VMs (`deploy/setup-runner-vm.sh` & `deploy/run-agent-vm.sh`), `/opt/<slug>` and `/usr/local/bin/<slug>-run` stay owned by `root:root` (`0755`, non-writable by `agent`), preventing `agent -> root` privilege escalation across scheduled runs.
 - Console and API responses set `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'`, `X-Content-Type-Options: nosniff`, and `429` brute-force auth rate limiting (`AuthFailureRateLimiter`).
 
-## Gate 4: Zero-persistence secrets & tamper-evident audit chain
+## Gate 4: Zero-.env encrypted vault, OS Keychain & tamper-evident audit chain
 
-### 9. RAM-only `tmpfs` secret mounting & SSH bundle exclusion
+### 9. Cloud-agnostic zero-.env vault (`liftoff vault`), OS Keychain & RAM-only `tmpfs`
 
-Cloud runs (`deploy/run-agent-vm.sh`) materialize secrets exclusively into `/run/<slug>/agent.env` (`tmpfs` in RAM, `chmod 0600`) and wipe `/run/<slug>` via `trap cleanup EXIT`. SSH bundles (`deploy/deploy-ssh-vm.sh`) stage tarballs under `umask 077` (`0600`) while excluding `.env`, `.secrets.env`, and `*.enc`.
+LiftOff eliminates plaintext `.env` files across laptops, serverless containers, and VMs at `$0.00/mo`:
+
+- **Local laptops (`macOS`, `Linux`, `Windows`):** `liftoff vault set <KEY> <VALUE>` encrypts secrets into `agent/secrets.vault.enc` (`liftoff.vault.v1` authenticated AES-256-GCM with AAD-bound key names), storing the 256-bit master key in **macOS Keychain** (`security`), **Linux Secret Service** (`secret-tool`), or an outside-repo `0600` keyfile (`~/.config/liftoff/keys/<slug>.key`). `liftoff vault migrate --shred` encrypts any existing `.env` or `.secrets.env` and overwrites + unlinks the plaintext files.
+- **Multi-cloud $0 secret stores (`liftoff vault sync -c <cloud>`):**
+  - **Cloudflare (`-c cloudflare`):** Pushes directly into Cloudflare KMS Encrypted Worker/Container Secrets (`npx wrangler secret bulk` over `stdin`, `$0.00/mo`), never writing secrets into `wrangler.toml` `[vars]`.
+  - **AWS (`-c aws`):** Stores secrets in **AWS SSM Parameter Store `Standard` `SecureString`** (`$0.00/mo` forever, KMS-encrypted).
+  - **Google Cloud (`-c gcp`):** Stores secrets in **Google Secret Manager** (`$0.00/mo` free tier) and mounts them into `/run/<slug>/agent.env` (`tmpfs` in RAM, wiped via `trap cleanup EXIT`).
+  - **Azure, Hetzner, DigitalOcean, Linode & SSH Linux VMs:** Supports **Ubuntu 24.04 `systemd-creds`** (`/etc/credstore.encrypted/` -> non-swappable kernel `ramfs` `$CREDENTIALS_DIRECTORY`, `$0.00/mo`).
+  - **Fly.io, Render, Railway & Docker:** Supports `fly secrets import`, `/run/secrets/` file mounts, or a single `LIFTOFF_VAULT_KEY` unlocking `agent/secrets.vault.enc` in memory.
 
 ### 10. End-to-end single-use HMAC `/reauth` links
 

@@ -55,7 +55,7 @@
 - [**Fleet Control & Live Infra Cost (`/cost`)**](#fleet-and-cost): Co-host additional agents on an existing server for **$0.00/mo extra compute**, check VM RAM headroom and exact next-tier price deltas, link cross-cloud peers over HTTPS, and stop idle GCP VMs to **$0.00/mo**.
 - [**Multi-Agent Teams (`Orchestrator -> Implementers -> QA`)**](#multi-agent-teams): Mix subscription and open-source models across isolated role sandboxes with an independent QA Reviewer and 1-pass targeted revisions.
 - [**Cross-Run Memory & Override Learning**](#memory-and-self-improvement): Bounded SQLite memory with auto-compaction plus rule learning from human dashboard overrides (`propose` approval or `autonomous` mode).
-- [**Crash-Safe Checkpoints & Secret Isolation**](#crash-proof-recovery): Mid-run SQLite `step_cache` checkpoints resume where interrupted runs stopped, and credentials load into RAM-only `tmpfs`.
+- [**Crash-Safe Checkpoints & Zero-`.env` Encrypted Vault (`liftoff vault`)**](#crash-proof-recovery): Mid-run SQLite `step_cache` checkpoints resume where interrupted runs stopped, and `liftoff vault` replaces plaintext `.env` files with an AES-256-GCM + OS Keychain vault locally and `$0.00/mo` encrypted cloud stores across **Cloudflare KMS (`wrangler secret bulk`)**, **AWS SSM `SecureString`**, **Google Secret Manager**, **Fly Secrets**, **Docker `/run/secrets`**, and **Linux `systemd-creds`** (`$CREDENTIALS_DIRECTORY`), while stripping all connector secrets from child AI CLI `process.env`.
 - [**Optional Portable Team Dashboard**](#optional-team-dashboard): Host on Cloud Run (IAP), Cloudflare, DigitalOcean, Fly.io, Render, or your VPS, or set `UI_ENABLED=false` for a headless runner.
 
 ---

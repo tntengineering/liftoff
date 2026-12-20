@@ -109,6 +109,7 @@ import {
 import { replicateArtifactToCloudAgent } from "../onboarding/artifact-replicator.ts";
 import { importLocalAgentFolder } from "../onboarding/importer.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
+import { loadUnlockedVaultSecrets } from "../security/vault.ts";
 import {
   appendInboundWebhookEvent,
   sanitizeWebhookSourceId,
@@ -302,8 +303,16 @@ function resolveWebhookEnvSecret(
   repoDir: string,
   candidateKeys: readonly (string | undefined)[],
 ): string {
+  let vaultSecrets: Record<string, string> | undefined;
   let fileSecrets: Record<string, string> | undefined;
   let fileDotEnv: Record<string, string> | undefined;
+
+  const getVaultSecrets = (): Record<string, string> => {
+    if (vaultSecrets === undefined) {
+      vaultSecrets = loadUnlockedVaultSecrets(repoDir);
+    }
+    return vaultSecrets;
+  };
 
   const getFileSecrets = (): Record<string, string> => {
     if (fileSecrets === undefined) {
@@ -329,6 +338,8 @@ function resolveWebhookEnvSecret(
     if (!key) continue;
     const fromEnv = (process.env[key] ?? "").trim();
     if (fromEnv) return fromEnv;
+    const fromVault = (getVaultSecrets()[key] ?? "").trim();
+    if (fromVault) return fromVault;
     const fromSecrets = (getFileSecrets()[key] ?? "").trim();
     if (fromSecrets) return fromSecrets;
     const fromDotEnv = (getFileDotEnv()[key] ?? "").trim();

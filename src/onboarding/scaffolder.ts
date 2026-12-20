@@ -141,11 +141,6 @@ export function scaffoldAgentProject(
     if (fs.existsSync(configEx) && !fs.existsSync(configOut)) {
       fs.copyFileSync(configEx, configOut);
     }
-    const envEx = path.join(destDir, ".env.example");
-    const envOut = path.join(destDir, ".env");
-    if (fs.existsSync(envEx) && !fs.existsSync(envOut)) {
-      fs.copyFileSync(envEx, envOut);
-    }
   }
 
   return { destDir, filesCopied };
@@ -200,7 +195,6 @@ done
 
 chmod +x "\${DEST_DIR}"/deploy/*.sh 2>/dev/null || true
 [[ -f "\${DEST_DIR}/agent.config.env" ]] || cp "\${DEST_DIR}/agent.config.env.example" "\${DEST_DIR}/agent.config.env"
-[[ -f "\${DEST_DIR}/.env" ]] || cp "\${DEST_DIR}/.env.example" "\${DEST_DIR}/.env"
 
 echo "\${DEST_DIR}"
 `;

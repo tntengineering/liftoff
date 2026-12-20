@@ -83,7 +83,7 @@ fi
 
 if [[ "${STORAGE_ONLY}" == "true" ]]; then
   echo "==> Cloudflare R2 storage configured (${R2_BUCKET})."
-  echo "    Add S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY (from R2 API Tokens) to .env or /secrets."
+  echo "    Store R2 tokens with zero .env files: liftoff vault set S3_ACCESS_KEY_ID <id> && liftoff vault set S3_SECRET_ACCESS_KEY <secret> && liftoff vault sync -c cloudflare"
   exit 0
 fi
 
@@ -115,6 +115,10 @@ max_instances = 2
 EOF
 
 echo "==> Generated wrangler.containers.toml for Cloudflare Containers (${AGENT_SLUG}-ui)."
+if [[ -f "agent/secrets.vault.enc" ]] && command -v node >/dev/null 2>&1 && [[ "${CLOUDFLARE_SKIP_DEPLOY:-false}" != "true" ]]; then
+  echo "==> Syncing AES-256-GCM vault secrets to Cloudflare KMS encrypted secrets (zero .env)..."
+  node --experimental-strip-types src/cli.ts vault sync -c cloudflare || true
+fi
 if [[ "${CLOUDFLARE_SKIP_DEPLOY:-false}" != "true" ]]; then
   echo "==> Deploying Cloudflare Container '${AGENT_SLUG}-ui'..."
   "${WRANGLER_CMD[@]}" deploy --config wrangler.containers.toml
