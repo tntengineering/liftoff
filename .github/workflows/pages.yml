@@ -1152,6 +1152,54 @@ jobs:
                 throw new Error("Expected #docs-heading kinetic heading to reveal when scrolled into view");
               }
 
+              // Verify 13-band PLG funnel scroll order, desktop #topbar-deploy-cta, and #launch-closer-section tab switcher
+              if (!(await page.isVisible("#topbar-deploy-cta"))) {
+                throw new Error("Expected #topbar-deploy-cta to be visible at 1280px desktop viewport");
+              }
+              const funnelOrderAudit = await page.evaluate(() => {
+                const ids = [
+                  "hero-section",
+                  "recipes-section",
+                  "surfaces-section",
+                  "comparison-section",
+                  "stack-section",
+                  "deploy-section",
+                  "blueprints-section",
+                  "iso-scroll-runway",
+                  "failover-team-section",
+                  "security-section",
+                  "readiness-section",
+                  "docs-section",
+                  "launch-closer-section",
+                ];
+                const sy = window.scrollY || 0;
+                const tops = ids.map((id) => {
+                  const el = document.getElementById(id);
+                  return { id, y: el ? Math.round(el.getBoundingClientRect().top + sy) : -1 };
+                });
+                let strictlyIncreasing = tops.every((t) => t.y >= 0);
+                for (let i = 1; i < tops.length; i++) {
+                  if (tops[i].y <= tops[i - 1].y) strictlyIncreasing = false;
+                }
+                return { ok: strictlyIncreasing, tops };
+              });
+              if (!funnelOrderAudit.ok) {
+                throw new Error(`13-band PLG funnel order audit failed: ${JSON.stringify(funnelOrderAudit)}`);
+              }
+              await page.locator("#launch-closer-section").scrollIntoViewIfNeeded();
+              await page.click("#closer-tab-npx");
+              const closerNpxTxt = await page.textContent("#closer-cmd-code");
+              const closerNpxCopyLbl = (await page.textContent("#copy-closer-btn"))?.trim() || "";
+              if (!closerNpxTxt?.includes("npx --yes @tntgrowth/liftoff") || closerNpxCopyLbl !== "Copy command") {
+                throw new Error(`Expected #closer-tab-npx to display npx CLI and 'Copy command', got cmd=${closerNpxTxt}, btn=${closerNpxCopyLbl}`);
+              }
+              await page.click("#closer-tab-prompt");
+              const closerPromptTxt = await page.textContent("#closer-cmd-code");
+              const closerPromptCopyLbl = (await page.textContent("#copy-closer-btn"))?.trim() || "";
+              if (!closerPromptTxt?.includes("Install @tntgrowth/liftoff") || closerPromptCopyLbl !== "Copy prompt") {
+                throw new Error(`Expected #closer-tab-prompt to restore AI prompt and 'Copy prompt', got cmd=${closerPromptTxt}, btn=${closerPromptCopyLbl}`);
+              }
+
               // Responsive horizontal overflow + animated mobile burger menu check across 375px, 768px, and 1280px
               await page.setViewportSize({ width: 375, height: 860 });
               if (!(await page.isVisible("#mobile-nav-toggle")) || (await page.isVisible("nav.primary-nav"))) {

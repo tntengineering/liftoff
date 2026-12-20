@@ -1213,17 +1213,28 @@ try {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 0.86rem;
+        font-size: 0.85rem;
         font-weight: 500;
         color: var(--ink);
         text-decoration: none;
         border-radius: 2px;
+        white-space: nowrap;
         transition: background-color 200ms var(--ease-gleasing), color 200ms var(--ease-gleasing);
+      }
+      .topbar-launch-cta {
+        display: none;
       }
       @media (min-width: 1120px) {
         nav.primary-nav a {
-          padding: 0 10px;
-          font-size: 0.88rem;
+          padding: 0 8px;
+          font-size: 0.85rem;
+        }
+        .topbar-launch-cta {
+          display: inline-flex;
+          min-height: 44px;
+          padding: 0 13px;
+          font-size: 0.78rem;
+          white-space: nowrap;
         }
       }
       nav.primary-nav a:hover {
@@ -1789,6 +1800,9 @@ try {
         html[data-kinetic="armed"]:not([data-motion="paused"]) #hero-section .cta-row {
           animation: liftoff-hero-follow 520ms cubic-bezier(0.23, 1, 0.32, 1) 360ms both;
         }
+        html[data-kinetic="armed"]:not([data-motion="paused"]) #hero-section .hero-trust-note {
+          animation: liftoff-hero-follow 520ms cubic-bezier(0.23, 1, 0.32, 1) 420ms both;
+        }
         html:not([data-motion="paused"]) section.band h2.kinetic-heading {
           transform: translate3d(0, calc(var(--heading-drift, 0) * 1px), 0);
           will-change: transform;
@@ -1880,6 +1894,14 @@ try {
         gap: 12px;
       }
 
+      .hero-trust-note {
+        margin: -12px 0 0;
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        line-height: 1.45;
+        color: var(--ink-muted);
+      }
+
       /* Bespoke LiftOff Isometric-Diamond Halftone Sweep on Buttons & Colored-Hover Cards
          Identity & UX purpose (R-07 / R-19 / R-25 / R-30 / R-31): Signals interactive surface engagement with a staggered isometric-diamond halftone field (stepping down from 2.7px to 1.2px across the left-to-mid surface) that echoes the outer gutter diamonds while deepening contrast (>= 5.1:1 to 9.8:1 AA/AAA) on hover/focus. */
       .btn {
@@ -1935,7 +1957,8 @@ try {
       .wt-replay-btn::before,
       .burger-btn::before,
       .bp-cli-tab::before,
-      .recipe-rt-tab::before {
+      .recipe-rt-tab::before,
+      .closer-rt-tab::before {
         content: "";
         position: absolute;
         inset: 0;
@@ -1970,7 +1993,9 @@ try {
       .bp-cli-tab:not([aria-selected="true"]):hover::before,
       .bp-cli-tab:not([aria-selected="true"]):focus-visible::before,
       .recipe-rt-tab:not([aria-selected="true"]):hover::before,
-      .recipe-rt-tab:not([aria-selected="true"]):focus-visible::before {
+      .recipe-rt-tab:not([aria-selected="true"]):focus-visible::before,
+      .closer-rt-tab:not([aria-selected="true"]):hover::before,
+      .closer-rt-tab:not([aria-selected="true"]):focus-visible::before {
         opacity: 1;
         transform: translate3d(0, 0, 0);
       }
@@ -1980,6 +2005,7 @@ try {
       .burger-btn,
       .bp-cli-tab,
       .recipe-rt-tab,
+      .closer-rt-tab,
       .copy-btn,
       .tab-btn,
       .hb-view-tab,
@@ -2157,19 +2183,21 @@ try {
       }
       .hb-view-tabs {
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 4px;
       }
       .hb-view-tab {
         min-height: 44px;
-        padding: 0 12px;
+        padding: 0 10px;
         border: 1px solid transparent;
         border-radius: 2px;
         background: transparent;
         color: var(--ink-muted);
         font-family: var(--font-mono);
-        font-size: 0.75rem;
+        font-size: 0.74rem;
         font-weight: 500;
+        white-space: nowrap;
         transition:
           background-color 180ms var(--ease-gleasing),
           border-color 180ms var(--ease-gleasing),
@@ -2313,8 +2341,10 @@ try {
         margin-bottom: 14px;
       }
       .launch-track-title {
-        font-size: 0.92rem;
+        flex: 1 1 190px;
+        font-size: 0.9rem;
         font-weight: 600;
+        line-height: 1.35;
         letter-spacing: -0.01em;
         color: var(--ink);
       }
@@ -2675,9 +2705,10 @@ try {
         }
       }
       .hero-cloud-label {
-        margin-bottom: 44px;
-        font-family: var(--font-sans);
-        font-size: 0.92rem;
+        margin: 0 0 24px;
+        font-family: var(--font-mono);
+        font-size: 0.8rem;
+        line-height: 1.5;
         color: var(--ink-muted);
         text-align: center;
       }
@@ -4871,7 +4902,7 @@ try {
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
-        margin: 12px 0 30px;
+        margin: 0 0 30px;
       }
       .recipe-frame {
         display: flex;
@@ -5694,7 +5725,8 @@ try {
         flex-wrap: wrap;
         gap: 4px;
       }
-      .recipe-rt-tab {
+      .recipe-rt-tab,
+      .closer-rt-tab {
         min-height: 44px;
         padding: 0 10px;
         border: 1px solid var(--outline);
@@ -5705,7 +5737,13 @@ try {
         font-size: 0.74rem;
         cursor: pointer;
       }
-      .recipe-rt-tab[aria-selected="true"] {
+      .recipe-rt-tab:hover,
+      .closer-rt-tab:hover {
+        border-color: var(--ink);
+        color: var(--ink);
+      }
+      .recipe-rt-tab[aria-selected="true"],
+      .closer-rt-tab[aria-selected="true"] {
         background: var(--ink);
         border-color: var(--ink);
         color: var(--surface-cell);
@@ -6556,6 +6594,90 @@ try {
         color: var(--ink-muted);
       }
 
+      /* Band 13: Final PLG Launch Closer Split (#launch-closer-section)
+         Composition & Hierarchy purpose (R-03 / R-05 / R-15 / R-31 / C-3): Closes the continuous 1240px hairline frame with a 2-column architectural split pairing a read-only preview CTA and direct .liftoff.json starter download on the left with a 1-click AI Prompt / npx CLI switcher on the right, eliminating scroll-to-top friction at the bottom of the funnel. */
+      .closer-band {
+        background: var(--outline);
+      }
+      .closer-split {
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--outline);
+        gap: 1px;
+      }
+      @media (min-width: 960px) {
+        .closer-split {
+          grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+        }
+      }
+      .closer-copy-cell {
+        background: var(--surface-cell);
+        padding: 48px 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 22px;
+        min-width: 0;
+      }
+      @media (min-width: 640px) {
+        .closer-copy-cell {
+          padding: 64px 48px;
+        }
+      }
+      @media (min-width: 1024px) {
+        .closer-copy-cell {
+          padding: 76px 64px;
+        }
+      }
+      .closer-copy-cell h2 {
+        margin: 0;
+      }
+      .closer-lead {
+        margin: 0;
+        max-width: 54ch;
+        font-size: 0.98rem;
+        line-height: 1.62;
+        color: var(--ink-muted);
+      }
+      .closer-cmd-cell {
+        background: var(--surface);
+        padding: 36px 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 14px;
+        min-width: 0;
+      }
+      @media (min-width: 640px) {
+        .closer-cmd-cell {
+          padding: 52px 48px;
+        }
+      }
+      @media (min-width: 1024px) {
+        .closer-cmd-cell {
+          padding: 64px 52px;
+        }
+      }
+      .closer-cmd-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .closer-rt-tabs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .closer-meta {
+        margin: 2px 0 0;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        line-height: 1.45;
+        color: var(--ink-muted);
+      }
+
       /* Footer + Ask AI Grounded Deep Links + Trademark Disclaimer */
       footer.site-footer {
         position: relative;
@@ -6797,12 +6919,12 @@ try {
         <div class="topbar-right">
           <nav class="primary-nav" aria-label="Primary">
             <a href="#recipes-section">Recipes</a>
+            <a href="#comparison-section">Why LiftOff</a>
+            <a href="#stack-section">Connectors</a>
             <a href="#blueprints-section">Blueprints</a>
-            <a href={`${base}/overview/`}>Docs</a>
-            <a href={`${base}/getting-started/`}>Quickstart</a>
             <a href={`${base}/deploy/`}>Deploy</a>
             <a href={`${base}/security/`}>Security</a>
-            <a href={`${base}/connectors-and-artifacts/`}>Connectors</a>
+            <a href={`${base}/getting-started/`}>Docs</a>
             <a
               href="https://github.com/tntengineering/liftoff"
               class="gh-nav-link"
@@ -6821,6 +6943,7 @@ try {
               </span>
             </a>
           </nav>
+          <a class="copy-btn copy-btn-primary topbar-launch-cta" id="topbar-deploy-cta" href="#deploy-section">Deploy $0 VM</a>
           <button
             type="button"
             class="theme-toggle"
@@ -6869,13 +6992,14 @@ try {
         <div class="mobile-drawer-inner">
           <nav class="mobile-nav-list" aria-label="Mobile primary">
             <a href="#recipes-section" style="--m-idx:0"><span>Starter Recipes</span><span class="mobile-nav-meta">#recipes</span></a>
-            <a href="#blueprints-section" style="--m-idx:1"><span>Shareable Blueprints</span><span class="mobile-nav-meta">#blueprints</span></a>
-            <a href={`${base}/overview/`} style="--m-idx:2"><span>Docs</span><span class="mobile-nav-meta">/overview</span></a>
-            <a href={`${base}/getting-started/`} style="--m-idx:3"><span>Quickstart</span><span class="mobile-nav-meta">/getting-started</span></a>
-            <a href={`${base}/deploy/`} style="--m-idx:4"><span>Deploy</span><span class="mobile-nav-meta">/deploy</span></a>
-            <a href={`${base}/security/`} style="--m-idx:5"><span>Security</span><span class="mobile-nav-meta">/security</span></a>
-            <a href={`${base}/connectors-and-artifacts/`} style="--m-idx:6"><span>Connectors</span><span class="mobile-nav-meta">/connectors</span></a>
-            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:7">
+            <a href="#comparison-section" style="--m-idx:1"><span>Why LiftOff</span><span class="mobile-nav-meta">#why-liftoff</span></a>
+            <a href="#stack-section" style="--m-idx:2"><span>Connectors &amp; SQL</span><span class="mobile-nav-meta">#connectors</span></a>
+            <a href="#deploy-section" style="--m-idx:3"><span>Deploy on $0/mo Cloud</span><span class="mobile-nav-meta">#deploy</span></a>
+            <a href="#blueprints-section" style="--m-idx:4"><span>Shareable Blueprints</span><span class="mobile-nav-meta">#blueprints</span></a>
+            <a href={`${base}/deploy/`} style="--m-idx:5"><span>Deploy Guide</span><span class="mobile-nav-meta">/deploy</span></a>
+            <a href={`${base}/security/`} style="--m-idx:6"><span>Security Specs</span><span class="mobile-nav-meta">/security</span></a>
+            <a href={`${base}/getting-started/`} style="--m-idx:7"><span>Documentation</span><span class="mobile-nav-meta">/getting-started</span></a>
+            <a href="https://github.com/tntengineering/liftoff" id="github-mobile-link" style="--m-idx:8">
               <span>GitHub</span>
               <span class="gh-star-pill" aria-hidden="true">
                 <svg class="gh-star-svg" viewBox="0 0 16 16" width="11" height="11">
@@ -6906,7 +7030,7 @@ try {
               </span>
             </h1>
             <p class="hero-summary">
-              Scheduled chat tabs stay trapped in one person's account, burn your usage cap re-reading unchanged data, and stall on rate limits. LiftOff runs on your own $0/mo cloud VM with pluggable database memory and built-in token-saving mode across claude.ai, ChatGPT, Grok, Meta Muse, Copilot, Antigravity, and Slack at <strong class="hero-zero-callout" id="hero-zero-token-callout">zero API token bills</strong>.
+              Run 24/7 AI agents for your team on a $0.00/mo cloud VM you own. Connect Ads, CRMs, SQL, and Slack with persistent memory, automatic rate-limit failover, and <strong class="hero-zero-callout" id="hero-zero-token-callout">zero API token bills</strong>.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <div class="engine-ticker-track" id="hero-engine-ticker">
@@ -6976,9 +7100,12 @@ try {
             </div>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href="#recipes-section">Run a free starter recipe</a>
-            <a class="btn btn-secondary" href={`${base}/getting-started/`}>Open quickstart guide</a>
+            <a class="btn btn-primary" href="#recipes-section">Launch a free starter agent</a>
+            <a class="btn btn-secondary" href="#deploy-section">Deploy on a $0/mo cloud</a>
           </div>
+          <p class="hero-trust-note" id="hero-trust-note">
+            MIT open source &middot; Read-only preview first &middot; Node, Python, Go &amp; Rust
+          </p>
         </div>
 
         <div class="hero-right">
@@ -7013,7 +7140,7 @@ try {
                   aria-selected="true"
                   aria-controls="hb-panel-webai"
                 >
-                  Web AI
+                  Web AI (/mcp)
                 </button>
                 <button
                   type="button"
@@ -7023,7 +7150,7 @@ try {
                   aria-selected="false"
                   aria-controls="hb-panel-launch"
                 >
-                  Local &amp; CLI
+                  1-Prompt &amp; CLI
                 </button>
                 <button
                   type="button"
@@ -7033,7 +7160,7 @@ try {
                   aria-selected="false"
                   aria-controls="hb-panel-live"
                 >
-                  Live run
+                  Live 24/7 log
                 </button>
               </div>
             </div>
@@ -7041,12 +7168,12 @@ try {
             <div class="launch-tracks" id="hb-panel-webai" role="tabpanel" aria-labelledby="hb-tab-webai">
               <div class="install-box install-box-chat">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">Connect Web AI to your cloud</span>
+                  <span class="launch-track-title">Connect claude.ai, ChatGPT &amp; Grok to your $0/mo cloud</span>
                   <a
                     class="copy-btn copy-btn-primary"
                     id="choose-cloud-btn"
                     href="#deploy-section"
-                    style="text-decoration:none;display:inline-flex;align-items:center;"
+                    style="text-decoration:none;display:inline-flex;align-items:center;flex-shrink:0;"
                   >
                     Choose your cloud
                   </a>
@@ -7066,7 +7193,7 @@ https://&lt;your-cloud-host&gt;/mcp
                       aria-selected="true"
                       aria-controls="webai-reuse-code"
                       data-copy-label="Copy prompt"
-                      data-cmd="Share my local OAuth connectors with my cloud VM and split ./my-brain so playbooks stay on GitHub and live state serves /mcp."
+                      data-cmd="Install @tntgrowth/liftoff, deploy a $0/mo cloud VM with /mcp for claude.ai, ChatGPT & Grok, and preview first."
                     >
                       AI Prompt
                     </button>
@@ -7085,7 +7212,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   </div>
                   <button type="button" class="copy-btn" id="copy-webai-reuse-btn" data-copy-label="Copy prompt">Copy prompt</button>
                 </div>
-                <pre class="cmd-surface" id="webai-reuse-code">Share my local OAuth connectors with my cloud VM and split ./my-brain so playbooks stay on GitHub and live state serves /mcp.</pre>
+                <pre class="cmd-surface" id="webai-reuse-code">Install @tntgrowth/liftoff, deploy a $0/mo cloud VM with /mcp for claude.ai, ChatGPT &amp; Grok, and preview first.</pre>
               </div>
             </div>
 
@@ -7199,6 +7326,9 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
 
         <div class="hero-cloud-rail" role="group" aria-label="Supported cloud providers">
+          <p class="hero-cloud-label" id="hero-cloud-label">
+            1-click deploy on your own cloud starting at $0.00/mo. Select any provider to configure:
+          </p>
           <div class="hero-cloud-grid">
             {
               heroCloudButtons.map((c) => (
@@ -7226,9 +7356,12 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
       </section>
 
-      <!-- Band 1.5: Starter Recipes (Zero-Dead-Space Recipe Grid + Compact Live Inspector) -->
+      <!-- Band 2: Starter Recipes (Zero-Dead-Space Recipe Grid + Compact Live Inspector) -->
       <section class="band section-pad reveal-band" id="recipes-section" aria-labelledby="recipes-heading">
         <h2 id="recipes-heading">Ready-to-run agents for marketing, revenue, and engineering</h2>
+        <p class="section-lead">
+          Select an agent template or configure your own stack. Every workflow runs a safe read-only preview before deploying to your $0.00/mo VM.
+        </p>
 
         <div class="recipe-filter-bar" role="group" aria-label="Recipe category">
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="all" aria-selected="true">All (11)</button>
@@ -7479,7 +7612,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="go" aria-selected="false">Go</button>
                   <button type="button" class="recipe-rt-tab" role="tab" data-recipe-rt="rust" aria-selected="false">Rust</button>
                 </div>
-                <button type="button" class="copy-btn copy-btn-primary" id="copy-recipe-cmd-btn">Copy</button>
+                <button type="button" class="copy-btn copy-btn-primary" id="copy-recipe-cmd-btn" data-copy-label="Copy prompt">Copy prompt</button>
               </div>
               <pre class="cmd-surface" id="recipe-cmd-code" role="tabpanel" data-npx-default="npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard">{starterRecipes[0]!.prompt}</pre>
               <div class="copy-status" id="copy-recipe-cmd-status" aria-live="polite"></div>
@@ -7488,307 +7621,9 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
       </section>
 
-      <!-- Band 1.75: Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section) -->
-      <section class="band band-canvas section-pad reveal-band" id="blueprints-section" aria-labelledby="blueprints-heading">
-        <div class="bp-head-row">
-          <div class="bp-head-copy">
-            <h2 id="blueprints-heading">Shareable multi-agent blueprints ready to import or export</h2>
-            <p class="section-lead">
-              Import a complete multi-agent desk onto one $0.00/mo free-tier VM with zero embedded secrets and SHA-256 verification, or export your own setup as a single .liftoff.json bundle.
-            </p>
-          </div>
-          <a class="inline-doc-link" href={`${base}/blueprints-and-day2-ops/`}>Blueprints &amp; daily controls guide</a>
-        </div>
-
-        <div class="bp-split-frame">
-          <div class="bp-selector-rail" role="tablist" aria-label="Curated multi-agent blueprints">
-            {
-              shareableBlueprints.map((bp, idx) => (
-                <button
-                  type="button"
-                  class="bp-card-btn"
-                  role="tab"
-                  aria-selected={idx === 0 ? "true" : "false"}
-                  data-bp-id={bp.id}
-                  data-bp-title={bp.title}
-                  data-bp-quiet={bp.quietLabel}
-                  data-bp-sha={bp.shaShort}
-                  data-bp-url={bp.url}
-                  data-bp-download={bp.downloadHref}
-                  data-bp-prompt={bp.prompt}
-                  data-bp-agents={JSON.stringify(bp.agents)}
-                  data-bp-safeguards={JSON.stringify(bp.safeguards)}
-                >
-                  <span class="bp-card-top">
-                    <span class="bp-card-cat">{bp.category}</span>
-                    <span>{bp.agents.length} agents &middot; $0.00/mo VM</span>
-                  </span>
-                  <span class="bp-card-title">{bp.title}</span>
-                  <span class="bp-card-tagline">{bp.tagline}</span>
-                </button>
-              ))
-            }
-          </div>
-
-          <div class="bp-inspector" id="blueprint-inspector" role="tabpanel" aria-live="polite">
-            <div class="bp-insp-band">
-              <div class="bp-insp-head">
-                <div class="bp-insp-title-wrap">
-                  <h3 class="bp-insp-title" id="bp-active-title">{shareableBlueprints[0]!.title}</h3>
-                  <span class="bp-insp-sub">
-                    Co-hosted on 1 VM ($0.00/mo) &middot; <span id="bp-active-quiet">{shareableBlueprints[0]!.quietLabel}</span>
-                  </span>
-                </div>
-                <a
-                  class="btn btn-secondary"
-                  id="blueprint-download-link"
-                  href={shareableBlueprints[0]!.downloadHref}
-                  download
-                >
-                  Download .liftoff.json
-                </a>
-              </div>
-
-              <ul class="bp-agent-list" id="bp-agent-list">
-                {
-                  shareableBlueprints[0]!.agents.map((ag) => (
-                    <li class="bp-agent-row">
-                      <span class="bp-agent-main">
-                        <span class="bp-agent-title">{ag.title}</span>
-                        <span class="bp-agent-slug">{ag.slug}</span>
-                      </span>
-                      <span class="bp-agent-meta">{ag.meta}</span>
-                    </li>
-                  ))
-                }
-              </ul>
-
-              <div class="bp-safeguards-wrap">
-                <span class="bp-safeguards-label">Built-in safeguards &amp; rollback controls</span>
-                <ul class="bp-safeguards-list" id="bp-safeguards-list">
-                  {
-                    shareableBlueprints[0]!.safeguards.map((sg) => (
-                      <li class="bp-safeguard-tag">{sg}</li>
-                    ))
-                  }
-                </ul>
-              </div>
-            </div>
-
-            <div class="bp-insp-band bp-insp-band-low">
-              <div class="launch-track-head">
-                <span class="launch-track-title">1-prompt chat install (Claude, Codex, or Gemini)</span>
-                <button type="button" class="copy-btn copy-btn-primary" id="copy-bp-prompt-btn">Copy prompt</button>
-              </div>
-              <pre class="cmd-surface" id="bp-prompt-code">{shareableBlueprints[0]!.prompt}</pre>
-              <div class="copy-status" id="copy-bp-prompt-status" aria-live="polite"></div>
-            </div>
-
-            <div class="bp-insp-band">
-              <div class="bp-cli-head">
-                <div class="bp-cli-tabs" role="tablist" aria-label="Blueprint CLI runtime and export">
-                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="npx" aria-selected="true">npx</button>
-                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="python" aria-selected="false">Python</button>
-                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="native" aria-selected="false">Go / Rust</button>
-                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="day2" aria-selected="false">Replay &amp; Undo</button>
-                </div>
-                <button type="button" class="copy-btn" id="copy-bp-cmd-btn">Copy</button>
-              </div>
-              <pre class="cmd-surface" id="bp-cmd-code">{`npx --yes @tntgrowth/liftoff blueprint import ${shareableBlueprints[0]!.url}\n# Export your own secret-scrubbed desk:\nnpx --yes @tntgrowth/liftoff blueprint export --out my-desk.liftoff.json`}</pre>
-              <div class="copy-status" id="copy-bp-cmd-status" aria-live="polite"></div>
-              <div class="bp-download-bar">
-                <span class="bp-download-meta">
-                  liftoff.blueprint.v1 &middot; 0 secrets &middot; <span id="bp-active-sha">{shareableBlueprints[0]!.shaShort}</span>
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Band 2: Clean 3-Slab Isometric Stack & Segmented Step View -->
-      <div class="iso-scroll-runway" id="iso-scroll-runway">
-        <section
-          class="band iso-stage"
-          id="iso-stage"
-          data-active-step="1"
-          data-focus="mid"
-          aria-labelledby="iso-heading"
-        >
-          <div class="iso-head-band">
-            <h2 id="iso-heading">Dedicated VM isolation with persistent memory</h2>
-            <p class="iso-head-lead">Follow one agent run through the stack.</p>
-          </div>
-
-          <div class="iso-viewport" id="iso-viewport">
-            <div class="iso-sticky-deck">
-              <svg
-                class="iso-svg live-arch-svg"
-                viewBox="0 0 560 544"
-                width="560"
-                height="544"
-                role="img"
-                aria-labelledby="iso-svg-title iso-svg-desc"
-              >
-                <title id="iso-svg-title">LiftOff three-layer cloud agent stack</title>
-                <desc id="iso-svg-desc">Three minimal isometric diamond slabs connected by a single vertical dashed run conduit: Claude, Codex, $0 API, and Gemini or Ollama at the top; step_cache, agent.db, and 11 stores in the middle; and 24/7 timer, /run RAM, and $0 VM at the bottom.</desc>
-
-                <!-- Single Center Vertical Dashed Run Conduit + Unobstructed Pulse Dots -->
-                <line x1="280" y1="168" x2="280" y2="206" stroke="var(--outline-strong)" stroke-width="1.35" stroke-dasharray="4 5" />
-                <line x1="280" y1="346" x2="280" y2="384" stroke="var(--outline-strong)" stroke-width="1.35" stroke-dasharray="4 5" />
-                <circle class="iso-run-dot-1" cx="280" cy="178" r="4.5" fill="var(--primary)" />
-                <circle class="iso-run-dot-2" cx="280" cy="356" r="4.5" fill="var(--primary)" />
-
-                <!-- SLAB 3 (BOTTOM, Step 2): 24/7 timer · /run RAM · $0 VM -->
-                <g class="wafer-bot" data-step="2">
-                  <polygon class="wafer-slab-side" points="44,448 280,512 280,524 44,460" />
-                  <polygon class="wafer-slab-side" points="516,448 280,512 280,524 516,460" />
-                  <polygon class="wafer-slab-top" points="280,384 516,448 280,512 44,448" />
-
-                  <rect class="wafer-chip" x="112" y="432" width="106" height="32" rx="2" />
-                  <text class="wafer-chip-txt" x="165" y="452" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5">24/7 timer</text>
-
-                  <rect class="wafer-chip wafer-chip-center" x="228" y="432" width="104" height="32" rx="2" />
-                  <text class="wafer-chip-txt" x="280" y="452" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" font-weight="700">/run RAM</text>
-
-                  <rect class="wafer-chip" x="342" y="432" width="106" height="32" rx="2" />
-                  <text class="wafer-chip-txt" x="395" y="452" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5">$0 VM</text>
-                </g>
-
-                <!-- SLAB 2 (MIDDLE, Step 1): step_cache · agent.db · 11 stores -->
-                <g class="wafer-mid" data-step="1">
-                  <polygon class="wafer-slab-side" points="44,270 280,334 280,346 44,282" />
-                  <polygon class="wafer-slab-side" points="516,270 280,334 280,346 516,282" />
-                  <polygon class="wafer-slab-top" points="280,206 516,270 280,334 44,270" />
-
-                  <rect class="wafer-chip" x="112" y="254" width="106" height="32" rx="2" />
-                  <text class="wafer-chip-txt" x="165" y="274" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5">step_cache</text>
-
-                  <rect class="wafer-chip wafer-chip-center" x="228" y="254" width="104" height="32" rx="2" />
-                  <text class="wafer-chip-txt" x="280" y="274" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" font-weight="700">agent.db</text>
-
-                  <rect class="wafer-chip" x="342" y="254" width="106" height="32" rx="2" />
-                  <text class="wafer-chip-txt" x="395" y="274" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5">11 stores</text>
-                </g>
-
-                <!-- SLAB 1 (TOP, Step 0): Claude · Codex · $0 API · Gemini · Ollama -->
-                <g class="wafer-top" data-step="0">
-                  <polygon class="wafer-slab-side" points="44,92 280,156 280,168 44,104" />
-                  <polygon class="wafer-slab-side" points="516,92 280,156 280,168 516,104" />
-                  <polygon class="wafer-slab-top" points="280,28 516,92 280,156 44,92" />
-
-                  <rect class="wafer-chip" x="112" y="76" width="106" height="32" rx="2" />
-                  <text class="wafer-chip-txt" x="165" y="96" text-anchor="middle" font-family="var(--font-mono)" font-size="11">Claude&middot;Codex</text>
-
-                  <rect class="wafer-chip wafer-chip-center" x="228" y="76" width="104" height="32" rx="2" />
-                  <text class="wafer-chip-txt" x="280" y="96" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" font-weight="700">$0 API</text>
-
-                  <rect class="wafer-chip" x="342" y="76" width="106" height="32" rx="2" />
-                  <text class="wafer-chip-txt" x="395" y="96" text-anchor="middle" font-family="var(--font-mono)" font-size="11">Gemini&middot;Ollama</text>
-                </g>
-              </svg>
-            </div>
-          </div>
-
-          <div class="iso-controls">
-            <div class="iso-step-stack" aria-live="polite">
-              <div class="iso-step-panel" data-step-panel="0">
-                <span class="iso-step-num">01 / 03</span>
-                <h3 class="iso-layer-title">Subscriptions or open weights</h3>
-                <p class="iso-layer-desc">
-                  Run Claude, Codex, Gemini, Grok, Muse, or local Ollama weights across 30 tools with metered API keys stripped before launch.
-                </p>
-                <div class="iso-layer-specs">
-                  <div class="iso-spec-row">
-                    <span class="iso-spec-key">Failover</span>
-                    <span class="iso-spec-val">2 to 4+ account 429 relay</span>
-                  </div>
-                  <div class="iso-spec-row">
-                    <span class="iso-spec-key">Fast triage</span>
-                    <span class="iso-spec-val">~100ms Gemini Decision 2 &amp; Jev</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="iso-step-panel" data-step-panel="1">
-                <span class="iso-step-num">02 / 03</span>
-                <h3 class="iso-layer-title">Memory that survives every run</h3>
-                <p class="iso-layer-desc">
-                  Every agent gets a local agent.db. step_cache skips work that hasn&rsquo;t changed. Plug into 11 external stores with one command.
-                </p>
-                <div class="iso-layer-specs">
-                  <div class="iso-spec-row">
-                    <span class="iso-spec-key">Default</span>
-                    <span class="iso-spec-val">node:sqlite, 0 deps</span>
-                  </div>
-                  <div class="iso-spec-row">
-                    <span class="iso-spec-key">Stores</span>
-                    <span class="iso-spec-val">Postgres, Mongo, Redis, Qdrant and more</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="iso-step-panel" data-step-panel="2">
-                <span class="iso-step-num">03 / 03</span>
-                <h3 class="iso-layer-title">Dedicated $0/mo VM and RAM vault</h3>
-                <p class="iso-layer-desc">
-                  Each run acquires a hardware flock lock inside your cloud VM and mounts credentials in volatile /run RAM tmpfs, wiped on exit.
-                </p>
-                <div class="iso-layer-specs">
-                  <div class="iso-spec-row">
-                    <span class="iso-spec-key">Compute guard</span>
-                    <span class="iso-spec-val">$0.00/mo free-tier failsafe</span>
-                  </div>
-                  <div class="iso-spec-row">
-                    <span class="iso-spec-key">Secrets</span>
-                    <span class="iso-spec-val">/run RAM tmpfs, 0 disk files</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="iso-seg-bar" role="tablist" aria-label="Stack execution steps">
-              <button
-                type="button"
-                class="iso-seg-btn"
-                role="tab"
-                data-step="0"
-                data-layer="top"
-                aria-selected="false"
-                aria-label="Step 1 of 3: Subscriptions or open weights"
-              >
-                <span class="iso-seg-track"><span class="iso-seg-fill" style="--seg-fill: 1;"></span></span>
-              </button>
-              <button
-                type="button"
-                class="iso-seg-btn"
-                role="tab"
-                data-step="1"
-                data-layer="mid"
-                aria-selected="true"
-                aria-label="Step 2 of 3: Memory that survives every run"
-              >
-                <span class="iso-seg-track"><span class="iso-seg-fill" style="--seg-fill: 0.42;"></span></span>
-              </button>
-              <button
-                type="button"
-                class="iso-seg-btn"
-                role="tab"
-                data-step="2"
-                data-layer="bot"
-                aria-selected="false"
-                aria-label="Step 3 of 3: Dedicated $0/mo VM and RAM vault"
-              >
-                <span class="iso-seg-track"><span class="iso-seg-fill" style="--seg-fill: 0;"></span></span>
-              </button>
-            </div>
-          </div>
-        </section>
-      </div>
-
       <!-- Band 3: Live Animated Console Walkthroughs (Cursor + Click + Camera Zoom) -->
-      <section class="band section-pad reveal-band parallax-band" aria-labelledby="surfaces-heading">
-        <h2 id="surfaces-heading">Triage live queues, teach routing rules, and query history from chat or browser</h2>
+      <section class="band section-pad reveal-band parallax-band" id="surfaces-section" aria-labelledby="surfaces-heading">
+        <h2 id="surfaces-heading">Approve actions in Slack, share one team board, or query live context from Web AI</h2>
 
         <div class="surface-tabs" role="tablist" aria-label="Product views">
           <button
@@ -7955,7 +7790,7 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
           </div>
           <div class="surface-footer">
-            <span>Run 100% from chat with UI_ENABLED=false: approve staged actions and teach permanent rules inside Slack, Teams, or Email, and ask follow-up questions in Claude or Codex.</span>
+            <span>Approve staged actions and teach permanent routing rules in Slack or Teams with zero browser UI.</span>
             <a class="inline-doc-link" href={`${base}/multiplayer/`}>Two-way chat &amp; multiplayer guide</a>
           </div>
         </div>
@@ -8049,7 +7884,7 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
           </div>
           <div class="surface-footer">
-            <span>Claim @owner items, invite read-only Viewers at $0 seat cost, and turn human overrides into tomorrow's playbook rules on one live URL.</span>
+            <span>Claim items, invite read-only teammates at $0 seat cost, and turn overrides into playbook rules.</span>
             <a class="inline-doc-link" href={`${base}/multiplayer/`}>Multiplayer &amp; playbook guide</a>
           </div>
         </div>
@@ -8131,7 +7966,7 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
           </div>
           <div class="surface-footer">
-            <span>When a seat hits a 429 cap at item 19 of 22, LiftOff holds cached results in SQLite and finishes the batch on your next backup account.</span>
+            <span>Keep cached digests in SQLite when a 429 cap hits and finish on backup seats.</span>
             <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Subscriptions &amp; failover guide</a>
           </div>
         </div>
@@ -8215,7 +8050,7 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
           </div>
           <div class="surface-footer">
-            <span>Connect claude.ai, ChatGPT, Grok, Meta Muse, Gemini, or local CLIs to one shared Team Brain over Streamable HTTP /mcp or stdio with zero API re-polling.</span>
+            <span>Query one shared Team Brain from claude.ai, ChatGPT, Grok, Muse, or local CLIs over /mcp.</span>
             <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Web AI &amp; Team Brain guide</a>
           </div>
         </div>
@@ -8298,7 +8133,7 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
           </div>
           <div class="surface-footer">
-            <span>Point <code>liftoff brain migrate</code> at any Markdown wiki or company-brain repo to see what stays in GitHub PRs and what moves into your shared Cloud VM.</span>
+            <span>Run <code>liftoff brain migrate</code> to keep reviewed playbooks on GitHub and move live state to /mcp.</span>
             <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Migration advisor guide</a>
           </div>
         </div>
@@ -8381,7 +8216,7 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
           </div>
           <div class="surface-footer">
-            <span>Import a local agent folder or replicate a React/HTML Artifact URL from 127.0.0.1 (404-disabled on production hosts).</span>
+            <span>Import a local agent folder or host a React Artifact from localhost (disabled on production).</span>
             <a class="inline-doc-link" href={`${base}/migrating/`}>Local import &amp; Artifact guide</a>
           </div>
         </div>
@@ -8506,7 +8341,7 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
           </div>
           <div class="surface-footer">
-            <span>Read legacy ad, telecom, and billing portals that have no API while holding every form or spend click for Slack approval.</span>
+            <span>Extract tables from no-API web portals in headless Chromium while gating every spend or form click.</span>
             <a class="inline-doc-link" href={`${base}/computer-use/`}>Computer-use browser guide</a>
           </div>
         </div>
@@ -8516,7 +8351,7 @@ https://&lt;your-cloud-host&gt;/mcp
       <section class="band section-pad reveal-band" id="comparison-section" aria-labelledby="comparison-heading">
         <h2 id="comparison-heading">Why teams outgrow scheduled chat prompts and laptop cron jobs</h2>
         <p class="section-lead">
-          Scheduled chat threads handle solo reminders, then hit four operational walls once workflows touch production data or a team.
+          Scheduled chat tabs work for solo reminders, then hit four hard limits on production team data.
         </p>
 
         <div class="outgrow-grid">
@@ -8532,11 +8367,11 @@ https://&lt;your-cloud-host&gt;/mcp
             <div class="outgrow-versus">
               <div class="outgrow-old">
                 <span class="outgrow-label">Scheduled chat session</span>
-                Locked in a consumer web sandbox. Cannot receive webhooks, query private databases, or read legacy billing and ad portals.
+                Trapped in a browser sandbox with no inbound webhooks, private SQL access, or legacy portal reads.
               </div>
               <div class="outgrow-new">
                 <span class="outgrow-label">With LiftOff</span>
-                Runs in your own cloud VM with private VPC reach, signed inbound webhooks, read-only SQL, and headless Chromium.
+                Runs in your cloud VPC with signed webhooks, read-only SQL, and headless Chromium.
               </div>
             </div>
           </article>
@@ -8553,11 +8388,11 @@ https://&lt;your-cloud-host&gt;/mcp
             <div class="outgrow-versus">
               <div class="outgrow-old">
                 <span class="outgrow-label">Scheduled chat &amp; Artifacts</span>
-                Each scheduled thread starts fresh, and clicking <em>Remix</em> on an Artifact forks separate copies with conflicting numbers.
+                Every scheduled thread resets context, and remixing an Artifact forks conflicting copies.
               </div>
               <div class="outgrow-new">
                 <span class="outgrow-label">With LiftOff</span>
-                Replying <code>Learn: ignore weekend variance under $40</code> in Slack or <code>/team</code> updates shared rules for every future run.
+                Reply <code>Learn: ignore weekend variance under $40</code> in Slack or <code>/team</code> to update every future run.
               </div>
             </div>
           </article>
@@ -8574,11 +8409,11 @@ https://&lt;your-cloud-host&gt;/mcp
             <div class="outgrow-versus">
               <div class="outgrow-old">
                 <span class="outgrow-label">Laptop cron &amp; single-login chat</span>
-                Laptop cron stops the moment your lid closes, and single-seat chat tasks halt mid-batch when a 5-hour quota hits <code>429</code>.
+                Stops when your laptop sleeps or halts mid-batch when a single seat hits a <code>429</code> cap.
               </div>
               <div class="outgrow-new">
                 <span class="outgrow-label">With LiftOff</span>
-                System timers keep running while you travel, skip unchanged items from cache, and hand unfinished work to backup seats.
+                Cloud timers run 24/7, skip cached items, and resume unfinished batches on backup seats.
               </div>
             </div>
           </article>
@@ -8597,11 +8432,11 @@ https://&lt;your-cloud-host&gt;/mcp
             <div class="outgrow-versus">
               <div class="outgrow-old">
                 <span class="outgrow-label">Single-player chat sessions</span>
-                Outputs stay inside one person&rsquo;s chat login, forcing local Claude or Codex sessions to re-fetch Slack, Jira, and CRM APIs.
+                Results stay locked in one login while local CLIs re-poll Slack, Jira, and CRM APIs.
               </div>
               <div class="outgrow-new">
                 <span class="outgrow-label">With LiftOff</span>
-                Publishes one Team Brain (<code>Editor</code> &amp; <code>Viewer</code> ACLs, zero extra AI seats) across <code>claude.ai</code>, ChatGPT, Grok, Meta Muse, and local AI via <code>/mcp</code>.
+                Shares one Team Brain (<code>Editor</code> &amp; <code>Viewer</code> ACLs) across <code>claude.ai</code>, ChatGPT, Grok, Muse, and local AI via <code>/mcp</code>.
               </div>
             </div>
           </article>
@@ -8659,204 +8494,17 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
 
         <div class="comparison-cta-bar">
-          <a class="inline-doc-link" href={`${base}/overview/`}>Read how LiftOff compares</a>
+          <a class="btn btn-primary" href="#deploy-section">Deploy on your $0/mo cloud</a>
+          <a class="inline-doc-link" href={`${base}/overview/`}>Read full architecture comparison</a>
         </div>
       </section>
 
-      <!-- Band 5: Dual Isometric 3D Failover Ring & Multi-Agent Pipeline Split -->
-      <section class="band split-grid reveal-band parallax-band" aria-label="Failover and multi-agent teams">
-        <div class="split-cell">
-          <div>
-            <h2>Survive 429 usage caps mid-run without losing finished work</h2>
-
-            <div class="relay-box" id="relay-iso-box">
-              <svg
-                class="iso-relay-svg"
-                id="relay-nodes"
-                viewBox="0 0 540 250"
-                width="540"
-                height="250"
-                role="img"
-                aria-label="Isometric 4-seat failover ring connected to central SQLite continuation checkpoint"
-              >
-                <!-- Isometric Signal Traces to Central SQLite Checkpoint Vault -->
-                <line class="relay-trace-line is-active" data-trace="0" x1="128" y1="68" x2="270" y2="124" />
-                <line class="relay-trace-line" data-trace="1" x1="412" y1="68" x2="270" y2="124" />
-                <line class="relay-trace-line" data-trace="2" x1="412" y1="186" x2="270" y2="124" />
-                <line class="relay-trace-line" data-trace="3" x1="128" y1="186" x2="270" y2="124" />
-
-                <!-- Pod 0: Top-Left (codex:seat1) -->
-                <g class="iso-seat-pod relay-node" data-seat="codex:seat1" data-state="active" tabindex="0" role="button" aria-label="codex:seat1">
-                  <polygon class="pod-left" points="38,68 128,98 128,112 38,82" stroke-width="1" />
-                  <polygon class="pod-right" points="218,68 128,98 128,112 218,82" stroke-width="1" />
-                  <polygon class="pod-top" points="128,38 218,68 128,98 38,68" stroke-width="1.3" />
-                  <text class="pod-title" x="128" y="66" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">codex:seat1</text>
-                  <text class="pod-state relay-node-state" x="128" y="81" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Running</text>
-                </g>
-
-                <!-- Pod 1: Top-Right (codex:seat2) -->
-                <g class="iso-seat-pod relay-node" data-seat="codex:seat2" data-state="standby" tabindex="0" role="button" aria-label="codex:seat2">
-                  <polygon class="pod-left" points="322,68 412,98 412,112 322,82" stroke-width="1" />
-                  <polygon class="pod-right" points="502,68 412,98 412,112 502,82" stroke-width="1" />
-                  <polygon class="pod-top" points="412,38 502,68 412,98 322,68" stroke-width="1.3" />
-                  <text class="pod-title" x="412" y="66" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">codex:seat2</text>
-                  <text class="pod-state relay-node-state" x="412" y="81" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Standby</text>
-                </g>
-
-                <!-- Central Isometric SQLite Checkpoint Wafer -->
-                <g class="relay-vault-core">
-                  <polygon points="196,124 270,150 270,164 196,138" fill="var(--surface-low)" stroke="var(--primary)" stroke-width="1.2" />
-                  <polygon points="344,124 270,150 270,164 344,138" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.2" />
-                  <polygon points="270,98 344,124 270,150 196,124" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.6" />
-                  <polygon class="cache-cell-1" points="270,107 316,124 270,141 224,124" fill="var(--primary)" />
-                  <text x="270" y="122" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">CONTINUATION.md</text>
-                  <text x="270" y="135" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">SQLite step_cache</text>
-                </g>
-
-                <!-- Pod 2: Bottom-Right (claude:team) -->
-                <g class="iso-seat-pod relay-node" data-seat="claude:team" data-state="standby" tabindex="0" role="button" aria-label="claude:team">
-                  <polygon class="pod-left" points="322,186 412,216 412,230 322,200" stroke-width="1" />
-                  <polygon class="pod-right" points="502,186 412,216 412,230 502,200" stroke-width="1" />
-                  <polygon class="pod-top" points="412,156 502,186 412,216 322,186" stroke-width="1.3" />
-                  <text class="pod-title" x="412" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">claude:team</text>
-                  <text class="pod-state relay-node-state" x="412" y="199" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Standby</text>
-                </g>
-
-                <!-- Pod 3: Bottom-Left (ollama) -->
-                <g class="iso-seat-pod relay-node" data-seat="ollama" data-state="standby" tabindex="0" role="button" aria-label="ollama">
-                  <polygon class="pod-left" points="38,186 128,216 128,230 38,200" stroke-width="1" />
-                  <polygon class="pod-right" points="218,186 128,216 128,230 218,200" stroke-width="1" />
-                  <polygon class="pod-top" points="128,156 218,186 128,216 38,186" stroke-width="1.3" />
-                  <text class="pod-title" x="128" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">ollama</text>
-                  <text class="pod-state relay-node-state" x="128" y="199" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Standby</text>
-                </g>
-              </svg>
-
-              <div class="relay-log" id="relay-log" aria-live="polite">
-                Primary codex:seat1 evaluating batch (step_cache synced).
-              </div>
-            </div>
-          </div>
-
-          <div class="policy-grid">
-            <div class="policy-cell">
-              <strong>Automatic seat cascade</strong>
-              Switches across 2 to 4+ Claude, Codex, Gemini, or Ollama seats inside the active run, preserves SQLite step_cache hits, and alerts Slack or Teams.
-            </div>
-            <div class="policy-cell">
-              <strong>Pause and confirm</strong>
-              Saves the exact mid-batch checkpoint to CONTINUATION.md, pauses the timer, and waits for 1-click seat switch approval.
-            </div>
-          </div>
-          <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Subscriptions &amp; failover guide</a>
-        </div>
-
-        <div class="split-cell">
-          <div>
-            <h2>Multi-agent pipelines with cross-model QA before anything ships</h2>
-
-            <div class="team-iso-box" id="team-iso-box" data-stage="all">
-              <div class="relay-header">
-                <div class="tablist-inline" role="group" aria-label="Multi-agent stage">
-                  <button type="button" class="tab-btn team-stage-btn" data-stage="all" aria-selected="true">All</button>
-                  <button type="button" class="tab-btn team-stage-btn" data-stage="orch" aria-selected="false">Orchestrator</button>
-                  <button type="button" class="tab-btn team-stage-btn" data-stage="spec" aria-selected="false">Specialists</button>
-                  <button type="button" class="tab-btn team-stage-btn" data-stage="qa" aria-selected="false">QA gate</button>
-                </div>
-              </div>
-
-              <svg
-                class="iso-team-svg"
-                viewBox="0 0 540 250"
-                width="540"
-                height="250"
-                role="img"
-                aria-label="Isometric multi-agent team pipeline showing Orchestrator fanning out to Researcher and Implementer sandboxes and converging into Cross-model QA gate"
-              >
-                <!-- Fan-Out & Convergence Isometric Bus Lines -->
-                <g stroke="var(--outline-strong)" stroke-width="1.3">
-                  <line x1="126" y1="124" x2="258" y2="88" />
-                  <line x1="126" y1="124" x2="258" y2="158" />
-                  <line x1="308" y1="88" x2="422" y2="122" />
-                  <line x1="308" y1="158" x2="422" y2="122" />
-                </g>
-
-                <!-- Animated 1-Pass Revision Feedback Arc -->
-                <path
-                  class="rev-loop-arc"
-                  d="M 432 150 C 402 222, 316 226, 282 184"
-                  fill="none"
-                  stroke="var(--primary)"
-                  stroke-width="1.5"
-                />
-                <text x="358" y="228" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9">
-                  1-pass revision on rejected drafts
-                </text>
-
-                <!-- Streaming Isometric Packets -->
-                <g fill="var(--primary)">
-                  <circle class="team-pkt-1" cx="126" cy="124" r="3.8" />
-                  <circle class="team-pkt-2" cx="126" cy="124" r="3.8" />
-                  <circle class="team-pkt-3" cx="308" cy="88" r="3.8" />
-                  <circle class="team-pkt-4" cx="308" cy="158" r="3.8" />
-                </g>
-
-                <!-- Stage 1: Isometric Orchestrator Wafer (read-only) -->
-                <g class="team-wafer-orch">
-                  <polygon points="18,124 98,152 98,166 18,138" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
-                  <polygon points="178,124 98,152 98,166 178,138" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
-                  <polygon points="98,96 178,124 98,152 18,124" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.3" />
-                  <text x="98" y="122" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10.5" font-weight="700">ORCHESTRATOR</text>
-                  <text x="98" y="136" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">read-only split</text>
-                </g>
-
-                <!-- Stage 2A: Upper Specialist Sandbox (Researcher) -->
-                <g class="team-wafer-res">
-                  <polygon points="204,76 282,102 282,115 204,89" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
-                  <polygon points="360,76 282,102 282,115 360,89" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
-                  <polygon points="282,50 360,76 282,102 204,76" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.3" />
-                  <text x="282" y="74" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">RESEARCHER</text>
-                  <text x="282" y="87" text-anchor="middle" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="8.5">claude / gemini</text>
-                </g>
-
-                <!-- Stage 2B: Lower Specialist Sandbox (Implementer) -->
-                <g class="team-wafer-imp">
-                  <polygon points="204,160 282,186 282,199 204,173" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
-                  <polygon points="360,160 282,186 282,199 360,173" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
-                  <polygon points="282,134 360,160 282,186 204,160" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.3" />
-                  <text x="282" y="158" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">IMPLEMENTER</text>
-                  <text x="282" y="171" text-anchor="middle" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="8.5">codex / ollama</text>
-                </g>
-
-                <!-- Stage 3: Elevated Cross-Model QA Gate Wafer -->
-                <g class="team-wafer-qa">
-                  <polygon points="368,122 448,150 448,166 368,138" fill="var(--surface-low)" stroke="var(--primary)" stroke-width="1.2" />
-                  <polygon points="528,122 448,150 448,166 528,138" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.2" />
-                  <polygon points="448,94 528,122 448,150 368,122" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.6" />
-                  <polygon class="cache-cell-2" points="448,103 502,122 448,141 394,122" fill="var(--primary)" />
-                  <text x="448" y="120" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">QA &amp; SECRET GATE</text>
-                  <text x="448" y="134" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">verify -&gt; agent.db</text>
-                </g>
-              </svg>
-            </div>
-          </div>
-          <div class="policy-grid">
-            <div class="policy-cell">
-              <strong>Right model per role</strong>
-              Pair frontier planners (Claude, Codex, Gemini, Grok, or Muse) with open-weight specialists and ~100ms System-1 Judges (Gemini Decision 2 or Jev).
-            </div>
-            <div class="policy-cell">
-              <strong>Read-only QA &amp; revision loop</strong>
-              Orchestrator and QA run in read-only sandboxes; rejected drafts run one targeted revision pass and pass secret scanning before publish.
-            </div>
-          </div>
-          <a class="inline-doc-link" href={`${base}/multi-agent-teams/`}>Multi-agent teams guide</a>
-        </div>
-      </section>
-
-      <!-- Band 6: Signal, Database & MCP Integration Ledger -->
+      <!-- Band 5: Signal, Database & MCP Integration Ledger -->
       <section class="band section-pad reveal-band" id="stack-section" aria-labelledby="connectors-heading">
-        <h2 id="connectors-heading">Connect CRMs, read-only SQL, and MCPs with two-way approvals in chat</h2>
+        <h2 id="connectors-heading">Connect Ads, CRMs, read-only SQL, and MCP tools in one command</h2>
+        <p class="section-lead">
+          Select any integration below to copy its AI prompt or CLI setup command. Inbound payloads scrub secrets before touching SQLite.
+        </p>
 
         <div class="ledger-board">
           <div class="ledger-toolbar">
@@ -9381,7 +9029,7 @@ https://&lt;your-cloud-host&gt;/mcp
               </span>
               <button
                 type="button"
-                class="copy-btn copy-btn-primary"
+                class="copy-btn"
                 id="open-cost-modal-btn"
                 aria-haspopup="dialog"
                 aria-controls="cloud-cost-modal"
@@ -9418,12 +9066,12 @@ https://&lt;your-cloud-host&gt;/mcp
 
             <div class="cta-row">
               <a
-                class="copy-btn"
+                class="btn btn-primary"
                 id="host-browser-launch-btn"
                 href="https://deploy.cloud.run/?git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
                 target="_blank"
                 rel="noopener noreferrer"
-              >1-click browser deploy</a>
+              ><span class="twinkle-btn-text">1-click browser deploy</span></a>
               <a class="inline-doc-link" href={`${base}/deploy/`}>Multi-cloud deploy &amp; failsafe guide</a>
             </div>
           </div>
@@ -9525,13 +9173,502 @@ https://&lt;your-cloud-host&gt;/mcp
         </dialog>
       </section>
 
-      <!-- Band 8: E2B-Inspired Continuous-Scroll Defense Track & Meaningful Animated Diagrams -->
+      <!-- Band 7: Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section) -->
+      <section class="band band-canvas section-pad reveal-band" id="blueprints-section" aria-labelledby="blueprints-heading">
+        <div class="bp-head-row">
+          <div class="bp-head-copy">
+            <h2 id="blueprints-heading">Import a multi-agent department desk onto one $0.00/mo VM</h2>
+            <p class="section-lead">
+              Co-host 2 to 3 coordinated agents on the same server at $0.00/mo extra. Download a SHA-256 verified .liftoff.json bundle with zero embedded secrets, or export your own desk to share.
+            </p>
+          </div>
+          <a class="inline-doc-link" href={`${base}/blueprints-and-day2-ops/`}>Blueprints &amp; daily controls guide</a>
+        </div>
+
+        <div class="bp-split-frame">
+          <div class="bp-selector-rail" role="tablist" aria-label="Curated multi-agent blueprints">
+            {
+              shareableBlueprints.map((bp, idx) => (
+                <button
+                  type="button"
+                  class="bp-card-btn"
+                  role="tab"
+                  aria-selected={idx === 0 ? "true" : "false"}
+                  data-bp-id={bp.id}
+                  data-bp-title={bp.title}
+                  data-bp-quiet={bp.quietLabel}
+                  data-bp-sha={bp.shaShort}
+                  data-bp-url={bp.url}
+                  data-bp-download={bp.downloadHref}
+                  data-bp-prompt={bp.prompt}
+                  data-bp-agents={JSON.stringify(bp.agents)}
+                  data-bp-safeguards={JSON.stringify(bp.safeguards)}
+                >
+                  <span class="bp-card-top">
+                    <span class="bp-card-cat">{bp.category}</span>
+                    <span>{bp.agents.length} agents &middot; $0.00/mo VM</span>
+                  </span>
+                  <span class="bp-card-title">{bp.title}</span>
+                  <span class="bp-card-tagline">{bp.tagline}</span>
+                </button>
+              ))
+            }
+          </div>
+
+          <div class="bp-inspector" id="blueprint-inspector" role="tabpanel" aria-live="polite">
+            <div class="bp-insp-band">
+              <div class="bp-insp-head">
+                <div class="bp-insp-title-wrap">
+                  <h3 class="bp-insp-title" id="bp-active-title">{shareableBlueprints[0]!.title}</h3>
+                  <span class="bp-insp-sub">
+                    Co-hosted on 1 VM ($0.00/mo) &middot; <span id="bp-active-quiet">{shareableBlueprints[0]!.quietLabel}</span>
+                  </span>
+                </div>
+                <a
+                  class="btn btn-secondary"
+                  id="blueprint-download-link"
+                  href={shareableBlueprints[0]!.downloadHref}
+                  download
+                >
+                  Download .liftoff.json
+                </a>
+              </div>
+
+              <ul class="bp-agent-list" id="bp-agent-list">
+                {
+                  shareableBlueprints[0]!.agents.map((ag) => (
+                    <li class="bp-agent-row">
+                      <span class="bp-agent-main">
+                        <span class="bp-agent-title">{ag.title}</span>
+                        <span class="bp-agent-slug">{ag.slug}</span>
+                      </span>
+                      <span class="bp-agent-meta">{ag.meta}</span>
+                    </li>
+                  ))
+                }
+              </ul>
+
+              <div class="bp-safeguards-wrap">
+                <span class="bp-safeguards-label">Built-in safeguards &amp; rollback controls</span>
+                <ul class="bp-safeguards-list" id="bp-safeguards-list">
+                  {
+                    shareableBlueprints[0]!.safeguards.map((sg) => (
+                      <li class="bp-safeguard-tag">{sg}</li>
+                    ))
+                  }
+                </ul>
+              </div>
+            </div>
+
+            <div class="bp-insp-band bp-insp-band-low">
+              <div class="launch-track-head">
+                <span class="launch-track-title">1-prompt chat install (Claude, Codex, or Gemini)</span>
+                <button type="button" class="copy-btn copy-btn-primary" id="copy-bp-prompt-btn">Copy prompt</button>
+              </div>
+              <pre class="cmd-surface" id="bp-prompt-code">{shareableBlueprints[0]!.prompt}</pre>
+              <div class="copy-status" id="copy-bp-prompt-status" aria-live="polite"></div>
+            </div>
+
+            <div class="bp-insp-band">
+              <div class="bp-cli-head">
+                <div class="bp-cli-tabs" role="tablist" aria-label="Blueprint CLI runtime and export">
+                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="npx" aria-selected="true">npx</button>
+                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="python" aria-selected="false">Python</button>
+                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="native" aria-selected="false">Go / Rust</button>
+                  <button type="button" class="bp-cli-tab" role="tab" data-bp-rt="day2" aria-selected="false">Replay &amp; Undo</button>
+                </div>
+                <button type="button" class="copy-btn" id="copy-bp-cmd-btn">Copy</button>
+              </div>
+              <pre class="cmd-surface" id="bp-cmd-code">{`npx --yes @tntgrowth/liftoff blueprint import ${shareableBlueprints[0]!.url}\n# Export your own secret-scrubbed desk:\nnpx --yes @tntgrowth/liftoff blueprint export --out my-desk.liftoff.json`}</pre>
+              <div class="copy-status" id="copy-bp-cmd-status" aria-live="polite"></div>
+              <div class="bp-download-bar">
+                <span class="bp-download-meta">
+                  liftoff.blueprint.v1 &middot; 0 secrets &middot; <span id="bp-active-sha">{shareableBlueprints[0]!.shaShort}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 8: Clean 3-Slab Isometric Stack & Segmented Step View -->
+      <div class="iso-scroll-runway" id="iso-scroll-runway">
+        <section
+          class="band iso-stage"
+          id="iso-stage"
+          data-active-step="1"
+          data-focus="mid"
+          aria-labelledby="iso-heading"
+        >
+          <div class="iso-head-band">
+            <h2 id="iso-heading">Dedicated VM isolation with persistent memory</h2>
+            <p class="iso-head-lead">Follow one agent run through the stack.</p>
+          </div>
+
+          <div class="iso-viewport" id="iso-viewport">
+            <div class="iso-sticky-deck">
+              <svg
+                class="iso-svg live-arch-svg"
+                viewBox="0 0 560 544"
+                width="560"
+                height="544"
+                role="img"
+                aria-labelledby="iso-svg-title iso-svg-desc"
+              >
+                <title id="iso-svg-title">LiftOff three-layer cloud agent stack</title>
+                <desc id="iso-svg-desc">Three minimal isometric diamond slabs connected by a single vertical dashed run conduit: Claude, Codex, $0 API, and Gemini or Ollama at the top; step_cache, agent.db, and 11 stores in the middle; and 24/7 timer, /run RAM, and $0 VM at the bottom.</desc>
+
+                <!-- Single Center Vertical Dashed Run Conduit + Unobstructed Pulse Dots -->
+                <line x1="280" y1="168" x2="280" y2="206" stroke="var(--outline-strong)" stroke-width="1.35" stroke-dasharray="4 5" />
+                <line x1="280" y1="346" x2="280" y2="384" stroke="var(--outline-strong)" stroke-width="1.35" stroke-dasharray="4 5" />
+                <circle class="iso-run-dot-1" cx="280" cy="178" r="4.5" fill="var(--primary)" />
+                <circle class="iso-run-dot-2" cx="280" cy="356" r="4.5" fill="var(--primary)" />
+
+                <!-- SLAB 3 (BOTTOM, Step 2): 24/7 timer · /run RAM · $0 VM -->
+                <g class="wafer-bot" data-step="2">
+                  <polygon class="wafer-slab-side" points="44,448 280,512 280,524 44,460" />
+                  <polygon class="wafer-slab-side" points="516,448 280,512 280,524 516,460" />
+                  <polygon class="wafer-slab-top" points="280,384 516,448 280,512 44,448" />
+
+                  <rect class="wafer-chip" x="112" y="432" width="106" height="32" rx="2" />
+                  <text class="wafer-chip-txt" x="165" y="452" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5">24/7 timer</text>
+
+                  <rect class="wafer-chip wafer-chip-center" x="228" y="432" width="104" height="32" rx="2" />
+                  <text class="wafer-chip-txt" x="280" y="452" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" font-weight="700">/run RAM</text>
+
+                  <rect class="wafer-chip" x="342" y="432" width="106" height="32" rx="2" />
+                  <text class="wafer-chip-txt" x="395" y="452" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5">$0 VM</text>
+                </g>
+
+                <!-- SLAB 2 (MIDDLE, Step 1): step_cache · agent.db · 11 stores -->
+                <g class="wafer-mid" data-step="1">
+                  <polygon class="wafer-slab-side" points="44,270 280,334 280,346 44,282" />
+                  <polygon class="wafer-slab-side" points="516,270 280,334 280,346 516,282" />
+                  <polygon class="wafer-slab-top" points="280,206 516,270 280,334 44,270" />
+
+                  <rect class="wafer-chip" x="112" y="254" width="106" height="32" rx="2" />
+                  <text class="wafer-chip-txt" x="165" y="274" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5">step_cache</text>
+
+                  <rect class="wafer-chip wafer-chip-center" x="228" y="254" width="104" height="32" rx="2" />
+                  <text class="wafer-chip-txt" x="280" y="274" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" font-weight="700">agent.db</text>
+
+                  <rect class="wafer-chip" x="342" y="254" width="106" height="32" rx="2" />
+                  <text class="wafer-chip-txt" x="395" y="274" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5">11 stores</text>
+                </g>
+
+                <!-- SLAB 1 (TOP, Step 0): Claude · Codex · $0 API · Gemini · Ollama -->
+                <g class="wafer-top" data-step="0">
+                  <polygon class="wafer-slab-side" points="44,92 280,156 280,168 44,104" />
+                  <polygon class="wafer-slab-side" points="516,92 280,156 280,168 516,104" />
+                  <polygon class="wafer-slab-top" points="280,28 516,92 280,156 44,92" />
+
+                  <rect class="wafer-chip" x="112" y="76" width="106" height="32" rx="2" />
+                  <text class="wafer-chip-txt" x="165" y="96" text-anchor="middle" font-family="var(--font-mono)" font-size="11">Claude&middot;Codex</text>
+
+                  <rect class="wafer-chip wafer-chip-center" x="228" y="76" width="104" height="32" rx="2" />
+                  <text class="wafer-chip-txt" x="280" y="96" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" font-weight="700">$0 API</text>
+
+                  <rect class="wafer-chip" x="342" y="76" width="106" height="32" rx="2" />
+                  <text class="wafer-chip-txt" x="395" y="96" text-anchor="middle" font-family="var(--font-mono)" font-size="11">Gemini&middot;Ollama</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <div class="iso-controls">
+            <div class="iso-step-stack" aria-live="polite">
+              <div class="iso-step-panel" data-step-panel="0">
+                <span class="iso-step-num">01 / 03</span>
+                <h3 class="iso-layer-title">Subscriptions or open weights</h3>
+                <p class="iso-layer-desc">
+                  Run Claude, Codex, Gemini, Grok, Muse, or local Ollama weights across 30 tools with metered API keys stripped before launch.
+                </p>
+                <div class="iso-layer-specs">
+                  <div class="iso-spec-row">
+                    <span class="iso-spec-key">Failover</span>
+                    <span class="iso-spec-val">2 to 4+ account 429 relay</span>
+                  </div>
+                  <div class="iso-spec-row">
+                    <span class="iso-spec-key">Fast triage</span>
+                    <span class="iso-spec-val">~100ms Gemini Decision 2 &amp; Jev</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="iso-step-panel" data-step-panel="1">
+                <span class="iso-step-num">02 / 03</span>
+                <h3 class="iso-layer-title">Memory that survives every run</h3>
+                <p class="iso-layer-desc">
+                  Every agent gets a local agent.db. step_cache skips work that hasn&rsquo;t changed. Plug into 11 external stores with one command.
+                </p>
+                <div class="iso-layer-specs">
+                  <div class="iso-spec-row">
+                    <span class="iso-spec-key">Default</span>
+                    <span class="iso-spec-val">node:sqlite, 0 deps</span>
+                  </div>
+                  <div class="iso-spec-row">
+                    <span class="iso-spec-key">Stores</span>
+                    <span class="iso-spec-val">Postgres, Mongo, Redis, Qdrant and more</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="iso-step-panel" data-step-panel="2">
+                <span class="iso-step-num">03 / 03</span>
+                <h3 class="iso-layer-title">Dedicated $0/mo VM and RAM vault</h3>
+                <p class="iso-layer-desc">
+                  Each run acquires a hardware flock lock inside your cloud VM and mounts credentials in volatile /run RAM tmpfs, wiped on exit.
+                </p>
+                <div class="iso-layer-specs">
+                  <div class="iso-spec-row">
+                    <span class="iso-spec-key">Compute guard</span>
+                    <span class="iso-spec-val">$0.00/mo free-tier failsafe</span>
+                  </div>
+                  <div class="iso-spec-row">
+                    <span class="iso-spec-key">Secrets</span>
+                    <span class="iso-spec-val">/run RAM tmpfs, 0 disk files</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="iso-seg-bar" role="tablist" aria-label="Stack execution steps">
+              <button
+                type="button"
+                class="iso-seg-btn"
+                role="tab"
+                data-step="0"
+                data-layer="top"
+                aria-selected="false"
+                aria-label="Step 1 of 3: Subscriptions or open weights"
+              >
+                <span class="iso-seg-track"><span class="iso-seg-fill" style="--seg-fill: 1;"></span></span>
+              </button>
+              <button
+                type="button"
+                class="iso-seg-btn"
+                role="tab"
+                data-step="1"
+                data-layer="mid"
+                aria-selected="true"
+                aria-label="Step 2 of 3: Memory that survives every run"
+              >
+                <span class="iso-seg-track"><span class="iso-seg-fill" style="--seg-fill: 0.42;"></span></span>
+              </button>
+              <button
+                type="button"
+                class="iso-seg-btn"
+                role="tab"
+                data-step="2"
+                data-layer="bot"
+                aria-selected="false"
+                aria-label="Step 3 of 3: Dedicated $0/mo VM and RAM vault"
+              >
+                <span class="iso-seg-track"><span class="iso-seg-fill" style="--seg-fill: 0;"></span></span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Band 9: Dual Isometric 3D Failover Ring & Multi-Agent Pipeline Split -->
+      <section class="band split-grid reveal-band parallax-band" id="failover-team-section" aria-label="Failover and multi-agent teams">
+        <div class="split-cell">
+          <div>
+            <h2>Survive 429 usage caps mid-run without losing finished work</h2>
+
+            <div class="relay-box" id="relay-iso-box">
+              <svg
+                class="iso-relay-svg"
+                id="relay-nodes"
+                viewBox="0 0 540 250"
+                width="540"
+                height="250"
+                role="img"
+                aria-label="Isometric 4-seat failover ring connected to central SQLite continuation checkpoint"
+              >
+                <!-- Isometric Signal Traces to Central SQLite Checkpoint Vault -->
+                <line class="relay-trace-line is-active" data-trace="0" x1="128" y1="68" x2="270" y2="124" />
+                <line class="relay-trace-line" data-trace="1" x1="412" y1="68" x2="270" y2="124" />
+                <line class="relay-trace-line" data-trace="2" x1="412" y1="186" x2="270" y2="124" />
+                <line class="relay-trace-line" data-trace="3" x1="128" y1="186" x2="270" y2="124" />
+
+                <!-- Pod 0: Top-Left (codex:seat1) -->
+                <g class="iso-seat-pod relay-node" data-seat="codex:seat1" data-state="active" tabindex="0" role="button" aria-label="codex:seat1">
+                  <polygon class="pod-left" points="38,68 128,98 128,112 38,82" stroke-width="1" />
+                  <polygon class="pod-right" points="218,68 128,98 128,112 218,82" stroke-width="1" />
+                  <polygon class="pod-top" points="128,38 218,68 128,98 38,68" stroke-width="1.3" />
+                  <text class="pod-title" x="128" y="66" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">codex:seat1</text>
+                  <text class="pod-state relay-node-state" x="128" y="81" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Running</text>
+                </g>
+
+                <!-- Pod 1: Top-Right (codex:seat2) -->
+                <g class="iso-seat-pod relay-node" data-seat="codex:seat2" data-state="standby" tabindex="0" role="button" aria-label="codex:seat2">
+                  <polygon class="pod-left" points="322,68 412,98 412,112 322,82" stroke-width="1" />
+                  <polygon class="pod-right" points="502,68 412,98 412,112 502,82" stroke-width="1" />
+                  <polygon class="pod-top" points="412,38 502,68 412,98 322,68" stroke-width="1.3" />
+                  <text class="pod-title" x="412" y="66" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">codex:seat2</text>
+                  <text class="pod-state relay-node-state" x="412" y="81" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Standby</text>
+                </g>
+
+                <!-- Central Isometric SQLite Checkpoint Wafer -->
+                <g class="relay-vault-core">
+                  <polygon points="196,124 270,150 270,164 196,138" fill="var(--surface-low)" stroke="var(--primary)" stroke-width="1.2" />
+                  <polygon points="344,124 270,150 270,164 344,138" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.2" />
+                  <polygon points="270,98 344,124 270,150 196,124" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.6" />
+                  <polygon class="cache-cell-1" points="270,107 316,124 270,141 224,124" fill="var(--primary)" />
+                  <text x="270" y="122" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">CONTINUATION.md</text>
+                  <text x="270" y="135" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">SQLite step_cache</text>
+                </g>
+
+                <!-- Pod 2: Bottom-Right (claude:team) -->
+                <g class="iso-seat-pod relay-node" data-seat="claude:team" data-state="standby" tabindex="0" role="button" aria-label="claude:team">
+                  <polygon class="pod-left" points="322,186 412,216 412,230 322,200" stroke-width="1" />
+                  <polygon class="pod-right" points="502,186 412,216 412,230 502,200" stroke-width="1" />
+                  <polygon class="pod-top" points="412,156 502,186 412,216 322,186" stroke-width="1.3" />
+                  <text class="pod-title" x="412" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">claude:team</text>
+                  <text class="pod-state relay-node-state" x="412" y="199" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Standby</text>
+                </g>
+
+                <!-- Pod 3: Bottom-Left (ollama) -->
+                <g class="iso-seat-pod relay-node" data-seat="ollama" data-state="standby" tabindex="0" role="button" aria-label="ollama">
+                  <polygon class="pod-left" points="38,186 128,216 128,230 38,200" stroke-width="1" />
+                  <polygon class="pod-right" points="218,186 128,216 128,230 218,200" stroke-width="1" />
+                  <polygon class="pod-top" points="128,156 218,186 128,216 38,186" stroke-width="1.3" />
+                  <text class="pod-title" x="128" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700">ollama</text>
+                  <text class="pod-state relay-node-state" x="128" y="199" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5">Standby</text>
+                </g>
+              </svg>
+
+              <div class="relay-log" id="relay-log" aria-live="polite">
+                Primary codex:seat1 evaluating batch (step_cache synced).
+              </div>
+            </div>
+          </div>
+
+          <div class="policy-grid">
+            <div class="policy-cell">
+              <strong>Automatic seat cascade</strong>
+              Switches across 2 to 4+ Claude, Codex, Gemini, or Ollama seats inside the active run, preserves SQLite step_cache hits, and alerts Slack or Teams.
+            </div>
+            <div class="policy-cell">
+              <strong>Pause and confirm</strong>
+              Saves the exact mid-batch checkpoint to CONTINUATION.md, pauses the timer, and waits for 1-click seat switch approval.
+            </div>
+          </div>
+          <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Subscriptions &amp; failover guide</a>
+        </div>
+
+        <div class="split-cell">
+          <div>
+            <h2>Multi-agent pipelines with cross-model QA before anything ships</h2>
+
+            <div class="team-iso-box" id="team-iso-box" data-stage="all">
+              <div class="relay-header">
+                <div class="tablist-inline" role="group" aria-label="Multi-agent stage">
+                  <button type="button" class="tab-btn team-stage-btn" data-stage="all" aria-selected="true">All</button>
+                  <button type="button" class="tab-btn team-stage-btn" data-stage="orch" aria-selected="false">Orchestrator</button>
+                  <button type="button" class="tab-btn team-stage-btn" data-stage="spec" aria-selected="false">Specialists</button>
+                  <button type="button" class="tab-btn team-stage-btn" data-stage="qa" aria-selected="false">QA gate</button>
+                </div>
+              </div>
+
+              <svg
+                class="iso-team-svg"
+                viewBox="0 0 540 250"
+                width="540"
+                height="250"
+                role="img"
+                aria-label="Isometric multi-agent team pipeline showing Orchestrator fanning out to Researcher and Implementer sandboxes and converging into Cross-model QA gate"
+              >
+                <!-- Fan-Out & Convergence Isometric Bus Lines -->
+                <g stroke="var(--outline-strong)" stroke-width="1.3">
+                  <line x1="126" y1="124" x2="258" y2="88" />
+                  <line x1="126" y1="124" x2="258" y2="158" />
+                  <line x1="308" y1="88" x2="422" y2="122" />
+                  <line x1="308" y1="158" x2="422" y2="122" />
+                </g>
+
+                <!-- Animated 1-Pass Revision Feedback Arc -->
+                <path
+                  class="rev-loop-arc"
+                  d="M 432 150 C 402 222, 316 226, 282 184"
+                  fill="none"
+                  stroke="var(--primary)"
+                  stroke-width="1.5"
+                />
+                <text x="358" y="228" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9">
+                  1-pass revision on rejected drafts
+                </text>
+
+                <!-- Streaming Isometric Packets -->
+                <g fill="var(--primary)">
+                  <circle class="team-pkt-1" cx="126" cy="124" r="3.8" />
+                  <circle class="team-pkt-2" cx="126" cy="124" r="3.8" />
+                  <circle class="team-pkt-3" cx="308" cy="88" r="3.8" />
+                  <circle class="team-pkt-4" cx="308" cy="158" r="3.8" />
+                </g>
+
+                <!-- Stage 1: Isometric Orchestrator Wafer (read-only) -->
+                <g class="team-wafer-orch">
+                  <polygon points="18,124 98,152 98,166 18,138" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="178,124 98,152 98,166 178,138" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="98,96 178,124 98,152 18,124" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.3" />
+                  <text x="98" y="122" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10.5" font-weight="700">ORCHESTRATOR</text>
+                  <text x="98" y="136" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">read-only split</text>
+                </g>
+
+                <!-- Stage 2A: Upper Specialist Sandbox (Researcher) -->
+                <g class="team-wafer-res">
+                  <polygon points="204,76 282,102 282,115 204,89" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="360,76 282,102 282,115 360,89" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="282,50 360,76 282,102 204,76" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.3" />
+                  <text x="282" y="74" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">RESEARCHER</text>
+                  <text x="282" y="87" text-anchor="middle" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="8.5">claude / gemini</text>
+                </g>
+
+                <!-- Stage 2B: Lower Specialist Sandbox (Implementer) -->
+                <g class="team-wafer-imp">
+                  <polygon points="204,160 282,186 282,199 204,173" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="360,160 282,186 282,199 360,173" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1" />
+                  <polygon points="282,134 360,160 282,186 204,160" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.3" />
+                  <text x="282" y="158" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">IMPLEMENTER</text>
+                  <text x="282" y="171" text-anchor="middle" fill="var(--accent-text)" font-family="var(--font-mono)" font-size="8.5">codex / ollama</text>
+                </g>
+
+                <!-- Stage 3: Elevated Cross-Model QA Gate Wafer -->
+                <g class="team-wafer-qa">
+                  <polygon points="368,122 448,150 448,166 368,138" fill="var(--surface-low)" stroke="var(--primary)" stroke-width="1.2" />
+                  <polygon points="528,122 448,150 448,166 528,138" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.2" />
+                  <polygon points="448,94 528,122 448,150 368,122" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.6" />
+                  <polygon class="cache-cell-2" points="448,103 502,122 448,141 394,122" fill="var(--primary)" />
+                  <text x="448" y="120" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">QA &amp; SECRET GATE</text>
+                  <text x="448" y="134" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">verify -&gt; agent.db</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+          <div class="policy-grid">
+            <div class="policy-cell">
+              <strong>Right model per role</strong>
+              Pair frontier planners (Claude, Codex, Gemini, Grok, or Muse) with open-weight specialists and ~100ms System-1 Judges (Gemini Decision 2 or Jev).
+            </div>
+            <div class="policy-cell">
+              <strong>Read-only QA &amp; revision loop</strong>
+              Orchestrator and QA run in read-only sandboxes; rejected drafts run one targeted revision pass and pass secret scanning before publish.
+            </div>
+          </div>
+          <a class="inline-doc-link" href={`${base}/multi-agent-teams/`}>Multi-agent teams guide</a>
+        </div>
+      </section>
+
+      <!-- Band 10: E2B-Inspired Continuous-Scroll Defense Track & Meaningful Animated Diagrams -->
       <section class="band section-pad reveal-band" id="security-section" aria-labelledby="security-heading">
         <div class="sec-head-row">
           <div class="sec-head-copy">
             <h2 id="security-heading">Defense layers built to clear engineering security review</h2>
             <p class="section-lead">
-              Every boundary is enforced in runtime code, not prompt instructions: fail-closed /mcp auth, null-origin Artifact sandboxing, DNS-pinned SSRF guards, root-owned VM runners, and a zero-.env AES-256-GCM &amp; OS Keychain vault.
+              Every boundary is enforced in runtime code rather than prompt instructions: fail-closed /mcp auth, null-origin Artifact sandboxes, DNS-pinned SSRF guards, and a zero-.env RAM vault.
             </p>
           </div>
           <div class="sec-nav-controls" role="group" aria-label="Scroll security cards">
@@ -9912,7 +10049,7 @@ https://&lt;your-cloud-host&gt;/mcp
             <div>
               <h3>Prove every boundary live before your first run</h3>
               <p>
-                Ask your AI harness to verify your cloud agent&rsquo;s live security boundaries, or run <code>liftoff verify-live</code> and <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, spoofed proxy headers, CSRF blocks, DNS-rebinding SSRF guards, and SQLite SHA-256 audit chains on demand.
+                Run <code>liftoff verify-live</code> and <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, CSRF blocks, DNS-rebinding SSRF guards, and SHA-256 SQLite audit chains before going live.
               </p>
             </div>
             <a class="inline-doc-link" href={`${base}/security/`}>Read security architecture docs</a>
@@ -9920,8 +10057,82 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
       </section>
 
-      <!-- Band 8: Hosted Starlight Documentation Index -->
-      <section class="band section-pad reveal-band" aria-labelledby="docs-heading">
+      <!-- Band 11: Operational Briefing Split -->
+      <section class="band section-pad reveal-band" id="readiness-section" aria-labelledby="readiness-heading">
+        <h2 id="readiness-heading">How AI harnesses, zero-token billing, and credentials work in practice</h2>
+        <div class="readiness-frame">
+          <div class="readiness-rail" role="tablist" aria-label="Operational readiness topics">
+            <button
+              type="button"
+              class="readiness-tab"
+              role="tab"
+              aria-selected="true"
+              data-rd-title="Drive setup, SKILL.md installs, and daily ops from your AI harness"
+              data-rd-body="Paste any prompt on this page into Claude Code, Codex, Gemini CLI, Copilot, Cursor, or Antigravity to preview and deploy. Running liftoff skills add <owner/repo> scans third-party SKILL.md bundles for prompt injection and secret exfiltration before installing."
+              data-rd-prompt="Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0.00/mo free-tier VM."
+            >
+              <span class="readiness-tab-title">AI Harness &amp; SKILL.md</span>
+              <span class="readiness-tab-sub">liftoff skills add + scanner</span>
+            </button>
+            <button
+              type="button"
+              class="readiness-tab"
+              role="tab"
+              aria-selected="false"
+              data-rd-title="Run 24/7 with $0.00/mo in AI API token bills"
+              data-rd-body="By default, buildSubscriptionSafeEnv strips ANTHROPIC_API_KEY and OPENAI_API_KEY so scheduled runs use your flat-rate subscription seats (with 2 to 4+ account 429 bounce-back) or free local Ollama weights. SQLite step_cache hashes inbound items with SHA-256 so unchanged records consume zero prompt work."
+              data-rd-prompt="Check my LiftOff subscription seat status, configure a backup 429 failover seat, and confirm paid API key billing is disabled."
+            >
+              <span class="readiness-tab-title">$0.00 AI Token Billing</span>
+              <span class="readiness-tab-sub">Subscription &amp; open-weight seats</span>
+            </button>
+            <button
+              type="button"
+              class="readiness-tab"
+              role="tab"
+              aria-selected="false"
+              data-rd-title="Hard pre-provision guard against surprise cloud or SQL bills"
+              data-rd-body="Every cloud provisioner checks your selected SKU against free-tier limits first and halts unless you pass --allow-paid. Co-hosting extra agents on the same VM adds $0.00/mo, and read-only BigQuery enforces a 1 GiB maximumBytesBilled cap per query."
+              data-rd-prompt="Show my current monthly cloud server cost across all co-hosted agents and alert me before any paid VM resize."
+            >
+              <span class="readiness-tab-title">Free-Tier Spend Failsafe</span>
+              <span class="readiness-tab-sub">Blocks unapproved paid VMs</span>
+            </button>
+            <button
+              type="button"
+              class="readiness-tab"
+              role="tab"
+              aria-selected="false"
+              data-rd-title="Credentials and Skills stay inside your own cloud VM"
+              data-rd-body="Runtime secrets mount inside volatile /run RAM tmpfs (chmod 0600, wiped on exit) instead of sitting on a third-party SaaS. OAuth 2.1 tokens stay inside a 127.0.0.1 host proxy out of LLM prompts, and liftoff import skips .env and key files automatically."
+              data-rd-prompt="Verify my cloud agent's live security boundaries and import my local agent folder without copying .env or private keys."
+            >
+              <span class="readiness-tab-title">RAM &amp; OAuth Vault</span>
+              <span class="readiness-tab-sub">/run tmpfs + 127.0.0.1 proxy</span>
+            </button>
+          </div>
+
+          <div class="readiness-detail" id="readiness-detail-panel" role="tabpanel" aria-live="polite">
+            <div>
+              <h3 class="readiness-detail-title" id="readiness-active-title">Drive setup, SKILL.md installs, and daily ops from your AI harness</h3>
+              <p class="readiness-detail-body" id="readiness-active-body">
+                Paste any prompt on this page into Claude Code, Codex, Gemini CLI, Copilot, Cursor, or Antigravity to preview and deploy. Running liftoff skills add &lt;owner/repo&gt; scans third-party SKILL.md bundles for prompt injection and secret exfiltration before installing.
+              </p>
+            </div>
+            <div class="deploy-pane">
+              <div class="deploy-pane-head">
+                <span class="deploy-pane-label">Ask in your AI harness</span>
+                <button type="button" class="copy-btn copy-btn-primary" id="copy-readiness-prompt-btn">Copy prompt</button>
+              </div>
+              <pre class="cmd-surface" id="readiness-prompt-code">Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0.00/mo free-tier VM.</pre>
+              <div class="copy-status" id="copy-readiness-status" aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 12: Hosted Starlight Documentation Index -->
+      <section class="band section-pad reveal-band" id="docs-section" aria-labelledby="docs-heading">
         <h2 id="docs-heading">Reference guides &amp; architecture specs</h2>
         <div class="docs-grid">
           {
@@ -9935,76 +10146,60 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
       </section>
 
-      <!-- Band 9: Operational Briefing Split -->
-      <section class="band section-pad reveal-band" id="readiness-section" aria-labelledby="readiness-heading">
-        <h2 id="readiness-heading">How AI harnesses, zero-token billing, and credentials work in practice</h2>
-        <div class="readiness-frame">
-          <div class="readiness-rail" role="tablist" aria-label="Operational readiness topics">
-            <button
-              type="button"
-              class="readiness-tab"
-              role="tab"
-              aria-selected="true"
-              data-rd-title="Drive setup, SKILL.md installs, and daily ops from your AI harness"
-              data-rd-body="Paste any prompt on this page into Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, GitHub Copilot, Cursor, or Antigravity. Built-in SKILL.md skills run read-only previews and cloud deploys, while liftoff skills add <owner/repo> scans third-party skills for prompt injection and secret exfiltration before installing into .agents/skills/ and .claude/skills/."
-              data-rd-prompt="Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0.00/mo free-tier VM."
-            >
-              <span class="readiness-tab-title">AI Harness &amp; SKILL.md</span>
-              <span class="readiness-tab-sub">liftoff skills add + scanner</span>
-            </button>
-            <button
-              type="button"
-              class="readiness-tab"
-              role="tab"
-              aria-selected="false"
-              data-rd-title="Run 24/7 with $0.00/mo in AI API token bills"
-              data-rd-body="By default, buildSubscriptionSafeEnv strips ANTHROPIC_API_KEY and OPENAI_API_KEY before invoking child CLIs, running scheduled jobs through your flat-rate Claude, Codex, Gemini, Grok, or Muse seat (with 2 to 4+ account 429 bounce-back) or free open-weight Ollama models on your VM. SQLite step_cache hashes inbound items with SHA-256 so unchanged records consume zero prompt work."
-              data-rd-prompt="Check my LiftOff subscription seat status, configure a backup 429 failover seat, and confirm paid API key billing is disabled."
-            >
-              <span class="readiness-tab-title">$0.00 AI Token Billing</span>
-              <span class="readiness-tab-sub">Subscription &amp; open-weight seats</span>
-            </button>
-            <button
-              type="button"
-              class="readiness-tab"
-              role="tab"
-              aria-selected="false"
-              data-rd-title="Hard pre-provision guard against surprise cloud or SQL bills"
-              data-rd-body="Every cloud provisioner checks your selected SKU against free-tier limits first and halts unless you explicitly approve a paid resize (--allow-paid). Co-hosting extra agents on the same VM adds $0.00/mo in server cost, and the read-only BigQuery connector enforces a 1 GiB maximumBytesBilled scan cap per query before execution."
-              data-rd-prompt="Show my current monthly cloud server cost across all co-hosted agents and alert me before any paid VM resize."
-            >
-              <span class="readiness-tab-title">Free-Tier Spend Failsafe</span>
-              <span class="readiness-tab-sub">Blocks unapproved paid VMs</span>
-            </button>
-            <button
-              type="button"
-              class="readiness-tab"
-              role="tab"
-              aria-selected="false"
-              data-rd-title="Credentials and Skills stay inside your own cloud VM"
-              data-rd-body="Runtime secrets mount inside volatile /run RAM tmpfs (0600, wiped on exit) rather than sitting on a third-party workflow SaaS. OAuth 2.1 tokens stay inside a 127.0.0.1 host vault (liftoff-mcp-proxy) out of LLM prompts, and liftoff import copies your CLAUDE.md, AGENTS.md, and SKILL.md folders into agent/workspace/ while automatically skipping .env and key files."
-              data-rd-prompt="Verify my cloud agent's live security boundaries and import my local agent folder without copying .env or private keys."
-            >
-              <span class="readiness-tab-title">RAM &amp; OAuth Vault</span>
-              <span class="readiness-tab-sub">/run tmpfs + 127.0.0.1 proxy</span>
-            </button>
+      <!-- Band 13: Final PLG Launch Closer Split -->
+      <section class="band closer-band reveal-band" id="launch-closer-section" aria-labelledby="closer-heading">
+        <div class="closer-split">
+          <div class="closer-copy-cell">
+            <h2 id="closer-heading">Start with a read-only preview on a $0.00/mo cloud VM</h2>
+            <p class="closer-lead">
+              MIT-licensed and self-hosted on infrastructure you own. Connect your stack, verify findings in read-only mode, and run 24/7 with zero API token bills.
+            </p>
+            <div class="cta-row">
+              <a class="btn btn-primary" id="closer-deploy-btn" href="#deploy-section">Choose your $0/mo cloud</a>
+              <a
+                class="btn btn-secondary"
+                id="closer-blueprint-dl"
+                href={`${base}/blueprints/paid-media-command-desk.liftoff.json`}
+                download
+              >
+                Download starter .liftoff.json
+              </a>
+            </div>
           </div>
 
-          <div class="readiness-detail" id="readiness-detail-panel" role="tabpanel" aria-live="polite">
-            <div>
-              <h3 class="readiness-detail-title" id="readiness-active-title">Drive setup, SKILL.md installs, and daily ops from your AI harness</h3>
-              <p class="readiness-detail-body" id="readiness-active-body">
-                Paste any prompt on this page into Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, GitHub Copilot, Cursor, or Antigravity. Built-in SKILL.md skills run read-only previews and cloud deploys, while liftoff skills add &lt;owner/repo&gt; scans third-party skills for prompt injection and secret exfiltration before installing into .agents/skills/ and .claude/skills/.
-              </p>
-            </div>
-            <div class="deploy-pane">
-              <div class="deploy-pane-head">
-                <span class="deploy-pane-label">Ask in your AI harness</span>
-                <button type="button" class="copy-btn copy-btn-primary" id="copy-readiness-prompt-btn">Copy prompt</button>
+          <div class="closer-cmd-cell">
+            <div class="closer-cmd-head">
+              <div class="closer-rt-tabs" role="tablist" aria-label="Quick launch method">
+                <button
+                  type="button"
+                  class="closer-rt-tab"
+                  role="tab"
+                  id="closer-tab-prompt"
+                  aria-selected="true"
+                  aria-controls="closer-cmd-code"
+                  data-copy-label="Copy prompt"
+                  data-cmd="Install @tntgrowth/liftoff, run a safe read-only preview on my workflow, and deploy to a $0.00/mo cloud VM."
+                >
+                  AI Prompt
+                </button>
+                <button
+                  type="button"
+                  class="closer-rt-tab"
+                  role="tab"
+                  id="closer-tab-npx"
+                  aria-selected="false"
+                  aria-controls="closer-cmd-code"
+                  data-copy-label="Copy command"
+                  data-cmd="npx --yes @tntgrowth/liftoff init && npx --yes @tntgrowth/liftoff setup"
+                >
+                  npx CLI
+                </button>
               </div>
-              <pre class="cmd-surface" id="readiness-prompt-code">Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0.00/mo free-tier VM.</pre>
-              <div class="copy-status" id="copy-readiness-status" aria-live="polite"></div>
+              <button type="button" class="copy-btn copy-btn-primary" id="copy-closer-btn" data-copy-label="Copy prompt">Copy prompt</button>
             </div>
+            <pre class="cmd-surface" id="closer-cmd-code">Install @tntgrowth/liftoff, run a safe read-only preview on my workflow, and deploy to a $0.00/mo cloud VM.</pre>
+            <div class="copy-status" id="copy-closer-status" aria-live="polite"></div>
+            <p class="closer-meta">0 API token bills &middot; /run RAM secret vault &middot; Node, Python, Go &amp; Rust</p>
           </div>
         </div>
       </section>
@@ -10241,14 +10436,18 @@ https://&lt;your-cloud-host&gt;/mcp
             const sumEl = document.querySelector("#hero-section .hero-summary");
             const engEl = document.querySelector("#hero-section .engine-inline-row");
             const ctaEl = document.querySelector("#hero-section .cta-row");
+            const trustNoteEl = document.getElementById("hero-trust-note");
             const winEl = document.getElementById("hero-browser-window");
+            const cloudLabelEl = document.getElementById("hero-cloud-label");
             const cloudGridEl = document.querySelector("#hero-section .hero-cloud-grid");
             for (const [el, pad, feather] of [
               [h1El, 14, 38],
               [sumEl, 14, 36],
               [engEl, 12, 32],
               [ctaEl, 14, 34],
+              [trustNoteEl, 10, 28],
               [winEl, 4, 26],
+              [cloudLabelEl, 10, 28],
               [cloudGridEl, 12, 34],
             ]) {
               if (!el) continue;
@@ -10439,16 +10638,18 @@ https://&lt;your-cloud-host&gt;/mcp
           const decodePhrases = [
             "Zero API token bills.",
             "Ready-to-run agents",
-            "multi-agent blueprints",
-            "persistent memory",
-            "from chat or browser",
+            "query live context",
             "laptop cron jobs",
+            "in one command",
+            "$0.00/mo,",
+            "department desk",
+            "persistent memory",
             "429 usage caps",
             "cross-model QA",
-            "two-way approvals",
-            "$0.00/mo,",
             "security review",
+            "zero-token billing,",
             "architecture specs",
+            "$0.00/mo cloud VM",
           ];
 
           function runTelemetryLockOn(heading, masks) {
@@ -10984,13 +11185,19 @@ https://&lt;your-cloud-host&gt;/mcp
         }
 
         // 5. Clipboard copy with tactile copied flash
+        function setBtnLabelSafe(btn, label) {
+          if (!btn) return;
+          const cvs = btn.querySelector("canvas.twinkle-hover-canvas");
+          btn.textContent = label;
+          if (cvs) btn.insertBefore(cvs, btn.firstChild);
+        }
         function bindCopy(btnId, codeId, statusId) {
           const btn = document.getElementById(btnId);
           const codeEl = document.getElementById(codeId);
           const statusEl = document.getElementById(statusId);
           if (!btn || !codeEl) return;
           if (!btn.getAttribute("data-copy-label")) {
-            btn.setAttribute("data-copy-label", btn.textContent || "Copy");
+            btn.setAttribute("data-copy-label", (btn.textContent || "Copy").trim());
           }
           btn.addEventListener("click", async () => {
             const text = codeEl.textContent || "";
@@ -10998,11 +11205,11 @@ https://&lt;your-cloud-host&gt;/mcp
             try {
               await navigator.clipboard.writeText(text);
               btn.classList.add("is-copied");
-              btn.textContent = "Copied";
+              setBtnLabelSafe(btn, "Copied");
               if (statusEl) statusEl.textContent = "Copied to clipboard.";
               setTimeout(() => {
                 btn.classList.remove("is-copied");
-                btn.textContent = btn.getAttribute("data-copy-label") || restoreLabel;
+                setBtnLabelSafe(btn, btn.getAttribute("data-copy-label") || restoreLabel);
               }, 1400);
             } catch {
               if (statusEl) statusEl.textContent = "Select and copy the command above.";
@@ -11014,6 +11221,7 @@ https://&lt;your-cloud-host&gt;/mcp
         bindCopy("copy-install-btn", "install-code", "copy-install-status");
         bindCopy("copy-host-prompt-btn", "host-prompt-code", "copy-host-prompt-status");
         bindCopy("copy-host-btn", "host-cmd-code", "copy-host-status");
+        bindCopy("copy-closer-btn", "closer-cmd-code", "copy-closer-status");
         bindCopy("modal-copy-prompt-btn", "modal-host-prompt-code", "modal-copy-prompt-status");
         bindCopy("modal-copy-cmd-btn", "modal-host-cmd-code", "modal-copy-cmd-status");
         bindCopy("copy-sec-btn", "sec-cmd-code", "copy-sec-status");
@@ -11023,6 +11231,38 @@ https://&lt;your-cloud-host&gt;/mcp
         bindCopy("copy-bp-prompt-btn", "bp-prompt-code", "copy-bp-prompt-status");
         bindCopy("copy-bp-cmd-btn", "bp-cmd-code", "copy-bp-cmd-status");
         bindCopy("copy-readiness-prompt-btn", "readiness-prompt-code", "copy-readiness-status");
+
+        const closerTabs = Array.from(document.querySelectorAll("#launch-closer-section .closer-rt-tab"));
+        const closerCmdEl = document.getElementById("closer-cmd-code");
+        const copyCloserBtn = document.getElementById("copy-closer-btn");
+        const copyCloserStatus = document.getElementById("copy-closer-status");
+        function selectCloserTab(tab, moveFocus) {
+          if (!tab) return;
+          closerTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+          if (closerCmdEl) {
+            closerCmdEl.textContent = tab.getAttribute("data-cmd") || "";
+            replayAnimation(closerCmdEl, "cmd-animate");
+          }
+          if (copyCloserStatus) copyCloserStatus.textContent = "";
+          if (copyCloserBtn) {
+            const nextLabel = tab.getAttribute("data-copy-label") || "Copy";
+            copyCloserBtn.setAttribute("data-copy-label", nextLabel);
+            if (!copyCloserBtn.classList.contains("is-copied")) {
+              setBtnLabelSafe(copyCloserBtn, nextLabel);
+            }
+          }
+          if (moveFocus) tab.focus();
+        }
+        closerTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => selectCloserTab(tab, false));
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : closerTabs.length - 1)) % closerTabs.length;
+              selectCloserTab(closerTabs[nextIdx], true);
+            }
+          });
+        });
 
         const readinessTabs = Array.from(document.querySelectorAll("#readiness-section .readiness-tab"));
         const readinessTitleEl = document.getElementById("readiness-active-title");
@@ -11179,7 +11419,8 @@ https://&lt;your-cloud-host&gt;/mcp
         const cbModelEl = document.getElementById("cb-model-select");
         const cbScheduleEl = document.getElementById("cb-schedule-select");
         const cbCloudEl = document.getElementById("cb-cloud-select");
-        const recipeRtTabs = Array.from(document.querySelectorAll(".recipe-rt-tab"));
+        const recipeRtTabs = Array.from(document.querySelectorAll("#recipes-section .recipe-rt-tab"));
+        const copyRecipeCmdBtn = document.getElementById("copy-recipe-cmd-btn");
         const recTitleEl = document.getElementById("recipe-active-title");
         const recChanEl = document.getElementById("recipe-active-channel");
         const recFindingList = document.getElementById("lp-finding-list");
@@ -11428,6 +11669,13 @@ https://&lt;your-cloud-host&gt;/mcp
           tab.addEventListener("click", () => {
             activeRecipeRt = tab.getAttribute("data-recipe-rt") || "npx";
             recipeRtTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+            if (copyRecipeCmdBtn) {
+              const nextCopyLbl = activeRecipeRt === "chat" ? "Copy prompt" : "Copy command";
+              copyRecipeCmdBtn.setAttribute("data-copy-label", nextCopyLbl);
+              if (!copyRecipeCmdBtn.classList.contains("is-copied")) {
+                setBtnLabelSafe(copyRecipeCmdBtn, nextCopyLbl);
+              }
+            }
             if (recCmdEl) {
               recCmdEl.textContent = isCustomRecipeMode
                 ? formatCustomRecipeCommand(activeRecipeRt)
@@ -11462,7 +11710,7 @@ https://&lt;your-cloud-host&gt;/mcp
             const nextCopyLabel = tab.getAttribute("data-copy-label") || "Copy";
             copyWebaiReuseBtn.setAttribute("data-copy-label", nextCopyLabel);
             if (!copyWebaiReuseBtn.classList.contains("is-copied")) {
-              copyWebaiReuseBtn.textContent = nextCopyLabel;
+              setBtnLabelSafe(copyWebaiReuseBtn, nextCopyLabel);
             }
           }
           if (moveFocus) tab.focus();
@@ -12735,7 +12983,7 @@ https://&lt;your-cloud-host&gt;/mcp
         // 11c. Cursor-Tracked Twinkling Micro-Pixel Hover Field (container-proportional pixel scale, zero idle CPU)
         (function initTwinkleHoverSurfaces() {
           const TWINKLE_SEL =
-            ".btn, .copy-btn, .tab-btn, .hb-view-tab, .ask-ai-link, .sec-nav-btn, .wt-replay-btn, .burger-btn, .bp-cli-tab, .recipe-rt-tab, .recipe-pick-btn, .bp-card-btn, .ledger-cell, .host-btn, .doc-cell, .iso-dd-trigger, .iso-dd-option";
+            ".btn, .copy-btn, .tab-btn, .hb-view-tab, .ask-ai-link, .sec-nav-btn, .wt-replay-btn, .burger-btn, .bp-cli-tab, .recipe-rt-tab, .closer-rt-tab, .recipe-pick-btn, .bp-card-btn, .ledger-cell, .host-btn, .doc-cell, .iso-dd-trigger, .iso-dd-option";
           const states = new WeakMap();
           const activeStates = new Set();
           let twinkleRaf = 0;

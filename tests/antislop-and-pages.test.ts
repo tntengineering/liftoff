@@ -381,13 +381,41 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     );
     assert.ok(landingAstro.includes('id="blueprints-section"'), "Landing page must render Shareable Multi-Agent Blueprints section");
     assert.ok(
-      landingAstro.includes('<h2 id="blueprints-heading">Shareable multi-agent blueprints ready to import or export</h2>'),
+      landingAstro.includes('<h2 id="blueprints-heading">Import a multi-agent department desk onto one $0.00/mo VM</h2>'),
       "Landing page must render #blueprints-heading",
     );
     assert.ok(landingAstro.includes('id="blueprint-inspector"'), "Landing page must render live #blueprint-inspector");
     assert.ok(landingAstro.includes('id="blueprint-download-link"'), "Landing page must render direct .liftoff.json #blueprint-download-link");
     assert.ok(landingAstro.includes('href="#blueprints-section"'), "Topbar and mobile nav must link to #blueprints-section");
-    assert.ok(landingAstro.includes('"multi-agent blueprints"'), "Kinetic headings decodePhrases must include 'multi-agent blueprints'");
+    assert.ok(landingAstro.includes('"department desk"'), "Kinetic headings decodePhrases must include 'department desk'");
+    assert.ok(landingAstro.includes('id="topbar-deploy-cta"'), "Topbar must render desktop #topbar-deploy-cta");
+    assert.ok(landingAstro.includes('id="hero-trust-note"'), "Hero must render #hero-trust-note below .cta-row");
+    assert.ok(landingAstro.includes('id="hero-cloud-label"'), "Hero cloud rail must render #hero-cloud-label");
+    assert.ok(landingAstro.includes('id="launch-closer-section"'), "Landing page must render final #launch-closer-section PLG closer");
+    assert.ok(landingAstro.includes('id="closer-deploy-btn"'), "Closer band must render #closer-deploy-btn");
+    assert.ok(landingAstro.includes('id="copy-closer-btn"'), "Closer band must render #copy-closer-btn");
+
+    const orderedSectionMarkers = [
+      'id="hero-section"',
+      'id="recipes-section"',
+      'id="surfaces-section"',
+      'id="comparison-section"',
+      'id="stack-section"',
+      'id="deploy-section"',
+      'id="blueprints-section"',
+      'id="iso-scroll-runway"',
+      'id="failover-team-section"',
+      'id="security-section"',
+      'id="readiness-section"',
+      'id="docs-section"',
+      'id="launch-closer-section"',
+    ];
+    let prevSectionPos = -1;
+    for (const marker of orderedSectionMarkers) {
+      const pos = landingAstro.indexOf(marker);
+      assert.ok(pos > prevSectionPos, `Landing page funnel section missing or out of order: ${marker}`);
+      prevSectionPos = pos;
+    }
 
     const expectedBlueprintIds = [
       "paid-media-command-desk",
@@ -546,17 +574,17 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       "Hero h1 must keep red strictly off headline words so primary and launch buttons stand out",
     );
 
-    // R2: De-jargoned hero tagline, meta descriptions, OG card, and 30-entry #connector-grid
+    // R2: De-jargoned hero tagline, meta descriptions, OG card, and 38-entry #connector-grid
     const heroSummaryMatch = landingAstro.match(/<p\s+class="hero-summary">([\s\S]*?)<\/p>/);
     assert.ok(heroSummaryMatch, "Landing page must render .hero-summary");
     const heroSummaryText = heroSummaryMatch[1]!.replace(/\s+/g, " ").trim();
     assert.ok(
-      heroSummaryText.includes("pluggable database memory"),
-      ".hero-summary must use persistence-agnostic 'pluggable database memory'",
+      heroSummaryText.includes("$0.00/mo cloud VM"),
+      ".hero-summary must highlight $0.00/mo cloud VM value prop",
     );
     assert.ok(
-      heroSummaryText.includes("built-in token-saving mode"),
-      ".hero-summary must use plain 'built-in token-saving mode'",
+      heroSummaryText.includes("persistent memory") && heroSummaryText.includes("automatic rate-limit failover"),
+      ".hero-summary must highlight persistent memory and automatic rate-limit failover",
     );
     assert.ok(
       !/caveman|cosmos\s*db|qdrant/i.test(heroSummaryText),
