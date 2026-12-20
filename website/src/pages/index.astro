@@ -6453,98 +6453,95 @@ try {
         transform: translate3d(5px, 0, 0);
       }
 
-      /* Band 9: Architectural 4-Question Buyer Objection Accordion (#faq-section)
-         Composition & Accessibility purpose (R-03 / R-05 / R-28 / R-32 / C-3): Answers the 4 concrete setup, $0 token billing, cloud spend guard, and credential/Skill questions right before the footer without generic template filler, using native keyboard-accessible <details>/<summary> disclosures with >=54px touch targets. */
-      .faq-ledger {
+      /* Band 9: Operational Briefing Split (#readiness-section)
+         Composition & Hierarchy purpose (R-03 / R-05 / R-14 / R-32 / C-3): Answers the 4 concrete setup, $0 token billing, cloud spend failsafe, and credential/Skill architecture checks right before the footer, pairing a flush 4-row left tab rail with a plain-English explanation and 1-click AI harness prompt on the right. */
+      .readiness-frame {
         display: grid;
         grid-template-columns: 1fr;
+        align-items: stretch;
         background: var(--outline);
         border: 1px solid var(--outline);
         gap: 1px;
       }
-      .faq-item {
-        background: var(--surface-cell);
+      @media (min-width: 860px) {
+        .readiness-frame {
+          grid-template-columns: 320px minmax(0, 1fr);
+        }
       }
-      .faq-item[open] {
+      .readiness-rail {
         background: var(--surface);
+        display: flex;
+        flex-direction: column;
+        height: 100%;
       }
-      .faq-summary {
-        min-height: 56px;
-        padding: 16px 20px;
-        list-style: none;
+      .readiness-tab {
+        flex: 1 1 auto;
+        min-height: 62px;
+        padding: 15px 20px;
+        border: none;
+        border-bottom: 1px solid var(--outline);
+        background: var(--surface);
+        color: var(--ink);
+        text-align: left;
         cursor: pointer;
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        font-size: 1rem;
-        font-weight: 600;
-        line-height: 1.38;
-        color: var(--ink);
-        transition: background-color 180ms var(--ease-gleasing), color 180ms var(--ease-gleasing);
-      }
-      @media (min-width: 640px) {
-        .faq-summary {
-          padding: 18px 26px;
-        }
-      }
-      .faq-summary::-webkit-details-marker {
-        display: none;
-      }
-      .faq-summary::marker {
-        content: "";
-      }
-      .faq-summary:hover {
-        background: var(--surface-low);
-      }
-      .faq-summary:focus-visible {
-        outline: 2px solid var(--primary);
-        outline-offset: -2px;
-      }
-      .faq-indicator {
-        width: 28px;
-        height: 28px;
-        flex-shrink: 0;
-        border: 1px solid var(--outline-strong);
-        border-radius: 2px;
-        background: var(--surface-cell);
-        color: var(--ink);
-        font-family: var(--font-mono);
-        font-size: 0.92rem;
-        line-height: 1;
-        display: inline-flex;
-        align-items: center;
+        flex-direction: column;
         justify-content: center;
+        gap: 3px;
         transition:
           background-color 180ms var(--ease-gleasing),
-          border-color 180ms var(--ease-gleasing),
           color 180ms var(--ease-gleasing);
       }
-      .faq-indicator::before {
-        content: "+";
+      .readiness-tab:last-child {
+        border-bottom: none;
       }
-      .faq-item[open] .faq-indicator {
+      .readiness-tab:hover {
+        background: var(--surface-low);
+      }
+      .readiness-tab[aria-selected="true"] {
         background: var(--primary);
-        border-color: var(--primary);
         color: var(--on-primary);
       }
-      .faq-item[open] .faq-indicator::before {
-        content: "-";
+      .readiness-tab-title {
+        font-size: 0.96rem;
+        font-weight: 600;
+        color: inherit;
       }
-      .faq-body {
-        padding: 0 20px 20px;
-        max-width: 78ch;
-        font-size: 0.94rem;
-        line-height: 1.62;
+      .readiness-tab-sub {
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
         color: var(--ink-muted);
       }
+      .readiness-tab[aria-selected="true"] .readiness-tab-sub {
+        color: var(--on-primary);
+        opacity: 0.9;
+      }
+      .readiness-detail {
+        background: var(--surface-cell);
+        padding: 24px 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 18px;
+        min-width: 0;
+      }
       @media (min-width: 640px) {
-        .faq-body {
-          padding: 0 26px 24px;
+        .readiness-detail {
+          padding: 32px 36px;
         }
       }
-      .faq-body p {
+      .readiness-detail-title {
+        margin: 0 0 8px;
+        font-size: 1.16rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .readiness-detail-body {
         margin: 0;
+        max-width: 74ch;
+        font-size: 0.95rem;
+        line-height: 1.62;
+        color: var(--ink-muted);
       }
 
       /* Footer + Ask AI Grounded Deep Links + Trademark Disclaimer */
@@ -9877,57 +9874,77 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
       </section>
 
-      <!-- Band 9: 4-Question Buyer Objection Ledger -->
-      <section class="band section-pad reveal-band" id="faq-section" aria-labelledby="faq-heading">
-        <h2 id="faq-heading">Common questions before you launch</h2>
-        <div class="faq-ledger">
-          <details class="faq-item" open>
-            <summary class="faq-summary">
-              <span>Can I launch and manage agents from my AI harness without memorizing CLI flags?</span>
-              <span class="faq-indicator" aria-hidden="true"></span>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Yes. Copy any prompt on this page into Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, GitHub Copilot, Cursor, or Antigravity. LiftOff includes built-in <code>SKILL.md</code> skills (<code>.agents/skills/</code> and <code>.claude/</code>) that run read-only previews, open browser OAuth sign-in, and deploy to your chosen cloud while pausing for approval before any paid tier. Once deployed, browser chats (<code>claude.ai</code>, ChatGPT, Grok, and Meta Muse) query and collaborate over <code>https://&lt;your-cloud-host&gt;/mcp</code>.
-              </p>
-            </div>
-          </details>
+      <!-- Band 9: Operational Briefing Split -->
+      <section class="band section-pad reveal-band" id="readiness-section" aria-labelledby="readiness-heading">
+        <h2 id="readiness-heading">How AI harnesses, zero-token billing, and credentials work in practice</h2>
+        <div class="readiness-frame">
+          <div class="readiness-rail" role="tablist" aria-label="Operational readiness topics">
+            <button
+              type="button"
+              class="readiness-tab"
+              role="tab"
+              aria-selected="true"
+              data-rd-title="Drive setup and daily ops from your AI harness"
+              data-rd-body="Paste any prompt on this page into Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, GitHub Copilot, Cursor, or Antigravity. Built-in SKILL.md skills (.agents/skills/ and .claude/) run read-only previews, guide browser OAuth sign-in, and deploy to your cloud while pausing before any paid tier. Once deployed, claude.ai, ChatGPT, Grok, and Meta Muse connect directly over https://<your-cloud-host>/mcp."
+              data-rd-prompt="Install @tntgrowth/liftoff, import my existing skills and playbooks, run a read-only preview, and deploy to a $0.00/mo free-tier VM."
+            >
+              <span class="readiness-tab-title">AI Harness &amp; SKILL.md</span>
+              <span class="readiness-tab-sub">Zero memorized CLI flags</span>
+            </button>
+            <button
+              type="button"
+              class="readiness-tab"
+              role="tab"
+              aria-selected="false"
+              data-rd-title="Run 24/7 with $0.00/mo in AI API token bills"
+              data-rd-body="By default, buildSubscriptionSafeEnv strips ANTHROPIC_API_KEY and OPENAI_API_KEY before invoking child CLIs, running scheduled jobs through your flat-rate Claude, Codex, Gemini, Grok, or Muse seat (with 2 to 4+ account 429 bounce-back) or free open-weight Ollama models on your VM. SQLite step_cache hashes inbound items with SHA-256 so unchanged records consume zero prompt work."
+              data-rd-prompt="Check my LiftOff subscription seat status, configure a backup 429 failover seat, and confirm paid API key billing is disabled."
+            >
+              <span class="readiness-tab-title">$0.00 AI Token Billing</span>
+              <span class="readiness-tab-sub">Subscription &amp; open-weight seats</span>
+            </button>
+            <button
+              type="button"
+              class="readiness-tab"
+              role="tab"
+              aria-selected="false"
+              data-rd-title="Hard pre-provision guard against surprise cloud or SQL bills"
+              data-rd-body="Every cloud provisioner checks your selected SKU against free-tier limits first and halts unless you explicitly approve a paid resize (--allow-paid). Co-hosting extra agents on the same VM adds $0.00/mo in server cost, and the read-only BigQuery connector enforces a 1 GiB maximumBytesBilled scan cap per query before execution."
+              data-rd-prompt="Show my current monthly cloud server cost across all co-hosted agents and alert me before any paid VM resize."
+            >
+              <span class="readiness-tab-title">Free-Tier Spend Failsafe</span>
+              <span class="readiness-tab-sub">Blocks unapproved paid VMs</span>
+            </button>
+            <button
+              type="button"
+              class="readiness-tab"
+              role="tab"
+              aria-selected="false"
+              data-rd-title="Credentials and Skills stay inside your own cloud VM"
+              data-rd-body="Runtime secrets mount inside volatile /run RAM tmpfs (0600, wiped on exit) rather than sitting on a third-party workflow SaaS. OAuth 2.1 tokens stay inside a 127.0.0.1 host vault (liftoff-mcp-proxy) out of LLM prompts, and liftoff import copies your CLAUDE.md, AGENTS.md, and SKILL.md folders into agent/workspace/ while automatically skipping .env and key files."
+              data-rd-prompt="Verify my cloud agent's live security boundaries and import my local agent folder without copying .env or private keys."
+            >
+              <span class="readiness-tab-title">RAM &amp; OAuth Vault</span>
+              <span class="readiness-tab-sub">/run tmpfs + 127.0.0.1 proxy</span>
+            </button>
+          </div>
 
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>How does LiftOff run 24/7 with $0.00/mo in AI API token bills?</span>
-              <span class="faq-indicator" aria-hidden="true"></span>
-            </summary>
-            <div class="faq-body">
-              <p>
-                By default, <code>buildSubscriptionSafeEnv</code> strips <code>ANTHROPIC_API_KEY</code> and <code>OPENAI_API_KEY</code> before invoking child CLIs, running scheduled jobs through your existing flat-rate Claude, Codex, Gemini, Grok, or Muse seat (with 2 to 4+ account 429 bounce-back) or free open-weight Ollama models on your VM. SQLite <code>step_cache</code> hashes every inbound item with SHA-256 so unchanged records burn zero usage.
+          <div class="readiness-detail" id="readiness-detail-panel" role="tabpanel" aria-live="polite">
+            <div>
+              <h3 class="readiness-detail-title" id="readiness-active-title">Drive setup and daily ops from your AI harness</h3>
+              <p class="readiness-detail-body" id="readiness-active-body">
+                Paste any prompt on this page into Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, GitHub Copilot, Cursor, or Antigravity. Built-in SKILL.md skills (.agents/skills/ and .claude/) run read-only previews, guide browser OAuth sign-in, and deploy to your cloud while pausing before any paid tier. Once deployed, claude.ai, ChatGPT, Grok, and Meta Muse connect directly over https://&lt;your-cloud-host&gt;/mcp.
               </p>
             </div>
-          </details>
-
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>What stops a $0.00/mo free-tier cloud server or SQL query from creating a surprise bill?</span>
-              <span class="faq-indicator" aria-hidden="true"></span>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Every cloud provisioner checks your selected SKU against free-tier limits first and halts unless you explicitly approve a paid resize (<code>--allow-paid</code>). Co-hosting extra agents on the same VM adds <code>$0.00/mo</code> in server cost, and the read-only BigQuery connector enforces a <code>1 GiB</code> <code>maximumBytesBilled</code> scan cap per query before execution.
-              </p>
+            <div class="deploy-pane">
+              <div class="deploy-pane-head">
+                <span class="deploy-pane-label">Ask in your AI harness</span>
+                <button type="button" class="copy-btn copy-btn-primary" id="copy-readiness-prompt-btn">Copy prompt</button>
+              </div>
+              <pre class="cmd-surface" id="readiness-prompt-code">Install @tntgrowth/liftoff, import my existing skills and playbooks, run a read-only preview, and deploy to a $0.00/mo free-tier VM.</pre>
+              <div class="copy-status" id="copy-readiness-status" aria-live="polite"></div>
             </div>
-          </details>
-
-          <details class="faq-item">
-            <summary class="faq-summary">
-              <span>Where do my Slack, Google Ads, SQL credentials, and existing Skills live?</span>
-              <span class="faq-indicator" aria-hidden="true"></span>
-            </summary>
-            <div class="faq-body">
-              <p>
-                Inside your own cloud VM, never on a third-party workflow SaaS. Runtime secrets mount inside volatile <code>/run</code> RAM <code>tmpfs</code> (<code>0600</code>, wiped on exit), OAuth 2.1 tokens stay inside a <code>127.0.0.1</code> host vault (<code>liftoff-mcp-proxy</code>) out of LLM prompts, and <code>liftoff import</code> brings your existing <code>CLAUDE.md</code>, <code>AGENTS.md</code>, and <code>SKILL.md</code> folders into <code>agent/workspace/</code> while automatically skipping <code>.env</code> and key files.
-              </p>
-            </div>
-          </details>
+          </div>
         </div>
       </section>
     </main>
@@ -10944,6 +10961,32 @@ https://&lt;your-cloud-host&gt;/mcp
         bindCopy("copy-recipe-cmd-btn", "recipe-cmd-code", "copy-recipe-cmd-status");
         bindCopy("copy-bp-prompt-btn", "bp-prompt-code", "copy-bp-prompt-status");
         bindCopy("copy-bp-cmd-btn", "bp-cmd-code", "copy-bp-cmd-status");
+        bindCopy("copy-readiness-prompt-btn", "readiness-prompt-code", "copy-readiness-status");
+
+        const readinessTabs = Array.from(document.querySelectorAll("#readiness-section .readiness-tab"));
+        const readinessTitleEl = document.getElementById("readiness-active-title");
+        const readinessBodyEl = document.getElementById("readiness-active-body");
+        const readinessPromptEl = document.getElementById("readiness-prompt-code");
+        const readinessPanelEl = document.getElementById("readiness-detail-panel");
+        function selectReadinessTab(tab, moveFocus) {
+          readinessTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+          if (readinessTitleEl) readinessTitleEl.textContent = tab.getAttribute("data-rd-title") || "";
+          if (readinessBodyEl) readinessBodyEl.textContent = tab.getAttribute("data-rd-body") || "";
+          if (readinessPromptEl) readinessPromptEl.textContent = tab.getAttribute("data-rd-prompt") || "";
+          replayAnimation(readinessPanelEl, "cmd-animate");
+          if (moveFocus) tab.focus();
+        }
+        readinessTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => selectReadinessTab(tab, false));
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const delta = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : readinessTabs.length - 1;
+              const nextIdx = (idx + delta) % readinessTabs.length;
+              selectReadinessTab(readinessTabs[nextIdx], true);
+            }
+          });
+        });
 
         // 5a. Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section)
         const bpBtns = Array.from(document.querySelectorAll(".bp-card-btn"));

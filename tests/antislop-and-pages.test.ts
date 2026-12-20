@@ -327,7 +327,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="calc-open-model-btn"'), "Cloud Cost Calculator modal must provide 1-click free open-model toggle");
     assert.ok(landingAstro.includes('id="webai-tab-prompt"'), "Hero Web AI tab must default to copyable AI Prompt");
     assert.ok(landingAstro.includes('id="copy-webai-reuse-btn"'), "Hero Web AI tab must include Copy prompt button");
-    assert.ok(landingAstro.includes('id="faq-section"'), "Landing page must include 4-question buyer objection ledger");
+    assert.ok(landingAstro.includes('id="readiness-section"'), "Landing page must include 4-pillar operational readiness split");
     assert.ok(landingAstro.includes('id="wm-ember-canvas"'), "Footer wordmark must include subtle hover micro-pixel canvas");
     assert.ok(landingAstro.includes('id="open-cost-modal-btn"'), "Deploy section must include button to open cost modal");
     assert.ok(landingAstro.includes("initIsometricDropdowns"), "All selects on page must render bespoke isometric glimmer dropdowns");

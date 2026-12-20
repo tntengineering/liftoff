@@ -997,23 +997,30 @@ jobs:
                 throw new Error(`Band 2 clean 3-slab / segmented bar audit failed: ${JSON.stringify(isoCleanAudit)}`);
               }
               await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-              await page.locator("#faq-section").scrollIntoViewIfNeeded();
-              const faqAudit = await page.evaluate(() => {
-                const items = Array.from(document.querySelectorAll("#faq-section details.faq-item"));
-                const summaries = items.map((d) => {
-                  const s = d.querySelector("summary.faq-summary");
-                  const r = s?.getBoundingClientRect();
-                  return { open: d.open, h: r ? Math.round(r.height) : 0 };
-                });
-                return { count: items.length, summaries };
+              await page.locator("#readiness-section").scrollIntoViewIfNeeded();
+              const readinessAudit = await page.evaluate(() => {
+                const tabs = Array.from(document.querySelectorAll("#readiness-section .readiness-tab"));
+                const lastTab = tabs[tabs.length - 1]?.getBoundingClientRect();
+                const panel = document.getElementById("readiness-detail-panel")?.getBoundingClientRect();
+                return {
+                  count: tabs.length,
+                  firstSelected: tabs[0]?.getAttribute("aria-selected") === "true",
+                  minH: Math.min(...tabs.map((t) => Math.round(t.getBoundingClientRect().height))),
+                  bottomGap: lastTab && panel ? Math.abs(lastTab.bottom - panel.bottom) : 999,
+                };
               });
-              if (faqAudit.count !== 4 || !faqAudit.summaries[0]?.open || faqAudit.summaries.some((s) => s.h < 44)) {
-                throw new Error(`FAQ buyer objection ledger audit failed: ${JSON.stringify(faqAudit)}`);
+              if (
+                readinessAudit.count !== 4 ||
+                !readinessAudit.firstSelected ||
+                readinessAudit.minH < 44 ||
+                readinessAudit.bottomGap > 2
+              ) {
+                throw new Error(`Operational readiness split audit failed: ${JSON.stringify(readinessAudit)}`);
               }
-              await page.click("#faq-section details.faq-item:nth-child(2) summary.faq-summary");
-              const secondFaqOpen = await page.$eval("#faq-section details.faq-item:nth-child(2)", (d) => Boolean(d.open));
-              if (!secondFaqOpen) {
-                throw new Error("Expected clicking 2nd FAQ summary to expand disclosure");
+              await page.click("#readiness-section .readiness-tab:nth-child(2)");
+              const rdSecondPrompt = await page.textContent("#readiness-prompt-code");
+              if (!rdSecondPrompt?.includes("429 failover seat")) {
+                throw new Error(`Expected clicking 2nd readiness tab to update #readiness-prompt-code, got: ${rdSecondPrompt}`);
               }
 
               await page.locator("#footer-wordmark").scrollIntoViewIfNeeded();
