@@ -338,10 +338,13 @@ jobs:
                   ok:
                     leftWing.right <= mainRect.left + 0.5 &&
                     rightWing.left >= mainRect.right - 0.5 &&
-                    chatBox.bottom <= cliBox.top + 1.5,
+                    chatBox.bottom <= cliBox.top + 1.5 &&
+                    Math.abs(chatBox.height - cliBox.height) <= 8,
                   leftGap: mainRect.left - leftWing.right,
                   rightGap: rightWing.left - mainRect.right,
                   boxOrder: cliBox.top - chatBox.bottom,
+                  chatH: Math.round(chatBox.height),
+                  cliH: Math.round(cliBox.height),
                 };
               });
               if (!bgNonOverlap.ok) {
@@ -776,6 +779,7 @@ jobs:
                   throw new Error(`Hero cloud logo failed for ${cloudId}: cmd=${cmdTxt}, prompt=${promptTxt}`);
                 }
               }
+              await page.waitForTimeout(260);
               const hostBottomFlush = await page.evaluate(() => {
                 const btns = Array.from(document.querySelectorAll("#deploy-section .host-list .host-btn"));
                 const lastBtn = btns[btns.length - 1]?.getBoundingClientRect();

@@ -2181,24 +2181,40 @@ try {
       }
 
       .launch-tracks {
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        grid-template-columns: 1fr;
+      }
+      @media (min-width: 640px) {
+        .launch-tracks {
+          grid-template-rows: repeat(2, minmax(0, 1fr));
+        }
       }
       .launch-tracks[hidden],
       .hb-live-panel[hidden] {
         display: none !important;
       }
       .install-box {
-        padding: 22px 18px;
+        padding: 20px 18px;
         display: flex;
         flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      .install-box .launch-track-head {
+        min-height: 44px;
+        margin-bottom: 0;
+        align-items: center;
+      }
+      .install-box .cmd-surface {
+        flex: 1 1 auto;
+        margin: 0;
       }
       .install-box-cli {
         border-top: 1px solid var(--outline);
       }
       @media (min-width: 640px) {
         .install-box {
-          padding: 26px 26px;
+          padding: 22px 24px;
         }
       }
       .hb-live-panel {
@@ -4710,6 +4726,7 @@ try {
       .host-layout {
         display: grid;
         grid-template-columns: 1fr;
+        align-items: stretch;
         border: 1px solid var(--outline);
         background: var(--outline);
         gap: 1px;
@@ -4723,6 +4740,7 @@ try {
         background: var(--surface);
         display: flex;
         flex-direction: column;
+        height: 100%;
       }
       .host-btn {
         flex: 1 1 auto;
@@ -6881,7 +6899,7 @@ try {
             <div class="launch-tracks" id="hb-panel-webai" role="tabpanel" aria-labelledby="hb-tab-webai">
               <div class="install-box install-box-chat">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">Connect claude.ai, ChatGPT, or Grok to your cloud</span>
+                  <span class="launch-track-title">Connect Web AI to your cloud</span>
                   <a
                     class="copy-btn copy-btn-primary"
                     id="choose-cloud-btn"
@@ -6891,25 +6909,31 @@ try {
                     Choose your cloud
                   </a>
                 </div>
-                <pre class="cmd-surface" id="webai-mcp-code"># claude.ai, ChatGPT, Grok (grok.com/connectors), Meta Muse &amp; Devin:
+                <pre class="cmd-surface" id="webai-mcp-code"># claude.ai, ChatGPT, Grok (grok.com/connectors) &amp; Meta Muse:
 https://&lt;your-cloud-host&gt;/mcp
-
-# Custom GPT Actions &amp; Microsoft Copilot (OpenAPI 3.1):
-https://&lt;your-cloud-host&gt;/openapi.json</pre>
+# Custom GPT Actions &amp; Copilot: https://&lt;your-cloud-host&gt;/openapi.json</pre>
               </div>
               <div class="install-box install-box-cli">
-                <div class="launch-track-head" style="margin-bottom:6px;">
-                  <span class="launch-track-title">Bring your existing logins and Markdown docs</span>
-                  <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Web AI setup guide</a>
+                <div class="launch-track-head">
+                  <span class="launch-track-title">Reuse logins &amp; Markdown docs</span>
+                  <a
+                    class="copy-btn"
+                    href={`${base}/claude-web-and-team-brain/`}
+                    style="text-decoration:none;display:inline-flex;align-items:center;"
+                  >
+                    Web AI guide
+                  </a>
                 </div>
-                <pre class="cmd-surface">liftoff autopilot enable &amp;&amp; liftoff brain migrate ./my-brain</pre>
+                <pre class="cmd-surface"># Share local OAuth tools &amp; migrate Git playbooks:
+liftoff autopilot enable
+liftoff brain migrate ./my-brain</pre>
               </div>
             </div>
 
             <div class="launch-tracks" id="hb-panel-launch" role="tabpanel" aria-labelledby="hb-tab-launch" hidden>
               <div class="install-box install-box-chat">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">Paste into Claude, Codex, Antigravity, or Copilot</span>
+                  <span class="launch-track-title">Paste into Claude, Codex, or Copilot</span>
                   <button type="button" class="copy-btn copy-btn-primary" id="copy-prompt-btn">Copy prompt</button>
                 </div>
                 <pre class="cmd-surface" id="hero-prompt-code">Install @tntgrowth/liftoff, run a read-only preview on my workflow, and deploy it on a $0 free-tier VM.</pre>
