@@ -325,14 +325,17 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     nonEmpty(overrides.AGENT_REPO_DIR ?? process.env.AGENT_REPO_DIR) ?? process.cwd(),
   );
 
-  // Load file-based defaults into process.env without overriding existing process.env keys
+  // Load file-based defaults into process.env without overriding existing process.env keys.
+  // Keep .secrets.env and reauth-vault/*.env scoped to localVaultEnv rather than mutating global process.env.
   const runtimeSecretEnvFile = nonEmpty(overrides.AGENT_ENV_FILE ?? process.env.AGENT_ENV_FILE);
   if (runtimeSecretEnvFile) {
     loadEnvFileIfPresent(runtimeSecretEnvFile, process.env, true);
   }
-  loadEnvFileIfPresent(path.join(baseRepoDir, ".secrets.env"), process.env, true);
   loadEnvFileIfPresent(path.join(baseRepoDir, ".env"), process.env, false);
   loadEnvFileIfPresent(path.join(baseRepoDir, "agent.config.env"), process.env, false);
+
+  const localVaultEnv: NodeJS.ProcessEnv = {};
+  loadEnvFileIfPresent(path.join(baseRepoDir, ".secrets.env"), localVaultEnv, true);
 
   const prelimDataDir = path.resolve(
     nonEmpty(overrides.AGENT_DATA_DIR ?? process.env.AGENT_DATA_DIR) ??
@@ -343,7 +346,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     try {
       for (const entry of fs.readdirSync(reauthVaultDir).sort()) {
         if (entry.endsWith(".env")) {
-          loadEnvFileIfPresent(path.join(reauthVaultDir, entry), process.env, true);
+          loadEnvFileIfPresent(path.join(reauthVaultDir, entry), localVaultEnv, true);
         }
       }
     } catch {
@@ -351,8 +354,8 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     }
   }
 
-  // Precedence: explicit `overrides` > `process.env` > file defaults (never leak `overrides` into `process.env`)
-  const env: NodeJS.ProcessEnv = { ...process.env, ...overrides };
+  // Precedence: explicit `overrides` > `process.env` > `.secrets.env`/`reauth-vault` (never leak `overrides` or `.secrets.env` into `process.env`)
+  const env: NodeJS.ProcessEnv = { ...localVaultEnv, ...process.env, ...overrides };
   const repoDir = path.resolve(nonEmpty(env.AGENT_REPO_DIR) ?? baseRepoDir);
 
   // Also register any secret-shaped environment variables present in effective env

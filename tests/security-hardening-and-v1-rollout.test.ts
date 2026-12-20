@@ -3,8 +3,9 @@ import fs from "node:fs";
 import type http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
-import { ensureTeamBrainSchema, recordAtomicFact } from "../src/agent/team-brain.ts";
+import { ensureTeamBrainSchema } from "../src/agent/team-brain.ts";
 import { buildSubscriptionSafeEnv } from "../src/cli-runner/executor.ts";
 import { loadConfig } from "../src/config.ts";
 import { executeLiftoffMcpTool } from "../src/mcp/server.ts";
@@ -304,12 +305,24 @@ describe("Security Hardening (S1-S6) and v1.0 Rollout Essentials (R1-R5)", () =>
       const dbPath = path.join(dataDir, "agent.db");
       ensureTeamBrainSchema(dbPath);
       const fakeLeakKey = `sk-ant-api03-${"Q".repeat(26)}`;
-      recordAtomicFact({
-        dbPath,
-        entityId: "client-sec",
-        provenance: "LIVE",
-        claim: `Accidental key paste ${fakeLeakKey}`,
-      });
+      const rawSqlite = new DatabaseSync(dbPath);
+      try {
+        rawSqlite
+          .prepare(
+            "INSERT INTO atomic_facts (fact_id, entity_id, provenance, claim, confidence, valid_from, source_ref, created_at) VALUES (?, ?, ?, ?, 1.0, ?, ?, ?)",
+          )
+          .run(
+            "fact-raw-leak-1",
+            "client-sec",
+            "LIVE",
+            `Unredacted secret ${fakeLeakKey}`,
+            new Date().toISOString(),
+            "raw-import",
+            new Date().toISOString(),
+          );
+      } finally {
+        rawSqlite.close();
+      }
       const dbCheck = new AgentDatabase(dbPath);
       try {
         const leaks = dbCheck.scanForSecrets();
