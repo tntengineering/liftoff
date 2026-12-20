@@ -1,17 +1,21 @@
 # ==============================================================================
-# LiftOff — Portable Docker Compose Deployment (Coolify, Portainer, Any VPS)
+# LiftOff - Portable Docker Compose Deployment (Coolify, Portainer, Any VPS)
 #
-# Runs both the optional Web Dashboard (`ui`) and On-Demand Trigger Watcher (`runner`)
-# on any Docker host with zero cloud lock-in.
+# Runs the unified `liftoff daemon` (Web Dashboard + On-Demand Trigger Watcher +
+# in-process AGENT_SCHEDULE scheduler) on any Docker host with zero cloud lock-in.
 #
 # Usage:
 #   cp agent.config.env.example agent.config.env
 #   docker compose up -d --build
 # ==============================================================================
 services:
-  ui:
-    build: .
+  liftoff:
+    build:
+      context: .
+      args:
+        INSTALL_AGENT_CLIS: "${INSTALL_AGENT_CLIS:-true}"
     restart: unless-stopped
+    command: ["node", "/app/dist/cli.js", "daemon"]
     env_file:
       - agent.config.env
     environment:
@@ -19,18 +23,6 @@ services:
       - STORAGE_BACKEND=${STORAGE_BACKEND:-local}
     ports:
       - "${PORT:-8080}:8080"
-    volumes:
-      - liftoff_data:/data
-
-  runner-watcher:
-    build: .
-    restart: unless-stopped
-    command: ["node", "/app/dist/cli.js", "watch-trigger", "--interval-secs", "10"]
-    env_file:
-      - agent.config.env
-    environment:
-      - AGENT_DATA_DIR=/data
-      - STORAGE_BACKEND=${STORAGE_BACKEND:-local}
     volumes:
       - liftoff_data:/data
 

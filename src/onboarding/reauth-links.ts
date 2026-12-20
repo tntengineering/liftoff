@@ -625,6 +625,110 @@ export function verifyAndConsumeReauthLink(opts: {
 }
 
 /**
+ * Validates an active `pending` reauthentication link signature & nonce without consuming it yet
+ * (used to gate `/oauth/start` before `/oauth/callback` completes and consumes the link).
+ */
+export function verifyPendingReauthLink(opts: {
+  dbPath: string;
+  sessionId: string;
+  nonce: string;
+  sig: string;
+  signingSecret?: string;
+  nowMs?: number;
+}): {
+  ok: boolean;
+  status: "pending" | "replayed" | "expired" | "invalid";
+  provider?: string;
+  accountProfile?: string;
+  message: string;
+} {
+  const sessionId = opts.sessionId.trim();
+  const nonce = opts.nonce.trim();
+  const sig = opts.sig.trim().toLowerCase();
+  const nowMs = opts.nowMs ?? Date.now();
+  if (!sessionId || !nonce || !sig) {
+    return {
+      ok: false,
+      status: "invalid",
+      message: "Missing reauthentication sessionId, nonce, or HMAC signature.",
+    };
+  }
+  const resolvedDbPath = path.resolve(opts.dbPath);
+  if (!fs.existsSync(resolvedDbPath)) {
+    return {
+      ok: false,
+      status: "invalid",
+      message: "Reauthentication database not initialized.",
+    };
+  }
+  const signingSecret = opts.signingSecret?.trim() || resolveReauthSigningSecret();
+  const db = new AgentDatabase(resolvedDbPath);
+  try {
+    const { records, mutated } = readStoredReauthLinks(db, nowMs);
+    if (mutated) {
+      writeStoredReauthLinks(db, records);
+    }
+    const target = records.find((r) => r.sessionId === sessionId);
+    if (!target) {
+      return {
+        ok: false,
+        status: "invalid",
+        message: `Reauthentication session "${scrubSecrets(sessionId)}" was not found.`,
+      };
+    }
+    if (target.status === "completed") {
+      return {
+        ok: false,
+        status: "replayed",
+        provider: target.provider,
+        accountProfile: target.accountProfile,
+        message: `Reauthentication link ${target.sessionId} has already been used.`,
+      };
+    }
+    const expiresMs = Date.parse(target.expiresAt);
+    if (target.status === "expired" || !Number.isFinite(expiresMs) || nowMs > expiresMs) {
+      return {
+        ok: false,
+        status: "expired",
+        provider: target.provider,
+        accountProfile: target.accountProfile,
+        message: `Reauthentication link ${target.sessionId} has expired.`,
+      };
+    }
+    const candidateNonceHash = sha256Hex(nonce);
+    const expectedSig = computeReauthSignature({
+      signingSecret,
+      sessionId: target.sessionId,
+      provider: target.provider,
+      accountProfile: target.accountProfile,
+      expiresAt: target.expiresAt,
+      nonce,
+    });
+    if (
+      !timingSafeHexEqual(candidateNonceHash, target.nonceHash) ||
+      !timingSafeHexEqual(sig, expectedSig)
+    ) {
+      return {
+        ok: false,
+        status: "invalid",
+        provider: target.provider,
+        accountProfile: target.accountProfile,
+        message: "Invalid reauthentication signature or nonce.",
+      };
+    }
+    return {
+      ok: true,
+      status: "pending",
+      provider: target.provider,
+      accountProfile: target.accountProfile,
+      message: "Valid pending reauthentication session.",
+    };
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * Lists issued reauthentication link records from SQLite kv_state, automatically marking
  * past-due pending sessions as expired.
  */

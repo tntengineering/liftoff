@@ -4,8 +4,11 @@ import path from "node:path";
 import { type JsonSchema, validateJsonSchema } from "../cli-runner/schema-validator.ts";
 import type { SubscriptionCliExecutor } from "../cli-runner/executor.ts";
 import { type AgentConfig, parseEnvFileContent } from "../config.ts";
-import { assertNotInEmergencyLockdown } from "../security/defense-layers.ts";
-import { assertSafeExternalUrl } from "../security/network-guard.ts";
+import {
+  assertNotInEmergencyLockdown,
+  inspectCommandSafety,
+} from "../security/defense-layers.ts";
+import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import {
   AgentDatabase,
@@ -207,7 +210,7 @@ export async function decideAndExecuteStagedAction(opts: {
       if (webhookTarget) {
         const safeWebhookUrl = assertSafeActionTargetUrl(webhookTarget);
         finalTarget = safeWebhookUrl.toString();
-        const resp = await fetch(safeWebhookUrl.toString(), {
+        const resp = await safeExternalFetch(safeWebhookUrl.toString(), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -345,7 +348,14 @@ export async function decideAndExecuteStagedAction(opts: {
       }
     }
 
-    const resp = await fetch(safeUrl.toString(), {
+    if (typeof effectivePayload.command === "string") {
+      const cmdVerdict = inspectCommandSafety(effectivePayload.command);
+      if (!cmdVerdict.allowed) {
+        throw new Error(`Command safety firewall blocked payload: ${cmdVerdict.reason}`);
+      }
+    }
+
+    const resp = await safeExternalFetch(safeUrl.toString(), {
       method,
       headers,
       body: method === "GET" || method === "HEAD" ? undefined : JSON.stringify(bodyObj),

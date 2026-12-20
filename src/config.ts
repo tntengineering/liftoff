@@ -330,8 +330,26 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   if (runtimeSecretEnvFile) {
     loadEnvFileIfPresent(runtimeSecretEnvFile, process.env, true);
   }
+  loadEnvFileIfPresent(path.join(baseRepoDir, ".secrets.env"), process.env, true);
   loadEnvFileIfPresent(path.join(baseRepoDir, ".env"), process.env, false);
   loadEnvFileIfPresent(path.join(baseRepoDir, "agent.config.env"), process.env, false);
+
+  const prelimDataDir = path.resolve(
+    nonEmpty(overrides.AGENT_DATA_DIR ?? process.env.AGENT_DATA_DIR) ??
+      path.join(baseRepoDir, ".agent-data"),
+  );
+  const reauthVaultDir = path.join(prelimDataDir, "reauth-vault");
+  if (fs.existsSync(reauthVaultDir)) {
+    try {
+      for (const entry of fs.readdirSync(reauthVaultDir).sort()) {
+        if (entry.endsWith(".env")) {
+          loadEnvFileIfPresent(path.join(reauthVaultDir, entry), process.env, true);
+        }
+      }
+    } catch {
+      // Non-fatal if reauth-vault directory is unreadable
+    }
+  }
 
   // Precedence: explicit `overrides` > `process.env` > file defaults (never leak `overrides` into `process.env`)
   const env: NodeJS.ProcessEnv = { ...process.env, ...overrides };

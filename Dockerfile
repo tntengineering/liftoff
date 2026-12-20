@@ -9,8 +9,13 @@ RUN npm run build
 
 FROM node:24-bookworm-slim
 
+ARG INSTALL_AGENT_CLIS=false
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git openssh-client \
+    && if [ "${INSTALL_AGENT_CLIS}" = "true" ]; then \
+         npm install -g @anthropic-ai/claude-code@latest @openai/codex@latest @google/gemini-cli@latest; \
+       fi \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -m -u 10001 -s /bin/bash agent
 

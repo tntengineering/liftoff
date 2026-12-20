@@ -78,8 +78,10 @@ import { runGuidedSetupAction } from "../onboarding/auto-setup.ts";
 import { CURATED_BLUEPRINTS } from "../onboarding/blueprints.ts";
 import {
   listReauthLinks,
+  type ReauthLinkRecord,
   renderReauthPortalHtml,
   verifyAndConsumeReauthLink,
+  verifyPendingReauthLink,
 } from "../onboarding/reauth-links.ts";
 import {
   buildOAuthAuthorizationUrl,
@@ -125,7 +127,11 @@ import {
 } from "../security/defense-layers.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { renderHostedArtifactPage } from "./artifact-host.ts";
-import { authenticateRequest, type TeamMemberRole } from "./auth.ts";
+import {
+  authenticateRequest,
+  isLoopbackRemoteAddress,
+  type TeamMemberRole,
+} from "./auth.ts";
 import {
   deleteArtifactKvEntry,
   getArtifactKvEntry,
@@ -161,15 +167,23 @@ import {
 
 const CACHE_TTL_MS = 60_000;
 const MAX_POST_BYTES = 64 * 1024;
+const MAX_LARGE_POST_BYTES = 1_048_576; // 1 MB for signed webhooks, MCP JSON-RPC, and Artifact imports
 
-function readRequestBody(req: http.IncomingMessage): Promise<string> {
+class RequestPayloadTooLargeError extends Error {
+  constructor(limitBytes: number) {
+    super(`Request body exceeded ${Math.round(limitBytes / 1024)} KB limit`);
+    this.name = "RequestPayloadTooLargeError";
+  }
+}
+
+function readRequestBody(req: http.IncomingMessage, maxBytes = MAX_POST_BYTES): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let total = 0;
     req.on("data", (chunk: Buffer) => {
       total += chunk.byteLength;
-      if (total > MAX_POST_BYTES) {
-        reject(new Error("Request body exceeded 64 KB limit"));
+      if (total > maxBytes) {
+        reject(new RequestPayloadTooLargeError(maxBytes));
         req.destroy();
         return;
       }
@@ -178,6 +192,72 @@ function readRequestBody(req: http.IncomingMessage): Promise<string> {
     req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
     req.on("error", reject);
   });
+}
+
+function isLoopbackHostHeader(hostHeader: string | undefined): boolean {
+  if (!hostHeader) return false;
+  const trimmed = hostHeader.trim().toLowerCase();
+  let bareHost = trimmed;
+  if (trimmed.startsWith("[")) {
+    const closeIdx = trimmed.indexOf("]");
+    if (closeIdx < 0) return false;
+    bareHost = trimmed.slice(1, closeIdx);
+  } else {
+    const colonIdx = trimmed.indexOf(":");
+    bareHost = colonIdx >= 0 ? trimmed.slice(0, colonIdx) : trimmed;
+  }
+  return (
+    bareHost === "localhost" ||
+    bareHost === "127.0.0.1" ||
+    bareHost === "::1" ||
+    bareHost.startsWith("127.")
+  );
+}
+
+/**
+ * Protects browser-reachable POST/DELETE routes against cross-site form/fetch CSRF
+ * and null-origin sandboxed `<iframe sandbox="allow-scripts">` privilege escalation,
+ * while permitting non-browser CLI/API clients that omit `Origin` and `Sec-Fetch-Site`.
+ */
+function isSafeBrowserMutationRequest(
+  req: http.IncomingMessage,
+  corsOrigin?: string,
+): boolean {
+  const secFetchSiteRaw = req.headers["sec-fetch-site"];
+  const secFetchSite = (
+    Array.isArray(secFetchSiteRaw) ? secFetchSiteRaw[0] : secFetchSiteRaw
+  )
+    ?.trim()
+    .toLowerCase();
+  if (secFetchSite === "cross-site") {
+    return false;
+  }
+
+  const originRaw = req.headers.origin;
+  const origin = (Array.isArray(originRaw) ? originRaw[0] : originRaw)?.trim();
+  if (!origin) {
+    return true;
+  }
+  if (origin.toLowerCase() === "null") {
+    return false;
+  }
+  if (corsOrigin && (origin === corsOrigin || corsOrigin === "*")) {
+    return true;
+  }
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const trustProxy = ["1", "true", "yes"].includes(
+      (process.env.UI_TRUST_PROXY_HEADERS ?? "").trim().toLowerCase(),
+    );
+    const forwardedHost =
+      trustProxy && typeof req.headers["x-forwarded-host"] === "string"
+        ? req.headers["x-forwarded-host"].split(",")[0]?.trim().toLowerCase()
+        : undefined;
+    const expectedHost = forwardedHost || (req.headers.host ?? "").trim().toLowerCase();
+    return Boolean(expectedHost) && originHost === expectedHost;
+  } catch {
+    return false;
+  }
 }
 
 function sendHtml(
@@ -287,8 +367,43 @@ export async function startUiServer(opts: {
       ? localAgentDbPath
       : path.join(os.tmpdir(), `agent-serve-${config.slug}-${process.pid}.db`);
 
+  const overlayRemoteReauthRecordIfPresent = async (
+    sessionId: string,
+    dbPathTarget: string,
+  ): Promise<void> => {
+    if (storage.kind === "none" || !sessionId) return;
+    try {
+      const remoteObj = await storage.getObject(
+        `reauth/sessions/${encodeURIComponent(sessionId)}.json`,
+      );
+      if (!remoteObj) return;
+      const remoteRec = JSON.parse(remoteObj.data.toString("utf8")) as ReauthLinkRecord;
+      if (!remoteRec.sessionId) return;
+      fs.mkdirSync(path.dirname(dbPathTarget), { recursive: true });
+      const db = new AgentDatabase(dbPathTarget);
+      try {
+        const existing = db.getState<ReauthLinkRecord[]>("reauth_links_v1") ?? [];
+        const list = Array.isArray(existing) ? [...existing] : [];
+        const idx = list.findIndex((r) => r.sessionId === remoteRec.sessionId);
+        if (idx >= 0) {
+          if (remoteRec.status === "completed" || list[idx]!.status !== "completed") {
+            list[idx] = remoteRec;
+          }
+        } else {
+          list.unshift(remoteRec);
+        }
+        db.setState("reauth_links_v1", list.slice(0, 200));
+      } finally {
+        db.close();
+      }
+    } catch {
+      // Non-fatal if remote reauth sidecar is absent
+    }
+  };
+
   const resolveReauthDbPath = async (sessionId: string): Promise<string> => {
     if (fs.existsSync(localAgentDbPath)) {
+      await overlayRemoteReauthRecordIfPresent(sessionId, localAgentDbPath);
       const localRecords = listReauthLinks(localAgentDbPath);
       if (localRecords.some((r) => r.sessionId === sessionId)) {
         return localAgentDbPath;
@@ -296,12 +411,14 @@ export async function startUiServer(opts: {
     }
     const hasSynced = await ensureSyncedDb(true);
     if (hasSynced && fs.existsSync(serveDbPath)) {
+      await overlayRemoteReauthRecordIfPresent(sessionId, serveDbPath);
       const syncedRecords = listReauthLinks(serveDbPath);
       if (syncedRecords.some((r) => r.sessionId === sessionId)) {
         return serveDbPath;
       }
     }
     fs.mkdirSync(config.dataDir, { recursive: true });
+    await overlayRemoteReauthRecordIfPresent(sessionId, localAgentDbPath);
     return localAgentDbPath;
   };
 
@@ -352,6 +469,29 @@ export async function startUiServer(opts: {
   };
 
   const authRateLimiter = new AuthFailureRateLimiter({ maxFailures: 12, windowMs: 60_000 });
+  const pendingReauthOAuthStates = new Map<
+    string,
+    { sessionId: string; nonce: string; sig: string; expiresAtMs: number }
+  >();
+
+  const syncConsumedReauthSessionToStorage = async (
+    sessionId: string,
+    dbPathUsed: string,
+  ): Promise<void> => {
+    if (storage.kind === "none") return;
+    try {
+      const updated = listReauthLinks(dbPathUsed).find((r) => r.sessionId === sessionId);
+      if (updated) {
+        await storage.putObject(
+          `reauth/sessions/${encodeURIComponent(sessionId)}.json`,
+          JSON.stringify(updated, null, 2),
+          { contentType: "application/json" },
+        );
+      }
+    } catch {
+      // Non-fatal if storage object write is unavailable
+    }
+  };
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -464,6 +604,7 @@ export async function startUiServer(opts: {
           actor,
         });
         if (verification.ok) {
+          await syncConsumedReauthSessionToStorage(sessionId, targetDbPath);
           lastCheckedMs = 0;
         }
         const statusCode = verification.ok
@@ -477,9 +618,115 @@ export async function startUiServer(opts: {
         return;
       }
 
+      // 1-Tap Reauthentication Browser OAuth Bridge (/oauth/start & /oauth/callback)
+      if (req.method === "GET" && pathname === "/oauth/start") {
+        const sessionId = (reqUrl.searchParams.get("reauthSessionId") ?? "").trim();
+        const nonce = (reqUrl.searchParams.get("nonce") ?? "").trim();
+        const sig = (reqUrl.searchParams.get("sig") ?? "").trim();
+        const providerRaw = (reqUrl.searchParams.get("provider") ?? "slack").trim();
+        const targetDbPath = await resolveReauthDbPath(sessionId);
+        const pendingCheck = verifyPendingReauthLink({
+          dbPath: targetDbPath,
+          sessionId,
+          nonce,
+          sig,
+        });
+        if (!pendingCheck.ok) {
+          const code =
+            pendingCheck.status === "replayed"
+              ? 409
+              : pendingCheck.status === "expired"
+                ? 410
+                : 401;
+          sendJson(res, code, pendingCheck, corsOrigin);
+          return;
+        }
+        try {
+          const provider = normalizeOAuthProvider(providerRaw);
+          const reqProtoHdr =
+            (typeof req.headers["x-forwarded-proto"] === "string"
+              ? req.headers["x-forwarded-proto"].split(",")[0]?.trim()
+              : undefined) || "http";
+          const reqHostHdr = req.headers.host || `127.0.0.1:${config.ui.port}`;
+          const redirectUri = `${reqProtoHdr}://${reqHostHdr}/oauth/callback`;
+          const built = buildOAuthAuthorizationUrl({
+            repoDir: config.repoDir,
+            provider,
+            redirectUri,
+          });
+          pendingReauthOAuthStates.set(built.state, {
+            sessionId,
+            nonce,
+            sig,
+            expiresAtMs: Date.now() + 15 * 60_000,
+          });
+          redirect(res, built.authorizeUrl);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          sendJson(res, 400, { ok: false, error: scrubSecrets(msg) }, corsOrigin);
+        }
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/oauth/callback") {
+        const code = (reqUrl.searchParams.get("code") ?? "").trim();
+        const state = (reqUrl.searchParams.get("state") ?? "").trim();
+        const errParam = reqUrl.searchParams.get("error");
+        const tracked = state ? pendingReauthOAuthStates.get(state) : undefined;
+        if (!tracked || Date.now() > tracked.expiresAtMs) {
+          if (state) pendingReauthOAuthStates.delete(state);
+          sendJson(
+            res,
+            401,
+            { ok: false, error: "Invalid or expired reauthentication OAuth state." },
+            corsOrigin,
+          );
+          return;
+        }
+        pendingReauthOAuthStates.delete(state);
+        if (errParam) {
+          sendJson(
+            res,
+            400,
+            { ok: false, error: `OAuth authorization denied: ${scrubSecrets(errParam)}` },
+            corsOrigin,
+          );
+          return;
+        }
+        try {
+          const completed = await completeOAuthCallbackExchange({
+            repoDir: config.repoDir,
+            state,
+            code,
+          });
+          const targetDbPath = await resolveReauthDbPath(tracked.sessionId);
+          const consumed = verifyAndConsumeReauthLink({
+            dbPath: targetDbPath,
+            sessionId: tracked.sessionId,
+            nonce: tracked.nonce,
+            sig: tracked.sig,
+            actor: "oauth-callback",
+          });
+          if (consumed.ok) {
+            await syncConsumedReauthSessionToStorage(tracked.sessionId, targetDbPath);
+            lastCheckedMs = 0;
+          }
+          sendHtml(
+            res,
+            200,
+            `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>Session Renewed</title></head><body style="font-family:system-ui,sans-serif;background:#0e0e0e;color:#f5f5f3;padding:40px;max-width:560px;margin:0 auto;"><h1>Login renewed</h1><p>${scrubSecrets(completed.plainEnglishMessage)}</p></body></html>`,
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          sendJson(res, 400, { ok: false, error: scrubSecrets(msg) }, corsOrigin);
+        }
+        return;
+      }
+
       // Cross-VM / Cross-Cloud Authenticated Peer Mesh Endpoints (DigitalOcean <-> GCP <-> Render <-> Railway <-> Fly)
       if (pathname === "/api/mesh/state" || pathname === "/api/mesh/dispatch") {
-        const rawBody = req.method === "POST" ? await readRequestBody(req) : "";
+        const rawBody =
+          req.method === "POST" ? await readRequestBody(req, MAX_LARGE_POST_BYTES) : "";
         const meshAuth = verifyMeshRequest({
           method: req.method ?? "GET",
           pathname,
@@ -579,7 +826,7 @@ export async function startUiServer(opts: {
       if (req.method === "POST" && pathname.startsWith("/api/webhooks/inbound/")) {
         const rawSourceId = decodeURIComponent(pathname.slice("/api/webhooks/inbound/".length));
         const sourceId = sanitizeWebhookSourceId(rawSourceId);
-        const rawBody = await readRequestBody(req);
+        const rawBody = await readRequestBody(req, MAX_LARGE_POST_BYTES);
 
         // Look up configured signing secret env var from agent/connectors.json or fallback env vars
         const connCfg = loadConnectorsConfig(config.repoDir);
@@ -684,7 +931,7 @@ export async function startUiServer(opts: {
 
       // Signed Two-Way Reply Webhook (Slack Events/Slash commands, Microsoft Teams Outgoing Webhooks, Inbound Email JSON)
       if (req.method === "POST" && pathname === "/api/webhooks/reply") {
-        const rawBody = await readRequestBody(req);
+        const rawBody = await readRequestBody(req, MAX_LARGE_POST_BYTES);
         const replySecret = resolveWebhookEnvSecret(config.repoDir, [
           "REPLY_WEBHOOK_SECRET",
           "INBOUND_WEBHOOK_SECRET_REPLY",
@@ -867,13 +1114,23 @@ export async function startUiServer(opts: {
       }
 
       if (pathname === "/mcp") {
-        const rawMcpBody = req.method === "POST" ? await readRequestBody(req) : undefined;
+        if (!config.ui.enabled && process.env.LIFTOFF_MCP_HTTP_ENABLED !== "true") {
+          sendJson(
+            res,
+            404,
+            { error: "Streamable HTTP /mcp is disabled when UI_ENABLED=false" },
+            corsOrigin,
+          );
+          return;
+        }
+        const rawMcpBody =
+          req.method === "POST" ? await readRequestBody(req, MAX_LARGE_POST_BYTES) : undefined;
         await handleStreamableHttpMcpRequest({
           req,
           res,
           rawBody: rawMcpBody,
           config,
-          mcpCtx: { cwd: config.repoDir },
+          mcpCtx: { cwd: config.repoDir, transport: "http" },
         });
         return;
       }
@@ -891,7 +1148,8 @@ export async function startUiServer(opts: {
             : pathname === "/api/bridges/dots"
               ? "dots"
               : "openbot";
-        const rawBody = req.method === "POST" ? await readRequestBody(req) : "";
+        const rawBody =
+          req.method === "POST" ? await readRequestBody(req, MAX_LARGE_POST_BYTES) : "";
         const preAuth = verifyBotBridgeHttpRequest({
           provider,
           method: req.method,
@@ -937,6 +1195,30 @@ export async function startUiServer(opts: {
 
       // Local-only Point-and-Click Setup Wizard (strictly disabled unless launched via `npm run setup`)
       if (enableLocalSetupWizard && (pathname === "/setup" || pathname.startsWith("/setup/"))) {
+        if (
+          !isLoopbackRemoteAddress(req.socket?.remoteAddress) ||
+          !isLoopbackHostHeader(req.headers.host)
+        ) {
+          sendJson(
+            res,
+            403,
+            {
+              error:
+                "Forbidden: /setup is restricted to local loopback sockets and Host headers (127.0.0.1 / localhost).",
+            },
+            corsOrigin,
+          );
+          return;
+        }
+        if (req.method === "POST" && !isSafeBrowserMutationRequest(req, corsOrigin)) {
+          sendJson(
+            res,
+            403,
+            { error: "Forbidden: cross-site POST to /setup blocked by CSRF protection." },
+            corsOrigin,
+          );
+          return;
+        }
         if (req.method === "GET" && pathname === "/setup") {
           const preflight = await runOnboardingPreflight();
           const previewCard =
@@ -1321,7 +1603,7 @@ export async function startUiServer(opts: {
         }
 
         if (req.method === "POST" && pathname === "/setup/save-artifact") {
-          const params = new URLSearchParams(await readRequestBody(req));
+          const params = new URLSearchParams(await readRequestBody(req, MAX_LARGE_POST_BYTES));
           const artifactUrl = (params.get("artifact_url") ?? "").trim();
           const artifactKindRaw = params.get("artifact_kind");
           const explicitKind =
@@ -1506,6 +1788,19 @@ export async function startUiServer(opts: {
       authRateLimiter.clear(clientIp);
       const teamState = await loadTeamMultiplayerState(storage, config);
       const viewer = resolveViewerWithMultiplayerRole(baseViewer, teamState);
+
+      if (
+        (req.method === "POST" || req.method === "DELETE") &&
+        !isSafeBrowserMutationRequest(req, corsOrigin)
+      ) {
+        sendJson(
+          res,
+          403,
+          { error: "Forbidden: cross-site or null-origin mutation blocked by CSRF protection." },
+          corsOrigin,
+        );
+        return;
+      }
 
       const forceRefresh = reqUrl.searchParams.get("refresh") === "1";
 
@@ -2845,6 +3140,10 @@ export async function startUiServer(opts: {
 
       sendJson(res, 404, { error: "Not found" }, corsOrigin);
     } catch (err) {
+      if (err instanceof RequestPayloadTooLargeError) {
+        sendJson(res, 413, { error: err.message });
+        return;
+      }
       const msg = err instanceof Error ? err.message : String(err);
       sendJson(res, 500, { error: scrubSecrets(msg) });
     }

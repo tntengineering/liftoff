@@ -926,6 +926,15 @@ export class AgentDatabase {
 
   scanForSecrets(): SecretFinding[] {
     const findings: SecretFinding[] = [];
+    const existingTables = new Set(
+      (
+        this.db
+          .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .all() as Array<{ name?: string }>
+      )
+        .map((r) => r.name ?? "")
+        .filter(Boolean),
+    );
     const checks: Array<{ label: string; sql: string }> = [
       { label: "runs", sql: "SELECT summary_markdown, metrics_json, data_json FROM runs" },
       { label: "items", sql: "SELECT title, next_step, summary, raw_json FROM items" },
@@ -936,6 +945,23 @@ export class AgentDatabase {
       { label: "learned_rules", sql: "SELECT rule_text, rationale FROM learned_rules" },
       { label: "staged_actions", sql: "SELECT title, rationale, target, payload_json, execution_result FROM staged_actions" },
       { label: "security_audit_log", sql: "SELECT summary, metadata_json FROM security_audit_log" },
+      ...(existingTables.has("canon_chunks")
+        ? [{ label: "canon_chunks", sql: "SELECT title, body_markdown FROM canon_chunks" }]
+        : []),
+      ...(existingTables.has("brain_entities")
+        ? [{ label: "brain_entities", sql: "SELECT name, metadata_json FROM brain_entities" }]
+        : []),
+      ...(existingTables.has("atomic_facts")
+        ? [{ label: "atomic_facts", sql: "SELECT claim, source_ref FROM atomic_facts" }]
+        : []),
+      ...(existingTables.has("decisions_and_verdicts")
+        ? [
+            {
+              label: "decisions_and_verdicts",
+              sql: "SELECT title, verdict FROM decisions_and_verdicts",
+            },
+          ]
+        : []),
     ];
     for (const check of checks) {
       const rows = this.db.prepare(check.sql).all() as Array<Record<string, unknown>>;
@@ -1122,8 +1148,11 @@ export async function publishDatabaseToStorage(
   storage: StorageAdapter,
   runId: string,
   expectedRemoteVersion?: string,
-): Promise<{ uploadedVersion: string; backupKey?: string }> {
+): Promise<{ uploadedVersion: string; backupKey?: string; prunedSidecars?: number }> {
   const snapshotPath = `${path.resolve(dbPath)}.snapshot.${process.pid}.db`;
+  const compactedAnnotationIds = new Set<string>();
+  const compactedActionStatusById = new Map<string, { status: string; updatedAt: string }>();
+  const compactedRuleStatusById = new Map<string, string>();
   const db = new AgentDatabase(dbPath);
   try {
     const findings = db.scanForSecrets();
@@ -1135,7 +1164,16 @@ export async function publishDatabaseToStorage(
         summary: `Blocked cloud SQLite upload on run ${runId} due to ${findings.length} secret finding(s)`,
         metadata: { runId, findings },
       });
-      throw new Error(`Publication gate blocked database upload — leaked secret detected: ${detail}`);
+      throw new Error(`Publication gate blocked database upload - leaked secret detected: ${detail}`);
+    }
+    for (const ann of db.listAnnotations(undefined, undefined, 2_000)) {
+      compactedAnnotationIds.add(ann.id);
+    }
+    for (const act of db.listStagedActions({ limit: 2_000 })) {
+      compactedActionStatusById.set(act.id, { status: act.status, updatedAt: act.updatedAt });
+    }
+    for (const rule of db.listLearnedRules(undefined, 2_000)) {
+      compactedRuleStatusById.set(rule.id, rule.status);
     }
     db.compactSnapshot(snapshotPath);
   } finally {
@@ -1144,7 +1182,7 @@ export async function publishDatabaseToStorage(
 
   try {
     if (storage.kind === "none") {
-      return { uploadedVersion: "0" };
+      return { uploadedVersion: "0", prunedSidecars: 0 };
     }
 
     const bytes = fs.readFileSync(snapshotPath);
@@ -1162,7 +1200,55 @@ export async function publishDatabaseToStorage(
       contentType: "application/vnd.sqlite3",
     });
 
-    return { uploadedVersion: meta.version, backupKey };
+    // Garbage-collect append-only sidecar objects whose state is now durably inside db/agent.db
+    let prunedSidecars = 0;
+    try {
+      const annKeys = await storage.listObjects(`${STORAGE_KEYS.annotationsPrefix}/`);
+      for (const key of annKeys) {
+        if (!key.endsWith(".json")) continue;
+        const baseId = path.posix.basename(key, ".json");
+        if (compactedAnnotationIds.has(baseId)) {
+          await storage.deleteObject(key);
+          prunedSidecars += 1;
+        }
+      }
+      const actKeys = await storage.listObjects(`${STORAGE_KEYS.actionDecisionsPrefix}/`);
+      for (const key of actKeys) {
+        if (!key.endsWith(".json")) continue;
+        const rawObj = await storage.getObject(key);
+        if (!rawObj) continue;
+        try {
+          const parsed = JSON.parse(rawObj.data.toString("utf8")) as StagedActionRecord;
+          const inDb = parsed.id ? compactedActionStatusById.get(parsed.id) : undefined;
+          if (inDb && inDb.status === parsed.status && inDb.updatedAt >= parsed.updatedAt) {
+            await storage.deleteObject(key);
+            prunedSidecars += 1;
+          }
+        } catch {
+          // leave unreadable sidecar untouched
+        }
+      }
+      const ruleKeys = await storage.listObjects(`${STORAGE_KEYS.learnedRulesPrefix}/`);
+      for (const key of ruleKeys) {
+        if (!key.endsWith(".json")) continue;
+        const rawObj = await storage.getObject(key);
+        if (!rawObj) continue;
+        try {
+          const parsed = JSON.parse(rawObj.data.toString("utf8")) as LearnedRuleRecord;
+          const inDbStatus = parsed.id ? compactedRuleStatusById.get(parsed.id) : undefined;
+          if (inDbStatus && inDbStatus === parsed.status) {
+            await storage.deleteObject(key);
+            prunedSidecars += 1;
+          }
+        } catch {
+          // leave unreadable sidecar untouched
+        }
+      }
+    } catch {
+      // Non-fatal if storage adapter lacks delete permissions
+    }
+
+    return { uploadedVersion: meta.version, backupKey, prunedSidecars };
   } finally {
     if (fs.existsSync(snapshotPath)) {
       fs.unlinkSync(snapshotPath);

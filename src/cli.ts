@@ -94,6 +94,7 @@ import {
   type AgentExecutionMode,
   type CliProvider,
   loadConfig,
+  parseEnvFileContent,
   type SandboxMode,
 } from "./config.ts";
 import { syncLocalMcpsToWorkspace } from "./mcp/sync-local.ts";
@@ -146,6 +147,10 @@ import {
   formatSecurityAuditText,
   runSecurityAudit,
 } from "./security/audit.ts";
+import {
+  formatLiveVerificationText,
+  runLiveVerification,
+} from "./onboarding/verify-live.ts";
 import { setEmergencyLockdownState } from "./security/defense-layers.ts";
 import { estimateFleetInfraCost, formatFleetCostText } from "./onboarding/cost.ts";
 import {
@@ -164,7 +169,7 @@ import {
 } from "./onboarding/artifact-replicator.ts";
 import { importLocalAgentFolder } from "./onboarding/importer.ts";
 import { installGlobalSkills, scaffoldAgentProject } from "./onboarding/scaffolder.ts";
-import { parseHumanSchedule } from "./onboarding/schedule.ts";
+import { parseHumanSchedule, shouldRunScheduledTick } from "./onboarding/schedule.ts";
 import { remixSharedViewWithAi, type ViewRemixRequest } from "./server/multiplayer.ts";
 import { startUiServer } from "./server/serve.ts";
 import {
@@ -225,6 +230,7 @@ Easy Onboarding & Day-2 Commands:
   roi                   Factual weekly ROI, cache savings & signal-acceptance ledger (--days 7, --send, --json)
   models <subcommand>   Manage open-weight VM models (list | install <model> [--ssh user@ip | --gcp] [--dry-run])
   security-audit        Run 12-point defense-in-depth security, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
+  verify-live           Post-deploy live verification self-probe across SQLite WAL, secret redaction, /mcp auth & SSRF (--send-test-card, --json)
   lockdown / unlock     Engage or clear the 1-command Emergency Kill-Switch (freezes runs & outbound staged actions)
   install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)
   prepare [target]      Zero-jargon computer readiness check, helper installer & browser sign-in (--install, --login)
@@ -281,6 +287,7 @@ Core Runtime Commands:
   compact               Compact cross-run memory in SQLite and sync to cloud storage
   learn                 Teach a new rule (--rule "...") or synthesize learned rules from overrides
   serve                 Start the optional HTTP dashboard & JSON API server
+  daemon                Run HTTP dashboard + trigger watcher + in-process AGENT_SCHEDULE scheduler (for Docker / Fly / Railway)
   trigger               Queue an immediate run request in object storage
   watch-trigger         Daemon on the runner VM that polls status/trigger.json and launches runs
   resolve-schedule      Convert a plain-English schedule into a systemd OnCalendar string
@@ -387,9 +394,96 @@ async function cmdDoctor(overrides: Partial<NodeJS.ProcessEnv>): Promise<void> {
   }
 }
 
+async function withSingleWriterRunnerLock<T>(
+  dataDir: string,
+  fn: () => Promise<T>,
+): Promise<{ executed: boolean; result?: T }> {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const lockPath = path.join(dataDir, ".liftoff-runner.lock");
+  const tryCreate = (): boolean => {
+    try {
+      const fd = fs.openSync(lockPath, "wx", 0o600);
+      fs.writeFileSync(
+        fd,
+        JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }),
+        "utf8",
+      );
+      fs.closeSync(fd);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (!tryCreate()) {
+    // Reclaim lockfile if owning PID is dead or older than 2 hours
+    try {
+      const stat = fs.statSync(lockPath);
+      const ageMs = Date.now() - stat.mtimeMs;
+      const raw = JSON.parse(fs.readFileSync(lockPath, "utf8")) as { pid?: number };
+      let ownerAlive = false;
+      if (typeof raw.pid === "number" && raw.pid > 0) {
+        try {
+          process.kill(raw.pid, 0);
+          ownerAlive = true;
+        } catch {
+          ownerAlive = false;
+        }
+      }
+      if (!ownerAlive || ageMs > 2 * 3600 * 1000) {
+        fs.unlinkSync(lockPath);
+        if (!tryCreate()) {
+          return { executed: false };
+        }
+      } else {
+        return { executed: false };
+      }
+    } catch {
+      return { executed: false };
+    }
+  }
+
+  try {
+    const result = await fn();
+    return { executed: true, result };
+  } finally {
+    try {
+      if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath);
+    } catch {
+      // Ignore cleanup race
+    }
+  }
+}
+
+async function executeTriggeredOrScheduledRun(
+  config: ReturnType<typeof loadConfig>,
+  storage: ReturnType<typeof createStorageAdapter>,
+): Promise<{ mode: "wrapper" | "in-process"; runId?: string; status?: string }> {
+  const runnerExec = (process.env.LIFTOFF_RUNNER_EXEC ?? "").trim();
+  if (runnerExec) {
+    const parts = runnerExec.split(/\s+/).filter(Boolean);
+    if (parts.length > 0) {
+      execFileSync(parts[0]!, parts.slice(1), { stdio: "inherit" });
+      return { mode: "wrapper", status: "completed" };
+    }
+  }
+  const locked = await withSingleWriterRunnerLock(config.dataDir, () =>
+    runAgentPipeline({ config, storage }),
+  );
+  if (!locked.executed || !locked.result) {
+    return { mode: "in-process", status: "skipped_locked" };
+  }
+  return {
+    mode: "in-process",
+    runId: locked.result.runId,
+    status: locked.result.status,
+  };
+}
+
 async function cmdWatchTrigger(
   overrides: Partial<NodeJS.ProcessEnv>,
   intervalSecs: number,
+  options?: { once?: boolean },
 ): Promise<void> {
   const config = loadConfig(overrides);
   const storage = createStorageAdapter(config);
@@ -397,9 +491,11 @@ async function cmdWatchTrigger(
     throw new Error("watch-trigger requires STORAGE_BACKEND=local, gcs, or s3");
   }
 
-  console.log(
-    `Watching ${storage.describe()} -> ${STORAGE_KEYS.pipelineTrigger} every ${intervalSecs}s...`,
-  );
+  if (!options?.once) {
+    console.log(
+      `Watching ${storage.describe()} -> ${STORAGE_KEYS.pipelineTrigger} every ${intervalSecs}s...`,
+    );
+  }
 
   let running = false;
   const pollOnce = async (): Promise<void> => {
@@ -448,9 +544,9 @@ async function cmdWatchTrigger(
         contentType: "application/json",
       });
 
-      const res = await runAgentPipeline({ config, storage });
+      const res = await executeTriggeredOrScheduledRun(config, storage);
       console.log(
-        `[${new Date().toISOString()}] Triggered run ${res.runId} finished with status=${res.status}`,
+        `[${new Date().toISOString()}] Triggered run (${res.mode}) finished with status=${res.status ?? "ok"}${res.runId ? ` runId=${res.runId}` : ""}`,
       );
     } catch (err) {
       console.error(
@@ -464,9 +560,101 @@ async function cmdWatchTrigger(
   };
 
   await pollOnce();
+  if (options?.once) {
+    return;
+  }
   setInterval(() => {
     void pollOnce();
   }, Math.max(2, intervalSecs) * 1000);
+}
+
+async function cmdDaemon(
+  overrides: Partial<NodeJS.ProcessEnv>,
+  opts: { intervalSecs: number; once: boolean; json: boolean },
+): Promise<void> {
+  const config = loadConfig(overrides);
+  const storage = createStorageAdapter(config);
+  const cfgPath = path.join(config.repoDir, "agent.config.env");
+  const fileMap = fs.existsSync(cfgPath)
+    ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
+    : {};
+  const rawSchedule =
+    overrides.AGENT_SCHEDULE ??
+    process.env.AGENT_SCHEDULE ??
+    fileMap.AGENT_SCHEDULE ??
+    "weekdays at 8:00am";
+  const resolvedCal =
+    overrides.AGENT_SCHEDULE_ONCALENDAR ??
+    process.env.AGENT_SCHEDULE_ONCALENDAR ??
+    fileMap.AGENT_SCHEDULE_ONCALENDAR ??
+    parseHumanSchedule(rawSchedule, config.timezone).onCalendar;
+
+  let lastSlotKey = "";
+  const evaluateScheduleOnce = async (): Promise<{ due: boolean; slotKey: string; status?: string }> => {
+    const check = shouldRunScheduledTick(resolvedCal, new Date(), lastSlotKey);
+    if (!check.due || config.paused) {
+      return { due: false, slotKey: check.slotKey };
+    }
+    lastSlotKey = check.slotKey;
+    const execRes = await executeTriggeredOrScheduledRun(config, storage);
+    return { due: true, slotKey: check.slotKey, status: execRes.status };
+  };
+
+  if (opts.once) {
+    if (storage.kind !== "none") {
+      await cmdWatchTrigger(overrides, opts.intervalSecs, { once: true });
+    }
+    const schedRes = await evaluateScheduleOnce();
+    const summary = {
+      ok: true,
+      mode: "daemon-once",
+      slug: config.slug,
+      uiEnabled: config.ui.enabled,
+      storage: storage.kind,
+      onCalendar: resolvedCal,
+      scheduleTick: schedRes,
+    };
+    if (opts.json) {
+      console.log(JSON.stringify(summary, null, 2));
+    } else {
+      console.log(
+        `[daemon --once] ${config.slug}: schedule="${resolvedCal}" (slot=${schedRes.slotKey}, due=${schedRes.due})`,
+      );
+    }
+    return;
+  }
+
+  let runningUi: Awaited<ReturnType<typeof startUiServer>> | undefined;
+  if (config.ui.enabled) {
+    runningUi = await startUiServer({ config, storage });
+    console.log(
+      `[daemon] ${config.name} UI & API listening on http://0.0.0.0:${runningUi.port} (auth=${config.ui.authMode})`,
+    );
+  }
+  if (storage.kind !== "none") {
+    void cmdWatchTrigger(overrides, opts.intervalSecs);
+  }
+  console.log(`[daemon] In-process scheduler active (${resolvedCal})`);
+  const schedTimer = setInterval(() => {
+    void evaluateScheduleOnce().catch((err) => {
+      console.error(
+        `[${new Date().toISOString()}] daemon scheduler error: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    });
+  }, 20_000);
+
+  const shutdown = () => {
+    clearInterval(schedTimer);
+    if (runningUi) {
+      void runningUi.close().finally(() => process.exit(0));
+    } else {
+      process.exit(0);
+    }
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 }
 
 async function cmdCloud(
@@ -879,6 +1067,8 @@ async function main(): Promise<void> {
       dataset: { type: "string" },
       warehouse: { type: "string" },
       cursor: { type: "string" },
+      once: { type: "boolean", default: false },
+      "send-test-card": { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -1734,6 +1924,21 @@ async function main(): Promise<void> {
         console.log(formatSecurityAuditText(audit));
       }
       if (audit.overallStatus === "fail") {
+        process.exitCode = 2;
+      }
+      break;
+    }
+    case "verify-live": {
+      const report = await runLiveVerification({
+        repoDir: process.cwd(),
+        sendTestCard: values["send-test-card"] ?? values.send ?? false,
+      });
+      if (values.json) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(formatLiveVerificationText(report));
+      }
+      if (report.overallStatus === "fail") {
         process.exitCode = 2;
       }
       break;
@@ -3140,7 +3345,16 @@ async function main(): Promise<void> {
     }
     case "watch-trigger": {
       const intervalSecs = Number.parseInt(values["interval-secs"] ?? "10", 10) || 10;
-      await cmdWatchTrigger(overrides, intervalSecs);
+      await cmdWatchTrigger(overrides, intervalSecs, { once: values.once ?? false });
+      break;
+    }
+    case "daemon": {
+      const intervalSecs = Number.parseInt(values["interval-secs"] ?? "10", 10) || 10;
+      await cmdDaemon(overrides, {
+        intervalSecs,
+        once: values.once ?? false,
+        json: values.json ?? false,
+      });
       break;
     }
     default: {

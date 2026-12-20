@@ -299,7 +299,21 @@ export async function appendInboundWebhookEvent(opts: {
   const line = `${JSON.stringify(envelope)}\n`;
   const filePath = inboundWebhookLocalPath(opts.dataDir, cleanSource);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.appendFileSync(filePath, line, "utf8");
+  const maxLocalLines = Math.max(
+    50,
+    Number.parseInt(process.env.WEBHOOK_LOCAL_MAX_LINES ?? "1000", 10) || 1000,
+  );
+  if (fs.existsSync(filePath)) {
+    const existingLines = fs.readFileSync(filePath, "utf8").split(/\r?\n/).filter(Boolean);
+    if (existingLines.length >= maxLocalLines) {
+      const rotated = [...existingLines.slice(-(maxLocalLines - 1)), JSON.stringify(envelope)];
+      fs.writeFileSync(filePath, `${rotated.join("\n")}\n`, "utf8");
+    } else {
+      fs.appendFileSync(filePath, line, "utf8");
+    }
+  } else {
+    fs.appendFileSync(filePath, line, "utf8");
+  }
 
   if (opts.storage && opts.storage.kind !== "none") {
     const key = inboundWebhookStorageKey(cleanSource);

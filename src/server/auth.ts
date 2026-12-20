@@ -21,6 +21,27 @@ function constantTimeEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+/**
+ * Returns true only for loopback sockets (`127.0.0.1`, `::1`, `::ffff:127.0.0.1`)
+ * or synthetic in-memory unit-test requests without an attached network socket.
+ */
+export function isLoopbackRemoteAddress(remoteAddress: string | undefined): boolean {
+  if (remoteAddress === undefined) {
+    return true;
+  }
+  const clean = remoteAddress.trim().toLowerCase();
+  if (!clean) {
+    return false;
+  }
+  return (
+    clean === "127.0.0.1" ||
+    clean === "::1" ||
+    clean === "::ffff:127.0.0.1" ||
+    clean.startsWith("127.") ||
+    clean.startsWith("::ffff:127.")
+  );
+}
+
 function checkTokenHeader(authHeader: string | undefined, expectedToken: string): string | undefined {
   if (!authHeader) return undefined;
   const trimmed = authHeader.trim();
@@ -47,9 +68,86 @@ function checkTokenHeader(authHeader: string | undefined, expectedToken: string)
   return undefined;
 }
 
+function verifyProxyJwtAssertion(
+  req: http.IncomingMessage,
+  kind: "iap" | "cloudflare-access",
+): boolean {
+  const expectedAud =
+    kind === "iap"
+      ? (process.env.UI_IAP_AUDIENCE ?? "").trim()
+      : (process.env.CLOUDFLARE_ACCESS_AUD ?? "").trim();
+  const publicKeyPem = (process.env.UI_PROXY_JWT_PUBLIC_KEY ?? "").trim();
+
+  if (!expectedAud && !publicKeyPem) {
+    return true;
+  }
+
+  const headerName =
+    kind === "iap" ? "x-goog-iap-jwt-assertion" : "cf-access-jwt-assertion";
+  const rawJwtHeader = req.headers[headerName];
+  const jwt = (Array.isArray(rawJwtHeader) ? rawJwtHeader[0] : rawJwtHeader)?.trim() ?? "";
+  const parts = jwt.split(".");
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
+    return false;
+  }
+
+  try {
+    const headerJson = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")) as {
+      alg?: string;
+    };
+    const payloadJson = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
+      aud?: string | string[];
+      exp?: number;
+      nbf?: number;
+    };
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (typeof payloadJson.exp === "number" && nowSec > payloadJson.exp + 30) {
+      return false;
+    }
+    if (typeof payloadJson.nbf === "number" && nowSec + 30 < payloadJson.nbf) {
+      return false;
+    }
+    if (expectedAud) {
+      const audList = Array.isArray(payloadJson.aud)
+        ? payloadJson.aud
+        : typeof payloadJson.aud === "string"
+          ? [payloadJson.aud]
+          : [];
+      if (!audList.includes(expectedAud)) {
+        return false;
+      }
+    }
+    if (publicKeyPem) {
+      const alg = (headerJson.alg ?? "").toUpperCase();
+      const signingInput = `${parts[0]}.${parts[1]}`;
+      const sigBuf = Buffer.from(parts[2], "base64url");
+      if (alg === "ES256") {
+        return crypto.verify(
+          "sha256",
+          Buffer.from(signingInput, "utf8"),
+          { key: publicKeyPem, dsaEncoding: "ieee-p1363" },
+          sigBuf,
+        );
+      }
+      if (alg === "RS256") {
+        return crypto.verify(
+          "RSA-SHA256",
+          Buffer.from(signingInput, "utf8"),
+          publicKeyPem,
+          sigBuf,
+        );
+      }
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolves the authenticated viewer from Google Cloud IAP, Cloudflare Access,
- * Bearer/Basic `UI_AUTH_TOKEN`, or local development configuration.
+ * Bearer/Basic `UI_AUTH_TOKEN`, or loopback-only local development configuration.
  */
 export function authenticateRequest(
   req: http.IncomingMessage,
@@ -81,6 +179,7 @@ export function authenticateRequest(
   const iapHeader = Array.isArray(iapRaw) ? iapRaw[0] : iapRaw;
 
   if (uiConfig.authMode === "iap") {
+    if (!verifyProxyJwtAssertion(req, "iap")) return null;
     const email = iapHeader ? normalizeEmail(iapHeader) : undefined;
     if (!email) return null;
     return buildCtx(email, "iap");
@@ -90,6 +189,7 @@ export function authenticateRequest(
   const cfHeader = Array.isArray(cfRaw) ? cfRaw[0] : cfRaw;
 
   if (uiConfig.authMode === "cloudflare-access") {
+    if (!verifyProxyJwtAssertion(req, "cloudflare-access")) return null;
     const email = cfHeader ? normalizeEmail(cfHeader) : undefined;
     if (!email) return null;
     return buildCtx(email, "cloudflare-access");
@@ -105,22 +205,32 @@ export function authenticateRequest(
     return buildCtx(tokenIdentity, "token", true);
   }
 
-  // "auto" mode: try IAP -> Cloudflare Access -> Token -> Local Dev fallback
-  if (iapHeader) {
-    const email = normalizeEmail(iapHeader);
-    if (email) return buildCtx(email, "iap");
-  }
-  if (cfHeader) {
-    const email = normalizeEmail(cfHeader);
-    if (email) return buildCtx(email, "cloudflare-access");
-  }
+  // "auto" mode:
+  // 1. When UI_AUTH_TOKEN is configured, strictly require valid Bearer/Basic token (never allow
+  //    spoofed proxy email headers or localDevEmail to bypass a configured token).
   if (uiConfig.authToken) {
     const tokenIdentity = checkTokenHeader(authHeader, uiConfig.authToken);
     if (tokenIdentity) {
       return buildCtx(tokenIdentity, "token", true);
     }
+    return null;
   }
-  if (uiConfig.localDevEmail) {
+
+  // 2. Only accept proxy identity headers in "auto" mode when UI_TRUST_PROXY_HEADERS=true is explicitly set.
+  const trustProxyHeaders = ["1", "true", "yes"].includes(
+    (process.env.UI_TRUST_PROXY_HEADERS ?? "").trim().toLowerCase(),
+  );
+  if (trustProxyHeaders && iapHeader && verifyProxyJwtAssertion(req, "iap")) {
+    const email = normalizeEmail(iapHeader);
+    if (email) return buildCtx(email, "iap");
+  }
+  if (trustProxyHeaders && cfHeader && verifyProxyJwtAssertion(req, "cloudflare-access")) {
+    const email = normalizeEmail(cfHeader);
+    if (email) return buildCtx(email, "cloudflare-access");
+  }
+
+  // 3. Local development email fallback is strictly confined to loopback sockets (127.0.0.1 / ::1).
+  if (uiConfig.localDevEmail && isLoopbackRemoteAddress(req.socket?.remoteAddress)) {
     return buildCtx(uiConfig.localDevEmail, "local-dev");
   }
 

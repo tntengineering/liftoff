@@ -1,9 +1,11 @@
 /**
  * Outbound URL and SSRF firewall protecting autonomous runs from cloud instance metadata
- * exfiltration (169.254.169.254, metadata.google.internal, fd00:ec2::254), internal RFC1918
- * lateral movement, and local daemon control-plane ports (Ollama 11434, Docker 2375).
+ * exfiltration (169.254.169.254, metadata.google.internal, fd00:ec2::254), DNS rebinding,
+ * internal RFC1918 lateral movement, and local daemon control-plane ports (Ollama 11434, Docker 2375).
  */
 
+import dns from "node:dns";
+import net from "node:net";
 import {
   isHostAllowedByEgressPolicy,
   parseAllowedEgressHosts,
@@ -93,10 +95,25 @@ function isLoopbackHost(host: string): boolean {
   );
 }
 
+function isCloudMetadataAddress(addr: string): boolean {
+  const lower = stripIpv6Brackets(addr.toLowerCase());
+  const mapped = extractMappedIpv4(lower) ?? lower;
+  return (
+    CLOUD_METADATA_HOSTS.has(lower) ||
+    CLOUD_METADATA_HOSTS.has(mapped) ||
+    mapped.startsWith("169.254.") ||
+    lower.includes("a9fe:a9fe") ||
+    lower === "fd00:ec2::254"
+  );
+}
+
 export interface SafeUrlOptions {
   allowPrivateNetworks?: boolean;
   blockLoopback?: boolean;
   allowedEgressHosts?: readonly string[];
+  dnsLookup?: (
+    hostname: string,
+  ) => Promise<ReadonlyArray<{ address: string; family: number }>>;
 }
 
 export function assertSafeExternalUrl(rawUrl: string, options?: SafeUrlOptions): URL {
@@ -123,12 +140,10 @@ export function assertSafeExternalUrl(rawUrl: string, options?: SafeUrlOptions):
 
   // Cloud instance metadata endpoints are unconditionally blocked in every environment.
   if (
-    CLOUD_METADATA_HOSTS.has(host) ||
-    CLOUD_METADATA_HOSTS.has(rawHost) ||
-    CLOUD_METADATA_HOSTS.has(bareHost) ||
-    host.startsWith("169.254.") ||
+    isCloudMetadataAddress(host) ||
+    isCloudMetadataAddress(rawHost) ||
+    isCloudMetadataAddress(bareHost) ||
     host.endsWith(".metadata.google.internal") ||
-    rawHost.includes("a9fe:a9fe") ||
     rawHost.includes("169.254.169.254")
   ) {
     throw new Error(`Blocked SSRF request to cloud instance metadata endpoint (${rawHost}).`);
@@ -175,4 +190,134 @@ export function assertSafeExternalUrl(rawUrl: string, options?: SafeUrlOptions):
   }
 
   return parsed;
+}
+
+/**
+ * Validates both the URL string AND all DNS-resolved A/AAAA records for external hostnames,
+ * blocking DNS-rebinding attacks where an external domain resolves to `169.254.169.254`,
+ * RFC1918 private LAN IPs, or `127.0.0.1` / `::1`.
+ */
+export async function assertSafeResolvedUrl(
+  rawUrl: string,
+  options?: SafeUrlOptions,
+): Promise<URL> {
+  const parsed = assertSafeExternalUrl(rawUrl, options);
+  const rawHost = stripIpv6Brackets(parsed.hostname.toLowerCase());
+
+  // Literal IPs and explicit localhost were already checked synchronously above.
+  if (net.isIP(rawHost) !== 0 || isLoopbackHost(rawHost)) {
+    return parsed;
+  }
+
+  const allowPrivate =
+    options?.allowPrivateNetworks ??
+    ["1", "true", "yes"].includes(
+      (process.env.ALLOW_PRIVATE_NETWORK_SOURCES ?? "").trim().toLowerCase(),
+    );
+
+  const lookupFn =
+    options?.dnsLookup ??
+    ((hostname: string) => dns.promises.lookup(hostname, { all: true, verbatim: true }));
+
+  const records = await lookupFn(rawHost);
+  if (!records || records.length === 0) {
+    throw new Error(`DNS resolution returned zero addresses for "${rawHost}".`);
+  }
+
+  for (const rec of records) {
+    const rawAddr = stripIpv6Brackets((rec.address ?? "").trim().toLowerCase());
+    const normalizedIp = extractMappedIpv4(rawAddr) ?? rawAddr;
+    if (isCloudMetadataAddress(normalizedIp) || isCloudMetadataAddress(rawAddr)) {
+      throw new Error(
+        `Blocked DNS-rebinding SSRF to cloud metadata IP (${rec.address}) via "${rawHost}".`,
+      );
+    }
+    if (!allowPrivate && (isPrivateIpv4(normalizedIp) || isPrivateIpv6(rawAddr))) {
+      throw new Error(
+        `Blocked DNS-rebinding SSRF to private network IP (${rec.address}) via "${rawHost}".`,
+      );
+    }
+    if (!allowPrivate && isLoopbackHost(normalizedIp)) {
+      throw new Error(
+        `Blocked DNS-rebinding SSRF to loopback IP (${rec.address}) via external domain "${rawHost}".`,
+      );
+    }
+  }
+
+  return parsed;
+}
+
+export interface SafeFetchOptions extends SafeUrlOptions {
+  fetchImpl?: typeof fetch;
+  maxRedirects?: number;
+}
+
+/**
+ * Performs an outbound HTTP(S) fetch with pre-flight DNS IP validation and manual redirect
+ * hop inspection (re-validating every `30x` `Location` target and stripping cross-origin
+ * `Authorization` headers before following).
+ */
+export async function safeExternalFetch(
+  rawUrl: string,
+  init?: RequestInit,
+  options?: SafeFetchOptions,
+): Promise<Response> {
+  const fetchFn = options?.fetchImpl ?? fetch;
+  const maxRedirects = options?.maxRedirects ?? 5;
+  const skipLiveDns = Boolean(options?.fetchImpl && !options?.dnsLookup);
+
+  const validateHop = async (candidateUrl: string): Promise<URL> =>
+    skipLiveDns
+      ? assertSafeExternalUrl(candidateUrl, options)
+      : assertSafeResolvedUrl(candidateUrl, options);
+
+  const initialUrl = await validateHop(rawUrl);
+  let currentUrl = initialUrl;
+  let currentMethod = (init?.method ?? "GET").toUpperCase();
+  let currentBody = init?.body;
+  const baseHeaders = new Headers(init?.headers);
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const resp = await fetchFn(currentUrl.toString(), {
+      ...init,
+      method: currentMethod,
+      body: currentBody,
+      headers: baseHeaders,
+      redirect: "manual",
+    });
+
+    const isRedirect =
+      resp.status === 301 ||
+      resp.status === 302 ||
+      resp.status === 303 ||
+      resp.status === 307 ||
+      resp.status === 308;
+    const location = resp.headers.get("location")?.trim();
+
+    if (!isRedirect || !location) {
+      return resp;
+    }
+
+    if (hop === maxRedirects) {
+      throw new Error(`Exceeded maximum redirect hops (${maxRedirects}) fetching "${initialUrl.origin}".`);
+    }
+
+    const resolvedNext = new URL(location, currentUrl).toString();
+    const nextUrl = await validateHop(resolvedNext);
+    if (nextUrl.origin !== initialUrl.origin) {
+      baseHeaders.delete("authorization");
+      baseHeaders.delete("cookie");
+    }
+    if (
+      resp.status === 303 ||
+      ((resp.status === 301 || resp.status === 302) && currentMethod === "POST")
+    ) {
+      currentMethod = "GET";
+      currentBody = undefined;
+      baseHeaders.delete("content-type");
+    }
+    currentUrl = nextUrl;
+  }
+
+  throw new Error(`Unexpected redirect loop fetching "${initialUrl.origin}".`);
 }

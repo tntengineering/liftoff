@@ -63,6 +63,15 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; regex: RegExp }> = [
     name: "Authorization Bearer token",
     regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{24,}\b/gi,
   },
+  {
+    name: "Slack or Discord incoming webhook URL",
+    regex:
+      /https:\/\/(?:hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+|(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{24,})/gi,
+  },
+  {
+    name: "Signed JWT token",
+    regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{16,}\b/g,
+  },
 ];
 
 const URL_QUERY_SECRET_REGEX =

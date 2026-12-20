@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import type http from "node:http";
 import path from "node:path";
+import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import type { AgentItemRecord, RunRecord } from "../storage/db.ts";
 
@@ -78,10 +79,7 @@ export function upsertPeerAgent(
   if (!cleanSlug) {
     throw new Error("Peer slug cannot be empty.");
   }
-  const cleanUrl = input.url.trim().replace(/\/+$/, "");
-  if (!/^https?:\/\//i.test(cleanUrl)) {
-    throw new Error(`Peer URL must start with http:// or https:// (got "${input.url}").`);
-  }
+  const cleanUrl = assertSafeExternalUrl(input.url.trim()).toString().replace(/\/+$/, "");
 
   const cfg = loadPeersConfig(repoDir);
   const existingIdx = cfg.peers.findIndex((p) => p.slug === cleanSlug);
@@ -233,7 +231,7 @@ export async function fetchPeerAgentState(opts: {
     secret: opts.secret,
   });
 
-  const resp = await fetch(fullUrl, {
+  const resp = await safeExternalFetch(fullUrl, {
     method: "GET",
     headers: {
       Accept: "application/json",
@@ -280,7 +278,7 @@ export async function dispatchToPeerAgent(opts: {
   });
 
   const fullUrl = `${base}${pathname}${opts.triggerImmediateRun ? "?trigger=1" : ""}`;
-  const resp = await fetch(fullUrl, {
+  const resp = await safeExternalFetch(fullUrl, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

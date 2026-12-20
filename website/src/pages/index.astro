@@ -9331,7 +9331,7 @@ liftoff brain migrate ./my-brain</pre>
           <div class="sec-head-copy">
             <h2 id="security-heading">Defense layers built to clear engineering security review</h2>
             <p class="section-lead">
-              Untrusted inputs stay inside a read-only sandbox while credentials mount in volatile RAM and external writes wait for human approval.
+              Every boundary is enforced in runtime code, not prompt instructions: fail-closed /mcp auth, null-origin Artifact sandboxing, DNS-pinned SSRF guards, root-owned VM runners, and RAM-only tmpfs secrets.
             </p>
           </div>
           <div class="sec-nav-controls" role="group" aria-label="Scroll security cards">
@@ -9661,6 +9661,17 @@ liftoff brain migrate ./my-brain</pre>
                   type="button"
                   class="tab-btn"
                   role="tab"
+                  id="sec-tab-verify"
+                  aria-selected="false"
+                  aria-controls="sec-cmd-code"
+                  data-cmd="liftoff verify-live"
+                >
+                  Live Probe
+                </button>
+                <button
+                  type="button"
+                  class="tab-btn"
+                  role="tab"
                   id="sec-tab-lockdown"
                   aria-selected="false"
                   aria-controls="sec-cmd-code"
@@ -9677,9 +9688,9 @@ liftoff brain migrate ./my-brain</pre>
 
           <div class="security-audit-summary">
             <div>
-              <h3>Verify every boundary before going live</h3>
+              <h3>Prove every boundary live before your first run</h3>
               <p>
-                Run <code>liftoff security-audit</code> in chat or CI to verify RAM tmpfs permissions, SSRF egress blocks, read-only sandboxes, and outbound secret redaction in seconds.
+                Run <code>liftoff verify-live</code> or <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, spoofed proxy headers, CSRF blocks, DNS-rebinding SSRF guards, and SQLite SHA-256 audit chains on demand.
               </p>
             </div>
             <a class="inline-doc-link" href={`${base}/security/`}>Read security architecture docs</a>

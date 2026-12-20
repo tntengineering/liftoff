@@ -119,6 +119,11 @@ import {
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { runSecurityAudit } from "../security/audit.ts";
 import {
+  assertWorkspacePathConfined,
+  inspectCommandSafety,
+} from "../security/defense-layers.ts";
+import { runLiveVerification } from "../onboarding/verify-live.ts";
+import {
   addFleetAgent,
   discoverFleetDirectories,
   listFleetAgents,
@@ -185,10 +190,14 @@ const syncedCache = new Map<string, SyncedDbCacheEntry>();
 
 function resolveTargetAgentRepo(
   agentSlugOrPath: string | undefined,
-  options?: { cwd?: string; homeDir?: string },
+  options?: { cwd?: string; homeDir?: string; transport?: "stdio" | "http" },
 ): string {
+  const isRemoteHttp = options?.transport === "http";
   if (agentSlugOrPath?.trim()) {
-    return resolveFleetAgentDir(agentSlugOrPath.trim(), options);
+    return resolveFleetAgentDir(agentSlugOrPath.trim(), {
+      ...options,
+      allowArbitraryDirectory: !isRemoteHttp,
+    });
   }
   const cwd = path.resolve(options?.cwd ?? process.cwd());
   if (fs.existsSync(path.join(cwd, "agent.config.env"))) {
@@ -1439,6 +1448,7 @@ export const TOOLS = LIFTOFF_MCP_TOOLS;
 export interface McpServerContextOptions {
   cwd?: string;
   homeDir?: string;
+  transport?: "stdio" | "http";
 }
 
 function mcpTextResult(payload: unknown, isError = false): {
@@ -1462,6 +1472,37 @@ export async function executeLiftoffMcpTool(
   ctx?: McpServerContextOptions,
 ): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> {
   try {
+    const isRemoteHttp =
+      ctx?.transport === "http" &&
+      !["1", "true", "yes"].includes(
+        (process.env.LIFTOFF_ALLOW_REMOTE_ADMIN_MCP ?? "").trim().toLowerCase(),
+      );
+
+    if (toolName === "liftoff_deploy_cloud" && isRemoteHttp && !Boolean(args.dry_run)) {
+      return mcpTextResult(
+        {
+          blocked: true,
+          error:
+            "Remote HTTP /mcp blocks live host cloud provisioning by default (pass dry_run: true to preview, or run via local CLI / stdio MCP).",
+        },
+        true,
+      );
+    }
+
+    if (toolName === "liftoff_prepare_computer" && isRemoteHttp) {
+      const requestedAction = typeof args.action === "string" ? args.action : "check_all";
+      if (requestedAction !== "check_all" && requestedAction !== "check") {
+        return mcpTextResult(
+          {
+            blocked: true,
+            error:
+              "Remote HTTP /mcp restricts liftoff_prepare_computer to read-only readiness checks (check_all / check).",
+          },
+          true,
+        );
+      }
+    }
+
     if (toolName === "liftoff_list_agents") {
       const fleet = listFleetAgents({
         cwd: ctx?.cwd,
@@ -2314,6 +2355,16 @@ export async function executeLiftoffMcpTool(
     }
 
     if (toolName === "liftoff_oauth_connect") {
+      if (isRemoteHttp && args.action === "start_browser_oauth") {
+        return mcpTextResult(
+          {
+            blocked: true,
+            error:
+              "Loopback browser OAuth cannot be opened on a headless remote /mcp server; use action: 'preview_url' or a 1-tap /reauth link instead.",
+          },
+          true,
+        );
+      }
       const repoDir = resolveTargetAgentRepo(
         typeof args.agent === "string" ? args.agent : undefined,
         ctx,
@@ -2371,9 +2422,16 @@ export async function executeLiftoffMcpTool(
         typeof args.agent === "string" ? args.agent : undefined,
         ctx,
       );
+      if (args.action === "verify_live" || args.verify_live === true) {
+        const liveReport = await runLiveVerification({
+          repoDir,
+          sendTestCard: Boolean(args.send_test_card),
+        });
+        return mcpTextResult(liveReport, liveReport.overallStatus === "fail");
+      }
       const report = runSecurityAudit({
         repoDir,
-        fixPermissions: Boolean(args.fix_permissions),
+        fixPermissions: isRemoteHttp ? false : Boolean(args.fix_permissions),
       });
       return mcpTextResult(report, report.overallStatus === "fail");
     }
@@ -2449,6 +2507,13 @@ export async function executeLiftoffMcpTool(
     }
 
     if (toolName === "liftoff_teamwork") {
+      const promptCheck = inspectCommandSafety(String(args.prompt ?? ""));
+      if (!promptCheck.allowed) {
+        return mcpTextResult(
+          { blocked: true, error: `Command safety firewall blocked prompt: ${promptCheck.reason}` },
+          true,
+        );
+      }
       const repoDir = resolveTargetAgentRepo(
         typeof args.agent === "string" ? args.agent : undefined,
         ctx,
@@ -2991,9 +3056,15 @@ export async function executeLiftoffMcpTool(
           rawCat === "engineering"
             ? rawCat
             : undefined;
+        const safeOutPath =
+          typeof args.out_path === "string" && args.out_path.trim()
+            ? isRemoteHttp
+              ? assertWorkspacePathConfined(repoDir, args.out_path.trim())
+              : args.out_path
+            : undefined;
         const exported = exportShareableBlueprint({
           repoDir,
-          outPath: typeof args.out_path === "string" ? args.out_path : undefined,
+          outPath: safeOutPath,
           id: typeof args.blueprint_id === "string" ? args.blueprint_id : undefined,
           title: typeof args.title === "string" ? args.title : undefined,
           tagline: typeof args.tagline === "string" ? args.tagline : undefined,
@@ -3012,7 +3083,9 @@ export async function executeLiftoffMcpTool(
         }
         const targetDir =
           typeof args.target_dir === "string" && args.target_dir.trim()
-            ? path.resolve(args.target_dir.trim())
+            ? isRemoteHttp
+              ? assertWorkspacePathConfined(repoDir, args.target_dir.trim())
+              : path.resolve(args.target_dir.trim())
             : repoDir;
         const imported = await importShareableBlueprint({
           source,
@@ -3112,7 +3185,11 @@ export async function executeLiftoffMcpTool(
             : typeof args.canon_folder === "string" && args.canon_folder.trim()
               ? args.canon_folder.trim()
               : repoDir;
-        const sourceDir = path.resolve(ctx?.cwd ?? repoDir, rawDir);
+        const sourceDir = isRemoteHttp
+          ? rawDir === repoDir
+            ? repoDir
+            : assertWorkspacePathConfined(repoDir, rawDir)
+          : path.resolve(ctx?.cwd ?? repoDir, rawDir);
         return mcpTextResult(
           auditKnowledgeRepoForTeamBrain({
             sourceDir,
@@ -3124,7 +3201,9 @@ export async function executeLiftoffMcpTool(
       if (act === "ingest_canon") {
         const folderPath =
           typeof args.canon_folder === "string" && args.canon_folder.trim()
-            ? path.resolve(repoDir, args.canon_folder.trim())
+            ? isRemoteHttp
+              ? assertWorkspacePathConfined(repoDir, args.canon_folder.trim())
+              : path.resolve(repoDir, args.canon_folder.trim())
             : path.join(repoDir, "agent");
         return mcpTextResult(ingestCanonMarkdownFolder({ dbPath, folderPath }));
       }

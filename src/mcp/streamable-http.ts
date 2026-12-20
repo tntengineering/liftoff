@@ -101,9 +101,11 @@ function inferRequestBaseUrl(
 }
 
 function buildCorsHeaders(req: http.IncomingMessage): Record<string, string> {
-  const origin = getHeaderCaseInsensitive(req, "origin")?.trim() || "*";
+  const configuredOrigin = process.env.UI_CORS_ORIGIN?.trim();
+  const requestOrigin = getHeaderCaseInsensitive(req, "origin")?.trim();
+  const allowOrigin = configuredOrigin || requestOrigin || "*";
   return {
-    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
       "Authorization, Content-Type, Accept, Mcp-Session-Id, Last-Event-ID, MCP-Protocol-Version",
@@ -120,10 +122,10 @@ function normalizeNormalizedHeadersRequest(
   for (const [k, v] of Object.entries(req.headers ?? {})) {
     normalized[k.toLowerCase()] = v;
   }
-  return {
-    ...req,
+  return Object.assign(Object.create(req), {
     headers: normalized,
-  } as http.IncomingMessage;
+    socket: req.socket,
+  }) as http.IncomingMessage;
 }
 
 function authenticateMcpCall(
@@ -159,33 +161,8 @@ function authenticateMcpCall(
     }
   }
 
-  if (config.ui.authMode === "token" && Boolean(configuredToken)) {
-    return { authorized: false, viewer: null };
-  }
-  if (
-    config.ui.authMode === "iap" ||
-    config.ui.authMode === "cloudflare-access"
-  ) {
-    return { authorized: false, viewer: null };
-  }
-  if (
-    config.ui.authMode === "auto" &&
-    Boolean(configuredToken) &&
-    Boolean(authHeader)
-  ) {
-    return { authorized: false, viewer: null };
-  }
-
-  return {
-    authorized: true,
-    viewer: {
-      email: config.ui.localDevEmail ?? "local-mcp@localhost",
-      role: "admin",
-      isAdmin: true,
-      canEdit: true,
-      via: "local-dev",
-    },
-  };
+  // Fail closed across all auth modes whenever neither authenticateRequest() nor Bearer token matched.
+  return { authorized: false, viewer: null };
 }
 
 function resolveOrAssignSessionId(
@@ -326,15 +303,30 @@ export async function handleStreamableHttpMcpRequest(
     return;
   }
 
-  // 2. DELETE /mcp -> closes active Mcp-Session-Id session with 200
+  // 2. Authenticate all /mcp session & RPC methods (GET, POST, DELETE) fail-closed
+  const authResult = authenticateMcpCall(req, config);
+  if (!authResult.authorized) {
+    sendUnauthorizedResponse(req, res, config, corsHeaders);
+    return;
+  }
+  const viewerEmail = authResult.viewer?.email ?? "mcp-client@authenticated";
+
+  // 3. DELETE /mcp -> closes active Mcp-Session-Id session with 200
   if (method === "DELETE") {
     const incomingSessionId = getHeaderCaseInsensitive(
       req,
       "mcp-session-id",
     )?.trim();
-    const closed = incomingSessionId
-      ? activeMcpSessions.delete(incomingSessionId)
-      : false;
+    const existing = incomingSessionId
+      ? activeMcpSessions.get(incomingSessionId)
+      : undefined;
+    const canClose =
+      Boolean(existing) &&
+      (existing?.viewerEmail === viewerEmail || Boolean(authResult.viewer?.isAdmin));
+    const closed =
+      incomingSessionId && canClose
+        ? activeMcpSessions.delete(incomingSessionId)
+        : false;
     sendJsonResponse(
       res,
       200,
@@ -349,10 +341,10 @@ export async function handleStreamableHttpMcpRequest(
     return;
   }
 
-  // 3. GET /mcp -> server discovery JSON when Accept: application/json, otherwise 200 SSE stream
+  // 4. GET /mcp -> server discovery JSON when Accept: application/json, otherwise 200 SSE stream
   if (method === "GET") {
     const accept = (getHeaderCaseInsensitive(req, "accept") ?? "").toLowerCase();
-    const sessionId = resolveOrAssignSessionId(req, "mcp-stream");
+    const sessionId = resolveOrAssignSessionId(req, viewerEmail);
 
     if (
       accept.includes("application/json") &&
@@ -390,15 +382,8 @@ export async function handleStreamableHttpMcpRequest(
     return;
   }
 
-  // 4. POST /mcp -> authenticate, manage Mcp-Session-Id, dispatch single/batch JSON-RPC
+  // 5. POST /mcp -> manage Mcp-Session-Id, dispatch single/batch JSON-RPC
   if (method === "POST") {
-    const authResult = authenticateMcpCall(req, config);
-    if (!authResult.authorized) {
-      sendUnauthorizedResponse(req, res, config, corsHeaders);
-      return;
-    }
-
-    const viewerEmail = authResult.viewer?.email ?? "mcp-client@authenticated";
     const sessionId = resolveOrAssignSessionId(req, viewerEmail);
     const sessionHeaders: Record<string, string> = {
       ...corsHeaders,
@@ -443,8 +428,9 @@ export async function handleStreamableHttpMcpRequest(
       return;
     }
 
-    const effectiveCtx: McpServerContext = opts.mcpCtx ?? {
-      cwd: config.repoDir,
+    const effectiveCtx: McpServerContext = {
+      ...(opts.mcpCtx ?? { cwd: config.repoDir }),
+      transport: opts.mcpCtx?.transport ?? "http",
     };
 
     if (Array.isArray(parsedPayload) && parsedPayload.length === 0) {

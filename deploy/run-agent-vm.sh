@@ -129,22 +129,33 @@ if [[ -n "${PROJECT_ID}" ]] && command -v docker >/dev/null 2>&1 && command -v g
     fi
     rm -rf "${APP_DIR}"
     mv "${APP_DIR}.new" "${APP_DIR}"
-    chown -R agent:agent "${APP_DIR}"
+    chown -R root:root "${APP_DIR}"
+    chmod -R a+rX,u+w,go-w "${APP_DIR}"
     if [[ -f "${APP_DIR}/deploy/run-agent-vm.sh" ]]; then
-      install -m 0755 "${APP_DIR}/deploy/run-agent-vm.sh" "/usr/local/bin/${AGENT_SLUG}-run"
+      install -o root -g root -m 0755 "${APP_DIR}/deploy/run-agent-vm.sh" "/usr/local/bin/${AGENT_SLUG}-run"
     fi
   fi
 fi
 
 # 3. Fast-forward optional Git checkout so RUBRIC.md / workspace edits apply immediately
+# Security boundary: /opt/${AGENT_SLUG} and /usr/local/bin/${AGENT_SLUG}-run remain strictly root:root
+# and never execute or copy scripts from agent-writable ${REPO_CHECKOUT}.
 EFFECTIVE_REPO_DIR="${APP_DIR}"
 if [[ -d "${REPO_CHECKOUT}/.git" ]]; then
   sudo -u agent env GIT_SSH_COMMAND="${GIT_SSH_CMD}" \
     git -C "${REPO_CHECKOUT}" fetch --quiet origin main || true
   sudo -u agent git -C "${REPO_CHECKOUT}" merge --ff-only FETCH_HEAD || true
-  if [[ -f "${REPO_CHECKOUT}/deploy/run-agent-vm.sh" ]]; then
-    install -m 0755 "${REPO_CHECKOUT}/deploy/run-agent-vm.sh" "/usr/local/bin/${AGENT_SLUG}-run"
-  fi
+fi
+
+# 3b. Merge any 1-tap reauth credential renewed in ${DATA_DIR}/reauth-vault into RAM tmpfs env
+if [[ -d "${DATA_DIR}/reauth-vault" ]]; then
+  for reauth_env in "${DATA_DIR}/reauth-vault"/*.env; do
+    if [[ -f "${reauth_env}" ]]; then
+      grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "${reauth_env}" >> "${ENV_FILE}" || true
+    fi
+  done
+  chown agent:agent "${ENV_FILE}"
+  chmod 0600 "${ENV_FILE}"
 fi
 
 # 4. Verify (and auto-restore if VM was replaced!) subscription CLI authentication before starting run

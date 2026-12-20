@@ -96,7 +96,8 @@ if [[ "${EFFECTIVE_STORAGE}" == "gcs" && -z "${GCS_BUCKET:-}" ]]; then
 fi
 
 echo "==> Packaging local project for '${AGENT_SLUG}' -> ${SSH_TARGET}..."
-STAGE_TAR="$(mktemp -t liftoff-ssh-XXXXXX.tar.gz)"
+STAGE_TAR="$(umask 077 && mktemp -t liftoff-ssh-XXXXXX.tar.gz)"
+chmod 0600 "${STAGE_TAR}"
 trap 'rm -f "${STAGE_TAR}"' EXIT
 
 tar -czf "${STAGE_TAR}" \
@@ -106,6 +107,9 @@ tar -czf "${STAGE_TAR}" \
   --exclude="dist-test" \
   --exclude="release" \
   --exclude=".env" \
+  --exclude=".env.*" \
+  --exclude=".secrets.env" \
+  --exclude="*.enc" \
   .
 
 echo "==> Uploading and bootstrapping ${SSH_TARGET} (DigitalOcean / Hetzner / Lightsail / Linux VPS)..."
@@ -135,8 +139,9 @@ AGENT_CONFIG_PATH="/etc/agent-starter/${SLUG}.config.env" bash "${APP_DIR}/deplo
 if [[ ! -f "${APP_DIR}/dist/cli.js" ]]; then
   (cd "${APP_DIR}" && npm ci && npm run build && rm -rf node_modules)
 fi
-chown -R agent:agent "${APP_DIR}"
-install -m 0755 "${APP_DIR}/deploy/run-agent-vm.sh" "/usr/local/bin/${SLUG}-run"
+chown -R root:root "${APP_DIR}"
+chmod -R a+rX,u+w,go-w "${APP_DIR}"
+install -o root -g root -m 0755 "${APP_DIR}/deploy/run-agent-vm.sh" "/usr/local/bin/${SLUG}-run"
 
 # Optional self-hosted UI systemd service on the same VPS (when UI_ENABLED=true)
 if [[ "${ENABLE_UI}" == "true" ]]; then

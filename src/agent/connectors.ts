@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type AgentConfig, parseEnvFileContent } from "../config.ts";
-import { assertSafeExternalUrl } from "../security/network-guard.ts";
+import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import {
   readInboundWebhookEvents,
@@ -2082,11 +2082,12 @@ async function fetchFromSource(
           `Connector "${src.id}" (jira) requires JIRA_BASE_URL, ${src.emailEnvVar ?? "JIRA_EMAIL"}, and ${src.tokenEnvVar ?? "JIRA_API_TOKEN"}.`,
         );
       }
+      const safeJiraBase = assertSafeExternalUrl(baseUrl).toString().replace(/\/+$/, "");
       const limit = Math.min(50, src.limit ?? 20);
       const jql = src.jql ?? "statusCategory != Done ORDER BY updated DESC";
       const basicAuth = Buffer.from(`${email}:${token}`, "utf8").toString("base64");
-      const url = `${baseUrl}/rest/api/3/search?jql=${encodeURIComponent(jql)}&maxResults=${limit}&fields=summary,status,assignee,updated,description`;
-      const resp = await fetch(url, {
+      const url = `${safeJiraBase}/rest/api/3/search?jql=${encodeURIComponent(jql)}&maxResults=${limit}&fields=summary,status,assignee,updated,description`;
+      const resp = await safeExternalFetch(url, {
         headers: {
           Accept: "application/json",
           Authorization: `Basic ${basicAuth}`,
@@ -2270,11 +2271,12 @@ async function fetchFromSource(
           `Connector "${src.id}" (zendesk) requires ZENDESK_SUBDOMAIN (or baseUrl), ZENDESK_EMAIL, and ZENDESK_API_TOKEN.`,
         );
       }
+      const safeZendeskBase = assertSafeExternalUrl(baseUrl).toString().replace(/\/+$/, "");
       const query = src.query ?? "type:ticket status<solved";
       const limit = Math.min(50, src.limit ?? 20);
       const basic = Buffer.from(`${email}/token:${token}`, "utf8").toString("base64");
-      const resp = await fetch(
-        `${baseUrl}/api/v2/search.json?query=${encodeURIComponent(query)}&per_page=${limit}`,
+      const resp = await safeExternalFetch(
+        `${safeZendeskBase}/api/v2/search.json?query=${encodeURIComponent(query)}&per_page=${limit}`,
         {
           headers: { Authorization: `Basic ${basic}`, Accept: "application/json" },
           signal: AbortSignal.timeout(20_000),
@@ -2328,14 +2330,15 @@ async function fetchFromSource(
           `Connector "${src.id}" (servicenow) requires SERVICENOW_INSTANCE_URL and SERVICENOW_TOKEN (or SERVICENOW_USER + SERVICENOW_PASSWORD).`,
         );
       }
+      const safeSnowBase = assertSafeExternalUrl(instanceUrl).toString().replace(/\/+$/, "");
       const table = (src.table ?? "incident").replace(/[^a-zA-Z0-9_]/g, "");
       const query = src.query ?? "active=true^ORDERBYDESCsys_updated_on";
       const limit = Math.min(50, src.limit ?? 20);
       const authHeader = bearer
         ? `Bearer ${bearer}`
         : `Basic ${Buffer.from(`${user}:${pass}`, "utf8").toString("base64")}`;
-      const resp = await fetch(
-        `${instanceUrl}/api/now/table/${table}?sysparm_query=${encodeURIComponent(query)}&sysparm_limit=${limit}`,
+      const resp = await safeExternalFetch(
+        `${safeSnowBase}/api/now/table/${table}?sysparm_query=${encodeURIComponent(query)}&sysparm_limit=${limit}`,
         {
           headers: { Authorization: authHeader, Accept: "application/json" },
           signal: AbortSignal.timeout(20_000),
@@ -2659,7 +2662,10 @@ async function fetchFromSource(
         }
         headers.Authorization = tok.toLowerCase().startsWith("bearer ") ? tok : `Bearer ${tok}`;
       }
-      const resp = await fetch(safeSourceUrl.toString(), { headers, signal: AbortSignal.timeout(25_000) });
+      const resp = await safeExternalFetch(safeSourceUrl.toString(), {
+        headers,
+        signal: AbortSignal.timeout(25_000),
+      });
       if (!resp.ok) {
         throw new Error(`HTTP JSON connector "${src.id}" returned HTTP ${resp.status}`);
       }
@@ -2884,7 +2890,7 @@ export async function dispatchConfiguredNotifications(opts: {
       const url = (process.env[sink.webhookEnvVar ?? "SLACK_WEBHOOK_URL"] ?? "").trim();
       if (!url) continue;
       const safeUrl = assertSafeExternalUrl(url);
-      const resp = await fetch(safeUrl.toString(), {
+      const resp = await safeExternalFetch(safeUrl.toString(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: messageText }),
@@ -2894,7 +2900,7 @@ export async function dispatchConfiguredNotifications(opts: {
     } else if (sink.type === "slack-channel") {
       const token = (process.env[sink.tokenEnvVar ?? "SLACK_BOT_TOKEN"] ?? "").trim();
       if (!token) continue;
-      const resp = await fetch("https://slack.com/api/chat.postMessage", {
+      const resp = await safeExternalFetch("https://slack.com/api/chat.postMessage", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -2908,7 +2914,7 @@ export async function dispatchConfiguredNotifications(opts: {
       const url = (process.env[sink.webhookEnvVar ?? "TEAMS_WEBHOOK_URL"] ?? "").trim();
       if (!url) continue;
       const safeUrl = assertSafeExternalUrl(url);
-      const resp = await fetch(safeUrl.toString(), {
+      const resp = await safeExternalFetch(safeUrl.toString(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2952,7 +2958,7 @@ export async function dispatchConfiguredNotifications(opts: {
       if (signingSecret) {
         Object.assign(headers, signOutboundWebhookHeaders(rawBody, signingSecret));
       }
-      const resp = await fetch(safeTargetUrl.toString(), {
+      const resp = await safeExternalFetch(safeTargetUrl.toString(), {
         method: "POST",
         headers,
         body: rawBody,

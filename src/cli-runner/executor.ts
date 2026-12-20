@@ -102,6 +102,47 @@ export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.en
     delete env.XAI_API_KEY;
     delete env.META_API_KEY;
   }
+
+  // Strip LiftOff control-plane, storage, webhook, and mesh secrets from LLM subprocesses
+  // so prompt-injected tools cannot exfiltrate server credentials.
+  const allowControlPlaneEnv = ["1", "true", "yes"].includes(
+    (env.ALLOW_CONTROL_PLANE_ENV_IN_CLI ?? "").trim().toLowerCase(),
+  );
+  if (!allowControlPlaneEnv) {
+    const strippedControlPlaneKeys = [
+      "UI_AUTH_TOKEN",
+      "UI_PROXY_JWT_PUBLIC_KEY",
+      "S3_SECRET_ACCESS_KEY",
+      "S3_SESSION_TOKEN",
+      "AWS_SECRET_ACCESS_KEY",
+      "AWS_SESSION_TOKEN",
+      "REPLY_WEBHOOK_SECRET",
+      "INBOUND_WEBHOOK_SECRET",
+      "INBOUND_WEBHOOK_SECRET_REPLY",
+      "AGENT_MESH_SECRET",
+      "LIFTOFF_MESH_SECRET",
+      "LIFTOFF_REAUTH_SECRET",
+      "CLAUDE_DUET_WEBHOOK_SECRET",
+      "OPENAI_DOTS_WEBHOOK_SECRET",
+      "OPENBOT_WEBHOOK_SECRET",
+      "EXTERNAL_DB_URL",
+      "EXTERNAL_DB_API_KEY",
+      "TURSO_AUTH_TOKEN",
+      "SLACK_SIGNING_SECRET",
+      "SLACK_BOT_TOKEN",
+      "SLACK_WEBHOOK_URL",
+      "TEAMS_WEBHOOK_URL",
+      "OUTBOUND_WEBHOOK_URL",
+    ];
+    for (const k of strippedControlPlaneKeys) {
+      delete env[k];
+    }
+    for (const key of Object.keys(env)) {
+      if (key.startsWith("INBOUND_WEBHOOK_SECRET_")) {
+        delete env[key];
+      }
+    }
+  }
   return env;
 }
 
@@ -982,7 +1023,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
 
       if (req.cli === "grok") {
         const promptWithSchema = `${req.prompt}\n\nIMPORTANT: Respond ONLY with valid JSON conforming strictly to this JSON Schema (no markdown prose): ${JSON.stringify(req.schema)}`;
-        const args = ["--always-approve"];
+        const args: string[] = [];
         if (req.model) {
           args.push("-m", req.model);
         }
@@ -1007,7 +1048,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
 
       if (req.cli === "muse") {
         const promptWithSchema = `${req.prompt}\n\nIMPORTANT: Respond ONLY with valid JSON conforming strictly to this JSON Schema (no markdown prose): ${JSON.stringify(req.schema)}`;
-        const args = ["--yolo"];
+        const args: string[] = [];
         if (req.model) {
           args.push("-m", req.model);
         }
@@ -1196,11 +1237,11 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         let args: string[] = [];
         if (req.cli === "copilot") {
           bin = "copilot";
-          args = ["-p", schemaPrompt, "--allow-all-tools"];
+          args = ["-p", schemaPrompt];
           if (req.model) args.push("--model", req.model);
         } else if (req.cli === "kiro") {
           bin = "kiro-cli";
-          args = ["chat", "--no-interactive", "--trust-all-tools", schemaPrompt];
+          args = ["chat", "--no-interactive", schemaPrompt];
         } else if (req.cli === "droid") {
           bin = "droid";
           args = ["exec"];
@@ -1516,7 +1557,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const promptText = req.outputSchema
           ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
           : req.prompt;
-        const args = ["--always-approve"];
+        const args: string[] = req.sandbox === "workspace-write" ? ["--always-approve"] : [];
         if (req.model) args.push("-m", req.model);
         args.push("-p", promptText);
         const res = await runCommandWithStdin("grok", args, {
@@ -1546,7 +1587,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const promptText = req.outputSchema
           ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
           : req.prompt;
-        const args = ["--yolo"];
+        const args: string[] = req.sandbox === "workspace-write" ? ["--yolo"] : [];
         if (req.model) args.push("-m", req.model);
         args.push("-p", promptText);
         const res = await runCommandWithStdin("muse", args, {
@@ -1601,6 +1642,13 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const args = ["-p", "--model", req.model?.trim() || (isGlm ? "glm-5" : "kimi-k2-coding")];
         if (req.outputSchema) {
           args.push("--output-format", "json", "--json-schema", JSON.stringify(req.outputSchema));
+        }
+        if (req.allowedTools && req.allowedTools.length > 0) {
+          args.push("--allowedTools", req.allowedTools.join(","));
+        } else if (req.sandbox === "read-only") {
+          args.push("--allowedTools", "Read,Glob,Grep,LS");
+        } else {
+          args.push("--permission-mode", "acceptEdits");
         }
         const res = await runCommandWithStdin("claude", args, {
           cwd: req.workspaceDir,
@@ -1668,11 +1716,15 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         let args: string[] = [];
         if (req.cli === "copilot") {
           bin = "copilot";
-          args = ["-p", promptText, "--allow-all-tools"];
+          args = ["-p", promptText];
+          if (req.sandbox === "workspace-write") args.push("--allow-all-tools");
           if (req.model) args.push("--model", req.model);
         } else if (req.cli === "kiro") {
           bin = "kiro-cli";
-          args = ["chat", "--no-interactive", "--trust-all-tools", promptText];
+          args =
+            req.sandbox === "workspace-write"
+              ? ["chat", "--no-interactive", "--trust-all-tools", promptText]
+              : ["chat", "--no-interactive", promptText];
         } else if (req.cli === "droid") {
           bin = "droid";
           args = ["exec"];

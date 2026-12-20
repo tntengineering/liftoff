@@ -11,7 +11,7 @@ import {
 } from "../agent/connectors.ts";
 import { saveCustomArtifact } from "../server/artifact-host.ts";
 import { saveSharedArtifactVersion } from "../server/multiplayer.ts";
-import { assertSafeExternalUrl } from "../security/network-guard.ts";
+import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
 import { createStorageAdapter, type StorageAdapter } from "../storage/index.ts";
 import { slugifyAgentName } from "./cloud-ops.ts";
 
@@ -395,11 +395,14 @@ export async function fetchArtifactFromUrl(
   let resp: Response;
   try {
     const safeInitial = assertSafeExternalUrl(url);
-    resp = await fetchFn(safeInitial.toString(), {
-      headers,
-      redirect: "follow",
-      signal: AbortSignal.timeout(15_000),
-    });
+    resp = await safeExternalFetch(
+      safeInitial.toString(),
+      {
+        headers,
+        signal: AbortSignal.timeout(15_000),
+      },
+      { fetchImpl: opts?.fetchImpl },
+    );
     if (resp.url) {
       assertSafeExternalUrl(resp.url);
     }

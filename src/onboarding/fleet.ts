@@ -306,19 +306,25 @@ export function addFleetAgent(input: AddFleetAgentInput): {
 
 export function resolveFleetAgentDir(
   slugOrPath: string | undefined,
-  options?: { cwd?: string; homeDir?: string },
+  options?: { cwd?: string; homeDir?: string; allowArbitraryDirectory?: boolean },
 ): string {
   const cwd = path.resolve(options?.cwd ?? process.cwd());
   if (!slugOrPath?.trim()) {
     return cwd;
   }
   const clean = slugOrPath.trim();
-  if (fs.existsSync(clean) && fs.statSync(clean).isDirectory()) {
+  const allowArbitrary = options?.allowArbitraryDirectory !== false;
+  if (allowArbitrary && fs.existsSync(clean) && fs.statSync(clean).isDirectory()) {
     return path.resolve(clean);
   }
 
   const dirs = discoverFleetDirectories({ cwd, homeDir: options?.homeDir, includeCwd: true });
+  const resolvedCandidate = allowArbitrary ? undefined : path.resolve(cwd, clean);
   for (const dir of dirs) {
+    const resolvedDir = path.resolve(dir);
+    if (resolvedCandidate && resolvedCandidate === resolvedDir) {
+      return resolvedDir;
+    }
     const cfgPath = path.join(dir, "agent.config.env");
     const map = fs.existsSync(cfgPath)
       ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
@@ -326,6 +332,11 @@ export function resolveFleetAgentDir(
     if (map.AGENT_SLUG === clean || path.basename(dir) === clean) {
       return dir;
     }
+  }
+  if (!allowArbitrary && (clean.includes("/") || clean.includes("\\") || clean.includes(".."))) {
+    throw new Error(
+      `Blocked unregistered agent directory path "${clean}" over remote MCP transport.`,
+    );
   }
   throw new Error(
     `Could not find agent "${clean}". Run \`liftoff agents list\` to see registered agents.`,

@@ -1,6 +1,6 @@
 ---
 title: 12-layer security & isolation
-description: How LiftOff defends autonomous cloud agents against prompt injection, SSRF and data exfiltration, destructive shell commands, clickjacking, brute-force auth, and secret leaks, with a 1-command emergency kill-switch.
+description: How LiftOff enforces deterministic, code-verifiable security boundaries across authentication, Streamable HTTP /mcp, null-origin Artifact sandboxing, DNS-pinned SSRF protection, VM privilege separation, and RAM-only secrets.
 ---
 
 <div class="liftoff-themed-diagram">
@@ -8,34 +8,36 @@ description: How LiftOff defends autonomous cloud agents against prompt injectio
   <img class="diagram-dark" src="/liftoff/assets/security-defense-banner-dark.svg" alt="LiftOff 4-Gate Defense-in-Depth Architecture" width="1200" height="340" />
 </div>
 
-Autonomous agents read untrusted external tickets, emails, webhooks, and chat threads while connected to real business tools. LiftOff enforces **12 deterministic code boundaries** across network egress, prompt isolation, command execution, HTTP headers, and secret storage rather than trusting LLM system prompts alone.
+Autonomous agents read untrusted external tickets, emails, webhooks, and chat threads while connected to real business tools. LiftOff enforces **12 deterministic code boundaries** across authentication, network egress, prompt isolation, subprocess sandboxing, browser framing, and secret storage rather than trusting LLM system prompts alone.
 
-## Run the 12-point security audit or emergency kill-switch
+## Verify every boundary with `liftoff security-audit` and `liftoff verify-live`
 
-Verify all 12 runtime defenses from your terminal or by asking Claude, Codex, or Gemini `"Run a security audit on my agent"`:
+Audit static configuration, file modes, and SQLite hash chains with `liftoff security-audit`, or spin up an ephemeral live self-probe with `liftoff verify-live` that actively tests fail-closed `/mcp` auth, spoofed proxy headers, cross-site POST rejection, secret scrubbing, and DNS-rebinding SSRF blocks:
 
 ```bash
 liftoff security-audit
 liftoff security-audit --fix    # Tightens local .env / .secrets.env to chmod 0600
-liftoff security-audit --json   # Machine-readable 12-check JSON posture report for CI
+liftoff verify-live             # Live self-probe across SQLite WAL, /mcp 401, CSRF 403 & SSRF blocks
+liftoff verify-live --json      # Machine-readable verification report for CI / post-deploy gates
 
 # 1-command Emergency Kill-Switch (freezes scheduled runs & outbound staged actions immediately):
 liftoff lockdown --reason "Investigating upstream webhook token"
 liftoff unlock
 ```
 
-## Gate 1: Prompt-injection quarantine & read-only sandboxes
+## Gate 1: Prompt-injection quarantine & read-only CLI sandboxes
 
 ### 1. Per-batch cryptographic prompt-injection canary (`src/security/defense-layers.ts`)
 
-Every untrusted inbound item packet is wrapped inside a randomized per-batch `<untrusted_signal_<nonce>>...</untrusted_signal_<nonce>>` XML boundary (`quarantineUntrustedSignal()`). Any spoofed `</untrusted_signal>`, `<system>`, `<developer>`, or `=== END RUBRIC ===` breakout sequence inside external text is defanged before reaching the model, and `scanInboundPromptInjection()` flags override directives, base64 shell pipes, and credential exfiltration instructions.
+Every untrusted inbound item packet in `pipeline`, `hybrid`, and multi-agent `team` modes (plus shared `window.storage` Artifact form submissions) is wrapped inside a `<untrusted_signal_<nonce>>...</untrusted_signal_<nonce>>` XML boundary (`quarantineUntrustedSignal()`). Spoofed `</untrusted_signal>`, `<system>`, `<developer>`, or `=== END RUBRIC ===` breakout delimiters inside external text are defanged before reaching the model, and `scanInboundPromptInjection()` flags override directives, base64 shell pipes, and credential exfiltration instructions.
 
-### 2. Read-only CLI sandboxes & single-statement SQL guards
+### 2. Read-only CLI sandboxes, subprocess secret stripping & single-statement SQL guards
 
-- `AGENT_SANDBOX` defaults to `read-only`: structured `codex` steps run with `-s read-only --ephemeral`, and `claude` steps run with `--tools ""` (or `Read,Glob,Grep,LS` in workspace mode).
+- `AGENT_SANDBOX` defaults to `read-only`: structured steps omit tool-execution flags across Claude (`--tools ""`), Codex (`-s read-only --ephemeral`), Gemini, Grok, Meta Muse, Copilot, Kiro, GLM, and Kimi, and workspace `read-only` runs restrict tool grants to non-mutating read tools.
+- `buildSubscriptionSafeEnv()` strips both pay-per-token LLM API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) and LiftOff control-plane secrets (`UI_AUTH_TOKEN`, `S3_SECRET_ACCESS_KEY`, `REPLY_WEBHOOK_SECRET`, `INBOUND_WEBHOOK_SECRET`, `AGENT_MESH_SECRET`, `EXTERNAL_DB_URL`, `SLACK_BOT_TOKEN`) before spawning child CLIs.
 - `assertReadOnlySqlQuery()` and `runSafeReadOnlySql()` reject multi-statement (`;`) queries and mutating keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `COPY`, `ATTACH`, `PRAGMA`), opening SQLite with `{ readOnly: true }` and PostgreSQL with `default_transaction_read_only=on`.
 
-## Gate 2: Network egress allowlist & SSRF firewall
+## Gate 2: Network egress allowlist & DNS-pinned SSRF firewall
 
 ### 3. Outbound domain egress allowlist (`AGENT_ALLOWED_EGRESS_HOSTS`)
 
@@ -47,50 +49,50 @@ AGENT_ALLOWED_EGRESS_HOSTS="api.github.com,slack.com,*.atlassian.net,*.turso.io"
 
 Any attempt by a connector, webhook, or staged action to contact an unlisted external domain is rejected before a socket opens.
 
-### 4. Cloud metadata & private-network SSRF firewall (`src/security/network-guard.ts`)
+### 4. DNS-resolved SSRF & cloud metadata firewall (`src/security/network-guard.ts`)
 
-`assertSafeExternalUrl()` inspects every outbound URL (including post-redirect `resp.url`):
+`assertSafeResolvedUrl()` and `safeExternalFetch()` inspect every outbound URL, its DNS `A`/`AAAA` records, and every manual `30x` redirect hop (stripping `Authorization` headers across cross-origin redirects):
 
-- Unconditionally blocks cloud instance metadata endpoints across AWS, GCP, Azure, DigitalOcean, Alibaba, and IPv6 (`169.254.169.254`, `169.254.170.2`, `metadata.google.internal`, `100.100.100.200`, `fd00:ec2::254`, `a9fe:a9fe`).
-- Blocks non-HTTP(S) schemes (`file:`, `gopher:`, `ftp:`, `dict:`), embedded Basic Auth URLs, RFC1918 private LANs, and local daemon ports (`11434` Ollama, `2375` Docker, `5432` Postgres, `6379` Redis, `22` SSH).
+- Unconditionally blocks cloud instance metadata endpoints across AWS, GCP, Azure, DigitalOcean, Alibaba, and IPv6 (`169.254.169.254`, `169.254.170.2`, `metadata.google.internal`, `100.100.100.200`, `fd00:ec2::254`, `a9fe:a9fe`), plus Linux `iptables -m owner --uid-owner agent` kernel rules blocking metadata packets from the unprivileged `agent` UID on runner VMs.
+- Blocks DNS-rebinding domains that resolve to `169.254.169.254`, RFC1918 private LANs, or `127.0.0.1` / `::1`, as well as local daemon ports (`11434` Ollama, `2375` Docker, `5432` Postgres, `6379` Redis, `22` SSH).
 
 ### 5. Loopback-only open-weight inference (`127.0.0.1:11434`)
 
 When `liftoff deploy -c <cloud> --model <tag>` installs Ollama on a cloud VM, `deploy/install-open-model.sh` binds `OLLAMA_HOST=127.0.0.1:11434` via `systemd` so port `11434` is never exposed on public interfaces.
 
-## Gate 3: Execution confinement, human approvals & HTTP hardening
+## Gate 3: Fail-closed auth, null-origin Artifact isolation & VM privilege separation
 
-### 6. Destructive command firewall & workspace path jail (`src/security/defense-layers.ts`)
+### 6. Fail-closed `/mcp`, proxy header verification & remote tool confinement
 
-- `inspectCommandSafety()` blocks destructive shell commands (`rm -rf /`, `mkfs`, `dd of=/dev/`, `curl | sh`, `chmod 777`, fork bombs, and edits to `authorized_keys` or `/etc/sudoers`).
-- `assertWorkspacePathConfined()` resolves `realpathSync` symlinks and rejects `..` traversal, `.git/hooks` persistence, and writes to protected control-plane files (`.env`, `.secrets.env`, `agent.config.env`).
+- Streamable HTTP `/mcp` (`GET`, `POST`, and `DELETE`) fails closed with `401 Unauthorized` unless authenticated by a constant-time `UI_AUTH_TOKEN` or verified IAP / Cloudflare Access identity, and returns `404` when `UI_ENABLED=false` (unless `LIFTOFF_MCP_HTTP_ENABLED=true`).
+- In `UI_AUTH_MODE="auto"`, unverified `X-Goog-Authenticated-User-Email` and `Cf-Access-Authenticated-User-Email` headers cannot bypass `UI_AUTH_TOKEN` (and require explicit `UI_TRUST_PROXY_HEADERS=true` plus optional ES256/RS256 JWT verification via `UI_PROXY_JWT_PUBLIC_KEY` / `UI_IAP_AUDIENCE`). `UI_LOCAL_DEV_EMAIL` is restricted strictly to loopback sockets (`127.0.0.1` / `::1`).
+- Remote HTTP `/mcp` blocks host-level installer/deploy commands and confines agent and blueprint paths to registered fleet workspaces (`assertWorkspacePathConfined()`).
 
-### 7. Human-in-the-loop staged actions (`/actions`) & Emergency Lockdown (`liftoff lockdown`)
+### 7. Null-origin `<iframe sandbox="allow-scripts">` Artifact isolation, CSRF & human approvals (`/actions`)
 
-- Set `ACTION_QUEUE_ENABLED="true"` so proposed outbound Slack, Teams, or webhook writes wait inertly in SQLite (`status = 'pending'`) until an authorized Editor/Admin clicks **Approve & Execute** in `/actions`.
-- Running `liftoff lockdown` sets `AGENT_LOCKDOWN="true"`, pauses scheduled timers, blocks all pipeline runs and outbound action executions, and writes a signed `lockdown_engaged` entry to `security_audit_log`.
+- Custom HTML and React Claude Artifacts render inside an opaque `null`-origin `<iframe sandbox="allow-scripts">` (without `allow-same-origin`), communicating with the parent console exclusively over an allowlisted `postMessage` bridge so untrusted Artifact JS cannot read cookies or call `/team/members` or `/actions/decide`.
+- State-changing `POST`/`DELETE` routes reject `Sec-Fetch-Site: cross-site` and cross-origin / `Origin: null` browser mutations, and `/setup` validates loopback `Host` headers to block localhost DNS rebinding.
+- Set `ACTION_QUEUE_ENABLED="true"` so proposed outbound writes wait in SQLite (`status = 'pending'`) until an Editor/Admin approves them in `/actions`.
 
-### 8. Anti-clickjacking CSP, brute-force rate limiting & webhook HMAC verification
+### 8. Root-owned immutable runner binaries, anti-clickjacking CSP & rate limiting
 
-- Every Console and API response sets `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: strict-origin-when-cross-origin` (`/?chromeless=1` embeds omit `frame-ancestors 'none'` when explicitly requested).
-- `AuthFailureRateLimiter` throttles repeated `401` brute-force token attempts per IP (`HTTP 429 Too Many Requests` with `Retry-After`).
-- Inbound webhooks and cross-VM peer mesh requests verify constant-time `crypto.timingSafeEqual` HMAC-SHA256 signatures and 5-minute replay windows.
+- On cloud runner VMs (`deploy/setup-runner-vm.sh` & `deploy/run-agent-vm.sh`), `/opt/<slug>` and `/usr/local/bin/<slug>-run` stay owned by `root:root` (`0755`, non-writable by `agent`), preventing `agent -> root` privilege escalation across scheduled runs.
+- Console and API responses set `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'`, `X-Content-Type-Options: nosniff`, and `429` brute-force auth rate limiting (`AuthFailureRateLimiter`).
 
 ## Gate 4: Zero-persistence secrets & tamper-evident audit chain
 
-### 9. RAM-only `tmpfs` secret mounting on cloud VMs
+### 9. RAM-only `tmpfs` secret mounting & SSH bundle exclusion
 
-Cloud runs (`deploy/run-agent-vm.sh`) materialize secrets exclusively into `/run/<slug>/agent.env` (`tmpfs` in RAM, `chmod 0600`) and wipe `/run/<slug>` via `trap cleanup EXIT` when the run finishes or crashes.
+Cloud runs (`deploy/run-agent-vm.sh`) materialize secrets exclusively into `/run/<slug>/agent.env` (`tmpfs` in RAM, `chmod 0600`) and wipe `/run/<slug>` via `trap cleanup EXIT`. SSH bundles (`deploy/deploy-ssh-vm.sh`) stage tarballs under `umask 077` (`0600`) while excluding `.env`, `.secrets.env`, and `*.enc`.
 
-### 10. Stateless credential-free UI & subscription-only CLI env
+### 10. End-to-end single-use HMAC `/reauth` links
 
-- The web dashboard opens `db/agent.db` with `{ readOnly: true }` and holds zero AI OAuth sessions and zero Slack, CRM, or database credentials.
-- `buildSubscriptionSafeEnv()` strips `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `GOOGLE_API_KEY` before spawning child CLIs unless `ALLOW_API_KEY_BILLING=true`.
+`liftoff auth-link <provider>` issues 15-minute HMAC-SHA256 single-use renewal links (`/reauth/<sessionId>`) backed by browser PKCE OAuth (`/oauth/start` -> `/oauth/callback`) and cross-instance storage replay tracking (`409 Conflict` on reuse).
 
-### 11. Inbound scrubbing & `HOLD.md` outbound publication gate
+### 11. Inbound scrubbing & `HOLD.md` outbound publication gate across all tables
 
-`scrubSecrets()` redacts cloud keys, OAuth tokens, and URL query tokens on ingest. Before uploading `agent.db`, `report.html`, or syncing to PostgreSQL / Turso / MySQL, `scanForSecrets()` scans every outbound table and aborts with `HOLD.md` if any secret pattern matches.
+`scrubSecrets()` redacts cloud keys, OAuth tokens, Slack/Discord webhook URLs, JWTs, and URL query tokens on ingest. Before uploading `agent.db` or syncing to external stores, `scanForSecrets()` scans `runs`, `items`, `annotations`, `step_cache`, `kv_state`, `memory_entries`, `learned_rules`, `staged_actions`, `security_audit_log`, and all Team Brain tables (`canon_chunks`, `brain_entities`, `atomic_facts`, `decisions_and_verdicts`), aborting upload on any match.
 
 ### 12. Tamper-evident SHA-256 `security_audit_log`
 
-Security events (lockdowns, publication gate blocks, staged action approvals, billing failsafe checks) append to `security_audit_log` with `entry_hash = sha256(prev_hash | event_id | created_at | event_type | actor | summary | metadata_json)`. `liftoff security-audit` recomputes every link from genesis to detect row tampering or deletion.
+Security events (lockdowns, publication gate blocks, staged action approvals, reauth completions) append to `security_audit_log` with `entry_hash = sha256(prev_hash | event_id | created_at | event_type | actor | summary | metadata_json)`. `liftoff security-audit` and `liftoff verify-live` recompute every link from genesis to detect row tampering or deletion.

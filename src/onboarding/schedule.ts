@@ -228,3 +228,144 @@ export function parseHumanSchedule(
     `Could not understand schedule "${rawSchedule}". Try phrases like "Weekdays at 9am", "Daily at 8:00am", "Every hour", or "Mondays at 9am".`,
   );
 }
+
+const WEEKDAY_INDEX: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+function matchesDayClause(dayClause: string | undefined, weekdayShort: string): boolean {
+  if (!dayClause || dayClause === "*") return true;
+  const targetIdx = WEEKDAY_INDEX[weekdayShort];
+  if (targetIdx === undefined) return true;
+
+  for (const part of dayClause.split(",")) {
+    const trimmed = part.trim();
+    if (trimmed.includes("..")) {
+      const [startDay, endDay] = trimmed.split("..");
+      const s = startDay ? WEEKDAY_INDEX[startDay] : undefined;
+      const e = endDay ? WEEKDAY_INDEX[endDay] : undefined;
+      if (s !== undefined && e !== undefined) {
+        if (s <= e && targetIdx >= s && targetIdx <= e) return true;
+        if (s > e && (targetIdx >= s || targetIdx <= e)) return true;
+      }
+    } else if (WEEKDAY_INDEX[trimmed] === targetIdx) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function matchesClockUnit(spec: string, value: number): boolean {
+  if (spec === "*" || spec === "00/1" || spec === "*/1") return true;
+  if (spec.includes("/")) {
+    const [rangePart, stepPart] = spec.split("/");
+    const step = Number.parseInt(stepPart ?? "1", 10);
+    if (!Number.isFinite(step) || step <= 0) return false;
+    if (rangePart && rangePart.includes("..")) {
+      const [loRaw, hiRaw] = rangePart.split("..");
+      const lo = Number.parseInt(loRaw ?? "0", 10);
+      const hi = Number.parseInt(hiRaw ?? "59", 10);
+      if (value < lo || value > hi) return false;
+      return (value - lo) % step === 0;
+    }
+    const base = !rangePart || rangePart === "*" ? 0 : Number.parseInt(rangePart, 10) || 0;
+    return value >= base && (value - base) % step === 0;
+  }
+  for (const token of spec.split(",")) {
+    const clean = token.trim();
+    if (clean.includes("..")) {
+      const [loRaw, hiRaw] = clean.split("..");
+      const lo = Number.parseInt(loRaw ?? "0", 10);
+      const hi = Number.parseInt(hiRaw ?? "59", 10);
+      if (value >= lo && value <= hi) return true;
+    } else if (Number.parseInt(clean, 10) === value) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Evaluates whether a systemd `OnCalendar` expression (as produced by `parseHumanSchedule`)
+ * is due at `now`, returning a minute-granular `slotKey` so `liftoff daemon` runs at most once per slot.
+ */
+export function shouldRunScheduledTick(
+  onCalendar: string,
+  now = new Date(),
+  lastFiredSlotKey = "",
+): { due: boolean; slotKey: string } {
+  const tokens = onCalendar.trim().split(/\s+/).filter(Boolean);
+  // Possible forms:
+  // 1) "*-*-* 07:07:00 America/New_York"
+  // 2) "Mon..Fri *-*-* 08:00:00 America/New_York"
+  let dayClause: string | undefined;
+  let timeClause = "07:07:00";
+  let tz = "UTC";
+
+  const dateIdx = tokens.findIndex((t) => t.includes("-"));
+  if (dateIdx >= 0) {
+    if (dateIdx > 0) dayClause = tokens[0];
+    timeClause = tokens[dateIdx + 1] ?? "07:07:00";
+    tz = tokens[dateIdx + 2] || "UTC";
+  }
+
+  let partsMap: Record<string, string> = {};
+  try {
+    const dtf = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      weekday: "short",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    for (const p of dtf.formatToParts(now)) {
+      partsMap[p.type] = p.value;
+    }
+  } catch {
+    const dtfUtc = new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      weekday: "short",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    for (const p of dtfUtc.formatToParts(now)) {
+      partsMap[p.type] = p.value;
+    }
+  }
+
+  const rawHour = Number.parseInt(partsMap.hour ?? "0", 10) % 24;
+  const rawMinute = Number.parseInt(partsMap.minute ?? "0", 10);
+  const weekday = partsMap.weekday ?? "Mon";
+  const slotKey = `${partsMap.year}-${partsMap.month}-${partsMap.day}T${String(rawHour).padStart(2, "0")}:${String(rawMinute).padStart(2, "0")}`;
+
+  if (slotKey === lastFiredSlotKey) {
+    return { due: false, slotKey };
+  }
+
+  if (!matchesDayClause(dayClause, weekday)) {
+    return { due: false, slotKey };
+  }
+
+  const timeParts = timeClause.split(":");
+  const hourSpec = timeParts[0] ?? "07";
+  const minSpec = timeParts[1] ?? "00";
+
+  if (!matchesClockUnit(hourSpec, rawHour) || !matchesClockUnit(minSpec, rawMinute)) {
+    return { due: false, slotKey };
+  }
+
+  return { due: true, slotKey };
+}

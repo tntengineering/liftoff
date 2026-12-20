@@ -131,7 +131,8 @@ if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
     fi
     rm -rf "${APP_DIR}"
     mv "${APP_DIR}.new" "${APP_DIR}"
-    chown -R agent:agent "${APP_DIR}"
+    chown -R root:root "${APP_DIR}"
+    chmod -R a+rX,u+w,go-w "${APP_DIR}"
   fi
 fi
 
@@ -185,13 +186,26 @@ if [[ "${COMPUTER_USE_ENABLED}" == "true" ]]; then
   done
 fi
 
-# Install runner wrapper script (works both with Artifact Registry image alone - zero GitHub - and with optional Git checkout)
-for candidate in "${APP_DIR}/deploy/run-agent-vm.sh" "${BASE_DIR}/repo/deploy/run-agent-vm.sh" "/var/lib/google/startup-scripts/run-agent-vm.sh"; do
+# Block unprivileged `agent` UID from querying cloud instance metadata (169.254.169.254) directly
+if command -v iptables >/dev/null 2>&1; then
+  iptables -C OUTPUT -d 169.254.169.254/32 -m owner --uid-owner agent -j REJECT 2>/dev/null \
+    || iptables -A OUTPUT -d 169.254.169.254/32 -m owner --uid-owner agent -j REJECT || true
+fi
+
+# Install root-owned runner wrapper script (never from agent-writable repo checkout)
+for candidate in "${APP_DIR}/deploy/run-agent-vm.sh" "/var/lib/google/startup-scripts/run-agent-vm.sh"; do
   if [[ -f "${candidate}" ]]; then
-    install -m 0755 "${candidate}" "/usr/local/bin/${AGENT_SLUG}-run"
+    install -o root -g root -m 0755 "${candidate}" "/usr/local/bin/${AGENT_SLUG}-run"
     break
   fi
 done
+
+# Allow trigger-watcher (User=agent) to invoke the root-owned zero-arg runner wrapper cleanly
+install -d -m 0750 /etc/sudoers.d
+cat >"/etc/sudoers.d/${AGENT_SLUG}-runner" <<SUDO_EOF
+agent ALL=(root) NOPASSWD: /usr/local/bin/${AGENT_SLUG}-run ""
+SUDO_EOF
+chmod 0440 "/etc/sudoers.d/${AGENT_SLUG}-runner"
 
 # 5. Write environment file and systemd units
 cat >"/etc/default/${AGENT_SLUG}" <<EOF
@@ -268,6 +282,7 @@ Type=simple
 User=agent
 Group=agent
 EnvironmentFile=/etc/default/${AGENT_SLUG}
+Environment="LIFTOFF_RUNNER_EXEC=sudo -n /usr/local/bin/${AGENT_SLUG}-run"
 ExecStart=/usr/bin/node ${APP_DIR}/dist/cli.js watch-trigger --interval-secs 10
 Restart=always
 RestartSec=5
