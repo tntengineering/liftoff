@@ -3,6 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { ProcessSubscriptionCliExecutor } from "../cli-runner/executor.ts";
 import { type CliProvider, parseEnvFileContent } from "../config.ts";
+import {
+  type CloudSyncExecRunner,
+  detectConfiguredCloudVaultTarget,
+  setVaultSecrets,
+  syncVaultToCloudProvider,
+} from "../security/vault.ts";
 import { parseHumanSchedule } from "./schedule.ts";
 
 export interface GcpProjectSummary {
@@ -315,79 +321,60 @@ export function shareCloudUiAccess(repoDir: string, email: string, revoke = fals
     : `Granted Google Sign-In dashboard access to ${cleanEmail} on ${service}.`;
 }
 
+export interface StoreCloudRuntimeSecretOptions {
+  cloud?: string;
+  sshTarget?: string;
+  vaultName?: string;
+  keyDir?: string;
+  preferKeychain?: boolean;
+  execRunner?: CloudSyncExecRunner;
+}
+
 export function storeCloudRuntimeSecret(
   repoDir: string,
   envVarName: string,
   secretValue: string,
+  opts?: StoreCloudRuntimeSecretOptions,
 ): string {
   const cleanEnv = envVarName.trim().toUpperCase();
   if (!/^[A-Z][A-Z0-9_]*$/.test(cleanEnv)) {
     throw new Error(`Invalid environment variable name "${envVarName}" (use e.g. SLACK_BOT_TOKEN).`);
   }
-  if (!secretValue.trim()) {
+  const trimmedVal = secretValue.replace(/[\r\n]+$/, "");
+  if (!trimmedVal.trim()) {
     throw new Error("Secret value cannot be empty.");
   }
 
-  const { slug, projectId } = loadDeploymentTarget(repoDir);
-  const secretName = `${slug}-${cleanEnv.toLowerCase().replace(/_/g, "-")}`;
-  const runnerSa = `${slug}-runner@${projectId}.iam.gserviceaccount.com`;
-
-  const exists = tryExec("gcloud", [
-    "secrets",
-    "describe",
-    secretName,
-    `--project=${projectId}`,
-  ]);
-  if (!exists.ok) {
-    execFileSync(
-      "gcloud",
-      ["secrets", "create", secretName, `--project=${projectId}`, "--replication-policy=automatic"],
-      { stdio: "inherit" },
-    );
-  }
-
-  execFileSync(
-    "gcloud",
-    [
-      "secrets",
-      "add-iam-policy-binding",
-      secretName,
-      `--project=${projectId}`,
-      `--member=serviceAccount:${runnerSa}`,
-      "--role=roles/secretmanager.secretAccessor",
-    ],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
-
-  execFileSync(
-    "gcloud",
-    ["secrets", "versions", "add", secretName, `--project=${projectId}`, "--data-file=-"],
+  // 1. Always encrypt into LiftOff's zero-.env AES-256-GCM vault (unlocked via OS Keychain or outside-repo 0600 key)
+  const saved = setVaultSecrets(
+    repoDir,
+    { [cleanEnv]: trimmedVal },
     {
-      input: secretValue.trim(),
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "inherit"],
+      keyDir: opts?.keyDir,
+      preferKeychain: opts?.preferKeychain,
     },
   );
 
-  // Ensure mapping exists in agent.config.env
-  const configPath = path.join(repoDir, "agent.config.env");
-  let content = fs.readFileSync(configPath, "utf8");
-  const parsed = parseEnvFileContent(content);
-  const existingPairs = (parsed.GCP_RUNTIME_SECRETS ?? "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .filter((p) => !p.startsWith(`${cleanEnv}:`));
-  existingPairs.push(`${cleanEnv}:${secretName}`);
-  const nextVal = existingPairs.join(" ");
-
-  if (/^GCP_RUNTIME_SECRETS=/m.test(content)) {
-    content = content.replace(/^GCP_RUNTIME_SECRETS=.*$/m, `GCP_RUNTIME_SECRETS="${nextVal}"`);
-  } else {
-    content += `\nGCP_RUNTIME_SECRETS="${nextVal}"\n`;
+  // 2. Resolve active cloud target (explicit --cloud flag > agent.config.env HOST_PROVIDER / VPS_PROVIDER / DEPLOY_TARGET / GCP_PROJECT_ID / wrangler / fly)
+  const explicitCloud = (opts?.cloud ?? "").trim().toLowerCase();
+  if (explicitCloud === "local" || explicitCloud === "none") {
+    return `Encrypted ${cleanEnv} into LiftOff Vault (${saved.vaultPath}, unlocked via ${saved.keySource}; zero .env files).`;
   }
-  fs.writeFileSync(configPath, content, "utf8");
 
-  return `Stored ${cleanEnv} securely in GCP Secret Manager (${secretName}) and linked it to ${slug}-runner.`;
+  const activeCloud = explicitCloud || detectConfiguredCloudVaultTarget(repoDir);
+  if (!activeCloud) {
+    return `Encrypted ${cleanEnv} into LiftOff Vault (${saved.vaultPath}, unlocked via ${saved.keySource}; zero .env files). Run 'liftoff vault sync -c <cloud>' after choosing a cloud host.`;
+  }
+
+  const syncPlan = syncVaultToCloudProvider(repoDir, activeCloud, {
+    sshTarget: opts?.sshTarget,
+    vaultName: opts?.vaultName,
+    keyDir: opts?.keyDir,
+    preferKeychain: opts?.preferKeychain,
+    execRunner: opts?.execRunner,
+  });
+
+  return `Encrypted ${cleanEnv} into LiftOff Vault and synced ${syncPlan.syncedCount} secret(s) to ${syncPlan.cloud} (${syncPlan.mechanism}).`;
 }
 
 export function getCloudDeploymentSummary(repoDir: string): Record<string, unknown> {

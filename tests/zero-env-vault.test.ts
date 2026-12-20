@@ -9,7 +9,10 @@ import { buildSubscriptionSafeEnv } from "../src/cli-runner/executor.ts";
 import { loadConfig } from "../src/config.ts";
 import { assertWorkspacePathConfined } from "../src/security/defense-layers.ts";
 import { clearRegisteredSecretsForTests, scrubSecrets } from "../src/security/redact.ts";
+import { storeCloudRuntimeSecret } from "../src/onboarding/cloud-ops.ts";
 import {
+  type CloudSyncExecRunner,
+  detectConfiguredCloudVaultTarget,
   getVaultSecret,
   inspectVaultStatus,
   loadUnlockedVaultSecrets,
@@ -207,6 +210,231 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
     } finally {
       if (prevKeyDir === undefined) delete process.env.LIFTOFF_KEY_DIR;
       else process.env.LIFTOFF_KEY_DIR = prevKeyDir;
+      clearRegisteredSecretsForTests();
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("executes live secret sync across all 12 clouds over stdin with zero argv exposure and cloud-agnostic storeCloudRuntimeSecret", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-any-cloud-secrets-"));
+    const repoDir = path.join(tmpRoot, "repo");
+    const keyDir = path.join(tmpRoot, "keys");
+    fs.mkdirSync(repoDir, { recursive: true });
+    fs.writeFileSync(path.join(repoDir, "agent.config.env"), 'AGENT_SLUG="omni-agent"\n', "utf8");
+
+    const secretA = "xoxb-omni-secret-alpha-987654321";
+    const secretB = "whsec-omni-secret-bravo-123456789";
+    const renderKey = "rnd_api_key_secret_token_99887766";
+    const railwayKey = "rw_api_key_secret_token_55443322";
+
+    try {
+      setVaultSecrets(
+        repoDir,
+        {
+          SLACK_READ_TOKEN: secretA,
+          REPLY_WEBHOOK_SECRET: secretB,
+        },
+        { keyDir, preferKeychain: false },
+      );
+      const masterHex = fs.readFileSync(path.join(keyDir, "omni-agent.key"), "utf8").trim();
+
+      const recordedCalls: Array<{ cmd: string; args: string[]; input: string }> = [];
+      const mockExec: CloudSyncExecRunner = (cmd, args, execOpts) => {
+        recordedCalls.push({ cmd, args: [...args], input: execOpts.input ?? "" });
+        if (cmd === "doctl" && args[1] === "spec" && args[2] === "get") {
+          return {
+            status: 0,
+            stdout: JSON.stringify({ name: "omni-agent", envs: [{ key: "PORT", value: "8080" }] }),
+            stderr: "",
+          };
+        }
+        return { status: 0, stdout: '{"data":{"variableCollectionUpsert":true}}', stderr: "" };
+      };
+
+      const assertZeroSecretsInArgv = () => {
+        for (const call of recordedCalls) {
+          const joinedArgs = call.args.join(" ");
+          assert.ok(!joinedArgs.includes(secretA), `Secret A leaked into argv of ${call.cmd}`);
+          assert.ok(!joinedArgs.includes(secretB), `Secret B leaked into argv of ${call.cmd}`);
+          assert.ok(!joinedArgs.includes(renderKey), `Render API key leaked into argv of ${call.cmd}`);
+          assert.ok(!joinedArgs.includes(railwayKey), `Railway token leaked into argv of ${call.cmd}`);
+          assert.ok(!joinedArgs.includes(masterHex), `Vault master key leaked into argv of ${call.cmd}`);
+        }
+      };
+
+      // 1. Cloudflare Workers/Containers KMS bulk secret upload over stdin
+      const cfSync = syncVaultToCloudProvider(repoDir, "cloudflare", {
+        keyDir,
+        preferKeychain: false,
+        execRunner: mockExec,
+      });
+      assert.equal(cfSync.executed, true);
+      assert.equal(cfSync.syncedCount, 2);
+      assert.ok(recordedCalls.some((c) => c.cmd === "npx" && c.input.includes(secretA)));
+
+      // 2. AWS SSM Parameter Store Standard SecureString over --cli-input-json stdin
+      const awsSync = syncVaultToCloudProvider(repoDir, "aws", {
+        keyDir,
+        preferKeychain: false,
+        awsRegion: "us-east-1",
+        execRunner: mockExec,
+      });
+      assert.equal(awsSync.executed, true);
+      assert.equal(awsSync.syncedCount, 2);
+      assert.ok(
+        recordedCalls.some(
+          (c) =>
+            c.cmd === "aws" &&
+            c.args.includes("file:///dev/stdin") &&
+            c.input.includes("/liftoff/omni-agent/SLACK_READ_TOKEN"),
+        ),
+      );
+
+      // 3. Google Cloud Secret Manager + GCP_RUNTIME_SECRETS update
+      const gcpSync = syncVaultToCloudProvider(repoDir, "gcp", {
+        keyDir,
+        preferKeychain: false,
+        gcpProjectId: "acme-cloud-123",
+        execRunner: mockExec,
+      });
+      assert.equal(gcpSync.executed, true);
+      assert.equal(gcpSync.syncedCount, 2);
+      assert.match(
+        fs.readFileSync(path.join(repoDir, "agent.config.env"), "utf8"),
+        /GCP_RUNTIME_SECRETS=".*SLACK_READ_TOKEN:omni-agent-slack-read-token/,
+      );
+
+      // 4a. Microsoft Azure Ubuntu 24.04 systemd-creds over SSH stdin ($0 mode)
+      const azSshSync = syncVaultToCloudProvider(repoDir, "azure", {
+        keyDir,
+        preferKeychain: false,
+        sshTarget: "azureuser@203.0.113.20",
+        execRunner: mockExec,
+      });
+      assert.equal(azSshSync.executed, true);
+      assert.equal(azSshSync.freeForever, true);
+
+      // 4b. Microsoft Azure Key Vault over stdin (--vault-name mode)
+      const azKvSync = syncVaultToCloudProvider(repoDir, "azure", {
+        keyDir,
+        preferKeychain: false,
+        vaultName: "omni-kv",
+        execRunner: mockExec,
+      });
+      assert.equal(azKvSync.executed, true);
+      assert.equal(azKvSync.syncedCount, 2);
+      assert.match(
+        fs.readFileSync(path.join(repoDir, "agent.config.env"), "utf8"),
+        /AZURE_RUNTIME_SECRETS=".*SLACK_READ_TOKEN:omni-agent-slack-read-token/,
+      );
+
+      // 5a. DigitalOcean Droplet SSH systemd-creds
+      const doSshSync = syncVaultToCloudProvider(repoDir, "digitalocean", {
+        keyDir,
+        preferKeychain: false,
+        sshTarget: "root@203.0.113.30",
+        execRunner: mockExec,
+      });
+      assert.equal(doSshSync.executed, true);
+
+      // 5b. DigitalOcean App Platform KMS SECRET spec update over stdin
+      const doAppSync = syncVaultToCloudProvider(repoDir, "digitalocean", {
+        keyDir,
+        preferKeychain: false,
+        doAppId: "app-do-9988",
+        execRunner: mockExec,
+      });
+      assert.equal(doAppSync.executed, true);
+      assert.ok(
+        recordedCalls.some(
+          (c) =>
+            c.cmd === "doctl" &&
+            c.args.includes("update") &&
+            c.input.includes('"type":"SECRET"') &&
+            c.input.includes(masterHex),
+        ),
+      );
+
+      // 6, 7, 8. Linode, Hetzner, and Oracle/SSH systemd-creds sealing
+      for (const sshCloud of ["linode", "hetzner", "ssh"] as const) {
+        const res = syncVaultToCloudProvider(repoDir, sshCloud, {
+          keyDir,
+          preferKeychain: false,
+          sshTarget: "ubuntu@203.0.113.44",
+          execRunner: mockExec,
+        });
+        assert.equal(res.executed, true);
+        assert.equal(res.syncedCount, 2);
+      }
+
+      // 9. Fly.io Encrypted App Secrets over stdin
+      const flySync = syncVaultToCloudProvider(repoDir, "fly", {
+        keyDir,
+        preferKeychain: false,
+        flyApp: "omni-fly-app",
+        execRunner: mockExec,
+      });
+      assert.equal(flySync.executed, true);
+      assert.equal(flySync.syncedCount, 2);
+
+      // 10. Docker Compose /run/secrets file mount + docker-compose.secrets.yml
+      const dockerSync = syncVaultToCloudProvider(repoDir, "docker", {
+        keyDir,
+        preferKeychain: false,
+        execRunner: mockExec,
+      });
+      assert.equal(dockerSync.executed, true);
+      const composeSecrets = fs.readFileSync(path.join(repoDir, "docker-compose.secrets.yml"), "utf8");
+      assert.ok(composeSecrets.includes("liftoff_vault_key"));
+      assert.ok(!composeSecrets.includes(masterHex));
+      assert.ok(fs.existsSync(path.join(keyDir, "docker-secrets", "omni-agent", "liftoff_vault_key")));
+
+      // 11. Render REST API over curl -K - stdin
+      const renderSync = syncVaultToCloudProvider(repoDir, "render", {
+        keyDir,
+        preferKeychain: false,
+        renderApiKey: renderKey,
+        renderServiceId: "srv-render123",
+        execRunner: mockExec,
+      });
+      assert.equal(renderSync.executed, true);
+      assert.equal(renderSync.syncedCount, 2);
+
+      // 12. Railway GraphQL v2 over curl -K - stdin
+      const railwaySync = syncVaultToCloudProvider(repoDir, "railway", {
+        keyDir,
+        preferKeychain: false,
+        railwayToken: railwayKey,
+        railwayProjectId: "proj-rw-1",
+        railwayEnvironmentId: "env-rw-prod",
+        execRunner: mockExec,
+      });
+      assert.equal(railwaySync.executed, true);
+      assert.equal(railwaySync.syncedCount, 2);
+
+      // Verify zero secrets ever leaked into any process argv across all 12 clouds!
+      assertZeroSecretsInArgv();
+
+      // Verify storeCloudRuntimeSecret works on non-GCP clouds (e.g. Cloudflare & AWS) with zero GCP_PROJECT_ID!
+      const nonGcpRepo = path.join(tmpRoot, "cf-only-repo");
+      fs.mkdirSync(nonGcpRepo, { recursive: true });
+      fs.writeFileSync(
+        path.join(nonGcpRepo, "agent.config.env"),
+        'AGENT_SLUG="cf-only"\nHOST_PROVIDER="cloudflare"\n',
+        "utf8",
+      );
+      assert.equal(detectConfiguredCloudVaultTarget(nonGcpRepo), "cloudflare");
+      const msg = storeCloudRuntimeSecret(nonGcpRepo, "LINEAR_API_KEY", "lin_api_cf_secret_776655", {
+        keyDir,
+        preferKeychain: false,
+        execRunner: mockExec,
+      });
+      assert.match(msg, /synced 1 secret\(s\) to cloudflare/i);
+      assert.equal(
+        getVaultSecret(nonGcpRepo, "LINEAR_API_KEY", { keyDir, preferKeychain: false }),
+        "lin_api_cf_secret_776655",
+      );
+    } finally {
       clearRegisteredSecretsForTests();
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

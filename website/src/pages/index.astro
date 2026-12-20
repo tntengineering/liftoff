@@ -9223,7 +9223,7 @@ https://&lt;your-cloud-host&gt;/mcp
               data-cmd="liftoff deploy -c azure"
               data-model-cmd="liftoff deploy -c azure --model qwen3:0.6b"
               data-cost="$0.00/mo 12-mo free tier (Standard_B1s 1 GB; $7.59/mo standard after)"
-              data-storage="Azure Ubuntu 24.04 LTS VM + NSG + systemd timers"
+              data-storage="Azure Ubuntu 24.04 + systemd-creds TPM2/host vault or Key Vault (zero .env)"
               data-failsafe="Defaults to free Standard_B1s; pauses before paid B1ms/B2s sizes"
             >
               <span class="host-btn-label">
@@ -9246,7 +9246,7 @@ https://&lt;your-cloud-host&gt;/mcp
               data-cmd="liftoff deploy -c digitalocean --allow-paid"
               data-model-cmd="liftoff deploy -c digitalocean --model qwen3:0.6b --allow-paid"
               data-cost="$6.00/mo 1 GB Droplet ($0.00/mo extra per co-hosted agent)"
-              data-storage="Ubuntu 24.04 systemd + Cloudflare R2 ($0) or local SQLite"
+              data-storage="Ubuntu 24.04 systemd-creds or App Platform KMS SECRET + R2/Spaces (zero .env)"
               data-failsafe="Paid host: failsafe quotes $6.00/mo + $0 free options before creating"
             >
               <span class="host-btn-label">
@@ -9269,7 +9269,7 @@ https://&lt;your-cloud-host&gt;/mcp
               data-cmd="liftoff deploy -c linode --allow-paid"
               data-model-cmd="liftoff deploy -c linode --model qwen3:0.6b --allow-paid"
               data-cost="$5.00/mo Nanode 1 GB ($0.00/mo extra per co-hosted agent)"
-              data-storage="Akamai / Linode Ubuntu 24.04 + Object Storage S3"
+              data-storage="Akamai / Linode Ubuntu 24.04 + systemd-creds RAM vault + S3 (zero .env)"
               data-failsafe="Paid host: failsafe quotes $5.00/mo + $0 free options before creating"
             >
               <span class="host-btn-label">
@@ -9292,7 +9292,7 @@ https://&lt;your-cloud-host&gt;/mcp
               data-cmd="liftoff deploy -c fly --allow-paid"
               data-model-cmd="liftoff deploy -c fly --model qwen3:0.6b --allow-paid"
               data-cost="~$3.19/mo Fly Machine (512 MB to 1 GB RAM)"
-              data-storage="Fly Machines + Tigris S3 + token or Access auth"
+              data-storage="Fly Encrypted Secrets + Tigris S3 + token or Access auth (zero .env)"
               data-failsafe="Paid host: failsafe quotes $3.19/mo + $0 free options before creating"
             >
               <span class="host-btn-label">
@@ -9315,7 +9315,7 @@ https://&lt;your-cloud-host&gt;/mcp
               data-cmd="liftoff deploy -c hetzner --allow-paid"
               data-model-cmd="liftoff deploy -c hetzner --model gemma3:4b --allow-paid"
               data-cost="~$4.50/mo CX22 (4 GB RAM, fits 3B-4B open-weight models)"
-              data-storage="Hetzner Ubuntu 24.04 + loopback Ollama + systemd timers"
+              data-storage="Hetzner Ubuntu 24.04 + systemd-creds RAM vault + loopback Ollama (zero .env)"
               data-failsafe="Paid host: failsafe quotes $4.50/mo + $0 free options before creating"
             >
               <span class="host-btn-label">
@@ -9338,7 +9338,7 @@ https://&lt;your-cloud-host&gt;/mcp
               data-cmd="liftoff deploy -c ssh --target ubuntu@<vm-ip>"
               data-model-cmd="liftoff deploy -c ssh --target ubuntu@<vm-ip> --model hermes3:8b"
               data-cost="$0.00/mo Oracle Cloud Always-Free Ampere A1 (up to 24 GB RAM) or any SSH Linux VPS"
-              data-storage="Ubuntu 24.04 + loopback Ollama + systemd timers + S3/R2 sync"
+              data-storage="Ubuntu 24.04 + systemd-creds kernel ramfs + loopback Ollama + S3/R2 (zero .env)"
               data-failsafe="$0.00/mo on Always-Free OCI ARM or existing Linux host"
             >
               <span class="host-btn-label">
@@ -9361,7 +9361,7 @@ https://&lt;your-cloud-host&gt;/mcp
               data-cmd="liftoff deploy -c docker"
               data-model-cmd="liftoff deploy -c docker --model qwen3:1.7b"
               data-cost="$0.00/mo on existing Docker / Railway / Render / Coolify host"
-              data-storage="Local volume or any S3-compatible bucket"
+              data-storage="/run/secrets mount or Render/Railway sealed API + AES-256-GCM vault (zero .env)"
               data-failsafe="$0.00/mo on your existing container host"
             >
               <span class="host-btn-label">
@@ -9886,7 +9886,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   id="sec-tab-vault"
                   aria-selected="false"
                   aria-controls="sec-cmd-code"
-                  data-cmd="liftoff vault migrate --shred && liftoff vault sync -c cloudflare"
+                  data-cmd="liftoff vault migrate --shred && liftoff vault sync"
                 >
                   Zero-.env Vault
                 </button>

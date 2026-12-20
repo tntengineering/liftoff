@@ -42,8 +42,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 TOKEN="${LINODE_CLI_TOKEN:-${LINODE_TOKEN:-}}"
+if [[ -z "${TOKEN}" ]] && command -v node >/dev/null 2>&1 && [[ -f "src/security/vault.ts" ]]; then
+  TOKEN="$(node --experimental-strip-types -e '
+    import { getVaultSecret } from "./src/security/vault.ts";
+    const v = getVaultSecret(process.cwd(), "LINODE_CLI_TOKEN") || getVaultSecret(process.cwd(), "LINODE_TOKEN");
+    if (v) process.stdout.write(v);
+  ' 2>/dev/null || true)"
+fi
 if [[ -z "${TOKEN}" ]]; then
-  echo "Error: Set LINODE_CLI_TOKEN (Personal Access Token from cloud.linode.com/profile/tokens)." >&2
+  echo "Error: Set LINODE_CLI_TOKEN via 'liftoff vault set LINODE_CLI_TOKEN <token>' or environment." >&2
   exit 1
 fi
 

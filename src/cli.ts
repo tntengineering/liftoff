@@ -153,6 +153,7 @@ import {
 } from "./onboarding/verify-live.ts";
 import { setEmergencyLockdownState } from "./security/defense-layers.ts";
 import {
+  detectConfiguredCloudVaultTarget,
   inspectVaultStatus,
   migratePlaintextEnvToVault,
   removeVaultSecret,
@@ -299,7 +300,7 @@ Easy Onboarding & Day-2 Commands:
                           logs                   Show recent cloud runner logs
                           share <email>          Grant a colleague Google Sign-In dashboard access
                           revoke <email>         Remove a colleague's dashboard access
-                          add-secret <ENV_NAME>  Read secret value from stdin & store in Secret Manager
+                          add-secret <ENV_NAME> [-c <cloud>]  Read secret from stdin, encrypt in Vault & sync to any cloud
 
 Core Runtime Commands:
   init                  Create local agent.config.env and .env from example templates
@@ -717,10 +718,29 @@ async function cmdCloud(
       return;
     }
     case "add-secret": {
-      const envName = args[1];
-      if (!envName) throw new Error("Usage: printf '%s' \"$VAL\" | agent-starter cloud add-secret <ENV_NAME>");
+      const parsedAdd = parseArgs({
+        args: args.slice(1),
+        allowPositionals: true,
+        options: {
+          cloud: { type: "string", short: "c" },
+          target: { type: "string" },
+          "vault-name": { type: "string" },
+        },
+      });
+      const envName = parsedAdd.positionals[0];
+      if (!envName) {
+        throw new Error(
+          "Usage: printf '%s' \"$VAL\" | liftoff cloud add-secret <ENV_NAME> [-c cloudflare|aws|gcp|azure|digitalocean|linode|hetzner|fly|ssh|docker|render|railway]",
+        );
+      }
       const val = fs.readFileSync(0, "utf8");
-      console.log(storeCloudRuntimeSecret(repoDir, envName, val));
+      console.log(
+        storeCloudRuntimeSecret(repoDir, envName, val, {
+          cloud: parsedAdd.values.cloud,
+          sshTarget: parsedAdd.values.target,
+          vaultName: parsedAdd.values["vault-name"],
+        }),
+      );
       return;
     }
     case "run-now": {
@@ -981,6 +1001,8 @@ async function handleVaultCli(argv: string[]): Promise<void> {
       cloud: { type: "string", short: "c" },
       value: { type: "string" },
       target: { type: "string" },
+      "vault-name": { type: "string" },
+      sync: { type: "boolean", default: false },
       shred: { type: "boolean", default: true },
       "keep-plaintext": { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
@@ -992,15 +1014,15 @@ async function handleVaultCli(argv: string[]): Promise<void> {
   if (values.help) {
     console.log(
       [
-        "LiftOff Vault - Zero-.env AES-256-GCM, OS Keychain & Multi-Cloud Secret Store ($0.00/mo)",
+        "LiftOff Vault - Zero-.env AES-256-GCM, OS Keychain & Any-Cloud Secret Store ($0.00/mo)",
         "",
         "Usage:",
-        "  liftoff vault status                     Show vault key source, stored key names, and plaintext .env warnings",
-        "  liftoff vault set <KEY> [VALUE]          Encrypt secret into agent/secrets.vault.enc (or pipe via stdin)",
-        "  liftoff vault remove <KEY>               Delete a key from agent/secrets.vault.enc",
-        "  liftoff vault migrate [--shred]          Encrypt .env & .secrets.env into vault and shred plaintext files",
-        "  liftoff vault rotate-key                 Re-encrypt vault under a fresh 256-bit master key",
-        "  liftoff vault sync -c <cloud> [--dry-run] Sync to Cloudflare KMS, AWS SSM, GCP Secret Manager, Fly, or systemd-creds",
+        "  liftoff vault status                         Show vault key source, stored key names, and plaintext .env warnings",
+        "  liftoff vault set <KEY> [VALUE] [-c <cloud>] Encrypt secret into agent/secrets.vault.enc (and optionally sync to cloud)",
+        "  liftoff vault remove <KEY>                   Delete a key from agent/secrets.vault.enc",
+        "  liftoff vault migrate [--shred]              Encrypt .env & .secrets.env into vault and shred plaintext files",
+        "  liftoff vault rotate-key                     Re-encrypt vault under a fresh 256-bit master key",
+        "  liftoff vault sync [-c <cloud>] [--dry-run]  Sync to Cloudflare, AWS, GCP, Azure, DO, Linode, Hetzner, Fly, SSH, Docker, Render, or Railway",
       ].join("\n"),
     );
     return;
@@ -1043,11 +1065,23 @@ async function handleVaultCli(argv: string[]): Promise<void> {
       throw new Error(`Missing secret value for "${key}". Pass a value or pipe via stdin.`);
     }
     const saved = setVaultSecrets(repoDir, { [key]: secretVal });
+    const autoSyncTarget =
+      values.cloud?.trim() || (values.sync ? detectConfiguredCloudVaultTarget(repoDir) : undefined);
+    const syncResult = autoSyncTarget
+      ? syncVaultToCloudProvider(repoDir, autoSyncTarget, {
+          dryRun: values["dry-run"] ?? false,
+          sshTarget: values.target,
+          vaultName: values["vault-name"],
+        })
+      : undefined;
     if (values.json) {
-      console.log(JSON.stringify(saved, null, 2));
+      console.log(JSON.stringify(syncResult ? { ...saved, cloudSync: syncResult } : saved, null, 2));
     } else {
       console.log(
-        `[ok] Encrypted ${saved.savedKeys.join(", ")} into ${saved.vaultPath} (unlocked via ${saved.keySource}; zero .env files).`,
+        `[ok] Encrypted ${saved.savedKeys.join(", ")} into ${saved.vaultPath} (unlocked via ${saved.keySource}; zero .env files).` +
+          (syncResult
+            ? ` Synced ${syncResult.syncedCount} secret(s) to ${syncResult.cloud} (${syncResult.mechanism}).`
+            : ""),
       );
     }
     return;
@@ -1087,10 +1121,16 @@ async function handleVaultCli(argv: string[]): Promise<void> {
   }
 
   if (sub === "sync" || sub === "push") {
-    const cloudTarget = (values.cloud ?? positionals[2] ?? "cloudflare").trim();
+    const cloudTarget = (
+      values.cloud ??
+      positionals[2] ??
+      detectConfiguredCloudVaultTarget(repoDir) ??
+      "cloudflare"
+    ).trim();
     const res = syncVaultToCloudProvider(repoDir, cloudTarget, {
       dryRun: values["dry-run"] ?? false,
       sshTarget: values.target,
+      vaultName: values["vault-name"],
     });
     console.log(JSON.stringify(res, null, 2));
     return;

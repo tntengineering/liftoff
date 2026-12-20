@@ -4189,6 +4189,8 @@ func main() {
 		fs := flag.NewFlagSet("vault", flag.ExitOnError)
 		cloudFlag := fs.String("c", "cloudflare", "Cloud target")
 		cloudLong := fs.String("cloud", "", "Cloud target")
+		targetFlag := fs.String("target", "", "SSH target")
+		vaultNameFlag := fs.String("vault-name", "", "Azure Key Vault name")
 		_ = fs.Bool("shred", true, "Shred plaintext .env files")
 		keepPT := fs.Bool("keep-plaintext", false, "Keep plaintext files")
 		dryRun := fs.Bool("dry-run", false, "Dry run")
@@ -4326,8 +4328,26 @@ func main() {
 			if *cloudLong != "" {
 				target = strings.ToLower(strings.TrimSpace(*cloudLong))
 			}
-			if target == "cf" {
-				target = "cloudflare"
+			cloudAliases := map[string]string{
+				"cf":        "cloudflare",
+				"workers":   "cloudflare",
+				"r2":        "cloudflare",
+				"lightsail": "aws",
+				"ssm":       "aws",
+				"s3":        "aws",
+				"gce":       "gcp",
+				"cloud-run": "gcp",
+				"az":        "azure",
+				"keyvault":  "azure",
+				"do":        "digitalocean",
+				"akamai":    "linode",
+				"oci":       "ssh",
+				"oracle":    "ssh",
+				"vps":       "ssh",
+				"compose":   "docker",
+			}
+			if mapped, ok := cloudAliases[target]; ok {
+				target = mapped
 			}
 			cur, _, _ := loadVaultMapGo(cwd)
 			var names []string
@@ -4335,6 +4355,27 @@ func main() {
 				names = append(names, k)
 			}
 			sort.Strings(names)
+			if !*dryRun && len(names) > 0 {
+				if nodePath, err := exec.LookPath("node"); err == nil {
+					tsCli := filepath.Join(cwd, "src", "cli.ts")
+					if _, stErr := os.Stat(tsCli); stErr == nil {
+						syncArgs := []string{"--experimental-strip-types", tsCli, "vault", "sync", "-c", target}
+						if strings.TrimSpace(*targetFlag) != "" {
+							syncArgs = append(syncArgs, "--target", strings.TrimSpace(*targetFlag))
+						}
+						if strings.TrimSpace(*vaultNameFlag) != "" {
+							syncArgs = append(syncArgs, "--vault-name", strings.TrimSpace(*vaultNameFlag))
+						}
+						cmdRun := exec.Command(nodePath, syncArgs...)
+						cmdRun.Stdout = os.Stdout
+						cmdRun.Stderr = os.Stderr
+						if err := cmdRun.Run(); err != nil {
+							os.Exit(1)
+						}
+						return
+					}
+				}
+			}
 			enc, _ := json.MarshalIndent(map[string]any{
 				"runtime":     "go",
 				"cloud":       target,

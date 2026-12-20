@@ -83,19 +83,29 @@ upsert_cfg() {
 
 upsert_cfg "DEPLOY_TARGET" "fly"
 upsert_cfg "HOST_PROVIDER" "fly"
+upsert_cfg "FLY_APP" "${FLY_APP}"
 upsert_cfg "STORAGE_BACKEND" "${STORAGE_MODE}"
 
-# Ensure UI_AUTH_TOKEN is generated and stored before public Fly deployment
-SECRETS_FILE=".secrets.env"
-touch "${SECRETS_FILE}" && chmod 0600 "${SECRETS_FILE}"
+# Ensure UI_AUTH_TOKEN is generated into LiftOff's zero-.env encrypted vault before public Fly deployment
 EFFECTIVE_UI_TOKEN="${UI_AUTH_TOKEN:-}"
-if [[ -z "${EFFECTIVE_UI_TOKEN}" ]] && grep -q "^UI_AUTH_TOKEN=" "${SECRETS_FILE}"; then
-  EFFECTIVE_UI_TOKEN="$(grep "^UI_AUTH_TOKEN=" "${SECRETS_FILE}" | tail -n1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+if [[ -z "${EFFECTIVE_UI_TOKEN}" ]] && command -v node >/dev/null 2>&1 && [[ -f "src/security/vault.ts" ]]; then
+  EFFECTIVE_UI_TOKEN="$(node --experimental-strip-types -e '
+    import { getVaultSecret } from "./src/security/vault.ts";
+    const tok = getVaultSecret(process.cwd(), "UI_AUTH_TOKEN");
+    if (tok) process.stdout.write(tok);
+  ' 2>/dev/null || true)"
+fi
+if [[ -z "${EFFECTIVE_UI_TOKEN}" ]] && [[ -f ".secrets.env" ]] && grep -q "^UI_AUTH_TOKEN=" ".secrets.env"; then
+  EFFECTIVE_UI_TOKEN="$(grep "^UI_AUTH_TOKEN=" ".secrets.env" | tail -n1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
 fi
 if [[ -z "${EFFECTIVE_UI_TOKEN}" ]]; then
   EFFECTIVE_UI_TOKEN="$(openssl rand -hex 24)"
-  printf 'UI_AUTH_TOKEN="%s"\n' "${EFFECTIVE_UI_TOKEN}" >> "${SECRETS_FILE}"
-  echo "==> Generated strong UI_AUTH_TOKEN and saved to ${SECRETS_FILE} (mode 0600)."
+  if command -v node >/dev/null 2>&1 && [[ -f "src/cli.ts" ]]; then
+    printf '%s' "${EFFECTIVE_UI_TOKEN}" | node --experimental-strip-types src/cli.ts vault set UI_AUTH_TOKEN >/dev/null
+    echo "==> Generated strong UI_AUTH_TOKEN and encrypted into agent/secrets.vault.enc (zero .env files)."
+  else
+    printf 'UI_AUTH_TOKEN=%s\n' "${EFFECTIVE_UI_TOKEN}" | flyctl secrets import --app "${FLY_APP}" >/dev/null
+  fi
 fi
 
 cat > fly.toml <<EOF
@@ -153,8 +163,13 @@ if [[ "${STORAGE_MODE}" == "local" ]]; then
 EOF
 fi
 
+if [[ -f "agent/secrets.vault.enc" ]] && command -v node >/dev/null 2>&1 && [[ -f "src/cli.ts" ]]; then
+  echo "==> Syncing AES-256-GCM vault secrets into Fly.io Encrypted Secrets (zero .env)..."
+  node --experimental-strip-types src/cli.ts vault sync -c fly >/dev/null
+fi
+
 if [[ -f ".secrets.env" ]]; then
-  echo "==> Importing local .secrets.env encrypted into Fly.io Secrets..."
+  echo "==> Importing legacy .secrets.env into Fly.io Secrets..."
   flyctl secrets import --app "${FLY_APP}" < .secrets.env >/dev/null
 fi
 

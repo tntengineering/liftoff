@@ -65,5 +65,5 @@ description: >-
   `npm run agent:cloud -- status` | `logs` | `run-now`
 - **Share or revoke Google Sign-In dashboard access:**
   `npm run agent:cloud -- share <email>` | `revoke <email>`
-- **Safely store an external API token (never put secrets in tracked files):**
-  Pipe hidden input into `npm run --silent agent:cloud -- add-secret <ENV_NAME>`.
+- **Safely store or sync an external API token across any cloud (zero `.env` files):**
+  Pipe hidden input into `node ./bin/liftoff.mjs vault set <ENV_NAME> --sync` (or `node ./bin/liftoff.mjs vault sync -c <cloudflare|aws|gcp|azure|digitalocean|linode|hetzner|fly|ssh|docker|render|railway>`), or `npm run --silent agent:cloud -- add-secret <ENV_NAME> [-c <cloud>]`. Never write plaintext `.env` files.

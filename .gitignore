@@ -33,6 +33,7 @@ agent.config.env
 !agent.config.env.example
 fly.toml
 wrangler.containers.toml
+docker-compose.secrets.yml
 *.pem
 *.key
 id_ed25519*

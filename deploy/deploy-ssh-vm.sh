@@ -176,6 +176,11 @@ if [[ -f "${APP_DIR}/dist/cli.js" ]]; then
 fi
 REMOTE_EOF
 
+if [[ -f "agent/secrets.vault.enc" ]] && command -v node >/dev/null 2>&1 && [[ -f "src/cli.ts" ]]; then
+  echo "==> Sealing AES-256-GCM vault onto ${SSH_TARGET} via systemd-creds (zero .env files)..."
+  node --experimental-strip-types src/cli.ts vault sync -c ssh --target "${SSH_TARGET}" >/dev/null
+fi
+
 cat <<EOF
 
 ================================================================================

@@ -146,18 +146,29 @@ if [[ "${WITH_S3}" == "true" ]]; then
   upsert_cfg "S3_REGION" "${AWS_REGION_VAL}"
 fi
 
+upsert_cfg "HOST_PROVIDER" "aws"
+
+if [[ -f "agent/secrets.vault.enc" ]] && command -v node >/dev/null 2>&1 && [[ -f "src/cli.ts" ]]; then
+  echo "==> Syncing AES-256-GCM vault secrets to AWS SSM Parameter Store (/liftoff/${AGENT_SLUG}/*) over stdin..."
+  AWS_REGION="${AWS_REGION_VAL}" node --experimental-strip-types src/cli.ts vault sync -c aws >/dev/null || true
+fi
+
 if [[ -f ".secrets.env" ]]; then
-  echo "==> Syncing .secrets.env keys to AWS SSM Parameter Store (/liftoff/${AGENT_SLUG}/*)..."
+  echo "==> Syncing legacy .secrets.env keys to AWS SSM Parameter Store (/liftoff/${AGENT_SLUG}/*)..."
   while IFS='=' read -r k v; do
     [[ -z "${k}" || "${k}" =~ ^# ]] && continue
     clean_v="${v%\"}"
     clean_v="${clean_v#\"}"
-    aws ssm put-parameter \
-      --region "${AWS_REGION_VAL}" \
-      --name "/liftoff/${AGENT_SLUG}/${k}" \
-      --type "SecureString" \
-      --value "${clean_v}" \
-      --overwrite >/dev/null 2>&1 || true
+    node -e '
+      process.stdout.write(JSON.stringify({
+        Name: process.argv[1],
+        Value: process.argv[2],
+        Type: "SecureString",
+        Tier: "Standard",
+        Overwrite: true
+      }));
+    ' "/liftoff/${AGENT_SLUG}/${k}" "${clean_v}" \
+      | aws ssm put-parameter --region "${AWS_REGION_VAL}" --cli-input-json file:///dev/stdin >/dev/null 2>&1 || true
   done < .secrets.env
 fi
 

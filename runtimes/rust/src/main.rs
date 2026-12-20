@@ -1735,6 +1735,7 @@ fn main() {
         "vault" | "secrets" => {
             let mut pos: Vec<String> = Vec::new();
             let mut cloud = String::from("cloudflare");
+            let mut ssh_target = String::new();
             let mut dry_run = false;
             let mut keep_pt = false;
             let mut i = 1;
@@ -1742,6 +1743,10 @@ fn main() {
                 match args[i].as_str() {
                     "-c" | "--cloud" if i + 1 < args.len() => {
                         cloud = args[i + 1].trim().to_ascii_lowercase();
+                        i += 2;
+                    }
+                    "--target" if i + 1 < args.len() => {
+                        ssh_target = args[i + 1].trim().to_string();
                         i += 2;
                     }
                     "--dry-run" => {
@@ -1855,7 +1860,33 @@ fn main() {
                     );
                 }
                 "sync" | "push" => {
-                    let norm_cloud = if cloud == "cf" { "cloudflare" } else { cloud.as_str() };
+                    let norm_cloud = match cloud.as_str() {
+                        "cf" | "workers" | "r2" => "cloudflare",
+                        "lightsail" | "ssm" | "s3" => "aws",
+                        "gce" | "cloud-run" => "gcp",
+                        "az" | "keyvault" => "azure",
+                        "do" => "digitalocean",
+                        "akamai" => "linode",
+                        "oci" | "oracle" | "vps" => "ssh",
+                        "compose" => "docker",
+                        other => other,
+                    };
+                    let ts_cli = Path::new("src").join("cli.ts");
+                    if !dry_run && vault_path.is_file() && ts_cli.is_file() {
+                        let mut cmd = Command::new("node");
+                        cmd.arg("--experimental-strip-types")
+                            .arg(&ts_cli)
+                            .arg("vault")
+                            .arg("sync")
+                            .arg("-c")
+                            .arg(norm_cloud);
+                        if !ssh_target.is_empty() {
+                            cmd.arg("--target").arg(&ssh_target);
+                        }
+                        if let Ok(st) = cmd.status() {
+                            process::exit(st.code().unwrap_or(1));
+                        }
+                    }
                     println!(
                         "{{\n  \"runtime\": \"rust\",\n  \"cloud\": \"{}\",\n  \"freeForever\": true,\n  \"dryRun\": {dry_run}\n}}",
                         json_escape(norm_cloud)

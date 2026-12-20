@@ -138,6 +138,9 @@ export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.en
       "OUTBOUND_WEBHOOK_URL",
       "LIFTOFF_VAULT_KEY",
       "LIFTOFF_VAULT_PASSPHRASE",
+      "LIFTOFF_KEY_DIR",
+      "LIFTOFF_DOCKER_SECRETS_DIR",
+      "AGENT_ENV_FILE",
       "CREDENTIALS_DIRECTORY",
       "HUBSPOT_ACCESS_TOKEN",
       "HUBSPOT_REFRESH_TOKEN",
@@ -170,6 +173,10 @@ export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.en
       "HCLOUD_TOKEN",
       "LINODE_CLI_TOKEN",
       "FLY_API_TOKEN",
+      "RENDER_API_KEY",
+      "RAILWAY_TOKEN",
+      "RAILWAY_API_TOKEN",
+      "AZURE_CLIENT_SECRET",
     ];
     for (const k of strippedControlPlaneKeys) {
       delete env[k];

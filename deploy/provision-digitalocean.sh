@@ -72,6 +72,14 @@ fi
 
 SSH_FINGERPRINT="$(ssh-keygen -E md5 -lf "${SSH_PUB_KEY_FILE}" | awk '{print $2}' | sed 's/^MD5://')"
 DROPLET_IP=""
+DO_TOKEN_EFFECTIVE="${DIGITALOCEAN_ACCESS_TOKEN:-}"
+if [[ -z "${DO_TOKEN_EFFECTIVE}" ]] && command -v node >/dev/null 2>&1 && [[ -f "src/security/vault.ts" ]]; then
+  DO_TOKEN_EFFECTIVE="$(node --experimental-strip-types -e '
+    import { getVaultSecret } from "./src/security/vault.ts";
+    const v = getVaultSecret(process.cwd(), "DIGITALOCEAN_ACCESS_TOKEN");
+    if (v) process.stdout.write(v);
+  ' 2>/dev/null || true)"
+fi
 
 if command -v doctl >/dev/null 2>&1 && doctl account get >/dev/null 2>&1; then
   echo "==> Using authenticated doctl CLI to provision '${DROPLET_NAME}' in ${DO_REGION} (${DO_SIZE})..."
@@ -93,7 +101,8 @@ if command -v doctl >/dev/null 2>&1 && doctl account get >/dev/null 2>&1; then
       --wait >/dev/null
     DROPLET_IP="$(doctl compute droplet list --format Name,PublicIPv4 --no-header | awk -v n="${DROPLET_NAME}" '$1 == n {print $2; exit}')"
   fi
-elif [[ -n "${DIGITALOCEAN_ACCESS_TOKEN:-}" ]]; then
+elif [[ -n "${DO_TOKEN_EFFECTIVE}" ]]; then
+  DIGITALOCEAN_ACCESS_TOKEN="${DO_TOKEN_EFFECTIVE}"
   echo "==> Provisioning '${DROPLET_NAME}' via DigitalOcean HTTPS API (${DO_REGION}, ${DO_SIZE})..."
   PUB_KEY_CONTENT="$(cat "${SSH_PUB_KEY_FILE}")"
 

@@ -1786,6 +1786,8 @@ def _cmd_vault_py(sub_args: List[str]) -> int:
     parser = argparse.ArgumentParser(prog="liftoff vault")
     parser.add_argument("tokens", nargs="*")
     parser.add_argument("-c", "--cloud", default="cloudflare")
+    parser.add_argument("--target", default="")
+    parser.add_argument("--vault-name", default="")
     parser.add_argument("--shred", action="store_true", default=True)
     parser.add_argument("--keep-plaintext", dest="keep_pt", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -1864,8 +1866,36 @@ def _cmd_vault_py(sub_args: List[str]) -> int:
         return 0
 
     if sub in {"sync", "push"}:
-        cloud = {"cf": "cloudflare", "do": "digitalocean", "lightsail": "aws"}.get(ns.cloud.lower(), ns.cloud.lower())
+        alias_map = {
+            "cf": "cloudflare",
+            "workers": "cloudflare",
+            "r2": "cloudflare",
+            "lightsail": "aws",
+            "ssm": "aws",
+            "s3": "aws",
+            "gce": "gcp",
+            "cloud-run": "gcp",
+            "az": "azure",
+            "keyvault": "azure",
+            "do": "digitalocean",
+            "akamai": "linode",
+            "oci": "ssh",
+            "oracle": "ssh",
+            "vps": "ssh",
+            "compose": "docker",
+        }
+        raw_c = ns.cloud.strip().lower()
+        cloud = alias_map.get(raw_c, raw_c)
         cur, _ = _load_vault_map_py(repo_dir)
+        ts_cli = repo_dir / "src" / "cli.ts"
+        if not ns.dry_run and cur and shutil.which("node") and ts_cli.is_file():
+            cmd_vec = ["node", "--experimental-strip-types", str(ts_cli), "vault", "sync", "-c", cloud]
+            if ns.target:
+                cmd_vec.extend(["--target", ns.target])
+            if ns.vault_name:
+                cmd_vec.extend(["--vault-name", ns.vault_name])
+            proc = subprocess.run(cmd_vec, cwd=str(repo_dir), check=False)
+            return proc.returncode
         print(json.dumps({
             "runtime": "python",
             "cloud": cloud,

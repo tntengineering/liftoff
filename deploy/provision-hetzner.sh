@@ -33,8 +33,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 TOKEN="${HCLOUD_TOKEN:-${HETZNER_TOKEN:-}}"
+if [[ -z "${TOKEN}" ]] && command -v node >/dev/null 2>&1 && [[ -f "src/security/vault.ts" ]]; then
+  TOKEN="$(node --experimental-strip-types -e '
+    import { getVaultSecret } from "./src/security/vault.ts";
+    const v = getVaultSecret(process.cwd(), "HCLOUD_TOKEN") || getVaultSecret(process.cwd(), "HETZNER_TOKEN");
+    if (v) process.stdout.write(v);
+  ' 2>/dev/null || true)"
+fi
 if [[ -z "${TOKEN}" ]]; then
-  echo "Error: Set HCLOUD_TOKEN (API token from console.hetzner.cloud)." >&2
+  echo "Error: Set HCLOUD_TOKEN via 'liftoff vault set HCLOUD_TOKEN <token>' or environment." >&2
   exit 1
 fi
 

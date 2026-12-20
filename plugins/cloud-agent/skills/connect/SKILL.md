@@ -36,9 +36,9 @@ LiftOff supports three zero-code integration modes out of the box:
 2. Run `npm run agent:connect -- ...` (or inspect/fine-tune `agent/connectors.json` for custom `itemsPath`, `onlyWhenActionRequired`, etc.).
 3. Tell them the exact environment secret name needed (never ask them to paste raw API tokens into chat!) and guide them to store it safely via:
    ```bash
-   read -r -s -p "Paste token: " VAL && echo "" && printf '%s' "$VAL" | npm run --silent agent:cloud -- add-secret <ENV_NAME> && unset VAL
+   read -r -s -p "Paste token: " VAL && echo "" && printf '%s' "$VAL" | npx --yes @tntgrowth/liftoff vault set <ENV_NAME> --sync && unset VAL
    ```
-   (For local testing only, remind them they can put `<ENV_NAME>=...` in gitignored `.env`.)
+   (This encrypts `<ENV_NAME>` into `agent/secrets.vault.enc` unlocked by OS Keychain with zero `.env` files, and syncs it to whichever cloud platform is configured: Cloudflare, AWS, GCP, Azure, DigitalOcean, Linode, Hetzner, Fly, SSH, Docker, Render, or Railway.)
 4. Offer to run a quick dry-run (`npm run agent:run -- --dry-run`) or push straight to the cloud (`npm run agent:cloud -- deploy`).
 
 ---

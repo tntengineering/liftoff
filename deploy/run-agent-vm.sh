@@ -109,7 +109,9 @@ if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
       fi
     fi
   done
-elif [[ -n "${CREDENTIALS_DIRECTORY:-}" ]] && [[ -d "${CREDENTIALS_DIRECTORY}" ]]; then
+fi
+
+if [[ -n "${CREDENTIALS_DIRECTORY:-}" ]] && [[ -d "${CREDENTIALS_DIRECTORY}" ]]; then
   # Linux systemd-creds encrypted store ($CREDENTIALS_DIRECTORY in kernel ramfs, $0 on any Ubuntu 24.04 VM)
   for cred_file in "${CREDENTIALS_DIRECTORY}"/*; do
     [[ -f "${cred_file}" ]] || continue
@@ -120,7 +122,12 @@ elif [[ -n "${CREDENTIALS_DIRECTORY:-}" ]] && [[ -d "${CREDENTIALS_DIRECTORY}" ]
       printf '%s=%s\n' "${cred_key}" "$(tr -d '\r\n' < "${cred_file}")" >> "${ENV_FILE}"
     fi
   done
-elif command -v aws >/dev/null 2>&1 && [[ "${HOST_PROVIDER:-${DEPLOY_TARGET:-}}" == "aws" ]]; then
+elif [[ -f "/run/${AGENT_SLUG}-vault/liftoff_vault_key" ]]; then
+  # Volatile RAM fallback (/run tmpfs) for Linux hosts without systemd-creds TPM2/host keys
+  printf 'LIFTOFF_VAULT_KEY=%s\n' "$(tr -d '\r\n' < "/run/${AGENT_SLUG}-vault/liftoff_vault_key")" >> "${ENV_FILE}"
+fi
+
+if command -v aws >/dev/null 2>&1 && [[ "${HOST_PROVIDER:-${VPS_PROVIDER:-${DEPLOY_TARGET:-}}}" =~ ^(aws|lightsail)$ ]]; then
   # AWS Systems Manager Parameter Store Standard SecureString ($0.00/mo forever, AWS KMS encrypted)
   aws ssm get-parameters-by-path --path "/liftoff/${AGENT_SLUG}/" --with-decryption \
     --query "Parameters[*].[Name,Value]" --output text 2>/dev/null \
@@ -130,7 +137,23 @@ elif command -v aws >/dev/null 2>&1 && [[ "${HOST_PROVIDER:-${DEPLOY_TARGET:-}}"
           printf '%s=%s\n' "${p_key}" "${p_val}" >> "${ENV_FILE}"
         fi
       done || true
-elif [[ -f "/etc/${AGENT_SLUG}/secrets.env" ]]; then
+fi
+
+if [[ -n "${AZURE_KEYVAULT_NAME:-}" ]] && command -v az >/dev/null 2>&1; then
+  # Microsoft Azure Key Vault via VM Managed Identity into RAM tmpfs
+  az login --identity --allow-no-subscriptions --output none >/dev/null 2>&1 || true
+  for pair in ${AZURE_RUNTIME_SECRETS:-}; do
+    ENV_KEY="${pair%%:*}"
+    SEC_NAME="${pair#*:}"
+    if [[ -n "${ENV_KEY}" && -n "${SEC_NAME}" ]]; then
+      if VAL="$(az keyvault secret show --vault-name "${AZURE_KEYVAULT_NAME}" --name "${SEC_NAME}" --query value --output tsv 2>/dev/null | tr -d '\r\n')" && [[ -n "${VAL}" ]]; then
+        printf '%s=%s\n' "${ENV_KEY}" "${VAL}" >> "${ENV_FILE}"
+      fi
+    fi
+  done
+fi
+
+if [[ -f "/etc/${AGENT_SLUG}/secrets.env" ]]; then
   # Legacy VPS fallback
   cat "/etc/${AGENT_SLUG}/secrets.env" >> "${ENV_FILE}"
 fi
@@ -148,10 +171,18 @@ if [[ -n "${PROJECT_ID}" ]] && command -v docker >/dev/null 2>&1 && command -v g
     if [[ -d "${APP_DIR}/node_modules" && ! -d "${APP_DIR}.new/node_modules" ]]; then
       mv "${APP_DIR}/node_modules" "${APP_DIR}.new/node_modules"
     fi
+    if [[ -f "${APP_DIR}/agent/secrets.vault.enc" && ! -f "${APP_DIR}.new/agent/secrets.vault.enc" ]]; then
+      mkdir -p "${APP_DIR}.new/agent"
+      cp -p "${APP_DIR}/agent/secrets.vault.enc" "${APP_DIR}.new/agent/secrets.vault.enc"
+    fi
     rm -rf "${APP_DIR}"
     mv "${APP_DIR}.new" "${APP_DIR}"
     chown -R root:root "${APP_DIR}"
     chmod -R a+rX,u+w,go-w "${APP_DIR}"
+    if [[ -f "${APP_DIR}/agent/secrets.vault.enc" ]] && getent group agent >/dev/null 2>&1; then
+      chown root:agent "${APP_DIR}/agent/secrets.vault.enc"
+      chmod 0640 "${APP_DIR}/agent/secrets.vault.enc"
+    fi
     if [[ -f "${APP_DIR}/deploy/run-agent-vm.sh" ]]; then
       install -o root -g root -m 0755 "${APP_DIR}/deploy/run-agent-vm.sh" "/usr/local/bin/${AGENT_SLUG}-run"
     fi

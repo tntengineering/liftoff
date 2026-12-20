@@ -94,3 +94,29 @@ Or ask directly in chat:
 ```text
 Deploy my agent to Google Cloud on the free tier and install qwen3:0.6b on the VM.
 ```
+
+## Zero-.env secret provisioning across every cloud
+
+Store connector tokens and webhook secrets once in LiftOff's AES-256-GCM vault (`agent/secrets.vault.enc`, unlocked locally via macOS Keychain or Linux Secret Service) and sync them to whichever cloud platform you deploy to without creating plaintext `.env` files:
+
+```bash
+# Encrypt a secret locally and sync to your configured cloud in one step:
+liftoff vault set SLACK_READ_TOKEN --sync
+
+# Migrate and shred legacy .env / .secrets.env files:
+liftoff vault migrate --shred
+
+# Sync explicitly to any supported cloud (stdin-only, zero secrets in process argv):
+liftoff vault sync -c cloudflare                      # Cloudflare KMS Worker/Container Secrets ($0)
+liftoff vault sync -c aws                             # AWS SSM Standard SecureString ($0 forever)
+liftoff vault sync -c gcp                             # Google Secret Manager + /run tmpfs ($0 tier)
+liftoff vault sync -c azure                           # Ubuntu 24.04 systemd-creds ($0) or --vault-name <kv>
+liftoff vault sync -c digitalocean                    # Droplet systemd-creds or DO_APP_ID SECRET spec ($0)
+liftoff vault sync -c linode --target root@203.0.113.5
+liftoff vault sync -c hetzner --target root@203.0.113.9
+liftoff vault sync -c ssh --target ubuntu@203.0.113.12
+liftoff vault sync -c fly                             # flyctl secrets import ($0)
+liftoff vault sync -c docker                          # Generates /run/secrets/liftoff_vault_key mount ($0)
+liftoff vault sync -c render                          # Render REST API over curl -K - stdin ($0)
+liftoff vault sync -c railway                         # Railway GraphQL v2 upsert over curl -K - stdin ($0)
+```

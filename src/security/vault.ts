@@ -67,6 +67,18 @@ export interface CloudSecretSyncPlan {
   syncedCount: number;
 }
 
+export interface CloudSyncExecResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+export type CloudSyncExecRunner = (
+  command: string,
+  args: string[],
+  opts: { cwd?: string; input?: string; timeout?: number },
+) => CloudSyncExecResult;
+
 export interface VaultOptions {
   keyDir?: string;
   masterKeyHex?: string;
@@ -74,6 +86,23 @@ export interface VaultOptions {
   preferKeychain?: boolean;
   dockerSecretsDir?: string;
   systemdCredsDir?: string;
+}
+
+export interface CloudVaultSyncOptions extends VaultOptions {
+  dryRun?: boolean;
+  sshTarget?: string;
+  vaultName?: string;
+  gcpProjectId?: string;
+  awsRegion?: string;
+  flyApp?: string;
+  doAppId?: string;
+  renderServiceId?: string;
+  renderApiKey?: string;
+  railwayToken?: string;
+  railwayProjectId?: string;
+  railwayEnvironmentId?: string;
+  railwayServiceId?: string;
+  execRunner?: CloudSyncExecRunner;
 }
 
 const VAULT_REL_PATH = path.join("agent", "secrets.vault.enc");
@@ -108,7 +137,20 @@ const NON_SECRET_CONFIG_KEYS = new Set([
   "UI_ADMIN_EMAILS",
   "UI_LOCAL_DEV_EMAIL",
   "DEPLOY_TARGET",
+  "DEPLOY_SSH_HOST",
   "HOST_PROVIDER",
+  "VPS_PROVIDER",
+  "AZURE_KEYVAULT_NAME",
+  "AZURE_RUNTIME_SECRETS",
+  "AZURE_RESOURCE_GROUP",
+  "AZURE_LOCATION",
+  "AZURE_VM_SIZE",
+  "FLY_APP",
+  "DO_APP_ID",
+  "RENDER_SERVICE_ID",
+  "RAILWAY_PROJECT_ID",
+  "RAILWAY_ENVIRONMENT_ID",
+  "RAILWAY_SERVICE_ID",
   "OLLAMA_HOST",
   "ACTIVE_RECIPE_ID",
   "TOKEN_SAVER_MODE",
@@ -884,7 +926,7 @@ export function inspectVaultStatus(repoDir: string, opts?: VaultOptions): VaultS
   };
 }
 
-function normalizeCloudVaultTarget(raw: string): CloudVaultTarget {
+export function normalizeCloudVaultTarget(raw: string): CloudVaultTarget {
   const clean = raw.trim().toLowerCase();
   const aliases: Record<string, CloudVaultTarget> = {
     cf: "cloudflare",
@@ -892,12 +934,18 @@ function normalizeCloudVaultTarget(raw: string): CloudVaultTarget {
     r2: "cloudflare",
     lightsail: "aws",
     ssm: "aws",
+    s3: "aws",
     gce: "gcp",
     "cloud-run": "gcp",
+    "google-cloud": "gcp",
+    az: "azure",
+    keyvault: "azure",
     do: "digitalocean",
     akamai: "linode",
     oci: "ssh",
     oracle: "ssh",
+    vps: "ssh",
+    compose: "docker",
   };
   const resolved = (aliases[clean] ?? clean) as CloudVaultTarget;
   const allowed: readonly CloudVaultTarget[] = [
@@ -922,23 +970,248 @@ function normalizeCloudVaultTarget(raw: string): CloudVaultTarget {
   return resolved;
 }
 
+export function detectConfiguredCloudVaultTarget(repoDir: string): CloudVaultTarget | undefined {
+  const absRepo = path.resolve(repoDir);
+  const cfgPath = path.join(absRepo, "agent.config.env");
+  const cfgMap = fs.existsSync(cfgPath)
+    ? parseSimpleEnvLines(fs.readFileSync(cfgPath, "utf8"))
+    : {};
+  const candidates = [
+    process.env.HOST_PROVIDER,
+    cfgMap.HOST_PROVIDER,
+    process.env.VPS_PROVIDER,
+    cfgMap.VPS_PROVIDER,
+    process.env.DEPLOY_TARGET,
+    cfgMap.DEPLOY_TARGET,
+  ];
+  for (const c of candidates) {
+    const trimmed = (c ?? "").trim().toLowerCase();
+    if (!trimmed || trimmed === "local") continue;
+    try {
+      return normalizeCloudVaultTarget(trimmed);
+    } catch {
+      // Check next candidate
+    }
+  }
+  const gcpProject = (process.env.GCP_PROJECT_ID ?? cfgMap.GCP_PROJECT_ID ?? "").trim();
+  if (gcpProject && gcpProject !== "your-gcp-project-id") {
+    return "gcp";
+  }
+  if ((process.env.AZURE_KEYVAULT_NAME ?? cfgMap.AZURE_KEYVAULT_NAME ?? "").trim()) {
+    return "azure";
+  }
+  if (fs.existsSync(path.join(absRepo, "wrangler.containers.toml"))) {
+    return "cloudflare";
+  }
+  if (fs.existsSync(path.join(absRepo, "fly.toml"))) {
+    return "fly";
+  }
+  if ((process.env.RENDER_SERVICE_ID ?? cfgMap.RENDER_SERVICE_ID ?? "").trim()) {
+    return "render";
+  }
+  if ((process.env.RAILWAY_PROJECT_ID ?? cfgMap.RAILWAY_PROJECT_ID ?? "").trim()) {
+    return "railway";
+  }
+  return undefined;
+}
+
+const defaultCloudSyncExecRunner: CloudSyncExecRunner = (command, args, execOpts) => {
+  const res = spawnSync(command, args, {
+    cwd: execOpts.cwd,
+    input: execOpts.input,
+    encoding: "utf8",
+    timeout: execOpts.timeout ?? 30_000,
+  });
+  return {
+    status: res.status ?? (res.error ? 1 : 0),
+    stdout: res.stdout ?? "",
+    stderr: res.stderr ?? (res.error ? res.error.message : ""),
+  };
+};
+
+function escapeCurlQuoted(raw: string): string {
+  return raw
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, "\\r")
+    .replace(/\n/g, "\\n")
+    .replace(/\t/g, "\\t");
+}
+
+function upsertConfigKeyInRepo(absRepo: string, key: string, value: string): void {
+  const cfgPath = path.join(absRepo, "agent.config.env");
+  if (!fs.existsSync(cfgPath)) return;
+  let txt = fs.readFileSync(cfgPath, "utf8");
+  const cleanVal = value.replace(/[\r\n"]/g, "").trim();
+  const re = new RegExp(`^#?\\s*${key}=.*$`, "m");
+  if (re.test(txt)) {
+    txt = txt.replace(re, `${key}="${cleanVal}"`);
+  } else {
+    txt = `${txt.trimEnd()}\n${key}="${cleanVal}"\n`;
+  }
+  fs.writeFileSync(cfgPath, txt, "utf8");
+}
+
+function readFlyAppFromToml(absRepo: string): string | undefined {
+  const flyPath = path.join(absRepo, "fly.toml");
+  if (!fs.existsSync(flyPath)) return undefined;
+  const match = /^\s*app\s*=\s*["']?([A-Za-z0-9_-]+)["']?/m.exec(
+    fs.readFileSync(flyPath, "utf8"),
+  );
+  return match?.[1]?.trim() || undefined;
+}
+
+function readRailwayLinkedConfig(absRepo: string): {
+  token?: string;
+  projectId?: string;
+  environmentId?: string;
+  serviceId?: string;
+} {
+  const home = process.env.LIFTOFF_HOME_DIR?.trim() || os.homedir();
+  const rwCfgPath = path.join(home, ".railway", "config.json");
+  if (!fs.existsSync(rwCfgPath)) return {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(rwCfgPath, "utf8")) as {
+      user?: { token?: string };
+      projects?: Record<
+        string,
+        { project?: string; environment?: string; service?: string }
+      >;
+    };
+    const projEntry = raw.projects?.[absRepo] ?? Object.values(raw.projects ?? {})[0];
+    return {
+      token: raw.user?.token?.trim(),
+      projectId: projEntry?.project?.trim(),
+      environmentId: projEntry?.environment?.trim(),
+      serviceId: projEntry?.service?.trim(),
+    };
+  } catch {
+    return {};
+  }
+}
+
+function preparePortableRawKeyVault(
+  absRepo: string,
+  secrets: Record<string, string>,
+  opts?: VaultOptions,
+): { masterKeyHex: string; envelopeJson: string } {
+  const vaultPath = resolveVaultFilePath(absRepo);
+  if (fs.existsSync(vaultPath)) {
+    try {
+      const existing = JSON.parse(fs.readFileSync(vaultPath, "utf8")) as EncryptedVaultEnvelope;
+      const resolved = resolveOrCreateMasterKey(absRepo, false, opts);
+      if (existing.kdf === "raw-key-256" && resolved.key && resolved.key.byteLength === 32) {
+        const hex = resolved.key.toString("hex");
+        registerRuntimeSecrets([hex]);
+        return {
+          masterKeyHex: hex,
+          envelopeJson: `${JSON.stringify(existing, null, 2)}\n`,
+        };
+      }
+    } catch {
+      // Fall through to mint a portable raw-key-256 envelope in memory
+    }
+  }
+  const hostKeyHex = crypto.randomBytes(32).toString("hex");
+  registerRuntimeSecrets([hostKeyHex]);
+  const { envelope } = encryptVaultPayload(secrets, absRepo, {
+    ...opts,
+    masterKeyHex: hostKeyHex,
+    passphrase: "",
+  });
+  return {
+    masterKeyHex: hostKeyHex,
+    envelopeJson: `${JSON.stringify(envelope, null, 2)}\n`,
+  };
+}
+
+const REMOTE_SYSTEMD_CREDS_SEAL_SCRIPT = [
+  "set -euo pipefail",
+  'SLUG="$1"',
+  "IFS= read -r KEY_HEX",
+  'VAULT_B64="$(cat)"',
+  'APP_AGENT_DIR="/opt/${SLUG}/agent"',
+  'install -d -m 0755 "/opt/${SLUG}" "${APP_AGENT_DIR}"',
+  "umask 077",
+  'printf "%s" "${VAULT_B64}" | base64 -d > "${APP_AGENT_DIR}/secrets.vault.enc"',
+  "if getent group agent >/dev/null 2>&1; then",
+  '  chown root:agent "${APP_AGENT_DIR}/secrets.vault.enc"',
+  '  chmod 0640 "${APP_AGENT_DIR}/secrets.vault.enc"',
+  "else",
+  '  chmod 0600 "${APP_AGENT_DIR}/secrets.vault.enc"',
+  "fi",
+  'CRED_OK="false"',
+  "if command -v systemd-creds >/dev/null 2>&1; then",
+  "  install -d -m 0700 /etc/credstore.encrypted",
+  '  if printf "%s" "${KEY_HEX}" | systemd-creds encrypt --name=liftoff-vault-key --with-key=auto - "/etc/credstore.encrypted/${SLUG}-vault-key.cred" 2>/dev/null; then',
+  '    chmod 0600 "/etc/credstore.encrypted/${SLUG}-vault-key.cred"',
+  '    for unit in "${SLUG}-run.service" "${SLUG}-poll.service" "${SLUG}-ui.service"; do',
+  '      install -d -m 0755 "/etc/systemd/system/${unit}.d"',
+  '      printf "[Service]\\nLoadCredentialEncrypted=liftoff-vault-key:/etc/credstore.encrypted/%s-vault-key.cred\\n" "${SLUG}" > "/etc/systemd/system/${unit}.d/credstore.conf"',
+  "    done",
+  '    CRED_OK="true"',
+  "  fi",
+  "fi",
+  'if [[ "${CRED_OK}" != "true" ]]; then',
+  '  RAM_DIR="/run/${SLUG}-vault"',
+  "  if getent group agent >/dev/null 2>&1; then",
+  '    install -d -m 0750 -o root -g agent "${RAM_DIR}"',
+  '    printf "%s\\n" "${KEY_HEX}" > "${RAM_DIR}/liftoff_vault_key"',
+  '    chown root:agent "${RAM_DIR}/liftoff_vault_key"',
+  '    chmod 0640 "${RAM_DIR}/liftoff_vault_key"',
+  "  else",
+  '    install -d -m 0700 "${RAM_DIR}"',
+  '    printf "%s\\n" "${KEY_HEX}" > "${RAM_DIR}/liftoff_vault_key"',
+  '    chmod 0600 "${RAM_DIR}/liftoff_vault_key"',
+  "  fi",
+  '  for unit in "${SLUG}-run.service" "${SLUG}-poll.service" "${SLUG}-ui.service"; do',
+  '    install -d -m 0755 "/etc/systemd/system/${unit}.d"',
+  '    printf "[Service]\\nEnvironment=\\"LIFTOFF_DOCKER_SECRETS_DIR=%s\\"\\n" "${RAM_DIR}" > "/etc/systemd/system/${unit}.d/credstore.conf"',
+  "  done",
+  "fi",
+  "systemctl daemon-reload >/dev/null 2>&1 || true",
+  'if systemctl is-active --quiet "${SLUG}-ui.service" 2>/dev/null; then',
+  '  systemctl restart "${SLUG}-ui.service" >/dev/null 2>&1 || true',
+  "fi",
+].join("\n");
+
+function assertSafeSshTarget(sshTarget: string): string {
+  const clean = sshTarget.trim();
+  if (!clean || clean.startsWith("-") || !/^[A-Za-z0-9._-]+(@[A-Za-z0-9._:-]+)?$/.test(clean)) {
+    throw new Error(`Invalid SSH target "${sshTarget}". Expected user@hostname-or-ip.`);
+  }
+  return clean;
+}
+
 /**
- * Syncs unlocked vault secrets directly into the chosen cloud platform's $0 native encrypted
+ * Syncs unlocked vault secrets directly into ANY supported cloud platform's $0 native encrypted
  * secret store (Cloudflare Wrangler KMS Secrets, AWS SSM Parameter Store Standard SecureString,
- * Google Secret Manager, Fly Secrets, Linux `systemd-creds`, or Docker `/run/secrets`) with
- * zero plaintext `.env` files created on disk or in remote containers.
+ * Google Secret Manager, Azure Key Vault / systemd-creds, DigitalOcean App Platform / Droplet
+ * systemd-creds, Linode/Hetzner/SSH systemd-creds, Fly Secrets, Docker `/run/secrets`, Render,
+ * and Railway) with zero plaintext `.env` files on disk and zero secrets in `ps`-visible argv.
  */
 export function syncVaultToCloudProvider(
   repoDir: string,
   cloudRaw: string,
-  opts?: VaultOptions & { dryRun?: boolean; sshTarget?: string },
+  opts?: CloudVaultSyncOptions,
 ): CloudSecretSyncPlan {
   const absRepo = path.resolve(repoDir);
   const cloud = normalizeCloudVaultTarget(cloudRaw);
   const slug = resolveAgentSlugForVault(absRepo);
   const dryRun = Boolean(opts?.dryRun);
+  const runExec = opts?.execRunner ?? defaultCloudSyncExecRunner;
   const secrets = loadUnlockedVaultSecrets(absRepo, opts);
   const keyNames = Object.keys(secrets).sort();
+
+  const cfgPath = path.join(absRepo, "agent.config.env");
+  const cfgMap = fs.existsSync(cfgPath)
+    ? parseSimpleEnvLines(fs.readFileSync(cfgPath, "utf8"))
+    : {};
+  const cfgVal = (k: string): string => (process.env[k] ?? cfgMap[k] ?? "").trim();
+
+  const azVaultName = (opts?.vaultName ?? cfgVal("AZURE_KEYVAULT_NAME")).trim();
+  const resolvedSshTarget = (opts?.sshTarget ?? cfgVal("DEPLOY_SSH_HOST")).trim();
+  const resolvedDoAppId = (opts?.doAppId ?? cfgVal("DO_APP_ID")).trim();
 
   const mechanisms: Record<CloudVaultTarget, { free: boolean; label: string; preview: string[] }> = {
     cloudflare: {
@@ -952,13 +1225,13 @@ export function syncVaultToCloudProvider(
     },
     aws: {
       free: true,
-      label: "AWS Systems Manager Parameter Store Standard SecureString (AWS KMS encrypted, $0.00/mo forever)",
+      label: "AWS Systems Manager Parameter Store Standard SecureString (AWS KMS encrypted over stdin, $0.00/mo forever)",
       preview: keyNames.length
         ? keyNames.map(
             (k) =>
-              `aws ssm put-parameter --name "/liftoff/${slug}/${k}" --type SecureString --tier Standard --overwrite`,
+              `aws ssm put-parameter --cli-input-json file:///dev/stdin # /liftoff/${slug}/${k} (SecureString)`,
           )
-        : [`aws ssm put-parameter --name "/liftoff/${slug}/<KEY>" --type SecureString --tier Standard --overwrite`],
+        : [`aws ssm put-parameter --cli-input-json file:///dev/stdin # /liftoff/${slug}/<KEY> (SecureString)`],
     },
     gcp: {
       free: true,
@@ -968,64 +1241,72 @@ export function syncVaultToCloudProvider(
         : [`gcloud secrets versions add "${slug}-<secret>" --data-file=-`],
     },
     azure: {
-      free: true,
-      label: "Ubuntu 24.04 systemd-creds TPM2/host-encrypted /etc/credstore.encrypted ($0.00/mo on Standard_B1s)",
-      preview: [
-        "systemd-creds encrypt --with-key=auto - /etc/credstore.encrypted/liftoff-vault-key.cred",
-      ],
+      free: !azVaultName,
+      label: azVaultName
+        ? `Azure Key Vault (${azVaultName}) over stdin + Managed Identity RAM tmpfs`
+        : "Ubuntu 24.04 systemd-creds TPM2/host-encrypted /etc/credstore.encrypted ($0.00/mo on Standard_B1s)",
+      preview: azVaultName
+        ? [`az keyvault secret set --vault-name ${azVaultName} --name ${slug}-<secret> --file /dev/stdin`]
+        : [
+            `ssh ${resolvedSshTarget || "azureuser@<vm-ip>"} 'sudo systemd-creds encrypt --name=liftoff-vault-key --with-key=auto - /etc/credstore.encrypted/${slug}-vault-key.cred'`,
+          ],
     },
     fly: {
       free: true,
-      label: "Fly.io Encrypted App Secrets Vault (fly secrets import over stdin, $0.00/mo)",
-      preview: ["fly secrets import < <vault-stdin>"],
+      label: "Fly.io Encrypted App Secrets Vault (flyctl secrets import over stdin, $0.00/mo)",
+      preview: ["flyctl secrets import < <vault-stdin>"],
     },
     digitalocean: {
       free: true,
-      label: "DigitalOcean App Platform SECRET envs or Droplet systemd-creds encrypted store ($0.00 secret storage)",
-      preview: [
-        "ssh <droplet> 'systemd-creds encrypt --with-key=auto - /etc/credstore.encrypted/liftoff-vault-key.cred'",
-      ],
+      label: resolvedDoAppId && !resolvedSshTarget
+        ? `DigitalOcean App Platform KMS SECRET env (${resolvedDoAppId}, $0.00 secret storage)`
+        : "DigitalOcean Droplet Ubuntu 24.04 systemd-creds encrypted credential store ($0.00 secret storage)",
+      preview: resolvedDoAppId && !resolvedSshTarget
+        ? [`doctl apps update ${resolvedDoAppId} --spec - # injects KMS SECRET LIFTOFF_VAULT_KEY`]
+        : [
+            `ssh ${resolvedSshTarget || "root@<droplet-ip>"} 'sudo systemd-creds encrypt --name=liftoff-vault-key --with-key=auto - /etc/credstore.encrypted/${slug}-vault-key.cred'`,
+          ],
     },
     linode: {
       free: true,
       label: "Linode Ubuntu 24.04 systemd-creds encrypted credential store ($0.00 secret storage)",
       preview: [
-        "ssh <linode> 'systemd-creds encrypt --with-key=auto - /etc/credstore.encrypted/liftoff-vault-key.cred'",
+        `ssh ${resolvedSshTarget || "root@<linode-ip>"} 'sudo systemd-creds encrypt --name=liftoff-vault-key --with-key=auto - /etc/credstore.encrypted/${slug}-vault-key.cred'`,
       ],
     },
     hetzner: {
       free: true,
       label: "Hetzner Ubuntu 24.04 systemd-creds encrypted credential store ($0.00 secret storage)",
       preview: [
-        "ssh <hetzner> 'systemd-creds encrypt --with-key=auto - /etc/credstore.encrypted/liftoff-vault-key.cred'",
+        `ssh ${resolvedSshTarget || "root@<hetzner-ip>"} 'sudo systemd-creds encrypt --name=liftoff-vault-key --with-key=auto - /etc/credstore.encrypted/${slug}-vault-key.cred'`,
       ],
     },
     ssh: {
       free: true,
       label: "Linux systemd-creds kernel ramfs ($CREDENTIALS_DIRECTORY, non-swappable, $0.00)",
       preview: [
-        `ssh ${opts?.sshTarget || "ubuntu@<vm-ip>"} 'sudo systemd-creds encrypt --with-key=auto - /etc/credstore.encrypted/liftoff-vault-key.cred'`,
+        `ssh ${resolvedSshTarget || "ubuntu@<vm-ip>"} 'sudo systemd-creds encrypt --name=liftoff-vault-key --with-key=auto - /etc/credstore.encrypted/${slug}-vault-key.cred'`,
       ],
     },
     docker: {
       free: true,
       label: "Docker Compose /run/secrets file mount + AES-256-GCM agent/secrets.vault.enc ($0.00)",
       preview: [
-        "Mount ~/.config/liftoff/keys/<slug>.key at /run/secrets/liftoff_vault_key:ro (zero .env files)",
+        "docker compose -f docker-compose.yml -f docker-compose.secrets.yml up -d # mounts /run/secrets/liftoff_vault_key:ro",
       ],
     },
     render: {
       free: true,
-      label: "Render Secret Environment Binding (LIFTOFF_VAULT_KEY unlocking agent/secrets.vault.enc, $0.00)",
+      label: "Render Encrypted Environment API over stdin (zero argv exposure, $0.00)",
       preview: [
-        "Set single LIFTOFF_VAULT_KEY secret in Render Dashboard; agent/secrets.vault.enc unlocks in memory",
+        "curl -fsSL -X PUT -K - https://api.render.com/v1/services/<RENDER_SERVICE_ID>/env-vars/<KEY>",
       ],
     },
     railway: {
       free: true,
-      label: "Railway Sealed Variables (LIFTOFF_VAULT_KEY unlocking agent/secrets.vault.enc, $0.00)",
+      label: "Railway Sealed Variables GraphQL v2 upsert over stdin (zero argv exposure, $0.00)",
       preview: [
-        "railway variables --set LIFTOFF_VAULT_KEY=<64-hex> (unlocks agent/secrets.vault.enc in memory)",
+        "curl -fsSL -X POST -K - https://backboard.railway.com/graphql/v2 # variableCollectionUpsert",
       ],
     },
   };
@@ -1044,6 +1325,34 @@ export function syncVaultToCloudProvider(
     };
   }
 
+  const sealOverSsh = (rawTarget: string): number => {
+    const safeTarget = assertSafeSshTarget(rawTarget);
+    const { masterKeyHex, envelopeJson } = preparePortableRawKeyVault(absRepo, secrets, opts);
+    const stdinPayload = `${masterKeyHex}\n${Buffer.from(envelopeJson, "utf8").toString("base64")}\n`;
+    const res = runExec(
+      "ssh",
+      [
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "--",
+        safeTarget,
+        "sudo",
+        "bash",
+        "-c",
+        REMOTE_SYSTEMD_CREDS_SEAL_SCRIPT,
+        "_",
+        slug,
+      ],
+      { cwd: absRepo, input: stdinPayload, timeout: 45_000 },
+    );
+    if (res.status !== 0) {
+      throw new Error(
+        `${cloud} SSH systemd-creds seal failed on ${safeTarget}: ${scrubSecrets(res.stderr || res.stdout || "unknown error")}`,
+      );
+    }
+    return keyNames.length;
+  };
+
   let syncedCount = 0;
   if (cloud === "cloudflare") {
     const wranglerArgs = ["--yes", "wrangler", "secret", "bulk"];
@@ -1051,10 +1360,9 @@ export function syncVaultToCloudProvider(
     if (fs.existsSync(containersToml)) {
       wranglerArgs.push("--config", containersToml);
     }
-    const res = spawnSync("npx", wranglerArgs, {
+    const res = runExec("npx", wranglerArgs, {
       cwd: absRepo,
       input: JSON.stringify(secrets),
-      encoding: "utf8",
       timeout: 45_000,
     });
     if (res.status !== 0) {
@@ -1064,25 +1372,25 @@ export function syncVaultToCloudProvider(
     }
     syncedCount = keyNames.length;
   } else if (cloud === "aws") {
+    const awsRegion = (opts?.awsRegion ?? cfgVal("AWS_REGION")) || cfgVal("S3_REGION");
     for (const k of keyNames) {
       const paramName = `/liftoff/${slug}/${k}`;
-      const res = spawnSync(
-        "aws",
-        [
-          "ssm",
-          "put-parameter",
-          "--name",
-          paramName,
-          "--value",
-          secrets[k]!,
-          "--type",
-          "SecureString",
-          "--tier",
-          "Standard",
-          "--overwrite",
-        ],
-        { encoding: "utf8", timeout: 20_000 },
-      );
+      const ssmArgs = ["ssm", "put-parameter", "--cli-input-json", "file:///dev/stdin"];
+      if (awsRegion && awsRegion !== "auto") {
+        ssmArgs.push("--region", awsRegion);
+      }
+      const stdinJson = JSON.stringify({
+        Name: paramName,
+        Value: secrets[k]!,
+        Type: "SecureString",
+        Tier: "Standard",
+        Overwrite: true,
+      });
+      const res = runExec("aws", ssmArgs, {
+        cwd: absRepo,
+        input: stdinJson,
+        timeout: 20_000,
+      });
       if (res.status !== 0) {
         throw new Error(
           `AWS SSM SecureString upload failed for ${k}: ${scrubSecrets(res.stderr || res.stdout || "")}`,
@@ -1091,50 +1399,340 @@ export function syncVaultToCloudProvider(
       syncedCount += 1;
     }
   } else if (cloud === "gcp") {
+    const projectId = (opts?.gcpProjectId ?? cfgVal("GCP_PROJECT_ID")).trim();
+    const validProj = projectId && projectId !== "your-gcp-project-id" ? projectId : "";
+    const projArgs = validProj ? [`--project=${validProj}`] : [];
+    const mappedPairs: string[] = [];
+
     for (const k of keyNames) {
       const secretId = `${slug}-${k.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-      spawnSync(
+      runExec(
         "gcloud",
-        ["secrets", "create", secretId, "--replication-policy=automatic", "--quiet"],
-        { encoding: "utf8", timeout: 15_000 },
+        ["secrets", "create", secretId, "--replication-policy=automatic", "--quiet", ...projArgs],
+        { cwd: absRepo, timeout: 15_000 },
       );
-      const addRes = spawnSync(
+      if (validProj) {
+        runExec(
+          "gcloud",
+          [
+            "secrets",
+            "add-iam-policy-binding",
+            secretId,
+            `--project=${validProj}`,
+            `--member=serviceAccount:${slug}-runner@${validProj}.iam.gserviceaccount.com`,
+            "--role=roles/secretmanager.secretAccessor",
+            "--quiet",
+          ],
+          { cwd: absRepo, timeout: 15_000 },
+        );
+      }
+      const addRes = runExec(
         "gcloud",
-        ["secrets", "versions", "add", secretId, "--data-file=-", "--quiet"],
-        { input: secrets[k]!, encoding: "utf8", timeout: 20_000 },
+        ["secrets", "versions", "add", secretId, "--data-file=-", "--quiet", ...projArgs],
+        { cwd: absRepo, input: secrets[k]!, timeout: 20_000 },
       );
       if (addRes.status !== 0) {
         throw new Error(
           `GCP Secret Manager upload failed for ${k}: ${scrubSecrets(addRes.stderr || addRes.stdout || "")}`,
         );
       }
+      mappedPairs.push(`${k}:${secretId}`);
       syncedCount += 1;
+    }
+
+    if (fs.existsSync(cfgPath) && mappedPairs.length > 0) {
+      const existing = (cfgMap.GCP_RUNTIME_SECRETS ?? "")
+        .split(/\s+/)
+        .filter(Boolean)
+        .filter((pair) => !mappedPairs.some((mp) => pair.startsWith(`${mp.split(":")[0]}:`)));
+      upsertConfigKeyInRepo(absRepo, "GCP_RUNTIME_SECRETS", [...existing, ...mappedPairs].join(" "));
+    }
+  } else if (cloud === "azure") {
+    if (azVaultName) {
+      const azPairs: string[] = [];
+      for (const k of keyNames) {
+        const secName = `${slug}-${k.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`.replace(/^-+|-+$/g, "").slice(0, 127);
+        const res = runExec(
+          "az",
+          [
+            "keyvault",
+            "secret",
+            "set",
+            "--vault-name",
+            azVaultName,
+            "--name",
+            secName,
+            "--file",
+            "/dev/stdin",
+            "--output",
+            "none",
+          ],
+          { cwd: absRepo, input: secrets[k]!, timeout: 25_000 },
+        );
+        if (res.status !== 0) {
+          throw new Error(
+            `Azure Key Vault upload failed for ${k}: ${scrubSecrets(res.stderr || res.stdout || "")}`,
+          );
+        }
+        azPairs.push(`${k}:${secName}`);
+        syncedCount += 1;
+      }
+      if (fs.existsSync(cfgPath)) {
+        upsertConfigKeyInRepo(absRepo, "AZURE_KEYVAULT_NAME", azVaultName);
+        const existing = (cfgMap.AZURE_RUNTIME_SECRETS ?? "")
+          .split(/\s+/)
+          .filter(Boolean)
+          .filter((pair) => !azPairs.some((ap) => pair.startsWith(`${ap.split(":")[0]}:`)));
+        upsertConfigKeyInRepo(absRepo, "AZURE_RUNTIME_SECRETS", [...existing, ...azPairs].join(" "));
+      }
+    } else {
+      let sshTarget = resolvedSshTarget;
+      if (!sshTarget) {
+        const rg = cfgVal("AZURE_RESOURCE_GROUP");
+        if (rg) {
+          const ipRes = runExec(
+            "az",
+            [
+              "vm",
+              "show",
+              "--show-details",
+              "--resource-group",
+              rg,
+              "--name",
+              `${slug}-runner`,
+              "--query",
+              "publicIps",
+              "--output",
+              "tsv",
+            ],
+            { cwd: absRepo, timeout: 15_000 },
+          );
+          const ip = ipRes.stdout.trim();
+          if (ipRes.status === 0 && ip) {
+            sshTarget = `azureuser@${ip}`;
+          }
+        }
+      }
+      if (!sshTarget) {
+        throw new Error(
+          "Azure secret sync requires DEPLOY_SSH_HOST (--target azureuser@<vm-ip>), AZURE_RESOURCE_GROUP, or AZURE_KEYVAULT_NAME (--vault-name <kv>).",
+        );
+      }
+      syncedCount = sealOverSsh(sshTarget);
     }
   } else if (cloud === "fly") {
     const kvBody = keyNames.map((k) => `${k}=${secrets[k]!.replace(/\r?\n/g, "")}`).join("\n");
-    const res = spawnSync("fly", ["secrets", "import"], {
-      cwd: absRepo,
-      input: kvBody,
-      encoding: "utf8",
-      timeout: 30_000,
-    });
+    const flyApp = (opts?.flyApp ?? cfgVal("FLY_APP")) || readFlyAppFromToml(absRepo) || "";
+    const flyArgs = ["secrets", "import", ...(flyApp ? ["--app", flyApp] : [])];
+    let res = runExec("flyctl", flyArgs, { cwd: absRepo, input: kvBody, timeout: 30_000 });
+    if (res.status !== 0 && /ENOENT|not found/i.test(res.stderr)) {
+      res = runExec("fly", flyArgs, { cwd: absRepo, input: kvBody, timeout: 30_000 });
+    }
     if (res.status !== 0) {
       throw new Error(
         `Fly secrets import failed: ${scrubSecrets(res.stderr || res.stdout || "")}`,
       );
     }
     syncedCount = keyNames.length;
-  } else {
-    return {
-      cloud,
-      agentSlug: slug,
-      freeForever: spec.free,
-      mechanism: spec.label,
-      keyNames,
-      commandsPreview: spec.preview,
-      executed: false,
-      syncedCount: 0,
-    };
+  } else if (cloud === "digitalocean") {
+    if (resolvedSshTarget) {
+      syncedCount = sealOverSsh(resolvedSshTarget);
+    } else if (resolvedDoAppId) {
+      const { masterKeyHex, envelopeJson } = preparePortableRawKeyVault(absRepo, secrets, opts);
+      const vaultPath = resolveVaultFilePath(absRepo);
+      if (!fs.existsSync(vaultPath)) {
+        fs.mkdirSync(path.dirname(vaultPath), { recursive: true });
+        fs.writeFileSync(vaultPath, envelopeJson, { encoding: "utf8", mode: 0o600 });
+      }
+      const specRes = runExec(
+        "doctl",
+        ["apps", "spec", "get", resolvedDoAppId, "--format", "json"],
+        { cwd: absRepo, timeout: 20_000 },
+      );
+      if (specRes.status !== 0 || !specRes.stdout.trim()) {
+        throw new Error(
+          `DigitalOcean App Platform spec lookup failed: ${scrubSecrets(specRes.stderr || specRes.stdout || "")}`,
+        );
+      }
+      const appSpec = JSON.parse(specRes.stdout) as {
+        envs?: Array<Record<string, unknown>>;
+      };
+      const envs = Array.isArray(appSpec.envs) ? appSpec.envs.filter((e) => e.key !== "LIFTOFF_VAULT_KEY") : [];
+      envs.push({
+        key: "LIFTOFF_VAULT_KEY",
+        value: masterKeyHex,
+        scope: "RUN_AND_BUILD_TIME",
+        type: "SECRET",
+      });
+      appSpec.envs = envs;
+      const updRes = runExec(
+        "doctl",
+        ["apps", "update", resolvedDoAppId, "--spec", "-"],
+        { cwd: absRepo, input: JSON.stringify(appSpec), timeout: 30_000 },
+      );
+      if (updRes.status !== 0) {
+        throw new Error(
+          `DigitalOcean App Platform secret update failed: ${scrubSecrets(updRes.stderr || updRes.stdout || "")}`,
+        );
+      }
+      syncedCount = keyNames.length;
+    } else {
+      throw new Error(
+        "DigitalOcean secret sync requires DEPLOY_SSH_HOST (--target root@<droplet-ip>) or DO_APP_ID for App Platform.",
+      );
+    }
+  } else if (cloud === "linode" || cloud === "hetzner" || cloud === "ssh") {
+    if (!resolvedSshTarget) {
+      throw new Error(
+        `${cloud} secret sync requires --target <user@server-ip> or DEPLOY_SSH_HOST in agent.config.env.`,
+      );
+    }
+    syncedCount = sealOverSsh(resolvedSshTarget);
+  } else if (cloud === "docker") {
+    const { masterKeyHex, envelopeJson } = preparePortableRawKeyVault(absRepo, secrets, opts);
+    const vaultPath = resolveVaultFilePath(absRepo);
+    if (!fs.existsSync(vaultPath)) {
+      fs.mkdirSync(path.dirname(vaultPath), { recursive: true });
+      fs.writeFileSync(vaultPath, envelopeJson, { encoding: "utf8", mode: 0o600 });
+    }
+    const dockerSecDir = path.join(resolveOutsideRepoKeyDir(opts), "docker-secrets", slug);
+    fs.mkdirSync(dockerSecDir, { recursive: true, mode: 0o700 });
+    const dockerKeyFile = path.join(dockerSecDir, "liftoff_vault_key");
+    fs.writeFileSync(dockerKeyFile, `${masterKeyHex}\n`, { encoding: "utf8", mode: 0o600 });
+    try {
+      fs.chmodSync(dockerSecDir, 0o700);
+      fs.chmodSync(dockerKeyFile, 0o600);
+    } catch {
+      // Windows fallback
+    }
+    const composeSecretsPath = path.join(absRepo, "docker-compose.secrets.yml");
+    const normalizedKeyPath = dockerKeyFile.replace(/\\/g, "/");
+    const composeContent = [
+      "# Auto-generated by `liftoff vault sync -c docker` (zero plaintext .env files)",
+      "services:",
+      "  liftoff:",
+      "    secrets:",
+      "      - liftoff_vault_key",
+      "    volumes:",
+      "      - ./agent/secrets.vault.enc:/app/agent/secrets.vault.enc:ro",
+      "secrets:",
+      "  liftoff_vault_key:",
+      `    file: "${normalizedKeyPath}"`,
+      "",
+    ].join("\n");
+    fs.writeFileSync(composeSecretsPath, composeContent, { encoding: "utf8", mode: 0o600 });
+    syncedCount = keyNames.length;
+  } else if (cloud === "render") {
+    const renderApiKey = (
+      opts?.renderApiKey ??
+      secrets.RENDER_API_KEY ??
+      cfgVal("RENDER_API_KEY")
+    ).trim();
+    const renderServiceId = (opts?.renderServiceId ?? cfgVal("RENDER_SERVICE_ID")).trim();
+    if (!renderApiKey || !renderServiceId) {
+      throw new Error(
+        "Render secret sync requires RENDER_SERVICE_ID in agent.config.env and RENDER_API_KEY (via 'liftoff vault set RENDER_API_KEY <key>').",
+      );
+    }
+    if (!/^[A-Za-z0-9_-]+$/.test(renderServiceId)) {
+      throw new Error(`Invalid RENDER_SERVICE_ID "${renderServiceId}".`);
+    }
+    registerRuntimeSecrets([renderApiKey]);
+    for (const k of keyNames) {
+      if (k === "RENDER_API_KEY") continue;
+      const endpoint = `https://api.render.com/v1/services/${renderServiceId}/env-vars/${encodeURIComponent(k)}`;
+      const bodyJson = JSON.stringify({ value: secrets[k]! });
+      const curlCfg = [
+        `header = "Authorization: Bearer ${escapeCurlQuoted(renderApiKey)}"`,
+        'header = "Accept: application/json"',
+        'header = "Content-Type: application/json"',
+        `data-raw = "${escapeCurlQuoted(bodyJson)}"`,
+      ].join("\n");
+      const res = runExec("curl", ["-fsSL", "-X", "PUT", "-K", "-", endpoint], {
+        cwd: absRepo,
+        input: curlCfg,
+        timeout: 20_000,
+      });
+      if (res.status !== 0) {
+        throw new Error(
+          `Render secret sync failed for ${k}: ${scrubSecrets(res.stderr || res.stdout || "")}`,
+        );
+      }
+      syncedCount += 1;
+    }
+    if (syncedCount === 0 && keyNames.includes("RENDER_API_KEY")) {
+      syncedCount = 1;
+    }
+  } else if (cloud === "railway") {
+    const linked = readRailwayLinkedConfig(absRepo);
+    const rwToken = (
+      opts?.railwayToken ??
+      secrets.RAILWAY_TOKEN ??
+      secrets.RAILWAY_API_TOKEN ??
+      cfgVal("RAILWAY_TOKEN") ??
+      cfgVal("RAILWAY_API_TOKEN") ??
+      linked.token ??
+      ""
+    ).trim();
+    const rwProject = (
+      opts?.railwayProjectId ??
+      cfgVal("RAILWAY_PROJECT_ID") ??
+      linked.projectId ??
+      ""
+    ).trim();
+    const rwEnv = (
+      opts?.railwayEnvironmentId ??
+      cfgVal("RAILWAY_ENVIRONMENT_ID") ??
+      linked.environmentId ??
+      ""
+    ).trim();
+    const rwService = (
+      opts?.railwayServiceId ??
+      cfgVal("RAILWAY_SERVICE_ID") ??
+      linked.serviceId ??
+      ""
+    ).trim();
+
+    if (!rwToken || !rwProject || !rwEnv) {
+      throw new Error(
+        "Railway secret sync requires either 'railway login && railway link' (~/.railway/config.json) or RAILWAY_TOKEN + RAILWAY_PROJECT_ID + RAILWAY_ENVIRONMENT_ID.",
+      );
+    }
+    registerRuntimeSecrets([rwToken]);
+    const varsToPush: Record<string, string> = {};
+    for (const k of keyNames) {
+      if (k === "RAILWAY_TOKEN" || k === "RAILWAY_API_TOKEN") continue;
+      varsToPush[k] = secrets[k]!;
+    }
+    const gqlPayload = JSON.stringify({
+      query:
+        "mutation UpsertLiftOffSecrets($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }",
+      variables: {
+        input: {
+          projectId: rwProject,
+          environmentId: rwEnv,
+          ...(rwService ? { serviceId: rwService } : {}),
+          variables: varsToPush,
+        },
+      },
+    });
+    const curlCfg = [
+      `header = "Authorization: Bearer ${escapeCurlQuoted(rwToken)}"`,
+      'header = "Accept: application/json"',
+      'header = "Content-Type: application/json"',
+      `data-raw = "${escapeCurlQuoted(gqlPayload)}"`,
+    ].join("\n");
+    const res = runExec(
+      "curl",
+      ["-fsSL", "-X", "POST", "-K", "-", "https://backboard.railway.com/graphql/v2"],
+      { cwd: absRepo, input: curlCfg, timeout: 25_000 },
+    );
+    if (res.status !== 0 || /"errors"\s*:/.test(res.stdout)) {
+      throw new Error(
+        `Railway secret sync failed: ${scrubSecrets(res.stderr || res.stdout || "")}`,
+      );
+    }
+    syncedCount = keyNames.length;
   }
 
   return {

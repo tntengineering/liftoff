@@ -17,7 +17,7 @@ Audit static configuration, file modes, and SQLite hash chains with `liftoff sec
 ```bash
 liftoff security-audit
 liftoff vault migrate --shred             # Encrypts & shreds plaintext .env / .secrets.env into AES-256-GCM vault
-liftoff vault sync -c cloudflare          # Syncs secrets to $0 Cloudflare KMS, AWS SSM, GCP Secret Manager, or Fly
+liftoff vault sync                        # Auto-detects active cloud (or pass -c cloudflare|aws|gcp|azure|do|linode|hetzner|fly|ssh|docker|render|railway)
 liftoff verify-live                       # Live self-probe across SQLite WAL, /mcp 401, CSRF 403 & SSRF blocks
 liftoff verify-live --json                # Machine-readable verification report for CI / post-deploy gates
 
@@ -87,12 +87,15 @@ When `liftoff deploy -c <cloud> --model <tag>` installs Ollama on a cloud VM, `d
 LiftOff eliminates plaintext `.env` files across laptops, serverless containers, and VMs at `$0.00/mo`:
 
 - **Local laptops (`macOS`, `Linux`, `Windows`):** `liftoff vault set <KEY> <VALUE>` encrypts secrets into `agent/secrets.vault.enc` (`liftoff.vault.v1` authenticated AES-256-GCM with AAD-bound key names), storing the 256-bit master key in **macOS Keychain** (`security`), **Linux Secret Service** (`secret-tool`), or an outside-repo `0600` keyfile (`~/.config/liftoff/keys/<slug>.key`). `liftoff vault migrate --shred` encrypts any existing `.env` or `.secrets.env` and overwrites + unlinks the plaintext files.
-- **Multi-cloud $0 secret stores (`liftoff vault sync -c <cloud>`):**
-  - **Cloudflare (`-c cloudflare`):** Pushes directly into Cloudflare KMS Encrypted Worker/Container Secrets (`npx wrangler secret bulk` over `stdin`, `$0.00/mo`), never writing secrets into `wrangler.toml` `[vars]`.
-  - **AWS (`-c aws`):** Stores secrets in **AWS SSM Parameter Store `Standard` `SecureString`** (`$0.00/mo` forever, KMS-encrypted).
-  - **Google Cloud (`-c gcp`):** Stores secrets in **Google Secret Manager** (`$0.00/mo` free tier) and mounts them into `/run/<slug>/agent.env` (`tmpfs` in RAM, wiped via `trap cleanup EXIT`).
-  - **Azure, Hetzner, DigitalOcean, Linode & SSH Linux VMs:** Supports **Ubuntu 24.04 `systemd-creds`** (`/etc/credstore.encrypted/` -> non-swappable kernel `ramfs` `$CREDENTIALS_DIRECTORY`, `$0.00/mo`).
-  - **Fly.io, Render, Railway & Docker:** Supports `fly secrets import`, `/run/secrets/` file mounts, or a single `LIFTOFF_VAULT_KEY` unlocking `agent/secrets.vault.enc` in memory.
+- **Any-cloud $0 live secret provisioning (`liftoff vault sync` / `liftoff vault set <KEY> --sync`):** All 12 cloud targets receive secrets strictly over `stdin` (zero secret values in `ps`-visible CLI arguments and zero `.env` files on disk):
+  - **Cloudflare (`-c cloudflare`):** Pipes secrets into Cloudflare KMS Encrypted Worker/Container Secrets (`npx wrangler secret bulk` over `stdin`, `$0.00/mo`), never writing secrets into `wrangler.toml` `[vars]`.
+  - **AWS (`-c aws`):** Pipes JSON over `stdin` (`--cli-input-json file:///dev/stdin`) into **AWS SSM Parameter Store `Standard` `SecureString`** (`$0.00/mo` forever, KMS-encrypted) and mounts decrypted keys into `/run/<slug>/agent.env` (`tmpfs` in RAM) during runs.
+  - **Google Cloud (`-c gcp`):** Stores secrets in **Google Secret Manager** (`$0.00/mo` free tier), binds `${slug}-runner` IAM access, updates `GCP_RUNTIME_SECRETS`, and mounts them into `/run/<slug>/agent.env` (`tmpfs` in RAM, wiped via `trap cleanup EXIT`).
+  - **Microsoft Azure (`-c azure`):** Seals secrets onto `$0.00/mo` Ubuntu 24.04 `Standard_B1s` VMs via **`systemd-creds`** (`LoadCredentialEncrypted=`), or uploads over `stdin` into **Azure Key Vault** (`--vault-name <kv>`) retrieved via VM Managed Identity.
+  - **DigitalOcean (`-c digitalocean`):** Seals Droplets via Ubuntu 24.04 **`systemd-creds`** over SSH `stdin`, or updates App Platform **`SECRET`** KMS bindings via `doctl apps update --spec -` (`DO_APP_ID`).
+  - **Linode (`-c linode`), Hetzner (`-c hetzner`) & Oracle / SSH Linux VMs (`-c ssh`):** Streams `agent/secrets.vault.enc` (`0640 root:agent`) and seals the 256-bit key into `/etc/credstore.encrypted/<slug>-vault-key.cred` (`systemd-creds --with-key=auto` -> non-swappable kernel `ramfs` `$CREDENTIALS_DIRECTORY`, `$0.00/mo`).
+  - **Fly.io (`-c fly`):** Pipes secrets over `stdin` into `flyctl secrets import` (`$0.00/mo` encrypted app vault).
+  - **Docker (`-c docker`), Render (`-c render`) & Railway (`-c railway`):** Generates an outside-repo `0600` key mounted at `/run/secrets/liftoff_vault_key:ro` (`docker-compose.secrets.yml`), or syncs encrypted service variables to Render REST API and Railway GraphQL v2 via `curl -K -` over `stdin`.
 
 ### 10. End-to-end single-use HMAC `/reauth` links
 
