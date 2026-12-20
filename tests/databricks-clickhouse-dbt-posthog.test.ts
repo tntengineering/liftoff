@@ -13,7 +13,7 @@ import {
   loadConnectorsConfig,
 } from "../src/agent/connectors.ts";
 import { buildSubscriptionSafeEnv } from "../src/cli-runner/executor.ts";
-import { detectConnectorsFromCode } from "../src/onboarding/artifact-replicator.ts";
+import { inferConnectorsFromArtifactCode } from "../src/onboarding/artifact-replicator.ts";
 
 describe("Zero-dependency Databricks, ClickHouse, dbt, and PostHog connectors", () => {
   it("executes read-only Databricks Unity Catalog SQL with 1 GiB byte_limit and blocks mutating SQL", async () => {
@@ -253,7 +253,7 @@ describe("Zero-dependency Databricks, ClickHouse, dbt, and PostHog connectors", 
       const mcpInstalled = enableMcpPreset(tmpRepo, wsDir, "posthog");
       assert.ok(fs.readFileSync(mcpInstalled.mcpJsonPath, "utf8").includes("https://mcp.posthog.com/mcp"));
 
-      const hints = detectConnectorsFromCode(
+      const hints = inferConnectorsFromArtifactCode(
         "const u = 'https://dbc-1.cloud.databricks.com'; const ch = 'clickhouse.cloud'; const d = 'getdbt.com'; const p = 'posthog.com';",
       );
       const hintIds = new Set(hints.map((h) => h.id));
