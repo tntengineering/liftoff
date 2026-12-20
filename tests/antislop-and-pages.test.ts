@@ -329,7 +329,6 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="copy-webai-reuse-btn"'), "Hero Web AI tab must include Copy prompt button");
     assert.ok(landingAstro.includes('id="readiness-section"'), "Landing page must include 4-pillar operational readiness split");
     assert.ok(landingAstro.includes('id="sec-tab-skills"'), "Security dock must include Skill Scanner tab");
-    assert.ok(llmsFullTxt.includes("liftoff skills"), "llms-full.txt must document liftoff skills");
     assert.ok(landingAstro.includes('id="wm-ember-canvas"'), "Footer wordmark must include subtle hover micro-pixel canvas");
     assert.ok(landingAstro.includes('id="open-cost-modal-btn"'), "Deploy section must include button to open cost modal");
     assert.ok(landingAstro.includes("initIsometricDropdowns"), "All selects on page must render bespoke isometric glimmer dropdowns");
@@ -444,6 +443,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(llmsFullTxt.includes("liftoff migrate-host"), "llms-full.txt must document liftoff migrate-host");
     assert.ok(llmsFullTxt.includes("liftoff replay"), "llms-full.txt must document liftoff replay");
     assert.ok(llmsFullTxt.includes("liftoff roi"), "llms-full.txt must document liftoff roi");
+    assert.ok(llmsFullTxt.includes("liftoff skills"), "llms-full.txt must document liftoff skills");
 
     // R1: Math-verified outer website background (#page-ambient-bg), Hero Browser Window (#hero-browser-window),
     // E2B-inspired scroll runway (#iso-scroll-runway), and interactive outlined footer wordmark (#footer-wordmark)
