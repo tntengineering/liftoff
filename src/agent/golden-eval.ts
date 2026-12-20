@@ -453,7 +453,9 @@ function evaluateSignalHeuristically(
       priority = "low";
     } else if (/\b(?:always\s+escalate|always\s+flag|critical|urgent|immediately|page)\b/i.test(ruleLine)) {
       actionRequired = true;
-      priority = /\bcritical|urgent|p1\b/i.test(ruleLine) ? "critical" : "high";
+      if (priority !== "critical") {
+        priority = /\bcritical|urgent|p1\b/i.test(ruleLine) ? "critical" : "high";
+      }
     }
   }
 
