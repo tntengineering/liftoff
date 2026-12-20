@@ -5548,11 +5548,19 @@ try {
         justify-content: space-between;
         gap: 10px;
       }
+      .calc-model-toggle,
+      .calc-model-toggle:hover,
+      .calc-model-toggle:active {
+        transform: none;
+        font-weight: 600;
+      }
       .calc-model-toggle[aria-pressed="true"] {
         background: var(--ink);
         border-color: var(--ink);
         color: var(--surface-cell);
-        font-weight: 700;
+      }
+      .cost-modal .deploy-pane .cmd-surface {
+        min-height: 112px;
       }
       .calc-addon-hint {
         font-family: var(--font-mono);
