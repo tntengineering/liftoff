@@ -552,18 +552,21 @@ jobs:
               await page.hover('#cb-source-select-menu .iso-dd-option[data-value="snowflake"]');
               await page.waitForTimeout(140);
               const ddOptionAudit = await page.$eval('#cb-source-select-menu .iso-dd-option[data-value="snowflake"]', (opt) => {
+                const menu = document.getElementById("cb-source-select-menu");
+                const menuScrollbarGutter = menu ? menu.offsetWidth - menu.clientWidth - 2 : 99;
                 const sub = opt.querySelector(".iso-dd-sub")?.textContent?.trim() || "";
                 const hasTwinkle = Boolean(opt.querySelector("canvas.twinkle-hover-canvas"));
                 const liftEl = opt.querySelector(".iso-dd-art svg .iso-dd-lift");
                 const animName = liftEl ? getComputedStyle(liftEl).animationName : "";
-                return { sub, hasTwinkle, animName };
+                return { sub, hasTwinkle, animName, menuScrollbarGutter };
               });
               if (
                 ddOptionAudit.sub !== "read-only" ||
                 !ddOptionAudit.hasTwinkle ||
-                !ddOptionAudit.animName.includes("iso-dd-hover-float")
+                !ddOptionAudit.animName.includes("iso-dd-hover-float") ||
+                ddOptionAudit.menuScrollbarGutter > 0
               ) {
-                throw new Error(`Isometric dropdown option hover/glimmer/icon-anim audit failed: ${JSON.stringify(ddOptionAudit)}`);
+                throw new Error(`Isometric dropdown option hover/glimmer/scrollbar audit failed: ${JSON.stringify(ddOptionAudit)}`);
               }
               await page.click('#cb-source-select-menu .iso-dd-option[data-value="snowflake"]');
               await page.click("#cb-model-select-trigger");

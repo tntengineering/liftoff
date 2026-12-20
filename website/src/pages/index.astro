@@ -986,6 +986,7 @@ try {
     </script>
     <style>
       :root {
+        color-scheme: light;
         --surface: #F8F8F6;
         --surface-cell: #FFFFFF;
         --surface-low: #EFEFEC;
@@ -1023,6 +1024,7 @@ try {
       }
 
       [data-theme="dark"] {
+        color-scheme: dark;
         --surface: #0E0E0E;
         --surface-cell: #161616;
         --surface-low: #202020;
@@ -5196,7 +5198,7 @@ try {
         min-height: 58px;
         padding: 10px 14px;
         border-radius: 2px;
-        border: 1px solid var(--outline-strong);
+        border: 1px solid var(--outline);
         background: var(--surface);
         color: var(--ink);
         display: flex;
@@ -5211,11 +5213,11 @@ try {
       }
       :global(.iso-dd-trigger:hover),
       :global(.iso-dd-trigger[aria-expanded="true"]) {
-        border-color: var(--ink);
-        background: var(--surface-low);
+        border-color: color-mix(in srgb, var(--outline-strong) 40%, var(--outline));
+        background: color-mix(in srgb, var(--surface-low) 55%, var(--surface));
       }
       :global(.iso-dd-trigger:focus-visible) {
-        outline: 2px solid var(--primary);
+        outline: 1.5px solid var(--outline-strong);
         outline-offset: 2px;
       }
       :global(.iso-dd-copy) {
@@ -5284,15 +5286,22 @@ try {
         left: 0;
         width: 100%;
         min-width: 100%;
-        max-height: 376px;
+        max-height: 384px;
         overflow-y: auto;
         overflow-x: hidden;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
         z-index: 95;
         background: var(--surface);
-        border: 1px solid var(--outline-strong);
+        border: 1px solid var(--outline);
         border-radius: 2px;
         padding: 0;
         margin: 0;
+      }
+      :global(.iso-dd-menu::-webkit-scrollbar) {
+        display: none;
+        width: 0;
+        height: 0;
       }
       :global(.iso-dd-menu[hidden]) {
         display: none !important;
@@ -5354,10 +5363,10 @@ try {
         outline: none;
       }
       :global(.iso-dd-option:focus-visible) {
-        box-shadow: inset 0 0 0 1.5px var(--primary);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--outline-strong) 65%, var(--outline));
       }
       :global(.iso-dd-option[aria-selected="true"]) {
-        background: color-mix(in srgb, var(--primary) 10%, var(--surface-low));
+        background: var(--surface-cell);
       }
       :global(.iso-dd-option[aria-selected="true"] .iso-dd-title) {
         font-weight: 600;
@@ -12167,7 +12176,7 @@ liftoff brain migrate ./my-brain</pre>
             }
 
             const ctrl = { trigger, menu, field, optBtns };
-            function openThisDropdown() {
+            function openThisDropdown(focusOption) {
               if (openController && openController !== ctrl) {
                 closeOpenDropdown(false);
               }
@@ -12175,22 +12184,24 @@ liftoff brain migrate ./my-brain</pre>
               menu.hidden = false;
               trigger.setAttribute("aria-expanded", "true");
               if (field) field.setAttribute("data-dd-open", "true");
-              const selectedBtn = optBtns.find((b) => b.getAttribute("aria-selected") === "true") || optBtns[0];
-              if (selectedBtn) selectedBtn.focus();
+              if (focusOption) {
+                const selectedBtn = optBtns.find((b) => b.getAttribute("aria-selected") === "true") || optBtns[0];
+                if (selectedBtn) selectedBtn.focus();
+              }
             }
 
             trigger.addEventListener("click", () => {
               if (openController === ctrl) {
                 closeOpenDropdown(false);
               } else {
-                openThisDropdown();
+                openThisDropdown(false);
               }
             });
 
             trigger.addEventListener("keydown", (e) => {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
-                openThisDropdown();
+                openThisDropdown(true);
               } else if (e.key === "Escape" && openController === ctrl) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -12202,7 +12213,7 @@ liftoff brain migrate ./my-brain</pre>
               labelEl.addEventListener("click", (e) => {
                 e.preventDefault();
                 trigger.focus();
-                openThisDropdown();
+                openThisDropdown(false);
               });
             }
 
