@@ -566,6 +566,18 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
       },
     },
   },
+  synter: {
+    id: "synter",
+    label: "Synter Cross-Channel Paid Media & Ad-Ops MCP (synterai.com / synter.dev, 43+ Ad Networks)",
+    requiredEnvVars: ["SYNTER_API_KEY"],
+    mcpConfig: {
+      command: "npx",
+      args: ["-y", "@synterai/mcp-server@latest", "--read-only"],
+      env: {
+        SYNTER_API_KEY: "${SYNTER_API_KEY}",
+      },
+    },
+  },
   bigquery: {
     id: "bigquery",
     label: "Google BigQuery Read-Only Warehouse MCP (maximumBytesBilled Guard)",
@@ -2432,8 +2444,19 @@ export function addConnectorPreset(
     };
   }
 
-  if (opts?.mcp || clean === "notion" || clean === "gdrive" || clean === "stripe" || clean === "grok" || clean === "muse") {
-    const { mcpJsonPath, preset } = enableMcpPreset(repoDir, workspaceDir, clean);
+  if (
+    opts?.mcp ||
+    clean === "notion" ||
+    clean === "gdrive" ||
+    clean === "stripe" ||
+    clean === "grok" ||
+    clean === "muse" ||
+    clean === "synter" ||
+    clean === "synterai" ||
+    clean === "synter-ads"
+  ) {
+    const presetKey = clean === "synterai" || clean === "synter-ads" ? "synter" : clean;
+    const { mcpJsonPath, preset } = enableMcpPreset(repoDir, workspaceDir, presetKey);
     return {
       mode: "mcp",
       provider: preset.id,

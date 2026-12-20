@@ -369,6 +369,10 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="recipes-section"'), "Landing page must highlight Starter Recipes");
     assert.ok(landingAstro.includes('id="recipe-tile-grid"'), "Landing page must use balanced 11-tile recipe grid");
     assert.ok(landingAstro.includes('id: "portal-browser-ops"'), "Landing page starterRecipes must include portal-browser-ops");
+    assert.ok(landingAstro.includes('id: "synter-cross-channel-ads"'), "Landing page starterRecipes must include synter-cross-channel-ads");
+    assert.ok(landingAstro.includes('id="bp-book-setup-link"'), "Blueprints section must offer selective TNT Growth setup call link");
+    assert.ok(landingAstro.includes('id="closer-book-setup-link"'), "Closer section must offer selective architecture review call link");
+    assert.ok(landingAstro.includes("https://tntgrowth.com/schedule-a-call/"), "Selective concierge links must point to TNT Growth schedule-a-call");
     assert.ok(readme.includes('href="#computer-use-agents"'), "README top anchor bar must link to #computer-use-agents");
     assert.ok(readme.includes('<a id="computer-use-agents"></a>'), "README must include #computer-use-agents section");
     assert.ok(readme.includes('href="#shareable-blueprints"'), "README top anchor bar must link to #shareable-blueprints");
@@ -608,7 +612,11 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(connectorsArrayMatch, "Landing page must define connectors array for #connector-grid");
     const connectorsBlock = connectorsArrayMatch[1]!;
     const connectorCount = (connectorsBlock.match(/\bcategory:\s*"/g) ?? []).length;
-    assert.equal(connectorCount, 46, "Expected 46 connectors (2 two-col featured + 44 single-col = 12 flush 4-col rows)");
+    assert.equal(connectorCount, 50, "Expected 50 connectors (2 two-col featured + 48 single-col = 13 flush 4-col rows)");
+    assert.ok(connectorsBlock.includes('name: "Synter Ad-Ops MCP"'));
+    assert.ok(connectorsBlock.includes('name: "LinkedIn & Microsoft Ads"'));
+    assert.ok(connectorsBlock.includes('name: "TikTok & Reddit Ads"'));
+    assert.ok(connectorsBlock.includes('name: "Stripe & Billing MCP"'));
     assert.ok(connectorsBlock.includes('name: "Langfuse"'));
     assert.ok(connectorsBlock.includes('name: "Arize Phoenix"'));
     assert.ok(connectorsBlock.includes('name: "OpenTelemetry OTLP"'));

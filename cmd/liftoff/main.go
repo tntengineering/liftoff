@@ -1604,7 +1604,7 @@ func main() {
 			return
 		}
 
-		if provider == "sync-local" || *useMcp {
+		if provider == "sync-local" || provider == "synter" || provider == "synterai" || provider == "synter-ads" || *useMcp {
 			wsDir := filepath.Join(cwd, "agent", "workspace")
 			_ = os.MkdirAll(wsDir, 0o755)
 			mcpPath := filepath.Join(wsDir, ".mcp.json")
@@ -1616,7 +1616,13 @@ func main() {
 			if servers == nil {
 				servers = map[string]any{}
 			}
-			if provider != "sync-local" {
+			if provider == "synter" || provider == "synterai" || provider == "synter-ads" {
+				servers["synter"] = map[string]any{
+					"command": "npx",
+					"args":    []string{"-y", "@synterai/mcp-server@latest", "--read-only"},
+					"env":     map[string]string{"SYNTER_API_KEY": "${SYNTER_API_KEY}"},
+				}
+			} else if provider != "sync-local" {
 				servers[provider] = map[string]any{
 					"command": "npx",
 					"args":    []string{"-y", "@modelcontextprotocol/server-" + provider},
@@ -1849,7 +1855,7 @@ func main() {
 
 	case "recipes":
 		recipes := []string{
-			"ad-spend-guard", "call-lead-scorer", "landing-page-qa", "creative-search-audit",
+			"ad-spend-guard", "synter-cross-channel-ads", "call-lead-scorer", "landing-page-qa", "creative-search-audit",
 			"inbox-vip", "lead-router", "sla-watchdog", "web-competitor", "revenue-health", "pr-incident-triage", "portal-browser-ops",
 		}
 		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "recipes": recipes}, "", "  ")

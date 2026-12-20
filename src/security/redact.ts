@@ -40,8 +40,8 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; regex: RegExp }> = [
     regex: /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/g,
   },
   {
-    name: "ClickUp / Linear personal key",
-    regex: /\b(?:pk_\d+_[A-Za-z0-9]{24,}|lin_api_[A-Za-z0-9]{28,})\b/g,
+    name: "ClickUp / Linear / Synter API key",
+    regex: /\b(?:pk_\d+_[A-Za-z0-9]{24,}|lin_api_[A-Za-z0-9]{28,}|syn_[A-Za-z0-9_-]{16,})\b/g,
   },
   {
     name: "AWS Access Key ID",

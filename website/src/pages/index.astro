@@ -575,6 +575,42 @@ const connectors: Array<{
     cmd: "liftoff eval run && liftoff context-slim preview",
     search: "golden eval regression suite context slimmer fts5 scoped memory bm25 rubric test",
   },
+  {
+    name: "Synter Ad-Ops MCP",
+    category: "mcp",
+    icon: "ad-metrics",
+    mode: "43+ ad platforms ($0 read)",
+    prompt: "Connect Synter MCP (synterai.com / synter.dev) in read-only mode across my ad accounts and stage draft-first budget shifts in Slack.",
+    cmd: "liftoff connect synter",
+    search: "synter synterai synter.dev mcp.synterai.com paid media ad ops attribution markov shapley roas cac",
+  },
+  {
+    name: "LinkedIn & Microsoft Ads",
+    category: "inbound",
+    icon: "ad-metrics",
+    mode: "B2B search & social CAC",
+    prompt: "Audit LinkedIn Ads and Microsoft Ads marginal CAC via Synter MCP and stage cross-network search-term syncs for approval.",
+    cmd: "liftoff recipes apply synter-cross-channel-ads",
+    search: "linkedin ads microsoft bing ads b2b paid search synter cac roas",
+  },
+  {
+    name: "TikTok & Reddit Ads",
+    category: "inbound",
+    icon: "swarm-fanout",
+    mode: "social ROAS & Shapley",
+    prompt: "Track TikTok, Reddit, and X paid social creative fatigue and multi-touch attribution without self-attributed double counting.",
+    cmd: "liftoff connect synter",
+    search: "tiktok ads reddit ads x twitter snapchat pinterest social attribution synter",
+  },
+  {
+    name: "Stripe & Billing MCP",
+    category: "mcp",
+    icon: "crm-graph",
+    mode: "failed charges & MRR",
+    prompt: "Connect read-only Stripe MCP to monitor failed subscription renewals, dunning cohorts, and net MRR anomalies.",
+    cmd: "liftoff connect stripe",
+    search: "stripe billing subscriptions mrr dunning failed charges payments mcp",
+  },
 ];
 
 const starterRecipes = [
@@ -633,6 +669,20 @@ const starterRecipes = [
     findings: [
       { label: "$640 wasted on 'login' & 'careers' queries (0 conv -> stage negatives)", owner: "@paid-search", urgent: true },
       { label: "Meta Video Hook #4 CTR down 41% WoW (frequency 4.8)", owner: "@creative", urgent: true },
+    ],
+  },
+  {
+    id: "synter-cross-channel-ads",
+    cat: "marketing",
+    badge: "SYNTER AD-OPS",
+    title: "Synter Cross-Channel Ad Ops",
+    schedule: "every 4h",
+    channel: "Synter MCP (43+ Ad Networks) -> Reply-to-Approve",
+    blurb: "Audit marginal CAC and Shapley attribution across 43+ ad platforms and stage draft budget shifts.",
+    prompt: "Install @tntgrowth/liftoff, connect Synter MCP, start from Synter Cross-Channel Ad Ops, and show a read-only preview.",
+    findings: [
+      { label: "LinkedIn Retargeting marginal CAC $412 (+48% -> stage $350/d shift to Reddit & Search)", owner: "@paid-media", urgent: true },
+      { label: "TikTok & Meta Shapley attribution aligned (3.6x blended ROAS, 0% double-count)", owner: "none", urgent: false },
     ],
   },
   {
@@ -1347,6 +1397,7 @@ try {
         gap: 4px;
       }
       .beta-release-pill {
+        display: none;
         padding: 2px 6px;
         border-radius: 2px;
         border: 1px solid var(--outline);
@@ -1357,6 +1408,12 @@ try {
         font-weight: 500;
         line-height: 1.2;
         white-space: nowrap;
+      }
+      @media (min-width: 480px) {
+        .beta-release-pill {
+          display: inline-flex;
+          align-items: center;
+        }
       }
       .gh-star-svg {
         color: var(--accent-text);
@@ -5082,7 +5139,10 @@ try {
           grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 20px;
         }
-        .recipe-tile-grid[data-count="11"] .recipe-pick-btn[data-featured-span="2"] {
+        .recipe-tile-grid[data-count="5"] {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .recipe-tile-grid[data-count="5"] .recipe-pick-btn[data-featured-span="2"] {
           grid-column: span 2;
         }
         .recipe-tile-grid[data-count="4"] {
@@ -5167,7 +5227,7 @@ try {
         max-width: 26ch;
       }
       @media (min-width: 1080px) {
-        .recipe-tile-grid[data-count="11"] .recipe-pick-btn[data-featured-span="2"] .recipe-pick-title {
+        .recipe-tile-grid[data-count="5"] .recipe-pick-btn[data-featured-span="2"] .recipe-pick-title {
           font-size: 1.16rem;
           max-width: 34ch;
         }
@@ -5180,7 +5240,7 @@ try {
         padding-right: 54px;
       }
       @media (min-width: 1080px) {
-        .recipe-tile-grid[data-count="11"] .recipe-pick-btn[data-featured-span="2"] .recipe-pick-blurb {
+        .recipe-tile-grid[data-count="5"] .recipe-pick-btn[data-featured-span="2"] .recipe-pick-blurb {
           max-width: 44ch;
           padding-right: 96px;
         }
@@ -5201,7 +5261,7 @@ try {
           transform 260ms var(--ease-ui-out);
       }
       @media (min-width: 1080px) {
-        .recipe-tile-grid[data-count="11"] .recipe-pick-btn[data-featured-span="2"] .recipe-iso-art {
+        .recipe-tile-grid[data-count="5"] .recipe-pick-btn[data-featured-span="2"] .recipe-iso-art {
           width: 136px;
           height: 108px;
           right: 16px;
@@ -6060,6 +6120,30 @@ try {
         align-items: center;
         justify-content: space-between;
         gap: 12px;
+      }
+      .bp-concierge-row {
+        margin-top: 16px;
+        padding: 12px 16px;
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 18px;
+        font-size: 0.9rem;
+        color: var(--ink-muted);
+      }
+      .closer-concierge-note {
+        margin: 14px 0 0;
+        font-size: 0.88rem;
+        line-height: 1.5;
+        color: var(--ink-muted);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
       }
       .bp-insp-title-wrap {
         display: flex;
@@ -7522,15 +7606,15 @@ https://&lt;your-cloud-host&gt;/mcp
         </p>
 
         <div class="recipe-filter-bar" role="group" aria-label="Recipe category">
-          <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="all" aria-selected="true">All (11)</button>
-          <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="marketing" aria-selected="false">Marketing &amp; Paid Ads (4)</button>
+          <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="all" aria-selected="true">All (12)</button>
+          <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="marketing" aria-selected="false">Marketing &amp; Paid Ads (5)</button>
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="revenue" aria-selected="false">Revenue &amp; Inbox (3)</button>
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="ops" aria-selected="false">Support, Portals &amp; Engineering (4)</button>
           <button type="button" class="tab-btn recipe-cat-btn" id="recipe-custom-tab-btn" data-recipe-cat="custom" aria-selected="false">Build your own</button>
         </div>
 
         <div class="recipe-frame">
-          <div class="recipe-tile-grid" id="recipe-tile-grid" role="tablist" aria-label="Starter recipes" data-count="11">
+          <div class="recipe-tile-grid" id="recipe-tile-grid" role="tablist" aria-label="Starter recipes" data-count="12">
             {
               starterRecipes.map((r, idx) => (
                 <button
@@ -7681,6 +7765,18 @@ https://&lt;your-cloud-host&gt;/mcp
                       </g>
                     </svg>
                   )}
+                  {r.id === "synter-cross-channel-ads" && (
+                    <svg class="recipe-iso-art" viewBox="0 0 120 96" width="108" height="86" aria-hidden="true">
+                      <polygon points="62,56 112,76 74,92 24,72" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="30,42 46,49 30,56 14,49" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.25" />
+                      <polygon points="60,24 76,31 60,38 44,31" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.25" />
+                      <g class="iso-float">
+                        <polygon class="iso-accent-fill" points="88,36 108,45 88,54 68,45" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.35" />
+                      </g>
+                      <polyline class="iso-stream" points="46,49 68,45" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="3 3" />
+                      <polyline class="iso-stream" points="60,38 76,43" fill="none" stroke="currentColor" stroke-width="1.3" />
+                    </svg>
+                  )}
                 </button>
               ))
             }
@@ -7697,6 +7793,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <option value="dbt" data-title="dbt Semantic Layer" data-sub="governed metrics &amp; freshness" data-icon="dbt">dbt Semantic Layer &amp; Freshness</option>
                 <option value="posthog" data-title="PostHog HogQL" data-sub="funnels &amp; official MCP" data-icon="posthog">PostHog (HogQL + MCP)</option>
                 <option value="ads" data-title="Google &amp; Meta Ads" data-sub="spend and ROAS" data-icon="ads">Google &amp; Meta Ads</option>
+                <option value="synter" data-title="Synter Ad-Ops MCP" data-sub="43+ ad networks ($0 read)" data-icon="ads">Synter Ad-Ops MCP (43+ networks)</option>
                 <option value="slack-clickup" data-title="Slack + ClickUp / Linear" data-sub="messages and tasks" data-icon="slack-clickup">Slack + ClickUp / Linear</option>
                 <option value="hubspot" data-title="HubSpot / Salesforce" data-sub="CRM pipeline" data-icon="hubspot">HubSpot / Salesforce CRM</option>
                 <option value="inbox" data-title="Gmail / Microsoft 365" data-sub="inbox" data-icon="inbox">Gmail / Microsoft 365 Inbox</option>
@@ -9451,6 +9548,17 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
           </div>
         </div>
+
+        <div class="bp-concierge-row" id="bp-tnt-concierge">
+          <span>Prefer a turnkey rollout inside your cloud without touching IAM or OAuth apps?</span>
+          <a
+            class="inline-doc-link"
+            id="bp-book-setup-link"
+            href="https://tntgrowth.com/schedule-a-call/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Book a 15-min blueprint setup call with TNT Growth</a>
+        </div>
       </section>
 
       <!-- Band 8: Clean 3-Slab Isometric Stack & Segmented Step View -->
@@ -10327,6 +10435,16 @@ https://&lt;your-cloud-host&gt;/mcp
                 Download starter .liftoff.json
               </a>
             </div>
+            <p class="closer-concierge-note">
+              <span>Running a growth team and want hands-off setup?</span>
+              <a
+                class="inline-doc-link"
+                id="closer-book-setup-link"
+                href="https://tntgrowth.com/schedule-a-call/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >Schedule an architecture &amp; rollout review</a>
+            </p>
           </div>
 
           <div class="closer-cmd-cell">
@@ -10427,7 +10545,7 @@ https://&lt;your-cloud-host&gt;/mcp
         }
       </div>
       <p class="trademark-disclaimer" id="trademark-disclaimer">
-        All third-party product names, logos, and brands (including AWS, AWS Kiro, Amazon Bedrock, Amazon Ergo, Microsoft Azure, Microsoft Teams, GitHub, GitHub Copilot, Google Cloud, Google BigQuery, Google Antigravity, Google Ads, Google Analytics, Gmail, Google Gemini, Snowflake, Databricks, ClickHouse, dbt Labs, PostHog, Oracle Cloud, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Render, Docker, Anthropic Claude, OpenAI, Perplexity, xAI Grok, Meta, Cognition Devin, Factory Droid, Prime Intellect, Alibaba Qwen, PostgreSQL, MySQL, SQLite, Turso, Slack, ClickUp, HubSpot, Linear, Atlassian Jira, Zendesk, ServiceNow, Qdrant, MongoDB, Redis, Z.ai GLM, Moonshot Kimi, Nous Research Hermes, CopilotKit OpenBot, and OpenClaw) are property of their respective owners and are used strictly under nominative fair use to identify supported integrations, models, and migration targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
+        All third-party product names, logos, and brands (including AWS, AWS Kiro, Amazon Bedrock, Amazon Ergo, Microsoft Azure, Microsoft Ads, Microsoft Teams, GitHub, GitHub Copilot, Google Cloud, Google BigQuery, Google Antigravity, Google Ads, Google Analytics, Gmail, Google Gemini, Synter, LinkedIn, TikTok, Reddit, Stripe, Snowflake, Databricks, ClickHouse, dbt Labs, PostHog, Oracle Cloud, DigitalOcean, Cloudflare, Akamai/Linode, Fly.io, Hetzner, Railway, Render, Docker, Anthropic Claude, OpenAI, Perplexity, xAI Grok, Meta, Cognition Devin, Factory Droid, Prime Intellect, Alibaba Qwen, PostgreSQL, MySQL, SQLite, Turso, Slack, ClickUp, HubSpot, Linear, Atlassian Jira, Zendesk, ServiceNow, Qdrant, MongoDB, Redis, Z.ai GLM, Moonshot Kimi, Nous Research Hermes, CopilotKit OpenBot, and OpenClaw) are property of their respective owners and are used strictly under nominative fair use to identify supported integrations, models, and migration targets. LiftOff is an independent open-source project and is not affiliated with or endorsed by these providers.
       </p>
     </footer>
 
@@ -11626,6 +11744,14 @@ https://&lt;your-cloud-host&gt;/mcp
             findings: [
               { label: "Incremental @cursor SQL poll under 1 GiB maximumBytesBilled cap", owner: "analytics", urgent: false },
               { label: "ROAS & spend anomaly staged for approval before budget change", owner: "growth", urgent: true },
+            ],
+          },
+          synter: {
+            label: "Synter Ad-Ops MCP",
+            connect: "synter",
+            findings: [
+              { label: "LinkedIn vs Reddit/Search marginal CAC divergence flagged via Synter MCP", owner: "paid-media", urgent: true },
+              { label: "Draft-first cross-channel budget shift staged for Slack approval", owner: "growth", urgent: true },
             ],
           },
           snowflake: {

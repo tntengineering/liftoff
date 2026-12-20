@@ -531,7 +531,16 @@ fn main() {
                 );
                 let _ = fs::write(&mcp_path, mcp_content);
 
-                let agent_dir = Path::new("agent");
+                if provider == "synter" || provider == "synterai" || provider == "synter-ads" {
+                let ws_dir = Path::new("agent").join("workspace");
+                let _ = fs::create_dir_all(&ws_dir);
+                let mcp_path = ws_dir.join(".mcp.json");
+                let mcp_doc = "{\n  \"mcpServers\": {\n    \"synter\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"@synterai/mcp-server@latest\", \"--read-only\"],\n      \"env\": {\n        \"SYNTER_API_KEY\": \"${SYNTER_API_KEY}\"\n      }\n    }\n  }\n}\n";
+                let _ = fs::write(&mcp_path, mcp_doc);
+                println!("Updated MCP config in: {}", mcp_path.display());
+                return;
+            }
+            let agent_dir = Path::new("agent");
                 let _ = fs::create_dir_all(agent_dir);
                 let conn_path = agent_dir.join("connectors.json");
                 let safe_target = json_escape(&target);
@@ -574,6 +583,15 @@ fn main() {
                     eprintln!("{err}");
                     process::exit(1);
                 }
+            }
+            if provider == "synter" || provider == "synterai" || provider == "synter-ads" {
+                let ws_dir = Path::new("agent").join("workspace");
+                let _ = fs::create_dir_all(&ws_dir);
+                let mcp_path = ws_dir.join(".mcp.json");
+                let mcp_doc = "{\n  \"mcpServers\": {\n    \"synter\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"@synterai/mcp-server@latest\", \"--read-only\"],\n      \"env\": {\n        \"SYNTER_API_KEY\": \"${SYNTER_API_KEY}\"\n      }\n    }\n  }\n}\n";
+                let _ = fs::write(&mcp_path, mcp_doc);
+                println!("Updated MCP config in: {}", mcp_path.display());
+                return;
             }
             let agent_dir = Path::new("agent");
             let _ = fs::create_dir_all(agent_dir);
@@ -752,7 +770,7 @@ fn main() {
             println!("{{\n  \"status\": \"ok\",\n  \"artifactPath\": \"{}\"\n}}", dest.display());
         }
         "recipes" => {
-            println!("{{\n  \"runtime\": \"rust\",\n  \"recipes\": [\"ad-spend-guard\", \"call-lead-scorer\", \"landing-page-qa\", \"creative-search-audit\", \"inbox-vip\", \"lead-router\", \"sla-watchdog\", \"web-competitor\", \"revenue-health\", \"pr-incident-triage\", \"portal-browser-ops\"]\n}}");
+            println!("{{\n  \"runtime\": \"rust\",\n  \"recipes\": [\"ad-spend-guard\", \"synter-cross-channel-ads\", \"call-lead-scorer\", \"landing-page-qa\", \"creative-search-audit\", \"inbox-vip\", \"lead-router\", \"sla-watchdog\", \"web-competitor\", \"revenue-health\", \"pr-incident-triage\", \"portal-browser-ops\"]\n}}");
         }
         "persistence" => {
             let sub = args.get(1).map(|s| s.trim().to_ascii_lowercase()).unwrap_or_else(|| "list".to_string());

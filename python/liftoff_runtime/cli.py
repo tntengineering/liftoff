@@ -537,13 +537,19 @@ def configure_connector_py(repo_dir: pathlib.Path, provider: str, target: str, u
         conn_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         return conn_path
 
-    if provider in {"sync-local", "import-local"} or use_mcp:
+    if provider in {"sync-local", "import-local", "synter", "synterai", "synter-ads"} or use_mcp:
         ws_dir = agent_dir / "workspace"
         ws_dir.mkdir(parents=True, exist_ok=True)
         mcp_path = ws_dir / ".mcp.json"
         mcp_doc = json.loads(mcp_path.read_text(encoding="utf-8")) if mcp_path.exists() else {"mcpServers": {}}
         mcp_doc.setdefault("mcpServers", {})
-        if provider not in {"sync-local", "import-local"}:
+        if provider in {"synter", "synterai", "synter-ads"}:
+            mcp_doc["mcpServers"]["synter"] = {
+                "command": "npx",
+                "args": ["-y", "@synterai/mcp-server@latest", "--read-only"],
+                "env": {"SYNTER_API_KEY": "${SYNTER_API_KEY}"},
+            }
+        elif provider not in {"sync-local", "import-local"}:
             mcp_doc["mcpServers"][provider] = {"command": "npx", "args": ["-y", f"@modelcontextprotocol/server-{provider}"]}
         mcp_path.write_text(json.dumps(mcp_doc, indent=2) + "\n", encoding="utf-8")
         return mcp_path
@@ -2153,6 +2159,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "revenue-health",
             "pr-incident-triage",
             "portal-browser-ops",
+            "synter-cross-channel-ads",
         ]
         print(json.dumps({"runtime": "python", "recipes": recipes}, indent=2))
         return 0

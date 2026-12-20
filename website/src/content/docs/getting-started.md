@@ -59,13 +59,14 @@ Once installed, manage everything conversationally or with slash commands:
 
 ## 1-click Starter Recipes & Practice Preview Card
 
-Not sure what rubric or connectors to start with? Pick one of 11 built-in plain-English Starter Recipes across marketing, revenue, support, engineering, and no-API web portals (`ad-spend-guard`, `call-lead-scorer`, `landing-page-qa`, `creative-search-audit`, `inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, `pr-incident-triage`, or `portal-browser-ops`) and inspect a 100% read-only **Practice Preview Card** before turning on a 24/7 schedule:
+Not sure what rubric or connectors to start with? Pick one of 12 built-in plain-English Starter Recipes across marketing, cross-channel ad-ops, revenue, support, engineering, and no-API web portals (`ad-spend-guard`, `synter-cross-channel-ads`, `call-lead-scorer`, `landing-page-qa`, `creative-search-audit`, `inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, `pr-incident-triage`, or `portal-browser-ops`) and inspect a 100% read-only **Practice Preview Card** before turning on a 24/7 schedule:
 
 ```bash
-# Browse all 11 plain-English Starter Recipes:
+# Browse all 12 plain-English Starter Recipes:
 liftoff recipes
 
 # Apply a recipe and inspect tomorrow's sample digest + $0.00/mo cost preview:
+liftoff recipes apply synter-cross-channel-ads
 liftoff recipes apply portal-browser-ops
 liftoff preview
 ```

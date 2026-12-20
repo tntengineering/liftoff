@@ -528,13 +528,18 @@ jobs:
               }
               await page.click('.recipe-cat-btn[data-recipe-cat="marketing"]');
               const mktCount = await page.$$eval(".recipe-pick-btn:not([hidden])", (els) => els.length);
-              if (mktCount !== 4) {
-                throw new Error(`Expected 4 visible marketing starter recipes, got ${mktCount}`);
+              if (mktCount !== 5) {
+                throw new Error(`Expected 5 visible marketing starter recipes, got ${mktCount}`);
               }
               await page.click('.recipe-cat-btn[data-recipe-cat="all"]');
               const isoSvgCount = await page.$$eval(".recipe-pick-btn .recipe-iso-art", (els) => els.length);
-              if (isoSvgCount !== 11) {
-                throw new Error(`Expected 11 bespoke .recipe-iso-art SVGs across starter recipe cards, got ${isoSvgCount}`);
+              if (isoSvgCount !== 12) {
+                throw new Error(`Expected 12 bespoke .recipe-iso-art SVGs across starter recipe cards, got ${isoSvgCount}`);
+              }
+              await page.click('.recipe-pick-btn[data-recipe-id="synter-cross-channel-ads"]');
+              const synterRecipeTitle = await page.textContent("#recipe-active-title");
+              if (!synterRecipeTitle?.includes("Synter Cross-Channel Ad Ops")) {
+                throw new Error(`Expected clicking synter-cross-channel-ads recipe to update preview title, got ${synterRecipeTitle}`);
               }
               await page.click('.recipe-pick-btn[data-recipe-id="portal-browser-ops"]');
               const portalRecipeTitle = await page.textContent("#recipe-active-title");
@@ -751,8 +756,8 @@ jobs:
                 };
               });
               if (
-                ledgerCardAudit.count !== 46 ||
-                ledgerCardAudit.isoCount < 46 ||
+                ledgerCardAudit.count !== 50 ||
+                ledgerCardAudit.isoCount < 50 ||
                 ledgerCardAudit.brandLogoCount < 25 ||
                 ledgerCardAudit.minH < 104 ||
                 ledgerCardAudit.padTop < 22 ||

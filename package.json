@@ -8,17 +8,17 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/tntengineering/liftoff.git"
+    "url": "git+https://github.com/tntengineering/liftoff.git"
   },
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
   },
   "bin": {
-    "liftoff": "./bin/liftoff.mjs",
-    "tnt-liftoff": "./bin/liftoff.mjs",
-    "subscription-agent-starter": "./bin/liftoff.mjs",
-    "agent-starter": "./bin/liftoff.mjs"
+    "liftoff": "bin/liftoff.mjs",
+    "tnt-liftoff": "bin/liftoff.mjs",
+    "subscription-agent-starter": "bin/liftoff.mjs",
+    "agent-starter": "bin/liftoff.mjs"
   },
   "keywords": [
     "liftoff",

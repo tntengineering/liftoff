@@ -25,7 +25,8 @@ export type StarterRecipeId =
   | "web-competitor"
   | "revenue-health"
   | "pr-incident-triage"
-  | "portal-browser-ops";
+  | "portal-browser-ops"
+  | "synter-cross-channel-ads";
 
 export type StarterRecipeCategory = "marketing" | "revenue" | "ops";
 
@@ -928,6 +929,82 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
             timestamp: "2026-12-18T12:02:00Z",
             author: "xvfb-chromium-observer",
             text: "Routine monthly statement matches baseline contract rate; no portal changes.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "synter-cross-channel-ads",
+    category: "marketing",
+    title: "Synter Cross-Channel Ad Ops",
+    tagline:
+      "Audits 43+ ad platforms via Synter MCP (Google, Meta, LinkedIn, TikTok, Reddit, Amazon DSP) and stages draft-first budget shifts.",
+    plainEnglishWhatItDoes:
+      "Connects Synter's $0 read-only MCP across Google Ads, Meta, LinkedIn, TikTok, Reddit, X, and Microsoft Ads, spots cross-channel marginal CAC drift and Shapley attribution gaps, and stages draft-first budget reallocations in Slack for 1-reply approval.",
+    defaultAgentName: "Synter Cross-Channel Ad Ops",
+    scheduleInput: "every 4 hours",
+    mode: "hybrid",
+    uiEnabled: true,
+    actionQueueEnabled: true,
+    rubricMarkdown: [
+      "# Synter Cross-Channel Ad Ops & Attribution Rubric",
+      "",
+      "- Flag ad networks or campaigns where marginal CAC exceeds target by >25% or Shapley/Markov attribution diverges from platform-reported ROAS as `high` priority (`action_required = true`).",
+      "- Stage all cross-network budget reallocations, campaign clones, and negative-keyword updates in Draft/Paused status for human Reply-to-Approve.",
+      "- Log steady multi-channel campaigns within marginal CAC guardrails as `low` priority (`action_required = false`).",
+    ].join("\n"),
+    connectors: {
+      useSampleSignalsWhenEmpty: true,
+      mcpServers: ["synter"],
+      sources: [
+        {
+          id: "synter-ad-ops-feed",
+          type: "inbound-webhook",
+          enabled: true,
+          webhookSourceId: "synter-ads",
+        },
+      ],
+      notifications: [
+        {
+          id: "synter-slack-approval",
+          type: "slack-webhook",
+          enabled: true,
+          webhookEnvVar: "SLACK_WEBHOOK_URL",
+          onlyWhenActionRequired: true,
+        },
+      ],
+    },
+    sampleSignals: [
+      {
+        id: "syn-501",
+        title: "LinkedIn Retargeting marginal CAC $412 (+48% vs target); Reddit & Exact Search at $138 CAC",
+        source: "synter",
+        status: "reallocation_staged",
+        updatedAt: "2026-12-20T14:00:00Z",
+        ownerHint: "@paid-media",
+        evidence: [
+          {
+            id: "ev-syn-501",
+            timestamp: "2026-12-20T14:00:00Z",
+            author: "synter-mcp-attribution",
+            text: "Urgent cross-channel CAC spike on LinkedIn; staged draft $350/day shift to Reddit high-intent and Microsoft Exact Search.",
+          },
+        ],
+      },
+      {
+        id: "syn-502",
+        title: "TikTok & Meta Shapley attribution aligned (3.6x blended ROAS across 14d window)",
+        source: "synter",
+        status: "healthy",
+        updatedAt: "2026-12-20T14:05:00Z",
+        ownerHint: "none",
+        evidence: [
+          {
+            id: "ev-syn-502",
+            timestamp: "2026-12-20T14:05:00Z",
+            author: "synter-mcp-attribution",
+            text: "Routine multi-touch check: CAPI events and GTM Synter pixel firing cleanly with 0% double-count drift.",
           },
         ],
       },
