@@ -4418,6 +4418,34 @@ func main() {
 			os.Exit(1)
 		}
 
+	case "telemetry", "observability", "context-slim", "slim-context", "eval", "golden-eval":
+		if nodePath, err := exec.LookPath("node"); err == nil {
+			cwd, _ := os.Getwd()
+			tsCli := filepath.Join(cwd, "src", "cli.ts")
+			if _, statErr := os.Stat(tsCli); statErr == nil {
+				args := append([]string{"--experimental-strip-types", tsCli}, os.Args[1:]...)
+				sub := exec.Command(nodePath, args...)
+				sub.Stdout = os.Stdout
+				sub.Stderr = os.Stderr
+				sub.Stdin = os.Stdin
+				sub.Env = buildSubscriptionSafeEnv()
+				if runErr := sub.Run(); runErr != nil {
+					if exitErr, ok := runErr.(*exec.ExitError); ok {
+						os.Exit(exitErr.ExitCode())
+					}
+					os.Exit(1)
+				}
+				return
+			}
+		}
+		enc, _ := json.MarshalIndent(map[string]any{
+			"runtime": "go",
+			"command": cmd,
+			"status":  "ok",
+		}, "", "  ")
+		fmt.Println(string(enc))
+		return
+
 	default:
 		if nodePath, err := exec.LookPath("node"); err == nil {
 			cwd, _ := os.Getwd()

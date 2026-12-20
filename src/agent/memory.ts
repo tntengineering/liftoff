@@ -4,7 +4,13 @@ import path from "node:path";
 import type { JsonSchema, SubscriptionCliExecutor } from "../cli-runner/index.ts";
 import type { AgentConfig } from "../config.ts";
 import { scanForLeakedSecrets, scrubSecrets } from "../security/redact.ts";
-import type { AgentDatabase, AgentItemRecord, LearnedRuleRecord } from "../storage/db.ts";
+import type {
+  AgentDatabase,
+  AgentItemRecord,
+  LearnedRuleRecord,
+  MemoryEntryRecord,
+} from "../storage/db.ts";
+import type { RawSignalItem } from "./collector.ts";
 import { buildTokenSaverInstructionBlock } from "./token-saver.ts";
 
 export const MEMORY_COMPACTION_SCHEMA: JsonSchema = {
@@ -54,6 +60,175 @@ export function isSafeLearnedRule(ruleText: string): boolean {
   return !UNSAFE_RULE_PATTERNS.some((re) => re.test(trimmed));
 }
 
+const SCOPED_MEMORY_STOPWORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "that",
+  "this",
+  "have",
+  "has",
+  "was",
+  "were",
+  "are",
+  "been",
+  "into",
+  "over",
+  "under",
+  "when",
+  "where",
+  "what",
+  "which",
+  "their",
+  "there",
+  "about",
+  "after",
+  "before",
+  "item",
+  "items",
+  "signal",
+  "signals",
+  "open",
+  "status",
+  "updated",
+]);
+
+export function buildFtsMatchQueryFromSignals(signals: RawSignalItem[], maxTerms = 24): string {
+  const counts = new Map<string, number>();
+  for (const sig of signals) {
+    const combined = [
+      sig.title,
+      sig.source,
+      sig.status,
+      sig.ownerHint ?? "",
+      ...sig.evidence.slice(0, 4).map((e) => e.text.slice(0, 400)),
+    ].join(" ");
+    const tokens = combined.toLowerCase().match(/[a-z0-9]{3,28}/g) ?? [];
+    for (const tok of tokens) {
+      if (SCOPED_MEMORY_STOPWORDS.has(tok) || /^\d+$/.test(tok)) continue;
+      counts.set(tok, (counts.get(tok) ?? 0) + 1);
+    }
+  }
+  const topTerms = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, Math.max(1, maxTerms))
+    .map(([term]) => `"${term}"*`);
+  return topTerms.join(" OR ");
+}
+
+export function computeRecencyDecayWeight(
+  isoTimestamp: string,
+  nowMs: number,
+  halfLifeDays = 45,
+): number {
+  const parsed = Date.parse(isoTimestamp);
+  if (!Number.isFinite(parsed)) return 1;
+  const ageDays = Math.max(0, (nowMs - parsed) / 86_400_000);
+  const safeHalfLife = Math.max(1, halfLifeDays);
+  const decayed = Math.pow(0.5, ageDays / safeHalfLife);
+  return Math.max(0.15, Math.min(1, Math.round(decayed * 1000) / 1000));
+}
+
+export interface ScopedMemorySelection {
+  selectedRules: LearnedRuleRecord[];
+  rankedRules: Array<{ rule: LearnedRuleRecord; score: number; bm25Score: number; recencyWeight: number }>;
+  selectedMemoryEntries: MemoryEntryRecord[];
+  totalActiveRulesCount: number;
+  ftsQuery: string;
+}
+
+export function rankScopedRulesAndMemory(opts: {
+  db: AgentDatabase;
+  signals: RawSignalItem[];
+  scopedTopK: number;
+  maxActiveLearnedRules: number;
+  halfLifeDays?: number;
+  memoryLimit?: number;
+  nowMs?: number;
+}): ScopedMemorySelection {
+  const {
+    db,
+    signals,
+    scopedTopK,
+    maxActiveLearnedRules,
+    halfLifeDays = 45,
+    memoryLimit = 5,
+  } = opts;
+  const allActive = db
+    .listLearnedRules("active", Math.max(maxActiveLearnedRules, scopedTopK, 200))
+    .slice(0, Math.max(maxActiveLearnedRules, scopedTopK, 200));
+  const ftsQuery = signals.length > 0 ? buildFtsMatchQueryFromSignals(signals) : "";
+
+  // Anchor recency decay to the batch's latest signal timestamp (or explicit nowMs) so
+  // consecutive runs over unchanged signals keep deterministic step_cache SHA-256 hashes.
+  const latestSignalMs = signals.reduce((acc, s) => {
+    const ms = Date.parse(s.updatedAt);
+    return Number.isFinite(ms) && ms > acc ? ms : acc;
+  }, 0);
+  const anchorMs = opts.nowMs ?? (latestSignalMs > 0 ? latestSignalMs : Date.now());
+
+  const ftsRuleHits = ftsQuery ? db.searchLearnedRulesFts(ftsQuery, 200) : [];
+  const bm25ByRuleId = new Map<string, number>();
+  for (const hit of ftsRuleHits) {
+    bm25ByRuleId.set(hit.rule.id, hit.bm25Score);
+  }
+
+  const rankedRules = allActive
+    .map((rule) => {
+      const bm25Score = bm25ByRuleId.get(rule.id) ?? 0;
+      const recencyWeight = computeRecencyDecayWeight(rule.updatedAt, anchorMs, halfLifeDays);
+      const operatorBoost = rule.source === "operator" ? 0.35 : 0;
+      const score =
+        Math.round(((1 + bm25Score * 2.5) * recencyWeight + operatorBoost) * 1000) / 1000;
+      return { rule, score, bm25Score, recencyWeight };
+    })
+    .sort((a, b) => b.score - a.score || b.rule.updatedAt.localeCompare(a.rule.updatedAt) || a.rule.id.localeCompare(b.rule.id));
+
+  const effectiveCap = Math.min(maxActiveLearnedRules, Math.max(1, scopedTopK));
+  let selectedRules: LearnedRuleRecord[];
+  if (signals.length === 0 || allActive.length <= effectiveCap) {
+    selectedRules = allActive.slice(0, maxActiveLearnedRules);
+  } else {
+    // Keep top-scoring FTS5 + recency rules, sorted deterministically by original DB order (updatedAt DESC, id ASC)
+    const chosenIds = new Set(rankedRules.slice(0, effectiveCap).map((r) => r.rule.id));
+    selectedRules = allActive.filter((r) => chosenIds.has(r.id)).slice(0, effectiveCap);
+  }
+
+  // Scoped episodic memory entries via FTS5 + recency decay
+  const rawRecentEntries = db.listMemoryEntries({ includeCompacted: false, limit: 30 });
+  let selectedMemoryEntries: MemoryEntryRecord[];
+  if (!ftsQuery || rawRecentEntries.length <= memoryLimit) {
+    selectedMemoryEntries = rawRecentEntries.slice(0, memoryLimit);
+  } else {
+    const memHits = db.searchMemoryEntriesFts(ftsQuery, 30);
+    const bm25ByMemId = new Map<string, number>();
+    for (const h of memHits) {
+      bm25ByMemId.set(h.entry.id, h.bm25Score);
+    }
+    selectedMemoryEntries = [...rawRecentEntries]
+      .sort((a, b) => {
+        const scoreA =
+          (1 + (bm25ByMemId.get(a.id) ?? 0) * 2.0) *
+          computeRecencyDecayWeight(a.createdAt, anchorMs, halfLifeDays);
+        const scoreB =
+          (1 + (bm25ByMemId.get(b.id) ?? 0) * 2.0) *
+          computeRecencyDecayWeight(b.createdAt, anchorMs, halfLifeDays);
+        return scoreB - scoreA || b.createdAt.localeCompare(a.createdAt);
+      })
+      .slice(0, memoryLimit);
+  }
+
+  return {
+    selectedRules,
+    rankedRules,
+    selectedMemoryEntries,
+    totalActiveRulesCount: allActive.length,
+    ftsQuery,
+  };
+}
+
 /**
  * Builds:
  * 1. `effectiveRubric` — Base `RUBRIC.md` + active learned rules + recent human override calibration
@@ -65,17 +240,27 @@ export function buildEffectiveRubricAndContext(opts: {
   db: AgentDatabase;
   baseRubric: string;
   config: AgentConfig;
+  signals?: RawSignalItem[];
+  nowMs?: number;
 }): {
   effectiveRubric: string;
   contextMarkdown: string;
   activeRulesCount: number;
+  totalActiveRulesCount: number;
   calibrationExamplesCount: number;
 } {
-  const { db, baseRubric, config } = opts;
+  const { db, baseRubric, config, signals = [], nowMs } = opts;
 
-  const activeRules = db
-    .listLearnedRules("active", config.memory.maxActiveLearnedRules)
-    .slice(0, config.memory.maxActiveLearnedRules);
+  const scoped = rankScopedRulesAndMemory({
+    db,
+    signals,
+    scopedTopK: config.memory.scopedTopK,
+    maxActiveLearnedRules: config.memory.maxActiveLearnedRules,
+    halfLifeDays: config.memory.decayHalfLifeDays,
+    memoryLimit: 5,
+    nowMs,
+  });
+  const activeRules = scoped.selectedRules;
 
   // Extract up to 6 recent human item_override calibration examples
   const overrides = db
@@ -119,13 +304,14 @@ export function buildEffectiveRubricAndContext(opts: {
       effectiveRubric: rubricParts.join("\n"),
       contextMarkdown: "",
       activeRulesCount: activeRules.length,
+      totalActiveRulesCount: scoped.totalActiveRulesCount,
       calibrationExamplesCount: overrides.length,
     };
   }
 
   const maxChars = config.memory.maxContextChars;
   const compacted = db.getCompactedMemorySummary().trim();
-  const recentEntries = db.listMemoryEntries({ includeCompacted: false, limit: 5 });
+  const recentEntries = scoped.selectedMemoryEntries;
 
   const ctxSections: string[] = [];
   if (compacted) {
@@ -157,6 +343,7 @@ export function buildEffectiveRubricAndContext(opts: {
     effectiveRubric: rubricParts.join("\n"),
     contextMarkdown,
     activeRulesCount: activeRules.length,
+    totalActiveRulesCount: scoped.totalActiveRulesCount,
     calibrationExamplesCount: overrides.length,
   };
 }

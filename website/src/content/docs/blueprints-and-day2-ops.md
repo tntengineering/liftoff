@@ -180,3 +180,27 @@ liftoff roi --days 30 --json
 - **Throughput & catch rate:** `runsCompleted`, `itemsEvaluated`, and deduplicated `urgentIssuesCaught`.
 - **Quota & API savings:** `stepCacheEntries`, `estimatedPromptsSaved` from `SHA-256` cache hits, and `estimatedApiUsdAvoided` compared to metered token billing.
 - **Signal quality & noise guard:** Tracks `actionsApproved`, `actionsDismissed`, `actionsUndone`, and `signalAcceptanceRate`. If operators dismiss or undo a high share of staged actions, `liftoff roi` emits a `noisyAgentWarning` recommending a `liftoff replay` threshold tune.
+
+## Zero-dependency observability (`liftoff telemetry`), context slimming & golden eval (`liftoff eval`)
+
+Measure live agent accuracy, cut inbound prompt bloat by 50% to 80%, and block regressions before changing `RUBRIC.md` or switching models:
+
+```bash
+# 1. Export scrubbed OpenTelemetry GenAI spans + Slack Approve/Dismiss human scores ($0 tiers):
+liftoff telemetry set langfuse --public-key "pk-lf-..." --secret-key "sk-lf-..."
+liftoff telemetry set phoenix --endpoint "http://127.0.0.1:6006"
+liftoff telemetry set posthog --api-key "phc_..."
+liftoff telemetry test
+
+# 2. Preview Inbound Context Slimmer savings + SQLite FTS5 BM25 Scoped Memory:
+liftoff context-slim preview --mode balanced
+liftoff context-slim set balanced --scoped-top-k 12 --half-life-days 45
+
+# 3. Replay auto-captured human corrections (Dismiss, Undo, overrides) as a CI gate:
+liftoff eval capture
+liftoff eval run --cli gemini --min-pass-rate 0.90
+```
+
+- **Scrubbed OTLP, Langfuse, Arize Phoenix & PostHog LLM Analytics (`src/agent/observability.ts`):** Deterministically derives W3C `traceId` values from `(agentSlug, runId)` so asynchronous Slack or Web UI `Approve` (`1.0`), `Dismiss` (`0.0`), and `Undo` (`0.0`) decisions attach directly to the originating run trace. Every span attribute and comment passes through `scrubSecrets()` and `safeExternalFetch()`.
+- **Inbound Context Slimmer & FTS5 Scoped Memory (`src/agent/context-slimmer.ts` & `src/agent/memory.ts`):** Prunes `null`/empty JSON fields and UI metadata, collapses quoted email reply chains, deduplicates repeated log lines, masks oversized blobs behind SQLite references (`#ev-...`), and ranks `learned_rules` + `memory_entries` per batch via SQLite FTS5 BM25 + exponential recency decay.
+- **Auto-Captured Golden Regression Suite (`src/agent/golden-eval.ts`):** Every operator `Dismiss`, `Undo`, or `item_override` automatically populates `eval_cases` in SQLite. Running `liftoff eval run` tests `RUBRIC.md` edits or candidate models in an isolated ephemeral database and exits non-zero (`exit 2`) if pass rate or urgent recall drops below threshold.

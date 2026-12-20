@@ -539,6 +539,42 @@ const connectors: Array<{
     cmd: "npm run agent:import -- ~/.openclaw",
     search: "openclaw clawdbot moltbot soul.md identity.md migrate import security token burn",
   },
+  {
+    name: "Langfuse",
+    category: "outbound",
+    icon: "judge-scale",
+    mode: "$0 OTLP + feedback scores",
+    prompt: "Export scrubbed OpenTelemetry GenAI traces and Slack Approve/Dismiss human feedback scores to Langfuse.",
+    cmd: 'liftoff telemetry set langfuse --public-key "pk-lf-..."',
+    search: "langfuse otel opentelemetry traces observability human feedback scores eval",
+  },
+  {
+    name: "Arize Phoenix",
+    category: "outbound",
+    icon: "judge-scale",
+    mode: "$0 OSS trace & eval UI",
+    prompt: "Stream zero-dependency OpenInference and OTLP run spans to my self-hosted or cloud Arize Phoenix collector.",
+    cmd: 'liftoff telemetry set phoenix --endpoint "http://127.0.0.1:6006"',
+    search: "arize phoenix openinference otel opentelemetry traces observability eval",
+  },
+  {
+    name: "OpenTelemetry OTLP",
+    category: "outbound",
+    icon: "webhook",
+    mode: "GenAI spans + Helicone",
+    prompt: "Send scrubbed OpenTelemetry /v1/traces spans to Helicone, Cloudflare AI Gateway, Grafana Tempo, or Honeycomb.",
+    cmd: 'liftoff telemetry set otlp --endpoint "https://api.helicone.ai"',
+    search: "opentelemetry otlp traces helicone grafana tempo honeycomb cloudflare gateway observability",
+  },
+  {
+    name: "Golden Eval & Slimmer",
+    category: "mcp",
+    icon: "token-compress",
+    mode: "auto-eval + -70% input",
+    prompt: "Auto-capture Dismiss and Undo corrections as Golden Eval regression tests and slim inbound JSON and email payloads before prompting.",
+    cmd: "liftoff eval run && liftoff context-slim preview",
+    search: "golden eval regression suite context slimmer fts5 scoped memory bm25 rubric test",
+  },
 ];
 
 const starterRecipes = [

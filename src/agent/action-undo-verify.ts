@@ -9,6 +9,8 @@ import {
   type AgentItemRecord,
   type StagedActionRecord,
 } from "../storage/db.ts";
+import { captureGoldenEvalCaseFromAction } from "./golden-eval.ts";
+import { emitBestEffortFeedbackFromDbPath } from "./observability.ts";
 
 export interface ActionUndoRecord {
   actionId: string;
@@ -451,6 +453,7 @@ export async function undoExecutedAction(opts: {
         : target.verificationSummary,
   };
 
+  let resolvedRunIdForTelemetry = "latest";
   const dbCommit = new AgentDatabase(opts.dbPath);
   try {
     const freshLedger = readUndoLedgerFromDb(dbCommit);
@@ -462,6 +465,7 @@ export async function undoExecutedAction(opts: {
 
     const staged = dbCommit.getStagedAction(updatedRecord.actionId);
     if (staged) {
+      resolvedRunIdForTelemetry = staged.runId || "latest";
       const priorResult = staged.executionResult?.trim();
       const combinedResult = priorResult
         ? `${priorResult} | Undone by ${actor} at ${nowIso}: ${rollbackReceipt}`
@@ -472,6 +476,27 @@ export async function undoExecutedAction(opts: {
         executionResult: scrubSecrets(combinedResult),
       });
     }
+
+    const actionForEval: StagedActionRecord = staged ?? {
+      id: updatedRecord.actionId,
+      runId: resolvedRunIdForTelemetry,
+      itemId: updatedRecord.itemId,
+      createdAt: updatedRecord.executedAt || nowIso,
+      updatedAt: nowIso,
+      status: "executed",
+      kind: updatedRecord.kind,
+      title: updatedRecord.title,
+      rationale: updatedRecord.undoResult ?? "Undone by operator",
+      target: updatedRecord.undoTarget,
+      payload: updatedRecord.beforeSnapshot,
+    };
+    captureGoldenEvalCaseFromAction({
+      db: dbCommit,
+      action: actionForEval,
+      capturedFrom: "action-undone",
+      actor,
+      nowIso,
+    });
 
     dbCommit.appendSecurityAuditEvent({
       eventType: "action_undone",
@@ -488,6 +513,16 @@ export async function undoExecutedAction(opts: {
   } finally {
     dbCommit.close();
   }
+
+  await emitBestEffortFeedbackFromDbPath({
+    dbPath: opts.dbPath,
+    runId: resolvedRunIdForTelemetry,
+    itemId: updatedRecord.itemId || updatedRecord.actionId,
+    actionId: updatedRecord.actionId,
+    decision: "undo",
+    actor,
+    comment: updatedRecord.undoResult,
+  });
 
   return {
     ok: true,

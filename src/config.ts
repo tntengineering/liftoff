@@ -45,6 +45,14 @@ export type ExternalDbEngine =
   | "qdrant"
   | "mem0";
 export type TokenSaverMode = "off" | "lite" | "caveman" | "ultra";
+export type ContextSlimmerMode = "off" | "balanced" | "aggressive";
+export type TelemetryProviderSetting =
+  | "auto"
+  | "off"
+  | "otlp"
+  | "langfuse"
+  | "phoenix"
+  | "posthog";
 export type ComputerUseVisionEngineSetting =
   | "claude"
   | "gemini"
@@ -82,10 +90,31 @@ export interface AgentConfig {
     compactThresholdEntries: number;
     selfImproveMode: SelfImproveMode;
     maxActiveLearnedRules: number;
+    scopedTopK: number;
+    decayHalfLifeDays: number;
   };
   tokenSaver: {
     mode: TokenSaverMode;
     terseAlerts: boolean;
+  };
+  contextSlimmer: {
+    mode: ContextSlimmerMode;
+    maxFieldChars: number;
+  };
+  observability: {
+    provider: TelemetryProviderSetting;
+    serviceName: string;
+    otlpEndpoint?: string;
+    otlpHeadersRaw?: string;
+    langfuseBaseUrl: string;
+    langfusePublicKey?: string;
+    langfuseSecretKey?: string;
+    phoenixEndpoint?: string;
+    phoenixApiKey?: string;
+    posthogHost: string;
+    posthogApiKey?: string;
+    posthogLlmAnalytics: boolean;
+    allowLocalCollector: boolean;
   };
   judge: {
     model?: string;
@@ -192,6 +221,18 @@ const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_COMPACT_THRESHOLD",
   "AGENT_SELF_IMPROVE_MODE",
   "AGENT_MAX_ACTIVE_LEARNED_RULES",
+  "AGENT_MEMORY_SCOPED_TOP_K",
+  "AGENT_MEMORY_DECAY_HALF_LIFE_DAYS",
+  "AGENT_CONTEXT_SLIMMER",
+  "AGENT_CONTEXT_SLIM_MAX_FIELD_CHARS",
+  "TELEMETRY_PROVIDER",
+  "OTEL_EXPORTER_OTLP_ENDPOINT",
+  "OTEL_SERVICE_NAME",
+  "LANGFUSE_BASE_URL",
+  "LANGFUSE_PUBLIC_KEY",
+  "PHOENIX_COLLECTOR_ENDPOINT",
+  "POSTHOG_LLM_ANALYTICS",
+  "ALLOW_LOCAL_OTEL_COLLECTOR",
   "AGENT_REPO_DIR",
   "AGENT_DATA_DIR",
   "AGENT_ENV_FILE",
@@ -490,6 +531,14 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   const maxRulesRaw = Number.parseInt(nonEmpty(env.AGENT_MAX_ACTIVE_LEARNED_RULES) ?? "20", 10);
   const maxActiveLearnedRules =
     Number.isFinite(maxRulesRaw) && maxRulesRaw >= 1 ? maxRulesRaw : 20;
+  const scopedTopKRaw = Number.parseInt(nonEmpty(env.AGENT_MEMORY_SCOPED_TOP_K) ?? "12", 10);
+  const scopedTopK =
+    Number.isFinite(scopedTopKRaw) && scopedTopKRaw >= 1 ? scopedTopKRaw : 12;
+  const decayHalfLifeRaw = Number.parseFloat(
+    nonEmpty(env.AGENT_MEMORY_DECAY_HALF_LIFE_DAYS) ?? "45",
+  );
+  const decayHalfLifeDays =
+    Number.isFinite(decayHalfLifeRaw) && decayHalfLifeRaw >= 1 ? decayHalfLifeRaw : 45;
 
   const dataDir = path.resolve(nonEmpty(env.AGENT_DATA_DIR) ?? path.join(repoDir, ".agent-data"));
   const runsDir = path.join(dataDir, "runs");
@@ -618,6 +667,52 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   );
   const terseAlerts = parseBool(env.AGENT_TERSE_ALERTS, false);
 
+  const contextSlimmerMode = parseEnum<ContextSlimmerMode>(
+    env.AGENT_CONTEXT_SLIMMER,
+    ["off", "balanced", "aggressive"],
+    "balanced",
+    "AGENT_CONTEXT_SLIMMER",
+  );
+  const maxFieldCharsRaw = Number.parseInt(
+    nonEmpty(env.AGENT_CONTEXT_SLIM_MAX_FIELD_CHARS) ??
+      (contextSlimmerMode === "aggressive" ? "500" : "1200"),
+    10,
+  );
+  const contextSlimMaxFieldChars =
+    Number.isFinite(maxFieldCharsRaw) && maxFieldCharsRaw >= 120 ? maxFieldCharsRaw : 1200;
+
+  const telemetryProvider = parseEnum<TelemetryProviderSetting>(
+    env.TELEMETRY_PROVIDER,
+    ["auto", "off", "otlp", "langfuse", "phoenix", "posthog"],
+    "auto",
+    "TELEMETRY_PROVIDER",
+  );
+  const otlpEndpoint = nonEmpty(env.OTEL_EXPORTER_OTLP_ENDPOINT);
+  const otlpHeadersRaw = nonEmpty(env.OTEL_EXPORTER_OTLP_HEADERS);
+  const langfuseBaseUrl = (nonEmpty(env.LANGFUSE_BASE_URL) ?? "https://cloud.langfuse.com").replace(
+    /\/+$/,
+    "",
+  );
+  const langfusePublicKey = nonEmpty(env.LANGFUSE_PUBLIC_KEY);
+  const langfuseSecretKey = nonEmpty(env.LANGFUSE_SECRET_KEY);
+  const phoenixEndpoint = nonEmpty(env.PHOENIX_COLLECTOR_ENDPOINT);
+  const phoenixApiKey = nonEmpty(env.PHOENIX_API_KEY);
+  const posthogHost = (nonEmpty(env.POSTHOG_HOST) ?? "https://us.i.posthog.com").replace(/\/+$/, "");
+  const posthogApiKey =
+    nonEmpty(env.POSTHOG_PROJECT_API_KEY) ?? nonEmpty(env.POSTHOG_PERSONAL_API_KEY);
+  const posthogLlmAnalytics = parseBool(env.POSTHOG_LLM_ANALYTICS, false);
+  const allowLocalCollector = parseBool(env.ALLOW_LOCAL_OTEL_COLLECTOR, false);
+  for (const maybeSecret of [
+    otlpHeadersRaw,
+    langfuseSecretKey,
+    phoenixApiKey,
+    posthogApiKey,
+  ]) {
+    if (maybeSecret && maybeSecret.length >= 8) {
+      registerRuntimeSecrets([maybeSecret]);
+    }
+  }
+
   const judgeThresholdRaw = Number.parseFloat(nonEmpty(env.AGENT_JUDGE_THRESHOLD) ?? "0.75");
   const judgeThreshold = Number.isFinite(judgeThresholdRaw)
     ? Math.min(0.99, Math.max(0.05, Math.round(judgeThresholdRaw * 1000) / 1000))
@@ -687,10 +782,31 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
       compactThresholdEntries,
       selfImproveMode,
       maxActiveLearnedRules,
+      scopedTopK,
+      decayHalfLifeDays,
     },
     tokenSaver: {
       mode: tokenSaverMode,
       terseAlerts,
+    },
+    contextSlimmer: {
+      mode: contextSlimmerMode,
+      maxFieldChars: contextSlimMaxFieldChars,
+    },
+    observability: {
+      provider: telemetryProvider,
+      serviceName: nonEmpty(env.OTEL_SERVICE_NAME) ?? `liftoff-${slug}`,
+      otlpEndpoint,
+      otlpHeadersRaw,
+      langfuseBaseUrl,
+      langfusePublicKey,
+      langfuseSecretKey,
+      phoenixEndpoint,
+      phoenixApiKey,
+      posthogHost,
+      posthogApiKey,
+      posthogLlmAnalytics,
+      allowLocalCollector,
     },
     judge: {
       model: nonEmpty(env.AGENT_JUDGE_MODEL),

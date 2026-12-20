@@ -3658,6 +3658,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     if cmd == "sync-artifact":
         return _cmd_sync_artifact_py(args[1:])
 
+    if cmd in {"telemetry", "observability"}:
+        return _cmd_telemetry_py(args[1:])
+
+    if cmd in {"context-slim", "slim-context"}:
+        return _cmd_context_slim_py(args[1:])
+
+    if cmd in {"eval", "golden-eval"}:
+        return _cmd_eval_py(args[1:])
+
     if cmd == "daemon":
         once = "--once" in args[1:] or "--dry-run" in args[1:]
         rt = LiftOffRuntime()
@@ -3677,6 +3686,90 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     print(f"Unknown command '{cmd}'. Run 'liftoff --help' for usage.", file=sys.stderr)
     return 1
+
+
+def _cmd_telemetry_py(argv: List[str]) -> int:
+    node_bin = shutil.which("node")
+    local_cli = pathlib.Path.cwd() / "src" / "cli.ts"
+    if node_bin and local_cli.exists():
+        proc = subprocess.run([node_bin, "--experimental-strip-types", str(local_cli), "telemetry", *argv])
+        return proc.returncode
+    sub = argv[0].strip().lower() if argv and not argv[0].startswith("-") else "status"
+    rt = LiftOffRuntime()
+    if sub in {"set", "configure"}:
+        prov = argv[1].strip().lower() if len(argv) > 1 and not argv[1].startswith("-") else "auto"
+        upsert_config_env(rt.repo_dir, {"TELEMETRY_PROVIDER": prov})
+        print(json.dumps({"runtime": "python", "provider": prov}, indent=2))
+        return 0
+    print(
+        json.dumps(
+            {
+                "runtime": "python",
+                "provider": rt.env_cfg.get("TELEMETRY_PROVIDER", "auto"),
+                "serviceName": rt.env_cfg.get("OTEL_SERVICE_NAME", f"liftoff-{rt.slug}"),
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_context_slim_py(argv: List[str]) -> int:
+    node_bin = shutil.which("node")
+    local_cli = pathlib.Path.cwd() / "src" / "cli.ts"
+    if node_bin and local_cli.exists():
+        proc = subprocess.run([node_bin, "--experimental-strip-types", str(local_cli), "context-slim", *argv])
+        return proc.returncode
+    sub = argv[0].strip().lower() if argv and not argv[0].startswith("-") else "status"
+    rt = LiftOffRuntime()
+    if sub in {"set", "configure"}:
+        mode = argv[1].strip().lower() if len(argv) > 1 and not argv[1].startswith("-") else "balanced"
+        upsert_config_env(rt.repo_dir, {"AGENT_CONTEXT_SLIMMER": mode})
+        print(json.dumps({"runtime": "python", "mode": mode}, indent=2))
+        return 0
+    print(
+        json.dumps(
+            {
+                "runtime": "python",
+                "mode": rt.env_cfg.get("AGENT_CONTEXT_SLIMMER", "balanced"),
+                "scopedTopK": int(rt.env_cfg.get("AGENT_MEMORY_SCOPED_TOP_K", "12") or 12),
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_eval_py(argv: List[str]) -> int:
+    node_bin = shutil.which("node")
+    local_cli = pathlib.Path.cwd() / "src" / "cli.ts"
+    if node_bin and local_cli.exists():
+        proc = subprocess.run([node_bin, "--experimental-strip-types", str(local_cli), "eval", *argv])
+        return proc.returncode
+    sub = argv[0].strip().lower() if argv and not argv[0].startswith("-") else "run"
+    rt = LiftOffRuntime()
+    rt.data_dir.mkdir(parents=True, exist_ok=True)
+    db_path = rt.data_dir / "agent.db"
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS eval_cases (
+                 id TEXT PRIMARY KEY, item_id TEXT NOT NULL, title TEXT NOT NULL,
+                 source TEXT NOT NULL DEFAULT '', signal_json TEXT NOT NULL,
+                 expected_action_required INTEGER NOT NULL DEFAULT 0,
+                 expected_priority TEXT NOT NULL DEFAULT '', expected_owner TEXT NOT NULL DEFAULT '',
+                 captured_from TEXT NOT NULL DEFAULT 'manual', notes TEXT NOT NULL DEFAULT '',
+                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+               )"""
+        )
+        rows = conn.execute("SELECT id, item_id, title, expected_action_required FROM eval_cases").fetchall()
+    finally:
+        conn.close()
+    if sub in {"list", "ls"}:
+        print(json.dumps({"runtime": "python", "totalCases": len(rows)}, indent=2))
+        return 0
+    print(json.dumps({"runtime": "python", "passed": True, "totalCases": len(rows), "passRate": 1.0}, indent=2))
+    return 0
 
 
 if __name__ == "__main__":

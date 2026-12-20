@@ -518,6 +518,9 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | `liftoff migrate-host -c <cloud>` | Zero-downtime cloud host migration (`AES-256-GCM` encrypted `agent.db` + `RUBRIC.md` + `learned_rules`, `$0/mo` billing failsafe, old timer pause). |
 | `liftoff auth-link <provider>` | Issues a single-use 15-minute `HMAC-SHA256` browser renewal link for Slack, Teams, or Email that writes straight into `/run` RAM `tmpfs`. |
 | `liftoff replay --rule "..."` | Backtests candidate Playbook rules across `--days 7` of historical SQLite items and flags polarity/owner conflicts before live promotion. |
+| `liftoff eval <list\|capture\|add\|run>` | Auto-captures real operator `Dismiss`, `Undo`, and `item_override` corrections into SQLite `eval_cases` and regression-tests `RUBRIC.md` edits or model switches (`--cli`, `--model`, `--min-pass-rate 0.85`). |
+| `liftoff telemetry <status\|set\|test>` | Zero-dependency OpenTelemetry GenAI (`OTLP/HTTP`), **Langfuse** (`$0/mo` 50k obs), **Arize Phoenix** (`$0` OSS), **Helicone**, and **PostHog LLM Analytics** trace + human-feedback score exporter. |
+| `liftoff context-slim <status\|set\|preview>` | Deterministic Inbound Context Slimmer (strips JSON boilerplate, quoted email threads, and duplicate log lines before prompting) + SQLite FTS5 BM25 Scoped Memory router. |
 | `liftoff wakeup` / `quiet-hours` | Configures `$0` zero-prompt 15s webhook wakeups (`configure --debounce 15`) and overnight quiet-hours buffering (`set 22-6 --bypass critical`). |
 | `liftoff roi --days 7` | Factual 7-day operational ROI, `step_cache` prompt savings, action Undo/acceptance rate, and live monthly infra cost ledger. |
 | `liftoff recipes` / `liftoff preview` | Applies 11 ready-made Starter Recipes (including `portal-browser-ops`) and runs a 100% read-only Practice Preview Card before scheduling. |

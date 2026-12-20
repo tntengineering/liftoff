@@ -121,6 +121,27 @@ export interface PipelineTriggerRequest {
   handledAt?: string;
 }
 
+export type GoldenEvalCaptureSource =
+  | "action-dismissed"
+  | "action-undone"
+  | "item-override"
+  | "manual";
+
+export interface GoldenEvalCaseRecord {
+  id: string;
+  itemId: string;
+  title: string;
+  source: string;
+  signalJson: string;
+  expectedActionRequired: boolean;
+  expectedPriority?: "critical" | "high" | "medium" | "low";
+  expectedOwner?: string;
+  capturedFrom: GoldenEvalCaptureSource;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS runs (
   run_id TEXT PRIMARY KEY,
@@ -233,6 +254,34 @@ CREATE TABLE IF NOT EXISTS security_audit_log (
   entry_hash TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_security_audit_seq ON security_audit_log(seq DESC);
+
+CREATE TABLE IF NOT EXISTS eval_cases (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  signal_json TEXT NOT NULL,
+  expected_action_required INTEGER NOT NULL DEFAULT 0,
+  expected_priority TEXT NOT NULL DEFAULT '',
+  expected_owner TEXT NOT NULL DEFAULT '',
+  captured_from TEXT NOT NULL DEFAULT 'manual',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_eval_cases_item ON eval_cases(item_id, updated_at DESC);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS learned_rules_fts USING fts5(
+  rule_id UNINDEXED,
+  rule_text,
+  rationale
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS memory_entries_fts USING fts5(
+  entry_id UNINDEXED,
+  summary,
+  key_changes_text
+);
 `;
 
 /**
@@ -536,6 +585,10 @@ export class AgentDatabase {
     return rows.map((r) => this.mapItemRow(r));
   }
 
+  getLatestItem(itemId: string): AgentItemRecord | undefined {
+    return this.getItemHistory(itemId, 1)[0];
+  }
+
   private mapItemRow(row: Record<string, unknown>): AgentItemRecord {
     return {
       runId: String(row.run_id ?? ""),
@@ -594,6 +647,68 @@ export class AgentDatabase {
         approvedBy: ann.authorEmail,
       });
     }
+    if (ann.targetKind === "item" && ann.formKind === "item_override" && ann.targetId) {
+      const hasExpectation =
+        typeof ann.payload.actionRequired === "boolean" ||
+        typeof ann.payload.priority === "string" ||
+        typeof ann.payload.owner === "string";
+      if (hasExpectation) {
+        const latestItem = this.getLatestItem(ann.targetId);
+        const rawCandidate =
+          latestItem?.raw && typeof latestItem.raw === "object" ? latestItem.raw : {};
+        const signalObj =
+          typeof rawCandidate.id === "string" && Array.isArray(rawCandidate.evidence)
+            ? rawCandidate
+            : {
+                id: ann.targetId,
+                title: latestItem?.title || ann.targetId,
+                source: latestItem?.source || "operator-override",
+                status: latestItem?.status || "open",
+                updatedAt: latestItem?.updatedAt || ann.createdAt,
+                evidence: [
+                  {
+                    id: "ev-override-1",
+                    timestamp: latestItem?.updatedAt || ann.createdAt,
+                    author: "system",
+                    text: latestItem?.summary || ann.note || ann.targetId,
+                  },
+                ],
+              };
+        const expectedPriorityRaw =
+          typeof ann.payload.priority === "string" ? ann.payload.priority : latestItem?.priority;
+        const expectedPriority =
+          expectedPriorityRaw === "critical" ||
+          expectedPriorityRaw === "high" ||
+          expectedPriorityRaw === "medium" ||
+          expectedPriorityRaw === "low"
+            ? expectedPriorityRaw
+            : undefined;
+        const expectedActionRequired =
+          typeof ann.payload.actionRequired === "boolean"
+            ? ann.payload.actionRequired
+            : expectedPriority === "critical" || expectedPriority === "high"
+              ? true
+              : latestItem?.actionRequired ?? false;
+        const expectedOwner =
+          typeof ann.payload.owner === "string" && ann.payload.owner.trim()
+            ? ann.payload.owner.trim()
+            : undefined;
+        this.upsertEvalCase({
+          id: `eval-override-${ann.targetId}`,
+          itemId: ann.targetId,
+          title: latestItem?.title || ann.targetId,
+          source: latestItem?.source || "operator-override",
+          signalJson: JSON.stringify(scrubJsonValue(signalObj)),
+          expectedActionRequired,
+          expectedPriority,
+          expectedOwner,
+          capturedFrom: "item-override",
+          notes: ann.note.trim() || `Captured from item_override by ${ann.authorEmail}`,
+          createdAt: ann.createdAt,
+          updatedAt: ann.createdAt,
+        });
+      }
+    }
   }
 
   listAnnotations(targetKind?: string, targetId?: string, limit = 50): AnnotationRecord[] {
@@ -625,6 +740,8 @@ export class AgentDatabase {
   // --- Persistent Cross-Run Memory & Learned Self-Improvement Rules ---
 
   recordMemoryEntry(entry: MemoryEntryRecord): void {
+    const cleanSummary = scrubSecrets(entry.summary);
+    const cleanChanges = scrubJsonValue(entry.keyChanges);
     this.db
       .prepare(
         `INSERT INTO memory_entries (id, run_id, created_at, summary, key_changes_json, compacted)
@@ -638,10 +755,24 @@ export class AgentDatabase {
         entry.id,
         entry.runId,
         entry.createdAt,
-        scrubSecrets(entry.summary),
-        JSON.stringify(scrubJsonValue(entry.keyChanges)),
+        cleanSummary,
+        JSON.stringify(cleanChanges),
         entry.compacted ? 1 : 0,
       );
+    if (!this.readOnly) {
+      this.db.prepare("DELETE FROM memory_entries_fts WHERE entry_id = ?").run(entry.id);
+      if (!entry.compacted) {
+        this.db
+          .prepare(
+            "INSERT INTO memory_entries_fts (entry_id, summary, key_changes_text) VALUES (?, ?, ?)",
+          )
+          .run(
+            entry.id,
+            cleanSummary,
+            Array.isArray(cleanChanges) ? cleanChanges.join(" ") : "",
+          );
+      }
+    }
   }
 
   listMemoryEntries(opts?: { includeCompacted?: boolean; limit?: number }): MemoryEntryRecord[] {
@@ -664,10 +795,14 @@ export class AgentDatabase {
   markMemoryEntriesCompacted(ids: string[]): void {
     if (ids.length === 0) return;
     const stmt = this.db.prepare("UPDATE memory_entries SET compacted = 1 WHERE id = ?");
+    const delFts = this.db.prepare("DELETE FROM memory_entries_fts WHERE entry_id = ?");
     this.db.exec("BEGIN IMMEDIATE");
     try {
       for (const id of ids) {
         stmt.run(id);
+        if (!this.readOnly) {
+          delFts.run(id);
+        }
       }
       this.db.exec("COMMIT");
     } catch (err) {
@@ -688,6 +823,8 @@ export class AgentDatabase {
   }
 
   upsertLearnedRule(rule: LearnedRuleRecord): void {
+    const cleanText = scrubSecrets(rule.ruleText);
+    const cleanRationale = scrubSecrets(rule.rationale);
     this.db
       .prepare(
         `INSERT INTO learned_rules (
@@ -706,10 +843,20 @@ export class AgentDatabase {
         rule.updatedAt,
         rule.status,
         rule.source,
-        scrubSecrets(rule.ruleText),
-        scrubSecrets(rule.rationale),
+        cleanText,
+        cleanRationale,
         scrubSecrets(rule.approvedBy ?? ""),
       );
+    if (!this.readOnly) {
+      this.db.prepare("DELETE FROM learned_rules_fts WHERE rule_id = ?").run(rule.id);
+      if (rule.status === "active") {
+        this.db
+          .prepare(
+            "INSERT INTO learned_rules_fts (rule_id, rule_text, rationale) VALUES (?, ?, ?)",
+          )
+          .run(rule.id, cleanText, cleanRationale);
+      }
+    }
   }
 
   updateLearnedRuleStatus(
@@ -724,7 +871,23 @@ export class AgentDatabase {
          WHERE id = ?`,
       )
       .run(status, new Date().toISOString(), approvedBy, approvedBy, ruleId);
-    return Number(res.changes ?? 0) > 0;
+    const changed = Number(res.changes ?? 0) > 0;
+    if (changed && !this.readOnly) {
+      this.db.prepare("DELETE FROM learned_rules_fts WHERE rule_id = ?").run(ruleId);
+      if (status === "active") {
+        const row = this.db
+          .prepare("SELECT rule_text, rationale FROM learned_rules WHERE id = ?")
+          .get(ruleId) as { rule_text?: string; rationale?: string } | undefined;
+        if (row?.rule_text) {
+          this.db
+            .prepare(
+              "INSERT INTO learned_rules_fts (rule_id, rule_text, rationale) VALUES (?, ?, ?)",
+            )
+            .run(ruleId, String(row.rule_text), String(row.rationale ?? ""));
+        }
+      }
+    }
+    return changed;
   }
 
   listLearnedRules(status?: LearnedRuleRecord["status"], limit = 50): LearnedRuleRecord[] {
@@ -738,7 +901,7 @@ export class AgentDatabase {
             .all(limit)
     ) as Array<Record<string, unknown>>;
 
-    return rows.map((r) => ({
+      return rows.map((r) => ({
       id: String(r.id ?? ""),
       createdAt: String(r.created_at ?? ""),
       updatedAt: String(r.updated_at ?? ""),
@@ -748,6 +911,239 @@ export class AgentDatabase {
       rationale: String(r.rationale ?? ""),
       approvedBy: String(r.approved_by ?? "") || undefined,
     }));
+  }
+
+  private ensureFtsIndexesPopulated(): boolean {
+    const ftsTables = new Set(
+      (
+        this.db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('learned_rules_fts', 'memory_entries_fts')",
+          )
+          .all() as Array<{ name?: string }>
+      ).map((r) => String(r.name ?? "")),
+    );
+    if (!ftsTables.has("learned_rules_fts") || !ftsTables.has("memory_entries_fts")) {
+      return false;
+    }
+    if (this.readOnly) {
+      return true;
+    }
+    const activeCount = Number(
+      (
+        this.db
+          .prepare("SELECT COUNT(*) AS cnt FROM learned_rules WHERE status = 'active'")
+          .get() as { cnt?: number } | undefined
+      )?.cnt ?? 0,
+    );
+    const ftsRuleCount = Number(
+      (
+        this.db.prepare("SELECT COUNT(*) AS cnt FROM learned_rules_fts").get() as
+          | { cnt?: number }
+          | undefined
+      )?.cnt ?? 0,
+    );
+    if (activeCount > 0 && ftsRuleCount !== activeCount) {
+      this.db.exec("DELETE FROM learned_rules_fts;");
+      const activeRows = this.listLearnedRules("active", 1000);
+      const ins = this.db.prepare(
+        "INSERT INTO learned_rules_fts (rule_id, rule_text, rationale) VALUES (?, ?, ?)",
+      );
+      for (const r of activeRows) {
+        ins.run(r.id, r.ruleText, r.rationale);
+      }
+    }
+
+    const memCount = Number(
+      (
+        this.db
+          .prepare("SELECT COUNT(*) AS cnt FROM memory_entries WHERE compacted = 0")
+          .get() as { cnt?: number } | undefined
+      )?.cnt ?? 0,
+    );
+    const ftsMemCount = Number(
+      (
+        this.db.prepare("SELECT COUNT(*) AS cnt FROM memory_entries_fts").get() as
+          | { cnt?: number }
+          | undefined
+      )?.cnt ?? 0,
+    );
+    if (memCount > 0 && ftsMemCount !== memCount) {
+      this.db.exec("DELETE FROM memory_entries_fts;");
+      const memRows = this.listMemoryEntries({ includeCompacted: false, limit: 500 });
+      const insMem = this.db.prepare(
+        "INSERT INTO memory_entries_fts (entry_id, summary, key_changes_text) VALUES (?, ?, ?)",
+      );
+      for (const m of memRows) {
+        insMem.run(m.id, m.summary, m.keyChanges.join(" "));
+      }
+    }
+    return true;
+  }
+
+  searchLearnedRulesFts(
+    ftsMatchQuery: string,
+    limit = 20,
+  ): Array<{ rule: LearnedRuleRecord; bm25Score: number }> {
+    const trimmed = ftsMatchQuery.trim();
+    if (!trimmed || !this.ensureFtsIndexesPopulated()) return [];
+    try {
+      const rows = this.db
+        .prepare(
+          `SELECT lr.*, bm25(learned_rules_fts, 0.0, 2.0, 1.0) AS raw_bm25
+           FROM learned_rules_fts
+           JOIN learned_rules lr ON lr.id = learned_rules_fts.rule_id
+           WHERE learned_rules_fts MATCH ? AND lr.status = 'active'
+           ORDER BY raw_bm25 ASC, lr.updated_at DESC
+           LIMIT ?`,
+        )
+        .all(trimmed, Math.max(1, limit)) as Array<Record<string, unknown>>;
+      return rows.map((r) => ({
+        rule: {
+          id: String(r.id ?? ""),
+          createdAt: String(r.created_at ?? ""),
+          updatedAt: String(r.updated_at ?? ""),
+          status: (r.status as LearnedRuleRecord["status"]) ?? "active",
+          source: (r.source as LearnedRuleRecord["source"]) ?? "agent-reflection",
+          ruleText: String(r.rule_text ?? ""),
+          rationale: String(r.rationale ?? ""),
+          approvedBy: String(r.approved_by ?? "") || undefined,
+        },
+        bm25Score: Math.max(0, -Number(r.raw_bm25 ?? 0)),
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  searchMemoryEntriesFts(
+    ftsMatchQuery: string,
+    limit = 10,
+  ): Array<{ entry: MemoryEntryRecord; bm25Score: number }> {
+    const trimmed = ftsMatchQuery.trim();
+    if (!trimmed || !this.ensureFtsIndexesPopulated()) return [];
+    try {
+      const rows = this.db
+        .prepare(
+          `SELECT me.*, bm25(memory_entries_fts, 0.0, 2.0, 1.2) AS raw_bm25
+           FROM memory_entries_fts
+           JOIN memory_entries me ON me.id = memory_entries_fts.entry_id
+           WHERE memory_entries_fts MATCH ? AND me.compacted = 0
+           ORDER BY raw_bm25 ASC, me.created_at DESC
+           LIMIT ?`,
+        )
+        .all(trimmed, Math.max(1, limit)) as Array<Record<string, unknown>>;
+      return rows.map((r) => ({
+        entry: {
+          id: String(r.id ?? ""),
+          runId: String(r.run_id ?? ""),
+          createdAt: String(r.created_at ?? ""),
+          summary: String(r.summary ?? ""),
+          keyChanges: JSON.parse(String(r.key_changes_json ?? "[]")) as string[],
+          compacted: Number(r.compacted ?? 0) === 1,
+        },
+        bm25Score: Math.max(0, -Number(r.raw_bm25 ?? 0)),
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  // --- Golden Regression Eval Suite Cases ---
+
+  upsertEvalCase(record: GoldenEvalCaseRecord): void {
+    const cleanSignalJson = (() => {
+      try {
+        return JSON.stringify(scrubJsonValue(JSON.parse(record.signalJson)));
+      } catch {
+        return scrubSecrets(record.signalJson);
+      }
+    })();
+    this.db
+      .prepare(
+        `INSERT INTO eval_cases (
+          id, item_id, title, source, signal_json, expected_action_required,
+          expected_priority, expected_owner, captured_from, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          item_id = excluded.item_id,
+          title = excluded.title,
+          source = excluded.source,
+          signal_json = excluded.signal_json,
+          expected_action_required = excluded.expected_action_required,
+          expected_priority = excluded.expected_priority,
+          expected_owner = excluded.expected_owner,
+          captured_from = excluded.captured_from,
+          notes = excluded.notes,
+          updated_at = excluded.updated_at`,
+      )
+      .run(
+        record.id,
+        scrubSecrets(record.itemId),
+        scrubSecrets(record.title),
+        scrubSecrets(record.source),
+        cleanSignalJson,
+        record.expectedActionRequired ? 1 : 0,
+        record.expectedPriority ?? "",
+        scrubSecrets(record.expectedOwner ?? ""),
+        record.capturedFrom,
+        scrubSecrets(record.notes),
+        record.createdAt,
+        record.updatedAt,
+      );
+  }
+
+  getEvalCase(id: string): GoldenEvalCaseRecord | undefined {
+    const row = this.db
+      .prepare("SELECT * FROM eval_cases WHERE id = ?")
+      .get(id) as Record<string, unknown> | undefined;
+    return row ? this.mapEvalCaseRow(row) : undefined;
+  }
+
+  listEvalCases(limit = 100): GoldenEvalCaseRecord[] {
+    const existing = this.db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'eval_cases'")
+      .get() as { name?: string } | undefined;
+    if (!existing?.name) return [];
+    const rows = this.db
+      .prepare("SELECT * FROM eval_cases ORDER BY updated_at DESC, id ASC LIMIT ?")
+      .all(Math.max(1, limit)) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapEvalCaseRow(r));
+  }
+
+  removeEvalCase(id: string): boolean {
+    const res = this.db.prepare("DELETE FROM eval_cases WHERE id = ?").run(id);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  private mapEvalCaseRow(r: Record<string, unknown>): GoldenEvalCaseRecord {
+    const prio = String(r.expected_priority ?? "");
+    const expectedPriority =
+      prio === "critical" || prio === "high" || prio === "medium" || prio === "low"
+        ? prio
+        : undefined;
+    const rawCap = String(r.captured_from ?? "manual");
+    const capturedFrom: GoldenEvalCaptureSource =
+      rawCap === "action-dismissed" ||
+      rawCap === "action-undone" ||
+      rawCap === "item-override" ||
+      rawCap === "manual"
+        ? rawCap
+        : "manual";
+    return {
+      id: String(r.id ?? ""),
+      itemId: String(r.item_id ?? ""),
+      title: String(r.title ?? ""),
+      source: String(r.source ?? ""),
+      signalJson: String(r.signal_json ?? "{}"),
+      expectedActionRequired: Number(r.expected_action_required ?? 0) === 1,
+      expectedPriority,
+      expectedOwner: String(r.expected_owner ?? "") || undefined,
+      capturedFrom,
+      notes: String(r.notes ?? ""),
+      createdAt: String(r.created_at ?? ""),
+      updatedAt: String(r.updated_at ?? ""),
+    };
   }
 
   // --- Optional Human-in-the-Loop Staged Action Queue ---
@@ -945,6 +1341,9 @@ export class AgentDatabase {
       { label: "learned_rules", sql: "SELECT rule_text, rationale FROM learned_rules" },
       { label: "staged_actions", sql: "SELECT title, rationale, target, payload_json, execution_result FROM staged_actions" },
       { label: "security_audit_log", sql: "SELECT summary, metadata_json FROM security_audit_log" },
+      ...(existingTables.has("eval_cases")
+        ? [{ label: "eval_cases", sql: "SELECT title, signal_json, notes FROM eval_cases" }]
+        : []),
       ...(existingTables.has("canon_chunks")
         ? [{ label: "canon_chunks", sql: "SELECT title, body_markdown FROM canon_chunks" }]
         : []),

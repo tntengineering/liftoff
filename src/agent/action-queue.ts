@@ -23,6 +23,8 @@ import {
   PlaywrightXvfbSandboxRunner,
 } from "./computer-use.ts";
 import { captureActionUndoSnapshot } from "./action-undo-verify.ts";
+import { captureGoldenEvalCaseFromDbPath } from "./golden-eval.ts";
+import { emitBestEffortFeedbackFromDbPath } from "./observability.ts";
 
 export const STAGED_ACTIONS_PROPOSAL_SCHEMA: JsonSchema = {
   type: "object",
@@ -184,6 +186,20 @@ export async function decideAndExecuteStagedAction(opts: {
       executionResult: "Dismissed by operator.",
     };
     await persistActionRecord(opts.dbPath, opts.storage, dismissed);
+    captureGoldenEvalCaseFromDbPath({
+      dbPath: opts.dbPath,
+      action: dismissed,
+      capturedFrom: "action-dismissed",
+      actor: opts.actorEmail,
+    });
+    await emitBestEffortFeedbackFromDbPath({
+      dbPath: opts.dbPath,
+      runId: dismissed.runId,
+      itemId: dismissed.itemId || dismissed.id,
+      actionId: dismissed.id,
+      decision: "dismiss",
+      actor: opts.actorEmail,
+    });
     return dismissed;
   }
 
@@ -299,6 +315,14 @@ export async function decideAndExecuteStagedAction(opts: {
           ? { verifyAfterMinutes: updated.payload.verifyAfterMinutes }
           : {}),
       });
+      await emitBestEffortFeedbackFromDbPath({
+        dbPath: opts.dbPath,
+        runId: updated.runId,
+        itemId: updated.itemId || updated.id,
+        actionId: updated.id,
+        decision: "approve",
+        actor: opts.actorEmail,
+      });
     }
     return updated;
   }
@@ -390,6 +414,14 @@ export async function decideAndExecuteStagedAction(opts: {
       ...(typeof updated.payload.verifyAfterMinutes === "number"
         ? { verifyAfterMinutes: updated.payload.verifyAfterMinutes }
         : {}),
+    });
+    await emitBestEffortFeedbackFromDbPath({
+      dbPath: opts.dbPath,
+      runId: updated.runId,
+      itemId: updated.itemId || updated.id,
+      actionId: updated.id,
+      decision: "approve",
+      actor: opts.actorEmail,
     });
   }
   return updated;

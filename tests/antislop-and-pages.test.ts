@@ -604,7 +604,11 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(connectorsArrayMatch, "Landing page must define connectors array for #connector-grid");
     const connectorsBlock = connectorsArrayMatch[1]!;
     const connectorCount = (connectorsBlock.match(/\bcategory:\s*"/g) ?? []).length;
-    assert.equal(connectorCount, 42, "Expected 42 connectors (2 two-col featured + 40 single-col = 11 flush 4-col rows)");
+    assert.equal(connectorCount, 46, "Expected 46 connectors (2 two-col featured + 44 single-col = 12 flush 4-col rows)");
+    assert.ok(connectorsBlock.includes('name: "Langfuse"'));
+    assert.ok(connectorsBlock.includes('name: "Arize Phoenix"'));
+    assert.ok(connectorsBlock.includes('name: "OpenTelemetry OTLP"'));
+    assert.ok(connectorsBlock.includes('name: "Golden Eval & Slimmer"'));
     assert.ok(connectorsBlock.includes('name: "Built-in Token-Saver"'));
     assert.ok(!connectorsBlock.includes("Caveman Token-Saver"));
     assert.ok(connectorsBlock.includes('name: "Google BigQuery"'));

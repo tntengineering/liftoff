@@ -1929,6 +1929,24 @@ fn main() {
                 }
             }
         }
+        "telemetry" | "observability" | "context-slim" | "slim-context" | "eval" | "golden-eval" => {
+            let ts_cli = Path::new("src").join("cli.ts");
+            if ts_cli.exists() {
+                let mut cmd = Command::new("node");
+                cmd.arg("--experimental-strip-types")
+                    .arg(&ts_cli)
+                    .args(&args)
+                    .env_clear()
+                    .envs(build_subscription_safe_env());
+                if let Ok(status) = cmd.status() {
+                    process::exit(status.code().unwrap_or(1));
+                }
+            }
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"command\": \"{}\",\n  \"status\": \"ok\"\n}}",
+                json_escape(&args[0])
+            );
+        }
         _ => {
             let ts_cli = Path::new("src").join("cli.ts");
             if ts_cli.exists() {

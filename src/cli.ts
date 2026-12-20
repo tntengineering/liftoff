@@ -29,6 +29,18 @@ import {
   type WakeupSettings,
 } from "./agent/event-wakeup.ts";
 import { backtestPlaybookRuleOnHistory } from "./agent/playbook-eval.ts";
+import { collectSignals, type RawSignalItem } from "./agent/collector.ts";
+import { slimSignalBatchForPrompt } from "./agent/context-slimmer.ts";
+import {
+  addManualGoldenEvalCase,
+  runGoldenEvalSuite,
+  syncGoldenEvalCasesFromHistory,
+} from "./agent/golden-eval.ts";
+import {
+  exportRunTelemetrySpans,
+  listRecentTelemetryExports,
+  resolveActiveTelemetryTargets,
+} from "./agent/observability.ts";
 import { executeInboundReply } from "./agent/reply-router.ts";
 import {
   computeWeeklyRoiLedger,
@@ -93,9 +105,11 @@ import { loadContinuationCheckpoint } from "./agent/continuation.ts";
 import {
   type AgentExecutionMode,
   type CliProvider,
+  type ContextSlimmerMode,
   loadConfig,
   parseEnvFileContent,
   type SandboxMode,
+  type TelemetryProviderSetting,
 } from "./config.ts";
 import { syncLocalMcpsToWorkspace } from "./mcp/sync-local.ts";
 import {
@@ -243,6 +257,9 @@ Easy Onboarding & Day-2 Commands:
   undo [act-id]         Revert the latest (or specified) executed action with SSRF & lockdown guards (--dry-run)
   verify-actions        Run post-action outcome verification checks against current item health (--now)
   replay                Backtest a candidate Playbook rule against historical SQLite runs (--rule "...", --days 7, --judge <id>)
+  eval <subcmd>         Auto-captured Golden Regression Suite (list | capture | add | remove <id> | run [--cli <cli>] [--min-pass-rate 0.85])
+  telemetry <subcmd>    Zero-dependency OTLP, Langfuse, Arize Phoenix & PostHog LLM Analytics exporter (status | set <provider> | test)
+  context-slim <subcmd> Inbound Context Slimmer & SQLite FTS5 Scoped Memory router (status | set <off|balanced|aggressive> | preview)
   wakeup [subcmd]       Tier-zero $0-prompt instant webhook wakeup filter (status | configure | test | flush-brief)
   quiet-hours [subcmd]  Quiet-hours alert buffer with critical bypass & morning brief (status | set <start-end> | off | flush)
   roi                   Factual weekly ROI, cache savings & signal-acceptance ledger (--days 7, --send, --json)
@@ -1141,6 +1158,455 @@ async function handleVaultCli(argv: string[]): Promise<void> {
   );
 }
 
+function upsertAgentConfigEntries(repoDir: string, entries: Record<string, string>): string {
+  const cfgPath = path.join(repoDir, "agent.config.env");
+  const examplePath = path.join(repoDir, "agent.config.env.example");
+  let content = fs.existsSync(cfgPath)
+    ? fs.readFileSync(cfgPath, "utf8")
+    : fs.existsSync(examplePath)
+      ? fs.readFileSync(examplePath, "utf8")
+      : "";
+  for (const [k, v] of Object.entries(entries)) {
+    const escapedVal = v.replace(/"/g, '\\"');
+    const re = new RegExp(`^${k}=.*$`, "m");
+    if (re.test(content)) {
+      content = content.replace(re, `${k}="${escapedVal}"`);
+    } else {
+      content = `${content.trimEnd()}\n${k}="${escapedVal}"\n`;
+    }
+  }
+  fs.writeFileSync(cfgPath, content, "utf8");
+  return cfgPath;
+}
+
+async function handleTelemetryCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      endpoint: { type: "string" },
+      "public-key": { type: "string" },
+      "secret-key": { type: "string" },
+      "api-key": { type: "string" },
+      headers: { type: "string" },
+      service: { type: "string" },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "LiftOff Telemetry - Zero-Dependency OTLP, Langfuse, Arize Phoenix & PostHog LLM Analytics",
+        "",
+        "Usage:",
+        "  liftoff telemetry status [--json]",
+        "  liftoff telemetry set <auto|off|otlp|langfuse|phoenix|posthog> [--endpoint <url>] [--public-key <pk>] [--secret-key <sk>] [--api-key <key>]",
+        "  liftoff telemetry test [--json]",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const repoDir = process.cwd();
+  const sub = (positionals[1] ?? "status").trim().toLowerCase();
+
+  if (sub === "status") {
+    const config = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+    const targets = resolveActiveTelemetryTargets(config);
+    fs.mkdirSync(config.dataDir, { recursive: true });
+    const db = new AgentDatabase(path.join(config.dataDir, "agent.db"));
+    let recent: Array<Record<string, unknown>> = [];
+    try {
+      recent = listRecentTelemetryExports(db);
+    } finally {
+      db.close();
+    }
+    const payload = {
+      provider: config.observability.provider,
+      serviceName: config.observability.serviceName,
+      activeTargets: targets.map((t) => ({
+        kind: t.kind,
+        label: t.label,
+        tracesEndpoint: t.tracesEndpoint,
+      })),
+      recentExportsCount: recent.length,
+      recentExports: recent.slice(0, 10),
+    };
+    if (values.json) {
+      console.log(JSON.stringify(payload, null, 2));
+    } else {
+      console.log(`=== LiftOff Agent Observability (${config.slug}) ===`);
+      console.log(`Provider mode:  ${payload.provider} (service=${payload.serviceName})`);
+      console.log(
+        `Active targets: ${targets.length > 0 ? targets.map((t) => t.label).join(", ") : "(none configured - local trace ledger active)"}`,
+      );
+      console.log(`Recent exports: ${recent.length} recorded span/score batch(es)`);
+    }
+    return;
+  }
+
+  if (sub === "set" || sub === "configure") {
+    const rawProvider = (positionals[2] ?? "auto").trim().toLowerCase();
+    const validProviders: TelemetryProviderSetting[] = [
+      "auto",
+      "off",
+      "otlp",
+      "langfuse",
+      "phoenix",
+      "posthog",
+    ];
+    if (!validProviders.includes(rawProvider as TelemetryProviderSetting)) {
+      throw new Error(
+        `Unsupported telemetry provider "${rawProvider}". Choose auto, off, otlp, langfuse, phoenix, or posthog.`,
+      );
+    }
+    const cfgUpdates: Record<string, string> = {
+      TELEMETRY_PROVIDER: rawProvider,
+    };
+    if (values.service?.trim()) {
+      cfgUpdates.OTEL_SERVICE_NAME = values.service.trim();
+    }
+    if (values.endpoint?.trim()) {
+      const ep = values.endpoint.trim();
+      if (rawProvider === "langfuse") {
+        cfgUpdates.LANGFUSE_BASE_URL = ep;
+      } else if (rawProvider === "phoenix") {
+        cfgUpdates.PHOENIX_COLLECTOR_ENDPOINT = ep;
+      } else if (rawProvider === "posthog") {
+        cfgUpdates.POSTHOG_HOST = ep;
+      } else {
+        cfgUpdates.OTEL_EXPORTER_OTLP_ENDPOINT = ep;
+      }
+    }
+    if (values["public-key"]?.trim()) {
+      cfgUpdates.LANGFUSE_PUBLIC_KEY = values["public-key"].trim();
+    }
+    if (rawProvider === "posthog") {
+      cfgUpdates.POSTHOG_LLM_ANALYTICS = "true";
+    }
+    const cfgPath = upsertAgentConfigEntries(repoDir, cfgUpdates);
+
+    const vaultSecrets: Record<string, string> = {};
+    if (values["secret-key"]?.trim()) {
+      vaultSecrets.LANGFUSE_SECRET_KEY = values["secret-key"].trim();
+    }
+    if (values["api-key"]?.trim()) {
+      if (rawProvider === "phoenix") {
+        vaultSecrets.PHOENIX_API_KEY = values["api-key"].trim();
+      } else if (rawProvider === "posthog") {
+        vaultSecrets.POSTHOG_PROJECT_API_KEY = values["api-key"].trim();
+      } else {
+        vaultSecrets.OTEL_EXPORTER_OTLP_HEADERS = `Authorization=Bearer ${values["api-key"].trim()}`;
+      }
+    }
+    if (values.headers?.trim()) {
+      vaultSecrets.OTEL_EXPORTER_OTLP_HEADERS = values.headers.trim();
+    }
+    const vaultedKeys = Object.keys(vaultSecrets);
+    if (vaultedKeys.length > 0) {
+      setVaultSecrets(repoDir, vaultSecrets);
+    }
+
+    const out = {
+      provider: rawProvider,
+      configPath: cfgPath,
+      updatedConfigKeys: Object.keys(cfgUpdates),
+      vaultedSecretKeys: vaultedKeys,
+    };
+    console.log(JSON.stringify(out, null, 2));
+    return;
+  }
+
+  if (sub === "test") {
+    const config = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+    fs.mkdirSync(config.dataDir, { recursive: true });
+    const db = new AgentDatabase(path.join(config.dataDir, "agent.db"));
+    try {
+      const nowMs = Date.now();
+      const res = await exportRunTelemetrySpans({
+        config,
+        db,
+        payload: {
+          agentSlug: config.slug,
+          agentName: config.name,
+          runId: `telemetry-smoke-${nowMs}`,
+          startedAt: new Date(nowMs - 45).toISOString(),
+          finishedAt: new Date(nowMs).toISOString(),
+          status: "completed",
+          cli: config.cli,
+          model: config.model,
+          mode: config.mode,
+          itemsTotal: 1,
+          itemsActionRequired: 0,
+          cacheHits: 1,
+          evaluatedCount: 0,
+          retriedCount: 0,
+          contextSlimSavedPct: 62.5,
+          scopedRulesUsed: 2,
+          scopedRulesTotal: 2,
+        },
+      });
+      console.log(JSON.stringify(res, null, 2));
+      if (res.errors.length > 0) {
+        process.exitCode = 2;
+      }
+    } finally {
+      db.close();
+    }
+    return;
+  }
+
+  throw new Error(`Unknown telemetry subcommand "${sub}". Expected status, set, or test.`);
+}
+
+async function handleContextSlimCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      mode: { type: "string" },
+      file: { type: "string" },
+      "max-chars": { type: "string" },
+      "scoped-top-k": { type: "string" },
+      "half-life-days": { type: "string" },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "LiftOff Context Slimmer & FTS5 Scoped Memory Router",
+        "",
+        "Usage:",
+        "  liftoff context-slim status [--json]",
+        "  liftoff context-slim set <off|balanced|aggressive> [--max-chars 1200] [--scoped-top-k 12] [--half-life-days 45]",
+        "  liftoff context-slim preview [--file agent/sample-signals.json] [--mode balanced|aggressive] [--json]",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const repoDir = process.cwd();
+  const sub = (positionals[1] ?? "status").trim().toLowerCase();
+
+  if (sub === "status") {
+    const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+    const out = {
+      contextSlimmer: cfg.contextSlimmer,
+      scopedMemory: {
+        scopedTopK: cfg.memory.scopedTopK,
+        decayHalfLifeDays: cfg.memory.decayHalfLifeDays,
+        maxActiveLearnedRules: cfg.memory.maxActiveLearnedRules,
+      },
+    };
+    console.log(JSON.stringify(out, null, 2));
+    return;
+  }
+
+  if (sub === "set" || sub === "configure") {
+    const rawMode = (positionals[2] ?? values.mode ?? "balanced").trim().toLowerCase();
+    if (rawMode !== "off" && rawMode !== "balanced" && rawMode !== "aggressive") {
+      throw new Error(`Invalid context-slim mode "${rawMode}". Expected off, balanced, or aggressive.`);
+    }
+    const updates: Record<string, string> = {
+      AGENT_CONTEXT_SLIMMER: rawMode,
+    };
+    if (values["max-chars"]) updates.AGENT_CONTEXT_SLIM_MAX_FIELD_CHARS = values["max-chars"];
+    if (values["scoped-top-k"]) updates.AGENT_MEMORY_SCOPED_TOP_K = values["scoped-top-k"];
+    if (values["half-life-days"]) updates.AGENT_MEMORY_DECAY_HALF_LIFE_DAYS = values["half-life-days"];
+    const cfgPath = upsertAgentConfigEntries(repoDir, updates);
+    console.log(JSON.stringify({ configPath: cfgPath, updated: updates }, null, 2));
+    return;
+  }
+
+  if (sub === "preview") {
+    const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+    const modeOverride = (values.mode?.trim().toLowerCase() || cfg.contextSlimmer.mode) as ContextSlimmerMode;
+    let items: RawSignalItem[] = [];
+    if (values.file?.trim()) {
+      items = JSON.parse(fs.readFileSync(path.resolve(values.file.trim()), "utf8")) as RawSignalItem[];
+    } else {
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const db = new AgentDatabase(path.join(cfg.dataDir, "agent.db"));
+      try {
+        items = await collectSignals(cfg, db);
+      } finally {
+        db.close();
+      }
+    }
+    const slimmed = slimSignalBatchForPrompt(items, {
+      mode: modeOverride,
+      maxFieldChars: values["max-chars"]
+        ? Number.parseInt(values["max-chars"], 10)
+        : cfg.contextSlimmer.maxFieldChars,
+    });
+    console.log(
+      JSON.stringify(
+        {
+          itemsCount: items.length,
+          stats: slimmed.stats,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  throw new Error(`Unknown context-slim subcommand "${sub}". Expected status, set, or preview.`);
+}
+
+async function handleEvalCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      cli: { type: "string" },
+      model: { type: "string" },
+      rubric: { type: "string" },
+      "min-pass-rate": { type: "string" },
+      offline: { type: "boolean", default: false },
+      id: { type: "string" },
+      "item-id": { type: "string" },
+      title: { type: "string" },
+      source: { type: "string" },
+      text: { type: "string" },
+      "expect-action": { type: "string" },
+      "expect-priority": { type: "string" },
+      "expect-owner": { type: "string" },
+      notes: { type: "string" },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "LiftOff Golden Eval - Auto-Captured Regression Suite for RUBRIC.md & Model Switches",
+        "",
+        "Usage:",
+        "  liftoff eval list [--json]",
+        "  liftoff eval capture [--json]",
+        "  liftoff eval add --item-id <id> --title <title> --text <evidence> [--expect-action true|false] [--expect-priority high|low] [--expect-owner @owner]",
+        "  liftoff eval remove <case-id>",
+        "  liftoff eval run [--cli <cli>] [--model <model>] [--rubric <path>] [--min-pass-rate 0.85] [--offline] [--json]",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const repoDir = process.cwd();
+  const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+  fs.mkdirSync(cfg.dataDir, { recursive: true });
+  const db = new AgentDatabase(path.join(cfg.dataDir, "agent.db"));
+  const sub = (positionals[1] ?? "run").trim().toLowerCase();
+
+  try {
+    if (sub === "list" || sub === "ls") {
+      const cases = db.listEvalCases(200);
+      if (values.json) {
+        console.log(JSON.stringify({ totalCases: cases.length, cases }, null, 2));
+      } else {
+        console.log(`=== Golden Eval Cases (${cases.length}) ===`);
+        for (const c of cases) {
+          console.log(
+            `- [${c.id}] item=${c.itemId} (${c.capturedFrom}) expectAction=${c.expectedActionRequired}${c.expectedPriority ? ` expectPriority=${c.expectedPriority}` : ""}: ${c.title}`,
+          );
+        }
+      }
+      return;
+    }
+
+    if (sub === "capture" || sub === "sync") {
+      const synced = syncGoldenEvalCasesFromHistory(db);
+      console.log(JSON.stringify(synced, null, 2));
+      return;
+    }
+
+    if (sub === "add") {
+      const itemId = (values["item-id"] ?? positionals[2] ?? "").trim();
+      const title = (values.title ?? itemId).trim();
+      const evidenceText = (values.text ?? title).trim();
+      if (!itemId || !title) {
+        throw new Error(
+          "Usage: liftoff eval add --item-id <id> --title <title> --text <evidence> [--expect-action true|false]",
+        );
+      }
+      const expectAction = ["1", "true", "yes"].includes(
+        (values["expect-action"] ?? "false").trim().toLowerCase(),
+      );
+      const rawPrio = values["expect-priority"]?.trim().toLowerCase();
+      const expectedPriority =
+        rawPrio === "critical" || rawPrio === "high" || rawPrio === "medium" || rawPrio === "low"
+          ? rawPrio
+          : undefined;
+      const added = addManualGoldenEvalCase(db, {
+        id: values.id,
+        itemId,
+        title,
+        source: values.source,
+        evidenceText,
+        expectedActionRequired: expectAction,
+        expectedPriority,
+        expectedOwner: values["expect-owner"],
+        notes: values.notes,
+      });
+      console.log(JSON.stringify(added, null, 2));
+      return;
+    }
+
+    if (sub === "remove" || sub === "rm" || sub === "delete") {
+      const id = (positionals[2] ?? values.id ?? "").trim();
+      if (!id) {
+        throw new Error("Usage: liftoff eval remove <case-id>");
+      }
+      const removed = db.removeEvalCase(id);
+      console.log(JSON.stringify({ id, removed }, null, 2));
+      if (!removed) process.exitCode = 1;
+      return;
+    }
+
+    if (sub === "run") {
+      syncGoldenEvalCasesFromHistory(db);
+      const minPassRate = values["min-pass-rate"]
+        ? Number.parseFloat(values["min-pass-rate"])
+        : undefined;
+      const report = await runGoldenEvalSuite({
+        db,
+        config: cfg,
+        mode: values.offline ? "heuristic" : "cli",
+        cliOverride: values.cli as CliProvider | undefined,
+        modelOverride: values.model,
+        rubricPathOverride: values.rubric,
+        minPassRate,
+      });
+      if (values.json) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(
+          `[${report.passed ? "PASS" : "FAIL"}] Golden Eval (${report.mode}:${report.cli}): ${report.passedCases}/${report.totalCases} passed (${Math.round(report.passRate * 100)}%, min=${Math.round(report.minPassRate * 100)}%, urgentRecall=${Math.round(report.urgentRecall * 100)}%, FP=${report.falsePositives}, FN=${report.falseNegatives})`,
+        );
+        for (const c of report.cases.filter((x) => !x.passed)) {
+          console.log(`  - [FAIL] ${c.caseId} (${c.title}): ${c.reasons.join("; ")}`);
+        }
+      }
+      if (!report.passed) {
+        process.exitCode = 2;
+      }
+      return;
+    }
+
+    throw new Error(`Unknown eval subcommand "${sub}". Expected list, capture, add, remove, or run.`);
+  } finally {
+    db.close();
+  }
+}
+
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "deploy" || firstArg === "deply") {
@@ -1153,6 +1619,18 @@ async function main(): Promise<void> {
   }
   if (firstArg === "vault" || firstArg === "secrets") {
     await handleVaultCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "telemetry" || firstArg === "observability") {
+    await handleTelemetryCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "context-slim" || firstArg === "slim-context") {
+    await handleContextSlimCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "eval" || firstArg === "golden-eval") {
+    await handleEvalCli(process.argv.slice(2));
     return;
   }
 

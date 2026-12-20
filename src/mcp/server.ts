@@ -167,6 +167,19 @@ import {
   evaluateWithSpecialtyJudge,
   SPECIALTY_JUDGE_CATALOG,
 } from "../agent/specialty-judges.ts";
+import { collectSignals } from "../agent/collector.ts";
+import { slimSignalBatchForPrompt } from "../agent/context-slimmer.ts";
+import {
+  addManualGoldenEvalCase,
+  runGoldenEvalSuite,
+  syncGoldenEvalCasesFromHistory,
+} from "../agent/golden-eval.ts";
+import {
+  exportRunTelemetrySpans,
+  listRecentTelemetryExports,
+  resolveActiveTelemetryTargets,
+} from "../agent/observability.ts";
+import { setVaultSecrets } from "../security/vault.ts";
 
 const MCP_PROTOCOL_VERSION = "2024-11-05";
 const SYNC_TTL_MS = 45_000;
@@ -1363,6 +1376,122 @@ export const LIFTOFF_MCP_TOOLS = [
           webhook_url: {
             type: "string",
             description: "Optional outbound webhook URL override when `send_digest` is true.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_manage_telemetry",
+      description:
+        "Manages zero-dependency OpenTelemetry GenAI (`OTLP/HTTP`), Langfuse, Arize Phoenix, and PostHog LLM Analytics observability (`liftoff telemetry`), plus Inbound Context Slimmer & SQLite FTS5 Scoped Memory (`liftoff context-slim`).",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["status", "configure", "test", "preview_context_slim"],
+            description: "Operation to perform (default 'status').",
+          },
+          provider: {
+            type: "string",
+            enum: ["auto", "off", "otlp", "langfuse", "phoenix", "posthog"],
+            description: "Telemetry provider mode for 'configure'.",
+          },
+          endpoint: {
+            type: "string",
+            description: "Optional OTLP, Langfuse, Phoenix, or PostHog host URL for 'configure'.",
+          },
+          public_key: {
+            type: "string",
+            description: "Optional Langfuse public key for 'configure'.",
+          },
+          secret_key: {
+            type: "string",
+            description: "Optional Langfuse secret key (stored in AES-256-GCM vault, never .env).",
+          },
+          api_key: {
+            type: "string",
+            description: "Optional Phoenix, PostHog, or OTLP bearer API key (stored in AES-256-GCM vault).",
+          },
+          context_slim_mode: {
+            type: "string",
+            enum: ["off", "balanced", "aggressive"],
+            description: "Inbound context slimmer mode for 'configure' or 'preview_context_slim'.",
+          },
+          scoped_top_k: {
+            type: "number",
+            description: "SQLite FTS5 BM25 scoped rule Top-K limit for 'configure'.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_golden_eval",
+      description:
+        "Auto-Captured Golden Regression Suite (`liftoff eval`): lists or captures production human feedback (`Dismiss`, `Undo`, `item_override`) as persistent SQLite regression cases and replays `RUBRIC.md` or model changes (`claude`, `codex`, `gemini`, `ollama`, or `heuristic`) to block regressions.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["list", "capture", "add", "remove", "run"],
+            description: "Eval suite operation (default 'run').",
+          },
+          case_id: {
+            type: "string",
+            description: "Golden eval case ID for 'remove' or optional ID override for 'add'.",
+          },
+          item_id: {
+            type: "string",
+            description: "Signal item ID for 'add'.",
+          },
+          title: {
+            type: "string",
+            description: "Signal headline for 'add'.",
+          },
+          evidence_text: {
+            type: "string",
+            description: "Inbound evidence text for 'add'.",
+          },
+          expected_action_required: {
+            type: "boolean",
+            description: "Expected action_required boolean for 'add'.",
+          },
+          expected_priority: {
+            type: "string",
+            enum: ["critical", "high", "medium", "low"],
+            description: "Optional expected priority for 'add'.",
+          },
+          expected_owner: {
+            type: "string",
+            description: "Optional expected @owner handle for 'add'.",
+          },
+          mode: {
+            type: "string",
+            enum: ["cli", "heuristic"],
+            description: "Execution mode for 'run' (default 'heuristic' over remote /mcp, 'cli' locally).",
+          },
+          cli: {
+            type: "string",
+            description: "Optional candidate CLI override for 'run' (e.g. 'gemini', 'claude', 'mock').",
+          },
+          model: {
+            type: "string",
+            description: "Optional candidate model override for 'run'.",
+          },
+          min_pass_rate: {
+            type: "number",
+            description: "Minimum required pass rate between 0 and 1 (default 0.85).",
           },
           agent: {
             type: "string",
@@ -3511,6 +3640,228 @@ export async function executeLiftoffMcpTool(
         });
       }
       return mcpTextResult(`Unsupported liftoff_manage_skills action "${action}"`, true);
+    }
+
+    if (toolName === "liftoff_manage_telemetry") {
+      const action = typeof args.action === "string" ? args.action : "status";
+      if (isRemoteHttp && (action === "configure" || action === "test")) {
+        return mcpTextResult(
+          {
+            blocked: true,
+            error:
+              "Remote HTTP /mcp restricts liftoff_manage_telemetry to read-only 'status' and 'preview_context_slim'. Configure telemetry credentials from a local CLI or harness.",
+          },
+          true,
+        );
+      }
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+
+      if (action === "status") {
+        const targets = resolveActiveTelemetryTargets(cfg);
+        const db = new AgentDatabase(dbPath);
+        try {
+          return mcpTextResult({
+            provider: cfg.observability.provider,
+            serviceName: cfg.observability.serviceName,
+            activeTargets: targets.map((t) => ({
+              kind: t.kind,
+              label: t.label,
+              tracesEndpoint: t.tracesEndpoint,
+            })),
+            contextSlimmer: cfg.contextSlimmer,
+            scopedMemory: {
+              scopedTopK: cfg.memory.scopedTopK,
+              decayHalfLifeDays: cfg.memory.decayHalfLifeDays,
+            },
+            recentExports: listRecentTelemetryExports(db).slice(0, 10),
+          });
+        } finally {
+          db.close();
+        }
+      }
+
+      if (action === "configure") {
+        const cfgUpdates: Record<string, string> = {};
+        if (typeof args.provider === "string" && args.provider.trim()) {
+          cfgUpdates.TELEMETRY_PROVIDER = args.provider.trim();
+        }
+        if (typeof args.endpoint === "string" && args.endpoint.trim()) {
+          const prov = (cfgUpdates.TELEMETRY_PROVIDER ?? cfg.observability.provider).toLowerCase();
+          if (prov === "langfuse") cfgUpdates.LANGFUSE_BASE_URL = args.endpoint.trim();
+          else if (prov === "phoenix") cfgUpdates.PHOENIX_COLLECTOR_ENDPOINT = args.endpoint.trim();
+          else if (prov === "posthog") cfgUpdates.POSTHOG_HOST = args.endpoint.trim();
+          else cfgUpdates.OTEL_EXPORTER_OTLP_ENDPOINT = args.endpoint.trim();
+        }
+        if (typeof args.public_key === "string" && args.public_key.trim()) {
+          cfgUpdates.LANGFUSE_PUBLIC_KEY = args.public_key.trim();
+        }
+        if ((cfgUpdates.TELEMETRY_PROVIDER ?? "").toLowerCase() === "posthog") {
+          cfgUpdates.POSTHOG_LLM_ANALYTICS = "true";
+        }
+        if (typeof args.context_slim_mode === "string" && args.context_slim_mode.trim()) {
+          cfgUpdates.AGENT_CONTEXT_SLIMMER = args.context_slim_mode.trim();
+        }
+        if (typeof args.scoped_top_k === "number" && Number.isFinite(args.scoped_top_k)) {
+          cfgUpdates.AGENT_MEMORY_SCOPED_TOP_K = String(Math.max(1, Math.round(args.scoped_top_k)));
+        }
+        if (Object.keys(cfgUpdates).length > 0) {
+          saveWizardSettings(repoDir, cfgUpdates, {});
+        }
+        const vaultUpdates: Record<string, string> = {};
+        if (typeof args.secret_key === "string" && args.secret_key.trim()) {
+          vaultUpdates.LANGFUSE_SECRET_KEY = args.secret_key.trim();
+        }
+        if (typeof args.api_key === "string" && args.api_key.trim()) {
+          const prov = (cfgUpdates.TELEMETRY_PROVIDER ?? cfg.observability.provider).toLowerCase();
+          if (prov === "phoenix") vaultUpdates.PHOENIX_API_KEY = args.api_key.trim();
+          else if (prov === "posthog") vaultUpdates.POSTHOG_PROJECT_API_KEY = args.api_key.trim();
+          else vaultUpdates.OTEL_EXPORTER_OTLP_HEADERS = `Authorization=Bearer ${args.api_key.trim()}`;
+        }
+        if (Object.keys(vaultUpdates).length > 0) {
+          setVaultSecrets(repoDir, vaultUpdates);
+        }
+        return mcpTextResult({
+          status: "configured",
+          updatedConfigKeys: Object.keys(cfgUpdates),
+          vaultedSecretKeys: Object.keys(vaultUpdates),
+        });
+      }
+
+      if (action === "test") {
+        const db = new AgentDatabase(dbPath);
+        try {
+          const nowMs = Date.now();
+          const res = await exportRunTelemetrySpans({
+            config: cfg,
+            db,
+            payload: {
+              agentSlug: cfg.slug,
+              agentName: cfg.name,
+              runId: `mcp-telemetry-test-${nowMs}`,
+              startedAt: new Date(nowMs - 30).toISOString(),
+              finishedAt: new Date(nowMs).toISOString(),
+              status: "completed",
+              cli: cfg.cli,
+              model: cfg.model,
+              mode: cfg.mode,
+              itemsTotal: 1,
+              itemsActionRequired: 0,
+              cacheHits: 1,
+              evaluatedCount: 0,
+              retriedCount: 0,
+            },
+          });
+          return mcpTextResult(res, res.errors.length > 0);
+        } finally {
+          db.close();
+        }
+      }
+
+      if (action === "preview_context_slim") {
+        const db = new AgentDatabase(dbPath);
+        try {
+          const signals = await collectSignals(cfg, db);
+          const mode =
+            args.context_slim_mode === "off" ||
+            args.context_slim_mode === "balanced" ||
+            args.context_slim_mode === "aggressive"
+              ? args.context_slim_mode
+              : cfg.contextSlimmer.mode;
+          const slimmed = slimSignalBatchForPrompt(signals, {
+            mode,
+            maxFieldChars: cfg.contextSlimmer.maxFieldChars,
+          });
+          return mcpTextResult({
+            itemsCount: signals.length,
+            stats: slimmed.stats,
+          });
+        } finally {
+          db.close();
+        }
+      }
+
+      return mcpTextResult(`Unsupported liftoff_manage_telemetry action "${action}"`, true);
+    }
+
+    if (toolName === "liftoff_golden_eval") {
+      const action = typeof args.action === "string" ? args.action : "run";
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const db = new AgentDatabase(path.join(cfg.dataDir, "agent.db"));
+      try {
+        if (action === "list") {
+          const cases = db.listEvalCases(200);
+          return mcpTextResult({ totalCases: cases.length, cases });
+        }
+        if (action === "capture") {
+          return mcpTextResult(syncGoldenEvalCasesFromHistory(db));
+        }
+        if (action === "add") {
+          const itemId = typeof args.item_id === "string" ? args.item_id.trim() : "";
+          const title = typeof args.title === "string" ? args.title.trim() : itemId;
+          if (!itemId || !title) {
+            return mcpTextResult("liftoff_golden_eval 'add' requires item_id and title.", true);
+          }
+          const rawPrio = typeof args.expected_priority === "string" ? args.expected_priority : "";
+          const expectedPriority =
+            rawPrio === "critical" || rawPrio === "high" || rawPrio === "medium" || rawPrio === "low"
+              ? rawPrio
+              : undefined;
+          const added = addManualGoldenEvalCase(db, {
+            id: typeof args.case_id === "string" ? args.case_id : undefined,
+            itemId,
+            title,
+            evidenceText:
+              typeof args.evidence_text === "string" && args.evidence_text.trim()
+                ? args.evidence_text
+                : title,
+            expectedActionRequired: Boolean(args.expected_action_required),
+            expectedPriority,
+            expectedOwner: typeof args.expected_owner === "string" ? args.expected_owner : undefined,
+          });
+          return mcpTextResult(added);
+        }
+        if (action === "remove") {
+          const id = typeof args.case_id === "string" ? args.case_id.trim() : "";
+          if (!id) {
+            return mcpTextResult("liftoff_golden_eval 'remove' requires case_id.", true);
+          }
+          return mcpTextResult({ id, removed: db.removeEvalCase(id) });
+        }
+        if (action === "run") {
+          syncGoldenEvalCasesFromHistory(db);
+          const defaultMode = isRemoteHttp ? "heuristic" : "cli";
+          const evalMode =
+            args.mode === "heuristic" || args.mode === "cli"
+              ? isRemoteHttp
+                ? "heuristic"
+                : args.mode
+              : defaultMode;
+          const report = await runGoldenEvalSuite({
+            db,
+            config: cfg,
+            mode: evalMode,
+            cliOverride: typeof args.cli === "string" ? (args.cli as CliProvider) : undefined,
+            modelOverride: typeof args.model === "string" ? args.model : undefined,
+            minPassRate:
+              typeof args.min_pass_rate === "number" ? args.min_pass_rate : undefined,
+          });
+          return mcpTextResult(report, !report.passed);
+        }
+        return mcpTextResult(`Unsupported liftoff_golden_eval action "${action}"`, true);
+      } finally {
+        db.close();
+      }
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

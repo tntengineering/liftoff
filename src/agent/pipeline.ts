@@ -33,6 +33,7 @@ import {
 import { syncSnapshotToExternalDb } from "../storage/external-db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { collectSignals, type RawSignalItem, renderSignalPacket } from "./collector.ts";
+import { slimSignalBatchForPrompt } from "./context-slimmer.ts";
 import { stageActionsForCompletedRun } from "./action-queue.ts";
 import {
   clearContinuationCheckpoint,
@@ -52,6 +53,10 @@ import {
   runSelfImprovementPass,
   writeWorkspaceMemorySnapshot,
 } from "./memory.ts";
+import {
+  exportRunTelemetrySpans,
+  type PipelineStageSpanInput,
+} from "./observability.ts";
 import { renderStandaloneReportHtml } from "./report.ts";
 import {
   loadArtifactAutoSyncConfig,
@@ -256,14 +261,37 @@ export async function runAgentPipeline(opts: {
     const validationFailures = new Map<string, string>();
     let summaryMarkdown = "";
 
+    const stageSpans: PipelineStageSpanInput[] = [];
+
     try {
+      const collectStartMs = Date.now();
       await updateStage("running", "Collecting inbound signals");
       const rawSignals = await collectSignals(config, db);
+      stageSpans.push({
+        name: "liftoff.stage.collect",
+        startedAtMs: collectStartMs,
+        finishedAtMs: Date.now(),
+        attributes: { "liftoff.signals.collected": rawSignals.length },
+      });
       fs.writeFileSync(
         path.join(runDir, "collected-signals.json"),
         JSON.stringify(rawSignals, null, 2),
         "utf8",
       );
+
+      const slimStartMs = Date.now();
+      const slimmedBatch = slimSignalBatchForPrompt(rawSignals, config.contextSlimmer);
+      stageSpans.push({
+        name: "liftoff.stage.context_slim",
+        startedAtMs: slimStartMs,
+        finishedAtMs: Date.now(),
+        attributes: {
+          "liftoff.context_slim.mode": config.contextSlimmer.mode,
+          "liftoff.context_slim.original_chars": slimmedBatch.stats.originalChars,
+          "liftoff.context_slim.saved_chars": slimmedBatch.stats.savedChars,
+          "liftoff.context_slim.saved_pct": slimmedBatch.stats.savedPct,
+        },
+      });
 
       const sharedPlaybook = await loadSharedPlaybook(storage, config);
       const artifactFormContext = await formatSharedArtifactKvForPrompt(storage, config);
@@ -286,15 +314,17 @@ export async function runAgentPipeline(opts: {
         db,
         baseRubric,
         config,
+        signals: rawSignals,
       });
 
       if (config.mode === "pipeline" || config.mode === "hybrid") {
+        const evalStartMs = Date.now();
         await updateStage("running", `Evaluating ${rawSignals.length} signal(s) via ${config.cli}`);
 
-        const batchInputs: Array<BatchItemInput<RawSignalItem>> = rawSignals.map((sig) => ({
+        const batchInputs: Array<BatchItemInput<RawSignalItem>> = rawSignals.map((sig, idx) => ({
           id: sig.id,
           data: sig,
-          renderedPacket: renderSignalPacket(sig),
+          renderedPacket: renderSignalPacket(slimmedBatch.items[idx] ?? sig),
         }));
 
         const stepRes = await runStructuredBatchStep<RawSignalItem, EvaluatedSignalOutput>({
@@ -322,6 +352,18 @@ export async function runAgentPipeline(opts: {
         cacheHits = stepRes.cacheHits;
         evaluatedCount = stepRes.evaluatedCount;
         retriedCount = stepRes.retriedCount;
+        stageSpans.push({
+          name: "liftoff.stage.evaluate",
+          kind: "CLIENT",
+          startedAtMs: evalStartMs,
+          finishedAtMs: Date.now(),
+          attributes: {
+            "gen_ai.system": config.cli,
+            "liftoff.cache.hits": cacheHits,
+            "liftoff.evaluated.count": evaluatedCount,
+            "liftoff.retried.count": retriedCount,
+          },
+        });
         for (const [k, v] of stepRes.validationFailures) {
           validationFailures.set(k, v);
         }
@@ -567,11 +609,16 @@ export async function runAgentPipeline(opts: {
           retriedCount,
           mergedAnnotations: syncInfo.mergedAnnotations,
           activeLearnedRules: memoryContext.activeRulesCount + improveRes.activatedCount,
+          totalActiveLearnedRules:
+            memoryContext.totalActiveRulesCount + improveRes.activatedCount,
           proposedRules: improveRes.proposedCount,
           stagedActionsProposed: stagedActions.length,
           failoverCount: failoverEvents.length,
           resumedFromCheckpoint: Boolean(priorCheckpoint),
           memoryCompacted: compactRes.compacted,
+          contextSlimOriginalChars: slimmedBatch.stats.originalChars,
+          contextSlimSavedChars: slimmedBatch.stats.savedChars,
+          contextSlimSavedPct: slimmedBatch.stats.savedPct,
           ...(config.judge?.model
             ? {
                 judgeModel: config.judge.model,
@@ -652,6 +699,35 @@ export async function runAgentPipeline(opts: {
           "",
         ];
         fs.writeFileSync(path.join(runDir, "HOLD.md"), holdLines.join("\n"), "utf8");
+        await exportRunTelemetrySpans({
+          config,
+          db,
+          payload: {
+            agentSlug: config.slug,
+            agentName: config.name,
+            runId,
+            startedAt,
+            finishedAt,
+            status: "held",
+            cli: effectiveCli,
+            model: config.model,
+            mode: config.mode,
+            itemsTotal: items.length,
+            itemsActionRequired,
+            cacheHits,
+            evaluatedCount,
+            retriedCount,
+            contextSlimOriginalChars: slimmedBatch.stats.originalChars,
+            contextSlimSavedChars: slimmedBatch.stats.savedChars,
+            contextSlimSavedPct: slimmedBatch.stats.savedPct,
+            scopedRulesUsed: memoryContext.activeRulesCount,
+            scopedRulesTotal: memoryContext.totalActiveRulesCount,
+            judgeModel: config.judge?.model,
+            judgePassCount,
+            judgeFailCount,
+            stageSpans,
+          },
+        });
         db.close();
         await updateStage("held", `Publication held: ${gates.reasons[0] ?? "gate failure"}`, true);
         return {
@@ -674,6 +750,35 @@ export async function runAgentPipeline(opts: {
           workspaceDir: config.workspaceDir,
         });
       }
+      await exportRunTelemetrySpans({
+        config,
+        db,
+        payload: {
+          agentSlug: config.slug,
+          agentName: config.name,
+          runId,
+          startedAt,
+          finishedAt,
+          status: "completed",
+          cli: effectiveCli,
+          model: config.model,
+          mode: config.mode,
+          itemsTotal: items.length,
+          itemsActionRequired,
+          cacheHits,
+          evaluatedCount,
+          retriedCount,
+          contextSlimOriginalChars: slimmedBatch.stats.originalChars,
+          contextSlimSavedChars: slimmedBatch.stats.savedChars,
+          contextSlimSavedPct: slimmedBatch.stats.savedPct,
+          scopedRulesUsed: memoryContext.activeRulesCount,
+          scopedRulesTotal: memoryContext.totalActiveRulesCount,
+          judgeModel: config.judge?.model,
+          judgePassCount,
+          judgeFailCount,
+          stageSpans,
+        },
+      });
       const externalSyncAnnotations: AnnotationRecord[] =
         !dryRun && config.database.externalEngine !== "none"
           ? db.listAnnotations(undefined, undefined, 200)
