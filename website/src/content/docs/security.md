@@ -16,6 +16,9 @@ Audit static configuration, file modes, and SQLite hash chains with `liftoff sec
 
 ```bash
 liftoff security-audit
+liftoff db-guard check                    # Audits DB superusers, Stripe sk_live_* keys, SQL cursors & unwrapped stdio MCPs
+liftoff db-guard sql-role -e postgres     # Generates least-privilege SELECT-only liftoff_reader DDL (10s statement_timeout)
+liftoff db-guard wrap-mcp                 # Wraps .mcp.json stdio servers behind destructive/bulk/spend JSON-RPC firewall
 liftoff vault migrate --shred             # Encrypts & shreds plaintext .env / .secrets.env into AES-256-GCM vault
 liftoff vault sync                        # Auto-detects active cloud (or pass -c cloudflare|aws|gcp|azure|do|linode|hetzner|fly|ssh|docker|render|railway)
 liftoff verify-live                       # Live self-probe across SQLite WAL, /mcp 401, CSRF 403 & SSRF blocks
@@ -36,7 +39,8 @@ Every untrusted inbound item packet in `pipeline`, `hybrid`, and multi-agent `te
 
 - `AGENT_SANDBOX` defaults to `read-only`: structured steps omit tool-execution flags across Claude (`--tools ""`), Codex (`-s read-only --ephemeral`), Gemini, Grok, Meta Muse, Copilot, Kiro, GLM, and Kimi, and workspace `read-only` runs restrict tool grants to non-mutating read tools.
 - `buildSubscriptionSafeEnv()` strips pay-per-token LLM API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`), LiftOff control-plane secrets (`UI_AUTH_TOKEN`, `S3_SECRET_ACCESS_KEY`, `REPLY_WEBHOOK_SECRET`, `INBOUND_WEBHOOK_SECRET`, `AGENT_MESH_SECRET`, `EXTERNAL_DB_URL`), vault master keys (`LIFTOFF_VAULT_KEY`, `CREDENTIALS_DIRECTORY`), and connector/SaaS OAuth tokens (`HUBSPOT_*`, `LINEAR_*`, `GMAIL_*`, `MS_GRAPH_*`, `SLACK_READ_TOKEN`, `CLOUDFLARE_API_TOKEN`) before spawning child CLIs. Connector I/O scopes secrets strictly inside the parent host process (`withScopedVaultSecrets()`).
-- `assertReadOnlySqlQuery()` and `runSafeReadOnlySql()` reject multi-statement (`;`) queries and mutating keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `COPY`, `ATTACH`, `PRAGMA`), opening SQLite with `{ readOnly: true }` and PostgreSQL with `default_transaction_read_only=on`.
+- `assertReadOnlySqlQuery()` and `runSafeReadOnlySql()` reject multi-statement (`;`) queries, mutating keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `COPY`, `ATTACH`, `PRAGMA`), row-locking clauses (`FOR UPDATE`, `FOR SHARE`, `LOCK IN SHARE MODE`), and sleep/DoS functions (`pg_sleep`, `SLEEP`, `BENCHMARK`), while `substituteSafeSqlCursor()` blocks second-order `{{cursor}}` SQL injection. PostgreSQL and MySQL CLI invocations pass passwords strictly via `PGPASSWORD` / `MYSQL_PWD` environment variables (never in `ps`-visible `argv`), enforce server-side `default_transaction_read_only=on` + `statement_timeout=10000` / `max_execution_time=10000`, and cap polls at `LIMIT 500`.
+- `liftoff db-guard` (`src/security/connector-guard.ts`) extends read-only and blast-radius guarantees across all SaaS, CRM, Paid Media, Billing, and MCP connectors: auditing `postgres`/`root` DB superusers and live `sk_live_*` Stripe keys, checking `EXPLAIN` plans for full-table scans (`liftoff db-guard explain`), wrapping third-party `stdio` MCP servers (`liftoff db-guard wrap-mcp`) so `delete_*`/`drop_*`/`refund_*`/HTTP `DELETE`/bulk arrays (`>10` items) are blocked and writes or `>20%` ad-budget shifts stage in `/actions` with deterministic `Idempotency-Key` replay locks, and tripping per-connector circuit breakers on repeated upstream `429`/`5xx` errors.
 
 ## Gate 2: Network egress allowlist & DNS-pinned SSRF firewall
 

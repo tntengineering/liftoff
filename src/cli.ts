@@ -162,6 +162,18 @@ import {
   runSecurityAudit,
 } from "./security/audit.ts";
 import {
+  auditConnectorAndDbSafety,
+  explainReadOnlySqlSafety,
+  generateReadOnlyDatabaseRoleSql,
+  inspectConnectorToolCall,
+  loadConnectorGuardPolicy,
+  resetConnectorBreaker,
+  runStdioMcpFirewallProxy,
+  saveConnectorGuardPolicy,
+  type SqlGuardEngine,
+  wrapWorkspaceStdioMcpServers,
+} from "./security/connector-guard.ts";
+import {
   formatLiveVerificationText,
   runLiveVerification,
 } from "./onboarding/verify-live.ts";
@@ -265,6 +277,8 @@ Easy Onboarding & Day-2 Commands:
   roi                   Factual weekly ROI, cache savings & signal-acceptance ledger (--days 7, --send, --json)
   models <subcommand>   Manage open-weight VM models (list | install <model> [--ssh user@ip | --gcp] [--dry-run])
   security-audit        Run 12-point defense-in-depth security, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
+  db-guard [subcmd]     Universal DB & connector safety firewall (check | sql-role --engine postgres|mysql | explain | wrap-mcp | policy | reset-breaker)
+                        Aliases: \`liftoff guard\` / \`liftoff connector-guard\` (blocks DELETE/DROP, caps row scans & spend jumps, wraps stdio MCPs)
   vault <subcommand>    Zero-.env AES-256-GCM & OS Keychain vault (status | set <KEY> [VAL] | remove <KEY> | migrate --shred | rotate-key | sync -c <cloud>)
                         Works $0 across Cloudflare KMS, AWS SSM SecureString, GCP Secret Manager, Fly, systemd-creds, Docker & macOS/Linux Keychain.
   verify-live           Post-deploy live verification self-probe across SQLite WAL, secret redaction, /mcp auth & SSRF (--send-test-card, --json)
@@ -1607,6 +1621,182 @@ async function handleEvalCli(argv: string[]): Promise<void> {
   }
 }
 
+async function handleDbGuardCli(rawArgs: string[]): Promise<void> {
+  const repoDir = process.cwd();
+  const sub = (rawArgs[1] ?? "check").trim().toLowerCase();
+
+  if (sub === "mcp-stdio") {
+    const dashDashIdx = rawArgs.indexOf("--");
+    if (dashDashIdx < 0 || !rawArgs[dashDashIdx + 1]) {
+      throw new Error(
+        "Usage: liftoff db-guard mcp-stdio [--connector <id>] -- <upstream-command> [upstream-args...]",
+      );
+    }
+    const beforeDash = rawArgs.slice(2, dashDashIdx);
+    let connectorId = "stdio-mcp";
+    for (let i = 0; i < beforeDash.length; i += 1) {
+      if ((beforeDash[i] === "--connector" || beforeDash[i] === "-c") && beforeDash[i + 1]) {
+        connectorId = beforeDash[i + 1]!;
+        i += 1;
+      }
+    }
+    const upstreamCommand = rawArgs[dashDashIdx + 1]!;
+    const upstreamArgs = rawArgs.slice(dashDashIdx + 2);
+    const code = await runStdioMcpFirewallProxy({
+      repoDir,
+      connectorId,
+      upstreamCommand,
+      upstreamArgs,
+    });
+    process.exitCode = code;
+    return;
+  }
+
+  const { values, positionals } = parseArgs({
+    args: rawArgs,
+    allowPositionals: true,
+    options: {
+      engine: { type: "string", short: "e" },
+      role: { type: "string" },
+      database: { type: "string", short: "d" },
+      schema: { type: "string" },
+      query: { type: "string", short: "q" },
+      url: { type: "string" },
+      connector: { type: "string", short: "c" },
+      tool: { type: "string", short: "t" },
+      args: { type: "string" },
+      "max-bulk": { type: "string" },
+      "max-budget-delta": { type: "string" },
+      "max-daily-spend": { type: "string" },
+      live: { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+    },
+  });
+
+  if (sub === "check" || sub === "status" || sub === "audit") {
+    const report = await auditConnectorAndDbSafety(repoDir, { liveProbe: Boolean(values.live) });
+    if (values.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(
+        `[${report.ok ? "PASS" : "FAIL"}] Connector & DB Guard: ${report.okCount} ok, ${report.warningCount} warning(s), ${report.criticalCount} critical`,
+      );
+      for (const f of report.findings) {
+        console.log(`  - [${f.severity.toUpperCase()}] (${f.connectorId}) ${f.summary}`);
+        if (f.remediation) {
+          console.log(`      Fix: ${f.remediation}`);
+        }
+      }
+    }
+    if (!report.ok) {
+      process.exitCode = 2;
+    }
+    return;
+  }
+
+  if (sub === "sql-role" || sub === "provision-readonly-sql" || sub === "role") {
+    const engineRaw = (values.engine ?? positionals[2] ?? "postgres").trim().toLowerCase();
+    const validEngines = new Set(["postgres", "mysql", "sqlite", "snowflake", "bigquery", "clickhouse"]);
+    if (!validEngines.has(engineRaw)) {
+      throw new Error(
+        `Unsupported engine "${engineRaw}". Expected postgres, mysql, sqlite, snowflake, bigquery, or clickhouse.`,
+      );
+    }
+    const ddl = generateReadOnlyDatabaseRoleSql({
+      engine: engineRaw as SqlGuardEngine,
+      roleName: values.role,
+      databaseName: values.database,
+      schemaName: values.schema,
+    });
+    if (values.json) {
+      console.log(JSON.stringify({ engine: engineRaw, ddl }, null, 2));
+    } else {
+      console.log(ddl);
+    }
+    return;
+  }
+
+  if (sub === "explain") {
+    const engineRaw = (values.engine ?? "sqlite").trim().toLowerCase();
+    if (engineRaw !== "postgres" && engineRaw !== "mysql" && engineRaw !== "sqlite") {
+      throw new Error("liftoff db-guard explain supports --engine postgres | mysql | sqlite.");
+    }
+    const query = (values.query ?? positionals[2] ?? "").trim();
+    const conn = (values.url ?? positionals[3] ?? "").trim();
+    if (!query || !conn) {
+      throw new Error(
+        'Usage: liftoff db-guard explain --engine postgres|mysql|sqlite --query "SELECT ..." --url <conn-or-path>',
+      );
+    }
+    const result = explainReadOnlySqlSafety({
+      engine: engineRaw,
+      query,
+      connectionUrlOrPath: conn,
+    });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 2;
+    }
+    return;
+  }
+
+  if (sub === "wrap-mcp") {
+    const res = wrapWorkspaceStdioMcpServers(repoDir);
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  if (sub === "inspect-call" || sub === "test-call") {
+    const connectorId = (values.connector ?? "mcp").trim();
+    const toolName = (values.tool ?? positionals[2] ?? "").trim();
+    if (!toolName) {
+      throw new Error("Usage: liftoff db-guard inspect-call --connector <id> --tool <name> [--args '{...}']");
+    }
+    const parsedArgs = values.args ? (JSON.parse(values.args) as Record<string, unknown>) : {};
+    const policy = loadConnectorGuardPolicy(repoDir);
+    const verdict = inspectConnectorToolCall({ connectorId, toolName, args: parsedArgs, policy });
+    console.log(JSON.stringify(verdict, null, 2));
+    if (verdict.decision === "block_destructive") {
+      process.exitCode = 2;
+    }
+    return;
+  }
+
+  if (sub === "policy") {
+    const updates: Record<string, unknown> = {};
+    if (values["max-bulk"]) updates.maxBulkItems = Number.parseInt(values["max-bulk"], 10);
+    if (values["max-budget-delta"]) updates.maxBudgetDeltaPct = Number.parseFloat(values["max-budget-delta"]);
+    if (values["max-daily-spend"]) updates.maxDailySpendUsd = Number.parseFloat(values["max-daily-spend"]);
+    const saved =
+      Object.keys(updates).length > 0
+        ? saveConnectorGuardPolicy(repoDir, updates)
+        : loadConnectorGuardPolicy(repoDir);
+    console.log(JSON.stringify(saved, null, 2));
+    return;
+  }
+
+  if (sub === "reset-breaker") {
+    const connectorId = (positionals[2] ?? values.connector ?? "").trim();
+    if (!connectorId) {
+      throw new Error("Usage: liftoff db-guard reset-breaker <connector-id>");
+    }
+    const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+    fs.mkdirSync(cfg.dataDir, { recursive: true });
+    const db = new AgentDatabase(path.join(cfg.dataDir, "agent.db"));
+    try {
+      resetConnectorBreaker(db, connectorId);
+    } finally {
+      db.close();
+    }
+    console.log(JSON.stringify({ connectorId, status: "closed", reset: true }, null, 2));
+    return;
+  }
+
+  throw new Error(
+    `Unknown db-guard subcommand "${sub}". Expected check, sql-role, explain, wrap-mcp, inspect-call, policy, or reset-breaker.`,
+  );
+}
+
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
@@ -1635,6 +1825,10 @@ async function main(): Promise<void> {
   }
   if (firstArg === "eval" || firstArg === "golden-eval") {
     await handleEvalCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "db-guard" || firstArg === "guard" || firstArg === "connector-guard") {
+    await handleDbGuardCli(process.argv.slice(2));
     return;
   }
 

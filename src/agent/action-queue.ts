@@ -176,6 +176,11 @@ export async function decideAndExecuteStagedAction(opts: {
     throw new Error(`Staged action "${opts.actionId}" not found.`);
   }
 
+  // Idempotent replay protection: never execute an already-executed action a second time
+  if (opts.decision === "approve" && action.status === "executed") {
+    return action;
+  }
+
   const nowIso = new Date().toISOString();
   if (opts.decision === "dismiss") {
     const dismissed: StagedActionRecord = {
@@ -344,7 +349,18 @@ export async function decideAndExecuteStagedAction(opts: {
   try {
     let bodyObj: unknown = effectivePayload;
     let method = "POST";
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const idempotencyKey =
+      typeof effectivePayload.idempotencyKey === "string" && effectivePayload.idempotencyKey.trim()
+        ? effectivePayload.idempotencyKey.trim()
+        : `liftoff-idem-${crypto
+            .createHash("sha256")
+            .update(`${action.id}:${action.kind}:${safeUrl.toString()}`)
+            .digest("hex")
+            .slice(0, 32)}`;
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    };
 
     if (action.kind === "slack_message") {
       const text =

@@ -4445,7 +4445,7 @@ func main() {
 			os.Exit(1)
 		}
 
-	case "telemetry", "observability", "context-slim", "slim-context", "eval", "golden-eval":
+	case "telemetry", "observability", "context-slim", "slim-context", "eval", "golden-eval", "db-guard", "guard", "connector-guard":
 		cwd, _ := os.Getwd()
 		if nodePath, err := exec.LookPath("node"); err == nil {
 			tsCli := filepath.Join(cwd, "src", "cli.ts")
@@ -4470,6 +4470,307 @@ func main() {
 		slug := slugify(envCfg["AGENT_SLUG"])
 		if slug == "" {
 			slug = "go-agent"
+		}
+
+		if cmd == "db-guard" || cmd == "guard" || cmd == "connector-guard" {
+			fsGuard := flag.NewFlagSet("db-guard", flag.ContinueOnError)
+			engFlag := fsGuard.String("engine", "postgres", "")
+			engShort := fsGuard.String("e", "", "")
+			roleFlag := fsGuard.String("role", "liftoff_reader", "")
+			dbFlag := fsGuard.String("database", "app_production", "")
+			dbShort := fsGuard.String("d", "", "")
+			schemaFlag := fsGuard.String("schema", "public", "")
+			connFlag := fsGuard.String("connector", "mcp", "")
+			connShort := fsGuard.String("c", "", "")
+			toolFlag := fsGuard.String("tool", "", "")
+			toolShort := fsGuard.String("t", "", "")
+			argsFlag := fsGuard.String("args", "{}", "")
+			maxBulkFlag := fsGuard.String("max-bulk", "", "")
+			maxDeltaFlag := fsGuard.String("max-budget-delta", "", "")
+			maxSpendFlag := fsGuard.String("max-daily-spend", "", "")
+			jsonFlag := fsGuard.Bool("json", false, "")
+			var posG []string
+			rawG := os.Args[2:]
+			for i := 0; i < len(rawG); i++ {
+				a := rawG[i]
+				if strings.HasPrefix(a, "-") {
+					_ = fsGuard.Parse(rawG[i:])
+					posG = append(posG, fsGuard.Args()...)
+					break
+				}
+				posG = append(posG, a)
+			}
+			subG := "check"
+			if len(posG) > 0 && strings.TrimSpace(posG[0]) != "" {
+				subG = strings.ToLower(strings.TrimSpace(posG[0]))
+			}
+			nonAlphaRe := regexp.MustCompile(`[^A-Za-z0-9_]`)
+			nonDbRe := regexp.MustCompile(`[^A-Za-z0-9_.-]`)
+
+			if subG == "sql-role" || subG == "provision-readonly-sql" || subG == "role" {
+				eng := strings.ToLower(strings.TrimSpace(*engFlag))
+				if strings.TrimSpace(*engShort) != "" {
+					eng = strings.ToLower(strings.TrimSpace(*engShort))
+				} else if len(posG) > 1 && eng == "postgres" {
+					eng = strings.ToLower(strings.TrimSpace(posG[1]))
+				}
+				rName := nonAlphaRe.ReplaceAllString(*roleFlag, "")
+				if rName == "" {
+					rName = "liftoff_reader"
+				}
+				dName := nonDbRe.ReplaceAllString(*dbFlag, "")
+				if strings.TrimSpace(*dbShort) != "" {
+					dName = nonDbRe.ReplaceAllString(*dbShort, "")
+				}
+				if dName == "" {
+					dName = "app_production"
+				}
+				sName := nonAlphaRe.ReplaceAllString(*schemaFlag, "")
+				if sName == "" {
+					sName = "public"
+				}
+				var ddl string
+				switch eng {
+				case "postgres":
+					ddl = fmt.Sprintf("CREATE ROLE %s WITH LOGIN PASSWORD 'REPLACE_WITH_STRONG_VAULT_SECRET' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;\nALTER ROLE %s SET default_transaction_read_only = on;\nALTER ROLE %s SET statement_timeout = '10s';\nALTER ROLE %s SET lock_timeout = '2s';\nGRANT CONNECT ON DATABASE %q TO %s;\nGRANT USAGE ON SCHEMA %q TO %s;\nGRANT SELECT ON ALL TABLES IN SCHEMA %q TO %s;", rName, rName, rName, rName, dName, rName, sName, rName, sName, rName)
+				case "mysql":
+					ddl = fmt.Sprintf("CREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY 'REPLACE_WITH_STRONG_VAULT_SECRET' WITH MAX_USER_CONNECTIONS 4;\nREVOKE ALL PRIVILEGES, GRANT OPTION FROM '%s'@'%%';\nGRANT SELECT ON `%s`.* TO '%s'@'%%';\nFLUSH PRIVILEGES;", rName, rName, dName, rName)
+				case "snowflake":
+					ddl = fmt.Sprintf("CREATE ROLE IF NOT EXISTS %s;\nGRANT USAGE ON DATABASE %q TO ROLE %s;\nGRANT SELECT ON ALL TABLES IN SCHEMA %q.%q TO ROLE %s;\nALTER ROLE %s SET STATEMENT_TIMEOUT_IN_SECONDS = 10;", strings.ToUpper(rName), strings.ToUpper(dName), strings.ToUpper(rName), strings.ToUpper(dName), strings.ToUpper(sName), strings.ToUpper(rName), strings.ToUpper(rName))
+				case "bigquery":
+					ddl = fmt.Sprintf("gcloud iam service-accounts create %s --display-name=\"LiftOff Read-Only BigQuery Reader\"", strings.ReplaceAll(rName, "_", "-"))
+				case "clickhouse":
+					ddl = fmt.Sprintf("CREATE SETTINGS PROFILE IF NOT EXISTS %s_profile SETTINGS readonly = 1, max_execution_time = 10, max_bytes_to_read = 1073741824;\nGRANT SELECT ON %s.* TO %s;", rName, dName, rName)
+				case "sqlite":
+					ddl = fmt.Sprintf("chmod 0444 /path/to/%s.sqlite", dName)
+				default:
+					fmt.Fprintf(os.Stderr, "Unsupported SQL engine %q.\n", eng)
+					os.Exit(1)
+				}
+				if *jsonFlag {
+					enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "engine": eng, "ddl": ddl}, "", "  ")
+					fmt.Println(string(enc))
+				} else {
+					fmt.Println(ddl)
+				}
+				return
+			}
+
+			if subG == "inspect-call" || subG == "test-call" {
+				cid := strings.TrimSpace(*connFlag)
+				if strings.TrimSpace(*connShort) != "" {
+					cid = strings.TrimSpace(*connShort)
+				}
+				tName := strings.TrimSpace(*toolFlag)
+				if strings.TrimSpace(*toolShort) != "" {
+					tName = strings.TrimSpace(*toolShort)
+				}
+				if tName == "" && len(posG) > 1 {
+					tName = strings.TrimSpace(posG[1])
+				}
+				if tName == "" {
+					fmt.Fprintln(os.Stderr, "Usage: liftoff db-guard inspect-call --connector <id> --tool <name> [--args '{...}']")
+					os.Exit(1)
+				}
+				var pArgs map[string]any
+				_ = json.Unmarshal([]byte(*argsFlag), &pArgs)
+				sum := sha256.Sum256([]byte(fmt.Sprintf("%s:%s:%s", cid, tName, *argsFlag)))
+				idem := "liftoff-idem-" + hex.EncodeToString(sum[:])[:32]
+				destRe := regexp.MustCompile(`(?i)(?:^|[_.:-])(delete|remove|drop|destroy|purge|truncate|wipe|nuke|erase|revoke|refund|cancel_subscription|delete_repo|bulk_delete|hard_delete|terminate|kill)(?:$|[_.:-])`)
+				writeRe := regexp.MustCompile(`(?i)(?:^|[_.:-])(create|update|upsert|patch|put|post|set|write|insert|send|reply|publish|dispatch|assign|close|merge|approve|execute|pause|enable|reallocate|shift|transfer|charge)(?:$|[_.:-])`)
+				readRe := regexp.MustCompile(`(?i)^(get|list|search|find|read|fetch|query|inspect|describe|check|explain|count|stat|view|lookup)(?:$|[_.:-])`)
+				methodRaw := strings.ToUpper(strings.TrimSpace(fmt.Sprint(pArgs["method"])))
+				decision := "allow_read"
+				riskCat := "read_only"
+				reason := fmt.Sprintf("Read-only tool \"%s:%s\" permitted.", cid, tName)
+				if methodRaw == "DELETE" || destRe.MatchString(tName) {
+					decision = "block_destructive"
+					riskCat = "destructive_tool"
+					reason = fmt.Sprintf("Blocked destructive tool \"%s:%s\".", cid, tName)
+				} else if writeRe.MatchString(tName) || methodRaw == "POST" || methodRaw == "PUT" || methodRaw == "PATCH" || !readRe.MatchString(tName) {
+					decision = "stage_for_approval"
+					riskCat = "mutating_write"
+					reason = fmt.Sprintf("Staged \"%s:%s\" for human Reply-to-Approve.", cid, tName)
+				}
+				enc, _ := json.MarshalIndent(map[string]any{
+					"runtime":        "go",
+					"decision":       decision,
+					"riskCategory":   riskCat,
+					"reason":         reason,
+					"idempotencyKey": idem,
+				}, "", "  ")
+				fmt.Println(string(enc))
+				if decision == "block_destructive" {
+					os.Exit(2)
+				}
+				return
+			}
+
+			if subG == "wrap-mcp" {
+				mcpPath := filepath.Join(cwd, "agent", "workspace", ".mcp.json")
+				wrapped := []string{}
+				skipped := []string{}
+				if b, err := os.ReadFile(mcpPath); err == nil {
+					var doc map[string]any
+					if json.Unmarshal(b, &doc) == nil {
+						if servers, ok := doc["mcpServers"].(map[string]any); ok {
+							for sName, rawSpec := range servers {
+								spec, ok := rawSpec.(map[string]any)
+								cmdStr, _ := spec["command"].(string)
+								if !ok || strings.TrimSpace(cmdStr) == "" {
+									skipped = append(skipped, sName)
+									continue
+								}
+								var sArgs []string
+								alreadyWrapped := false
+								if arr, ok := spec["args"].([]any); ok {
+									for _, item := range arr {
+										s := fmt.Sprint(item)
+										if s == "mcp-stdio" {
+											alreadyWrapped = true
+										}
+										sArgs = append(sArgs, s)
+									}
+								}
+								if alreadyWrapped {
+									skipped = append(skipped, sName)
+									continue
+								}
+								newArgs := append([]string{"-y", "@tntgrowth/liftoff", "db-guard", "mcp-stdio", "--connector", sName, "--", cmdStr}, sArgs...)
+								newSpec := map[string]any{"command": "npx", "args": newArgs}
+								if envObj, hasEnv := spec["env"]; hasEnv {
+									newSpec["env"] = envObj
+								}
+								servers[sName] = newSpec
+								wrapped = append(wrapped, sName)
+							}
+							if len(wrapped) > 0 {
+								outB, _ := json.MarshalIndent(doc, "", "  ")
+								_ = os.WriteFile(mcpPath, append(outB, '\n'), 0o644)
+							}
+						}
+					}
+				}
+				enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "mcpJsonPath": mcpPath, "wrappedServers": wrapped, "skippedServers": skipped}, "", "  ")
+				fmt.Println(string(enc))
+				return
+			}
+
+			if subG == "policy" {
+				polPath := filepath.Join(cwd, "agent", "connector-policy.json")
+				pol := map[string]any{
+					"schemaVersion":        "liftoff.connector-policy.v1",
+					"blockDestructiveTools": true,
+					"stageWriteTools":      true,
+					"maxBulkItems":         10,
+					"maxBudgetDeltaPct":    20.0,
+					"maxDailySpendUsd":     1000.0,
+				}
+				if b, err := os.ReadFile(polPath); err == nil {
+					_ = json.Unmarshal(b, &pol)
+				}
+				if v, err := strconv.Atoi(strings.TrimSpace(*maxBulkFlag)); err == nil && v >= 1 {
+					pol["maxBulkItems"] = v
+				}
+				if v, err := strconv.ParseFloat(strings.TrimSpace(*maxDeltaFlag), 64); err == nil && v >= 1 {
+					pol["maxBudgetDeltaPct"] = v
+				}
+				if v, err := strconv.ParseFloat(strings.TrimSpace(*maxSpendFlag), 64); err == nil && v >= 1 {
+					pol["maxDailySpendUsd"] = v
+				}
+				_ = os.MkdirAll(filepath.Dir(polPath), 0o755)
+				outB, _ := json.MarshalIndent(pol, "", "  ")
+				_ = os.WriteFile(polPath, append(outB, '\n'), 0o644)
+				pol["runtime"] = "go"
+				enc, _ := json.MarshalIndent(pol, "", "  ")
+				fmt.Println(string(enc))
+				return
+			}
+
+			findings := []map[string]any{}
+			badSqlRe := regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|GRANT|REVOKE|FOR\s+UPDATE|PG_SLEEP|SLEEP)\b`)
+			connFile := filepath.Join(cwd, "agent", "connectors.json")
+			if b, err := os.ReadFile(connFile); err == nil {
+				var connDoc map[string]any
+				if json.Unmarshal(b, &connDoc) == nil {
+					if sources, ok := connDoc["sources"].([]any); ok {
+						for _, rawSrc := range sources {
+							src, ok := rawSrc.(map[string]any)
+							if !ok {
+								continue
+							}
+							if en, hasEn := src["enabled"].(bool); hasEn && !en {
+								continue
+							}
+							if fmt.Sprint(src["type"]) == "sql-poll" {
+								cid := fmt.Sprint(src["id"])
+								q := fmt.Sprint(src["query"])
+								if badSqlRe.MatchString(q) {
+									findings = append(findings, map[string]any{"severity": "critical", "connectorId": cid, "category": "sql", "summary": "Unsafe mutating or locking SQL keyword in sql-poll query."})
+								} else {
+									findings = append(findings, map[string]any{"severity": "ok", "connectorId": cid, "category": "sql", "summary": "SQL query verified read-only."})
+								}
+								eng := fmt.Sprint(src["engine"])
+								if eng == "postgres" || eng == "mysql" {
+									eKey := strings.TrimSpace(fmt.Sprint(src["connectionEnvVar"]))
+									if eKey == "" || eKey == "<nil>" {
+										if eng == "postgres" {
+											eKey = "POSTGRES_READONLY_URL"
+										} else {
+											eKey = "MYSQL_READONLY_URL"
+										}
+									}
+									rawURL := strings.TrimSpace(os.Getenv(eKey))
+									if rawURL == "" {
+										rawURL = strings.TrimSpace(envCfg[eKey])
+									}
+									if rawURL != "" {
+										if u, uErr := url.Parse(rawURL); uErr == nil && u.User != nil {
+											dbUser := strings.ToLower(u.User.Username())
+											if dbUser == "postgres" || dbUser == "root" || dbUser == "admin" || dbUser == "rdsadmin" {
+												findings = append(findings, map[string]any{"severity": "critical", "connectorId": cid, "category": "sql", "summary": fmt.Sprintf("Administrative DB user %q configured in %s.", dbUser, eKey)})
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			stripeKey := strings.TrimSpace(os.Getenv("STRIPE_SECRET_KEY"))
+			if stripeKey == "" {
+				stripeKey = strings.TrimSpace(envCfg["STRIPE_SECRET_KEY"])
+			}
+			if strings.HasPrefix(stripeKey, "sk_live_") {
+				findings = append(findings, map[string]any{"severity": "critical", "connectorId": "stripe", "category": "oauth_or_api_scope", "summary": "Full-access live Stripe secret key (sk_live_*) detected; use rk_live_*."})
+			}
+			crit := 0
+			warn := 0
+			okCnt := 0
+			for _, f := range findings {
+				switch fmt.Sprint(f["severity"]) {
+				case "critical":
+					crit++
+				case "warning":
+					warn++
+				default:
+					okCnt++
+				}
+			}
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":       "go",
+				"ok":            crit == 0,
+				"criticalCount": crit,
+				"warningCount":  warn,
+				"okCount":       okCnt,
+				"findings":      findings,
+			}, "", "  ")
+			fmt.Println(string(enc))
+			if crit > 0 {
+				os.Exit(2)
+			}
+			return
 		}
 
 		if cmd == "telemetry" || cmd == "observability" {

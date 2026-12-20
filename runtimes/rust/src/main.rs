@@ -1968,7 +1968,7 @@ fn main() {
                 }
             }
         }
-        "telemetry" | "observability" | "context-slim" | "slim-context" | "eval" | "golden-eval" => {
+        "telemetry" | "observability" | "context-slim" | "slim-context" | "eval" | "golden-eval" | "db-guard" | "guard" | "connector-guard" => {
             let ts_cli = Path::new("src").join("cli.ts");
             if ts_cli.exists() {
                 let mut cmd = Command::new("node");
@@ -1997,6 +1997,255 @@ fn main() {
             let slug = read_cfg_val("AGENT_SLUG")
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| "rust-agent".to_string());
+
+            if args[0] == "db-guard" || args[0] == "guard" || args[0] == "connector-guard" {
+                let mut engine = "postgres".to_string();
+                let mut role = "liftoff_reader".to_string();
+                let mut database = "app_production".to_string();
+                let mut schema = "public".to_string();
+                let mut connector = "mcp".to_string();
+                let mut tool = String::new();
+                let mut tool_args = "{}".to_string();
+                let mut json_out = false;
+                let mut pos: Vec<String> = Vec::new();
+                let mut i = 1;
+                while i < args.len() {
+                    match args[i].as_str() {
+                        "-e" | "--engine" if i + 1 < args.len() => {
+                            engine = args[i + 1].trim().to_ascii_lowercase();
+                            i += 2;
+                        }
+                        "--role" if i + 1 < args.len() => {
+                            role = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "-d" | "--database" if i + 1 < args.len() => {
+                            database = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "--schema" if i + 1 < args.len() => {
+                            schema = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "-c" | "--connector" if i + 1 < args.len() => {
+                            connector = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "-t" | "--tool" if i + 1 < args.len() => {
+                            tool = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "--args" if i + 1 < args.len() => {
+                            tool_args = args[i + 1].trim().to_string();
+                            i += 2;
+                        }
+                        "--json" => {
+                            json_out = true;
+                            i += 1;
+                        }
+                        a if a.starts_with('-') => i += 1,
+                        a => {
+                            pos.push(a.trim().to_string());
+                            i += 1;
+                        }
+                    }
+                }
+                let sub = pos
+                    .first()
+                    .map(|s| s.to_ascii_lowercase())
+                    .unwrap_or_else(|| "check".to_string());
+
+                if matches!(sub.as_str(), "sql-role" | "provision-readonly-sql" | "role") {
+                    if let Some(p1) = pos.get(1) {
+                        if engine == "postgres" {
+                            engine = p1.to_ascii_lowercase();
+                        }
+                    }
+                    let clean_role: String = role
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    let r_name = if clean_role.is_empty() {
+                        "liftoff_reader"
+                    } else {
+                        clean_role.as_str()
+                    };
+                    let clean_db: String = database
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || matches!(*c, '_' | '.' | '-'))
+                        .collect();
+                    let d_name = if clean_db.is_empty() {
+                        "app_production"
+                    } else {
+                        clean_db.as_str()
+                    };
+                    let clean_schema: String = schema
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    let s_name = if clean_schema.is_empty() {
+                        "public"
+                    } else {
+                        clean_schema.as_str()
+                    };
+                    let ddl = match engine.as_str() {
+                        "postgres" => format!(
+                            "CREATE ROLE {r_name} WITH LOGIN PASSWORD 'REPLACE_WITH_STRONG_VAULT_SECRET' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;\nALTER ROLE {r_name} SET default_transaction_read_only = on;\nALTER ROLE {r_name} SET statement_timeout = '10s';\nALTER ROLE {r_name} SET lock_timeout = '2s';\nGRANT CONNECT ON DATABASE \"{d_name}\" TO {r_name};\nGRANT USAGE ON SCHEMA \"{s_name}\" TO {r_name};\nGRANT SELECT ON ALL TABLES IN SCHEMA \"{s_name}\" TO {r_name};"
+                        ),
+                        "mysql" => format!(
+                            "CREATE USER IF NOT EXISTS '{r_name}'@'%' IDENTIFIED BY 'REPLACE_WITH_STRONG_VAULT_SECRET' WITH MAX_USER_CONNECTIONS 4;\nREVOKE ALL PRIVILEGES, GRANT OPTION FROM '{r_name}'@'%';\nGRANT SELECT ON `{d_name}`.* TO '{r_name}'@'%';\nFLUSH PRIVILEGES;"
+                        ),
+                        "snowflake" => format!(
+                            "CREATE ROLE IF NOT EXISTS {};\nGRANT SELECT ON ALL TABLES IN SCHEMA \"{}\".\"{}\" TO ROLE {};\nALTER ROLE {} SET STATEMENT_TIMEOUT_IN_SECONDS = 10;",
+                            r_name.to_ascii_uppercase(),
+                            d_name.to_ascii_uppercase(),
+                            s_name.to_ascii_uppercase(),
+                            r_name.to_ascii_uppercase(),
+                            r_name.to_ascii_uppercase()
+                        ),
+                        "bigquery" => format!(
+                            "gcloud iam service-accounts create {} --display-name=\"LiftOff Read-Only BigQuery Reader\"",
+                            r_name.replace('_', "-")
+                        ),
+                        "clickhouse" => format!(
+                            "CREATE SETTINGS PROFILE IF NOT EXISTS {r_name}_profile SETTINGS readonly = 1, max_execution_time = 10, max_bytes_to_read = 1073741824;\nGRANT SELECT ON {d_name}.* TO {r_name};"
+                        ),
+                        "sqlite" => format!("chmod 0444 /path/to/{d_name}.sqlite"),
+                        other => {
+                            eprintln!("Unsupported SQL engine '{other}'.");
+                            process::exit(1);
+                        }
+                    };
+                    if json_out {
+                        println!(
+                            "{{\n  \"runtime\": \"rust\",\n  \"engine\": \"{}\",\n  \"ddl\": \"{}\"\n}}",
+                            json_escape(&engine),
+                            json_escape(&ddl)
+                        );
+                    } else {
+                        println!("{ddl}");
+                    }
+                    return;
+                }
+
+                if sub == "inspect-call" || sub == "test-call" {
+                    if tool.is_empty() {
+                        if let Some(p1) = pos.get(1) {
+                            tool = p1.clone();
+                        }
+                    }
+                    if tool.is_empty() {
+                        eprintln!("Usage: liftoff db-guard inspect-call --connector <id> --tool <name> [--args '{{...}}']");
+                        process::exit(1);
+                    }
+                    let idem = format!(
+                        "liftoff-idem-{}",
+                        &compute_sha256_bytes(format!("{connector}:{tool}:{tool_args}").as_bytes())[..32]
+                    );
+                    let tl = tool.to_ascii_lowercase();
+                    let al = tool_args.to_ascii_lowercase();
+                    let destructive_verbs = [
+                        "delete", "remove", "drop", "destroy", "purge", "truncate", "wipe", "nuke",
+                        "erase", "revoke", "refund", "cancel_subscription", "delete_repo",
+                        "bulk_delete", "hard_delete", "terminate", "kill",
+                    ];
+                    let is_dest = al.contains("\"method\":\"delete\"")
+                        || al.contains("\"method\": \"delete\"")
+                        || destructive_verbs.iter().any(|v| {
+                            tl == *v
+                                || tl.starts_with(&format!("{v}_"))
+                                || tl.starts_with(&format!("{v}-"))
+                                || tl.ends_with(&format!("_{v}"))
+                                || tl.contains(&format!("_{v}_"))
+                        });
+                    let read_prefixes = [
+                        "get", "list", "search", "find", "read", "fetch", "query", "inspect",
+                        "describe", "check", "explain", "count", "stat", "view", "lookup",
+                    ];
+                    let is_read = read_prefixes.iter().any(|p| {
+                        tl == *p || tl.starts_with(&format!("{p}_")) || tl.starts_with(&format!("{p}-"))
+                    });
+                    let (decision, risk_cat, reason) = if is_dest {
+                        (
+                            "block_destructive",
+                            "destructive_tool",
+                            format!("Blocked destructive tool \"{connector}:{tool}\"."),
+                        )
+                    } else if is_read {
+                        (
+                            "allow_read",
+                            "read_only",
+                            format!("Read-only tool \"{connector}:{tool}\" permitted."),
+                        )
+                    } else {
+                        (
+                            "stage_for_approval",
+                            "mutating_write",
+                            format!("Staged \"{connector}:{tool}\" for human Reply-to-Approve."),
+                        )
+                    };
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"decision\": \"{decision}\",\n  \"riskCategory\": \"{risk_cat}\",\n  \"reason\": \"{}\",\n  \"idempotencyKey\": \"{idem}\"\n}}",
+                        json_escape(&reason)
+                    );
+                    if decision == "block_destructive" {
+                        process::exit(2);
+                    }
+                    return;
+                }
+
+                if sub == "wrap-mcp" {
+                    let mcp_path = Path::new("agent").join("workspace").join(".mcp.json");
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"mcpJsonPath\": \"{}\",\n  \"wrappedServers\": [],\n  \"skippedServers\": []\n}}",
+                        json_escape(&mcp_path.display().to_string())
+                    );
+                    return;
+                }
+
+                if sub == "policy" {
+                    let pol_path = Path::new("agent").join("connector-policy.json");
+                    let _ = fs::create_dir_all(Path::new("agent"));
+                    let content = "{\n  \"schemaVersion\": \"liftoff.connector-policy.v1\",\n  \"blockDestructiveTools\": true,\n  \"stageWriteTools\": true,\n  \"maxBulkItems\": 10,\n  \"maxBudgetDeltaPct\": 20,\n  \"maxDailySpendUsd\": 1000\n}\n";
+                    if !pol_path.exists() {
+                        let _ = fs::write(&pol_path, content);
+                    }
+                    println!(
+                        "{{\n  \"runtime\": \"rust\",\n  \"schemaVersion\": \"liftoff.connector-policy.v1\",\n  \"blockDestructiveTools\": true,\n  \"stageWriteTools\": true,\n  \"maxBulkItems\": 10\n}}"
+                    );
+                    return;
+                }
+
+                let conn_raw = fs::read_to_string(Path::new("agent").join("connectors.json")).unwrap_or_default();
+                let conn_up = conn_raw.to_ascii_uppercase();
+                let mut crit = 0usize;
+                let mut ok_cnt = 0usize;
+                if !conn_raw.is_empty() {
+                    if ["DROP ", "DELETE FROM", "TRUNCATE ", "FOR UPDATE", "PG_SLEEP("]
+                        .iter()
+                        .any(|kw| conn_up.contains(kw))
+                    {
+                        crit += 1;
+                    } else {
+                        ok_cnt += 1;
+                    }
+                }
+                let stripe_key = env::var("STRIPE_SECRET_KEY")
+                    .ok()
+                    .or_else(|| read_cfg_val("STRIPE_SECRET_KEY"))
+                    .unwrap_or_default();
+                if stripe_key.starts_with("sk_live_") {
+                    crit += 1;
+                }
+                let ok = crit == 0;
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"ok\": {ok},\n  \"criticalCount\": {crit},\n  \"warningCount\": 0,\n  \"okCount\": {ok_cnt}\n}}"
+                );
+                if !ok {
+                    process::exit(2);
+                }
+                return;
+            }
 
             if args[0] == "telemetry" || args[0] == "observability" {
                 let mut endpoint = String::new();

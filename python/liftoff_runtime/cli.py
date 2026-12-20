@@ -3704,6 +3704,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if cmd in {"eval", "golden-eval"}:
         return _cmd_eval_py(args[1:])
 
+    if cmd in {"db-guard", "guard", "connector-guard"}:
+        return _cmd_db_guard_py(args[1:])
+
     if cmd == "daemon":
         once = "--once" in args[1:] or "--dry-run" in args[1:]
         rt = LiftOffRuntime()
@@ -4201,6 +4204,208 @@ def _cmd_eval_py(argv: List[str]) -> int:
         return 0 if suite_ok else 2
     finally:
         conn.close()
+
+
+def _generate_ro_role_sql_py(engine: str, role: str, db_name: str, schema: str) -> str:
+    clean_role = re.sub(r"[^A-Za-z0-9_]", "", role or "liftoff_reader") or "liftoff_reader"
+    clean_db = re.sub(r"[^A-Za-z0-9_.-]", "", db_name or "app_production") or "app_production"
+    clean_schema = re.sub(r"[^A-Za-z0-9_]", "", schema or "public") or "public"
+    if engine == "postgres":
+        return "\n".join([
+            f"CREATE ROLE {clean_role} WITH LOGIN PASSWORD 'REPLACE_WITH_STRONG_VAULT_SECRET' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;",
+            f"ALTER ROLE {clean_role} SET default_transaction_read_only = on;",
+            f"ALTER ROLE {clean_role} SET statement_timeout = '10s';",
+            f"ALTER ROLE {clean_role} SET lock_timeout = '2s';",
+            f'GRANT CONNECT ON DATABASE "{clean_db}" TO {clean_role};',
+            f'GRANT USAGE ON SCHEMA "{clean_schema}" TO {clean_role};',
+            f'GRANT SELECT ON ALL TABLES IN SCHEMA "{clean_schema}" TO {clean_role};',
+        ])
+    if engine == "mysql":
+        return "\n".join([
+            f"CREATE USER IF NOT EXISTS '{clean_role}'@'%' IDENTIFIED BY 'REPLACE_WITH_STRONG_VAULT_SECRET' WITH MAX_USER_CONNECTIONS 4;",
+            f"REVOKE ALL PRIVILEGES, GRANT OPTION FROM '{clean_role}'@'%';",
+            f"GRANT SELECT ON `{clean_db}`.* TO '{clean_role}'@'%';",
+            "FLUSH PRIVILEGES;",
+        ])
+    if engine == "snowflake":
+        ru = clean_role.upper()
+        du = clean_db.upper()
+        su = clean_schema.upper()
+        return "\n".join([
+            f"CREATE ROLE IF NOT EXISTS {ru};",
+            f'GRANT USAGE ON DATABASE "{du}" TO ROLE {ru};',
+            f'GRANT SELECT ON ALL TABLES IN SCHEMA "{du}"."{su}" TO ROLE {ru};',
+            f"ALTER ROLE {ru} SET STATEMENT_TIMEOUT_IN_SECONDS = 10;",
+        ])
+    if engine == "bigquery":
+        sa = clean_role.replace("_", "-")
+        return f'gcloud iam service-accounts create {sa} --display-name="LiftOff Read-Only BigQuery Reader"'
+    if engine == "clickhouse":
+        return f"CREATE SETTINGS PROFILE IF NOT EXISTS {clean_role}_profile SETTINGS readonly = 1, max_execution_time = 10, max_bytes_to_read = 1073741824;\nGRANT SELECT ON {clean_db}.* TO {clean_role};"
+    return f"chmod 0444 /path/to/{clean_db}.sqlite"
+
+
+def _cmd_db_guard_py(argv: List[str]) -> int:
+    node_bin = shutil.which("node")
+    local_cli = pathlib.Path.cwd() / "src" / "cli.ts"
+    if node_bin and local_cli.exists():
+        proc = subprocess.run([node_bin, "--experimental-strip-types", str(local_cli), "db-guard", *argv])
+        return proc.returncode
+
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("pos", nargs="*")
+    parser.add_argument("-e", "--engine", default="postgres")
+    parser.add_argument("--role", default="liftoff_reader")
+    parser.add_argument("-d", "--database", default="app_production")
+    parser.add_argument("--schema", default="public")
+    parser.add_argument("-c", "--connector", default="mcp")
+    parser.add_argument("-t", "--tool", default="")
+    parser.add_argument("--args", dest="tool_args", default="{}")
+    parser.add_argument("--max-bulk", dest="max_bulk", default="")
+    parser.add_argument("--max-budget-delta", dest="max_budget_delta", default="")
+    parser.add_argument("--max-daily-spend", dest="max_daily_spend", default="")
+    parser.add_argument("--json", action="store_true")
+    ns, _ = parser.parse_known_args(argv)
+
+    sub = ns.pos[0].strip().lower() if ns.pos else "check"
+    rt = LiftOffRuntime()
+    pol_path = rt.repo_dir / "agent" / "connector-policy.json"
+    policy: Dict[str, Any] = {
+        "schemaVersion": "liftoff.connector-policy.v1",
+        "blockDestructiveTools": True,
+        "stageWriteTools": True,
+        "maxBulkItems": 10,
+        "maxBudgetDeltaPct": 20.0,
+        "maxDailySpendUsd": 1000.0,
+    }
+    if pol_path.is_file():
+        try:
+            loaded = json.loads(pol_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                policy.update(loaded)
+        except ValueError:
+            pass
+
+    if sub in {"sql-role", "provision-readonly-sql", "role"}:
+        eng = (ns.engine or (ns.pos[1] if len(ns.pos) > 1 else "postgres")).strip().lower()
+        if eng not in {"postgres", "mysql", "sqlite", "snowflake", "bigquery", "clickhouse"}:
+            print(f"Unsupported SQL engine '{eng}'.", file=sys.stderr)
+            return 1
+        ddl = _generate_ro_role_sql_py(eng, ns.role, ns.database, ns.schema)
+        if ns.json:
+            print(json.dumps({"runtime": "python", "engine": eng, "ddl": ddl}, indent=2))
+        else:
+            print(ddl)
+        return 0
+
+    if sub in {"inspect-call", "test-call"}:
+        tname = (ns.tool or (ns.pos[1] if len(ns.pos) > 1 else "")).strip()
+        if not tname:
+            print("Usage: liftoff db-guard inspect-call --connector <id> --tool <name> [--args '{...}']", file=sys.stderr)
+            return 1
+        try:
+            parsed_args = json.loads(ns.tool_args) if ns.tool_args else {}
+        except ValueError:
+            parsed_args = {}
+        cid = ns.connector.strip() or "mcp"
+        idem = "liftoff-idem-" + hashlib.sha256(json.dumps({"c": cid, "t": tname, "p": parsed_args}, sort_keys=True).encode("utf-8")).hexdigest()[:32]
+        destructive_re = re.compile(r"(?:^|[_.:-])(delete|remove|drop|destroy|purge|truncate|wipe|nuke|erase|revoke|refund|cancel_subscription|delete_repo|bulk_delete|hard_delete|terminate|kill)(?:$|[_.:-])", re.I)
+        write_re = re.compile(r"(?:^|[_.:-])(create|update|upsert|patch|put|post|set|write|insert|send|reply|publish|dispatch|assign|close|merge|approve|execute|pause|enable|reallocate|shift|transfer|charge)(?:$|[_.:-])", re.I)
+        read_re = re.compile(r"^(get|list|search|find|read|fetch|query|inspect|describe|check|explain|count|stat|view|lookup)(?:$|[_.:-])", re.I)
+        method_raw = str(parsed_args.get("method", "")).strip().upper()
+        decision = "allow_read"
+        risk_cat = "read_only"
+        reason = f'Read-only tool "{cid}:{tname}" permitted.'
+        if method_raw == "DELETE" or destructive_re.search(tname):
+            decision = "block_destructive"
+            risk_cat = "destructive_tool"
+            reason = f'Blocked destructive tool "{cid}:{tname}".'
+        elif write_re.search(tname) or method_raw in {"POST", "PUT", "PATCH"} or not read_re.search(tname):
+            decision = "stage_for_approval"
+            risk_cat = "mutating_write"
+            reason = f'Staged "{cid}:{tname}" for human Reply-to-Approve.'
+        print(json.dumps({"runtime": "python", "decision": decision, "riskCategory": risk_cat, "reason": reason, "idempotencyKey": idem}, indent=2))
+        return 2 if decision == "block_destructive" else 0
+
+    if sub == "wrap-mcp":
+        mcp_path = rt.repo_dir / "agent" / "workspace" / ".mcp.json"
+        wrapped: List[str] = []
+        skipped: List[str] = []
+        if mcp_path.is_file():
+            try:
+                doc = json.loads(mcp_path.read_text(encoding="utf-8"))
+                servers = doc.get("mcpServers", {}) if isinstance(doc, dict) else {}
+                for sname, spec in list(servers.items()):
+                    if not isinstance(spec, dict) or not spec.get("command"):
+                        skipped.append(sname)
+                        continue
+                    sargs = [str(x) for x in spec.get("args", [])]
+                    if "mcp-stdio" in sargs or ("@tntgrowth/liftoff" in sargs and "mcp" in sargs):
+                        skipped.append(sname)
+                        continue
+                    new_spec: Dict[str, Any] = {
+                        "command": "npx",
+                        "args": ["-y", "@tntgrowth/liftoff", "db-guard", "mcp-stdio", "--connector", sname, "--", str(spec["command"]), *sargs],
+                    }
+                    if "env" in spec:
+                        new_spec["env"] = spec["env"]
+                    servers[sname] = new_spec
+                    wrapped.append(sname)
+                if wrapped:
+                    mcp_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+            except ValueError:
+                pass
+        print(json.dumps({"runtime": "python", "mcpJsonPath": str(mcp_path), "wrappedServers": wrapped, "skippedServers": skipped}, indent=2))
+        return 0
+
+    if sub == "policy":
+        if ns.max_bulk:
+            policy["maxBulkItems"] = max(1, int(ns.max_bulk))
+        if ns.max_budget_delta:
+            policy["maxBudgetDeltaPct"] = max(1.0, float(ns.max_budget_delta))
+        if ns.max_daily_spend:
+            policy["maxDailySpendUsd"] = max(1.0, float(ns.max_daily_spend))
+        pol_path.parent.mkdir(parents=True, exist_ok=True)
+        pol_path.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps({"runtime": "python", **policy}, indent=2))
+        return 0
+
+    # Default: check / audit
+    findings: List[Dict[str, Any]] = []
+    vault_map, _ = _load_vault_map_py(rt.repo_dir)
+    merged_env = {**os.environ, **vault_map, **rt.env_cfg}
+    conn_file = rt.repo_dir / "agent" / "connectors.json"
+    if conn_file.is_file():
+        try:
+            conn_doc = json.loads(conn_file.read_text(encoding="utf-8"))
+            for src in conn_doc.get("sources", []) if isinstance(conn_doc, dict) else []:
+                if not isinstance(src, dict) or src.get("enabled") is False:
+                    continue
+                if src.get("type") == "sql-poll":
+                    q = str(src.get("query", ""))
+                    if re.search(r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|GRANT|REVOKE|FOR\s+UPDATE|PG_SLEEP|SLEEP)\b", q, flags=re.I):
+                        findings.append({"severity": "critical", "connectorId": src.get("id", "sql"), "category": "sql", "summary": "Unsafe mutating or locking SQL keyword in sql-poll query."})
+                    else:
+                        findings.append({"severity": "ok", "connectorId": src.get("id", "sql"), "category": "sql", "summary": "SQL query verified read-only."})
+                    eng = str(src.get("engine", ""))
+                    if eng in {"postgres", "mysql"}:
+                        ekey = str(src.get("connectionEnvVar") or ("POSTGRES_READONLY_URL" if eng == "postgres" else "MYSQL_READONLY_URL"))
+                        raw_u = str(merged_env.get(ekey, "")).strip()
+                        if raw_u:
+                            parsed_u = urllib.parse.urlparse(raw_u)
+                            db_user = (parsed_u.username or "").lower()
+                            if db_user in {"postgres", "root", "admin", "rdsadmin", "cloudsqlsuperuser"}:
+                                findings.append({"severity": "critical", "connectorId": src.get("id", "sql"), "category": "sql", "summary": f"Superuser DB role '{db_user}' configured in {ekey}."})
+        except ValueError:
+            pass
+    if str(merged_env.get("STRIPE_SECRET_KEY", "")).startswith("sk_live_"):
+        findings.append({"severity": "critical", "connectorId": "stripe", "category": "oauth_or_api_scope", "summary": "Full-access live Stripe secret key (sk_live_*) detected; use rk_live_*."})
+    crit = sum(1 for f in findings if f["severity"] == "critical")
+    warn = sum(1 for f in findings if f["severity"] == "warning")
+    ok_cnt = sum(1 for f in findings if f["severity"] == "ok")
+    report = {"runtime": "python", "ok": crit == 0, "criticalCount": crit, "warningCount": warn, "okCount": ok_cnt, "findings": findings}
+    print(json.dumps(report, indent=2))
+    return 0 if crit == 0 else 2
 
 
 if __name__ == "__main__":

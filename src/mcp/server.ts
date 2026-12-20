@@ -119,6 +119,17 @@ import {
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { runSecurityAudit } from "../security/audit.ts";
 import {
+  auditConnectorAndDbSafety,
+  explainReadOnlySqlSafety,
+  generateReadOnlyDatabaseRoleSql,
+  inspectConnectorToolCall,
+  loadConnectorGuardPolicy,
+  resetConnectorBreaker,
+  saveConnectorGuardPolicy,
+  type SqlGuardEngine,
+  wrapWorkspaceStdioMcpServers,
+} from "../security/connector-guard.ts";
+import {
   assertWorkspacePathConfined,
   inspectCommandSafety,
 } from "../security/defense-layers.ts";
@@ -1496,6 +1507,79 @@ export const LIFTOFF_MCP_TOOLS = [
           agent: {
             type: "string",
             description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_db_guard",
+      description:
+        "Universal Connector & Database Safety Firewall (`liftoff db-guard` / `liftoff guard`): audits SQL, OAuth, Stripe, Ads/Synter, and `.mcp.json` credentials for over-privileged scopes, generates least-privilege read-only SQL roles (`liftoff_reader`), runs `EXPLAIN` full-scan checks, wraps `stdio` MCP servers with a destructive/spend firewall, inspects candidate tool calls, and manages per-connector circuit breakers.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: [
+              "check",
+              "sql_role",
+              "explain",
+              "inspect_call",
+              "wrap_mcp",
+              "policy",
+              "reset_breaker",
+            ],
+            description: "Safety firewall action (default 'check').",
+          },
+          agent: {
+            type: "string",
+            description: "Optional fleet agent slug.",
+          },
+          engine: {
+            type: "string",
+            enum: ["postgres", "mysql", "sqlite", "snowflake", "bigquery", "clickhouse"],
+            description: "SQL engine for 'sql_role' or 'explain'.",
+          },
+          role_name: {
+            type: "string",
+            description: "Read-only database role name for 'sql_role' (default 'liftoff_reader').",
+          },
+          database_name: {
+            type: "string",
+            description: "Database or project name for 'sql_role'.",
+          },
+          query: {
+            type: "string",
+            description: "SQL query to inspect for 'explain' (local sqlite only over remote /mcp).",
+          },
+          sqlite_path: {
+            type: "string",
+            description: "Workspace-relative SQLite path for 'explain'.",
+          },
+          connector_id: {
+            type: "string",
+            description: "Connector ID for 'inspect_call' or 'reset_breaker'.",
+          },
+          tool_name: {
+            type: "string",
+            description: "Tool name to preflight with 'inspect_call'.",
+          },
+          tool_args: {
+            type: "object",
+            description: "JSON tool arguments for 'inspect_call'.",
+          },
+          max_bulk_items: {
+            type: "number",
+            description: "Optional policy override for max bulk records per call.",
+          },
+          max_budget_delta_pct: {
+            type: "number",
+            description: "Optional policy override for max unapproved ad budget shift percentage.",
+          },
+          max_daily_spend_usd: {
+            type: "number",
+            description: "Optional policy override for max unapproved daily spend USD.",
           },
         },
       },
@@ -3878,6 +3962,120 @@ export async function executeLiftoffMcpTool(
       } finally {
         db.close();
       }
+    }
+
+    if (toolName === "liftoff_db_guard") {
+      const action = typeof args.action === "string" ? args.action : "check";
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+
+      if (action === "check") {
+        const report = await auditConnectorAndDbSafety(repoDir, { liveProbe: false });
+        return mcpTextResult(report, !report.ok);
+      }
+
+      if (action === "sql_role") {
+        const eng =
+          typeof args.engine === "string" ? (args.engine as SqlGuardEngine) : "postgres";
+        const ddl = generateReadOnlyDatabaseRoleSql({
+          engine: eng,
+          roleName: typeof args.role_name === "string" ? args.role_name : undefined,
+          databaseName: typeof args.database_name === "string" ? args.database_name : undefined,
+        });
+        return mcpTextResult({ engine: eng, ddl });
+      }
+
+      if (action === "inspect_call") {
+        const connectorId =
+          typeof args.connector_id === "string" && args.connector_id.trim()
+            ? args.connector_id.trim()
+            : "mcp";
+        const tool = typeof args.tool_name === "string" ? args.tool_name.trim() : "";
+        if (!tool) {
+          return mcpTextResult("liftoff_db_guard 'inspect_call' requires tool_name.", true);
+        }
+        const toolArgs =
+          args.tool_args && typeof args.tool_args === "object"
+            ? (args.tool_args as Record<string, unknown>)
+            : {};
+        const policy = loadConnectorGuardPolicy(repoDir);
+        const verdict = inspectConnectorToolCall({
+          connectorId,
+          toolName: tool,
+          args: toolArgs,
+          policy,
+        });
+        return mcpTextResult(verdict, verdict.decision === "block_destructive");
+      }
+
+      if (action === "wrap_mcp") {
+        if (isRemoteHttp) {
+          return mcpTextResult(
+            "liftoff_db_guard 'wrap_mcp' modifies workspace .mcp.json and must be run locally or via CLI.",
+            true,
+          );
+        }
+        return mcpTextResult(wrapWorkspaceStdioMcpServers(repoDir));
+      }
+
+      if (action === "explain") {
+        const query = typeof args.query === "string" ? args.query.trim() : "";
+        const relSqlite = typeof args.sqlite_path === "string" ? args.sqlite_path.trim() : "";
+        if (!query || !relSqlite) {
+          return mcpTextResult(
+            "liftoff_db_guard 'explain' over MCP requires query and workspace-relative sqlite_path (use CLI for live Postgres/MySQL EXPLAIN).",
+            true,
+          );
+        }
+        const resolvedSqlite = path.resolve(repoDir, relSqlite);
+        assertWorkspacePathConfined(resolvedSqlite, [repoDir]);
+        const res = explainReadOnlySqlSafety({
+          engine: "sqlite",
+          query,
+          connectionUrlOrPath: resolvedSqlite,
+        });
+        return mcpTextResult(res, !res.ok);
+      }
+
+      if (action === "policy") {
+        const updates: Record<string, unknown> = {};
+        if (typeof args.max_bulk_items === "number") updates.maxBulkItems = args.max_bulk_items;
+        if (typeof args.max_budget_delta_pct === "number")
+          updates.maxBudgetDeltaPct = args.max_budget_delta_pct;
+        if (typeof args.max_daily_spend_usd === "number")
+          updates.maxDailySpendUsd = args.max_daily_spend_usd;
+        if (Object.keys(updates).length > 0 && isRemoteHttp) {
+          return mcpTextResult(
+            "Mutating connector-policy.json over remote HTTP /mcp is blocked; inspect policy or edit locally.",
+            true,
+          );
+        }
+        const policy =
+          Object.keys(updates).length > 0
+            ? saveConnectorGuardPolicy(repoDir, updates)
+            : loadConnectorGuardPolicy(repoDir);
+        return mcpTextResult(policy);
+      }
+
+      if (action === "reset_breaker") {
+        const cid = typeof args.connector_id === "string" ? args.connector_id.trim() : "";
+        if (!cid) {
+          return mcpTextResult("liftoff_db_guard 'reset_breaker' requires connector_id.", true);
+        }
+        const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+        fs.mkdirSync(cfg.dataDir, { recursive: true });
+        const db = new AgentDatabase(path.join(cfg.dataDir, "agent.db"));
+        try {
+          resetConnectorBreaker(db, cid);
+        } finally {
+          db.close();
+        }
+        return mcpTextResult({ connectorId: cid, status: "closed", reset: true });
+      }
+
+      return mcpTextResult(`Unsupported liftoff_db_guard action "${action}"`, true);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

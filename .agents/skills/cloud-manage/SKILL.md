@@ -61,6 +61,8 @@ description: >-
   - If the Skill Security Scanner blocks a skill (prompt injection, Trojan Unicode, secret exfiltration, SSRF `169.254.169.254`, or `curl | sh` RCE), explain in plain English why it was blocked and never force-copy unverified files into `agent/workspace/`.
 - **Run a security & secret-isolation check ("Is my agent secure?" / "How are secrets handled?"):**
   Run `node ./bin/liftoff.mjs security-audit` (or call `liftoff_security_audit`) and summarize RAM-only `/run/<slug>` `tmpfs` secrets, SSRF `169.254.169.254` metadata firewall, read-only prompt-injection sandboxing, and the SHA-256 hash-chained `security_audit_log`.
+- **Verify SQL database, CRM, Ads, Billing & MCP connector safety ("Make sure my agent can never delete records or run unsafe SQL"):**
+  Run `node ./bin/liftoff.mjs db-guard check` (or call `liftoff_db_guard`), generate read-only `liftoff_reader` SQL roles (`liftoff db-guard sql-role --engine postgres|mysql|snowflake|bigquery|clickhouse`), and wrap workspace `stdio` MCP servers (`liftoff db-guard wrap-mcp`) so destructive tools (`delete_*`, `drop_*`, `refund_*`) are blocked and writes stage in `/actions` with `Idempotency-Key` replay protection.
 - **Check health, live URL, logs, or trigger an immediate run:**
   `npm run agent:cloud -- status` | `logs` | `run-now`
 - **Share or revoke Google Sign-In dashboard access:**

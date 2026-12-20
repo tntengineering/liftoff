@@ -74,6 +74,10 @@ liftoff connect dbt --target "roas,cac,net_arr"
 liftoff connect posthog --project 48120 --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"
 liftoff connect posthog --mcp
 liftoff connect sql-postgres --target "SELECT id, title, summary FROM accounts WHERE arr &gt; 50000"
+# Provision a SELECT-only DB role, wrap third-party stdio MCPs & audit all connector scopes:
+liftoff db-guard sql-role --engine postgres --database app_production
+liftoff db-guard wrap-mcp
+liftoff db-guard check
 # Built-in issue trackers, support queues, CRMs, and workspace MCP presets:
 liftoff connect github --target "owner/repo"
 liftoff connect jira --target "project = ENG AND statusCategory != Done"

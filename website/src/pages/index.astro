@@ -10301,6 +10301,17 @@ https://&lt;your-cloud-host&gt;/mcp
                   type="button"
                   class="tab-btn"
                   role="tab"
+                  id="sec-tab-dbguard"
+                  aria-selected="false"
+                  aria-controls="sec-cmd-code"
+                  data-cmd="liftoff db-guard check && liftoff db-guard wrap-mcp"
+                >
+                  DB &amp; API Guard
+                </button>
+                <button
+                  type="button"
+                  class="tab-btn"
+                  role="tab"
                   id="sec-tab-lockdown"
                   aria-selected="false"
                   aria-controls="sec-cmd-code"
@@ -10319,7 +10330,7 @@ https://&lt;your-cloud-host&gt;/mcp
             <div>
               <h3>Prove every boundary live before your first run</h3>
               <p>
-                Run <code>liftoff verify-live</code> and <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, CSRF blocks, DNS-rebinding SSRF guards, and SHA-256 SQLite audit chains before going live.
+                Run <code>liftoff verify-live</code>, <code>liftoff db-guard</code>, and <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, read-only SQL and SaaS blast-radius firewalls, DNS-rebinding SSRF guards, and SHA-256 SQLite audit chains before going live.
               </p>
             </div>
             <a class="inline-doc-link" href={`${base}/security/`}>Read security architecture docs</a>

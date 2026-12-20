@@ -6,7 +6,7 @@ LiftOff ships **four zero-dependency native runtimes** (`Node.js >= 22.13`, `Pyt
 
 | Runtime | Install / Entrypoint | Standard-library primitives | Best fit |
 |---|---|---|---|
-| **Node.js (`>= 22.13`)** | `npx --yes @tntgrowth/liftoff` (`src/cli.ts`) | `node:sqlite`, `node:http`, `node:crypto`, `node:child_process`, `fetch` | Full pipeline, `/setup` Studio, multiplayer UI, and 34-tool Streamable HTTP + stdio MCP server |
+| **Node.js (`>= 22.13`)** | `npx --yes @tntgrowth/liftoff` (`src/cli.ts`) | `node:sqlite`, `node:http`, `node:crypto`, `node:child_process`, `fetch` | Full pipeline, `/setup` Studio, multiplayer UI, and 35-tool Streamable HTTP + stdio MCP server |
 | **Python (`>= 3.10`)** | `uvx --from git+https://github.com/tntengineering/liftoff liftoff` (`python/liftoff_runtime/cli.py`) | `sqlite3`, `urllib.request`, `subprocess`, `hashlib` | Data, analytics, and Python-first engineering teams |
 | **Go (`>= 1.22`)** | `go install github.com/tntengineering/liftoff/cmd/liftoff@latest` (`cmd/liftoff/main.go`) | `net/http`, `crypto/sha256`, `os/exec`, `encoding/json` | Single static binary daemon on `1 GB` free-tier VMs (`e2-micro`, `Standard_B1s`) |
 | **Rust (pure `std`)** | `cargo install --git https://github.com/tntengineering/liftoff` (`runtimes/rust/src/main.rs`) | `std::process`, `std::fs`, `std::env` (0 Cargo crates) | Minimal binary size, fast CLI orchestration, and strict SSRF/secret guards |

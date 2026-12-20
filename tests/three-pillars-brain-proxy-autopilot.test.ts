@@ -410,7 +410,7 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
         const sessionId = initMcp.headers.get("mcp-session-id");
         assert.ok(sessionId && sessionId.length > 8);
         const listPayload = (await initMcp.json()) as { result: { tools: Array<{ name: string }> } };
-        assert.equal(listPayload.result.tools.length, 34);
+        assert.equal(listPayload.result.tools.length, 35);
 
         // 4. Custom GPT / REST online AI POST & GET /api/brain
         const writeBrain = await fetch(`${base}/api/brain`, {

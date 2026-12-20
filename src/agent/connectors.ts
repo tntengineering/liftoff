@@ -667,7 +667,7 @@ export const MCP_SERVER_PRESETS: Record<string, McpServerPreset> = {
 };
 
 const FORBIDDEN_SQL_KEYWORD_RE =
-  /\b(INSERT|UPDATE|DELETE|MERGE|DROP|UNDROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|EXPORT\s+DATA|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|LOAD_EXTENSION|SET|RESET|SET_CONFIG|LOCK|UNLOCK|FLUSH|KILL|HANDLER|DO|LO_(?:IMPORT|EXPORT|UNLINK|FROM_BYTEA|PUT)|PG_(?:READ_(?:BINARY_)?FILE|LS_DIR|STAT_FILE|EXECUTE_SERVER_PROGRAM))\b/i;
+  /\b(INSERT|UPDATE|DELETE|MERGE|DROP|UNDROP|ALTER|TRUNCATE|CREATE|REPLACE|GRANT|REVOKE|COPY|EXPORT\s+DATA|CALL|EXEC|EXECUTE|ATTACH|DETACH|VACUUM|PRAGMA|INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|LOAD_EXTENSION|SET|RESET|SET_CONFIG|LOCK|UNLOCK|FLUSH|KILL|HANDLER|DO|FOR\s+UPDATE|FOR\s+NO\s+KEY\s+UPDATE|FOR\s+SHARE|FOR\s+KEY\s+SHARE|LOCK\s+IN\s+SHARE\s+MODE|PG_SLEEP|PG_TERMINATE_BACKEND|PG_CANCEL_BACKEND|SLEEP|BENCHMARK|WAITFOR|LO_(?:IMPORT|EXPORT|UNLINK|FROM_BYTEA|PUT)|PG_(?:READ_(?:BINARY_)?FILE|LS_DIR|STAT_FILE|EXECUTE_SERVER_PROGRAM))\b/i;
 
 /**
  * Strictly validates that a `sql-poll` or `vpc_sql_query` query is a single read-only `SELECT` or `WITH` statement.
@@ -939,7 +939,18 @@ export function assertReadOnlySqlQuery(rawQuery: string): string {
 }
 
 export const DEFAULT_BIGQUERY_MAX_BYTES_BILLED = 1_073_741_824; // 1 GiB (~$0.005 on-demand scan cap)
-const SAFE_SQL_CURSOR_RE = /^[A-Za-z0-9T:.+\-_Z ]{1,64}$/;
+const SAFE_ISO_TIMESTAMP_CURSOR_RE =
+  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const SAFE_SINGLE_TOKEN_CURSOR_RE = /^[A-Za-z0-9._:-]{1,64}$/;
+const FORBIDDEN_CURSOR_KEYWORD_RE =
+  /^(?:OR|AND|NOT|UNION|SELECT|FROM|WHERE|NULL|TRUE|FALSE|JOIN|HAVING|GROUP|ORDER|LIMIT|OFFSET)$/i;
+
+export function isSafeSqlCursorValue(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (SAFE_ISO_TIMESTAMP_CURSOR_RE.test(trimmed)) return true;
+  return SAFE_SINGLE_TOKEN_CURSOR_RE.test(trimmed) && !FORBIDDEN_CURSOR_KEYWORD_RE.test(trimmed);
+}
 
 export function substituteSafeSqlCursor(
   rawQuery: string,
@@ -952,16 +963,123 @@ export function substituteSafeSqlCursor(
     };
   }
   const trimmedCursor = cursorValue.trim();
-  if (!SAFE_SQL_CURSOR_RE.test(trimmedCursor)) {
+  if (!isSafeSqlCursorValue(trimmedCursor)) {
     throw new Error(
-      "Unsafe SQL cursor watermark rejected: cursor values may only contain ISO-8601 timestamps, numbers, or safe identifiers.",
+      "Unsafe SQL cursor watermark rejected: cursor values must be an ISO-8601 timestamp or single-token identifier with no spaces or SQL keywords.",
     );
   }
-  const renderedQuery = rawQuery.split("{{cursor}}").join(trimmedCursor);
+  // Safely quote unquoted {{cursor}} occurrences unless purely numeric or already quoted
+  const isPureNumeric = /^-?\d+(?:\.\d+)?$/.test(trimmedCursor);
+  const renderedQuery = rawQuery.replace(
+    /'\{\{cursor\}\}'|"\{\{cursor\}\}"|\{\{cursor\}\}/g,
+    (match) => {
+      if (match === "'{{cursor}}'") {
+        return `'${trimmedCursor}'`;
+      }
+      if (match === '"{{cursor}}"') {
+        return `"${trimmedCursor}"`;
+      }
+      return isPureNumeric ? trimmedCursor : `'${trimmedCursor}'`;
+    },
+  );
   return {
     renderedQuery,
     safeCursor: trimmedCursor,
     usesNamedCursorParam: /@cursor\b/.test(renderedQuery),
+  };
+}
+
+export interface SafeSqlCliInvocation {
+  args: string[];
+  env: NodeJS.ProcessEnv;
+  host: string;
+  user: string;
+  database: string;
+}
+
+export function buildSafePostgresCliInvocation(
+  connUrlRaw: string,
+  extraArgs: string[],
+  timeoutMs = 10_000,
+): SafeSqlCliInvocation {
+  const pgOpts = `-c default_transaction_read_only=on -c statement_timeout=${Math.max(1000, Math.floor(timeoutMs))} -c lock_timeout=2000 -c idle_in_transaction_session_timeout=5000`;
+  try {
+    const parsed = new URL(connUrlRaw);
+    if (parsed.protocol === "postgres:" || parsed.protocol === "postgresql:") {
+      const host = parsed.hostname || "127.0.0.1";
+      const port = parsed.port || "5432";
+      const user = decodeURIComponent(parsed.username || "");
+      const password = decodeURIComponent(parsed.password || "");
+      const database = decodeURIComponent(parsed.pathname.replace(/^\//, "") || "postgres");
+      const sslmode = parsed.searchParams.get("sslmode") ?? "";
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        PGHOST: host,
+        PGPORT: port,
+        PGDATABASE: database,
+        PGOPTIONS: pgOpts,
+      };
+      if (user) env.PGUSER = user;
+      if (password) env.PGPASSWORD = password;
+      if (sslmode) env.PGSSLMODE = sslmode;
+      return {
+        args: ["-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", ...extraArgs],
+        env,
+        host,
+        user,
+        database,
+      };
+    }
+  } catch {
+    // Non-URL libpq DSN fallback
+  }
+  return {
+    args: [connUrlRaw, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", ...extraArgs],
+    env: { ...process.env, PGOPTIONS: pgOpts },
+    host: "custom-dsn",
+    user: "",
+    database: "",
+  };
+}
+
+export function buildSafeMysqlCliInvocation(
+  connUrlRaw: string,
+  sqlCommand: string,
+  timeoutMs = 10_000,
+): SafeSqlCliInvocation {
+  const maxExecMs = Math.max(1000, Math.floor(timeoutMs));
+  const guardedSql = `SET SESSION transaction_read_only = 1; SET SESSION max_execution_time = ${maxExecMs}; ${sqlCommand}`;
+  try {
+    const parsed = new URL(connUrlRaw);
+    if (parsed.protocol === "mysql:") {
+      const host = parsed.hostname || "127.0.0.1";
+      const port = parsed.port || "3306";
+      const user = decodeURIComponent(parsed.username || "");
+      const password = decodeURIComponent(parsed.password || "");
+      const database = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+      const cliArgs = [
+        `--host=${host}`,
+        `--port=${port}`,
+        "--batch",
+        "--raw",
+        "--default-character-set=utf8mb4",
+      ];
+      if (user) cliArgs.push(`--user=${user}`);
+      if (database) cliArgs.push(database);
+      cliArgs.push("-e", guardedSql);
+      const env: NodeJS.ProcessEnv = { ...process.env };
+      if (password) env.MYSQL_PWD = password;
+      return { args: cliArgs, env, host, user, database };
+    }
+  } catch {
+    // Non-URL fallback
+  }
+  return {
+    args: [connUrlRaw, "--batch", "--raw", "--default-character-set=utf8mb4", "-e", guardedSql],
+    env: { ...process.env },
+    host: "custom-dsn",
+    user: "",
+    database: "",
   };
 }
 
@@ -984,7 +1102,7 @@ function computeNextSqlCursor(
     const raw = row[cursorColumn];
     if (raw === null || raw === undefined) continue;
     const str = String(raw).trim();
-    if (!str || !SAFE_SQL_CURSOR_RE.test(str)) continue;
+    if (!str || !isSafeSqlCursorValue(str)) continue;
     if (maxVal === undefined) {
       maxVal = str;
       continue;
@@ -3318,7 +3436,8 @@ async function fetchFromSource(
           : path.resolve(config.repoDir, sqliteFile);
         const roDb = new DatabaseSync(resolvedPath, { readOnly: true });
         try {
-          rows = roDb.prepare(safeQuery).all() as Array<Record<string, unknown>>;
+          const cappedSqlite = `SELECT * FROM (${safeQuery.replace(/;\s*$/, "")}) AS liftoff_ro_sub LIMIT 500`;
+          rows = roDb.prepare(cappedSqlite).all() as Array<Record<string, unknown>>;
         } finally {
           roDb.close();
         }
@@ -3330,18 +3449,15 @@ async function fetchFromSource(
             `Connector "${src.id}" (sql-poll postgres) requires ${src.connectionEnvVar ?? "POSTGRES_READONLY_URL"}.`,
           );
         }
-        const wrapped = `SELECT COALESCE(json_agg(t), '[]'::json) FROM (${safeQuery}) t`;
+        const wrapped = `SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM (${safeQuery.replace(/;\s*$/, "")}) liftoff_pg_sub LIMIT 500) t`;
         let out: string;
         try {
-          out = execFileSync(
-            "psql",
-            [connUrl, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", wrapped],
-            {
-              encoding: "utf8",
-              timeout: 25_000,
-              env: { ...process.env, PGOPTIONS: "-c default_transaction_read_only=on" },
-            },
-          ).trim();
+          const pgInv = buildSafePostgresCliInvocation(connUrl, ["-c", wrapped], 10_000);
+          out = execFileSync("psql", pgInv.args, {
+            encoding: "utf8",
+            timeout: 15_000,
+            env: pgInv.env,
+          }).trim();
         } catch (err) {
           const rawMsg = err instanceof Error ? err.message : String(err);
           const sanitized = connUrl ? rawMsg.split(connUrl).join("[REDACTED_DB_URL]") : rawMsg;
@@ -3356,20 +3472,15 @@ async function fetchFromSource(
             `Connector "${src.id}" (sql-poll mysql) requires ${src.connectionEnvVar ?? "MYSQL_READONLY_URL"}.`,
           );
         }
+        const cappedMysql = `SELECT * FROM (${safeQuery.replace(/;\s*$/, "")}) AS liftoff_my_sub LIMIT 500`;
         let out: string;
         try {
-          out = execFileSync(
-            "mysql",
-            [
-              connUrl,
-              "--batch",
-              "--raw",
-              "--default-character-set=utf8mb4",
-              "-e",
-              `SET SESSION transaction_read_only = 1; ${safeQuery}`,
-            ],
-            { encoding: "utf8", timeout: 25_000 },
-          );
+          const myInv = buildSafeMysqlCliInvocation(connUrl, cappedMysql, 10_000);
+          out = execFileSync("mysql", myInv.args, {
+            encoding: "utf8",
+            timeout: 15_000,
+            env: myInv.env,
+          });
         } catch (err) {
           const rawMsg = err instanceof Error ? err.message : String(err);
           const sanitized = connUrl ? rawMsg.split(connUrl).join("[REDACTED_DB_URL]") : rawMsg;
