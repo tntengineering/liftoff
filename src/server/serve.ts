@@ -654,7 +654,7 @@ export async function startUiServer(opts: {
             provider,
             redirectUri,
           });
-          pendingReauthOAuthStates.set(built.state, {
+          pendingReauthOAuthStates.set(built.session.state, {
             sessionId,
             nonce,
             sig,
