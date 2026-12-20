@@ -68,6 +68,7 @@
     "setup": "node --experimental-strip-types src/cli.ts setup",
     "agent:deploy": "node --experimental-strip-types src/cli.ts deploy",
     "agent:models": "node --experimental-strip-types src/cli.ts models",
+    "agent:skills": "node --experimental-strip-types src/cli.ts skills",
     "agent:security": "node --experimental-strip-types src/cli.ts security-audit",
     "agent:cloud": "node --experimental-strip-types src/cli.ts cloud",
     "agent:fleet": "node --experimental-strip-types src/cli.ts agents",

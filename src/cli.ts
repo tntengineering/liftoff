@@ -169,6 +169,15 @@ import {
 } from "./onboarding/artifact-replicator.ts";
 import { importLocalAgentFolder } from "./onboarding/importer.ts";
 import { installGlobalSkills, scaffoldAgentProject } from "./onboarding/scaffolder.ts";
+import {
+  formatSkillScanReportText,
+  installSkillsFromSource,
+  listInstalledWorkspaceSkills,
+  removeWorkspaceSkill,
+  scanSkillsFromSource,
+  type SkillHarnessTarget,
+  SkillSecurityBlockedError,
+} from "./onboarding/skills.ts";
 import { parseHumanSchedule, shouldRunScheduledTick } from "./onboarding/schedule.ts";
 import { remixSharedViewWithAi, type ViewRemixRequest } from "./server/multiplayer.ts";
 import { startUiServer } from "./server/serve.ts";
@@ -232,6 +241,8 @@ Easy Onboarding & Day-2 Commands:
   security-audit        Run 12-point defense-in-depth security, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
   verify-live           Post-deploy live verification self-probe across SQLite WAL, secret redaction, /mcp auth & SSRF (--send-test-card, --json)
   lockdown / unlock     Engage or clear the 1-command Emergency Kill-Switch (freezes runs & outbound staged actions)
+  skills <subcommand>   Security-scan & install SKILL.md bundles (add <owner/repo|url|path> | scan <src> | list | remove <slug>)
+                        Compatible with npx skills add (--skill/-s <name>, --harness both|agents|claude, --strict, --sync-vm)
   install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)
   prepare [target]      Zero-jargon computer readiness check, helper installer & browser sign-in (--install, --login)
   auth [provider]       1-click Browser OAuth sign-in for slack, teams, gmail, outlook, hubspot, linear, github (--token dev fallback)
@@ -1069,6 +1080,11 @@ async function main(): Promise<void> {
       cursor: { type: "string" },
       once: { type: "boolean", default: false },
       "send-test-card": { type: "boolean", default: false },
+      skill: { type: "string", short: "s" },
+      ref: { type: "string" },
+      harness: { type: "string" },
+      strict: { type: "boolean", default: false },
+      "sync-vm": { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -1961,6 +1977,124 @@ async function main(): Promise<void> {
         );
       }
       break;
+    }
+    case "skills":
+    case "skill": {
+      const sub = (positionals[1] ?? "list").trim().toLowerCase();
+      const targetRepoDir = values.dir ? path.resolve(values.dir) : process.cwd();
+      if (sub === "list" || sub === "ls") {
+        const skills = listInstalledWorkspaceSkills(targetRepoDir);
+        if (values.json) {
+          console.log(JSON.stringify({ repoDir: targetRepoDir, skills }, null, 2));
+        } else if (skills.length === 0) {
+          console.log(
+            "No third-party workspace skills installed yet. Run 'liftoff skills add <owner/repo>' to scan and install one.",
+          );
+        } else {
+          console.log(`Installed workspace skills (${skills.length}):`);
+          for (const sk of skills) {
+            console.log(
+              `  - ${sk.slug} [${sk.integrityStatus.toUpperCase()}] (${sk.harnesses.join("+")}) sha256:${sk.bundleSha256.slice(0, 12)} <- ${sk.source}`,
+            );
+          }
+        }
+        break;
+      }
+
+      if (sub === "scan" || sub === "check") {
+        const srcArg = positionals[2] ?? values.source ?? "";
+        const reports = await scanSkillsFromSource(srcArg, {
+          skill: values.skill,
+          ref: values.ref,
+          strict: values.strict,
+          cwd: targetRepoDir,
+        });
+        const allPassed = reports.every((r) => r.passed);
+        if (values.json) {
+          console.log(JSON.stringify({ passed: allPassed, reports }, null, 2));
+        } else {
+          console.log(formatSkillScanReportText(reports));
+        }
+        if (!allPassed) {
+          process.exitCode = 2;
+        }
+        break;
+      }
+
+      if (sub === "add" || sub === "install") {
+        const srcArg = positionals[2] ?? values.source ?? "";
+        const rawHarness = (values.harness ?? "both").trim().toLowerCase();
+        const harness: SkillHarnessTarget =
+          rawHarness === "agents" || rawHarness === "claude" ? rawHarness : "both";
+        try {
+          const res = await installSkillsFromSource(srcArg, {
+            repoDir: targetRepoDir,
+            cwd: targetRepoDir,
+            skill: values.skill,
+            ref: values.ref,
+            harness,
+            strict: values.strict,
+            dryRun: values["dry-run"],
+            syncVm: values["sync-vm"],
+          });
+          if (values.json) {
+            console.log(JSON.stringify(res, null, 2));
+          } else {
+            console.log(formatSkillScanReportText(res.reports));
+            console.log(
+              `\n${res.dryRun ? "[DRY-RUN] Verified" : "Installed"} ${res.installed.length} skill(s) into ${res.workspaceDir}:`,
+            );
+            for (const item of res.installed) {
+              console.log(
+                `  - ${item.slug} (${item.harnesses.join(" + ")}) -> sha256:${item.bundleSha256.slice(0, 12)}`,
+              );
+            }
+            if (res.vmSyncStatus) {
+              console.log(`Cloud VM sync: ${res.vmSyncStatus}`);
+            }
+          }
+        } catch (err) {
+          if (err instanceof SkillSecurityBlockedError) {
+            if (values.json) {
+              console.log(
+                JSON.stringify(
+                  {
+                    status: "blocked",
+                    error: err.message,
+                    reports: err.reports,
+                  },
+                  null,
+                  2,
+                ),
+              );
+            } else {
+              console.error(formatSkillScanReportText(err.reports));
+              console.error(`\n${err.message}`);
+            }
+            process.exitCode = 2;
+            break;
+          }
+          throw err;
+        }
+        break;
+      }
+
+      if (sub === "remove" || sub === "rm" || sub === "uninstall") {
+        const slugArg = positionals[2] ?? values.skill ?? "";
+        const removed = removeWorkspaceSkill(targetRepoDir, slugArg);
+        if (values.json) {
+          console.log(JSON.stringify(removed, null, 2));
+        } else {
+          console.log(
+            `Removed skill "${removed.slug}" (${removed.removedPaths.length} folder(s) deleted).`,
+          );
+        }
+        break;
+      }
+
+      throw new Error(
+        `Unknown skills subcommand "${sub}". Expected: add <source> | scan <source> | list | remove <slug>`,
+      );
     }
     case "install-skills": {
       const res = installGlobalSkills({

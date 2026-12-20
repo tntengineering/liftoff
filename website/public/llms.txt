@@ -48,6 +48,9 @@ npx --yes @tntgrowth/liftoff init "My Cloud Agent"
 # Import a hosted multi-agent desk blueprint ($0.00/mo shared VM):
 npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json
 
+# Security-scan & install a third-party SKILL.md bundle (npx skills add compatible):
+npx --yes @tntgrowth/liftoff skills add owner/repo --skill seo-audit
+
 # Python (zero PyPI deps):
 uvx --from git+https://github.com/tntengineering/liftoff liftoff init "My Cloud Agent"
 

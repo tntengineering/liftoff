@@ -124,6 +124,14 @@ import {
 } from "../security/defense-layers.ts";
 import { runLiveVerification } from "../onboarding/verify-live.ts";
 import {
+  installSkillsFromSource,
+  listInstalledWorkspaceSkills,
+  removeWorkspaceSkill,
+  scanSkillsFromSource,
+  type SkillHarnessTarget,
+  SkillSecurityBlockedError,
+} from "../onboarding/skills.ts";
+import {
   addFleetAgent,
   discoverFleetDirectories,
   listFleetAgents,
@@ -1438,6 +1446,55 @@ export const LIFTOFF_MCP_TOOLS = [
           public_base_url: { type: "string", description: "Optional public VM URL for '/mcp' and '/openapi.json'." },
           two_model_consensus: { type: "boolean", description: "Enable 2-model consensus gate in Autopilot." },
           agent: { type: "string", description: "Optional agent slug." },
+        },
+      },
+    },
+    {
+      name: "liftoff_manage_skills",
+      description:
+        "Compatible with `npx skills add`: scans third-party `SKILL.md` repositories, URLs, or folders with LiftOff's built-in Skill Security Scanner (`scan`) for prompt injection, Trojan Unicode, secret exfiltration, cloud metadata SSRF, and RCE pipes before installing verified skills into `agent/workspace/.agents/skills/` and `.claude/skills/` (`add`), verifies SHA-256 lockfile integrity (`list`), or removes installed skills (`remove`).",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["list", "scan", "add", "remove"],
+            description: "Operation to perform (defaults to 'list').",
+          },
+          source: {
+            type: "string",
+            description: "For 'scan' or 'add': GitHub <owner/repo>, HTTPS SKILL.md URL, or local directory.",
+          },
+          skill: {
+            type: "string",
+            description: "Optional skill name filter inside a multi-skill repository (or target slug for 'remove').",
+          },
+          ref: {
+            type: "string",
+            description: "Optional Git branch or tag when `source` is a GitHub repository.",
+          },
+          harness: {
+            type: "string",
+            enum: ["both", "agents", "claude"],
+            description: "Target workspace skill layout (default 'both': installs into .agents/skills and .claude/skills).",
+          },
+          strict: {
+            type: "boolean",
+            description: "Escalate medium advisory warnings (such as unscoped Bash tool grants) to blocking findings.",
+          },
+          dry_run: {
+            type: "boolean",
+            description: "Scan and simulate installation without writing files to disk.",
+          },
+          sync_vm: {
+            type: "boolean",
+            description: "Push verified workspace skills to a configured SSH/cloud VM after installation.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
         },
       },
     },
@@ -3324,6 +3381,86 @@ export async function executeLiftoffMcpTool(
         ...bundle,
         openApiSchemaExample: bundle.remoteMcpEndpointExample.replace(/\/mcp$/, "/openapi.json"),
       });
+    }
+
+    if (toolName === "liftoff_manage_skills") {
+      const action = typeof args.action === "string" ? args.action : "list";
+      const dryRun = Boolean(args.dry_run);
+      if (isRemoteHttp && ((action === "add" && !dryRun) || action === "remove")) {
+        return mcpTextResult(
+          {
+            blocked: true,
+            error:
+              "Remote HTTP /mcp restricts liftoff_manage_skills to read-only list/scan (or add with dry_run: true). Run live skill installation from a local AI harness or CLI.",
+          },
+          true,
+        );
+      }
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      if (action === "list") {
+        return mcpTextResult({
+          repoDir,
+          skills: listInstalledWorkspaceSkills(repoDir),
+        });
+      }
+      if (action === "scan") {
+        const source = typeof args.source === "string" ? args.source : "";
+        const reports = await scanSkillsFromSource(source, {
+          skill: typeof args.skill === "string" ? args.skill : undefined,
+          ref: typeof args.ref === "string" ? args.ref : undefined,
+          strict: Boolean(args.strict),
+          cwd: repoDir,
+        });
+        const allPassed = reports.every((r) => r.passed);
+        return mcpTextResult({ passed: allPassed, reports }, !allPassed);
+      }
+      if (action === "add") {
+        const source = typeof args.source === "string" ? args.source : "";
+        const rawHarness = typeof args.harness === "string" ? args.harness : "both";
+        const harness: SkillHarnessTarget =
+          rawHarness === "agents" || rawHarness === "claude" ? rawHarness : "both";
+        try {
+          const res = await installSkillsFromSource(source, {
+            repoDir,
+            cwd: repoDir,
+            skill: typeof args.skill === "string" ? args.skill : undefined,
+            ref: typeof args.ref === "string" ? args.ref : undefined,
+            harness,
+            strict: Boolean(args.strict),
+            dryRun,
+            syncVm: Boolean(args.sync_vm),
+          });
+          return mcpTextResult({ status: res.dryRun ? "dry_run_verified" : "installed", ...res });
+        } catch (err) {
+          if (err instanceof SkillSecurityBlockedError) {
+            return mcpTextResult(
+              {
+                status: "blocked",
+                error: err.message,
+                reports: err.reports,
+              },
+              true,
+            );
+          }
+          throw err;
+        }
+      }
+      if (action === "remove") {
+        const slug =
+          typeof args.skill === "string" && args.skill.trim()
+            ? args.skill
+            : typeof args.source === "string"
+              ? args.source
+              : "";
+        return mcpTextResult({
+          status: "removed",
+          ...removeWorkspaceSkill(repoDir, slug),
+        });
+      }
+      return mcpTextResult(`Unsupported liftoff_manage_skills action "${action}"`, true);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

@@ -39,3 +39,21 @@ Cloud-hosted engineering agents like **Devin** connect directly to your LiftOff 
 1. Open **Devin -> Settings -> MCP Marketplace -> Add Custom MCP**.
 2. Set `url` to `https://<your-vm-host>/mcp` (`transport: "http"`) with your scoped LiftOff bearer token.
 3. Devin can now query pre-analyzed incidents (`liftoff_get_briefing`), read `[CANON | LIVE]` facts (`liftoff_team_brain`), and stage external actions into `/actions` for Slack approval.
+
+## Installing & Security-Scanning `SKILL.md` Bundles (`liftoff skills`)
+
+LiftOff is compatible with the open `npx skills add` ecosystem and scans every third-party `SKILL.md` and bundled script before writing a single file into `agent/workspace/`:
+
+```bash
+# Scan a GitHub repository, HTTPS URL, or local folder without installing:
+npx --yes @tntgrowth/liftoff skills scan owner/repo --skill seo-audit
+
+# Scan and install into both .agents/skills/ (Codex, Gemini, Antigravity, Hermes) and .claude/skills/:
+npx --yes @tntgrowth/liftoff skills add owner/repo --skill seo-audit --sync-vm
+
+# Verify SHA-256 lockfile integrity (agent/skills-lock.json) or remove a skill:
+npx --yes @tntgrowth/liftoff skills list
+npx --yes @tntgrowth/liftoff skills remove seo-audit
+```
+
+The built-in **Skill Security Scanner** blocks installation (`exit 2`) if any `SKILL.md` or bundled helper script contains prompt-injection overrides, Trojan Source bidirectional/zero-width Unicode, `.secrets.env` or SSH/environment exfiltration, `169.254.169.254` cloud metadata SSRF, `curl | sh` remote code execution pipes, symlinks, binary executables, or sandbox/billing guard bypasses.

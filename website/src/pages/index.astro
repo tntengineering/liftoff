@@ -9841,6 +9841,17 @@ https://&lt;your-cloud-host&gt;/mcp
                   type="button"
                   class="tab-btn"
                   role="tab"
+                  id="sec-tab-skills"
+                  aria-selected="false"
+                  aria-controls="sec-cmd-code"
+                  data-cmd="liftoff skills add owner/repo --skill my-skill"
+                >
+                  Skill Scanner
+                </button>
+                <button
+                  type="button"
+                  class="tab-btn"
+                  role="tab"
                   id="sec-tab-lockdown"
                   aria-selected="false"
                   aria-controls="sec-cmd-code"
@@ -9892,12 +9903,12 @@ https://&lt;your-cloud-host&gt;/mcp
               class="readiness-tab"
               role="tab"
               aria-selected="true"
-              data-rd-title="Drive setup and daily ops from your AI harness"
-              data-rd-body="Paste any prompt on this page into Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, GitHub Copilot, Cursor, or Antigravity. Built-in SKILL.md skills (.agents/skills/ and .claude/) run read-only previews, guide browser OAuth sign-in, and deploy to your cloud while pausing before any paid tier. Once deployed, claude.ai, ChatGPT, Grok, and Meta Muse connect directly over https://<your-cloud-host>/mcp."
-              data-rd-prompt="Install @tntgrowth/liftoff, import my existing skills and playbooks, run a read-only preview, and deploy to a $0.00/mo free-tier VM."
+              data-rd-title="Drive setup, SKILL.md installs, and daily ops from your AI harness"
+              data-rd-body="Paste any prompt on this page into Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, GitHub Copilot, Cursor, or Antigravity. Built-in SKILL.md skills run read-only previews and cloud deploys, while liftoff skills add <owner/repo> scans third-party skills for prompt injection and secret exfiltration before installing into .agents/skills/ and .claude/skills/."
+              data-rd-prompt="Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0.00/mo free-tier VM."
             >
               <span class="readiness-tab-title">AI Harness &amp; SKILL.md</span>
-              <span class="readiness-tab-sub">Zero memorized CLI flags</span>
+              <span class="readiness-tab-sub">liftoff skills add + scanner</span>
             </button>
             <button
               type="button"
@@ -9939,9 +9950,9 @@ https://&lt;your-cloud-host&gt;/mcp
 
           <div class="readiness-detail" id="readiness-detail-panel" role="tabpanel" aria-live="polite">
             <div>
-              <h3 class="readiness-detail-title" id="readiness-active-title">Drive setup and daily ops from your AI harness</h3>
+              <h3 class="readiness-detail-title" id="readiness-active-title">Drive setup, SKILL.md installs, and daily ops from your AI harness</h3>
               <p class="readiness-detail-body" id="readiness-active-body">
-                Paste any prompt on this page into Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, GitHub Copilot, Cursor, or Antigravity. Built-in SKILL.md skills (.agents/skills/ and .claude/) run read-only previews, guide browser OAuth sign-in, and deploy to your cloud while pausing before any paid tier. Once deployed, claude.ai, ChatGPT, Grok, and Meta Muse connect directly over https://&lt;your-cloud-host&gt;/mcp.
+                Paste any prompt on this page into Claude Code, Claude Desktop, OpenAI Codex, Gemini CLI, GitHub Copilot, Cursor, or Antigravity. Built-in SKILL.md skills run read-only previews and cloud deploys, while liftoff skills add &lt;owner/repo&gt; scans third-party skills for prompt injection and secret exfiltration before installing into .agents/skills/ and .claude/skills/.
               </p>
             </div>
             <div class="deploy-pane">
@@ -9949,7 +9960,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <span class="deploy-pane-label">Ask in your AI harness</span>
                 <button type="button" class="copy-btn copy-btn-primary" id="copy-readiness-prompt-btn">Copy prompt</button>
               </div>
-              <pre class="cmd-surface" id="readiness-prompt-code">Install @tntgrowth/liftoff, import my existing skills and playbooks, run a read-only preview, and deploy to a $0.00/mo free-tier VM.</pre>
+              <pre class="cmd-surface" id="readiness-prompt-code">Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0.00/mo free-tier VM.</pre>
               <div class="copy-status" id="copy-readiness-status" aria-live="polite"></div>
             </div>
           </div>

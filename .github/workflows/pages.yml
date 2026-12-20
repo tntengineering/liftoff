@@ -865,6 +865,11 @@ jobs:
               if (!secCmdTxt || !secCmdTxt.includes("liftoff security-audit")) {
                 throw new Error(`Security CLI tab failed, got: ${secCmdTxt}`);
               }
+              await page.click("#sec-tab-skills");
+              const skillScanCmdTxt = await page.textContent("#sec-cmd-code");
+              if (!skillScanCmdTxt || !skillScanCmdTxt.includes("liftoff skills add")) {
+                throw new Error(`Security Skill Scanner tab failed, got: ${skillScanCmdTxt}`);
+              }
               await page.click("#sec-tab-lockdown");
               const lockCmdTxt = await page.textContent("#sec-cmd-code");
               if (!lockCmdTxt || !lockCmdTxt.includes("liftoff lockdown")) {

@@ -525,6 +525,7 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | `liftoff agents <cmd>` | Fleet and role manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`). |
 | `liftoff cost` | Monthly and month-to-date infrastructure cost report (`--fleet`, `--live`, `--json`). |
 | `liftoff models <list\|install>` | Lists open-weight VM models and installs loopback Ollama (`127.0.0.1:11434`) locally or on `--gcp` / `--ssh` VMs. |
+| `liftoff skills <add\|scan\|list\|remove>` | `npx skills add`-compatible installer (`liftoff skills add <owner/repo> [--skill <name>] [--sync-vm]`) with a built-in **Skill Security Scanner** blocking prompt injection, Trojan Unicode, secret exfiltration, cloud metadata SSRF, and remote shell pipes before writing to `agent/workspace/`. |
 | `liftoff security-audit` | Runs 12-point security, SSRF firewall, secret hygiene (`--fix`), outbound SQLite + Team Brain scan, and SHA-256 `security_audit_log` verification. |
 | `liftoff verify-live` | Runs an active post-deploy self-probe testing SQLite WAL, secret scrubbing, fail-closed `/mcp` (`401`), spoofed proxy headers (`401`), CSRF (`403`), and DNS-rebinding SSRF blocks (`--send-test-card`, `--json`). |
 | `liftoff daemon` | Runs the optional HTTP UI + `watch-trigger` + in-process `AGENT_SCHEDULE` scheduler in a single container for Docker Compose, Fly.io, Railway, Render, and Coolify. |

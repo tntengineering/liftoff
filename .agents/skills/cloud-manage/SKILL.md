@@ -6,8 +6,9 @@ description: >-
   (including $0 extra co-hosting), pause or resume an agent, remove/stop an agent, set up
   backup accounts or bounce-back chains when an account runs out of usage/credits (automatic
   or pause-and-advise alerts), resume an interrupted run on another account/model, connect
-  Slack/ClickUp/HubSpot/Linear/Notion, import a Claude Artifact, check status/logs, trigger
-  an immediate run, switch accounts/providers, or share dashboard access.
+  Slack/ClickUp/HubSpot/Linear/Notion, import a Claude Artifact, scan and install third-party
+  SKILL.md bundles (`liftoff skills add <owner/repo>`), check status/logs, trigger an immediate
+  run, switch accounts/providers, or share dashboard access.
 ---
 
 # Plain-English Cloud Agent Concierge (`cloud-manage`)
@@ -55,6 +56,9 @@ description: >-
     `node ./bin/liftoff.mjs deploy -c <gcp|cloudflare|aws|azure|digitalocean|linode|fly|hetzner|ssh|docker> [--model qwen3:0.6b]` (or call `liftoff_deploy_cloud`).
   - Install or switch open-weight models on an existing VM (bound strictly to loopback `127.0.0.1:11434`):
     `node ./bin/liftoff.mjs models install <qwen3:0.6b|gemma3:4b|qwen3:8b> [--gcp | --ssh user@ip]`
+- **Add, scan, list, or remove third-party `SKILL.md` skills ("Add the owner/repo skill to my cloud agent"):**
+  - Always security-scan and install via `liftoff_manage_skills` (`action: "add"`, `source: "<owner/repo|url|path>"`) or `node ./bin/liftoff.mjs skills add <owner/repo> [--skill <name>] [--sync-vm]`.
+  - If the Skill Security Scanner blocks a skill (prompt injection, Trojan Unicode, secret exfiltration, SSRF `169.254.169.254`, or `curl | sh` RCE), explain in plain English why it was blocked and never force-copy unverified files into `agent/workspace/`.
 - **Run a security & secret-isolation check ("Is my agent secure?" / "How are secrets handled?"):**
   Run `node ./bin/liftoff.mjs security-audit` (or call `liftoff_security_audit`) and summarize RAM-only `/run/<slug>` `tmpfs` secrets, SSRF `169.254.169.254` metadata firewall, read-only prompt-injection sandboxing, and the SHA-256 hash-chained `security_audit_log`.
 - **Check health, live URL, logs, or trigger an immediate run:**
