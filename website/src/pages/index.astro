@@ -6464,7 +6464,7 @@ try {
             <h1
               class="hero-shift-h1"
               id="hero-shift-heading"
-              aria-label="Your AI works the night shift, the weekend, and the holidays."
+              aria-label="Your AI works the night shift, while you sleep, past rate limits, for your team, and on $0 free tiers."
             >
               <span class="hero-h1-lead" aria-hidden="true">Your AI works</span>
               <span class="hero-shift-stage" id="hero-shift-stage" aria-hidden="true">
@@ -11395,7 +11395,18 @@ https://&lt;your-cloud-host&gt;/openapi.json</pre>
           const ctx = canvas.getContext("2d");
           if (!ctx) return;
 
-          const PHRASES = ["the night shift.", "the weekend.", "the holidays."];
+          const PHRASES = [
+            "the night shift.",
+            "while you sleep.",
+            "the weekend.",
+            "past rate limits.",
+            "the 3 AM alerts.",
+            "for your team.",
+            "on $0 free tiers.",
+            "the holidays.",
+            "off your laptop.",
+            "your PTO days.",
+          ];
           const CIPHER = "01/#<>[]*+=-:";
           let idx = 0;
           let particles = [];

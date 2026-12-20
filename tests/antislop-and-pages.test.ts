@@ -304,8 +304,15 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="hero-shift-heading"'), "Hero h1 must render animated shift heading");
     assert.ok(landingAstro.includes("Your AI works"));
     assert.ok(landingAstro.includes("the night shift."));
+    assert.ok(landingAstro.includes("while you sleep."));
     assert.ok(landingAstro.includes("the weekend."));
+    assert.ok(landingAstro.includes("past rate limits."));
+    assert.ok(landingAstro.includes("the 3 AM alerts."));
+    assert.ok(landingAstro.includes("for your team."));
+    assert.ok(landingAstro.includes("on $0 free tiers."));
     assert.ok(landingAstro.includes("the holidays."));
+    assert.ok(landingAstro.includes("off your laptop."));
+    assert.ok(landingAstro.includes("your PTO days."));
     assert.ok(landingAstro.includes('id="hero-pixel-canvas"'), "Hero h1 must render pixel-explosion canvas");
     assert.ok(!/Canva\s*(?:&amp;|&)\s*SaaS/i.test(landingAstro), "Hero & surface copy must stay tool-agnostic rather than singling out Canva");
     assert.ok(!landingAstro.includes("shell.cloud.google.com"), "Hero console must stay cloud-agnostic rather than linking directly to GCP Cloud Shell");
