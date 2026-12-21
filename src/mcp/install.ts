@@ -43,34 +43,64 @@ function normalizeRemoteMcpEndpoint(rawUrl: string): string {
   return clean.endsWith("/mcp") ? clean : `${clean}/mcp`;
 }
 
-function resolveCliLaunchSpec(agentRepoDir: string, nodeExecPath: string): {
+export function resolveCliLaunchSpec(
+  agentRepoDir: string,
+  nodeExecPath: string,
+  platform: NodeJS.Platform = process.platform,
+  packageRootOverride?: string,
+): {
   command: string;
   args: string[];
   env: Record<string, string>;
 } {
+  const env = {
+    AGENT_REPO_DIR: path.resolve(agentRepoDir),
+  };
   const distCli = path.join(agentRepoDir, "dist", "cli.js");
   const srcCli = path.join(agentRepoDir, "src", "cli.ts");
 
-  let args: string[];
   if (fs.existsSync(distCli)) {
-    args = [distCli, "mcp"];
-  } else if (fs.existsSync(srcCli)) {
-    args = ["--experimental-strip-types", srcCli, "mcp"];
-  } else {
-    const pkgRoot = resolvePackageRoot();
-    const pkgDist = path.join(pkgRoot, "dist", "cli.js");
-    const pkgSrc = path.join(pkgRoot, "src", "cli.ts");
-    args = fs.existsSync(pkgDist)
-      ? [pkgDist, "mcp"]
-      : ["--experimental-strip-types", pkgSrc, "mcp"];
+    return {
+      command: nodeExecPath,
+      args: [distCli, "mcp"],
+      env,
+    };
   }
+
+  if (fs.existsSync(srcCli)) {
+    return {
+      command: nodeExecPath,
+      args: ["--experimental-strip-types", srcCli, "mcp"],
+      env,
+    };
+  }
+
+  const pkgRoot = packageRootOverride ?? resolvePackageRoot();
+  if (/[\\/]_npx[\\/]/.test(pkgRoot)) {
+    if (platform === "win32") {
+      return {
+        command: process.env.ComSpec || "cmd.exe",
+        args: ["/d", "/s", "/c", "npx --yes @tntgrowth/liftoff@latest mcp"],
+        env,
+      };
+    }
+    return {
+      command: "npx",
+      args: ["--yes", "@tntgrowth/liftoff@latest", "mcp"],
+      env,
+    };
+  }
+
+  const pkgDist = path.join(pkgRoot, "dist", "cli.js");
+  const pkgSrc = path.join(pkgRoot, "src", "cli.ts");
+  const args = fs.existsSync(pkgDist)
+    ? [pkgDist, "mcp"]
+    : ["--experimental-strip-types", pkgSrc, "mcp"];
 
   return {
     command: nodeExecPath,
     args,
-    env: {
-      AGENT_REPO_DIR: path.resolve(agentRepoDir),
-    },
+    env,
   };
 }
 
@@ -197,7 +227,7 @@ export function installLiftoffMcpToLocalClients(
         url: remoteUrl,
         ...(cleanToken ? { headers: { Authorization: `Bearer ${cleanToken}` } } : {}),
       }
-    : resolveCliLaunchSpec(agentRepoDir, nodeExecPath);
+    : resolveCliLaunchSpec(agentRepoDir, nodeExecPath, platform);
   const results: McpClientInstallResult[] = [];
 
   // 1. Claude Desktop

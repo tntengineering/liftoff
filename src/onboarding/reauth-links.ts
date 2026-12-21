@@ -92,6 +92,82 @@ const OAUTH_CAPABLE_PROVIDERS = new Set([
 
 let ephemeralFallbackReauthKey: string | undefined;
 
+const BLOCKED_REAUTH_EXACT_ENV_VARS = new Set([
+  "NODE_OPTIONS",
+  "NODE_PATH",
+  "NODE_EXTRA_CA_CERTS",
+  "LD_PRELOAD",
+  "LD_LIBRARY_PATH",
+  "LD_AUDIT",
+  "LD_DEBUG",
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "PYTHONPATH",
+  "PYTHONSTARTUP",
+  "PERL5OPT",
+  "RUBYOPT",
+  "BASH_ENV",
+  "ENV",
+  "ZDOTDIR",
+  "IFS",
+  "CDPATH",
+  "PROMPT_COMMAND",
+  "AGENT_LOCKDOWN",
+  "EMERGENCY_LOCKDOWN",
+  "LIFTOFF_REAUTH_SECRET",
+  "REPLY_WEBHOOK_SECRET",
+  "LIFTOFF_MESH_SECRET",
+  "AGENT_MESH_SECRET",
+  "AGENT_REPO_DIR",
+  "AGENT_DATA_DIR",
+  "AGENT_WORKSPACE_DIR",
+  "AGENT_ENV_FILE",
+  "AGENT_BILLING_FAILSAFE",
+]);
+
+const BLOCKED_REAUTH_ENV_PREFIXES: readonly string[] = [
+  "DYLD_",
+  "LD_",
+  "ALLOW_",
+  "LIFTOFF_ALLOW_",
+  "AGENT_SANDBOX",
+  "AGENT_ALLOWED_EGRESS",
+  "UI_AUTH",
+  "UI_ADMIN",
+  "UI_TRUST",
+  "UI_CORS",
+  "UI_IAP",
+  "UI_PROXY",
+  "UI_LOCAL_DEV",
+  "INBOUND_WEBHOOK_SECRET",
+];
+
+/**
+ * Validates that a target reauthentication environment variable name is syntactically safe
+ * and cannot overwrite OS dynamic-linker/runtime hooks or LiftOff security control-plane settings.
+ */
+export function assertSafeReauthEnvVarName(raw: string): string {
+  const candidate = raw.trim();
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(candidate)) {
+    throw new Error(
+      `Invalid reauthentication envVarName "${scrubSecrets(candidate)}": expected [A-Za-z_][A-Za-z0-9_]*.`,
+    );
+  }
+  const upper = candidate.toUpperCase();
+  if (
+    BLOCKED_REAUTH_EXACT_ENV_VARS.has(upper) ||
+    BLOCKED_REAUTH_ENV_PREFIXES.some((prefix) => upper.startsWith(prefix))
+  ) {
+    throw new Error(
+      `Blocked dangerous or control-plane envVarName "${candidate}" in reauthentication flow.`,
+    );
+  }
+  return candidate;
+}
+
 function defaultEnvVarForProvider(provider: string): string {
   const normalized = provider.trim().toLowerCase();
   const mapped = DEFAULT_PROVIDER_ENV_VARS[normalized];
@@ -99,15 +175,15 @@ function defaultEnvVarForProvider(provider: string): string {
     return mapped;
   }
   const cleanPrefix = normalized.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase();
-  return `${cleanPrefix || "AGENT"}_SESSION_TOKEN`;
+  return assertSafeReauthEnvVarName(`${cleanPrefix || "AGENT"}_SESSION_TOKEN`);
 }
 
-function sanitizeEnvVarName(raw: string | undefined, provider: string): string {
+export function sanitizeEnvVarName(raw: string | undefined, provider: string): string {
   const candidate = raw?.trim() ?? "";
-  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(candidate)) {
-    return candidate;
+  if (!candidate) {
+    return defaultEnvVarForProvider(provider);
   }
-  return defaultEnvVarForProvider(provider);
+  return assertSafeReauthEnvVarName(candidate);
 }
 
 function sanitizeFilenameToken(raw: string, fallback: string): string {
@@ -267,6 +343,7 @@ export function issueSignedReauthLink(opts: {
   baseUrl?: string;
   provider: string;
   accountProfile?: string;
+  envVarName?: string;
   ttlMinutes?: number;
   signingSecret?: string;
   actor?: string;
@@ -277,6 +354,7 @@ export function issueSignedReauthLink(opts: {
     : 15;
 
   const provider = scrubSecrets(opts.provider.trim().toLowerCase() || "claude");
+  sanitizeEnvVarName(opts.envVarName, provider);
   const accountProfile = opts.accountProfile?.trim()
     ? scrubSecrets(opts.accountProfile.trim())
     : undefined;
@@ -389,12 +467,12 @@ function resolveWritableCredentialVault(opts: {
       }
       return { dirPath: runVaultDir, storageMode: "ram_tmpfs" };
     } catch {
-      // Fall back to local .vault directory when /run is root-owned
+      // Fall back to local reauth-vault directory when /run is root-owned
     }
   }
 
   const dataDir = path.dirname(path.resolve(opts.dbPath));
-  const localVaultDir = path.join(dataDir, ".vault");
+  const localVaultDir = path.join(dataDir, "reauth-vault");
   fs.mkdirSync(localVaultDir, { recursive: true, mode: 0o700 });
   try {
     fs.chmodSync(localVaultDir, 0o700);
@@ -436,6 +514,10 @@ export function verifyAndConsumeReauthLink(opts: {
 
   if (opts.refreshedCredential?.trim()) {
     registerRuntimeSecrets([opts.refreshedCredential.trim()]);
+  }
+
+  if (opts.envVarName !== undefined && opts.envVarName.trim() !== "") {
+    assertSafeReauthEnvVarName(opts.envVarName);
   }
 
   if (!sessionId || !nonce || !sig || !/^[0-9a-f]+$/.test(sig)) {
@@ -554,6 +636,7 @@ export function verifyAndConsumeReauthLink(opts: {
 
     let writtenPath: string | undefined;
     let storageMode: "ram_tmpfs" | "local_vault" | undefined;
+    const validatedEnvVar = sanitizeEnvVarName(opts.envVarName, target.provider);
     let resolvedEnvVar: string | undefined;
 
     const cleanCred = opts.refreshedCredential?.replace(/[\r\n]+/g, "").trim() ?? "";
@@ -564,7 +647,7 @@ export function verifyAndConsumeReauthLink(opts: {
         ramVaultDir: opts.ramVaultDir,
       });
       storageMode = vault.storageMode;
-      resolvedEnvVar = sanitizeEnvVarName(opts.envVarName, target.provider);
+      resolvedEnvVar = validatedEnvVar;
 
       const safeProvider = sanitizeFilenameToken(target.provider, "provider");
       const safeProfile = sanitizeFilenameToken(target.accountProfile ?? "default", "default");
@@ -797,6 +880,7 @@ export function renderReauthPortalHtml(opts: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
   <title>Renew ${safeTargetLabel} session | LiftOff</title>
   <script>
     (function () {

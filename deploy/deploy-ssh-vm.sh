@@ -65,12 +65,19 @@ if [[ "${FORCE_NO_UI}" == "true" ]]; then
   UI_ENABLED="false"
 fi
 
-# Persist DEPLOY_TARGET="ssh" and DEPLOY_SSH_HOST in config so connect-subscription.sh works seamlessly
-if grep -q "^DEPLOY_TARGET=" "${CONFIG_FILE}"; then
-  sed -i.bak 's/^DEPLOY_TARGET=.*/DEPLOY_TARGET="ssh"/' "${CONFIG_FILE}" && rm -f "${CONFIG_FILE}.bak"
-else
-  printf '\nDEPLOY_TARGET="ssh"\n' >> "${CONFIG_FILE}"
-fi
+# Persist DEPLOY_TARGET (preserving specific VPS provider targets) and DEPLOY_SSH_HOST so connect-subscription.sh works seamlessly
+CURRENT_DEPLOY_TARGET="$(printf '%s' "${DEPLOY_TARGET:-}" | tr '[:upper:]' '[:lower:]')"
+case "${CURRENT_DEPLOY_TARGET}" in
+  aws|lightsail|azure|digitalocean|linode|hetzner)
+    ;;
+  *)
+    if grep -q "^DEPLOY_TARGET=" "${CONFIG_FILE}"; then
+      sed -i.bak 's/^DEPLOY_TARGET=.*/DEPLOY_TARGET="ssh"/' "${CONFIG_FILE}" && rm -f "${CONFIG_FILE}.bak"
+    else
+      printf '\nDEPLOY_TARGET="ssh"\n' >> "${CONFIG_FILE}"
+    fi
+    ;;
+esac
 if grep -q "^DEPLOY_SSH_HOST=" "${CONFIG_FILE}"; then
   sed -i.bak "s|^DEPLOY_SSH_HOST=.*|DEPLOY_SSH_HOST=\"${SSH_TARGET}\"|" "${CONFIG_FILE}" && rm -f "${CONFIG_FILE}.bak"
 else
@@ -96,9 +103,10 @@ if [[ "${EFFECTIVE_STORAGE}" == "gcs" && -z "${GCS_BUCKET:-}" ]]; then
 fi
 
 echo "==> Packaging local project for '${AGENT_SLUG}' -> ${SSH_TARGET}..."
-STAGE_TAR="$(umask 077 && mktemp -t liftoff-ssh-XXXXXX.tar.gz)"
-chmod 0600 "${STAGE_TAR}"
-trap 'rm -f "${STAGE_TAR}"' EXIT
+STAGE_TMP_DIR="$(umask 077 && (mktemp -d 2>/dev/null || mktemp -d -t liftoff-ssh))"
+chmod 0700 "${STAGE_TMP_DIR}"
+STAGE_TAR="${STAGE_TMP_DIR}/bundle.tar.gz"
+trap 'rm -rf "${STAGE_TMP_DIR}"' EXIT
 
 tar -czf "${STAGE_TAR}" \
   --exclude=".git" \
@@ -111,6 +119,7 @@ tar -czf "${STAGE_TAR}" \
   --exclude=".secrets.env" \
   --exclude="*.enc" \
   .
+chmod 0600 "${STAGE_TAR}"
 
 echo "==> Uploading and bootstrapping ${SSH_TARGET} (DigitalOcean / Hetzner / Lightsail / Linux VPS)..."
 scp -q "${STAGE_TAR}" "${SSH_TARGET}:/tmp/${AGENT_SLUG}-bundle.tar.gz"
@@ -137,7 +146,7 @@ AGENT_CONFIG_PATH="/etc/agent-starter/${SLUG}.config.env" bash "${APP_DIR}/deplo
 
 # Build TypeScript dist on the server if dist/cli.js wasn't prebuilt
 if [[ ! -f "${APP_DIR}/dist/cli.js" ]]; then
-  (cd "${APP_DIR}" && npm ci && npm run build && rm -rf node_modules)
+  (cd "${APP_DIR}" && if [ -f package-lock.json ]; then npm ci; else npm install --no-package-lock; fi && npm run build && rm -rf node_modules)
 fi
 chown -R root:root "${APP_DIR}"
 chmod -R a+rX,u+w,go-w "${APP_DIR}"

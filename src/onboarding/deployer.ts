@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
 import { AgentDatabase } from "../storage/db.ts";
@@ -15,7 +16,9 @@ import {
   type SetupTargetId,
 } from "./auto-setup.ts";
 import { connectCloudSubscriptionCrossPlatform } from "./cloud-ops.ts";
+import { registerAgentDirectory } from "./fleet.ts";
 import { resolveOpenModelSpec, upsertAgentOpenModelConfig } from "./open-models.ts";
+import { scaffoldAgentProject } from "./scaffolder.ts";
 import { parseHumanSchedule } from "./schedule.ts";
 import {
   formatHarnessModelForOpenBrain,
@@ -375,12 +378,63 @@ export function selectRecommendedMachineForRam(
   }
 }
 
+export function resolveSafeAgentWorkspaceDir(
+  rawDir: string,
+  fallbackSlug?: string,
+): { repoDir: string; redirectedFromHome: boolean } {
+  const resolvedDir = path.resolve(rawDir);
+  if (
+    fs.existsSync(path.join(resolvedDir, "agent.config.env")) ||
+    fs.existsSync(path.join(resolvedDir, "agent.config.env.example"))
+  ) {
+    return { repoDir: resolvedDir, redirectedFromHome: false };
+  }
+
+  const tmpRoot = path.resolve(os.tmpdir());
+  if (resolvedDir.startsWith(tmpRoot + path.sep)) {
+    return { repoDir: resolvedDir, redirectedFromHome: false };
+  }
+
+  const homeDir = path.resolve(os.homedir());
+  const isFsRoot =
+    path.parse(resolvedDir).root === resolvedDir ||
+    /^[A-Za-z]:[\\/]?$/.test(rawDir.trim());
+
+  if (resolvedDir === homeDir || isFsRoot) {
+    const cleanSlug =
+      (fallbackSlug ?? "")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 40) || "my-cloud-agent";
+    return {
+      repoDir: path.join(homeDir, "CloudAgents", cleanSlug),
+      redirectedFromHome: true,
+    };
+  }
+
+  return { repoDir: resolvedDir, redirectedFromHome: false };
+}
+
 export function configureStandaloneAgentSettings(
   opts: ConfigureStandaloneAgentOptions,
 ): ConfigureStandaloneAgentResult {
-  const cfgPath = path.join(opts.repoDir, "agent.config.env");
-  const templatePath = path.join(opts.repoDir, "agent.config.env.example");
-  const connectorsPath = path.join(opts.repoDir, "agent", "connectors.json");
+  const safeWs = resolveSafeAgentWorkspaceDir(
+    opts.repoDir,
+    opts.harness ?? opts.cli ?? opts.agentOrModel,
+  );
+  const repoDir = safeWs.repoDir;
+  if (safeWs.redirectedFromHome && !opts.dryRun) {
+    fs.mkdirSync(repoDir, { recursive: true });
+    if (!fs.existsSync(path.join(repoDir, "deploy", "provision-gcp.sh"))) {
+      scaffoldAgentProject(repoDir, { initEnvFiles: true, overwriteExisting: false });
+    }
+  }
+
+  const cfgPath = path.join(repoDir, "agent.config.env");
+  const templatePath = path.join(repoDir, "agent.config.env.example");
+  const connectorsPath = path.join(repoDir, "agent", "connectors.json");
 
   const existing = fs.existsSync(cfgPath)
     ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
@@ -694,8 +748,21 @@ export function buildUnderlyingProvisionCommand(
 
 export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeployResult {
   const cloud = normalizeCloudDeployTarget(opts.cloudRaw);
-  const cfgPath = path.join(opts.repoDir, "agent.config.env");
-  const templatePath = path.join(opts.repoDir, "agent.config.env.example");
+  const effectiveCliArg = opts.harness ?? opts.cli;
+  const safeWs = resolveSafeAgentWorkspaceDir(
+    opts.repoDir,
+    effectiveCliArg ?? opts.model,
+  );
+  const repoDir = safeWs.repoDir;
+  if (safeWs.redirectedFromHome && !opts.dryRun) {
+    fs.mkdirSync(repoDir, { recursive: true });
+    if (!fs.existsSync(path.join(repoDir, "deploy", "provision-gcp.sh"))) {
+      scaffoldAgentProject(repoDir, { initEnvFiles: true, overwriteExisting: false });
+    }
+  }
+
+  const cfgPath = path.join(repoDir, "agent.config.env");
+  const templatePath = path.join(repoDir, "agent.config.env.example");
   if (!fs.existsSync(cfgPath) && fs.existsSync(templatePath) && !opts.dryRun) {
     fs.copyFileSync(templatePath, cfgPath);
   }
@@ -703,7 +770,6 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
     : {};
 
-  const effectiveCliArg = opts.harness ?? opts.cli;
   const hasStandaloneOverrides = Boolean(
     effectiveCliArg ||
       opts.model ||
@@ -720,7 +786,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   );
   const configuredAgent = hasStandaloneOverrides
     ? configureStandaloneAgentSettings({
-        repoDir: opts.repoDir,
+        repoDir,
         cli: effectiveCliArg,
         model: opts.model,
         toolpacks: opts.toolpacks,
@@ -772,7 +838,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   }
 
   const failsafe = evaluateFreeTierFailsafe({
-    repoDir: opts.repoDir,
+    repoDir,
     cloud,
     requestedModel: effectiveOpenModelSpec?.id,
     requestedMachine: effectiveMachine,
@@ -784,7 +850,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
 
   if (!failsafe.allowedToProceed) {
     recordDeploySecurityEvent(
-      opts.repoDir,
+      repoDir,
       "billing_failsafe_blocked",
       `Blocked unapproved paid deploy to ${cloud} ($${failsafe.estimatedMonthlyUsd.toFixed(2)}/mo)`,
       {
@@ -813,7 +879,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     hasPlaceholderProject && !opts.dryRun ? detectActiveGcloudProject() : undefined;
 
   const handoffDraft = buildVmHandoffSummary({
-    repoDir: opts.repoDir,
+    repoDir,
     cloudOverride: cloud,
     tierSummaryOverride: failsafe.tierSummary,
     estimatedMonthlyUsdOverride: failsafe.estimatedMonthlyUsd,
@@ -862,10 +928,21 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   }
 
   if (cloud !== "ssh") {
-    const readiness = inspectTargetReadiness(cloud as SetupTargetId, { repoDir: opts.repoDir });
+    const readiness = inspectTargetReadiness(cloud as SetupTargetId, { repoDir });
     if (!readiness.installed || !readiness.authenticated) {
       throw new MissingPrerequisiteGuidedError(readiness);
     }
+  }
+
+  if (!fs.existsSync(path.join(repoDir, "deploy", "provision-gcp.sh"))) {
+    scaffoldAgentProject(repoDir, {
+      initEnvFiles: false,
+      overwriteExisting: false,
+      registerFleet: false,
+    });
+  }
+  if (!fs.existsSync(cfgPath) && fs.existsSync(templatePath)) {
+    fs.copyFileSync(templatePath, cfgPath);
   }
 
   if (Object.keys(freeDefaults).length > 0 && fs.existsSync(cfgPath)) {
@@ -878,14 +955,25 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     upsertEnvKeys(cfgPath, { GCP_REGION: opts.region, GCP_ZONE: `${opts.region}-b` });
   }
   if (openModelId) {
-    upsertAgentOpenModelConfig(opts.repoDir, openModelId, {
+    upsertAgentOpenModelConfig(repoDir, openModelId, {
       preservePrimaryCli: Boolean(configuredAgent && configuredAgent.cli !== "ollama"),
     });
   }
 
+  if (
+    !process.env.NODE_TEST_CONTEXT ||
+    Boolean(process.env.LIFTOFF_REGISTRY_PATH?.trim() || process.env.LIFTOFF_HOME_DIR?.trim())
+  ) {
+    try {
+      registerAgentDirectory(repoDir);
+    } catch {
+      // Non-fatal if home directory is read-only
+    }
+  }
+
   if (failsafe.requiresPaidApproval) {
     recordDeploySecurityEvent(
-      opts.repoDir,
+      repoDir,
       "billing_failsafe_approved",
       `User approved paid cloud deploy to ${cloud} ($${failsafe.estimatedMonthlyUsd.toFixed(2)}/mo)`,
       { cloud, estimatedMonthlyUsd: failsafe.estimatedMonthlyUsd, openModel: openModelId ?? null },
@@ -897,24 +985,24 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     if (!bashRt.available) {
       throw new Error(bashRt.installHint);
     }
-    execFileSync(bashRt.bashBinary, plan.args, { cwd: opts.repoDir, stdio: "inherit" });
+    execFileSync(bashRt.bashBinary, plan.args, { cwd: repoDir, stdio: "inherit" });
   } else {
     execCrossPlatformSync(plan.cmd, plan.args, {
-      cwd: opts.repoDir,
+      cwd: repoDir,
       stdio: "inherit",
     });
   }
 
   const subscriptionAuth = shouldChainSubAuth
     ? connectCloudSubscriptionCrossPlatform({
-        repoDir: opts.repoDir,
+        repoDir,
         cli: effectiveSubCli,
         oauthToken: opts.oauthToken,
       })
     : undefined;
 
   const finalHandoff = buildVmHandoffSummary({
-    repoDir: opts.repoDir,
+    repoDir,
     cloudOverride: cloud,
     tierSummaryOverride: failsafe.tierSummary,
     estimatedMonthlyUsdOverride: failsafe.estimatedMonthlyUsd,
@@ -923,7 +1011,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     openModelOverride: openModelId,
     toolpacksOverride: configuredAgent?.toolpacks,
   });
-  const savedHandoffPaths = persistVmHandoffArtifacts(opts.repoDir, finalHandoff);
+  const savedHandoffPaths = persistVmHandoffArtifacts(repoDir, finalHandoff);
 
   return {
     status: "deployed",

@@ -64,6 +64,14 @@ cleanup() {
     write_gcs_failure_status "Runner exited with status ${rc}"
   fi
 }
+
+install -d -m 0755 "/run/lock"
+exec 9>"${FLOCK_FILE}"
+if ! flock -w 300 9; then
+  echo "Another run is still in progress; skipping overlapping trigger cleanly"
+  exit 0
+fi
+
 trap cleanup EXIT
 
 install -d -m 0700 -o agent -g agent "${RUNTIME_SECRET_DIR}"
@@ -161,15 +169,41 @@ if [[ -f "/etc/${AGENT_SLUG}/secrets.env" ]]; then
 fi
 chown agent:agent "${ENV_FILE}"
 
+IMAGE_DIGEST_CHANGED=0
 # 2. Refresh prebuilt application from Artifact Registry if available
 if [[ -n "${PROJECT_ID}" ]] && command -v docker >/dev/null 2>&1 && command -v gcloud >/dev/null 2>&1; then
   gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet >/dev/null 2>&1 || true
+  PREV_IMAGE_DIGEST=""
+  if [[ -f "${APP_DIR}/.image-digest" ]]; then
+    PREV_IMAGE_DIGEST="$(tr -d '\r\n' < "${APP_DIR}/.image-digest")"
+  else
+    PREV_IMAGE_DIGEST="$(docker image inspect --format '{{.Id}}' "${IMAGE_URI}" 2>/dev/null || true)"
+  fi
+  PRE_CLI_SHA=""
+  if [[ -f "${APP_DIR}/dist/cli.js" ]]; then
+    PRE_CLI_SHA="$(sha256sum "${APP_DIR}/dist/cli.js" | awk '{print $1}')"
+  fi
   if docker pull "${IMAGE_URI}" >/dev/null 2>&1; then
+    IMAGE_DIGEST="$(docker image inspect --format '{{.Id}}' "${IMAGE_URI}" 2>/dev/null || true)"
     CID="$(docker create "${IMAGE_URI}")"
     rm -rf "${APP_DIR}.new"
     mkdir -p "${APP_DIR}.new"
     docker cp "${CID}:/app/." "${APP_DIR}.new/"
     docker rm -f "${CID}" >/dev/null
+    docker image prune -af --filter "until=1h" >/dev/null 2>&1 || true
+    if [[ -n "${IMAGE_DIGEST}" ]]; then
+      printf '%s\n' "${IMAGE_DIGEST}" > "${APP_DIR}.new/.image-digest"
+      if [[ -n "${PREV_IMAGE_DIGEST}" ]]; then
+        if [[ "${IMAGE_DIGEST}" != "${PREV_IMAGE_DIGEST}" ]]; then
+          IMAGE_DIGEST_CHANGED=1
+        fi
+      elif [[ -f "${APP_DIR}.new/dist/cli.js" ]]; then
+        POST_CLI_SHA="$(sha256sum "${APP_DIR}.new/dist/cli.js" | awk '{print $1}')"
+        if [[ -z "${PRE_CLI_SHA}" || "${POST_CLI_SHA}" != "${PRE_CLI_SHA}" ]]; then
+          IMAGE_DIGEST_CHANGED=1
+        fi
+      fi
+    fi
     if [[ -d "${APP_DIR}/node_modules" && ! -d "${APP_DIR}.new/node_modules" ]]; then
       mv "${APP_DIR}/node_modules" "${APP_DIR}.new/node_modules"
     fi
@@ -297,7 +331,7 @@ if [[ -d "${REPO_CHECKOUT}/agent/workspace" ]]; then
   WORKSPACE_ARG="${REPO_CHECKOUT}/agent/workspace"
 fi
 
-flock -w 300 "${FLOCK_FILE}" sudo -u agent env \
+sudo -u agent env \
   HOME="/home/agent" \
   PATH="/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin" \
   AGENT_SLUG="${AGENT_SLUG}" \
@@ -327,7 +361,7 @@ flock -w 300 "${FLOCK_FILE}" sudo -u agent env \
   AGENT_ENV_FILE="${ENV_FILE}" \
   STORAGE_BACKEND="${STORAGE_BACKEND}" \
   GCS_BUCKET="${GCS_BUCKET}" \
-  /usr/bin/node "${APP_DIR}/dist/cli.js" run
+  /usr/bin/node "${APP_DIR}/dist/cli.js" run 9>&-
 
 PIPELINE_DONE=1
 
@@ -344,6 +378,6 @@ fi
 # 6. Prune local raw run directories older than 14 days to bound disk usage
 find "${DATA_DIR}/runs" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
 
-if systemctl is-enabled --quiet "${AGENT_SLUG}-trigger-watcher.service" 2>/dev/null; then
-  systemctl restart "${AGENT_SLUG}-trigger-watcher.service" || true
+if [[ "${IMAGE_DIGEST_CHANGED}" -eq 1 ]] && systemctl is-enabled --quiet "${AGENT_SLUG}-trigger-watcher.service" 2>/dev/null; then
+  systemctl restart --no-block "${AGENT_SLUG}-trigger-watcher.service" || true
 fi

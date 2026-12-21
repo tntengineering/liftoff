@@ -59,55 +59,96 @@ set -a && source "${CONFIG_FILE}" && set +a
 AGENT_SLUG="${AGENT_SLUG:-my-agent}"
 PREV_CLI="${AGENT_CLI:-claude}"
 TARGET_CLI="${OVERRIDE_CLI:-${PREV_CLI}}"
-DEPLOY_TARGET="${DEPLOY_TARGET:-gcp}"
+DEPLOY_TARGET="$(printf '%s' "${DEPLOY_TARGET:-gcp}" | tr '[:upper:]' '[:lower:]')"
 SSH_HOST="${DEPLOY_SSH_HOST:-}"
 
-if [[ "${DEPLOY_TARGET}" == "ssh" ]]; then
-  if [[ -z "${SSH_HOST}" ]]; then
-    echo "ERROR: DEPLOY_SSH_HOST must be set in ${CONFIG_FILE} when DEPLOY_TARGET=ssh." >&2
-    exit 1
-  fi
-  echo ""
-  echo "=================================================================="
-  echo " Subscription-Only Sign-In -> SSH Server (${SSH_HOST})"
-  echo "=================================================================="
-  if [[ "${TARGET_CLI}" == "claude" ]]; then
-    if command -v claude >/dev/null 2>&1; then
-      claude setup-token || true
-    else
-      npx --yes @anthropic-ai/claude-code@latest setup-token || true
+case "${DEPLOY_TARGET}" in
+  ssh|aws|lightsail|azure|digitalocean|linode|hetzner)
+    if [[ -z "${SSH_HOST}" ]]; then
+      if [[ "${DEPLOY_TARGET}" == "ssh" ]]; then
+        echo "ERROR: DEPLOY_SSH_HOST must be set in ${CONFIG_FILE} when DEPLOY_TARGET=ssh." >&2
+      else
+        echo "ERROR: DEPLOY_SSH_HOST must be set in ${CONFIG_FILE} when DEPLOY_TARGET=${DEPLOY_TARGET}." >&2
+        echo "Or sync subscription secrets via: npx --yes @tntgrowth/liftoff@latest vault set CLAUDE_CODE_OAUTH_TOKEN <token> && npx --yes @tntgrowth/liftoff@latest vault sync -c ${DEPLOY_TARGET}" >&2
+      fi
+      exit 1
     fi
-    read -r -s -p "Paste your Claude setup-token here and press Enter: " CLAUDE_OAT
     echo ""
-    ssh "${SSH_HOST}" "sudo install -d -m 0700 /etc/${AGENT_SLUG} && sudo touch /etc/${AGENT_SLUG}/secrets.env && sudo chmod 0600 /etc/${AGENT_SLUG}/secrets.env && sudo sed -i '/^CLAUDE_CODE_OAUTH_TOKEN=/d' /etc/${AGENT_SLUG}/secrets.env"
-    printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "${CLAUDE_OAT}" | ssh "${SSH_HOST}" "sudo tee -a /etc/${AGENT_SLUG}/secrets.env >/dev/null"
-    echo "Connected! '${AGENT_SLUG}' on ${SSH_HOST} now uses your Claude subscription."
-    exit 0
-  elif [[ "${TARGET_CLI}" == "codex" ]]; then
-    if [[ "${SWITCH_ACCOUNT}" == "true" ]]; then
-      ssh "${SSH_HOST}" "sudo -iu agent codex logout || true" >/dev/null 2>&1 || true
+    echo "=================================================================="
+    echo " Subscription-Only Sign-In -> SSH Server (${SSH_HOST}, ${DEPLOY_TARGET})"
+    echo "=================================================================="
+    if [[ "${TARGET_CLI}" == "claude" ]]; then
+      if command -v claude >/dev/null 2>&1; then
+        claude setup-token || true
+      else
+        npx --yes @anthropic-ai/claude-code@latest setup-token || true
+      fi
+      read -r -s -p "Paste your Claude setup-token here and press Enter: " CLAUDE_OAT
+      echo ""
+      if [[ -z "${CLAUDE_OAT}" ]]; then
+        echo "ERROR: No token entered." >&2
+        exit 1
+      fi
+      ssh "${SSH_HOST}" "sudo install -d -m 0700 /etc/${AGENT_SLUG} && sudo touch /etc/${AGENT_SLUG}/secrets.env && sudo chmod 0600 /etc/${AGENT_SLUG}/secrets.env && sudo sed -i '/^CLAUDE_CODE_OAUTH_TOKEN=/d' /etc/${AGENT_SLUG}/secrets.env"
+      printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "${CLAUDE_OAT}" | ssh "${SSH_HOST}" "sudo tee -a /etc/${AGENT_SLUG}/secrets.env >/dev/null"
+      echo "Connected! '${AGENT_SLUG}' on ${SSH_HOST} now uses your Claude subscription."
+      exit 0
+    elif [[ "${TARGET_CLI}" == "codex" ]]; then
+      if [[ "${SWITCH_ACCOUNT}" == "true" ]]; then
+        ssh "${SSH_HOST}" "sudo -iu agent codex logout || true" >/dev/null 2>&1 || true
+      fi
+      ssh -t "${SSH_HOST}" "sudo -iu agent codex login --device-auth"
+      echo "Connected! '${AGENT_SLUG}' on ${SSH_HOST} now uses your ChatGPT Codex subscription."
+      exit 0
+    elif [[ "${TARGET_CLI}" == "gemini" ]]; then
+      TMP_GEMINI_HOME="$(mktemp -d 2>/dev/null || mktemp -d -t liftoff-gemini)"
+      chmod 0700 "${TMP_GEMINI_HOME}"
+      trap 'rm -rf "${TMP_GEMINI_HOME}"' EXIT
+      mkdir -p "${TMP_GEMINI_HOME}/.gemini"
+      printf '{"selectedAuthType":"oauth-personal"}\n' > "${TMP_GEMINI_HOME}/.gemini/settings.json"
+      if [[ "${SWITCH_ACCOUNT}" != "true" && -f "${HOME}/.gemini/oauth_creds.json" ]]; then
+        cp "${HOME}/.gemini/oauth_creds.json" "${TMP_GEMINI_HOME}/.gemini/oauth_creds.json"
+      else
+        GEMINI_CLI_HOME="${TMP_GEMINI_HOME}" npx --yes @google/gemini-cli@latest -p "Reply OK" || true
+      fi
+      ssh "${SSH_HOST}" "sudo install -d -m 0700 -o agent -g agent /home/agent/.gemini"
+      scp -q "${TMP_GEMINI_HOME}/.gemini/oauth_creds.json" "${SSH_HOST}:/tmp/gemini_oauth_creds.json"
+      ssh "${SSH_HOST}" "sudo mv /tmp/gemini_oauth_creds.json /home/agent/.gemini/oauth_creds.json && sudo chown agent:agent /home/agent/.gemini/oauth_creds.json && sudo chmod 0600 /home/agent/.gemini/oauth_creds.json && printf '{\"selectedAuthType\":\"oauth-personal\"}\n' | sudo -u agent tee /home/agent/.gemini/settings.json >/dev/null"
+      echo "Connected! '${AGENT_SLUG}' on ${SSH_HOST} now uses your Google Gemini subscription."
+      exit 0
     fi
-    ssh -t "${SSH_HOST}" "sudo -iu agent codex login --device-auth"
-    echo "Connected! '${AGENT_SLUG}' on ${SSH_HOST} now uses your ChatGPT Codex subscription."
+    echo "AGENT_CLI='${TARGET_CLI}' does not require cloud OAuth setup on ${SSH_HOST}."
     exit 0
-  elif [[ "${TARGET_CLI}" == "gemini" ]]; then
-    TMP_GEMINI_HOME="$(mktemp -d)"
-    chmod 0700 "${TMP_GEMINI_HOME}"
-    trap 'rm -rf "${TMP_GEMINI_HOME}"' EXIT
-    mkdir -p "${TMP_GEMINI_HOME}/.gemini"
-    printf '{"selectedAuthType":"oauth-personal"}\n' > "${TMP_GEMINI_HOME}/.gemini/settings.json"
-    if [[ "${SWITCH_ACCOUNT}" != "true" && -f "${HOME}/.gemini/oauth_creds.json" ]]; then
-      cp "${HOME}/.gemini/oauth_creds.json" "${TMP_GEMINI_HOME}/.gemini/oauth_creds.json"
+    ;;
+  cloudflare|cf|fly|fly.io|docker|compose)
+    VAULT_CLOUD="${DEPLOY_TARGET}"
+    [[ "${VAULT_CLOUD}" == "cf" ]] && VAULT_CLOUD="cloudflare"
+    [[ "${VAULT_CLOUD}" == "fly.io" ]] && VAULT_CLOUD="fly"
+    [[ "${VAULT_CLOUD}" == "compose" ]] && VAULT_CLOUD="docker"
+    echo ""
+    echo "=================================================================="
+    echo " Subscription Auth Guidance -> ${VAULT_CLOUD}"
+    echo "=================================================================="
+    if [[ "${TARGET_CLI}" == "claude" ]]; then
+      echo "1. Generate your flat-rate Claude subscription OAuth token:"
+      echo "   npx --yes @anthropic-ai/claude-code@latest setup-token"
+      echo "2. Seal and sync it to ${VAULT_CLOUD} (zero .env files):"
+      if [[ "${VAULT_CLOUD}" == "docker" ]]; then
+        echo "   liftoff vault set CLAUDE_CODE_OAUTH_TOKEN <paste-token> && docker compose up -d --force-recreate"
+      else
+        echo "   liftoff vault set CLAUDE_CODE_OAUTH_TOKEN <paste-token> && liftoff vault sync -c ${VAULT_CLOUD}"
+      fi
     else
-      GEMINI_CLI_HOME="${TMP_GEMINI_HOME}" npx --yes @google/gemini-cli@latest -p "Reply OK" || true
+      echo "Store your '${TARGET_CLI}' subscription credential in LiftOff Vault and sync to ${VAULT_CLOUD}:"
+      if [[ "${VAULT_CLOUD}" == "docker" ]]; then
+        echo "  liftoff vault set <SECRET_KEY> <value> && docker compose up -d --force-recreate"
+      else
+        echo "  liftoff vault set <SECRET_KEY> <value> && liftoff vault sync -c ${VAULT_CLOUD}"
+      fi
     fi
-    ssh "${SSH_HOST}" "sudo install -d -m 0700 -o agent -g agent /home/agent/.gemini"
-    scp -q "${TMP_GEMINI_HOME}/.gemini/oauth_creds.json" "${SSH_HOST}:/tmp/gemini_oauth_creds.json"
-    ssh "${SSH_HOST}" "sudo mv /tmp/gemini_oauth_creds.json /home/agent/.gemini/oauth_creds.json && sudo chown agent:agent /home/agent/.gemini/oauth_creds.json && sudo chmod 0600 /home/agent/.gemini/oauth_creds.json && printf '{\"selectedAuthType\":\"oauth-personal\"}\n' | sudo -u agent tee /home/agent/.gemini/settings.json >/dev/null"
-    echo "Connected! '${AGENT_SLUG}' on ${SSH_HOST} now uses your Google Gemini subscription."
     exit 0
-  fi
-fi
+    ;;
+esac
 
 PROJECT_ID="${GCP_PROJECT_ID:?GCP_PROJECT_ID must be set in ${CONFIG_FILE}}"
 REGION="${GCP_REGION:-us-east1}"
@@ -120,7 +161,7 @@ echo " Subscription-Only Sign-In (Zero Per-Token API Billing)"
 echo "=================================================================="
 echo "Provider : ${TARGET_CLI}"
 echo "Agent    : ${AGENT_SLUG} (GCP project: ${PROJECT_ID})"
-echo "Billing  : Uses your flat-rate subscription — API keys are blocked."
+echo "Billing  : Uses your flat-rate subscription - API keys are blocked."
 echo "=================================================================="
 
 # Ensure secret container exists before uploading

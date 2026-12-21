@@ -57,7 +57,7 @@ STORAGE_BACKEND="${STORAGE_BACKEND:-gcs}"
 GCS_BUCKET="${GCS_BUCKET:-${PROJECT_ID}-${AGENT_SLUG}}"
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AGENT_SLUG}/agent:latest"
 
-# 1. Configure swapfile (prevents OOM on 1 GB e2-micro instances)
+# 1. Configure swapfile (prevents OOM on 1 GB e2-micro instances) and cap journald disk retention
 if ! swapon --show | grep -q /swapfile; then
   fallocate -l "${SWAP_GB}G" /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=$((SWAP_GB * 1024))
   chmod 0600 /swapfile
@@ -65,6 +65,14 @@ if ! swapon --show | grep -q /swapfile; then
   swapon /swapfile
   grep -q "/swapfile" /etc/fstab || echo "/swapfile none swap sw 0 0" >> /etc/fstab
 fi
+
+install -d -m 0755 /etc/systemd/journald.conf.d
+cat >/etc/systemd/journald.conf.d/liftoff.conf <<'JOURNAL_EOF'
+[Journal]
+SystemMaxUse=150M
+MaxRetentionSec=7day
+JOURNAL_EOF
+systemctl restart systemd-journald || true
 
 # 2. Dedicated non-root `agent` user and state directories
 if ! id -u agent >/dev/null 2>&1; then
@@ -122,6 +130,7 @@ if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
     mkdir -p "${APP_DIR}.new"
     docker cp "${CID}:/app/." "${APP_DIR}.new/"
     docker rm -f "${CID}" >/dev/null
+    docker image prune -af --filter "until=1h" >/dev/null 2>&1 || true
     if [[ -d "${APP_DIR}/node_modules" && ! -d "${APP_DIR}.new/node_modules" ]]; then
       mv "${APP_DIR}/node_modules" "${APP_DIR}.new/node_modules"
     fi
@@ -235,10 +244,10 @@ for candidate in "${APP_DIR}/deploy/run-agent-vm.sh" "/var/lib/google/startup-sc
   fi
 done
 
-# Allow trigger-watcher (User=agent) to invoke the root-owned zero-arg runner wrapper cleanly
+# Allow trigger-watcher (User=agent) to start ${AGENT_SLUG}-run.service in its own cgroup (and invoke the wrapper manually)
 install -d -m 0750 /etc/sudoers.d
 cat >"/etc/sudoers.d/${AGENT_SLUG}-runner" <<SUDO_EOF
-agent ALL=(root) NOPASSWD: /usr/local/bin/${AGENT_SLUG}-run ""
+agent ALL=(root) NOPASSWD: /bin/systemctl start --no-block ${AGENT_SLUG}-run.service, /usr/bin/systemctl start --no-block ${AGENT_SLUG}-run.service, /usr/local/bin/${AGENT_SLUG}-run ""
 SUDO_EOF
 chmod 0440 "/etc/sudoers.d/${AGENT_SLUG}-runner"
 
@@ -336,7 +345,7 @@ Type=simple
 User=agent
 Group=agent
 EnvironmentFile=/etc/default/${AGENT_SLUG}
-Environment="LIFTOFF_RUNNER_EXEC=sudo -n /usr/local/bin/${AGENT_SLUG}-run"
+Environment="LIFTOFF_RUNNER_EXEC=sudo -n /bin/systemctl start --no-block ${AGENT_SLUG}-run.service"
 ExecStart=/usr/bin/node ${APP_DIR}/dist/cli.js watch-trigger --interval-secs 10
 Restart=always
 RestartSec=5

@@ -9,6 +9,7 @@ import {
   setVaultSecrets,
   syncVaultToCloudProvider,
 } from "../security/vault.ts";
+import { resolvePackageRoot } from "./scaffolder.ts";
 import { parseHumanSchedule } from "./schedule.ts";
 import {
   execCrossPlatformSync,
@@ -423,7 +424,7 @@ export function getCloudDeploymentSummary(repoDir: string): Record<string, unkno
 
 /**
  * Deploys code, RUBRIC.md, workspace files, schedule updates, and optional Cloud Run UI changes
- * directly from the user's computer to Google Cloud — with ZERO GitHub repository or git required!
+ * directly from the user's computer to Google Cloud - with ZERO GitHub repository or git required!
  */
 export function deployDirectToGcp(repoDir: string): string {
   const { slug, projectId, region, zone, uiEnabled, configMap } = loadDeploymentTarget(repoDir);
@@ -576,7 +577,10 @@ export function deployToCloudProvider(
     );
   }
 
-  const scriptPath = path.join(repoDir, "deploy", scriptName);
+  const localScriptPath = path.join(repoDir, "deploy", scriptName);
+  const scriptPath = fs.existsSync(localScriptPath)
+    ? localScriptPath
+    : path.join(resolvePackageRoot(), "deploy", scriptName);
   runPosixScriptCrossPlatform(scriptPath, extraArgs, { cwd: repoDir });
   return `Provisioned and deployed agent to ${normalized} via deploy/${scriptName}.`;
 }
@@ -672,7 +676,10 @@ export function connectCloudSubscriptionCrossPlatform(opts: {
   }
 
   // Interactive browser sign-in delegates through our cross-platform Git Bash / POSIX runner
-  const scriptPath = path.join(opts.repoDir, "deploy", "connect-subscription.sh");
+  const localScriptPath = path.join(opts.repoDir, "deploy", "connect-subscription.sh");
+  const scriptPath = fs.existsSync(localScriptPath)
+    ? localScriptPath
+    : path.join(resolvePackageRoot(), "deploy", "connect-subscription.sh");
   const scriptArgs: string[] = ["--cli", provider];
   if (opts.switchAccount) scriptArgs.push("--switch");
   runPosixScriptCrossPlatform(scriptPath, scriptArgs, { cwd: opts.repoDir });

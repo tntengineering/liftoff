@@ -49,12 +49,16 @@ Resources:
         iptables -C OUTPUT -d 169.254.169.254/32 -m owner ! --uid-owner 0 -j REJECT 2>/dev/null \
           || iptables -I OUTPUT 1 -d 169.254.169.254/32 -m owner ! --uid-owner 0 -j REJECT
         useradd -m -u 10001 -s /bin/bash agent || true
+        install -d -m 0750 -o root -g agent /etc/liftoff
+        cat > /etc/liftoff/secrets.env <<'EOF_SEC'
+        UI_AUTH_TOKEN="${UiAuthToken}"
+        EOF_SEC
+        chown root:agent /etc/liftoff/secrets.env
+        chmod 0640 /etc/liftoff/secrets.env
         install -d -m 0700 -o agent -g agent /run/liftoff
         grep -q "/run/liftoff" /etc/fstab || echo "tmpfs /run/liftoff tmpfs rw,nosuid,nodev,noexec,size=32m,mode=0700,uid=10001,gid=10001 0 0" >> /etc/fstab
         mount -a || true
-        cat > /run/liftoff/.secrets.env <<'EOF_SEC'
-        UI_AUTH_TOKEN="${UiAuthToken}"
-        EOF_SEC
+        cp -f /etc/liftoff/secrets.env /run/liftoff/.secrets.env
         chown agent:agent /run/liftoff/.secrets.env
         chmod 0600 /run/liftoff/.secrets.env
         apt-get update
@@ -71,7 +75,7 @@ Resources:
         fi
         cd /opt/liftoff
         if [ ! -f dist/cli.js ]; then
-          npm ci
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-package-lock; fi
           npm run build
         fi
         cp -n agent.config.env.example agent.config.env
@@ -102,7 +106,8 @@ Resources:
         Environment=PORT=8080
         Environment=AGENT_DATA_DIR=/var/lib/liftoff
         EnvironmentFile=/opt/liftoff/agent.config.env
-        EnvironmentFile=/run/liftoff/.secrets.env
+        EnvironmentFile=-/run/liftoff/.secrets.env
+        ExecStartPre=+/bin/sh -c 'install -d -m 0700 -o agent -g agent /run/liftoff && cp -f /etc/liftoff/secrets.env /run/liftoff/.secrets.env && chown agent:agent /run/liftoff/.secrets.env && chmod 0600 /run/liftoff/.secrets.env'
         ExecStart=/usr/bin/node /opt/liftoff/dist/cli.js daemon
         Restart=on-failure
         RestartSec=5

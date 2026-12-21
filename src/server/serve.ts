@@ -215,6 +215,101 @@ function isLoopbackHostHeader(hostHeader: string | undefined): boolean {
   );
 }
 
+function isTrustProxyHeadersEnabled(config: AgentConfig): boolean {
+  const uiCfg = config.ui as AgentConfig["ui"] & { trustProxyHeaders?: boolean };
+  if (typeof uiCfg.trustProxyHeaders === "boolean" && uiCfg.trustProxyHeaders) {
+    return true;
+  }
+  return ["1", "true", "yes", "on"].includes(
+    (process.env.UI_TRUST_PROXY_HEADERS ?? "").trim().toLowerCase(),
+  );
+}
+
+function extractClientIp(req: http.IncomingMessage, config: AgentConfig): string {
+  if (isTrustProxyHeadersEnabled(config)) {
+    const xff = req.headers["x-forwarded-for"];
+    const first = (Array.isArray(xff) ? xff[0] : xff)?.split(",")[0]?.trim();
+    if (first) {
+      return first;
+    }
+  }
+  return req.socket?.remoteAddress ?? "unknown";
+}
+
+function getHeaderTrimmed(headers: http.IncomingHttpHeaders, name: string): string {
+  const lower = name.toLowerCase();
+  const direct = headers[lower];
+  if (direct !== undefined) {
+    return (Array.isArray(direct) ? (direct[0] ?? "") : direct).trim();
+  }
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower && v !== undefined) {
+      return (Array.isArray(v) ? (v[0] ?? "") : v).trim();
+    }
+  }
+  return "";
+}
+
+function hasCandidateWebhookAuthHeader(headers: http.IncomingHttpHeaders): boolean {
+  const sigHeaderNames = [
+    "x-liftoff-signature",
+    "x-slack-signature",
+    "stripe-signature",
+    "x-hub-signature-256",
+    "x-webhook-signature",
+    "x-clay-signature",
+    "x-webhook-secret",
+    "x-clay-webhook-secret",
+  ];
+  for (const h of sigHeaderNames) {
+    if (getHeaderTrimmed(headers, h)) {
+      return true;
+    }
+  }
+  const auth = getHeaderTrimmed(headers, "authorization").toLowerCase();
+  return auth.startsWith("hmac ") || auth.startsWith("bearer ");
+}
+
+function hasCandidateMeshAuthHeaders(headers: http.IncomingHttpHeaders): boolean {
+  const ts = getHeaderTrimmed(headers, "x-liftoff-mesh-timestamp");
+  const sig = getHeaderTrimmed(headers, "x-liftoff-mesh-signature");
+  return Boolean(ts) && sig.startsWith("sha256=");
+}
+
+function sweepOrphanedServeDbFiles(slug: string): void {
+  const tmpDir = os.tmpdir();
+  const prefix = `agent-serve-${slug}-`;
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(tmpDir);
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (!entry.startsWith(prefix)) continue;
+    const rest = entry.slice(prefix.length);
+    const pidMatch = /^(\d+)\.db(?:-wal|-shm|\.tmp\..*)?$/.exec(rest);
+    if (!pidMatch) continue;
+    const pid = Number.parseInt(pidMatch[1]!, 10);
+    if (!Number.isFinite(pid) || pid <= 0 || pid === process.pid) continue;
+    let isDeadPid = false;
+    try {
+      process.kill(pid, 0);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === "ESRCH") {
+        isDeadPid = true;
+      }
+    }
+    if (isDeadPid) {
+      try {
+        fs.rmSync(path.join(tmpDir, entry), { force: true });
+      } catch {
+        // Best-effort orphaned temp DB cleanup
+      }
+    }
+  }
+}
+
 /**
  * Protects browser-reachable POST/DELETE routes against cross-site form/fetch CSRF
  * and null-origin sandboxed `<iframe sandbox="allow-scripts">` privilege escalation,
@@ -223,6 +318,7 @@ function isLoopbackHostHeader(hostHeader: string | undefined): boolean {
 function isSafeBrowserMutationRequest(
   req: http.IncomingMessage,
   corsOrigin?: string,
+  trustProxyHeaders = false,
 ): boolean {
   const secFetchSiteRaw = req.headers["sec-fetch-site"];
   const secFetchSite = (
@@ -247,9 +343,11 @@ function isSafeBrowserMutationRequest(
   }
   try {
     const originHost = new URL(origin).host.toLowerCase();
-    const trustProxy = ["1", "true", "yes"].includes(
-      (process.env.UI_TRUST_PROXY_HEADERS ?? "").trim().toLowerCase(),
-    );
+    const trustProxy =
+      trustProxyHeaders ||
+      ["1", "true", "yes", "on"].includes(
+        (process.env.UI_TRUST_PROXY_HEADERS ?? "").trim().toLowerCase(),
+      );
     const forwardedHost =
       trustProxy && typeof req.headers["x-forwarded-host"] === "string"
         ? req.headers["x-forwarded-host"].split(",")[0]?.trim().toLowerCase()
@@ -266,11 +364,12 @@ function sendHtml(
   status: number,
   html: string,
   allowFraming = false,
+  referrerPolicy?: string,
 ): void {
   res.writeHead(status, {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
-    ...buildHardenedSecurityHeaders({ allowFraming }),
+    ...buildHardenedSecurityHeaders({ allowFraming, referrerPolicy }),
   });
   res.end(html);
 }
@@ -373,10 +472,23 @@ export async function startUiServer(opts: {
   const corsOrigin = process.env.UI_CORS_ORIGIN?.trim();
 
   const localAgentDbPath = path.join(config.dataDir, "agent.db");
-  const serveDbPath =
-    storage.kind === "none"
-      ? localAgentDbPath
-      : path.join(os.tmpdir(), `agent-serve-${config.slug}-${process.pid}.db`);
+  const isEphemeralServeDb = storage.kind !== "none";
+  if (isEphemeralServeDb) {
+    sweepOrphanedServeDbFiles(config.slug);
+  }
+  const serveDbPath = isEphemeralServeDb
+    ? path.join(os.tmpdir(), `agent-serve-${config.slug}-${process.pid}.db`)
+    : localAgentDbPath;
+
+  const removeServeWalSidecars = (): void => {
+    for (const suffix of ["-wal", "-shm"]) {
+      try {
+        fs.rmSync(`${serveDbPath}${suffix}`, { force: true });
+      } catch {
+        // Ignore missing or locked sidecar cleanup error
+      }
+    }
+  };
 
   const overlayRemoteReauthRecordIfPresent = async (
     sessionId: string,
@@ -450,7 +562,21 @@ export async function startUiServer(opts: {
       // Fallback to local agent.db if running locally before first bucket publish
       const localDb = path.join(config.dataDir, "agent.db");
       if (fs.existsSync(localDb)) {
-        fs.copyFileSync(localDb, serveDbPath);
+        const tmp = `${serveDbPath}.tmp.${process.pid}.${Date.now()}`;
+        try {
+          const srcDb = new AgentDatabase(localDb, { readOnly: true });
+          try {
+            srcDb.compactSnapshot(tmp);
+          } finally {
+            srcDb.close();
+          }
+          removeServeWalSidecars();
+          fs.renameSync(tmp, serveDbPath);
+        } catch {
+          fs.rmSync(tmp, { force: true });
+          removeServeWalSidecars();
+          fs.copyFileSync(localDb, serveDbPath);
+        }
         return true;
       }
       return fs.existsSync(serveDbPath);
@@ -459,8 +585,10 @@ export async function startUiServer(opts: {
     if (!fs.existsSync(serveDbPath) || meta.version !== cachedVersion) {
       const obj = await storage.getObject(STORAGE_KEYS.db);
       if (obj) {
-        const tmp = `${serveDbPath}.tmp.${Date.now()}`;
+        fs.mkdirSync(path.dirname(serveDbPath), { recursive: true });
+        const tmp = `${serveDbPath}.tmp.${process.pid}.${Date.now()}`;
         fs.writeFileSync(tmp, obj.data);
+        removeServeWalSidecars();
         fs.renameSync(tmp, serveDbPath);
         cachedVersion = obj.meta.version;
       }
@@ -480,10 +608,19 @@ export async function startUiServer(opts: {
   };
 
   const authRateLimiter = new AuthFailureRateLimiter({ maxFailures: 12, windowMs: 60_000 });
+  const MAX_PENDING_REAUTH_OAUTH_STATES = 1_000;
   const pendingReauthOAuthStates = new Map<
     string,
     { sessionId: string; nonce: string; sig: string; expiresAtMs: number }
   >();
+
+  const sweepPendingReauthOAuthStates = (nowMs = Date.now()): void => {
+    for (const [key, entry] of pendingReauthOAuthStates.entries()) {
+      if (nowMs > entry.expiresAtMs) {
+        pendingReauthOAuthStates.delete(key);
+      }
+    }
+  };
 
   const syncConsumedReauthSessionToStorage = async (
     sessionId: string,
@@ -509,19 +646,82 @@ export async function startUiServer(opts: {
       const reqUrl = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
       const pathname = reqUrl.pathname;
 
-      if (req.method === "OPTIONS" && corsOrigin) {
+      if (req.method === "OPTIONS" && corsOrigin && pathname !== "/mcp") {
         res.writeHead(204, {
           "Access-Control-Allow-Origin": corsOrigin,
           "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
           "Access-Control-Allow-Headers": "Authorization, Content-Type",
+          ...buildHardenedSecurityHeaders(),
         });
         res.end();
         return;
       }
 
-      // Unauthenticated container readiness probe
+      // Unauthenticated container liveness & readiness probes
+      if (req.method === "GET" && pathname === "/livez") {
+        sendJson(res, 200, { ok: true, status: "live", slug: config.slug });
+        return;
+      }
+
       if (req.method === "GET" && pathname === "/healthz") {
-        sendJson(res, 200, { ok: true, slug: config.slug, storage: storage.kind });
+        sendJson(res, 200, { ok: true, status: "ok", slug: config.slug, storage: storage.kind });
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/readyz") {
+        const candidateDb = fs.existsSync(localAgentDbPath)
+          ? localAgentDbPath
+          : fs.existsSync(serveDbPath)
+            ? serveDbPath
+            : null;
+        if (candidateDb) {
+          try {
+            const probeDb = new AgentDatabase(candidateDb, { readOnly: true });
+            try {
+              probeDb.getRun();
+            } finally {
+              probeDb.close();
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            sendJson(res, 503, {
+              ok: false,
+              status: "not_ready",
+              slug: config.slug,
+              storage: storage.kind,
+              dbReadable: false,
+              error: scrubSecrets(msg),
+            });
+            return;
+          }
+        }
+        sendJson(res, 200, {
+          ok: true,
+          status: "ready",
+          slug: config.slug,
+          storage: storage.kind,
+          dbPresent: Boolean(candidateDb),
+          dbReadable: true,
+        });
+        return;
+      }
+
+      const trustProxyHeaders = isTrustProxyHeadersEnabled(config);
+      const clientIp = extractClientIp(req, config);
+      if (authRateLimiter.isBlocked(clientIp)) {
+        const rateStatus = authRateLimiter.isRateLimited(clientIp);
+        res.writeHead(429, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Retry-After": String(rateStatus.retryAfterSecs || 1),
+          ...buildHardenedSecurityHeaders(),
+        });
+        res.end(
+          JSON.stringify({
+            error: "Too many failed authentication attempts. Please retry shortly.",
+            retryAfterSeconds: rateStatus.retryAfterSecs || 1,
+          }),
+        );
         return;
       }
 
@@ -543,7 +743,7 @@ export async function startUiServer(opts: {
             nonce,
             sig,
           });
-          sendHtml(res, 200, html);
+          sendHtml(res, 200, html, false, "no-referrer");
           return;
         }
       }
@@ -605,18 +805,33 @@ export async function startUiServer(opts: {
         const actor = typeof bodyFields.actor === "string" ? bodyFields.actor : undefined;
 
         const targetDbPath = await resolveReauthDbPath(sessionId);
-        const verification = verifyAndConsumeReauthLink({
-          dbPath: targetDbPath,
-          sessionId,
-          nonce,
-          sig,
-          refreshedCredential,
-          envVarName,
-          actor,
-        });
+        let verification: ReturnType<typeof verifyAndConsumeReauthLink>;
+        try {
+          verification = verifyAndConsumeReauthLink({
+            dbPath: targetDbPath,
+            sessionId,
+            nonce,
+            sig,
+            refreshedCredential,
+            envVarName,
+            actor,
+          });
+        } catch (err) {
+          const msg = scrubSecrets(err instanceof Error ? err.message : String(err));
+          sendJson(
+            res,
+            400,
+            { ok: false, status: "invalid", message: msg, error: msg },
+            corsOrigin,
+          );
+          return;
+        }
         if (verification.ok) {
+          authRateLimiter.clear(clientIp);
           await syncConsumedReauthSessionToStorage(sessionId, targetDbPath);
           lastCheckedMs = 0;
+        } else if (verification.status === "invalid") {
+          authRateLimiter.recordFailure(clientIp);
         }
         const statusCode = verification.ok
           ? 200
@@ -643,6 +858,9 @@ export async function startUiServer(opts: {
           sig,
         });
         if (!pendingCheck.ok) {
+          if (pendingCheck.status === "invalid") {
+            authRateLimiter.recordFailure(clientIp);
+          }
           const code =
             pendingCheck.status === "replayed"
               ? 409
@@ -654,17 +872,30 @@ export async function startUiServer(opts: {
         }
         try {
           const provider = normalizeOAuthProvider(providerRaw);
-          const reqProtoHdr =
-            (typeof req.headers["x-forwarded-proto"] === "string"
+          const rawFwdProto =
+            trustProxyHeaders && typeof req.headers["x-forwarded-proto"] === "string"
               ? req.headers["x-forwarded-proto"].split(",")[0]?.trim()
-              : undefined) || "http";
-          const reqHostHdr = req.headers.host || `127.0.0.1:${config.ui.port}`;
+              : undefined;
+          const reqProtoHdr =
+            rawFwdProto === "https" || rawFwdProto === "http" ? rawFwdProto : "http";
+          const reqHostHdr =
+            (trustProxyHeaders && typeof req.headers["x-forwarded-host"] === "string"
+              ? req.headers["x-forwarded-host"].split(",")[0]?.trim()
+              : undefined) ||
+            req.headers.host ||
+            `127.0.0.1:${config.ui.port}`;
           const redirectUri = `${reqProtoHdr}://${reqHostHdr}/oauth/callback`;
           const built = buildOAuthAuthorizationUrl({
             repoDir: config.repoDir,
             provider,
             redirectUri,
           });
+          sweepPendingReauthOAuthStates();
+          while (pendingReauthOAuthStates.size >= MAX_PENDING_REAUTH_OAUTH_STATES) {
+            const oldestKey = pendingReauthOAuthStates.keys().next().value;
+            if (oldestKey === undefined) break;
+            pendingReauthOAuthStates.delete(oldestKey);
+          }
           pendingReauthOAuthStates.set(built.session.state, {
             sessionId,
             nonce,
@@ -683,9 +914,11 @@ export async function startUiServer(opts: {
         const code = (reqUrl.searchParams.get("code") ?? "").trim();
         const state = (reqUrl.searchParams.get("state") ?? "").trim();
         const errParam = reqUrl.searchParams.get("error");
+        sweepPendingReauthOAuthStates();
         const tracked = state ? pendingReauthOAuthStates.get(state) : undefined;
         if (!tracked || Date.now() > tracked.expiresAtMs) {
           if (state) pendingReauthOAuthStates.delete(state);
+          authRateLimiter.recordFailure(clientIp);
           sendJson(
             res,
             401,
@@ -694,6 +927,7 @@ export async function startUiServer(opts: {
           );
           return;
         }
+        authRateLimiter.clear(clientIp);
         pendingReauthOAuthStates.delete(state);
         if (errParam) {
           sendJson(
@@ -726,6 +960,8 @@ export async function startUiServer(opts: {
             res,
             200,
             `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>Session Renewed</title></head><body style="font-family:system-ui,sans-serif;background:#0e0e0e;color:#f5f5f3;padding:40px;max-width:560px;margin:0 auto;"><h1>Login renewed</h1><p>${scrubSecrets(completed.plainEnglishMessage)}</p></body></html>`,
+            false,
+            "no-referrer",
           );
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -736,6 +972,22 @@ export async function startUiServer(opts: {
 
       // Cross-VM / Cross-Cloud Authenticated Peer Mesh Endpoints (DigitalOcean <-> GCP <-> Render <-> Railway <-> Fly)
       if (pathname === "/api/mesh/state" || pathname === "/api/mesh/dispatch") {
+        const meshSecret = resolveMeshSecret();
+        if (!meshSecret || !hasCandidateMeshAuthHeaders(req.headers)) {
+          authRateLimiter.recordFailure(clientIp);
+          sendJson(
+            res,
+            401,
+            {
+              error: "Mesh authentication failed",
+              reason: !meshSecret
+                ? "AGENT_MESH_SECRET is not configured on this instance."
+                : "Missing X-Liftoff-Mesh-Timestamp or X-Liftoff-Mesh-Signature header.",
+            },
+            corsOrigin,
+          );
+          return;
+        }
         const rawBody =
           req.method === "POST" ? await readRequestBody(req, MAX_LARGE_POST_BYTES) : "";
         const meshAuth = verifyMeshRequest({
@@ -743,9 +995,10 @@ export async function startUiServer(opts: {
           pathname,
           rawBody,
           headers: req.headers,
-          secret: resolveMeshSecret(),
+          secret: meshSecret,
         });
         if (!meshAuth.valid) {
+          authRateLimiter.recordFailure(clientIp);
           sendJson(
             res,
             401,
@@ -754,6 +1007,7 @@ export async function startUiServer(opts: {
           );
           return;
         }
+        authRateLimiter.clear(clientIp);
 
         if (req.method === "GET" && pathname === "/api/mesh/state") {
           const hasDb = await ensureSyncedDb(false);
@@ -837,9 +1091,8 @@ export async function startUiServer(opts: {
       if (req.method === "POST" && pathname.startsWith("/api/webhooks/inbound/")) {
         const rawSourceId = decodeURIComponent(pathname.slice("/api/webhooks/inbound/".length));
         const sourceId = sanitizeWebhookSourceId(rawSourceId);
-        const rawBody = await readRequestBody(req, MAX_LARGE_POST_BYTES);
 
-        // Look up configured signing secret env var from agent/connectors.json or fallback env vars
+        // Look up configured signing secret env var from agent/connectors.json or fallback env vars BEFORE reading 1 MB body
         const connCfg = loadConnectorsConfig(config.repoDir);
         const matchingSpec = connCfg.sources.find(
           (s) =>
@@ -856,12 +1109,34 @@ export async function startUiServer(opts: {
           "INBOUND_WEBHOOK_SECRET",
         ]);
 
+        if (!signingSecret || !hasCandidateWebhookAuthHeader(req.headers)) {
+          const missingCheck = verifyInboundWebhookSignature({
+            rawBody: "",
+            headers: req.headers,
+            secret: signingSecret,
+          });
+          authRateLimiter.recordFailure(clientIp);
+          sendJson(
+            res,
+            401,
+            {
+              error: "Webhook signature verification failed",
+              scheme: missingCheck.scheme,
+              reason: missingCheck.reason,
+            },
+            corsOrigin,
+          );
+          return;
+        }
+
+        const rawBody = await readRequestBody(req, MAX_LARGE_POST_BYTES);
         const verification = verifyInboundWebhookSignature({
           rawBody,
           headers: req.headers,
           secret: signingSecret,
         });
         if (!verification.valid) {
+          authRateLimiter.recordFailure(clientIp);
           sendJson(
             res,
             401,
@@ -874,6 +1149,7 @@ export async function startUiServer(opts: {
           );
           return;
         }
+        authRateLimiter.clear(clientIp);
 
         let parsedPayload: unknown;
         try {
@@ -942,19 +1218,40 @@ export async function startUiServer(opts: {
 
       // Signed Two-Way Reply Webhook (Slack Events/Slash commands, Microsoft Teams Outgoing Webhooks, Inbound Email JSON)
       if (req.method === "POST" && pathname === "/api/webhooks/reply") {
-        const rawBody = await readRequestBody(req, MAX_LARGE_POST_BYTES);
         const replySecret = resolveWebhookEnvSecret(config.repoDir, [
           "REPLY_WEBHOOK_SECRET",
           "INBOUND_WEBHOOK_SECRET_REPLY",
           "INBOUND_WEBHOOK_SECRET",
         ]);
 
+        if (!replySecret || !hasCandidateWebhookAuthHeader(req.headers)) {
+          const missingCheck = verifyInboundWebhookSignature({
+            rawBody: "",
+            headers: req.headers,
+            secret: replySecret,
+          });
+          authRateLimiter.recordFailure(clientIp);
+          sendJson(
+            res,
+            401,
+            {
+              error: "Reply webhook signature verification failed",
+              scheme: missingCheck.scheme,
+              reason: missingCheck.reason,
+            },
+            corsOrigin,
+          );
+          return;
+        }
+
+        const rawBody = await readRequestBody(req, MAX_LARGE_POST_BYTES);
         const verification = verifyInboundWebhookSignature({
           rawBody,
           headers: req.headers,
           secret: replySecret,
         });
         if (!verification.valid) {
+          authRateLimiter.recordFailure(clientIp);
           sendJson(
             res,
             401,
@@ -967,6 +1264,7 @@ export async function startUiServer(opts: {
           );
           return;
         }
+        authRateLimiter.clear(clientIp);
 
         const contentType = String(req.headers["content-type"] ?? "").toLowerCase();
         let parsedObj: Record<string, unknown> = {};
@@ -1097,12 +1395,14 @@ export async function startUiServer(opts: {
 
       // RFC 9728 OAuth Protected Resource discovery + OpenAPI 3.1 schema + Streamable HTTP /mcp
       // Enables claude.ai Web Connectors, ChatGPT Custom GPT Actions, Gemini, Copilot, and OpenBot
-      const reqProto =
-        (typeof req.headers["x-forwarded-proto"] === "string"
+      const rawFwdProto =
+        trustProxyHeaders && typeof req.headers["x-forwarded-proto"] === "string"
           ? req.headers["x-forwarded-proto"].split(",")[0]?.trim()
-          : undefined) || "http";
+          : undefined;
+      const reqProto =
+        rawFwdProto === "https" || rawFwdProto === "http" ? rawFwdProto : "http";
       const reqHost =
-        (typeof req.headers["x-forwarded-host"] === "string"
+        (trustProxyHeaders && typeof req.headers["x-forwarded-host"] === "string"
           ? req.headers["x-forwarded-host"].split(",")[0]?.trim()
           : undefined) ||
         req.headers.host ||
@@ -1134,13 +1434,17 @@ export async function startUiServer(opts: {
           );
           return;
         }
-        const rawMcpBody =
-          req.method === "POST" ? await readRequestBody(req, MAX_LARGE_POST_BYTES) : undefined;
         await handleStreamableHttpMcpRequest({
           req,
           res,
-          rawBody: rawMcpBody,
           config,
+          storage,
+          resolveViewer: async (baseMcpViewer) => {
+            const mcpTeamState = await loadTeamMultiplayerState(storage, config);
+            return resolveViewerWithMultiplayerRole(baseMcpViewer, mcpTeamState);
+          },
+          onAuthFailure: () => authRateLimiter.recordFailure(clientIp),
+          onAuthSuccess: () => authRateLimiter.clear(clientIp),
           mcpCtx: { cwd: config.repoDir, transport: "http" },
         });
         return;
@@ -1159,6 +1463,35 @@ export async function startUiServer(opts: {
             : pathname === "/api/bridges/dots"
               ? "dots"
               : "openbot";
+
+        if (req.method === "POST" && !hasCandidateWebhookAuthHeader(req.headers)) {
+          const headerOnlyAuth = verifyBotBridgeHttpRequest({
+            provider,
+            method: req.method,
+            pathnameAndSearch: `${reqUrl.pathname}${reqUrl.search}`,
+            rawBody: "",
+            headers: req.headers,
+            config,
+            req,
+          });
+          if (!headerOnlyAuth.valid) {
+            authRateLimiter.recordFailure(clientIp);
+            sendJson(
+              res,
+              401,
+              {
+                ok: false,
+                bridge: provider,
+                error: "Bot bridge signature verification failed",
+                scheme: headerOnlyAuth.scheme,
+                reason: headerOnlyAuth.reason,
+              },
+              corsOrigin,
+            );
+            return;
+          }
+        }
+
         const rawBody =
           req.method === "POST" ? await readRequestBody(req, MAX_LARGE_POST_BYTES) : "";
         const preAuth = verifyBotBridgeHttpRequest({
@@ -1171,6 +1504,7 @@ export async function startUiServer(opts: {
           req,
         });
         if (!preAuth.valid) {
+          authRateLimiter.recordFailure(clientIp);
           sendJson(
             res,
             401,
@@ -1185,6 +1519,7 @@ export async function startUiServer(opts: {
           );
           return;
         }
+        authRateLimiter.clear(clientIp);
 
         await ensureSyncedDb(req.method === "POST");
         fs.mkdirSync(path.dirname(serveDbPath), { recursive: true });
@@ -1221,7 +1556,7 @@ export async function startUiServer(opts: {
           );
           return;
         }
-        if (req.method === "POST" && !isSafeBrowserMutationRequest(req, corsOrigin)) {
+        if (req.method === "POST" && !isSafeBrowserMutationRequest(req, corsOrigin, trustProxyHeaders)) {
           sendJson(
             res,
             403,
@@ -1796,28 +2131,6 @@ export async function startUiServer(opts: {
         return;
       }
 
-      const clientIp =
-        (typeof req.headers["x-forwarded-for"] === "string"
-          ? req.headers["x-forwarded-for"].split(",")[0]?.trim()
-          : undefined) ||
-        req.socket.remoteAddress ||
-        "local";
-      const rateStatus = authRateLimiter.isRateLimited(clientIp);
-      if (rateStatus.limited) {
-        res.writeHead(429, {
-          "Content-Type": "application/json; charset=utf-8",
-          "Retry-After": String(rateStatus.retryAfterSecs),
-          ...buildHardenedSecurityHeaders(),
-        });
-        res.end(
-          JSON.stringify({
-            error: "Too many failed authentication attempts. Please retry shortly.",
-            retryAfterSeconds: rateStatus.retryAfterSecs,
-          }),
-        );
-        return;
-      }
-
       const baseViewer = authenticateRequest(req, config.ui);
       if (!baseViewer) {
         authRateLimiter.recordFailure(clientIp);
@@ -1844,7 +2157,7 @@ export async function startUiServer(opts: {
 
       if (
         (req.method === "POST" || req.method === "DELETE") &&
-        !isSafeBrowserMutationRequest(req, corsOrigin)
+        !isSafeBrowserMutationRequest(req, corsOrigin, trustProxyHeaders)
       ) {
         sendJson(
           res,
@@ -2825,8 +3138,8 @@ export async function startUiServer(opts: {
         if (contentType.includes("application/json")) {
           sendJson(res, 201, { annotation: ann }, corsOrigin);
         } else {
-          const redirectTarget =
-            fields.redirect_to && fields.redirect_to.startsWith("/") ? fields.redirect_to : "/";
+          const rawRedirectTarget = (fields.redirect_to ?? "").replace(/[\r\n]+/g, "").trim();
+          const redirectTarget = /^\/(?!\/|\\)/.test(rawRedirectTarget) ? rawRedirectTarget : "/";
           const sep = redirectTarget.includes("?") ? "&" : "?";
           redirect(res, `${redirectTarget}${sep}flash=Saved+annotation`);
         }
@@ -3202,6 +3515,10 @@ export async function startUiServer(opts: {
     }
   });
 
+  server.headersTimeout = 15_000;
+  server.requestTimeout = 60_000;
+  server.keepAliveTimeout = 5_000;
+
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(listenPort, listenHost, () => resolve());
@@ -3216,7 +3533,19 @@ export async function startUiServer(opts: {
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.closeAllConnections?.();
-        server.close((err) => (err ? reject(err) : resolve()));
+        server.close((err) => {
+          if (isEphemeralServeDb) {
+            for (const suffix of ["", "-wal", "-shm"]) {
+              try {
+                fs.rmSync(`${serveDbPath}${suffix}`, { force: true });
+              } catch {
+                // Best-effort ephemeral DB cleanup
+              }
+            }
+          }
+          if (err) reject(err);
+          else resolve();
+        });
       }),
   };
 }

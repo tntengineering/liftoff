@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import type http from "node:http";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import {
   type AccountCandidateTarget,
   formatAccountTarget,
@@ -35,7 +34,7 @@ import {
   type TeamMultiplayerState,
 } from "../server/multiplayer.ts";
 import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
-import { AgentDatabase, type StagedActionRecord } from "../storage/db.ts";
+import { AgentDatabase, openReadOnlySqlite, type StagedActionRecord } from "../storage/db.ts";
 import { decideAndExecuteStagedAction } from "./action-queue.ts";
 import {
   assertReadOnlySqlQuery,
@@ -688,7 +687,7 @@ function executeReadOnlyBridgeSql(opts: {
       const initDb = new AgentDatabase(opts.dbPath);
       initDb.close();
     }
-    const roDb = new DatabaseSync(opts.dbPath, { readOnly: true });
+    const roDb = openReadOnlySqlite(opts.dbPath);
     try {
       const rawRows = roDb.prepare(safeQuery).all() as Array<Record<string, unknown>>;
       return {
@@ -732,7 +731,7 @@ function executeReadOnlyBridgeSql(opts: {
     const resolvedPath = path.isAbsolute(sqlitePathRaw)
       ? sqlitePathRaw
       : path.resolve(opts.config.repoDir, sqlitePathRaw);
-    const roDb = new DatabaseSync(resolvedPath, { readOnly: true });
+    const roDb = openReadOnlySqlite(resolvedPath);
     try {
       const rawRows = roDb.prepare(safeQuery).all() as Array<Record<string, unknown>>;
       return {

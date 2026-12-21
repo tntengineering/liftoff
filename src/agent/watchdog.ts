@@ -79,9 +79,12 @@ export function attachReauthLinkToWatchdogIssue(
       ttlMinutes: 15,
       actor: "watchdog",
     });
+    const scrubbedSummary = scrubSecrets(issue.summary);
+    const scrubbedRemediation = scrubSecrets(issue.remediation);
     return {
       ...issue,
-      remediation: `${issue.remediation} | 1-tap browser renewal (valid 15m, no SSH): ${issued.url}`,
+      summary: scrubbedSummary,
+      remediation: `${scrubbedRemediation} | 1-tap browser renewal (valid 15m, no SSH): ${issued.url}`,
       reauthUrl: issued.url,
       reauthSessionId: issued.sessionId,
       reauthExpiresAt: issued.expiresAt,
@@ -202,6 +205,43 @@ async function readPreviousWatchdogStatus(
   }
 }
 
+function isVerifiedSignedReauthUrl(candidate: string | undefined): candidate is string {
+  if (!candidate) return false;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+    if (!/\/reauth\/reauth-[0-9a-f]{8,64}$/i.test(parsed.pathname)) return false;
+    const nonce = parsed.searchParams.get("nonce") ?? "";
+    const sig = parsed.searchParams.get("sig") ?? "";
+    const paramKeys = [...parsed.searchParams.keys()];
+    return (
+      paramKeys.every((k) => k === "nonce" || k === "sig") &&
+      /^[0-9a-f]{16,128}$/i.test(nonce) &&
+      /^[0-9a-f]{64}$/i.test(sig)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function scrubIssuePreservingSignedReauthUrl(issue: WatchdogIssue): WatchdogIssue {
+  const validReauthUrl = isVerifiedSignedReauthUrl(issue.reauthUrl) ? issue.reauthUrl : undefined;
+  const placeholder = "__LIFTOFF_SIGNED_REAUTH_LINK_PLACEHOLDER__";
+  const rawRemediation = validReauthUrl
+    ? issue.remediation.split(validReauthUrl).join(placeholder)
+    : issue.remediation;
+  const scrubbedRemediation = validReauthUrl
+    ? scrubSecrets(rawRemediation).split(placeholder).join(validReauthUrl)
+    : scrubSecrets(issue.remediation);
+  return {
+    ...issue,
+    summary: scrubSecrets(issue.summary),
+    remediation: scrubbedRemediation,
+    ...(validReauthUrl ? { reauthUrl: validReauthUrl } : {}),
+  };
+}
+
 async function dispatchWatchdogAlert(opts: {
   config: AgentConfig;
   storage: StorageAdapter;
@@ -227,13 +267,15 @@ async function dispatchWatchdogAlert(opts: {
     return alertMap;
   }
 
+  const sanitizedIssues = unsentIssues.map((iss) => scrubIssuePreservingSignedReauthUrl(iss));
+  const safeAgentHeader = scrubSecrets(`*[Watchdog Alert] ${config.name} (${config.slug})*`);
   const textLines = [
-    `*[Watchdog Alert] ${config.name} (${config.slug})*`,
-    ...unsentIssues.map(
+    safeAgentHeader,
+    ...sanitizedIssues.map(
       (i) => `• *[${i.severity.toUpperCase()}]* ${i.summary}\n  _Fix:_ ${i.remediation}`,
     ),
   ];
-  const alertText = scrubSecrets(textLines.join("\n"));
+  const alertText = textLines.join("\n");
 
   const targets: Array<{ kind: "slack" | "teams" | "webhook"; url: string }> = [];
   if (config.watchdog.alertWebhookUrl) {
@@ -274,7 +316,7 @@ async function dispatchWatchdogAlert(opts: {
                 agent: { slug: config.slug, name: config.name },
                 checkedAt: new Date(nowMs).toISOString(),
                 text: alertText,
-                issues: unsentIssues,
+                issues: sanitizedIssues,
               };
       const resp = await fetch(tgt.url, {
         method: "POST",

@@ -93,7 +93,9 @@ export function scrubSecrets(input: string): string {
     }
   }
 
+  URL_QUERY_SECRET_REGEX.lastIndex = 0;
   out = out.replace(URL_QUERY_SECRET_REGEX, "$1[REDACTED]");
+  BASIC_AUTH_URL_REGEX.lastIndex = 0;
   out = out.replace(BASIC_AUTH_URL_REGEX, "$1[REDACTED]$3");
 
   for (const { regex } of SECRET_PATTERNS) {

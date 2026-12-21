@@ -1,8 +1,14 @@
 import crypto from "node:crypto";
 import type http from "node:http";
 import type { AgentConfig } from "../config.ts";
+import { buildHardenedSecurityHeaders } from "../security/defense-layers.ts";
 import { scrubSecrets } from "../security/redact.ts";
 import { authenticateRequest, type ViewerContext } from "../server/auth.ts";
+import {
+  loadTeamMultiplayerState,
+  resolveViewerWithMultiplayerRole,
+} from "../server/multiplayer.ts";
+import { createStorageAdapter, type StorageAdapter } from "../storage/index.ts";
 import {
   handleMcpJsonRpcMessage,
   type JsonRpcRequest,
@@ -18,20 +24,39 @@ export interface StreamableHttpMcpOptions {
   rawBody?: string;
   config: AgentConfig;
   mcpCtx?: McpServerContext;
+  storage?: StorageAdapter;
+  resolveViewer?: (viewer: ViewerContext) => Promise<ViewerContext> | ViewerContext;
+  onAuthFailure?: () => void;
+  onAuthSuccess?: () => void;
 }
 
 interface McpSessionState {
   sessionId: string;
   createdAt: string;
   lastSeenAt: string;
+  lastSeenMs: number;
   viewerEmail: string;
 }
 
 const STREAMABLE_MCP_PROTOCOL_VERSION = "2025-03-26";
 const MAX_SESSIONS = 2_000;
+export const MCP_SESSION_IDLE_TTL_MS = 30 * 60 * 1_000;
+export const MAX_JSONRPC_BATCH_SIZE = 20;
 const MAX_MCP_BODY_BYTES = 2 * 1024 * 1024;
 
 const activeMcpSessions = new Map<string, McpSessionState>();
+
+export function clearActiveMcpSessionsForTests(): void {
+  activeMcpSessions.clear();
+}
+
+function pruneExpiredMcpSessions(nowMs = Date.now()): void {
+  for (const [key, session] of activeMcpSessions.entries()) {
+    if (nowMs - session.lastSeenMs > MCP_SESSION_IDLE_TTL_MS) {
+      activeMcpSessions.delete(key);
+    }
+  }
+}
 
 /**
  * Builds an RFC 9728 OAuth 2.0 Protected Resource Metadata descriptor
@@ -85,25 +110,66 @@ function constantTimeTokenMatch(candidate: string, expected: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function isTrustProxyHeadersEnabled(config: AgentConfig): boolean {
+  const uiCfg = config.ui as AgentConfig["ui"] & { trustProxyHeaders?: boolean };
+  if (typeof uiCfg.trustProxyHeaders === "boolean" && uiCfg.trustProxyHeaders) {
+    return true;
+  }
+  return ["1", "true", "yes", "on"].includes(
+    (process.env.UI_TRUST_PROXY_HEADERS ?? "").trim().toLowerCase(),
+  );
+}
+
 function inferRequestBaseUrl(
   req: http.IncomingMessage,
   config: AgentConfig,
 ): string {
-  const forwardedProto = getHeaderCaseInsensitive(req, "x-forwarded-proto")
-    ?.split(",")[0]
-    ?.trim();
-  const proto = forwardedProto || "http";
+  const trustProxy = isTrustProxyHeadersEnabled(config);
+  const forwardedProto = trustProxy
+    ? getHeaderCaseInsensitive(req, "x-forwarded-proto")
+        ?.split(",")[0]
+        ?.trim()
+    : undefined;
+  const proto =
+    forwardedProto === "https" || forwardedProto === "http"
+      ? forwardedProto
+      : "http";
+  const forwardedHost = trustProxy
+    ? getHeaderCaseInsensitive(req, "x-forwarded-host")
+        ?.split(",")[0]
+        ?.trim()
+    : undefined;
   const host =
-    getHeaderCaseInsensitive(req, "x-forwarded-host")?.split(",")[0]?.trim() ||
+    forwardedHost ||
     getHeaderCaseInsensitive(req, "host")?.trim() ||
     `127.0.0.1:${config.ui.port}`;
   return `${proto}://${host}`;
 }
 
 function buildCorsHeaders(req: http.IncomingMessage): Record<string, string> {
-  const configuredOrigin = process.env.UI_CORS_ORIGIN?.trim();
+  const configuredRaw = process.env.UI_CORS_ORIGIN?.trim() ?? "";
+  if (!configuredRaw) {
+    return {};
+  }
   const requestOrigin = getHeaderCaseInsensitive(req, "origin")?.trim();
-  const allowOrigin = configuredOrigin || requestOrigin || "*";
+  const allowedList = configuredRaw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  let allowOrigin: string | undefined;
+  if (allowedList.includes("*")) {
+    allowOrigin = "*";
+  } else if (requestOrigin && allowedList.includes(requestOrigin)) {
+    allowOrigin = requestOrigin;
+  } else if (!requestOrigin && allowedList.length === 1) {
+    allowOrigin = allowedList[0];
+  }
+
+  if (!allowOrigin) {
+    return { Vary: "Origin" };
+  }
+
   return {
     "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
@@ -111,7 +177,7 @@ function buildCorsHeaders(req: http.IncomingMessage): Record<string, string> {
       "Authorization, Content-Type, Accept, Mcp-Session-Id, Last-Event-ID, MCP-Protocol-Version",
     "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate",
     "Access-Control-Max-Age": "86400",
-    Vary: "Origin",
+    ...(allowOrigin === "*" ? {} : { Vary: "Origin" }),
   };
 }
 
@@ -168,37 +234,43 @@ function authenticateMcpCall(
 function resolveOrAssignSessionId(
   req: http.IncomingMessage,
   viewerEmail: string,
+  nowMs = Date.now(),
 ): string {
+  pruneExpiredMcpSessions(nowMs);
+  const normalizedViewer = viewerEmail.trim().toLowerCase();
   const incoming = getHeaderCaseInsensitive(req, "mcp-session-id")?.trim();
-  const safeIncoming =
-    incoming && /^[A-Za-z0-9._:-]{1,128}$/.test(incoming)
-      ? incoming
-      : undefined;
-  const sessionId = safeIncoming ?? `mcp-${crypto.randomUUID()}`;
-  const nowIso = new Date().toISOString();
+  const nowIso = new Date(nowMs).toISOString();
 
-  const existing = activeMcpSessions.get(sessionId);
-  if (existing) {
-    existing.lastSeenAt = nowIso;
-    activeMcpSessions.set(sessionId, existing);
-    return sessionId;
-  }
-
-  if (activeMcpSessions.size >= MAX_SESSIONS) {
-    const oldestKey = activeMcpSessions.keys().next().value;
-    if (oldestKey) {
-      activeMcpSessions.delete(oldestKey);
+  // Strictly only honor server-generated sessions already present in activeMcpSessions and owned by the same viewerEmail
+  if (incoming && /^[A-Za-z0-9._:-]{1,128}$/.test(incoming)) {
+    const existing = activeMcpSessions.get(incoming);
+    if (existing && existing.viewerEmail.toLowerCase() === normalizedViewer) {
+      activeMcpSessions.delete(incoming);
+      activeMcpSessions.set(incoming, {
+        ...existing,
+        lastSeenAt: nowIso,
+        lastSeenMs: nowMs,
+      });
+      return incoming;
     }
   }
 
-  activeMcpSessions.set(sessionId, {
-    sessionId,
+  while (activeMcpSessions.size >= MAX_SESSIONS) {
+    const oldestKey = activeMcpSessions.keys().next().value;
+    if (oldestKey === undefined) break;
+    activeMcpSessions.delete(oldestKey);
+  }
+
+  const freshSessionId = `mcp-${crypto.randomUUID()}`;
+  activeMcpSessions.set(freshSessionId, {
+    sessionId: freshSessionId,
     createdAt: nowIso,
     lastSeenAt: nowIso,
+    lastSeenMs: nowMs,
     viewerEmail,
   });
 
-  return sessionId;
+  return freshSessionId;
 }
 
 function readRawRequestBody(req: http.IncomingMessage): Promise<string> {
@@ -244,6 +316,7 @@ function sendJsonResponse(
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
+    ...buildHardenedSecurityHeaders(),
     ...extraHeaders,
   });
   res.end(JSON.stringify(payload));
@@ -286,7 +359,10 @@ export async function handleStreamableHttpMcpRequest(
 
   // 1. CORS preflight
   if (method === "OPTIONS") {
-    res.writeHead(204, corsHeaders);
+    res.writeHead(204, {
+      ...buildHardenedSecurityHeaders(),
+      ...corsHeaders,
+    });
     res.end();
     return;
   }
@@ -305,14 +381,28 @@ export async function handleStreamableHttpMcpRequest(
 
   // 2. Authenticate all /mcp session & RPC methods (GET, POST, DELETE) fail-closed
   const authResult = authenticateMcpCall(req, config);
-  if (!authResult.authorized) {
+  if (!authResult.authorized || !authResult.viewer) {
+    opts.onAuthFailure?.();
     sendUnauthorizedResponse(req, res, config, corsHeaders);
     return;
   }
-  const viewerEmail = authResult.viewer?.email ?? "mcp-client@authenticated";
+  opts.onAuthSuccess?.();
 
-  // 3. DELETE /mcp -> closes active Mcp-Session-Id session with 200
+  let effectiveViewer = opts.mcpCtx?.viewer ?? authResult.viewer;
+  if (!opts.mcpCtx?.viewer) {
+    if (opts.resolveViewer) {
+      effectiveViewer = await opts.resolveViewer(authResult.viewer);
+    } else {
+      const storage = opts.storage ?? createStorageAdapter(config);
+      const teamState = await loadTeamMultiplayerState(storage, config);
+      effectiveViewer = resolveViewerWithMultiplayerRole(authResult.viewer, teamState);
+    }
+  }
+  const viewerEmail = effectiveViewer.email || "mcp-client@authenticated";
+
+  // 3. DELETE /mcp -> closes active Mcp-Session-Id session with 200 (or 403 if owned by a different non-admin principal)
   if (method === "DELETE") {
+    pruneExpiredMcpSessions();
     const incomingSessionId = getHeaderCaseInsensitive(
       req,
       "mcp-session-id",
@@ -320,11 +410,28 @@ export async function handleStreamableHttpMcpRequest(
     const existing = incomingSessionId
       ? activeMcpSessions.get(incomingSessionId)
       : undefined;
-    const canClose =
-      Boolean(existing) &&
-      (existing?.viewerEmail === viewerEmail || Boolean(authResult.viewer?.isAdmin));
+    if (
+      existing &&
+      existing.viewerEmail.toLowerCase() !== viewerEmail.toLowerCase() &&
+      !effectiveViewer.isAdmin
+    ) {
+      sendJsonResponse(
+        res,
+        403,
+        {
+          jsonrpc: "2.0",
+          id: null,
+          error: {
+            code: -32003,
+            message: "Forbidden: Mcp-Session-Id belongs to a different authenticated user.",
+          },
+        },
+        corsHeaders,
+      );
+      return;
+    }
     const closed =
-      incomingSessionId && canClose
+      incomingSessionId && existing
         ? activeMcpSessions.delete(incomingSessionId)
         : false;
     sendJsonResponse(
@@ -332,7 +439,7 @@ export async function handleStreamableHttpMcpRequest(
       200,
       {
         ok: true,
-        closed: true,
+        closed,
         sessionId: incomingSessionId ?? null,
         existed: closed,
       },
@@ -341,15 +448,16 @@ export async function handleStreamableHttpMcpRequest(
     return;
   }
 
-  // 4. GET /mcp -> server discovery JSON when Accept: application/json, otherwise 200 SSE stream
+  // 4. GET /mcp -> server discovery JSON when Accept: application/json (without text/event-stream);
+  //    405 Method Not Allowed for standalone SSE streams per MCP Streamable HTTP 2025-03-26 spec.
   if (method === "GET") {
     const accept = (getHeaderCaseInsensitive(req, "accept") ?? "").toLowerCase();
-    const sessionId = resolveOrAssignSessionId(req, viewerEmail);
 
     if (
       accept.includes("application/json") &&
       !accept.includes("text/event-stream")
     ) {
+      const sessionId = resolveOrAssignSessionId(req, viewerEmail);
       sendJsonResponse(
         res,
         200,
@@ -370,15 +478,23 @@ export async function handleStreamableHttpMcpRequest(
       return;
     }
 
-    res.writeHead(200, {
-      ...corsHeaders,
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "Mcp-Session-Id": sessionId,
-    });
-    res.write(": liftoff-mcp stream ready\n\n");
-    res.end();
+    sendJsonResponse(
+      res,
+      405,
+      {
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32600,
+          message:
+            "Method Not Allowed: standalone GET /mcp SSE push stream is not offered on stateless request-response servers; use POST /mcp.",
+        },
+      },
+      {
+        ...corsHeaders,
+        Allow: "POST, DELETE",
+      },
+    );
     return;
   }
 
@@ -428,27 +544,46 @@ export async function handleStreamableHttpMcpRequest(
       return;
     }
 
+    if (Array.isArray(parsedPayload)) {
+      if (parsedPayload.length === 0) {
+        sendJsonResponse(
+          res,
+          400,
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: -32600,
+              message: "Invalid Request: empty JSON-RPC batch.",
+            },
+          },
+          sessionHeaders,
+        );
+        return;
+      }
+      if (parsedPayload.length > MAX_JSONRPC_BATCH_SIZE) {
+        sendJsonResponse(
+          res,
+          400,
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: -32600,
+              message: `Invalid Request: JSON-RPC batch exceeds maximum of ${MAX_JSONRPC_BATCH_SIZE} messages.`,
+            },
+          },
+          sessionHeaders,
+        );
+        return;
+      }
+    }
+
     const effectiveCtx: McpServerContext = {
       ...(opts.mcpCtx ?? { cwd: config.repoDir }),
       transport: opts.mcpCtx?.transport ?? "http",
+      viewer: effectiveViewer,
     };
-
-    if (Array.isArray(parsedPayload) && parsedPayload.length === 0) {
-      sendJsonResponse(
-        res,
-        400,
-        {
-          jsonrpc: "2.0",
-          id: null,
-          error: {
-            code: -32600,
-            message: "Invalid Request: empty JSON-RPC batch.",
-          },
-        },
-        sessionHeaders,
-      );
-      return;
-    }
 
     const isBatch = Array.isArray(parsedPayload);
     const incomingMessages: unknown[] = Array.isArray(parsedPayload)
@@ -481,7 +616,10 @@ export async function handleStreamableHttpMcpRequest(
 
     // Notifications-only request produces HTTP 202 Accepted with empty body
     if (responses.length === 0) {
-      res.writeHead(202, sessionHeaders);
+      res.writeHead(202, {
+        ...buildHardenedSecurityHeaders(),
+        ...sessionHeaders,
+      });
       res.end();
       return;
     }
@@ -493,6 +631,7 @@ export async function handleStreamableHttpMcpRequest(
 
     if (prefersSseOnly) {
       res.writeHead(200, {
+        ...buildHardenedSecurityHeaders(),
         ...sessionHeaders,
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",

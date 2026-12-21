@@ -339,17 +339,30 @@ export function setEmergencyLockdownState(opts: {
  */
 export function buildHardenedSecurityHeaders(opts?: {
   allowFraming?: boolean;
+  referrerPolicy?: string;
 }): Record<string, string> {
+  const baseCsp = [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' https: data:",
+    "connect-src 'self' https:",
+    "frame-src 'self' blob: data:",
+    ...(opts?.allowFraming ? [] : ["frame-ancestors 'none'"]),
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join("; ");
+
   const headers: Record<string, string> = {
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Referrer-Policy": opts?.referrerPolicy ?? "strict-origin-when-cross-origin",
+    "Cross-Origin-Opener-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Content-Security-Policy": baseCsp,
   };
   if (!opts?.allowFraming) {
     headers["X-Frame-Options"] = "DENY";
-    headers["Content-Security-Policy"] = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
-  } else {
-    headers["Content-Security-Policy"] = "object-src 'none'; base-uri 'self'";
   }
   return headers;
 }
@@ -358,13 +371,23 @@ export function buildHardenedSecurityHeaders(opts?: {
  * Zero-dependency sliding-window brute-force rate limiter for failed authentication attempts.
  */
 export class AuthFailureRateLimiter {
+  public readonly maxTrackedIps: number;
   private readonly maxFailures: number;
   private readonly windowMs: number;
   private readonly buckets = new Map<string, number[]>();
 
-  constructor(opts?: { maxFailures?: number; windowMs?: number }) {
+  constructor(opts?: { maxFailures?: number; windowMs?: number; maxTrackedIps?: number }) {
     this.maxFailures = opts?.maxFailures ?? 12;
     this.windowMs = opts?.windowMs ?? 60_000;
+    this.maxTrackedIps = Math.max(1, opts?.maxTrackedIps ?? 10_000);
+  }
+
+  get size(): number {
+    return this.buckets.size;
+  }
+
+  isBlocked(clientKey: string, nowMs = Date.now()): boolean {
+    return this.isRateLimited(clientKey, nowMs).limited;
   }
 
   isRateLimited(clientKey: string, nowMs = Date.now()): { limited: boolean; retryAfterSecs: number } {
@@ -391,9 +414,30 @@ export class AuthFailureRateLimiter {
 
   recordFailure(clientKey: string, nowMs = Date.now()): void {
     const cutoff = nowMs - this.windowMs;
-    const existing = (this.buckets.get(clientKey) ?? []).filter((ts) => ts > cutoff);
-    existing.push(nowMs);
-    this.buckets.set(clientKey, existing);
+    if (this.buckets.has(clientKey)) {
+      const existing = (this.buckets.get(clientKey) ?? []).filter((ts) => ts > cutoff);
+      existing.push(nowMs);
+      this.buckets.set(clientKey, existing);
+      return;
+    }
+
+    if (this.buckets.size >= this.maxTrackedIps) {
+      for (const [key, timestamps] of this.buckets.entries()) {
+        const valid = timestamps.filter((ts) => ts > cutoff);
+        if (valid.length === 0) {
+          this.buckets.delete(key);
+        } else if (valid.length !== timestamps.length) {
+          this.buckets.set(key, valid);
+        }
+      }
+      while (this.buckets.size >= this.maxTrackedIps) {
+        const oldestKey = this.buckets.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.buckets.delete(oldestKey);
+      }
+    }
+
+    this.buckets.set(clientKey, [nowMs]);
   }
 
   clear(clientKey: string): void {

@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { type AgentConfig, parseEnvFileContent } from "../config.ts";
 import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
@@ -14,6 +13,7 @@ import {
 import {
   AgentDatabase,
   type AgentItemRecord,
+  openReadOnlySqlite,
   type RunRecord,
   type StagedActionRecord,
 } from "../storage/db.ts";
@@ -3434,7 +3434,7 @@ async function fetchFromSource(
         const resolvedPath = path.isAbsolute(sqliteFile)
           ? sqliteFile
           : path.resolve(config.repoDir, sqliteFile);
-        const roDb = new DatabaseSync(resolvedPath, { readOnly: true });
+        const roDb = openReadOnlySqlite(resolvedPath);
         try {
           const cappedSqlite = `SELECT * FROM (${safeQuery.replace(/;\s*$/, "")}) AS liftoff_ro_sub LIMIT 500`;
           rows = roDb.prepare(cappedSqlite).all() as Array<Record<string, unknown>>;

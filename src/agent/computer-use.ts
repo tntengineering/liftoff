@@ -7,9 +7,14 @@ import path from "node:path";
 import {
   buildProfileAwareEnv,
   buildSubscriptionSafeEnv,
+  CliExecutionError,
+  DEFAULT_MAX_STDERR_BYTES,
+  DEFAULT_MAX_STDOUT_BYTES,
   extractJsonFromCliOutput,
   ProcessSubscriptionCliExecutor,
+  registerActiveChildProcess,
   type SubscriptionCliExecutor,
+  terminateChildProcessTree,
 } from "../cli-runner/executor.ts";
 import type { JsonSchema } from "../cli-runner/schema-validator.ts";
 import { parseEnvFileContent } from "../config.ts";
@@ -655,39 +660,162 @@ export async function inspectComputerUseEnvironment(opts?: { cwd?: string }): Pr
 function runSubprocessCapture(
   command: string,
   args: string[],
-  opts: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number },
+  opts: {
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+    timeoutMs: number;
+    maxStdoutBytes?: number;
+    maxStderrBytes?: number;
+  },
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  const maxStdoutBytes = opts.maxStdoutBytes ?? DEFAULT_MAX_STDOUT_BYTES;
+  const maxStderrBytes = opts.maxStderrBytes ?? DEFAULT_MAX_STDERR_BYTES;
+
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: opts.cwd,
       env: opts.env,
       stdio: ["ignore", "pipe", "pipe"],
+      detached: process.platform !== "win32",
     });
+    const unregisterChild = registerActiveChildProcess(child);
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
     let timedOut = false;
+    let outputLimitExceeded = false;
+    let settled = false;
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    let forceSettleTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const clearTimers = (): void => {
+      clearTimeout(timer);
+      if (graceTimer) {
+        clearTimeout(graceTimer);
+        graceTimer = undefined;
+      }
+      if (forceSettleTimer) {
+        clearTimeout(forceSettleTimer);
+        forceSettleTimer = undefined;
+      }
+    };
+
+    const destroyStreams = (): void => {
+      try {
+        child.stdout?.destroy();
+      } catch {
+        // ignore stream teardown race
+      }
+      try {
+        child.stderr?.destroy();
+      } catch {
+        // ignore stream teardown race
+      }
+      try {
+        child.stdin?.destroy();
+      } catch {
+        // ignore stream teardown race
+      }
+    };
+
+    const settleResolve = (res: { exitCode: number; stdout: string; stderr: string }): void => {
+      if (settled) return;
+      settled = true;
+      unregisterChild();
+      clearTimers();
+      resolve(res);
+    };
+
+    const settleReject = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      unregisterChild();
+      clearTimers();
+      reject(err);
+    };
+
+    child.stdout.on("error", () => {});
+    child.stderr.on("error", () => {});
 
     const timer = setTimeout(() => {
+      if (settled) return;
       timedOut = true;
-      child.kill("SIGTERM");
-      setTimeout(() => child.kill("SIGKILL"), 2_000).unref();
+      terminateChildProcessTree(child, "SIGTERM");
+      graceTimer = setTimeout(() => {
+        if (settled) return;
+        terminateChildProcessTree(child, "SIGKILL");
+        destroyStreams();
+        forceSettleTimer = setTimeout(() => {
+          settleReject(new Error(`Browser sandbox "${command}" timed out after ${opts.timeoutMs}ms`));
+        }, 500);
+      }, 1_500);
     }, opts.timeoutMs);
 
-    child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
-    child.on("error", (err) => {
-      clearTimeout(timer);
-      reject(new Error(`Failed launching browser sandbox "${command}": ${err.message}`));
+    child.stdout.on("data", (chunk: Buffer) => {
+      if (settled || outputLimitExceeded) return;
+      stdoutBytes += chunk.byteLength;
+      if (stdoutBytes > maxStdoutBytes) {
+        outputLimitExceeded = true;
+        const partialTail = Buffer.concat(stdoutChunks).toString("utf8").slice(-32_768);
+        const stderrTail = Buffer.concat(stderrChunks).toString("utf8");
+        const limitLabel =
+          maxStdoutBytes === DEFAULT_MAX_STDOUT_BYTES
+            ? "8 MB"
+            : `${Math.round((maxStdoutBytes / (1024 * 1024)) * 100) / 100} MB`;
+        terminateChildProcessTree(child, "SIGKILL");
+        settleReject(
+          new CliExecutionError({
+            message: `CLI output exceeded ${limitLabel} safety limit`,
+            cli: "claude",
+            exitCode: 137,
+            partialStdout: partialTail,
+            stderr: stderrTail,
+          }),
+        );
+        destroyStreams();
+        return;
+      }
+      stdoutChunks.push(chunk);
     });
+
+    child.stderr.on("data", (chunk: Buffer) => {
+      if (settled) return;
+      if (chunk.byteLength >= maxStderrBytes) {
+        stderrChunks.length = 0;
+        const tail = chunk.subarray(chunk.byteLength - maxStderrBytes);
+        stderrChunks.push(tail);
+        stderrBytes = tail.byteLength;
+        return;
+      }
+      stderrChunks.push(chunk);
+      stderrBytes += chunk.byteLength;
+      while (stderrBytes > maxStderrBytes && stderrChunks.length > 0) {
+        const head = stderrChunks[0]!;
+        const overflow = stderrBytes - maxStderrBytes;
+        if (head.byteLength <= overflow) {
+          stderrChunks.shift();
+          stderrBytes -= head.byteLength;
+        } else {
+          stderrChunks[0] = head.subarray(overflow);
+          stderrBytes -= overflow;
+        }
+      }
+    });
+
+    child.on("error", (err) => {
+      settleReject(new Error(`Failed launching browser sandbox "${command}": ${err.message}`));
+    });
+
     child.on("close", (code) => {
-      clearTimeout(timer);
+      if (settled) return;
       const stdout = Buffer.concat(stdoutChunks).toString("utf8");
       const stderr = Buffer.concat(stderrChunks).toString("utf8");
       if (timedOut) {
-        reject(new Error(`Browser sandbox "${command}" timed out after ${opts.timeoutMs}ms`));
+        settleReject(new Error(`Browser sandbox "${command}" timed out after ${opts.timeoutMs}ms`));
         return;
       }
-      resolve({ exitCode: code ?? 1, stdout, stderr });
+      settleResolve({ exitCode: code ?? 1, stdout, stderr });
     });
   });
 }

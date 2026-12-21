@@ -2,6 +2,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -92,7 +93,10 @@ import {
   type RoleCliSetting,
   setTeamRolePaused,
 } from "./agent/team.ts";
-import { ProcessSubscriptionCliExecutor } from "./cli-runner/executor.ts";
+import {
+  killAllActiveChildProcesses,
+  ProcessSubscriptionCliExecutor,
+} from "./cli-runner/executor.ts";
 import {
   formatAccountTarget,
   listSavedAccountProfiles,
@@ -124,6 +128,7 @@ import {
 import {
   BillingFailsafeBlockedError,
   configureStandaloneAgentSettings,
+  resolveSafeAgentWorkspaceDir,
   runUnifiedCloudDeploy,
 } from "./onboarding/deployer.ts";
 import {
@@ -249,6 +254,7 @@ import {
   type PipelineTriggerRequest,
   publishDatabaseToStorage,
   syncDatabaseFromStorage,
+  withSingleWriterLock,
 } from "./storage/db.ts";
 import {
   describeDatabaseRetention,
@@ -480,61 +486,7 @@ async function withSingleWriterRunnerLock<T>(
   dataDir: string,
   fn: () => Promise<T>,
 ): Promise<{ executed: boolean; result?: T }> {
-  fs.mkdirSync(dataDir, { recursive: true });
-  const lockPath = path.join(dataDir, ".liftoff-runner.lock");
-  const tryCreate = (): boolean => {
-    try {
-      const fd = fs.openSync(lockPath, "wx", 0o600);
-      fs.writeFileSync(
-        fd,
-        JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }),
-        "utf8",
-      );
-      fs.closeSync(fd);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  if (!tryCreate()) {
-    // Reclaim lockfile if owning PID is dead or older than 2 hours
-    try {
-      const stat = fs.statSync(lockPath);
-      const ageMs = Date.now() - stat.mtimeMs;
-      const raw = JSON.parse(fs.readFileSync(lockPath, "utf8")) as { pid?: number };
-      let ownerAlive = false;
-      if (typeof raw.pid === "number" && raw.pid > 0) {
-        try {
-          process.kill(raw.pid, 0);
-          ownerAlive = true;
-        } catch {
-          ownerAlive = false;
-        }
-      }
-      if (!ownerAlive || ageMs > 2 * 3600 * 1000) {
-        fs.unlinkSync(lockPath);
-        if (!tryCreate()) {
-          return { executed: false };
-        }
-      } else {
-        return { executed: false };
-      }
-    } catch {
-      return { executed: false };
-    }
-  }
-
-  try {
-    const result = await fn();
-    return { executed: true, result };
-  } finally {
-    try {
-      if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath);
-    } catch {
-      // Ignore cleanup race
-    }
-  }
+  return await withSingleWriterLock(dataDir, fn);
 }
 
 async function executeTriggeredOrScheduledRun(
@@ -545,7 +497,14 @@ async function executeTriggeredOrScheduledRun(
   if (runnerExec) {
     const parts = runnerExec.split(/\s+/).filter(Boolean);
     if (parts.length > 0) {
-      execFileSync(parts[0]!, parts.slice(1), { stdio: "inherit" });
+      const code = await new Promise<number>((resolve, reject) => {
+        const child = spawn(parts[0]!, parts.slice(1), { stdio: "inherit" });
+        child.on("error", reject);
+        child.on("close", (exitCode) => resolve(exitCode ?? 0));
+      });
+      if (code !== 0) {
+        throw new Error(`LIFTOFF_RUNNER_EXEC exited with code ${code}`);
+      }
       return { mode: "wrapper", status: "completed" };
     }
   }
@@ -617,16 +576,24 @@ async function cmdWatchTrigger(
       console.log(
         `[${new Date().toISOString()}] Handling trigger ${req.requestId} requested by ${req.requestedBy}`,
       );
-      const ack: PipelineTriggerRequest = {
-        ...req,
-        handled: true,
-        handledAt: new Date().toISOString(),
-      };
-      await storage.putObject(STORAGE_KEYS.pipelineTrigger, JSON.stringify(ack, null, 2), {
-        contentType: "application/json",
-      });
 
       const res = await executeTriggeredOrScheduledRun(config, storage);
+      if (res.status !== "skipped_locked") {
+        const latestObj = await storage.getObject(STORAGE_KEYS.pipelineTrigger);
+        const latestReq = latestObj
+          ? (JSON.parse(latestObj.data.toString("utf8")) as PipelineTriggerRequest)
+          : req;
+        if (!latestReq.requestId || latestReq.requestId === req.requestId) {
+          const ack: PipelineTriggerRequest = {
+            ...req,
+            handled: true,
+            handledAt: new Date().toISOString(),
+          };
+          await storage.putObject(STORAGE_KEYS.pipelineTrigger, JSON.stringify(ack, null, 2), {
+            contentType: "application/json",
+          });
+        }
+      }
       console.log(
         `[${new Date().toISOString()}] Triggered run (${res.mode}) finished with status=${res.status ?? "ok"}${res.runId ? ` runId=${res.runId}` : ""}`,
       );
@@ -672,14 +639,42 @@ async function cmdDaemon(
     parseHumanSchedule(rawSchedule, config.timezone).onCalendar;
 
   let lastSlotKey = "";
+  let schedInFlight = false;
+  const resolveLiveScheduleState = () => {
+    const liveFileMap = fs.existsSync(cfgPath)
+      ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
+      : {};
+    const liveRaw =
+      overrides.AGENT_SCHEDULE ??
+      process.env.AGENT_SCHEDULE ??
+      liveFileMap.AGENT_SCHEDULE ??
+      "weekdays at 8:00am";
+    const liveCal =
+      overrides.AGENT_SCHEDULE_ONCALENDAR ??
+      process.env.AGENT_SCHEDULE_ONCALENDAR ??
+      liveFileMap.AGENT_SCHEDULE_ONCALENDAR ??
+      parseHumanSchedule(liveRaw, config.timezone).onCalendar;
+    const livePaused =
+      (liveFileMap.AGENT_PAUSED ?? "").trim().toLowerCase() === "true" || config.paused;
+    return { liveCal, livePaused };
+  };
+
   const evaluateScheduleOnce = async (): Promise<{ due: boolean; slotKey: string; status?: string }> => {
-    const check = shouldRunScheduledTick(resolvedCal, new Date(), lastSlotKey);
-    if (!check.due || config.paused) {
+    const { liveCal, livePaused } = resolveLiveScheduleState();
+    const check = shouldRunScheduledTick(liveCal, new Date(), lastSlotKey);
+    if (!check.due || livePaused || schedInFlight) {
       return { due: false, slotKey: check.slotKey };
     }
-    lastSlotKey = check.slotKey;
-    const execRes = await executeTriggeredOrScheduledRun(config, storage);
-    return { due: true, slotKey: check.slotKey, status: execRes.status };
+    schedInFlight = true;
+    try {
+      const execRes = await executeTriggeredOrScheduledRun(config, storage);
+      if (execRes.status !== "skipped_locked") {
+        lastSlotKey = check.slotKey;
+      }
+      return { due: true, slotKey: check.slotKey, status: execRes.status };
+    } finally {
+      schedInFlight = false;
+    }
   };
 
   if (opts.once) {
@@ -714,7 +709,13 @@ async function cmdDaemon(
     );
   }
   if (storage.kind !== "none") {
-    void cmdWatchTrigger(overrides, opts.intervalSecs);
+    void cmdWatchTrigger(overrides, opts.intervalSecs).catch((err) => {
+      console.error(
+        `[${new Date().toISOString()}] daemon watch-trigger error: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    });
   }
   console.log(`[daemon] In-process scheduler active (${resolvedCal})`);
   const schedTimer = setInterval(() => {
@@ -729,6 +730,7 @@ async function cmdDaemon(
 
   const shutdown = () => {
     clearInterval(schedTimer);
+    killAllActiveChildProcesses("SIGTERM");
     if (runningUi) {
       void runningUi.close().finally(() => process.exit(0));
     } else {
@@ -2677,7 +2679,7 @@ async function main(): Promise<void> {
       const slug = slugifyAgentName(nameRaw);
       const destDir = values.dest
         ? path.resolve(values.dest)
-        : path.join(process.env.HOME ?? ".", "CloudAgents", slug);
+        : path.join(os.homedir(), "CloudAgents", slug);
       const skillsRes = installGlobalSkills({
         includeSystemCodex: values.system ?? false,
       });
@@ -2768,12 +2770,16 @@ async function main(): Promise<void> {
       if (!recipeId) {
         throw new Error("Usage: liftoff recipes [list | apply <recipe-id>] [--name <agent-name>] [--json]");
       }
-      const applied = applyStarterRecipe(process.cwd(), recipeId, {
+      const safeRecipeWs = resolveSafeAgentWorkspaceDir(process.cwd(), slugifyAgentName(recipeId));
+      if (safeRecipeWs.redirectedFromHome && !fs.existsSync(path.join(safeRecipeWs.repoDir, "agent.config.env"))) {
+        scaffoldAgentProject(safeRecipeWs.repoDir);
+      }
+      const applied = applyStarterRecipe(safeRecipeWs.repoDir, recipeId, {
         customAgentName: values.name,
         timezone: values.timezone,
       });
       const preview = await runPracticePreview({
-        repoDir: process.cwd(),
+        repoDir: safeRecipeWs.repoDir,
         recipeId: applied.recipe.id,
       });
       if (values.json) {
@@ -3524,7 +3530,9 @@ async function main(): Promise<void> {
       break;
     }
     case "mcp": {
-      await startLiftoffMcpStdioServer({ cwd: process.cwd() });
+      const envRepoDir = process.env.AGENT_REPO_DIR?.trim();
+      const effectiveCwd = envRepoDir && fs.existsSync(envRepoDir) ? envRepoDir : process.cwd();
+      await startLiftoffMcpStdioServer({ cwd: effectiveCwd });
       break;
     }
     case "join":
@@ -3712,7 +3720,7 @@ async function main(): Promise<void> {
       const slug = slugifyAgentName(nameRaw);
       const destDir = values.dest
         ? path.resolve(values.dest)
-        : path.join(process.env.HOME ?? ".", "CloudAgents", slug);
+        : path.join(os.homedir(), "CloudAgents", slug);
       const skillsRes = installGlobalSkills({
         includeSystemCodex: values.system ?? false,
       });
@@ -3736,7 +3744,7 @@ async function main(): Promise<void> {
       break;
     }
     case "create": {
-      const destArg = positionals[1] ?? path.join(process.env.HOME ?? ".", "CloudAgents", "my-agent");
+      const destArg = positionals[1] ?? path.join(os.homedir(), "CloudAgents", "my-agent");
       const res = scaffoldAgentProject(destArg);
       if (values.persistence) {
         configurePersistenceBackend({
@@ -4108,8 +4116,13 @@ async function main(): Promise<void> {
       break;
     }
     case "setup": {
+      const safeSetupWs = resolveSafeAgentWorkspaceDir(process.cwd(), "my-cloud-agent");
+      if (safeSetupWs.redirectedFromHome && !fs.existsSync(path.join(safeSetupWs.repoDir, "agent.config.env"))) {
+        scaffoldAgentProject(safeSetupWs.repoDir);
+      }
       const config = loadConfig({
         ...overrides,
+        AGENT_REPO_DIR: safeSetupWs.repoDir,
         STORAGE_BACKEND: "local",
         UI_ENABLED: "true",
         UI_AUTH_MODE: "auto",

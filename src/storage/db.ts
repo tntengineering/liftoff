@@ -1,5 +1,7 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { scanForLeakedSecrets, scrubJsonValue, scrubSecrets, type SecretFinding } from "../security/redact.ts";
@@ -307,6 +309,304 @@ export function sha256Hex(input: string): string {
   return crypto.createHash("sha256").update(input, "utf8").digest("hex");
 }
 
+/**
+ * Opens a read-only SQLite connection with a 5s busy_timeout and query_only pragma
+ * so concurrent readers wait cleanly during WAL commits instead of failing with SQLITE_BUSY.
+ */
+export function openReadOnlySqlite(dbPath: string): DatabaseSync {
+  const db = new DatabaseSync(path.resolve(dbPath), {
+    open: true,
+    readOnly: true,
+  });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000; PRAGMA query_only = ON;");
+  } catch (err) {
+    db.close();
+    throw err;
+  }
+  return db;
+}
+
+export interface SingleWriterLockMetadata {
+  pid: number;
+  bootId: string;
+  startedAt: string;
+  hostname: string;
+  procStartTime?: string;
+}
+
+export interface SingleWriterLockOptions {
+  lockFileName?: string;
+  bootId?: string;
+  hostname?: string;
+}
+
+export interface SingleWriterLockHandle {
+  acquired: boolean;
+  reentrant: boolean;
+  lockPath: string;
+  metadata?: SingleWriterLockMetadata;
+  holder?: Partial<SingleWriterLockMetadata>;
+  release: () => void;
+}
+
+const singleWriterReentrancyStore = new AsyncLocalStorage<ReadonlySet<string>>();
+const inProcessHeldLockPaths = new Set<string>();
+
+export function readHostBootId(procBootIdPath = "/proc/sys/kernel/random/boot_id"): string {
+  try {
+    if (fs.existsSync(procBootIdPath)) {
+      const raw = fs.readFileSync(procBootIdPath, "utf8").trim();
+      if (raw) return raw;
+    }
+  } catch {
+    // Non-Linux host or restricted /proc
+  }
+  return "";
+}
+
+function readLinuxProcStartTime(pid: number): string {
+  if (process.platform !== "linux" || !Number.isInteger(pid) || pid <= 0) {
+    return "";
+  }
+  try {
+    const statPath = `/proc/${pid}/stat`;
+    if (!fs.existsSync(statPath)) return "";
+    const raw = fs.readFileSync(statPath, "utf8");
+    const closeParen = raw.lastIndexOf(")");
+    if (closeParen < 0) return "";
+    const fields = raw
+      .slice(closeParen + 2)
+      .trim()
+      .split(/\s+/);
+    return fields[19] ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function isPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    return code === "EPERM";
+  }
+}
+
+/**
+ * Acquires a boot-ID, hostname, and process-start-time-aware single-writer lockfile
+ * (`.liftoff-runner.lock`). Safely reclaims locks orphaned by VM reboots, Docker `PID 1`
+ * container restarts, or exited PIDs without ever stealing an active live writer's lock.
+ */
+export function acquireSingleWriterLock(
+  dataDir: string,
+  options?: SingleWriterLockOptions,
+): SingleWriterLockHandle {
+  const resolvedDir = path.resolve(dataDir);
+  fs.mkdirSync(resolvedDir, { recursive: true });
+  const lockFileName = options?.lockFileName ?? ".liftoff-runner.lock";
+  const lockPath = path.join(resolvedDir, lockFileName);
+  const currentBootId = options?.bootId ?? readHostBootId();
+  const currentHostname = options?.hostname ?? os.hostname();
+  const currentProcStartTime = readLinuxProcStartTime(process.pid);
+  const processBootedAtMs = Date.now() - Math.round(process.uptime() * 1000);
+
+  const asyncHeld = singleWriterReentrancyStore.getStore();
+  if (asyncHeld?.has(lockPath)) {
+    return {
+      acquired: true,
+      reentrant: true,
+      lockPath,
+      release: () => {},
+    };
+  }
+  if (inProcessHeldLockPaths.has(lockPath)) {
+    return {
+      acquired: false,
+      reentrant: false,
+      lockPath,
+      holder: { pid: process.pid, bootId: currentBootId, hostname: currentHostname },
+      release: () => {},
+    };
+  }
+
+  const buildMetadata = (): SingleWriterLockMetadata => ({
+    pid: process.pid,
+    bootId: currentBootId,
+    startedAt: new Date().toISOString(),
+    hostname: currentHostname,
+    ...(currentProcStartTime ? { procStartTime: currentProcStartTime } : {}),
+  });
+
+  const tryCreateExclusive = (): SingleWriterLockMetadata | undefined => {
+    try {
+      const meta = buildMetadata();
+      const fd = fs.openSync(lockPath, "wx", 0o600);
+      try {
+        fs.writeFileSync(fd, JSON.stringify(meta), "utf8");
+      } finally {
+        fs.closeSync(fd);
+      }
+      return meta;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const makeOwnedHandle = (meta: SingleWriterLockMetadata): SingleWriterLockHandle => {
+    let released = false;
+    return {
+      acquired: true,
+      reentrant: false,
+      lockPath,
+      metadata: meta,
+      release: () => {
+        if (released) return;
+        released = true;
+        try {
+          if (fs.existsSync(lockPath)) {
+            const rawOnDisk = JSON.parse(
+              fs.readFileSync(lockPath, "utf8"),
+            ) as Partial<SingleWriterLockMetadata>;
+            if (rawOnDisk.pid === meta.pid && rawOnDisk.startedAt === meta.startedAt) {
+              fs.unlinkSync(lockPath);
+            }
+          }
+        } catch {
+          // Ignore cleanup race or already-removed lockfile
+        }
+      },
+    };
+  };
+
+  const freshMeta = tryCreateExclusive();
+  if (freshMeta) {
+    return makeOwnedHandle(freshMeta);
+  }
+
+  let existing: Partial<SingleWriterLockMetadata> | undefined;
+  let lockMtimeMs = 0;
+  try {
+    const stat = fs.statSync(lockPath);
+    lockMtimeMs = stat.mtimeMs;
+    existing = JSON.parse(
+      fs.readFileSync(lockPath, "utf8"),
+    ) as Partial<SingleWriterLockMetadata>;
+  } catch {
+    if (!fs.existsSync(lockPath)) {
+      const retryMeta = tryCreateExclusive();
+      if (retryMeta) return makeOwnedHandle(retryMeta);
+    } else if (lockMtimeMs > 0 && Date.now() - lockMtimeMs > 5_000) {
+      try {
+        fs.unlinkSync(lockPath);
+      } catch {
+        // ignore unlink race
+      }
+      const retryMeta = tryCreateExclusive();
+      if (retryMeta) return makeOwnedHandle(retryMeta);
+    }
+    return {
+      acquired: false,
+      reentrant: false,
+      lockPath,
+      release: () => {},
+    };
+  }
+
+  const holderPid = typeof existing.pid === "number" ? existing.pid : -1;
+  const bootIdMismatch =
+    typeof existing.bootId === "string" &&
+    existing.bootId.length > 0 &&
+    existing.bootId !== currentBootId;
+  const hostnameMismatch =
+    typeof existing.hostname === "string" &&
+    existing.hostname.length > 0 &&
+    existing.hostname !== currentHostname;
+
+  const liveProcStart = holderPid > 0 ? readLinuxProcStartTime(holderPid) : "";
+  const procStartMismatch =
+    Boolean(existing.procStartTime) &&
+    Boolean(liveProcStart) &&
+    existing.procStartTime !== liveProcStart;
+
+  if (!bootIdMismatch && !hostnameMismatch && !procStartMismatch && holderPid === process.pid) {
+    const existingStartMs = existing.startedAt ? Date.parse(existing.startedAt) : Number.NaN;
+    const predatesCurrentProcess =
+      Number.isFinite(existingStartMs) && existingStartMs < processBootedAtMs - 5_000;
+    if (!predatesCurrentProcess) {
+      return {
+        acquired: true,
+        reentrant: true,
+        lockPath,
+        holder: existing,
+        release: () => {},
+      };
+    }
+  }
+
+  const reclaimable =
+    bootIdMismatch ||
+    hostnameMismatch ||
+    procStartMismatch ||
+    holderPid <= 0 ||
+    !isPidAlive(holderPid) ||
+    holderPid === process.pid;
+
+  if (reclaimable) {
+    try {
+      fs.unlinkSync(lockPath);
+    } catch {
+      // Another process may have unlinked simultaneously
+    }
+    const reclaimedMeta = tryCreateExclusive();
+    if (reclaimedMeta) {
+      return makeOwnedHandle(reclaimedMeta);
+    }
+  }
+
+  return {
+    acquired: false,
+    reentrant: false,
+    lockPath,
+    holder: existing,
+    release: () => {},
+  };
+}
+
+/**
+ * Executes `fn` while holding the single-writer `.liftoff-runner.lock` in `dataDir`.
+ * Re-entrant within the same async execution chain.
+ */
+export async function withSingleWriterLock<T>(
+  dataDir: string,
+  fn: () => Promise<T> | T,
+  options?: SingleWriterLockOptions,
+): Promise<{ executed: boolean; result?: T; holder?: Partial<SingleWriterLockMetadata> }> {
+  const handle = acquireSingleWriterLock(dataDir, options);
+  if (!handle.acquired) {
+    return { executed: false, holder: handle.holder };
+  }
+  if (handle.reentrant) {
+    const result = await fn();
+    return { executed: true, result };
+  }
+
+  inProcessHeldLockPaths.add(handle.lockPath);
+  const parentHeld = singleWriterReentrancyStore.getStore();
+  const nextHeld = new Set<string>(parentHeld);
+  nextHeld.add(handle.lockPath);
+  try {
+    const result = await singleWriterReentrancyStore.run(nextHeld, () => fn());
+    return { executed: true, result };
+  } finally {
+    inProcessHeldLockPaths.delete(handle.lockPath);
+    handle.release();
+  }
+}
+
 export class AgentDatabase {
   public readonly dbPath: string;
   private readonly db: DatabaseSync;
@@ -327,6 +627,8 @@ export class AgentDatabase {
       this.db.exec("PRAGMA journal_mode = WAL;");
       this.db.exec("PRAGMA synchronous = NORMAL;");
       this.db.exec(SCHEMA_SQL);
+    } else {
+      this.db.exec("PRAGMA query_only = ON;");
     }
   }
 
@@ -1238,33 +1540,62 @@ export class AgentDatabase {
     const metadata = scrubJsonValue(input.metadata ?? {});
     const metadataJson = canonicalJson(metadata);
 
-    const lastRow = this.db
-      .prepare("SELECT entry_hash FROM security_audit_log ORDER BY seq DESC LIMIT 1")
-      .get() as { entry_hash?: string } | undefined;
-    const prevHash = lastRow?.entry_hash ?? "0".repeat(64);
-    const entryHash = sha256Hex(
-      `${prevHash}|${eventId}|${createdAt}|${eventType}|${actor}|${summary}|${metadataJson}`,
-    );
+    let startedTx = false;
+    const inTx = Boolean((this.db as unknown as { isTransaction?: boolean }).isTransaction);
+    if (!inTx) {
+      try {
+        this.db.exec("BEGIN IMMEDIATE");
+        startedTx = true;
+      } catch (txErr) {
+        const msg = txErr instanceof Error ? txErr.message : String(txErr);
+        if (!/within a transaction/i.test(msg)) {
+          throw txErr;
+        }
+      }
+    }
 
-    const res = this.db
-      .prepare(
-        `INSERT INTO security_audit_log (
-           event_id, created_at, event_type, actor, summary, metadata_json, prev_hash, entry_hash
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(eventId, createdAt, eventType, actor, summary, metadataJson, prevHash, entryHash);
+    try {
+      const lastRow = this.db
+        .prepare("SELECT entry_hash FROM security_audit_log ORDER BY seq DESC LIMIT 1")
+        .get() as { entry_hash?: string } | undefined;
+      const prevHash = lastRow?.entry_hash ?? "0".repeat(64);
+      const entryHash = sha256Hex(
+        `${prevHash}|${eventId}|${createdAt}|${eventType}|${actor}|${summary}|${metadataJson}`,
+      );
 
-    return {
-      seq: Number(res.lastInsertRowid),
-      eventId,
-      createdAt,
-      eventType,
-      actor,
-      summary,
-      metadata,
-      prevHash,
-      entryHash,
-    };
+      const res = this.db
+        .prepare(
+          `INSERT INTO security_audit_log (
+             event_id, created_at, event_type, actor, summary, metadata_json, prev_hash, entry_hash
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(eventId, createdAt, eventType, actor, summary, metadataJson, prevHash, entryHash);
+
+      if (startedTx) {
+        this.db.exec("COMMIT");
+      }
+
+      return {
+        seq: Number(res.lastInsertRowid),
+        eventId,
+        createdAt,
+        eventType,
+        actor,
+        summary,
+        metadata,
+        prevHash,
+        entryHash,
+      };
+    } catch (err) {
+      if (startedTx) {
+        try {
+          this.db.exec("ROLLBACK");
+        } catch {
+          // ignore rollback error if SQLite already rolled back
+        }
+      }
+      throw err;
+    }
   }
 
   listSecurityAuditEvents(limit = 50): SecurityAuditRecord[] {
@@ -1363,12 +1694,32 @@ export class AgentDatabase {
         : []),
     ];
     for (const check of checks) {
-      const rows = this.db.prepare(check.sql).all() as Array<Record<string, unknown>>;
-      for (const row of rows) {
-        for (const [col, val] of Object.entries(row)) {
-          if (typeof val === "string" && val) {
-            findings.push(...scanForLeakedSecrets(val, `sqlite:${check.label}.${col}`));
+      const stmt = this.db.prepare(check.sql) as unknown as {
+        iterate?: () => Iterable<Record<string, unknown>>;
+      };
+      if (typeof stmt.iterate === "function") {
+        for (const row of stmt.iterate()) {
+          for (const [col, val] of Object.entries(row)) {
+            if (typeof val === "string" && val) {
+              findings.push(...scanForLeakedSecrets(val, `sqlite:${check.label}.${col}`));
+            }
           }
+        }
+      } else {
+        const pageSize = 500;
+        const pagedStmt = this.db.prepare(`${check.sql} LIMIT ? OFFSET ?`);
+        let offset = 0;
+        while (true) {
+          const rows = pagedStmt.all(pageSize, offset) as Array<Record<string, unknown>>;
+          for (const row of rows) {
+            for (const [col, val] of Object.entries(row)) {
+              if (typeof val === "string" && val) {
+                findings.push(...scanForLeakedSecrets(val, `sqlite:${check.label}.${col}`));
+              }
+            }
+          }
+          if (rows.length < pageSize) break;
+          offset += pageSize;
         }
       }
     }
@@ -1538,50 +1889,75 @@ export async function syncDatabaseFromStorage(
   return { pulledRemoteDb, remoteVersion, mergedAnnotations };
 }
 
+export interface PublishDatabaseOptions {
+  skipRedundantPreScan?: boolean;
+  maxBackupsToKeep?: number;
+}
+
 /**
- * Compacts `dbPath` via `VACUUM INTO`, scans for leaked secrets, conditionally uploads
- * `db/agent.db` with optimistic locking (`ifVersionMatch`), and writes a point-in-time backup.
+ * Compacts `dbPath` via `VACUUM INTO`, scans the compacted snapshot once for leaked secrets
+ * (unless `skipRedundantPreScan` is set because the caller already scanned immediately before),
+ * conditionally uploads `db/agent.db` with optimistic locking (`ifVersionMatch`), and writes
+ * a point-in-time backup with automatic retention pruning.
  */
 export async function publishDatabaseToStorage(
   dbPath: string,
   storage: StorageAdapter,
   runId: string,
   expectedRemoteVersion?: string,
-): Promise<{ uploadedVersion: string; backupKey?: string; prunedSidecars?: number }> {
+  options?: PublishDatabaseOptions,
+): Promise<{
+  uploadedVersion: string;
+  backupKey?: string;
+  prunedSidecars?: number;
+  prunedBackups?: number;
+}> {
   const snapshotPath = `${path.resolve(dbPath)}.snapshot.${process.pid}.db`;
   const compactedAnnotationIds = new Set<string>();
   const compactedActionStatusById = new Map<string, { status: string; updatedAt: string }>();
   const compactedRuleStatusById = new Map<string, string>();
-  const db = new AgentDatabase(dbPath);
-  try {
-    const findings = db.scanForSecrets();
-    if (findings.length > 0) {
-      const detail = findings.map((f) => `${f.kind} in ${f.context}`).join("; ");
-      db.appendSecurityAuditEvent({
-        eventType: "publication_gate_blocked",
-        actor: "publication-gate",
-        summary: `Blocked cloud SQLite upload on run ${runId} due to ${findings.length} secret finding(s)`,
-        metadata: { runId, findings },
-      });
-      throw new Error(`Publication gate blocked database upload - leaked secret detected: ${detail}`);
-    }
-    for (const ann of db.listAnnotations(undefined, undefined, 2_000)) {
-      compactedAnnotationIds.add(ann.id);
-    }
-    for (const act of db.listStagedActions({ limit: 2_000 })) {
-      compactedActionStatusById.set(act.id, { status: act.status, updatedAt: act.updatedAt });
-    }
-    for (const rule of db.listLearnedRules(undefined, 2_000)) {
-      compactedRuleStatusById.set(rule.id, rule.status);
-    }
-    db.compactSnapshot(snapshotPath);
-  } finally {
-    db.close();
-  }
 
   try {
+    const db = new AgentDatabase(dbPath);
+    try {
+      for (const ann of db.listAnnotations(undefined, undefined, 2_000)) {
+        compactedAnnotationIds.add(ann.id);
+      }
+      for (const act of db.listStagedActions({ limit: 2_000 })) {
+        compactedActionStatusById.set(act.id, { status: act.status, updatedAt: act.updatedAt });
+      }
+      for (const rule of db.listLearnedRules(undefined, 2_000)) {
+        compactedRuleStatusById.set(rule.id, rule.status);
+      }
+      db.compactSnapshot(snapshotPath);
+
+      if (!options?.skipRedundantPreScan) {
+        const snapshotDb = new AgentDatabase(snapshotPath, { readOnly: true });
+        let findings: SecretFinding[] = [];
+        try {
+          findings = snapshotDb.scanForSecrets();
+        } finally {
+          snapshotDb.close();
+        }
+        if (findings.length > 0) {
+          const detail = findings.map((f) => `${f.kind} in ${f.context}`).join("; ");
+          db.appendSecurityAuditEvent({
+            eventType: "publication_gate_blocked",
+            actor: "publication-gate",
+            summary: `Blocked cloud SQLite upload on run ${runId} due to ${findings.length} secret finding(s)`,
+            metadata: { runId, findings },
+          });
+          throw new Error(
+            `Publication gate blocked database upload - leaked secret detected: ${detail}`,
+          );
+        }
+      }
+    } finally {
+      db.close();
+    }
+
     if (storage.kind === "none") {
-      return { uploadedVersion: "0", prunedSidecars: 0 };
+      return { uploadedVersion: "0", prunedSidecars: 0, prunedBackups: 0 };
     }
 
     const bytes = fs.readFileSync(snapshotPath);
@@ -1594,10 +1970,37 @@ export async function publishDatabaseToStorage(
     });
     writeLocalDbVersion(dbPath, meta.version);
 
-    const backupKey = `${STORAGE_KEYS.backupPrefix}/agent-${runId}.db`;
-    await storage.putObject(backupKey, bytes, {
-      contentType: "application/vnd.sqlite3",
-    });
+    let backupKey: string | undefined;
+    let prunedBackups = 0;
+    const targetBackupKey = `${STORAGE_KEYS.backupPrefix}/agent-${runId}.db`;
+    const maxBackupsToKeep = Math.max(1, options?.maxBackupsToKeep ?? 25);
+    try {
+      await storage.putObject(targetBackupKey, bytes, {
+        contentType: "application/vnd.sqlite3",
+      });
+      backupKey = targetBackupKey;
+
+      const backupObjects = (await storage.listObjects(`${STORAGE_KEYS.backupPrefix}/`)).filter(
+        (k) => k.endsWith(".db"),
+      );
+      if (backupObjects.length > maxBackupsToKeep) {
+        const sorted = [...backupObjects].sort();
+        const excessCount = sorted.length - maxBackupsToKeep;
+        const oldestToDelete = sorted
+          .filter((k) => k !== targetBackupKey)
+          .slice(0, excessCount);
+        for (const oldKey of oldestToDelete) {
+          await storage.deleteObject(oldKey);
+          prunedBackups += 1;
+        }
+      }
+    } catch (backupErr) {
+      console.warn(
+        `[warn] Non-fatal backup/retention warning after primary database publish: ${
+          backupErr instanceof Error ? backupErr.message : String(backupErr)
+        }`,
+      );
+    }
 
     // Garbage-collect append-only sidecar objects whose state is now durably inside db/agent.db
     let prunedSidecars = 0;
@@ -1647,7 +2050,7 @@ export async function publishDatabaseToStorage(
       // Non-fatal if storage adapter lacks delete permissions
     }
 
-    return { uploadedVersion: meta.version, backupKey, prunedSidecars };
+    return { uploadedVersion: meta.version, backupKey, prunedSidecars, prunedBackups };
   } finally {
     if (fs.existsSync(snapshotPath)) {
       fs.unlinkSync(snapshotPath);

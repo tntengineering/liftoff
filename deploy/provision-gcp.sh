@@ -47,6 +47,9 @@ if [[ ! -f "${CONFIG_FILE}" ]]; then
   exit 1
 fi
 
+USER_FORCED_IAP="${GCP_ENABLE_IAP:-}"
+USER_GITHUB_REPO="${GITHUB_REPO:-}"
+
 # shellcheck disable=SC1090
 set -a && source "${CONFIG_FILE}" && set +a
 
@@ -71,16 +74,20 @@ UI_ENABLED="${UI_ENABLED:-true}"
 if [[ "${FORCE_NO_UI}" == "true" ]]; then
   UI_ENABLED="false"
 fi
-ENABLE_IAP="${GCP_ENABLE_IAP:-true}"
-GITHUB_REPO="${GITHUB_REPO:-}"
-if [[ -z "${GITHUB_REPO}" || "${GITHUB_REPO}" == "your-org/your-agent-repo" ]]; then
-  if command -v gh >/dev/null 2>&1; then
-    DETECTED_REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"
-    if [[ -n "${DETECTED_REPO}" ]]; then
-      GITHUB_REPO="${DETECTED_REPO}"
-      echo "==> Auto-detected GitHub repository: ${GITHUB_REPO}"
-    fi
-  fi
+if [[ -n "${USER_FORCED_IAP}" ]]; then
+  ENABLE_IAP="${USER_FORCED_IAP}"
+else
+  ENABLE_IAP="${GCP_ENABLE_IAP:-true}"
+fi
+
+# Only use GITHUB_REPO when explicitly configured in environment or agent.config.env (never auto-detect via `gh repo view` in cwd)
+if [[ -n "${USER_GITHUB_REPO}" ]]; then
+  GITHUB_REPO="${USER_GITHUB_REPO}"
+else
+  GITHUB_REPO="${GITHUB_REPO:-}"
+fi
+if [[ "${GITHUB_REPO}" == "your-org/your-agent-repo" ]]; then
+  GITHUB_REPO=""
 fi
 
 # Resolve plain-English AGENT_SCHEDULE if provided
@@ -157,7 +164,7 @@ EOF
     --lifecycle-file="${LIFECYCLE_TMP}"
   rm -f "${LIFECYCLE_TMP}"
 else
-  echo "[info] BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS} — keeping point-in-time SQLite backups indefinitely (no GCS deletion rule)."
+  echo "[info] BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS} - keeping point-in-time SQLite backups indefinitely (no GCS deletion rule)."
 fi
 
 # 3. Artifact Registry Docker Repository
@@ -304,11 +311,50 @@ fi
 # 9. Optional Cloud Run UI Service
 if [[ "${UI_ENABLED}" == "true" ]]; then
   IAP_ARGS=()
+  UI_SECRET_ARGS=()
+  UI_INGRESS_AUTH_FLAG="--no-allow-unauthenticated"
   UI_AUTH="auto"
   if [[ "${ENABLE_IAP}" == "true" ]]; then
-    IAP_ARGS+=(--iap)
-    UI_AUTH="iap"
+    ORG_TYPE="$(gcloud projects describe "${PROJECT_ID}" --format='value(parent.type)' 2>/dev/null || true)"
+    if [[ "${USER_FORCED_IAP}" != "true" && "${GCP_FORCE_IAP:-false}" != "true" && "${ORG_TYPE}" != "organization" ]]; then
+      echo "[notice] GCP project '${PROJECT_ID}' does not belong to an Organization (parent.type='${ORG_TYPE:-none}')."
+      echo "         Google Cloud IAP requires an Organization; falling back to Cloud Run token auth (UI_AUTH_MODE=token)."
+      ENABLE_IAP="false"
+      UI_AUTH="token"
+    else
+      IAP_ARGS+=(--iap)
+      UI_AUTH="iap"
+    fi
+  else
+    UI_AUTH="token"
   fi
+
+  if [[ "${UI_AUTH}" == "token" ]]; then
+    UI_TOKEN_SEC="${AGENT_SLUG}-ui-auth-token"
+    if ! gcloud secrets describe "${UI_TOKEN_SEC}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      run_cmd gcloud secrets create "${UI_TOKEN_SEC}" \
+        --project="${PROJECT_ID}" \
+        --replication-policy="automatic"
+      GEN_UI_TOKEN="${UI_AUTH_TOKEN:-}"
+      if [[ -z "${GEN_UI_TOKEN}" ]]; then
+        GEN_UI_TOKEN="$(openssl rand -hex 32 2>/dev/null || node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+      fi
+      if [[ "${DRY_RUN}" != "true" ]]; then
+        printf '%s' "${GEN_UI_TOKEN}" | gcloud secrets versions add "${UI_TOKEN_SEC}" \
+          --project="${PROJECT_ID}" \
+          --data-file=- >/dev/null
+      fi
+    fi
+    run_cmd gcloud secrets add-iam-policy-binding "${UI_TOKEN_SEC}" \
+      --project="${PROJECT_ID}" \
+      --member="serviceAccount:${UI_SA}" \
+      --role="roles/secretmanager.secretAccessor" >/dev/null
+    UI_SECRET_ARGS+=(--set-secrets="UI_AUTH_TOKEN=${UI_TOKEN_SEC}:latest")
+    UI_INGRESS_AUTH_FLAG="--allow-unauthenticated"
+    echo "[info] Cloud Run UI protected by Bearer/Basic token in Secret Manager (${UI_TOKEN_SEC})."
+    echo "       Retrieve token: gcloud secrets versions access latest --secret=${UI_TOKEN_SEC} --project=${PROJECT_ID}"
+  fi
+
   run_cmd gcloud run deploy "${UI_SERVICE}" \
     --project="${PROJECT_ID}" \
     --region="${REGION}" \
@@ -316,8 +362,9 @@ if [[ "${UI_ENABLED}" == "true" ]]; then
     --service-account="${UI_SA}" \
     --memory="256Mi" \
     --max-instances="3" \
-    --no-allow-unauthenticated \
-    "${IAP_ARGS[@]}" \
+    "${UI_INGRESS_AUTH_FLAG}" \
+    ${IAP_ARGS[@]+"${IAP_ARGS[@]}"} \
+    ${UI_SECRET_ARGS[@]+"${UI_SECRET_ARGS[@]}"} \
     --set-env-vars="AGENT_SLUG=${AGENT_SLUG},AGENT_NAME=${AGENT_NAME:-Autonomous Agent},STORAGE_BACKEND=gcs,GCS_BUCKET=${GCS_BUCKET},UI_ENABLED=true,UI_AUTH_MODE=${UI_AUTH},UI_ADMIN_EMAILS=${UI_ADMIN_EMAILS:-}"
 
   IFS=',' read -ra ADMINS <<< "${UI_ADMIN_EMAILS:-}"

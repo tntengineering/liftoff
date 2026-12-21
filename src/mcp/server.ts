@@ -155,6 +155,7 @@ import {
   setAgentPausedState,
 } from "../onboarding/fleet.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
+import type { ViewerContext } from "../server/auth.ts";
 import { recordTeamActivity } from "../server/multiplayer.ts";
 import {
   AgentDatabase,
@@ -232,26 +233,58 @@ interface SyncedDbCacheEntry {
 
 const syncedCache = new Map<string, SyncedDbCacheEntry>();
 
+function resolveEffectiveMcpCwd(explicitCwd?: string): string {
+  const raw = explicitCwd?.trim();
+  if (raw && raw !== "/") {
+    return path.resolve(raw);
+  }
+  const envRepoDir = process.env.AGENT_REPO_DIR?.trim();
+  if (envRepoDir) {
+    const resolvedEnv = path.resolve(envRepoDir);
+    if (fs.existsSync(resolvedEnv)) {
+      return resolvedEnv;
+    }
+  }
+  return path.resolve(raw || process.cwd());
+}
+
 function resolveTargetAgentRepo(
   agentSlugOrPath: string | undefined,
   options?: { cwd?: string; homeDir?: string; transport?: "stdio" | "http" },
 ): string {
   const isRemoteHttp = options?.transport === "http";
+  const effectiveCwd = resolveEffectiveMcpCwd(options?.cwd);
   if (agentSlugOrPath?.trim()) {
     return resolveFleetAgentDir(agentSlugOrPath.trim(), {
       ...options,
+      cwd: effectiveCwd,
       allowArbitraryDirectory: !isRemoteHttp,
     });
   }
-  const cwd = path.resolve(options?.cwd ?? process.cwd());
-  if (fs.existsSync(path.join(cwd, "agent.config.env"))) {
-    return cwd;
+  if (fs.existsSync(path.join(effectiveCwd, "agent.config.env"))) {
+    return effectiveCwd;
   }
-  const fleet = discoverFleetDirectories({ cwd, homeDir: options?.homeDir, includeCwd: true });
+  const rawCwd = options?.cwd?.trim();
+  const envRepoDir = process.env.AGENT_REPO_DIR?.trim();
+  if (
+    (!rawCwd || rawCwd === "/") &&
+    envRepoDir &&
+    fs.existsSync(path.resolve(envRepoDir)) &&
+    (fs.existsSync(path.join(effectiveCwd, "agent")) ||
+      fs.existsSync(path.join(effectiveCwd, ".agent-data")) ||
+      !options?.homeDir)
+  ) {
+    return effectiveCwd;
+  }
+  const fleet = discoverFleetDirectories({
+    cwd: effectiveCwd,
+    homeDir: options?.homeDir,
+    includeCwd: true,
+  });
   if (fleet.length > 0) {
     return fleet[0]!;
   }
-  return cwd;
+  return effectiveCwd;
 }
 
 function mcpCacheDir(homeDir?: string): string {
@@ -273,6 +306,7 @@ export async function syncAgentDbForLocalMcp(opts: {
   forceRefresh?: boolean;
   cwd?: string;
   homeDir?: string;
+  transport?: "stdio" | "http";
 }): Promise<{
   repoDir: string;
   slug: string;
@@ -283,6 +317,7 @@ export async function syncAgentDbForLocalMcp(opts: {
   const repoDir = resolveTargetAgentRepo(opts.agentSlug, {
     cwd: opts.cwd,
     homeDir: opts.homeDir,
+    transport: opts.transport,
   });
 
   const cfgFile = path.join(repoDir, "agent.config.env");
@@ -350,6 +385,9 @@ export async function syncAgentDbForLocalMcp(opts: {
         { stdio: ["ignore", "pipe", "pipe"], timeout: 8_000 },
       );
       if (fs.existsSync(`${cacheDbPath}.tmp`)) {
+        for (const suffix of ["-wal", "-shm"]) {
+          fs.rmSync(`${cacheDbPath}${suffix}`, { force: true });
+        }
         fs.renameSync(`${cacheDbPath}.tmp`, cacheDbPath);
         syncedCache.set(cacheKey, { dbPath: cacheDbPath, syncedAtMs: now });
         return {
@@ -365,10 +403,25 @@ export async function syncAgentDbForLocalMcp(opts: {
     }
   }
 
-  // 3. Local agent.db fallback
+  // 3. Local agent.db fallback (use VACUUM INTO compactSnapshot so live WAL frames are captured without torn reads)
   const localDb = path.join(config.dataDir, "agent.db");
   if (fs.existsSync(localDb)) {
-    fs.copyFileSync(localDb, cacheDbPath);
+    for (const suffix of ["-wal", "-shm"]) {
+      fs.rmSync(`${cacheDbPath}${suffix}`, { force: true });
+    }
+    const tmpSnap = `${cacheDbPath}.tmp.${process.pid}.${Date.now()}`;
+    try {
+      const srcDb = new AgentDatabase(localDb, { readOnly: true });
+      try {
+        srcDb.compactSnapshot(tmpSnap);
+      } finally {
+        srcDb.close();
+      }
+      fs.renameSync(tmpSnap, cacheDbPath);
+    } catch {
+      fs.rmSync(tmpSnap, { force: true });
+      fs.copyFileSync(localDb, cacheDbPath);
+    }
     syncedCache.set(cacheKey, { dbPath: cacheDbPath, syncedAtMs: now });
     return {
       repoDir,
@@ -403,6 +456,7 @@ export function runSafeReadOnlySql(
 
   const rawDb = new DatabaseSync(dbPath, { readOnly: true });
   try {
+    rawDb.exec("PRAGMA busy_timeout = 5000; PRAGMA query_only = ON;");
     const stmt = rawDb.prepare(trimmed);
     const rows = stmt.all() as Array<Record<string, unknown>>;
     return scrubJsonValue(rows.slice(0, Math.max(1, Math.min(250, maxRows))));
@@ -1834,7 +1888,45 @@ export interface McpServerContextOptions {
   cwd?: string;
   homeDir?: string;
   transport?: "stdio" | "http";
+  viewer?: ViewerContext;
 }
+
+export const READ_ONLY_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
+  "liftoff_get_briefing",
+  "liftoff_query_items",
+  "liftoff_get_item_detail",
+  "liftoff_list_agents",
+  "liftoff_list_actions",
+  "liftoff_get_roi_ledger",
+  "liftoff_status",
+  "liftoff_fleet_cost",
+  "liftoff_security_status",
+  "liftoff_security_audit",
+  "liftoff_list_connectors",
+  "liftoff_list_open_models",
+  "liftoff_vm_handoff",
+  "liftoff_team_brain",
+  "liftoff_db_guard",
+  "liftoff_sandbox",
+  "liftoff_os_sandbox",
+]);
+
+export const EDITOR_COLLAB_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
+  "liftoff_save_update",
+  "liftoff_save_note",
+  "liftoff_approve_action",
+  "liftoff_undo_action",
+  "liftoff_handle_reply",
+  "liftoff_trigger_run",
+  "liftoff_run_now",
+  "liftoff_backtest_rule",
+]);
+
+export const REMOTE_SUBPROCESS_MCP_TOOLS: ReadonlySet<string> = new Set([
+  "liftoff_swarm",
+  "liftoff_computer_use",
+  "liftoff_teamwork",
+]);
 
 function mcpTextResult(payload: unknown, isError = false): {
   content: Array<{ type: "text"; text: string }>;
@@ -1851,17 +1943,199 @@ function mcpTextResult(payload: unknown, isError = false): {
   };
 }
 
+function normalizeMcpToolAlias(rawToolName: string): string {
+  if (rawToolName === "liftoff_save_note") return "liftoff_save_update";
+  if (rawToolName === "liftoff_os_sandbox") return "liftoff_sandbox";
+  if (rawToolName === "liftoff_run_now") return "liftoff_trigger_run";
+  if (rawToolName === "liftoff_fleet_cost") return "liftoff_list_agents";
+  if (rawToolName === "liftoff_status") return "liftoff_get_briefing";
+  if (rawToolName === "liftoff_security_status") return "liftoff_security_audit";
+  return rawToolName;
+}
+
+function checkHttpMcpViewerRbac(
+  rawToolName: string,
+  args: Record<string, unknown>,
+  viewer: ViewerContext,
+): string | null {
+  const isViewerOnly = !viewer.canEdit && !viewer.isAdmin;
+  const isEditorOnly = viewer.canEdit && !viewer.isAdmin;
+
+  if (isViewerOnly) {
+    if (!READ_ONLY_HTTP_MCP_TOOLS.has(rawToolName)) {
+      return `Permission denied: read-only viewer role cannot invoke ${rawToolName}.`;
+    }
+    if (rawToolName === "liftoff_team_brain") {
+      const act = String(args.action ?? "query").trim().toLowerCase();
+      const hasEntityWrite =
+        (typeof args.entity_name === "string" && args.entity_name.trim().length > 0) ||
+        Array.isArray(args.acl_emails);
+      if ((act !== "query" && act !== "search" && act !== "read") || hasEntityWrite) {
+        return `Permission denied: read-only viewer role cannot invoke ${rawToolName} (${act}).`;
+      }
+    }
+    if (rawToolName === "liftoff_db_guard") {
+      const act = String(args.action ?? "check").trim().toLowerCase();
+      const hasPolicyWrite =
+        args.max_bulk_items !== undefined ||
+        args.max_budget_delta_pct !== undefined ||
+        args.max_daily_spend_usd !== undefined;
+      if ((act !== "check" && act !== "explain" && act !== "policy") || hasPolicyWrite) {
+        return `Permission denied: read-only viewer role cannot invoke ${rawToolName} (${act}).`;
+      }
+    }
+    if (rawToolName === "liftoff_sandbox" || rawToolName === "liftoff_os_sandbox") {
+      const act = String(args.action ?? "status").trim().toLowerCase();
+      if ((act !== "status" && act !== "policy") || Boolean(args.write_policy)) {
+        return `Permission denied: read-only viewer role cannot invoke ${rawToolName} (${act}).`;
+      }
+    }
+    if (rawToolName === "liftoff_vm_handoff" && Boolean(args.save)) {
+      return `Permission denied: read-only viewer role cannot invoke ${rawToolName} with save=true.`;
+    }
+    if (rawToolName === "liftoff_get_roi_ledger" && Boolean(args.send_digest)) {
+      return `Permission denied: read-only viewer role cannot invoke ${rawToolName} with send_digest=true.`;
+    }
+    if (
+      (rawToolName === "liftoff_security_audit" || rawToolName === "liftoff_security_status") &&
+      (Boolean(args.fix_permissions) ||
+        Boolean(args.send_test_card) ||
+        Boolean(args.verify_live) ||
+        args.action === "verify_live")
+    ) {
+      return `Permission denied: read-only viewer role cannot invoke mutating ${rawToolName} options.`;
+    }
+    return null;
+  }
+
+  if (isEditorOnly) {
+    if (
+      !READ_ONLY_HTTP_MCP_TOOLS.has(rawToolName) &&
+      !EDITOR_COLLAB_HTTP_MCP_TOOLS.has(rawToolName)
+    ) {
+      return `Permission denied: editor role cannot invoke admin tool ${rawToolName}.`;
+    }
+    if (rawToolName === "liftoff_team_brain") {
+      const act = String(args.action ?? "query").trim().toLowerCase();
+      const allowedBrainActs = new Set([
+        "query",
+        "search",
+        "read",
+        "record_fact",
+        "add_fact",
+        "record_verdict",
+        "upsert_entity",
+        "consensus_check",
+      ]);
+      if (!allowedBrainActs.has(act)) {
+        return `Permission denied: editor role cannot invoke admin sub-action ${rawToolName} (${act}).`;
+      }
+    }
+    if (rawToolName === "liftoff_db_guard") {
+      const act = String(args.action ?? "check").trim().toLowerCase();
+      const hasPolicyWrite =
+        args.max_bulk_items !== undefined ||
+        args.max_budget_delta_pct !== undefined ||
+        args.max_daily_spend_usd !== undefined;
+      if (!["check", "explain", "policy", "inspect_call", "sql_role"].includes(act) || hasPolicyWrite) {
+        return `Permission denied: editor role cannot invoke admin sub-action ${rawToolName} (${act}).`;
+      }
+    }
+    if (rawToolName === "liftoff_sandbox" || rawToolName === "liftoff_os_sandbox") {
+      const act = String(args.action ?? "status").trim().toLowerCase();
+      if ((act !== "status" && act !== "policy") || Boolean(args.write_policy)) {
+        return `Permission denied: editor role cannot invoke admin sub-action ${rawToolName} (${act}).`;
+      }
+    }
+    if (rawToolName === "liftoff_vm_handoff" && Boolean(args.save)) {
+      return `Permission denied: editor role cannot invoke ${rawToolName} with save=true.`;
+    }
+    if (
+      (rawToolName === "liftoff_security_audit" || rawToolName === "liftoff_security_status") &&
+      Boolean(args.fix_permissions)
+    ) {
+      return `Permission denied: editor role cannot invoke ${rawToolName} with fix_permissions=true.`;
+    }
+  }
+
+  return null;
+}
+
 export async function executeLiftoffMcpTool(
-  toolName: string,
+  rawToolName: string,
   args: Record<string, unknown>,
   ctx?: McpServerContextOptions,
 ): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }> {
   try {
+    if (ctx?.transport === "http" && ctx.viewer) {
+      const rbacDenial = checkHttpMcpViewerRbac(rawToolName, args, ctx.viewer);
+      if (rbacDenial) {
+        return mcpTextResult({ blocked: true, error: rbacDenial }, true);
+      }
+    }
+
+    const toolName = normalizeMcpToolAlias(rawToolName);
+
+    if (
+      ctx?.transport === "http" &&
+      REMOTE_SUBPROCESS_MCP_TOOLS.has(toolName) &&
+      process.env.ALLOW_REMOTE_MCP_SUBPROCESSES !== "true"
+    ) {
+      return mcpTextResult(
+        {
+          blocked: true,
+          error: `Remote HTTP /mcp blocks heavy local-subprocess tool ${rawToolName} unless ALLOW_REMOTE_MCP_SUBPROCESSES=true. Trigger a scheduled/on-demand VM job via liftoff_trigger_run (liftoff_run_now) instead of spawning subprocesses inside the stateless HTTP handler.`,
+        },
+        true,
+      );
+    }
+
     const isRemoteHttp =
       ctx?.transport === "http" &&
       !["1", "true", "yes"].includes(
         (process.env.LIFTOFF_ALLOW_REMOTE_ADMIN_MCP ?? "").trim().toLowerCase(),
       );
+
+    if (toolName === "liftoff_list_open_models") {
+      return mcpTextResult({ count: OPEN_MODEL_CATALOG.length, models: OPEN_MODEL_CATALOG });
+    }
+
+    if (toolName === "liftoff_list_connectors") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      return mcpTextResult(loadConnectorsConfig(repoDir));
+    }
+
+    if (toolName === "liftoff_get_item_detail") {
+      const itemId = String(args.item_id ?? args.id ?? "").trim();
+      if (!itemId) {
+        return mcpTextResult("liftoff_get_item_detail requires item_id.", true);
+      }
+      const synced = await syncAgentDbForLocalMcp({
+        agentSlug: typeof args.agent === "string" ? args.agent : undefined,
+        cwd: ctx?.cwd,
+        homeDir: ctx?.homeDir,
+        transport: ctx?.transport,
+      });
+      if (!synced.dbPath) {
+        return mcpTextResult({ item: null, history: [], annotations: [] });
+      }
+      const db = new AgentDatabase(synced.dbPath, { readOnly: true });
+      try {
+        const history = db.getItemHistory(itemId, 15);
+        const annotations = db.listAnnotations("item", itemId, 25);
+        return mcpTextResult({
+          agent: synced.slug,
+          item: history[0] ?? null,
+          history,
+          annotations,
+        });
+      } finally {
+        db.close();
+      }
+    }
 
     if (toolName === "liftoff_deploy_cloud" && isRemoteHttp && !Boolean(args.dry_run)) {
       return mcpTextResult(
@@ -1890,7 +2164,7 @@ export async function executeLiftoffMcpTool(
 
     if (toolName === "liftoff_list_agents") {
       const fleet = listFleetAgents({
-        cwd: ctx?.cwd,
+        cwd: resolveEffectiveMcpCwd(ctx?.cwd),
         homeDir: ctx?.homeDir,
         includeCwd: true,
       });
@@ -1907,6 +2181,7 @@ export async function executeLiftoffMcpTool(
         forceRefresh: Boolean(args.refresh),
         cwd: ctx?.cwd,
         homeDir: ctx?.homeDir,
+        transport: ctx?.transport,
       });
       if (!synced.dbPath) {
         return mcpTextResult({
@@ -1962,6 +2237,7 @@ export async function executeLiftoffMcpTool(
         agentSlug: typeof args.agent === "string" ? args.agent : undefined,
         cwd: ctx?.cwd,
         homeDir: ctx?.homeDir,
+        transport: ctx?.transport,
       });
       if (!synced.dbPath) {
         return mcpTextResult({ items: [], note: "No database found yet." });
@@ -2005,6 +2281,7 @@ export async function executeLiftoffMcpTool(
         agentSlug: typeof args.agent === "string" ? args.agent : undefined,
         cwd: ctx?.cwd,
         homeDir: ctx?.homeDir,
+        transport: ctx?.transport,
       });
       if (!synced.dbPath) {
         return mcpTextResult({ rows: [], note: "No database found yet." });
@@ -2029,8 +2306,10 @@ export async function executeLiftoffMcpTool(
       });
       const storage = createStorageAdapter(config);
       const authorEmail =
-        process.env.LIFTOFF_USER_EMAIL?.trim() ||
-        `${process.env.USER || "local-chat"}@local-mcp`;
+        ctx?.transport === "http" && ctx.viewer
+          ? ctx.viewer.email
+          : process.env.LIFTOFF_USER_EMAIL?.trim() ||
+            `${process.env.USER || "local-chat"}@local-mcp`;
 
       const itemId = scrubSecrets(String(args.item_id ?? "").trim());
       if (!itemId) throw new Error("item_id is required");
@@ -2106,7 +2385,10 @@ export async function executeLiftoffMcpTool(
       const req: PipelineTriggerRequest = {
         requestId: `trig-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
         requestedAt: new Date().toISOString(),
-        requestedBy: process.env.USER ?? "local-mcp",
+        requestedBy:
+          ctx?.transport === "http" && ctx.viewer
+            ? ctx.viewer.email
+            : (process.env.USER ?? "local-mcp"),
         reason: typeof args.reason === "string" ? scrubSecrets(args.reason) : undefined,
         handled: false,
       };
@@ -2127,6 +2409,7 @@ export async function executeLiftoffMcpTool(
         forceRefresh: true,
         cwd: ctx?.cwd,
         homeDir: ctx?.homeDir,
+        transport: ctx?.transport,
       });
       if (!synced.dbPath) {
         return mcpTextResult({ actions: [], note: "No database found yet." });
@@ -2162,18 +2445,25 @@ export async function executeLiftoffMcpTool(
         forceRefresh: true,
         cwd: ctx?.cwd,
         homeDir: ctx?.homeDir,
+        transport: ctx?.transport,
       });
       if (!synced.dbPath) {
         throw new Error("No agent database found yet.");
       }
       const actionId = String(args.action_id ?? "").trim();
       const decision = args.decision === "dismiss" ? "dismiss" : "approve";
+      const approveActorEmail =
+        ctx?.transport === "http" && ctx.viewer
+          ? ctx.viewer.isAdmin && typeof args.actor === "string" && args.actor.trim()
+            ? args.actor.trim()
+            : ctx.viewer.email
+          : `${process.env.USER || "local-chat"}@local-mcp`;
       const updated = await decideAndExecuteStagedAction({
         dbPath: synced.dbPath,
         storage,
         actionId,
         decision,
-        actorEmail: `${process.env.USER || "local-chat"}@local-mcp`,
+        actorEmail: approveActorEmail,
         overrideTarget: typeof args.target === "string" ? args.target : undefined,
       });
       syncedCache.delete(`${repoDir}::${config.slug}`);
@@ -2797,6 +3087,7 @@ export async function executeLiftoffMcpTool(
         forceRefresh: true,
         cwd: ctx?.cwd,
         homeDir: ctx?.homeDir,
+        transport: ctx?.transport,
       });
       const dbPath =
         synced.dbPath ??
@@ -2810,15 +3101,20 @@ export async function executeLiftoffMcpTool(
         channelRaw === "slack" || channelRaw === "teams" || channelRaw === "email"
           ? channelRaw
           : "chat";
+      const replyActor =
+        ctx?.transport === "http" && ctx.viewer
+          ? ctx.viewer.isAdmin && typeof args.actor === "string" && args.actor.trim()
+            ? args.actor.trim()
+            : ctx.viewer.email
+          : typeof args.actor === "string" && args.actor.trim()
+            ? args.actor.trim()
+            : `${process.env.USER || "local-chat"}@local-mcp`;
       const out = await executeInboundReply({
         config,
         dbPath,
         storage,
         replyText,
-        actor:
-          typeof args.actor === "string" && args.actor.trim()
-            ? args.actor.trim()
-            : `${process.env.USER || "local-chat"}@local-mcp`,
+        actor: replyActor,
         channel,
         overrideActionTarget: typeof args.target === "string" ? args.target : undefined,
       });
@@ -3299,9 +3595,13 @@ export async function executeLiftoffMcpTool(
           ? args.action_id.trim()
           : undefined;
       const actor =
-        typeof args.actor === "string" && args.actor.trim()
-          ? args.actor.trim()
-          : `${process.env.USER || "local-chat"}@local-mcp`;
+        ctx?.transport === "http" && ctx.viewer
+          ? ctx.viewer.isAdmin && typeof args.actor === "string" && args.actor.trim()
+            ? args.actor.trim()
+            : ctx.viewer.email
+          : typeof args.actor === "string" && args.actor.trim()
+            ? args.actor.trim()
+            : `${process.env.USER || "local-chat"}@local-mcp`;
       const dryRun = Boolean(args.dry_run);
 
       const undoRes = await undoExecutedAction({
@@ -3688,37 +3988,59 @@ export async function executeLiftoffMcpTool(
         });
         return mcpTextResult(res);
       }
+      const isHttpViewer = ctx?.transport === "http" && Boolean(ctx.viewer);
       const entityId = String(args.entity_id ?? "general").trim() || "general";
-      if (typeof args.entity_name === "string" && args.entity_name.trim()) {
-        upsertBrainEntity({
+      if (
+        (typeof args.entity_name === "string" && args.entity_name.trim()) ||
+        act === "upsert_entity"
+      ) {
+        const upserted = upsertBrainEntity({
           dbPath,
           entityId,
           kind: "client",
-          name: args.entity_name.trim(),
+          name:
+            typeof args.entity_name === "string" && args.entity_name.trim()
+              ? args.entity_name.trim()
+              : entityId,
           aclEmails: Array.isArray(args.acl_emails) ? args.acl_emails.map(String) : [],
         });
+        if (act === "upsert_entity") {
+          return mcpTextResult(upserted);
+        }
       }
       if (act === "record_verdict") {
+        const decidedBy =
+          isHttpViewer && !ctx!.viewer!.isAdmin
+            ? ctx!.viewer!.email
+            : String(args.verified_by ?? (isHttpViewer ? ctx!.viewer!.email : "mcp-operator"));
         return mcpTextResult(
           recordBrainVerdict({
             dbPath,
             entityId,
             title: String(args.title ?? "Team Verdict"),
             verdict: String(args.verdict ?? args.claim ?? ""),
-            decidedBy: String(args.verified_by ?? "mcp-operator"),
+            decidedBy,
           }),
         );
       }
-      if (act === "record_fact") {
+      if (act === "record_fact" || act === "add_fact") {
         const rawProv = String(args.provenance ?? "LIVE").toUpperCase();
         const provenance = rawProv === "CANON" || rawProv === "INFERENCE" ? rawProv : "LIVE";
+        const verifiedBy =
+          isHttpViewer && !ctx!.viewer!.isAdmin
+            ? typeof args.verified_by === "string" || provenance === "CANON"
+              ? ctx!.viewer!.email
+              : undefined
+            : typeof args.verified_by === "string"
+              ? args.verified_by
+              : undefined;
         return mcpTextResult(
           recordAtomicFact({
             dbPath,
             entityId,
             provenance,
             claim: String(args.claim ?? ""),
-            verifiedBy: typeof args.verified_by === "string" ? args.verified_by : undefined,
+            verifiedBy,
             sourceRef: "mcp",
           }),
         );
@@ -3728,7 +4050,8 @@ export async function executeLiftoffMcpTool(
           dbPath,
           query: String(args.query ?? ""),
           entityId: typeof args.entity_id === "string" ? args.entity_id : undefined,
-          isAdmin: true,
+          viewerEmail: isHttpViewer ? ctx!.viewer!.email : undefined,
+          isAdmin: isHttpViewer ? ctx!.viewer!.isAdmin : true,
         }),
       );
     }

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -276,7 +276,73 @@ export function buildProfileAwareEnv(
   return env;
 }
 
-function runCommandWithStdin(
+export const DEFAULT_MAX_STDOUT_BYTES = 8 * 1024 * 1024;
+export const DEFAULT_MAX_STDERR_BYTES = 1 * 1024 * 1024;
+
+const activeChildProcesses = new Set<ChildProcess>();
+
+export function registerActiveChildProcess(child: ChildProcess): () => void {
+  activeChildProcesses.add(child);
+  return () => {
+    activeChildProcesses.delete(child);
+  };
+}
+
+/**
+ * Terminates a spawned child process and its entire process group on POSIX (`-pid`)
+ * and Windows (`taskkill /T /F /PID`) so grandchildren cannot linger or hold pipes open.
+ */
+export function terminateChildProcessTree(
+  child: ChildProcess,
+  signal: NodeJS.Signals = "SIGTERM",
+): void {
+  if (process.platform === "win32") {
+    if (signal === "SIGKILL" && child.pid) {
+      try {
+        const killer = spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], {
+          stdio: "ignore",
+          windowsHide: true,
+        });
+        killer.on("error", () => {});
+        killer.unref();
+        return;
+      } catch {
+        // Fall back to direct child.kill below
+      }
+    }
+    try {
+      child.kill(signal);
+    } catch {
+      // Child already exited
+    }
+    return;
+  }
+
+  if (child.pid) {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch {
+      // Fall back to direct child.kill if not process-group leader or already exited
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {
+    // Child already exited
+  }
+}
+
+/**
+ * Terminates all active child process trees tracked by the executor.
+ */
+export function killAllActiveChildProcesses(signal: NodeJS.Signals = "SIGTERM"): void {
+  for (const child of [...activeChildProcesses]) {
+    terminateChildProcessTree(child, signal);
+  }
+}
+
+export function runCommandWithStdin(
   command: string,
   args: string[],
   options: {
@@ -284,10 +350,17 @@ function runCommandWithStdin(
     stdinText?: string;
     timeoutMs: number;
     env?: NodeJS.ProcessEnv;
+    cli?: CliProvider;
+    accountProfile?: string;
+    maxStdoutBytes?: number;
+    maxStderrBytes?: number;
   },
 ): Promise<SpawnResult> {
   const effectiveEnv = options.env ?? buildSubscriptionSafeEnv();
   const sandboxCtx = sandboxExecutionStore.getStore();
+  const resolvedCli: CliProvider = options.cli ?? sandboxCtx?.cli ?? (command as CliProvider);
+  const maxStdoutBytes = options.maxStdoutBytes ?? DEFAULT_MAX_STDOUT_BYTES;
+  const maxStderrBytes = options.maxStderrBytes ?? DEFAULT_MAX_STDERR_BYTES;
   let spawnCmd = command;
   let spawnArgs = args;
   let spawnEnv = effectiveEnv;
@@ -316,46 +389,164 @@ function runCommandWithStdin(
       cwd: options.cwd,
       env: spawnEnv,
       stdio: ["pipe", "pipe", "pipe"],
+      detached: process.platform !== "win32",
       windowsVerbatimArguments: winSpec.windowsVerbatimArguments,
     });
+    const unregisterChild = registerActiveChildProcess(child);
 
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
     let timedOut = false;
+    let outputLimitExceeded = false;
+    let settled = false;
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    let forceSettleTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const clearTimers = (): void => {
+      clearTimeout(timer);
+      if (graceTimer) {
+        clearTimeout(graceTimer);
+        graceTimer = undefined;
+      }
+      if (forceSettleTimer) {
+        clearTimeout(forceSettleTimer);
+        forceSettleTimer = undefined;
+      }
+    };
+
+    const destroyStreams = (): void => {
+      try {
+        child.stdout?.destroy();
+      } catch {
+        // ignore stream teardown race
+      }
+      try {
+        child.stderr?.destroy();
+      } catch {
+        // ignore stream teardown race
+      }
+      try {
+        child.stdin?.destroy();
+      } catch {
+        // ignore stream teardown race
+      }
+    };
+
+    const settleResolve = (res: SpawnResult): void => {
+      if (settled) return;
+      settled = true;
+      unregisterChild();
+      clearTimers();
+      resolve(res);
+    };
+
+    const settleReject = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      unregisterChild();
+      clearTimers();
+      reject(err);
+    };
+
+    child.stdout.on("error", () => {});
+    child.stderr.on("error", () => {});
+    child.stdin.on("error", () => {});
 
     const timer = setTimeout(() => {
+      if (settled) return;
       timedOut = true;
-      child.kill("SIGTERM");
-      setTimeout(() => child.kill("SIGKILL"), 3_000).unref();
+      terminateChildProcessTree(child, "SIGTERM");
+      graceTimer = setTimeout(() => {
+        if (settled) return;
+        terminateChildProcessTree(child, "SIGKILL");
+        destroyStreams();
+        forceSettleTimer = setTimeout(() => {
+          settleReject(new Error(`"${command}" timed out after ${options.timeoutMs}ms`));
+        }, 500);
+      }, 3_000);
     }, options.timeoutMs);
 
-    child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    child.stdout.on("data", (chunk: Buffer) => {
+      if (settled || outputLimitExceeded) return;
+      stdoutBytes += chunk.byteLength;
+      if (stdoutBytes > maxStdoutBytes) {
+        outputLimitExceeded = true;
+        const partialTail = Buffer.concat(stdoutChunks).toString("utf8").slice(-32_768);
+        const stderrTail = Buffer.concat(stderrChunks).toString("utf8");
+        const limitLabel =
+          maxStdoutBytes === DEFAULT_MAX_STDOUT_BYTES
+            ? "8 MB"
+            : `${Math.round((maxStdoutBytes / (1024 * 1024)) * 100) / 100} MB`;
+        terminateChildProcessTree(child, "SIGKILL");
+        settleReject(
+          new CliExecutionError({
+            message: `CLI output exceeded ${limitLabel} safety limit`,
+            cli: resolvedCli,
+            accountProfile: options.accountProfile,
+            exitCode: 137,
+            partialStdout: partialTail,
+            stderr: stderrTail,
+          }),
+        );
+        destroyStreams();
+        return;
+      }
+      stdoutChunks.push(chunk);
+    });
+
+    child.stderr.on("data", (chunk: Buffer) => {
+      if (settled) return;
+      if (chunk.byteLength >= maxStderrBytes) {
+        stderrChunks.length = 0;
+        const tail = chunk.subarray(chunk.byteLength - maxStderrBytes);
+        stderrChunks.push(tail);
+        stderrBytes = tail.byteLength;
+        return;
+      }
+      stderrChunks.push(chunk);
+      stderrBytes += chunk.byteLength;
+      while (stderrBytes > maxStderrBytes && stderrChunks.length > 0) {
+        const head = stderrChunks[0]!;
+        const overflow = stderrBytes - maxStderrBytes;
+        if (head.byteLength <= overflow) {
+          stderrChunks.shift();
+          stderrBytes -= head.byteLength;
+        } else {
+          stderrChunks[0] = head.subarray(overflow);
+          stderrBytes -= overflow;
+        }
+      }
+    });
 
     child.on("error", (err) => {
-      clearTimeout(timer);
-      reject(new Error(`Failed spawning "${command}": ${err.message}`));
+      settleReject(new Error(`Failed spawning "${command}": ${err.message}`));
     });
 
     child.on("close", (code) => {
-      clearTimeout(timer);
+      if (settled) return;
       const stdout = Buffer.concat(stdoutChunks).toString("utf8");
       const stderr = Buffer.concat(stderrChunks).toString("utf8");
       if (timedOut) {
-        reject(new Error(`"${command}" timed out after ${options.timeoutMs}ms`));
+        settleReject(new Error(`"${command}" timed out after ${options.timeoutMs}ms`));
         return;
       }
-      resolve({
+      settleResolve({
         exitCode: code ?? 1,
         stdout,
         stderr,
       });
     });
 
-    if (options.stdinText !== undefined) {
-      child.stdin.write(options.stdinText, "utf8");
+    try {
+      if (options.stdinText !== undefined) {
+        child.stdin.write(options.stdinText, "utf8");
+      }
+      child.stdin.end();
+    } catch {
+      // Early child exit before stdin flush is handled by stdin error listener and close event
     }
-    child.stdin.end();
   });
 }
 

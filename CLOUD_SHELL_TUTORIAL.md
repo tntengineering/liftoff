@@ -14,49 +14,53 @@ Select your Google Cloud project if prompted:
 
 <walkthrough-project-setup billing="true"></walkthrough-project-setup>
 
-Click the **Copy to Cloud Shell** button on the command below and press **Enter**. This provisions an Always-Free `e2-micro` VM (`$0.00/mo` within Google Cloud Free Tier limits) with **Autopilot Mode** enabled automatically (including token-saver compression, human approval staging, and `22:00-07:00` quiet hours):
+Click the **Copy to Cloud Shell** button on the command below and press **Enter**. This enables **Autopilot Mode** (including token-saver compression, human approval staging, and `22:00-07:00` quiet hours) and provisions an Always-Free `e2-micro` VM (`$0.00/mo` within Google Cloud Free Tier limits):
 
 ```bash
-npm run agent:init && npm run agent:deploy -- --provider gcp --autopilot
+npx --yes @tntgrowth/liftoff@latest autopilot enable && npx --yes @tntgrowth/liftoff@latest deploy -c gcp
 ```
 
 When it finishes, your terminal prints your live HTTPS agent address (`https://<vm-host>/mcp`). Keep that link handy for Step 3.
 
-## Step 2: Connect Slack, Google Ads, or Canva with 1-Click Browser OAuth
+## Step 2: Connect Slack, Google Ads, or Workspace MCPs
 
-Connect the apps you want your agent to watch or report to. You do **not** need to create OAuth Client IDs or copy raw API secrets. Your sign-in tokens are stored encrypted with `0600` permissions on your VM and are never exposed in chat transcripts.
+Connect the apps you want your agent to watch or report to. Your sign-in tokens are stored encrypted with `0600` permissions on your VM and are never exposed in chat transcripts.
 
 Pick the app you want to connect and click **Copy to Cloud Shell**:
 
 ### Connect Slack (Digests and Approvals)
 
 ```bash
-npm run agent:connect -- slack
+npx --yes @tntgrowth/liftoff@latest connect slack
 ```
 
 ### Connect Google Ads (Spend Pacing and CPA Guard)
 
 ```bash
-npm run agent:connect -- google-ads
+npx --yes @tntgrowth/liftoff@latest connect google-ads --mcp
 ```
 
-### Connect Canva (Zero-Config OAuth 2.1 MCP)
+### Connect Notion or Linear (Workspace MCP)
 
 ```bash
-npm run agent:mcp-install -- canva
+npx --yes @tntgrowth/liftoff@latest connect notion --mcp
 ```
 
-Click the sign-in link shown in Cloud Shell, approve access in your browser, and return here when it says **Connected**.
-
-## Step 3: Add Your `/mcp` Link to `claude.ai` or ChatGPT and Close Cloud Shell
+## Step 3: Add Your `/mcp` Link to `claude.ai`, ChatGPT, or Local Coding Agents
 
 Print your live remote MCP connector address if you have not copied it yet:
 
 ```bash
-npm run agent:cloud -- status
+npx --yes @tntgrowth/liftoff@latest status
 ```
 
-Now connect your agent to `claude.ai` (or ChatGPT):
+To auto-register your cloud agent in local coding tools (Claude Code, Codex CLI, Gemini CLI):
+
+```bash
+npx --yes @tntgrowth/liftoff@latest install-mcp --url https://<vm-host>/mcp
+```
+
+Or connect your agent directly inside `claude.ai` or ChatGPT:
 
 1. Open **claude.ai -> Settings -> Connectors** (or **ChatGPT -> Settings -> Connectors**).
 2. Click **Add custom connector** and paste your `https://<vm-host>/mcp` URL.

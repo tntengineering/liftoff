@@ -3,7 +3,6 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
-import { DatabaseSync } from "node:sqlite";
 import { URL } from "node:url";
 import {
   assertReadOnlySqlQuery,
@@ -12,7 +11,7 @@ import {
   loadConnectorsConfig,
 } from "../agent/connectors.ts";
 import { parseEnvFileContent } from "../config.ts";
-import { AgentDatabase, type StagedActionRecord } from "../storage/db.ts";
+import { AgentDatabase, openReadOnlySqlite, type StagedActionRecord } from "../storage/db.ts";
 import { scrubJsonValue, scrubSecrets } from "./redact.ts";
 import { inspectVaultStatus, withScopedVaultSecrets } from "./vault.ts";
 
@@ -549,7 +548,7 @@ export function explainReadOnlySqlSafety(opts: {
   }
 
   if (opts.engine === "sqlite") {
-    const roDb = new DatabaseSync(opts.connectionUrlOrPath, { readOnly: true });
+    const roDb = openReadOnlySqlite(opts.connectionUrlOrPath);
     try {
       const planRows = roDb.prepare(`EXPLAIN QUERY PLAN ${safeQuery}`).all() as Array<
         Record<string, unknown>

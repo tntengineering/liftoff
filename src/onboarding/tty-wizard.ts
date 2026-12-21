@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { CURATED_BLUEPRINTS } from "./blueprints.ts";
@@ -373,7 +374,7 @@ export async function collectInteractiveWizardAnswers(opts: {
   detectGcpProject?: () => string | undefined;
 }): Promise<WizardExecutionPlan> {
   const cwd = opts.cwd ?? process.cwd();
-  const homeDir = opts.homeDir ?? process.env.HOME ?? cwd;
+  const homeDir = opts.homeDir ?? os.homedir();
   const hasExistingProject = fs.existsSync(path.join(cwd, "agent.config.env"));
 
   const goal = await opts.driver.select<WizardGoalId>("What would you like to launch?", [

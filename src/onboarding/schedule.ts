@@ -80,7 +80,7 @@ function parseClockTime(raw: string): { hh: string; mm: string; display: string 
 }
 
 function looksLikeRawOnCalendar(input: string): boolean {
-  return /\*-\*-\*|\.\.\w{3}\s|\d{2}:\d{2}:\d{2}/.test(input);
+  return /\*-\*-(?:\*|\d{1,2})|\b\d{4}-\d{2}-\d{2}\b|\.\.\w{3}\s|\d{2}:\d{2}:\d{2}/.test(input);
 }
 
 export function parseHumanSchedule(
@@ -311,9 +311,44 @@ function matchesClockUnit(spec: string, value: number): boolean {
   return false;
 }
 
+const warnedInvalidTimezones = new Set<string>();
+
+/**
+ * Validates whether `tz` is a recognized IANA timezone identifier in Node's ICU database.
+ */
+export function isValidIanaTimezone(tz: string): boolean {
+  const trimmed = tz.trim();
+  if (!trimmed) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: trimmed });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function matchesDateClause(
+  dateClause: string | undefined,
+  year: number,
+  month: number,
+  day: number,
+): boolean {
+  if (!dateClause || dateClause === "*-*-*") return true;
+  const parts = dateClause.split("-");
+  if (parts.length !== 3) return false;
+  const [yearSpec, monthSpec, domSpec] = parts;
+  if (!yearSpec || !monthSpec || !domSpec) return false;
+  return (
+    matchesClockUnit(yearSpec, year) &&
+    matchesClockUnit(monthSpec, month) &&
+    matchesClockUnit(domSpec, day)
+  );
+}
+
 /**
  * Evaluates whether a systemd `OnCalendar` expression (as produced by `parseHumanSchedule`)
- * is due at `now`, returning a minute-granular `slotKey` so `liftoff daemon` runs at most once per slot.
+ * is due at `now`, returning a DST-safe minute-granular `slotKey` so `liftoff daemon` runs
+ * at most once per slot even across repeated fall-back hours.
  */
 export function shouldRunScheduledTick(
   onCalendar: string,
@@ -336,27 +371,45 @@ export function shouldRunScheduledTick(
   // Possible forms:
   // 1) "*-*-* 07:07:00 America/New_York"
   // 2) "Mon..Fri *-*-* 08:00:00 America/New_York"
+  // 3) "*-*-01 09:00:00 UTC" or "2026-12-25 09:00:00 America/New_York"
   let dayClause: string | undefined;
+  let dateClause = "*-*-*";
   let timeClause = "07:07:00";
   let tz = "UTC";
 
-  const dateIdx = tokens.findIndex((t) => t.includes("-"));
+  let dateIdx = tokens.findIndex((t) => /^[\d*,./]+-[\d*,./]+-[\d*,./]+$/.test(t));
+  if (dateIdx < 0) {
+    dateIdx = tokens.findIndex((t) => t.includes("-") && !t.includes("/"));
+  }
   if (dateIdx >= 0) {
     if (dateIdx > 0) dayClause = tokens[0];
+    dateClause = tokens[dateIdx] ?? "*-*-*";
     timeClause = tokens[dateIdx + 1] ?? "07:07:00";
     tz = tokens[dateIdx + 2] || "UTC";
   }
 
-  let partsMap: Record<string, string> = {};
+  let effectiveTz = tz;
+  if (!isValidIanaTimezone(tz)) {
+    if (!warnedInvalidTimezones.has(tz)) {
+      warnedInvalidTimezones.add(tz);
+      console.warn(
+        `[schedule] Invalid IANA timezone "${tz}" in OnCalendar "${onCalendar}"; falling back to UTC.`,
+      );
+    }
+    effectiveTz = "UTC";
+  }
+
+  const partsMap: Record<string, string> = {};
   try {
     const dtf = new Intl.DateTimeFormat("en-US", {
-      timeZone: tz,
+      timeZone: effectiveTz,
       weekday: "short",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
+      timeZoneName: "shortOffset",
       hour12: false,
     });
     for (const p of dtf.formatToParts(now)) {
@@ -371,6 +424,7 @@ export function shouldRunScheduledTick(
       day: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
+      timeZoneName: "shortOffset",
       hour12: false,
     });
     for (const p of dtfUtc.formatToParts(now)) {
@@ -378,12 +432,20 @@ export function shouldRunScheduledTick(
     }
   }
 
+  const rawYear = Number.parseInt(partsMap.year ?? "1970", 10);
+  const rawMonth = Number.parseInt(partsMap.month ?? "1", 10);
+  const rawDay = Number.parseInt(partsMap.day ?? "1", 10);
   const rawHour = Number.parseInt(partsMap.hour ?? "0", 10) % 24;
   const rawMinute = Number.parseInt(partsMap.minute ?? "0", 10);
   const weekday = partsMap.weekday ?? "Mon";
-  const slotKey = `${partsMap.year}-${partsMap.month}-${partsMap.day}T${String(rawHour).padStart(2, "0")}:${String(rawMinute).padStart(2, "0")}`;
+  const shortOffset = partsMap.timeZoneName ?? "GMT";
+  const slotKey = `${partsMap.year}-${partsMap.month}-${partsMap.day}T${String(rawHour).padStart(2, "0")}:${String(rawMinute).padStart(2, "0")}[${shortOffset}]`;
 
   if (slotKey === lastFiredSlotKey) {
+    return { due: false, slotKey };
+  }
+
+  if (!matchesDateClause(dateClause, rawYear, rawMonth, rawDay)) {
     return { due: false, slotKey };
   }
 

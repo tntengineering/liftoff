@@ -29,6 +29,7 @@ import {
   type RunRecord,
   sha256Hex,
   syncDatabaseFromStorage,
+  withSingleWriterLock,
 } from "../storage/db.ts";
 import { syncSnapshotToExternalDb } from "../storage/external-db.ts";
 import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
@@ -121,6 +122,8 @@ export interface PipelineRunResult {
   resumedFromCheckpoint?: boolean;
 }
 
+const MAX_RESCUED_PARTIAL_OUTPUT_CHARS = 32_768;
+
 export function generateRunId(now = new Date()): string {
   return now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
 }
@@ -155,9 +158,22 @@ export async function runAgentPipeline(opts: {
   dryRun?: boolean;
   force?: boolean;
   runId?: string;
+  acquireProcessLock?: boolean;
 }): Promise<PipelineRunResult> {
   const { config, dryRun = false, force = false } = opts;
   assertNotInEmergencyLockdown("autonomous pipeline run");
+  if (opts.acquireProcessLock !== false) {
+    const locked = await withSingleWriterLock(config.dataDir, () =>
+      runAgentPipeline({ ...opts, acquireProcessLock: false }),
+    );
+    if (!locked.executed || !locked.result) {
+      const holderPid = locked.holder?.pid ?? "unknown";
+      throw new Error(
+        `Another LiftOff writer process (PID ${holderPid}) is already active in ${config.dataDir}`,
+      );
+    }
+    return locked.result;
+  }
   const baseExecutor = opts.executor ?? new ProcessSubscriptionCliExecutor();
   const effectiveFallbacks = config.quotaPolicy === "automatic" ? config.fallbackTargets : [];
   const failoverExec =
@@ -801,6 +817,7 @@ export async function runAgentPipeline(opts: {
             storage,
             runId,
             syncInfo.remoteVersion,
+            { skipRedundantPreScan: true },
           );
           publishedDbVersion = pub.uploadedVersion;
           await storage.putObject(STORAGE_KEYS.latestHtml, reportHtml, {
@@ -874,7 +891,9 @@ export async function runAgentPipeline(opts: {
       if (!dryRun && isFailoverEligibleError(innerErr)) {
         try {
           const partialStdout =
-            innerErr instanceof CliExecutionError ? innerErr.partialStdout : "";
+            innerErr instanceof CliExecutionError
+              ? innerErr.partialStdout.slice(-MAX_RESCUED_PARTIAL_OUTPUT_CHARS)
+              : "";
           await saveContinuationCheckpoint({
             db,
             storage,
@@ -920,7 +939,9 @@ export async function runAgentPipeline(opts: {
                 cachedStepsCount: 0,
                 modifiedWorkspaceFiles: snapshotWorkspaceFiles(config.workspaceDir, startedAtMs),
                 rescuedPartialOutput:
-                  err instanceof CliExecutionError ? err.partialStdout : "",
+                  err instanceof CliExecutionError
+                    ? err.partialStdout.slice(-MAX_RESCUED_PARTIAL_OUTPUT_CHARS)
+                    : "",
               },
             });
           }

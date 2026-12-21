@@ -20,8 +20,10 @@ import { upsertAgentConfigEntries } from "../storage/persistence.ts";
 import { saveWizardSettings, slugifyAgentName } from "./cloud-ops.ts";
 import { estimateAgentInfraCost } from "./cost.ts";
 import { BillingFailsafeBlockedError, normalizeCloudDeployTarget } from "./deployer.ts";
+import { registerAgentDirectory } from "./fleet.ts";
 import { evaluateFreeTierFailsafe } from "./free-tier-guard.ts";
 import { applyStarterRecipe, STARTER_RECIPES } from "./recipes.ts";
+import { scaffoldAgentProject } from "./scaffolder.ts";
 
 export { BillingFailsafeBlockedError } from "./deployer.ts";
 
@@ -865,6 +867,14 @@ export async function importShareableBlueprint(
     throw new Error(`Blueprint "${blueprint.id}" has no primary agent specification.`);
   }
 
+  if (!fs.existsSync(path.join(targetDir, "deploy", "provision-gcp.sh"))) {
+    scaffoldAgentProject(targetDir, {
+      initEnvFiles: false,
+      overwriteExisting: false,
+      registerFleet: false,
+    });
+  }
+
   const matchingRecipe = STARTER_RECIPES.find((r) => r.id === primaryAgent.recipeId);
   if (matchingRecipe) {
     applyStarterRecipe(targetDir, matchingRecipe.id, {
@@ -908,6 +918,17 @@ export async function importShareableBlueprint(
     configOverrides.AGENT_QUIET_HOURS_END = String(blueprint.quietHours.endHour);
   }
   upsertAgentConfigEntries(targetDir, configOverrides);
+
+  if (
+    !process.env.NODE_TEST_CONTEXT ||
+    Boolean(process.env.LIFTOFF_REGISTRY_PATH?.trim() || process.env.LIFTOFF_HOME_DIR?.trim())
+  ) {
+    try {
+      registerAgentDirectory(targetDir);
+    } catch {
+      // Non-fatal if home directory is read-only
+    }
+  }
 
   if (blueprint.artifactHtml?.trim()) {
     saveCustomArtifact(targetDir, {

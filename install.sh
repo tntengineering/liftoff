@@ -30,6 +30,49 @@ if command -v npm >/dev/null 2>&1; then
   rm -rf "${TMP_PACK_DIR}"
 fi
 
+# Direct npm registry tarball fallback when `npm` is not installed (Python/Go/Rust-only hosts)
+if [[ "${INSTALLED_FROM_NPM}" != "yes" ]] && command -v curl >/dev/null 2>&1; then
+  if [[ "${NPM_PKG}" == @* ]]; then
+    PKG_REST="${NPM_PKG#@}"
+    if [[ "${PKG_REST}" == *@* ]]; then
+      REG_PKG_NAME="@${PKG_REST%@*}"
+      REG_PKG_TAG="${PKG_REST##*@}"
+    else
+      REG_PKG_NAME="@${PKG_REST}"
+      REG_PKG_TAG="latest"
+    fi
+  else
+    if [[ "${NPM_PKG}" == *@* ]]; then
+      REG_PKG_NAME="${NPM_PKG%@*}"
+      REG_PKG_TAG="${NPM_PKG##*@}"
+    else
+      REG_PKG_NAME="${NPM_PKG}"
+      REG_PKG_TAG="latest"
+    fi
+  fi
+  REGISTRY_META_URL="${LIFTOFF_NPM_REGISTRY_URL:-https://registry.npmjs.org/${REG_PKG_NAME}/${REG_PKG_TAG}}"
+  META_JSON="$(curl -fsSL "${REGISTRY_META_URL}" 2>/dev/null || true)"
+  if [[ -n "${META_JSON}" ]]; then
+    TARBALL_URL=""
+    if command -v python3 >/dev/null 2>&1; then
+      TARBALL_URL="$(printf '%s' "${META_JSON}" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("dist", {}).get("tarball", ""))' 2>/dev/null || true)"
+    fi
+    if [[ -z "${TARBALL_URL}" ]]; then
+      TARBALL_URL="$(printf '%s' "${META_JSON}" | sed -n 's/.*"tarball"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    fi
+    if [[ "${TARBALL_URL}" == https://* ]]; then
+      TMP_TAR_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t liftoff-tar)"
+      if curl -fsSL "${TARBALL_URL}" -o "${TMP_TAR_DIR}/package.tgz" 2>/dev/null; then
+        rm -rf "${INSTALL_HOME}"
+        mkdir -p "${INSTALL_HOME}"
+        tar -xzf "${TMP_TAR_DIR}/package.tgz" --strip-components=1 -C "${INSTALL_HOME}"
+        INSTALLED_FROM_NPM="yes"
+      fi
+      rm -rf "${TMP_TAR_DIR}"
+    fi
+  fi
+fi
+
 if [[ "${INSTALLED_FROM_NPM}" != "yes" ]]; then
   if [[ -d "${INSTALL_HOME}/.git" ]]; then
     git -C "${INSTALL_HOME}" pull --ff-only --quiet || true
@@ -52,6 +95,13 @@ if command -v node >/dev/null 2>&1; then
 fi
 
 if [[ "${NODE_OK}" == "yes" ]]; then
+  if [[ -f "${INSTALL_HOME}/bin/liftoff.mjs" && -f "${INSTALL_HOME}/dist/cli.js" ]]; then
+    if [[ -n "${AGENT_NAME}" ]]; then
+      exec node "${INSTALL_HOME}/bin/liftoff.mjs" bootstrap "${AGENT_NAME}"
+    else
+      exec node "${INSTALL_HOME}/bin/liftoff.mjs" install-skills
+    fi
+  fi
   ENTRY="${INSTALL_HOME}/bin/liftoff.mjs"
   if [[ ! -f "${ENTRY}" ]]; then
     ENTRY="${INSTALL_HOME}/src/cli.ts"
