@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { parseEnvFileContent } from "../src/config.ts";
+import { resolveHarnessOpenModelEnv } from "../src/cli-runner/executor.ts";
 import {
   BillingFailsafeBlockedError,
   configureStandaloneAgentSettings,
@@ -11,6 +12,7 @@ import {
 } from "../src/onboarding/deployer.ts";
 import { resolveOpenModelSpec } from "../src/onboarding/open-models.ts";
 import { parseHumanSchedule, shouldRunScheduledTick } from "../src/onboarding/schedule.ts";
+import { parseVmToolpacks } from "../src/onboarding/vm-capabilities.ts";
 
 describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
   it("resolves glm4:9b and open-weight shortcuts with accurate 8 GB VM sizing", () => {
@@ -179,5 +181,149 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
     } finally {
       fs.rmSync(tmpRepo, { recursive: true, force: true });
     }
+  });
+
+  it("composes any agent harness, self-hosted open-weight brain, and modular VM CLI toolpacks", () => {
+    assert.deepEqual(parseVmToolpacks("gh, rg, py, k8s, psql, glab"), [
+      "github",
+      "devtools",
+      "python",
+      "kubernetes",
+      "database",
+      "gitlab",
+    ]);
+    assert.deepEqual(parseVmToolpacks("none"), []);
+    assert.throws(() => parseVmToolpacks("made-up-toolpack"), /Unknown VM toolpack/);
+
+    const tmpRepo2 = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-composable-vm2-"));
+    try {
+      fs.copyFileSync(
+        path.join(process.cwd(), "agent.config.env.example"),
+        path.join(tmpRepo2, "agent.config.env.example"),
+      );
+
+      const cfg = configureStandaloneAgentSettings({
+        repoDir: tmpRepo2,
+        harness: "opencode",
+        model: "qwen2.5-coder:7b",
+        toolpacks: "gh,devtools",
+        alwaysOn: true,
+        noSources: true,
+        noAlerts: true,
+      });
+      assert.equal(cfg.cli, "opencode");
+      assert.equal(cfg.model, "ollama/qwen2.5-coder:7b");
+      assert.equal(cfg.openModelId, "qwen2.5-coder:7b");
+      assert.equal(cfg.recommendedHostRamMb, 8192);
+      assert.deepEqual(cfg.toolpacks, ["github", "devtools"]);
+
+      const envMap = parseEnvFileContent(
+        fs.readFileSync(path.join(tmpRepo2, "agent.config.env"), "utf8"),
+      );
+      assert.equal(envMap.AGENT_CLI, "opencode");
+      assert.equal(envMap.AGENT_MODEL, "ollama/qwen2.5-coder:7b");
+      assert.equal(envMap.AGENT_OPEN_MODEL, "qwen2.5-coder:7b");
+      assert.equal(envMap.OLLAMA_HOST, "http://127.0.0.1:11434");
+      assert.equal(envMap.AGENT_VM_TOOLPACKS, "github,devtools");
+
+      assert.throws(
+        () =>
+          runUnifiedCloudDeploy({
+            repoDir: tmpRepo2,
+            cloudRaw: "gcp",
+            harness: "opencode",
+            model: "qwen2.5-coder:7b",
+            toolpacks: "github,devtools",
+            alwaysOn: true,
+            noSources: true,
+            noAlerts: true,
+            dryRun: true,
+          }),
+        BillingFailsafeBlockedError,
+      );
+
+      const gcpPlan = runUnifiedCloudDeploy({
+        repoDir: tmpRepo2,
+        cloudRaw: "gcp",
+        harness: "opencode",
+        model: "qwen2.5-coder:7b",
+        toolpacks: "github,devtools",
+        allowPaid: true,
+        alwaysOn: true,
+        noSources: true,
+        noAlerts: true,
+        dryRun: true,
+      });
+      assert.equal(gcpPlan.cliConfigured, "opencode");
+      assert.equal(gcpPlan.openModelInstalled, "qwen2.5-coder:7b");
+      assert.deepEqual(gcpPlan.toolpacksConfigured, ["github", "devtools"]);
+      assert.equal(gcpPlan.failsafe.configuredRamMb, 8192);
+      assert.match(gcpPlan.failsafe.tierSummary, /e2-standard-2/);
+
+      // Hosted subscription model IDs on Claude stay on the $0.00/mo 1 GB GCP VM even with --tools github
+      const hostedClaudePlan = runUnifiedCloudDeploy({
+        repoDir: tmpRepo2,
+        cloudRaw: "gcp",
+        harness: "claude",
+        model: "claude-sonnet-4-6",
+        toolpacks: "github",
+        alwaysOn: true,
+        noSources: true,
+        noAlerts: true,
+        dryRun: true,
+      });
+      assert.equal(hostedClaudePlan.cliConfigured, "claude");
+      assert.equal(hostedClaudePlan.openModelInstalled, undefined);
+      assert.deepEqual(hostedClaudePlan.toolpacksConfigured, ["github"]);
+      assert.equal(hostedClaudePlan.failsafe.startsOnFreeInfra, true);
+      assert.equal(hostedClaudePlan.failsafe.estimatedMonthlyUsd, 0);
+    } finally {
+      fs.rmSync(tmpRepo2, { recursive: true, force: true });
+    }
+
+    // Verify loopback open-model harness environment wiring & secret stripping
+    const claudeLocal = resolveHarnessOpenModelEnv("claude", undefined, "ollama:glm4:9b", {
+      ANTHROPIC_API_KEY: "sk-ant-should-be-stripped",
+      OPENAI_API_KEY: "sk-proj-should-be-stripped",
+      GITHUB_TOKEN: "ghp_example_token",
+      OLLAMA_HOST: "http://127.0.0.1:11434",
+    });
+    assert.equal(claudeLocal.isLocalOpenBrain, true);
+    assert.equal(claudeLocal.effectiveModel, "glm4:9b");
+    assert.equal(claudeLocal.env.ANTHROPIC_API_KEY, undefined);
+    assert.equal(claudeLocal.env.OPENAI_API_KEY, undefined);
+    assert.equal(claudeLocal.env.ANTHROPIC_BASE_URL, "http://127.0.0.1:11434");
+    assert.equal(claudeLocal.env.ANTHROPIC_AUTH_TOKEN, "ollama");
+    assert.equal(claudeLocal.env.GH_TOKEN, "ghp_example_token");
+
+    const hermesLocal = resolveHarnessOpenModelEnv("hermes", undefined, undefined, {
+      AGENT_OPEN_MODEL: "qwen2.5-coder:7b",
+      OLLAMA_HOST: "http://127.0.0.1:11434",
+    });
+    assert.equal(hermesLocal.isLocalOpenBrain, true);
+    assert.equal(hermesLocal.effectiveModel, "qwen2.5-coder:7b");
+    assert.equal(hermesLocal.env.OPENAI_BASE_URL, "http://127.0.0.1:11434/v1");
+    assert.equal(hermesLocal.env.OPENAI_API_KEY, "ollama");
+
+    // Non-loopback OLLAMA_HOST must never auto-inject local brain credentials
+    const remoteRejected = resolveHarnessOpenModelEnv("claude", undefined, undefined, {
+      AGENT_OPEN_MODEL: "glm4:9b",
+      OLLAMA_HOST: "https://remote.example.com",
+    });
+    assert.equal(remoteRejected.isLocalOpenBrain, false);
+    assert.equal(remoteRejected.env.ANTHROPIC_BASE_URL, undefined);
+
+    // Verify first-boot extraction order in deploy/setup-runner-vm.sh
+    const setupScript = fs.readFileSync(
+      path.join(process.cwd(), "deploy", "setup-runner-vm.sh"),
+      "utf8",
+    );
+    const extractIdx = setupScript.indexOf('docker cp "${CID}:/app/."');
+    const capInstallIdx = setupScript.indexOf("install-vm-capabilities.sh");
+    assert.ok(extractIdx > 0 && capInstallIdx > extractIdx, "setup-runner-vm.sh must extract /app before running install-vm-capabilities.sh");
+    assert.ok(
+      fs.existsSync(path.join(process.cwd(), "deploy", "install-vm-capabilities.sh")),
+      "deploy/install-vm-capabilities.sh must exist",
+    );
   });
 });

@@ -126,6 +126,10 @@ import {
   runUnifiedCloudDeploy,
 } from "./onboarding/deployer.ts";
 import {
+  VM_HARNESS_CATALOG,
+  VM_TOOLPACK_CATALOG,
+} from "./onboarding/vm-capabilities.ts";
+import {
   inspectComputerReadiness,
   MissingPrerequisiteGuidedError,
   runGuidedSetupAction,
@@ -267,8 +271,9 @@ Usage:
 Easy Onboarding & Day-2 Commands:
   deploy -c <cloud>     Unified multi-cloud deploy (gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker)
                         Starts on $0.00/mo free infra; pauses & alerts before any paid host unless --allow-paid is passed.
-                        Pass --model <tag> (e.g. glm4:9b, qwen3:0.6b), --cli <provider>, --always-on, --no-sources, --no-alerts.
-  set-agent <cli|model> Configure primary AI CLI or open-weight VM model, schedule (--schedule / --always-on), --no-sources, --no-alerts
+                        Pass --model <tag> (e.g. glm4:9b, qwen2.5-coder:7b), --harness <cli>, --tools <packs>, --always-on, --no-sources, --no-alerts.
+  set-agent <cli|model> Configure primary AI harness/CLI, open-weight VM model, --tools <packs>, schedule (--always-on), --no-sources, --no-alerts
+  toolpacks             List modular VM workstation toolpacks (github, gitlab, devtools, python, database, kubernetes, browser) & harnesses
   migrate-host -c <cld> Zero-downtime cloud host migration with AES-256-GCM state bundle & free-tier failsafe (--allow-paid, --dry-run)
   blueprint <subcmd>    Shareable zero-secret agent blueprints (list | export [--out <file>] | import <id-or-url-or-file> [--dir <path>])
   autopilot [enable]    Zero-terminal browser launch URLs, online AI /mcp + /openapi.json guides (claude.ai, ChatGPT, Grok, Muse), & 3-step Autopilot
@@ -824,14 +829,66 @@ async function cmdCloud(
   }
 }
 
+async function handleToolpacksCli(rawArgv: string[]): Promise<void> {
+  const { values } = parseArgs({
+    args: rawArgv,
+    allowPositionals: true,
+    options: {
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "Usage: liftoff toolpacks [--json]",
+        "",
+        "Lists modular VM workstation toolpacks (--tools / --toolpacks) and agent harnesses (--harness / --cli)",
+        "that can be combined freely with any subscription or open-weight model on your cloud VM.",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  if (values.json) {
+    console.log(
+      JSON.stringify(
+        {
+          toolpacks: VM_TOOLPACK_CATALOG,
+          harnesses: VM_HARNESS_CATALOG,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  console.log("=== Modular VM Workstation Toolpacks (--tools / --toolpacks) ===");
+  for (const tp of VM_TOOLPACK_CATALOG) {
+    console.log(
+      `  ${tp.id.padEnd(11)} [${tp.binaries.join(", ")}] : ${tp.summary}`,
+    );
+  }
+  console.log("\n=== Composable Agent Harnesses (--harness / --cli) ===");
+  for (const h of VM_HARNESS_CATALOG) {
+    const brainNote = h.supportsLocalOllamaBrain ? " [supports local Ollama brain]" : "";
+    console.log(`  ${h.id.padEnd(11)} (${h.binary})${brainNote} : ${h.summary}`);
+  }
+}
+
 async function handleSetAgentCli(rawArgv: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args: rawArgv,
     allowPositionals: true,
     options: {
       cli: { type: "string" },
+      harness: { type: "string" },
       agent: { type: "string" },
       model: { type: "string", short: "m" },
+      tools: { type: "string" },
+      toolpacks: { type: "string" },
       schedule: { type: "string" },
       "always-on": { type: "boolean", default: false },
       "no-schedule": { type: "boolean", default: false },
@@ -852,19 +909,22 @@ async function handleSetAgentCli(rawArgv: string[]): Promise<void> {
         "Examples:",
         "  liftoff set-agent glm --always-on --no-sources --no-alerts",
         "  liftoff set-agent glm4:9b --always-on --no-sources --no-alerts",
+        "  liftoff set-agent --harness opencode --model qwen2.5-coder:7b --tools github --always-on --no-sources --no-alerts",
         '  liftoff set-agent claude --schedule "every 15m" --alerts slack',
         "",
         "Options:",
-        "      --cli <provider>    AI CLI provider (claude | codex | gemini | glm | kimi | grok | muse | copilot | hermes | ollama)",
-        "  -m, --model <tag>       Open-weight Ollama tag (glm4:9b | qwen2.5-coder:7b | deepseek-r1:7b | hermes3:8b | gemma3:4b | qwen3:0.6b)",
-        '      --schedule <expr>   Plain-English schedule or "always-on" / "none"',
-        "      --always-on         Keep VM and model daemon running 24/7 with no recurring cron poll",
-        "      --no-schedule       Alias for --always-on",
-        "      --no-sources        Start with zero inbound connectors and disable sample signals (add sources later)",
-        "      --no-alerts         Disable all outbound Slack/Teams/Email/Webhook alerts",
-        "      --alerts <dest>     Alert destination (none | slack | teams | email | webhook)",
-        "      --dry-run           Preview resolved configuration without writing files",
-        "      --json              Emit structured JSON output",
+        "      --cli, --harness <id> Agent harness / CLI (claude | codex | gemini | opencode | hermes | qwen | pi | glm | kimi | grok | muse | copilot | ollama)",
+        "  -m, --model <tag>         Open-weight Ollama/GGUF tag (glm4:9b | qwen2.5-coder:7b | deepseek-r1:7b | phi4:14b | qwen3:0.6b)",
+        "      --tools <packs>       Comma-separated VM toolpacks (github, gitlab, devtools, python, database, kubernetes, browser)",
+        "      --toolpacks <packs>   Alias for --tools",
+        '      --schedule <expr>     Plain-English schedule or "always-on" / "none"',
+        "      --always-on           Keep VM and model daemon running 24/7 with no recurring cron poll",
+        "      --no-schedule         Alias for --always-on",
+        "      --no-sources          Start with zero inbound connectors and disable sample signals (add sources later)",
+        "      --no-alerts           Disable all outbound Slack/Teams/Email/Webhook alerts",
+        "      --alerts <dest>       Alert destination (none | slack | teams | email | webhook)",
+        "      --dry-run             Preview resolved configuration without writing files",
+        "      --json                Emit structured JSON output",
       ].join("\n"),
     );
     return;
@@ -874,7 +934,9 @@ async function handleSetAgentCli(rawArgv: string[]): Promise<void> {
     repoDir: process.cwd(),
     agentOrModel: positionals[1] ?? values.agent,
     cli: values.cli,
+    harness: values.harness,
     model: values.model,
+    toolpacks: values.toolpacks ?? values.tools,
     schedule: values.schedule,
     alwaysOn: values["always-on"],
     noSchedule: values["no-schedule"],
@@ -889,11 +951,15 @@ async function handleSetAgentCli(rawArgv: string[]): Promise<void> {
     return;
   }
 
-  const targetDesc = res.openModelId
-    ? `ollama (${res.openModelId}, recommended >= ${res.recommendedHostRamMb ?? 1024} MB VM)`
-    : `${res.cli}${res.model ? ` (${res.model})` : ""}`;
+  const targetDesc =
+    res.openModelId && res.cli === "ollama"
+      ? `ollama (${res.openModelId}, recommended >= ${res.recommendedHostRamMb ?? 1024} MB VM)`
+      : res.openModelId
+        ? `${res.cli} + open-weight ${res.openModelId} (recommended >= ${res.recommendedHostRamMb ?? 1024} MB VM)`
+        : `${res.cli}${res.model ? ` (${res.model})` : ""}`;
+  const toolsDesc = res.toolpacks.length > 0 ? res.toolpacks.join(",") : "none";
   console.log(
-    `[${res.dryRun ? "DRY RUN" : "CONFIGURED"}] Agent=${targetDesc} | Schedule=${res.schedule} (OnCalendar=${res.onCalendar}) | Sources=${res.noSources ? "none (add later)" : "unchanged"} | Alerts=${res.alertChannel}`,
+    `[${res.dryRun ? "DRY RUN" : "CONFIGURED"}] Agent=${targetDesc} | Tools=${toolsDesc} | Schedule=${res.schedule} (OnCalendar=${res.onCalendar}) | Sources=${res.noSources ? "none (add later)" : "unchanged"} | Alerts=${res.alertChannel}`,
   );
 }
 
@@ -905,8 +971,11 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
       cloud: { type: "string", short: "c" },
       provider: { type: "string" },
       cli: { type: "string" },
+      harness: { type: "string" },
       agent: { type: "string" },
       model: { type: "string", short: "m" },
+      tools: { type: "string" },
+      toolpacks: { type: "string" },
       machine: { type: "string" },
       region: { type: "string" },
       schedule: { type: "string" },
@@ -936,9 +1005,11 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
         "",
         "Options:",
         "  -c, --cloud <name>    Cloud provider target (default: gcp)",
-        "      --cli <provider>  Primary AI CLI (claude | codex | gemini | glm | kimi | grok | muse | copilot | hermes | ollama)",
-        "  -m, --model <tag>     Auto-install open-weight Ollama model on VM (e.g. glm4:9b, qwen2.5-coder:7b, qwen3:0.6b)",
-        "      --machine <size>  Optional VM/container tier override (e.g. e2-standard-2, Standard_B2ms, cx32)",
+        "      --cli, --harness <id> Agent harness / CLI (claude | codex | gemini | opencode | hermes | qwen | pi | glm | kimi | grok | muse | copilot | ollama)",
+        "  -m, --model <tag>         Auto-install open-weight Ollama/GGUF model on VM (e.g. glm4:9b, qwen2.5-coder:7b, qwen3:0.6b)",
+        "      --tools <packs>       Modular VM workstation toolpacks (github, gitlab, devtools, python, database, kubernetes, browser)",
+        "      --toolpacks <packs>   Alias for --tools",
+        "      --machine <size>      Optional VM/container tier override (e.g. e2-standard-2, Standard_B2ms, cx32)",
         "      --region <region> Optional region/location override",
         '      --schedule <expr> Schedule expression or "always-on"',
         "      --always-on       Keep VM and model daemon running 24/7 with no recurring cron poll",
@@ -964,7 +1035,9 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
       repoDir: process.cwd(),
       cloudRaw,
       cli: values.cli ?? values.agent,
+      harness: values.harness,
       model: values.model,
+      toolpacks: values.toolpacks ?? values.tools,
       machine: values.machine,
       region: values.region,
       schedule: values.schedule,
@@ -990,6 +1063,9 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
         console.log(
           `Open-weight VM model: ${res.openModelInstalled} (loopback 127.0.0.1:11434, 0 public ports)`,
         );
+      }
+      if (res.toolpacksConfigured && res.toolpacksConfigured.length > 0) {
+        console.log(`VM workstation toolpacks: ${res.toolpacksConfigured.join(", ")}`);
       }
       console.log(`Provisioner: ${res.command}`);
     }
@@ -2104,6 +2180,10 @@ async function main(): Promise<void> {
   }
   if (firstArg === "set-agent" || firstArg === "configure-agent") {
     await handleSetAgentCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "toolpacks" || firstArg === "vm-tools") {
+    await handleToolpacksCli(process.argv.slice(2));
     return;
   }
   if (firstArg === "migrate-host" || firstArg === "migrate") {

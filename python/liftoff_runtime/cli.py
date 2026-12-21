@@ -2063,11 +2063,50 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"[{'LOCKDOWN ENGAGED' if engaged else 'UNLOCKED'}] AGENT_LOCKDOWN={val} ({cfg_path})")
         return 0
 
+    toolpack_alias_map = {
+        "github": "github", "gh": "github", "git-pr": "github", "github-cli": "github", "pr-review": "github",
+        "gitlab": "gitlab", "glab": "gitlab", "gitlab-cli": "gitlab", "mr-review": "gitlab",
+        "devtools": "devtools", "rg": "devtools", "ripgrep": "devtools", "fd": "devtools", "code-tools": "devtools", "search": "devtools",
+        "python": "python", "py": "python", "uv": "python", "pipx": "python", "python3": "python", "data": "python",
+        "database": "database", "db": "database", "sql": "database", "psql": "database", "mysql": "database", "sqlite": "database", "sqlite3": "database",
+        "kubernetes": "kubernetes", "k8s": "kubernetes", "kubectl": "kubernetes", "cluster": "kubernetes",
+        "browser": "browser", "computer-use": "browser", "playwright": "browser", "chromium": "browser", "xvfb": "browser",
+    }
+
+    def normalize_toolpacks_py(raw_val: str) -> list[str]:
+        if not raw_val:
+            return []
+        seen: list[str] = []
+        for tok in raw_val.replace(",", " ").split():
+            clean_tok = tok.strip().lower()
+            if not clean_tok or clean_tok in {"none", "off"}:
+                continue
+            mapped_tp = toolpack_alias_map.get(clean_tok)
+            if not mapped_tp:
+                raise SystemExit(f"Unknown VM toolpack '{clean_tok}'. Supported: github, gitlab, devtools, python, database, kubernetes, browser.")
+            if mapped_tp not in seen:
+                seen.append(mapped_tp)
+        return seen
+
+    if cmd in {"toolpacks", "vm-tools"}:
+        catalog_items = [
+            {"id": "github", "binaries": ["gh", "rg", "diff", "patch"]},
+            {"id": "gitlab", "binaries": ["glab", "rg", "diff", "patch"]},
+            {"id": "devtools", "binaries": ["rg", "fdfind", "patch", "diff", "tree"]},
+            {"id": "python", "binaries": ["python3", "uv"]},
+            {"id": "database", "binaries": ["psql", "mysql", "sqlite3"]},
+            {"id": "kubernetes", "binaries": ["kubectl"]},
+            {"id": "browser", "binaries": ["xvfb-run", "chromium"]},
+        ]
+        print(json.dumps({"runtime": "python", "toolpacks": catalog_items}, indent=2))
+        return 0
+
     if cmd in {"set-agent", "configure-agent"}:
         parser = argparse.ArgumentParser(prog="liftoff set-agent")
         parser.add_argument("agent", nargs="?", default="")
-        parser.add_argument("--cli", default="")
+        parser.add_argument("--cli", "--harness", dest="cli", default="")
         parser.add_argument("-m", "--model", default="")
+        parser.add_argument("--tools", "--toolpacks", dest="tools", default="")
         parser.add_argument("--schedule", default="")
         parser.add_argument("--always-on", action="store_true")
         parser.add_argument("--no-schedule", action="store_true")
@@ -2085,6 +2124,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "glm-4": "glm4:9b",
             "deepseek-r1": "deepseek-r1:7b",
             "qwen-coder": "qwen2.5-coder:7b",
+            "qwen2.5-coder": "qwen2.5-coder:7b",
             "hermes3": "hermes3:8b",
             "gemma3": "gemma3:4b",
             "llama3.2": "llama3.2:3b",
@@ -2094,22 +2134,46 @@ def main(argv: Optional[List[str]] = None) -> int:
             "codestral": "codestral:22b",
             "devstral": "devstral:24b",
         }
-        if raw_agent in open_shortcuts or ":" in raw_agent or "/" in raw_agent or (ns.model and not raw_agent):
+        mod_raw = ns.model.strip()
+        mod_lower = mod_raw.lower()
+        is_open_mod = bool(
+            mod_raw and (
+                mod_lower in open_shortcuts
+                or mod_lower.startswith(("ollama:", "ollama/", "hf.co/", "huggingface.co/"))
+                or ":" in mod_lower
+            )
+        )
+        open_model_id = ""
+        if raw_agent in open_shortcuts or ":" in raw_agent or "/" in raw_agent or (mod_raw and not raw_agent):
             resolved_cli = "ollama"
-            resolved_model = open_shortcuts.get(raw_agent, raw_agent.removeprefix("ollama:") if raw_agent else ns.model.strip())
+            raw_tag = open_shortcuts.get(raw_agent, raw_agent if raw_agent else mod_raw)
+            open_model_id = open_shortcuts.get(raw_tag.lower(), raw_tag.removeprefix("ollama:").removeprefix("ollama/"))
+            resolved_model = open_model_id
         elif raw_agent == "ollama":
             resolved_cli = "ollama"
-            resolved_model = (ns.model or "qwen3:0.6b").strip()
+            raw_tag = mod_raw or "qwen3:0.6b"
+            open_model_id = open_shortcuts.get(raw_tag.lower(), raw_tag.removeprefix("ollama:").removeprefix("ollama/"))
+            resolved_model = open_model_id
         else:
             resolved_cli = raw_agent or "claude"
-            resolved_model = ns.model.strip()
+            if is_open_mod:
+                clean_open = mod_raw.removeprefix("ollama:").removeprefix("ollama/")
+                open_model_id = open_shortcuts.get(clean_open.lower(), clean_open)
+                resolved_model = f"ollama/{open_model_id}" if resolved_cli == "opencode" else open_model_id
+            else:
+                resolved_model = mod_raw
+        resolved_tools = normalize_toolpacks_py(ns.tools)
         sched = "always-on" if (ns.always_on or ns.no_schedule) else (ns.schedule.strip() or "weekdays at 8:00am")
         on_cal = "disabled" if sched.lower() in {"always-on", "always on", "none", "manual", "off", "on-demand"} else sched
         alert_ch = "none" if ns.no_alerts else (ns.alerts.strip().lower() or "default")
         if not ns.dry_run:
-            updates = {"AGENT_CLI": resolved_cli, "AGENT_MODEL": resolved_model}
-            if resolved_cli == "ollama":
+            updates = {"AGENT_CLI": resolved_cli, "AGENT_MODEL": resolved_model, "AGENT_OPEN_MODEL": open_model_id}
+            if resolved_cli == "ollama" or open_model_id:
                 updates["OLLAMA_HOST"] = "http://127.0.0.1:11434"
+            if ns.tools:
+                updates["AGENT_VM_TOOLPACKS"] = ",".join(resolved_tools)
+                if "browser" in resolved_tools:
+                    updates["COMPUTER_USE_ENABLED"] = "true"
             if ns.schedule or ns.always_on or ns.no_schedule:
                 updates["AGENT_SCHEDULE"] = sched
                 updates["AGENT_SCHEDULE_ONCALENDAR"] = on_cal
@@ -2135,6 +2199,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             "runtime": "python",
             "cli": resolved_cli,
             "model": resolved_model,
+            "openModelId": open_model_id or None,
+            "toolpacks": resolved_tools,
             "schedule": sched,
             "onCalendar": on_cal,
             "noSources": bool(ns.no_sources),
@@ -2147,8 +2213,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if cmd in {"deploy", "deply"}:
         parser = argparse.ArgumentParser(prog="liftoff deploy")
         parser.add_argument("-c", "--cloud", default="gcp")
-        parser.add_argument("--cli", "--agent", dest="cli", default="")
+        parser.add_argument("--cli", "--harness", "--agent", dest="cli", default="")
         parser.add_argument("-m", "--model", default="")
+        parser.add_argument("--tools", "--toolpacks", dest="tools", default="")
         parser.add_argument("--machine", default="")
         parser.add_argument("--region", default="")
         parser.add_argument("--schedule", default="")
@@ -2160,6 +2227,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("--allow-paid", action="store_true")
         parser.add_argument("--dry-run", action="store_true")
         ns = parser.parse_args(args[1:])
+        resolved_tools = normalize_toolpacks_py(ns.tools)
         allowed, usd, summary = evaluate_free_tier_failsafe(ns.cloud, ns.allow_paid)
         heavy_model = bool(ns.model and ns.model.strip().lower() not in {"qwen3:0.6b", "bge-m3", "llama-guard3:1b"})
         if (heavy_model or bool(ns.machine)) and ns.cloud.lower() != "docker" and not ns.allow_paid:
@@ -2184,6 +2252,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "tier": summary,
                     "cli": ns.cli or ("ollama" if ns.model else None),
                     "model": ns.model or None,
+                    "toolpacks": resolved_tools,
                     "alwaysOn": bool(ns.always_on or ns.no_schedule or ns.schedule.lower() == "always-on"),
                     "noSources": bool(ns.no_sources),
                     "noAlerts": bool(ns.no_alerts or ns.alerts.lower() == "none"),

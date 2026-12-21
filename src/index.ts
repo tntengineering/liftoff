@@ -28,6 +28,7 @@ export * from "./onboarding/open-models.ts";
 export * from "./onboarding/reauth-links.ts";
 export * from "./onboarding/scaffolder.ts";
 export * from "./onboarding/schedule.ts";
+export * from "./onboarding/vm-capabilities.ts";
 export * from "./security/redact.ts";
 export * from "./security/webhook-verify.ts";
 export * from "./server/artifact-host.ts";

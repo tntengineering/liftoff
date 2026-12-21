@@ -412,10 +412,16 @@ fn main() {
             );
             println!("[ok] SSRF & 169.254.169.254 cloud metadata firewall verified");
         }
+        "toolpacks" | "vm-tools" => {
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"toolpacks\": [\"github\", \"gitlab\", \"devtools\", \"python\", \"database\", \"kubernetes\", \"browser\"]\n}}"
+            );
+        }
         "set-agent" | "configure-agent" => {
             let mut pos_agent = String::new();
             let mut cli_flag = String::new();
             let mut model_flag = String::new();
+            let mut tools_flag = String::new();
             let mut sched_flag = String::new();
             let mut alerts_flag = String::new();
             let mut always_on = false;
@@ -425,12 +431,16 @@ fn main() {
             let mut i = 1;
             while i < args.len() {
                 match args[i].as_str() {
-                    "--cli" | "--agent" if i + 1 < args.len() => {
+                    "--cli" | "--harness" | "--agent" if i + 1 < args.len() => {
                         cli_flag = args[i + 1].trim().to_string();
                         i += 2;
                     }
                     "-m" | "--model" if i + 1 < args.len() => {
                         model_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--tools" | "--toolpacks" if i + 1 < args.len() => {
+                        tools_flag = args[i + 1].trim().to_string();
                         i += 2;
                     }
                     "--schedule" if i + 1 < args.len() => {
@@ -469,46 +479,111 @@ fn main() {
             } else {
                 pos_agent.to_ascii_lowercase()
             };
-            let shortcut_model = match raw_target.as_str() {
-                "glm-vm" | "glm4" | "glm-4" => Some("glm4:9b"),
-                "deepseek-r1" => Some("deepseek-r1:7b"),
-                "qwen-coder" => Some("qwen2.5-coder:7b"),
-                "hermes3" => Some("hermes3:8b"),
-                "gemma3" => Some("gemma3:4b"),
-                "llama3.2" => Some("llama3.2:3b"),
-                "mistral" => Some("mistral:7b"),
-                "phi4" | "phi-4" => Some("phi4:14b"),
-                "codestral" => Some("codestral:22b"),
-                "devstral" => Some("devstral:24b"),
-                _ => None,
+            let resolve_shortcut = |s: &str| -> Option<&'static str> {
+                match s {
+                    "glm-vm" | "glm4" | "glm-4" => Some("glm4:9b"),
+                    "deepseek-r1" => Some("deepseek-r1:7b"),
+                    "qwen-coder" | "qwen2.5-coder" => Some("qwen2.5-coder:7b"),
+                    "hermes3" => Some("hermes3:8b"),
+                    "gemma3" => Some("gemma3:4b"),
+                    "llama3.2" => Some("llama3.2:3b"),
+                    "mistral" => Some("mistral:7b"),
+                    "phi4" | "phi-4" => Some("phi4:14b"),
+                    "codestral" => Some("codestral:22b"),
+                    "devstral" => Some("devstral:24b"),
+                    _ => None,
+                }
             };
-            let (resolved_cli, resolved_model) = if let Some(mapped) = shortcut_model {
+            let mod_lower_check = model_flag.to_ascii_lowercase();
+            let is_open_mod = !model_flag.is_empty()
+                && (resolve_shortcut(&mod_lower_check).is_some()
+                    || mod_lower_check.starts_with("ollama:")
+                    || mod_lower_check.starts_with("ollama/")
+                    || mod_lower_check.starts_with("hf.co/")
+                    || mod_lower_check.contains(':'));
+            let mut open_model_id = String::new();
+            let (resolved_cli, resolved_model) = if let Some(mapped) = resolve_shortcut(&raw_target) {
+                open_model_id = mapped.to_string();
                 ("ollama".to_string(), mapped.to_string())
             } else if raw_target.contains(':')
                 || raw_target.contains('/')
                 || (!model_flag.is_empty() && raw_target.is_empty())
             {
-                let tag = if !raw_target.is_empty() {
-                    raw_target.trim_start_matches("ollama:").to_string()
+                let tag_src = if !raw_target.is_empty() {
+                    &raw_target
                 } else {
-                    model_flag.clone()
+                    &model_flag
                 };
-                ("ollama".to_string(), tag)
+                let stripped = tag_src
+                    .trim_start_matches("ollama:")
+                    .trim_start_matches("ollama/");
+                let clean = resolve_shortcut(&stripped.to_ascii_lowercase())
+                    .map(|m| m.to_string())
+                    .unwrap_or_else(|| stripped.to_string());
+                open_model_id = clean.clone();
+                ("ollama".to_string(), clean)
             } else if raw_target == "ollama" {
-                let tag = if model_flag.is_empty() {
-                    "qwen3:0.6b".to_string()
+                let tag_src = if model_flag.is_empty() {
+                    "qwen3:0.6b"
                 } else {
-                    model_flag.clone()
+                    model_flag.as_str()
                 };
-                ("ollama".to_string(), tag)
+                let stripped = tag_src
+                    .trim_start_matches("ollama:")
+                    .trim_start_matches("ollama/");
+                let clean = resolve_shortcut(&stripped.to_ascii_lowercase())
+                    .map(|m| m.to_string())
+                    .unwrap_or_else(|| stripped.to_string());
+                open_model_id = clean.clone();
+                ("ollama".to_string(), clean)
             } else {
                 let c = if raw_target.is_empty() {
                     "claude".to_string()
                 } else {
                     raw_target
                 };
-                (c, model_flag.clone())
+                if is_open_mod {
+                    let stripped = model_flag
+                        .trim_start_matches("ollama:")
+                        .trim_start_matches("ollama/");
+                    let clean = resolve_shortcut(&stripped.to_ascii_lowercase())
+                        .map(|m| m.to_string())
+                        .unwrap_or_else(|| stripped.to_string());
+                    open_model_id = clean.clone();
+                    let formatted = if c == "opencode" {
+                        format!("ollama/{clean}")
+                    } else {
+                        clean
+                    };
+                    (c, formatted)
+                } else {
+                    (c, model_flag.clone())
+                }
             };
+            let mut norm_tools: Vec<&str> = Vec::new();
+            for raw_tok in tools_flag.replace(',', " ").split_whitespace() {
+                let low = raw_tok.to_ascii_lowercase();
+                if low == "none" || low == "off" {
+                    continue;
+                }
+                let mapped_tp = match low.as_str() {
+                    "github" | "gh" | "git-pr" | "github-cli" | "pr-review" => "github",
+                    "gitlab" | "glab" | "gitlab-cli" | "mr-review" => "gitlab",
+                    "devtools" | "rg" | "ripgrep" | "fd" | "code-tools" | "search" => "devtools",
+                    "python" | "py" | "uv" | "pipx" | "python3" | "data" => "python",
+                    "database" | "db" | "sql" | "psql" | "mysql" | "sqlite" | "sqlite3" => "database",
+                    "kubernetes" | "k8s" | "kubectl" | "cluster" => "kubernetes",
+                    "browser" | "computer-use" | "playwright" | "chromium" | "xvfb" => "browser",
+                    other => {
+                        eprintln!("Unknown VM toolpack '{other}'");
+                        process::exit(1);
+                    }
+                };
+                if !norm_tools.contains(&mapped_tp) {
+                    norm_tools.push(mapped_tp);
+                }
+            }
+            let joined_tools = norm_tools.join(",");
             let sched = if always_on {
                 "always-on".to_string()
             } else if sched_flag.is_empty() {
@@ -532,9 +607,16 @@ fn main() {
                 let mut entries: Vec<(&str, &str)> = vec![
                     ("AGENT_CLI", &resolved_cli),
                     ("AGENT_MODEL", &resolved_model),
+                    ("AGENT_OPEN_MODEL", &open_model_id),
                 ];
-                if resolved_cli == "ollama" {
+                if resolved_cli == "ollama" || !open_model_id.is_empty() {
                     entries.push(("OLLAMA_HOST", "http://127.0.0.1:11434"));
+                }
+                if !tools_flag.is_empty() {
+                    entries.push(("AGENT_VM_TOOLPACKS", &joined_tools));
+                    if norm_tools.contains(&"browser") {
+                        entries.push(("COMPUTER_USE_ENABLED", "true"));
+                    }
                 }
                 if always_on || !sched_flag.is_empty() {
                     entries.push(("AGENT_SCHEDULE", &sched));
@@ -557,9 +639,11 @@ fn main() {
                 }
             }
             println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"cli\": \"{}\",\n  \"model\": \"{}\",\n  \"schedule\": \"{}\",\n  \"onCalendar\": \"{}\",\n  \"noSources\": {no_sources},\n  \"alertChannel\": \"{}\",\n  \"dryRun\": {dry_run}\n}}",
+                "{{\n  \"runtime\": \"rust\",\n  \"cli\": \"{}\",\n  \"model\": \"{}\",\n  \"openModelId\": \"{}\",\n  \"toolpacks\": \"{}\",\n  \"schedule\": \"{}\",\n  \"onCalendar\": \"{}\",\n  \"noSources\": {no_sources},\n  \"alertChannel\": \"{}\",\n  \"dryRun\": {dry_run}\n}}",
                 json_escape(&resolved_cli),
                 json_escape(&resolved_model),
+                json_escape(&open_model_id),
+                json_escape(&joined_tools),
                 json_escape(&sched),
                 json_escape(on_cal),
                 json_escape(&alert_ch)
@@ -569,6 +653,7 @@ fn main() {
             let mut cloud = "gcp".to_string();
             let mut cli_flag = String::new();
             let mut model_flag = String::new();
+            let mut tools_flag = String::new();
             let mut machine_flag = String::new();
             let mut sched_flag = String::new();
             let mut alerts_flag = String::new();
@@ -584,12 +669,16 @@ fn main() {
                         cloud = args[i + 1].to_ascii_lowercase();
                         i += 2;
                     }
-                    "--cli" | "--agent" if i + 1 < args.len() => {
+                    "--cli" | "--harness" | "--agent" if i + 1 < args.len() => {
                         cli_flag = args[i + 1].trim().to_string();
                         i += 2;
                     }
                     "-m" | "--model" if i + 1 < args.len() => {
                         model_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--tools" | "--toolpacks" if i + 1 < args.len() => {
+                        tools_flag = args[i + 1].trim().to_string();
                         i += 2;
                     }
                     "--machine" if i + 1 < args.len() => {
@@ -658,9 +747,10 @@ fn main() {
             let always_flag = always_on || sched_flag.eq_ignore_ascii_case("always-on");
             let alerts_off = no_alerts || alerts_flag.eq_ignore_ascii_case("none");
             println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"{status}\",\n  \"cloud\": \"{normalized}\",\n  \"monthlyUsd\": {usd:.2},\n  \"tier\": \"{summary}\",\n  \"cli\": \"{}\",\n  \"model\": \"{}\",\n  \"alwaysOn\": {always_flag},\n  \"noSources\": {no_sources},\n  \"noAlerts\": {alerts_off}\n}}",
+                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"{status}\",\n  \"cloud\": \"{normalized}\",\n  \"monthlyUsd\": {usd:.2},\n  \"tier\": \"{summary}\",\n  \"cli\": \"{}\",\n  \"model\": \"{}\",\n  \"tools\": \"{}\",\n  \"alwaysOn\": {always_flag},\n  \"noSources\": {no_sources},\n  \"noAlerts\": {alerts_off}\n}}",
                 json_escape(&cli_flag),
-                json_escape(&model_flag)
+                json_escape(&model_flag),
+                json_escape(&tools_flag)
             );
         }
         "lockdown" | "unlock" => {

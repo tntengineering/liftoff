@@ -75,6 +75,7 @@ export function evaluateFreeTierFailsafe(opts: {
     ? "ollama"
     : (cfg.AGENT_CLI ?? "claude").trim().toLowerCase();
   const effectiveModel = (opts.requestedModel ?? cfg.AGENT_MODEL ?? "").trim();
+  const explicitOpenModel = (opts.requestedModel ?? cfg.AGENT_OPEN_MODEL ?? "").trim();
   const mode = (cfg.AGENT_MODE ?? "hybrid").trim().toLowerCase();
 
   let teamWorkers = 2;
@@ -90,7 +91,11 @@ export function evaluateFreeTierFailsafe(opts: {
     }
   }
 
-  const openModel = effectiveCli === "ollama" ? resolveOpenModelSpec(effectiveModel) : null;
+  const openModel = explicitOpenModel
+    ? resolveOpenModelSpec(explicitOpenModel)
+    : effectiveCli === "ollama"
+      ? resolveOpenModelSpec(effectiveModel)
+      : null;
   const baseOsAndNodeMb = opts.cloud === "cloudflare" ? 128 : 340;
   const modeRamMb = mode === "team" ? teamWorkers * 190 : 190;
   const modelRamMb = openModel ? openModel.weightsRamMb : 0;

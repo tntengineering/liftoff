@@ -747,6 +747,29 @@ jobs:
                   `Arbitrary open-source model input audit failed: hint=${customTagHint}, title=${customTagTitle}, cmd=${customTagCmd}`,
                 );
               }
+              // Verify composable Agent Harness + VM CLI Toolpacks (--harness opencode --tools github)
+              if (await page.isHidden("#cb-open-harness-row")) {
+                throw new Error("Expected #cb-open-harness-row to be visible when an open-source model is selected");
+              }
+              await page.click('.cb-harness-chip[data-open-harness="opencode"]');
+              await page.click('.cb-toolpack-chip[data-toolpack="github"]');
+              await page.click('.byo-modal-rt-tab[data-byo-rt="npx"]');
+              const composableNpxCmd = await page.textContent("#byo-modal-cmd-code");
+              if (
+                !composableNpxCmd?.includes("--harness opencode") ||
+                !composableNpxCmd?.includes("--tools github")
+              ) {
+                throw new Error(`Composable harness + toolpack npx audit failed: ${composableNpxCmd}`);
+              }
+              await page.click('.byo-modal-rt-tab[data-byo-rt="chat"]');
+              const composableChatPrompt = await page.textContent("#byo-modal-cmd-code");
+              if (
+                !composableChatPrompt?.includes("opencode agent harness") ||
+                !composableChatPrompt?.includes("github VM CLI toolpacks")
+              ) {
+                throw new Error(`Composable harness + toolpack chat prompt failed: ${composableChatPrompt}`);
+              }
+
               await page.click("#close-byo-modal-btn");
               const modalClosed = await page.$eval("#custom-recipe-modal", (el) => el instanceof HTMLDialogElement && !el.open);
               if (!modalClosed) {

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { CliProvider, SandboxMode } from "../config.ts";
 import { wrapSpawnWithOsSandbox } from "../security/os-sandbox.ts";
+import { normalizeOpenModelPullInput } from "../onboarding/vm-capabilities.ts";
 import { resolveAccountProfileDir } from "./accounts.ts";
 import type { JsonSchema } from "./schema-validator.ts";
 
@@ -379,8 +380,89 @@ export function extractJsonFromCliOutput(raw: string): unknown {
   }
 }
 
-function resolveOllamaBaseUrl(): string {
-  return (process.env.OLLAMA_HOST?.trim() || "http://127.0.0.1:11434").replace(/\/+$/, "");
+function resolveOllamaBaseUrl(baseEnv: NodeJS.ProcessEnv = process.env): string {
+  return (baseEnv.OLLAMA_HOST?.trim() || "http://127.0.0.1:11434").replace(/\/+$/, "");
+}
+
+function isStrictLoopbackHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    const h = parsed.hostname.toLowerCase();
+    return h === "127.0.0.1" || h === "localhost" || h === "::1" || h === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
+export function resolveHarnessOpenModelEnv(
+  cli: CliProvider,
+  accountProfile?: string,
+  requestedModel?: string,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+): { env: NodeJS.ProcessEnv; effectiveModel?: string; isLocalOpenBrain: boolean } {
+  const env = buildProfileAwareEnv(cli, accountProfile, baseEnv);
+  if (env.GITHUB_TOKEN?.trim() && !env.GH_TOKEN?.trim()) {
+    env.GH_TOKEN = env.GITHUB_TOKEN.trim();
+  }
+  const reqTrim = (requestedModel ?? "").trim();
+  const explicitPrefix =
+    reqTrim.toLowerCase().startsWith("ollama:") || reqTrim.toLowerCase().startsWith("ollama/");
+  const configuredOpen = (baseEnv.AGENT_OPEN_MODEL ?? "").trim();
+  const rawOpenTag = explicitPrefix
+    ? normalizeOpenModelPullInput(reqTrim)
+    : configuredOpen
+      ? normalizeOpenModelPullInput(configuredOpen)
+      : "";
+
+  const ollamaBase = resolveOllamaBaseUrl(baseEnv);
+  if (!rawOpenTag || !isStrictLoopbackHttpUrl(ollamaBase)) {
+    return {
+      env,
+      effectiveModel: reqTrim || undefined,
+      isLocalOpenBrain: false,
+    };
+  }
+
+  env.OLLAMA_HOST = ollamaBase;
+  const cleanTag = normalizeOpenModelPullInput(reqTrim || rawOpenTag);
+
+  if (cli === "opencode") {
+    return {
+      env,
+      effectiveModel: cleanTag.startsWith("ollama/") ? cleanTag : `ollama/${cleanTag}`,
+      isLocalOpenBrain: true,
+    };
+  }
+  if (cli === "claude") {
+    env.ANTHROPIC_BASE_URL = ollamaBase;
+    env.ANTHROPIC_AUTH_TOKEN = "ollama";
+    return {
+      env,
+      effectiveModel: cleanTag,
+      isLocalOpenBrain: true,
+    };
+  }
+  if (
+    cli === "codex" ||
+    cli === "hermes" ||
+    cli === "qwen" ||
+    cli === "pi" ||
+    cli === "droid"
+  ) {
+    env.OPENAI_BASE_URL = `${ollamaBase}/v1`;
+    env.OPENAI_API_KEY = "ollama";
+    return {
+      env,
+      effectiveModel: cleanTag,
+      isLocalOpenBrain: true,
+    };
+  }
+  return {
+    env,
+    effectiveModel: reqTrim || cleanTag,
+    isLocalOpenBrain: true,
+  };
 }
 
 function resolveOpenAiCompatBaseUrl(): string {
@@ -428,6 +510,32 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
     }
 
     const profileEnv = buildProfileAwareEnv(cli, accountProfile);
+    const localBrainCheck = resolveHarnessOpenModelEnv(cli, accountProfile);
+
+    if (localBrainCheck.isLocalOpenBrain && (cli === "claude" || cli === "codex")) {
+      const ollamaUrl = resolveOllamaBaseUrl();
+      try {
+        const models = await fetchFirstOllamaModel(ollamaUrl);
+        return {
+          cli,
+          accountProfile,
+          authenticated: models.length > 0,
+          detail:
+            models.length > 0
+              ? `${cli} harness paired with loopback Ollama at ${ollamaUrl} (${localBrainCheck.effectiveModel ?? models[0]})`
+              : `${cli} harness paired with ${ollamaUrl}, but no open-weight models pulled yet`,
+          loginHint: `Pull your open-weight model with \`ollama pull ${localBrainCheck.effectiveModel ?? "qwen2.5-coder:7b"}\`.`,
+        };
+      } catch (err) {
+        return {
+          cli,
+          accountProfile,
+          authenticated: false,
+          detail: `Loopback Ollama for ${cli} not reachable at ${ollamaUrl}: ${err instanceof Error ? err.message : String(err)}`,
+          loginHint: "Run `ollama serve` on 127.0.0.1:11434 and pull your configured AGENT_OPEN_MODEL.",
+        };
+      }
+    }
 
     if (cli === "claude") {
       if (profileEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim()) {
@@ -913,11 +1021,19 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         }
         args.push("--output-schema", schemaPath, "-o", outPath, "-");
 
+        const codexExecEnv = resolveHarnessOpenModelEnv("codex", req.accountProfile, req.model);
+        if (codexExecEnv.effectiveModel && !req.model) {
+          args.splice(args.length - 3, 0, "-m", codexExecEnv.effectiveModel);
+        } else if (codexExecEnv.effectiveModel && req.model && codexExecEnv.effectiveModel !== req.model) {
+          const mIdx = args.indexOf("-m");
+          if (mIdx >= 0 && mIdx + 1 < args.length) args[mIdx + 1] = codexExecEnv.effectiveModel;
+        }
+
         const res = await runCommandWithStdin("codex", args, {
           cwd: req.workDir,
           stdinText: req.prompt,
           timeoutMs,
-          env: buildProfileAwareEnv("codex", req.accountProfile),
+          env: codexExecEnv.env,
         });
         if (res.exitCode !== 0) {
           const partial = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : res.stdout;
@@ -947,15 +1063,16 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           "--tools",
           "",
         ];
-        if (req.model) {
-          args.push("--model", req.model);
+        const claudeExecEnv = resolveHarnessOpenModelEnv("claude", req.accountProfile, req.model);
+        if (claudeExecEnv.effectiveModel) {
+          args.push("--model", claudeExecEnv.effectiveModel);
         }
 
         const res = await runCommandWithStdin("claude", args, {
           cwd: req.workDir,
           stdinText: req.prompt,
           timeoutMs,
-          env: buildProfileAwareEnv("claude", req.accountProfile),
+          env: claudeExecEnv.env,
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -1296,14 +1413,16 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
 
       if (req.cli === "opencode") {
         const promptWithSchema = `${req.prompt}\n\nIMPORTANT: Respond ONLY with valid JSON conforming strictly to this JSON Schema (no markdown prose): ${JSON.stringify(req.schema)}`;
+        const openCodeEnv = resolveHarnessOpenModelEnv("opencode", req.accountProfile, req.model);
         const args = ["run"];
-        if (req.model) {
-          args.push("-m", req.model);
+        if (openCodeEnv.effectiveModel) {
+          args.push("-m", openCodeEnv.effectiveModel);
         }
         args.push(promptWithSchema);
         const res = await runCommandWithStdin("opencode", args, {
           cwd: req.workDir,
           timeoutMs,
+          env: openCodeEnv.env,
         });
         if (res.exitCode !== 0) {
           throw new Error(`opencode run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`);
@@ -1321,37 +1440,39 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         req.cli === "qwen"
       ) {
         const schemaPrompt = `${req.prompt}\n\nRespond ONLY with valid JSON matching this JSON Schema:\n${JSON.stringify(req.schema)}`;
-        const profEnv = buildProfileAwareEnv(req.cli, req.accountProfile);
+        const harnessExec = resolveHarnessOpenModelEnv(req.cli, req.accountProfile, req.model);
+        const profEnv = harnessExec.env;
+        const modelArg = harnessExec.effectiveModel;
         let bin = req.cli as string;
         let args: string[] = [];
         if (req.cli === "copilot") {
           bin = "copilot";
           args = ["-p", schemaPrompt];
-          if (req.model) args.push("--model", req.model);
+          if (modelArg) args.push("--model", modelArg);
         } else if (req.cli === "kiro") {
           bin = "kiro-cli";
           args = ["chat", "--no-interactive", schemaPrompt];
         } else if (req.cli === "droid") {
           bin = "droid";
           args = ["exec"];
-          if (req.model) args.push("-m", req.model);
+          if (modelArg) args.push("-m", modelArg);
           args.push(schemaPrompt);
         } else if (req.cli === "hermes") {
           bin = "hermes";
           args = ["chat", "-q", schemaPrompt];
-          if (req.model) args.push("-m", req.model);
+          if (modelArg) args.push("-m", modelArg);
         } else if (req.cli === "pi") {
           bin = "pi";
           args = ["-p", schemaPrompt];
-          if (req.model) args.push("--model", req.model);
+          if (modelArg) args.push("--model", modelArg);
         } else if (req.cli === "prime") {
           bin = "prime";
           args = ["agent", "run", schemaPrompt];
-          if (req.model) args.push("--model", req.model);
+          if (modelArg) args.push("--model", modelArg);
         } else {
           bin = "qwen";
           args = ["-p", schemaPrompt];
-          if (req.model) args.push("-m", req.model);
+          if (modelArg) args.push("-m", modelArg);
         }
         const res = await runCommandWithStdin(bin, args, {
           cwd: req.workDir,
@@ -1433,8 +1554,9 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           "-C",
           req.workspaceDir,
         ];
-        if (req.model) {
-          args.push("-m", req.model);
+        const codexWsEnv = resolveHarnessOpenModelEnv("codex", req.accountProfile, req.model);
+        if (codexWsEnv.effectiveModel) {
+          args.push("-m", codexWsEnv.effectiveModel);
         }
         if (req.outputSchema) {
           fs.writeFileSync(schemaPath, JSON.stringify(req.outputSchema, null, 2), "utf8");
@@ -1446,7 +1568,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           cwd: req.workspaceDir,
           stdinText: req.prompt,
           timeoutMs,
-          env: buildProfileAwareEnv("codex", req.accountProfile),
+          env: codexWsEnv.env,
         });
         if (res.exitCode !== 0) {
           const partial = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : res.stdout;
@@ -1471,9 +1593,10 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       }
 
       if (req.cli === "claude") {
+        const claudeWsEnv = resolveHarnessOpenModelEnv("claude", req.accountProfile, req.model);
         const args = ["-p", "--output-format", "json"];
-        if (req.model) {
-          args.push("--model", req.model);
+        if (claudeWsEnv.effectiveModel) {
+          args.push("--model", claudeWsEnv.effectiveModel);
         }
         if (req.maxTurns) {
           args.push("--max-turns", String(req.maxTurns));
@@ -1493,7 +1616,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           cwd: req.workspaceDir,
           stdinText: req.prompt,
           timeoutMs,
-          env: buildProfileAwareEnv("claude", req.accountProfile),
+          env: claudeWsEnv.env,
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -1811,14 +1934,16 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const promptText = req.outputSchema
           ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
           : req.prompt;
-        const profEnv = buildProfileAwareEnv(req.cli, req.accountProfile);
+        const harnessWs = resolveHarnessOpenModelEnv(req.cli, req.accountProfile, req.model);
+        const profEnv = harnessWs.env;
+        const modelArg = harnessWs.effectiveModel;
         let bin = req.cli as string;
         let args: string[] = [];
         if (req.cli === "copilot") {
           bin = "copilot";
           args = ["-p", promptText];
           if (req.sandbox === "workspace-write") args.push("--allow-all-tools");
-          if (req.model) args.push("--model", req.model);
+          if (modelArg) args.push("--model", modelArg);
         } else if (req.cli === "kiro") {
           bin = "kiro-cli";
           args =
@@ -1828,24 +1953,24 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         } else if (req.cli === "droid") {
           bin = "droid";
           args = ["exec"];
-          if (req.model) args.push("-m", req.model);
+          if (modelArg) args.push("-m", modelArg);
           args.push(promptText);
         } else if (req.cli === "hermes") {
           bin = "hermes";
           args = ["chat", "-q", promptText];
-          if (req.model) args.push("-m", req.model);
+          if (modelArg) args.push("-m", modelArg);
         } else if (req.cli === "pi") {
           bin = "pi";
           args = ["-p", promptText];
-          if (req.model) args.push("--model", req.model);
+          if (modelArg) args.push("--model", modelArg);
         } else if (req.cli === "prime") {
           bin = "prime";
           args = ["agent", "run", promptText];
-          if (req.model) args.push("--model", req.model);
+          if (modelArg) args.push("--model", modelArg);
         } else {
           bin = "qwen";
           args = ["-p", promptText];
-          if (req.model) args.push("-m", req.model);
+          if (modelArg) args.push("-m", modelArg);
         }
         const res = await runCommandWithStdin(bin, args, {
           cwd: req.workspaceDir,
@@ -1874,12 +1999,14 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const promptText = req.outputSchema
           ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
           : req.prompt;
+        const openCodeWs = resolveHarnessOpenModelEnv("opencode", req.accountProfile, req.model);
         const args = ["run"];
-        if (req.model) args.push("-m", req.model);
+        if (openCodeWs.effectiveModel) args.push("-m", openCodeWs.effectiveModel);
         args.push(promptText);
         const res = await runCommandWithStdin("opencode", args, {
           cwd: req.workspaceDir,
           timeoutMs,
+          env: openCodeWs.env,
         });
         if (res.exitCode !== 0) {
           throw new Error(

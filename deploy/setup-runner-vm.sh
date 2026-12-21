@@ -31,6 +31,8 @@ AGENT_SLUG="${AGENT_SLUG:-my-agent}"
 AGENT_NAME="${AGENT_NAME:-Autonomous Agent}"
 AGENT_CLI="${AGENT_CLI:-claude}"
 AGENT_MODEL="${AGENT_MODEL:-}"
+AGENT_OPEN_MODEL="${AGENT_OPEN_MODEL:-}"
+AGENT_VM_TOOLPACKS="${AGENT_VM_TOOLPACKS:-}"
 AGENT_MODE="${AGENT_MODE:-hybrid}"
 AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}"
 AGENT_SANDBOX_DRIVER="${AGENT_SANDBOX_DRIVER:-auto}"
@@ -111,30 +113,7 @@ if ! command -v node >/dev/null 2>&1; then
   apt-get install -y --no-install-recommends nodejs
 fi
 
-if ! command -v claude >/dev/null 2>&1; then
-  npm install -g @anthropic-ai/claude-code@latest
-fi
-
-if ! command -v codex >/dev/null 2>&1; then
-  npm install -g @openai/codex@latest
-fi
-
-if ! command -v gemini >/dev/null 2>&1; then
-  npm install -g @google/gemini-cli@latest
-fi
-
-# Auto-install open-weight Ollama model on loopback (127.0.0.1:11434) when configured
-if [[ "${AGENT_CLI}" == "ollama" || "${AGENT_FALLBACK_CLIS:-}" == *"ollama"* ]]; then
-  TARGET_OPEN_MODEL="${AGENT_MODEL:-qwen3:0.6b}"
-  for installer in "${APP_DIR}/deploy/install-open-model.sh" "${BASE_DIR}/repo/deploy/install-open-model.sh" "$(dirname "$0")/install-open-model.sh"; do
-    if [[ -f "${installer}" ]]; then
-      bash "${installer}" "${TARGET_OPEN_MODEL}"
-      break
-    fi
-  done
-fi
-
-# 4. Extract prebuilt `/app` from Artifact Registry image (no compilation on e2-micro)
+# 4. Extract prebuilt `/app` from Artifact Registry image BEFORE installing harnesses, open models, and toolpacks
 if [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
   gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet >/dev/null 2>&1 || true
   if docker pull "${IMAGE_URI}" >/dev/null 2>&1; then
@@ -169,6 +148,41 @@ if [[ -n "${GITHUB_REPO:-}" && "${GITHUB_REPO}" != "your-org/your-agent-repo" ]]
     sudo -u agent git clone --branch main --single-branch "https://github.com/${GITHUB_REPO}.git" "${BASE_DIR}/repo" || true
   fi
   rm -rf "${TMP_BOOT}"
+fi
+
+# 4b. Modular VM Capabilities: install configured agent harnesses, loopback Ollama open-weight model, and CLI toolpacks
+CAP_FOUND="false"
+for cap_installer in "${APP_DIR}/deploy/install-vm-capabilities.sh" "${BASE_DIR}/repo/deploy/install-vm-capabilities.sh" "$(dirname "$0")/install-vm-capabilities.sh"; do
+  if [[ -f "${cap_installer}" ]]; then
+    bash "${cap_installer}"
+    CAP_FOUND="true"
+    break
+  fi
+done
+
+if [[ "${CAP_FOUND}" != "true" ]]; then
+  if ! command -v claude >/dev/null 2>&1; then
+    npm install -g @anthropic-ai/claude-code@latest
+  fi
+  if ! command -v codex >/dev/null 2>&1; then
+    npm install -g @openai/codex@latest
+  fi
+  if ! command -v gemini >/dev/null 2>&1; then
+    npm install -g @google/gemini-cli@latest
+  fi
+  if [[ "${AGENT_CLI}" == "ollama" || -n "${AGENT_OPEN_MODEL}" || "${AGENT_FALLBACK_CLIS:-}" == *"ollama"* ]]; then
+    TARGET_OPEN_MODEL="${AGENT_OPEN_MODEL:-${AGENT_MODEL:-qwen3:0.6b}}"
+    for installer in "${APP_DIR}/deploy/install-open-model.sh" "${BASE_DIR}/repo/deploy/install-open-model.sh" "$(dirname "$0")/install-open-model.sh"; do
+      if [[ -f "${installer}" ]]; then
+        if [[ "${AGENT_CLI}" != "ollama" ]]; then
+          bash "${installer}" "${TARGET_OPEN_MODEL}" --preserve-cli
+        else
+          bash "${installer}" "${TARGET_OPEN_MODEL}"
+        fi
+        break
+      fi
+    done
+  fi
 fi
 
 # Auto-install auxiliary open-weight Specialty Judge on loopback Ollama while preserving primary AGENT_CLI
@@ -234,6 +248,8 @@ AGENT_SLUG=${AGENT_SLUG}
 AGENT_NAME="${AGENT_NAME}"
 AGENT_CLI=${AGENT_CLI}
 AGENT_MODEL=${AGENT_MODEL}
+AGENT_OPEN_MODEL=${AGENT_OPEN_MODEL}
+AGENT_VM_TOOLPACKS="${AGENT_VM_TOOLPACKS}"
 AGENT_MODE=${AGENT_MODE}
 AGENT_SANDBOX=${AGENT_SANDBOX}
 COMPUTER_USE_ENABLED=${COMPUTER_USE_ENABLED}

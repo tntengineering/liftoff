@@ -1402,6 +1402,22 @@ func main() {
 		fmt.Println("[ok] SSRF & 169.254.169.254 cloud metadata firewall verified")
 		fmt.Printf("[ok] Local AI CLIs detected: %v\n", clis)
 
+	case "toolpacks", "vm-tools":
+		out := map[string]any{
+			"runtime": "go",
+			"toolpacks": []map[string]any{
+				{"id": "github", "binaries": []string{"gh", "rg", "diff", "patch"}},
+				{"id": "gitlab", "binaries": []string{"glab", "rg", "diff", "patch"}},
+				{"id": "devtools", "binaries": []string{"rg", "fdfind", "patch", "diff", "tree"}},
+				{"id": "python", "binaries": []string{"python3", "uv"}},
+				{"id": "database", "binaries": []string{"psql", "mysql", "sqlite3"}},
+				{"id": "kubernetes", "binaries": []string{"kubectl"}},
+				{"id": "browser", "binaries": []string{"xvfb-run", "chromium"}},
+			},
+		}
+		enc, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(enc))
+
 	case "set-agent", "configure-agent":
 		rawRest := os.Args[2:]
 		var posAgent string
@@ -1413,16 +1429,19 @@ func main() {
 				continue
 			}
 			flagArgs = append(flagArgs, tok)
-			if (tok == "--cli" || tok == "--agent" || tok == "-m" || tok == "--model" || tok == "--schedule" || tok == "--alerts") && idx+1 < len(rawRest) {
+			if (tok == "--cli" || tok == "--harness" || tok == "--agent" || tok == "-m" || tok == "--model" || tok == "--tools" || tok == "--toolpacks" || tok == "--schedule" || tok == "--alerts") && idx+1 < len(rawRest) {
 				flagArgs = append(flagArgs, rawRest[idx+1])
 				idx++
 			}
 		}
 		fs := flag.NewFlagSet("set-agent", flag.ExitOnError)
 		cliFlag := fs.String("cli", "", "AI CLI")
+		harnessFlag := fs.String("harness", "", "Agent harness")
 		agentFlag := fs.String("agent", "", "AI CLI or open model")
 		modelFlag := fs.String("model", "", "Open model tag")
 		modelShort := fs.String("m", "", "Open model tag")
+		toolsFlag := fs.String("tools", "", "VM toolpacks")
+		toolpacksFlag := fs.String("toolpacks", "", "VM toolpacks")
 		schedFlag := fs.String("schedule", "", "Schedule")
 		alwaysOn := fs.Bool("always-on", false, "Always-on mode")
 		noSchedule := fs.Bool("no-schedule", false, "Disable recurring schedule")
@@ -1431,7 +1450,10 @@ func main() {
 		alertsFlag := fs.String("alerts", "", "Alert destination")
 		dryRun := fs.Bool("dry-run", false, "Dry run")
 		_ = fs.Parse(flagArgs)
-		rawTarget := strings.ToLower(strings.TrimSpace(*cliFlag))
+		rawTarget := strings.ToLower(strings.TrimSpace(*harnessFlag))
+		if rawTarget == "" {
+			rawTarget = strings.ToLower(strings.TrimSpace(*cliFlag))
+		}
 		if rawTarget == "" {
 			rawTarget = strings.ToLower(strings.TrimSpace(*agentFlag))
 		}
@@ -1443,36 +1465,103 @@ func main() {
 			mod = strings.TrimSpace(*modelShort)
 		}
 		shortcuts := map[string]string{
-			"glm-vm":      "glm4:9b",
-			"glm4":        "glm4:9b",
-			"glm-4":       "glm4:9b",
-			"deepseek-r1": "deepseek-r1:7b",
-			"qwen-coder":  "qwen2.5-coder:7b",
-			"hermes3":     "hermes3:8b",
-			"gemma3":      "gemma3:4b",
-			"llama3.2":    "llama3.2:3b",
-			"mistral":     "mistral:7b",
-			"phi4":        "phi4:14b",
-			"phi-4":       "phi4:14b",
-			"codestral":   "codestral:22b",
-			"devstral":    "devstral:24b",
+			"glm-vm":        "glm4:9b",
+			"glm4":          "glm4:9b",
+			"glm-4":         "glm4:9b",
+			"deepseek-r1":   "deepseek-r1:7b",
+			"qwen-coder":    "qwen2.5-coder:7b",
+			"qwen2.5-coder": "qwen2.5-coder:7b",
+			"hermes3":       "hermes3:8b",
+			"gemma3":        "gemma3:4b",
+			"llama3.2":      "llama3.2:3b",
+			"mistral":       "mistral:7b",
+			"phi4":          "phi4:14b",
+			"phi-4":         "phi4:14b",
+			"codestral":     "codestral:22b",
+			"devstral":      "devstral:24b",
 		}
+		toolpackAliases := map[string]string{
+			"github": "github", "gh": "github", "git-pr": "github", "github-cli": "github", "pr-review": "github",
+			"gitlab": "gitlab", "glab": "gitlab", "gitlab-cli": "gitlab", "mr-review": "gitlab",
+			"devtools": "devtools", "rg": "devtools", "ripgrep": "devtools", "fd": "devtools", "code-tools": "devtools", "search": "devtools",
+			"python": "python", "py": "python", "uv": "python", "pipx": "python", "python3": "python", "data": "python",
+			"database": "database", "db": "database", "sql": "database", "psql": "database", "mysql": "database", "sqlite": "database", "sqlite3": "database",
+			"kubernetes": "kubernetes", "k8s": "kubernetes", "kubectl": "kubernetes", "cluster": "kubernetes",
+			"browser": "browser", "computer-use": "browser", "playwright": "browser", "chromium": "browser", "xvfb": "browser",
+		}
+		rawTools := strings.TrimSpace(*toolpacksFlag)
+		if rawTools == "" {
+			rawTools = strings.TrimSpace(*toolsFlag)
+		}
+		var resolvedTools []string
+		seenTools := map[string]bool{}
+		for _, tok := range strings.Fields(strings.ReplaceAll(rawTools, ",", " ")) {
+			cleanTok := strings.ToLower(strings.TrimSpace(tok))
+			if cleanTok == "" || cleanTok == "none" || cleanTok == "off" {
+				continue
+			}
+			mappedTp, ok := toolpackAliases[cleanTok]
+			if !ok {
+				fmt.Fprintf(os.Stderr, "Unknown VM toolpack %q\n", cleanTok)
+				os.Exit(1)
+			}
+			if !seenTools[mappedTp] {
+				seenTools[mappedTp] = true
+				resolvedTools = append(resolvedTools, mappedTp)
+			}
+		}
+
 		resolvedCli := rawTarget
 		resolvedModel := mod
+		openModelID := ""
+		modLower := strings.ToLower(mod)
+		_, modShortcutOk := shortcuts[modLower]
+		isOpenMod := mod != "" && (modShortcutOk || strings.HasPrefix(modLower, "ollama:") || strings.HasPrefix(modLower, "ollama/") || strings.HasPrefix(modLower, "hf.co/") || strings.Contains(modLower, ":"))
 		if mapped, ok := shortcuts[rawTarget]; ok {
 			resolvedCli = "ollama"
+			openModelID = mapped
 			resolvedModel = mapped
 		} else if strings.Contains(rawTarget, ":") || strings.Contains(rawTarget, "/") || (mod != "" && rawTarget == "") {
 			resolvedCli = "ollama"
-			if rawTarget != "" {
-				resolvedModel = strings.TrimPrefix(rawTarget, "ollama:")
+			rawTag := rawTarget
+			if rawTag == "" {
+				rawTag = mod
 			}
+			cleanTag := strings.TrimPrefix(strings.TrimPrefix(rawTag, "ollama:"), "ollama/")
+			if m2, ok2 := shortcuts[strings.ToLower(cleanTag)]; ok2 {
+				openModelID = m2
+			} else {
+				openModelID = cleanTag
+			}
+			resolvedModel = openModelID
 		} else if rawTarget == "ollama" {
 			if resolvedModel == "" {
 				resolvedModel = "qwen3:0.6b"
 			}
-		} else if resolvedCli == "" {
-			resolvedCli = "claude"
+			cleanTag := strings.TrimPrefix(strings.TrimPrefix(resolvedModel, "ollama:"), "ollama/")
+			if m2, ok2 := shortcuts[strings.ToLower(cleanTag)]; ok2 {
+				openModelID = m2
+			} else {
+				openModelID = cleanTag
+			}
+			resolvedModel = openModelID
+		} else {
+			if resolvedCli == "" {
+				resolvedCli = "claude"
+			}
+			if isOpenMod {
+				cleanTag := strings.TrimPrefix(strings.TrimPrefix(mod, "ollama:"), "ollama/")
+				if m2, ok2 := shortcuts[strings.ToLower(cleanTag)]; ok2 {
+					openModelID = m2
+				} else {
+					openModelID = cleanTag
+				}
+				if resolvedCli == "opencode" {
+					resolvedModel = "ollama/" + openModelID
+				} else {
+					resolvedModel = openModelID
+				}
+			}
 		}
 		sched := strings.TrimSpace(*schedFlag)
 		if *alwaysOn || *noSchedule {
@@ -1494,11 +1583,18 @@ func main() {
 		if !*dryRun {
 			cwd, _ := os.Getwd()
 			updates := map[string]string{
-				"AGENT_CLI":   resolvedCli,
-				"AGENT_MODEL": resolvedModel,
+				"AGENT_CLI":        resolvedCli,
+				"AGENT_MODEL":      resolvedModel,
+				"AGENT_OPEN_MODEL": openModelID,
 			}
-			if resolvedCli == "ollama" {
+			if resolvedCli == "ollama" || openModelID != "" {
 				updates["OLLAMA_HOST"] = "http://127.0.0.1:11434"
+			}
+			if rawTools != "" {
+				updates["AGENT_VM_TOOLPACKS"] = strings.Join(resolvedTools, ",")
+				if seenTools["browser"] {
+					updates["COMPUTER_USE_ENABLED"] = "true"
+				}
 			}
 			if *schedFlag != "" || *alwaysOn || *noSchedule {
 				updates["AGENT_SCHEDULE"] = sched
@@ -1531,10 +1627,15 @@ func main() {
 				_ = os.WriteFile(connPath, append(encConn, '\n'), 0o644)
 			}
 		}
+		if resolvedTools == nil {
+			resolvedTools = []string{}
+		}
 		out := map[string]any{
 			"runtime":      "go",
 			"cli":          resolvedCli,
 			"model":        resolvedModel,
+			"openModelId":  openModelID,
+			"toolpacks":    resolvedTools,
 			"schedule":     sched,
 			"onCalendar":   onCal,
 			"noSources":    *noSources,
@@ -1549,9 +1650,12 @@ func main() {
 		cloud := fs.String("c", "gcp", "Cloud provider")
 		cloudLong := fs.String("cloud", "", "Cloud provider")
 		cliFlag := fs.String("cli", "", "AI CLI")
+		harnessFlag := fs.String("harness", "", "Agent harness")
 		agentFlag := fs.String("agent", "", "AI CLI")
 		modelFlag := fs.String("model", "", "Open model tag")
 		modelShort := fs.String("m", "", "Open model tag")
+		toolsFlag := fs.String("tools", "", "VM toolpacks")
+		toolpacksFlag := fs.String("toolpacks", "", "VM toolpacks")
 		machineFlag := fs.String("machine", "", "VM machine size")
 		regionFlag := fs.String("region", "", "Cloud region")
 		schedFlag := fs.String("schedule", "", "Schedule")
@@ -1591,9 +1695,16 @@ func main() {
 			fmt.Fprintf(os.Stderr, "[BILLING FAILSAFE] %s costs ~$%.2f/mo (%s). Start on $0.00/mo (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid.\n", target, tier.USD, tier.Summary)
 			os.Exit(4)
 		}
-		cliSelected := *cliFlag
+		cliSelected := *harnessFlag
+		if cliSelected == "" {
+			cliSelected = *cliFlag
+		}
 		if cliSelected == "" {
 			cliSelected = *agentFlag
+		}
+		rawDeployTools := strings.TrimSpace(*toolpacksFlag)
+		if rawDeployTools == "" {
+			rawDeployTools = strings.TrimSpace(*toolsFlag)
 		}
 		out := map[string]any{
 			"runtime":    "go",
@@ -1603,6 +1714,7 @@ func main() {
 			"tier":       tier.Summary,
 			"cli":        cliSelected,
 			"model":      mod,
+			"tools":      rawDeployTools,
 			"alwaysOn":   *alwaysOn || *noSchedule || strings.EqualFold(*schedFlag, "always-on"),
 			"noSources":  *noSources,
 			"noAlerts":   *noAlerts || strings.EqualFold(*alertsFlag, "none"),

@@ -5837,15 +5837,24 @@ try {
         color: var(--ink-muted);
         cursor: pointer;
       }
-      .cb-open-model-bar[hidden] {
+      .cb-open-model-bar[hidden],
+      .cb-cap-harness-row[hidden] {
         display: none !important;
       }
-      .cb-open-model-bar {
+      .cb-open-model-bar,
+      .cb-vm-capabilities-bar {
         padding: 16px 18px;
         border: 1px solid var(--outline);
         background: var(--surface-cell);
         display: grid;
         gap: 12px;
+      }
+      .cb-cap-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 14px;
       }
       .cb-open-model-top {
         display: flex;
@@ -8562,6 +8571,30 @@ https://&lt;your-cloud-host&gt;/mcp
                   <button type="button" class="cb-model-chip" data-open-tag="phi4:14b" aria-pressed="false">phi4:14b</button>
                   <button type="button" class="cb-model-chip" data-open-tag="devstral:24b" aria-pressed="false">devstral:24b</button>
                   <button type="button" class="cb-model-chip" data-open-tag="qwen3:0.6b" aria-pressed="false">qwen3:0.6b ($0 VM)</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="cb-vm-capabilities-bar" id="cb-vm-capabilities-bar">
+              <div class="cb-cap-row cb-cap-harness-row" id="cb-open-harness-row" hidden>
+                <span class="cb-label">Agent harness (&quot;hands&quot; paired with open-source model)</span>
+                <div class="cb-open-model-chips" role="group" aria-label="Agent harness for open-source model">
+                  <button type="button" class="cb-model-chip cb-harness-chip" data-open-harness="" aria-pressed="true">Direct Ollama</button>
+                  <button type="button" class="cb-model-chip cb-harness-chip" data-open-harness="opencode" aria-pressed="false">OpenCode</button>
+                  <button type="button" class="cb-model-chip cb-harness-chip" data-open-harness="hermes" aria-pressed="false">Hermes Agent</button>
+                  <button type="button" class="cb-model-chip cb-harness-chip" data-open-harness="claude" aria-pressed="false">Claude Code</button>
+                  <button type="button" class="cb-model-chip cb-harness-chip" data-open-harness="qwen" aria-pressed="false">Qwen Code</button>
+                </div>
+              </div>
+              <div class="cb-cap-row">
+                <span class="cb-label">Optional VM CLI toolpacks (--tools, $0 extra RAM)</span>
+                <div class="cb-open-model-chips" role="group" aria-label="Optional VM CLI toolpacks">
+                  <button type="button" class="cb-model-chip cb-toolpack-chip" data-toolpack="github" aria-pressed="false">gh (GitHub PRs)</button>
+                  <button type="button" class="cb-model-chip cb-toolpack-chip" data-toolpack="gitlab" aria-pressed="false">glab (GitLab)</button>
+                  <button type="button" class="cb-model-chip cb-toolpack-chip" data-toolpack="devtools" aria-pressed="false">ripgrep + diff</button>
+                  <button type="button" class="cb-model-chip cb-toolpack-chip" data-toolpack="python" aria-pressed="false">python + uv</button>
+                  <button type="button" class="cb-model-chip cb-toolpack-chip" data-toolpack="database" aria-pressed="false">psql + sqlite</button>
+                  <button type="button" class="cb-model-chip cb-toolpack-chip" data-toolpack="kubernetes" aria-pressed="false">kubectl</button>
                 </div>
               </div>
             </div>
@@ -12098,7 +12131,12 @@ https://&lt;your-cloud-host&gt;/mcp
         const cbOpenModelBarEl = document.getElementById("cb-open-model-bar");
         const cbOpenModelInputEl = document.getElementById("cb-open-model-input");
         const cbOpenModelRamEl = document.getElementById("cb-open-model-ram-hint");
-        const cbModelChips = Array.from(document.querySelectorAll(".cb-model-chip"));
+        const cbModelChips = Array.from(document.querySelectorAll(".cb-model-chip:not(.cb-harness-chip):not(.cb-toolpack-chip)"));
+        const cbOpenHarnessRowEl = document.getElementById("cb-open-harness-row");
+        const cbHarnessChips = Array.from(document.querySelectorAll(".cb-harness-chip"));
+        const cbToolpackChips = Array.from(document.querySelectorAll(".cb-toolpack-chip"));
+        let selectedOpenHarness = "";
+        const selectedVmToolpacks = new Set();
         const recipeRtTabs = Array.from(document.querySelectorAll("#recipes-section .recipe-rt-tab"));
         const copyRecipeCmdBtn = document.getElementById("copy-recipe-cmd-btn");
         const recTitleEl = document.getElementById("recipe-active-title");
@@ -12421,6 +12459,13 @@ https://&lt;your-cloud-host&gt;/mcp
             (cloudKey === "cloudflare" && Boolean(modelMeta.openTag));
           const paidFlag = needsPaid ? " --allow-paid" : "";
           const modelFlag = modelMeta.openTag ? ` --model ${modelMeta.openTag}` : "";
+          const activeOpenHarness = modelMeta.openTag ? selectedOpenHarness : "";
+          const harnessFlag = activeOpenHarness ? ` --harness ${activeOpenHarness}` : "";
+          const toolsList = Array.from(selectedVmToolpacks);
+          const toolsFlag = toolsList.length > 0 ? ` --tools ${toolsList.join(",")}` : "";
+          const setAgentTarget = activeOpenHarness
+            ? `--harness ${activeOpenHarness} --model ${modelMeta.openTag}`
+            : modelMeta.agentArg;
           const schedFlag = isAlwaysOn ? " --always-on" : ` --schedule "${sched}"`;
           const sourceFlag = isNoSource ? " --no-sources" : "";
           const alertFlag = isNoAlert ? " --no-alerts" : ` --alerts ${alertDest.toLowerCase()}`;
@@ -12431,29 +12476,35 @@ https://&lt;your-cloud-host&gt;/mcp
               : `connect ${srcMeta.label} in read-only mode`;
             const schedPhrase = isAlwaysOn ? "in always-on mode with no scheduled polling" : `(${sched})`;
             const alertPhrase = isNoAlert ? "no outbound alerts" : `${alertDest} alerts`;
+            const harnessPhrase = activeOpenHarness ? ` paired with the ${activeOpenHarness} agent harness` : "";
+            const toolsPhrase = toolsList.length > 0 ? `, pre-install the ${toolsList.join(", ")} VM CLI toolpacks` : "";
             const tierPhrase = needsPaid
               ? `after confirming the ${modelMeta.ramGb > 1 ? `${modelMeta.ramGb} GB ` : ""}monthly VM price`
               : "on the $0 free tier";
-            return `Install @tntgrowth/liftoff, ${srcPhrase}, run ${modelMeta.label} ${schedPhrase} with persistent database memory and ${alertPhrase}, and deploy to ${cloudKey} ${tierPhrase}.`;
+            return `Install @tntgrowth/liftoff, ${srcPhrase}, run ${modelMeta.label}${harnessPhrase} ${schedPhrase} with persistent database memory and ${alertPhrase}${toolsPhrase}, and deploy to ${cloudKey} ${tierPhrase}.`;
           }
           if (rt === "python") {
             const pfx = "uvx --from git+https://github.com/tntengineering/liftoff liftoff";
             const connPart = isNoSource ? "" : `${pfx} connect ${srcMeta.connect} && `;
-            return `${connPart}${pfx} set-agent ${modelMeta.agentArg}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${modelFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
+            return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
           }
           if (rt === "go") {
             const pfx = "go run github.com/tntengineering/liftoff/cmd/liftoff@latest";
             const connPart = isNoSource ? "" : `${pfx} connect ${srcMeta.connect} && `;
-            const goCliFlag = modelMeta.cliArg ? ` --cli ${modelMeta.cliArg}` : "";
-            return `${connPart}${pfx} set-agent ${modelMeta.agentArg}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${goCliFlag}${modelFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
+            const goCliFlag = activeOpenHarness
+              ? ` --harness ${activeOpenHarness}`
+              : modelMeta.cliArg
+                ? ` --cli ${modelMeta.cliArg}`
+                : "";
+            return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${goCliFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
           }
           if (rt === "rust") {
             const connPart = isNoSource ? "" : `liftoff connect ${srcMeta.connect} && `;
-            return `${connPart}liftoff set-agent ${modelMeta.agentArg}${schedFlag}${sourceFlag}${alertFlag} && liftoff deploy -c ${cloudKey}${modelFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
+            return `${connPart}liftoff set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && liftoff deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
           }
           const pfx = "npx --yes @tntgrowth/liftoff";
           const connPart = isNoSource ? "" : `${pfx} connect ${srcMeta.connect} && `;
-          return `${connPart}${pfx} set-agent ${modelMeta.agentArg}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${modelFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
+          return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
         }
 
         function renderFindingsRowsInto(targetListEl, findings) {
@@ -12497,6 +12548,9 @@ https://&lt;your-cloud-host&gt;/mcp
           const isOpenSourceVm = Boolean(base.openTag || base.isCustomOpen);
           if (cbOpenModelBarEl) {
             cbOpenModelBarEl.hidden = !isOpenSourceVm;
+          }
+          if (cbOpenHarnessRowEl) {
+            cbOpenHarnessRowEl.hidden = !isOpenSourceVm;
           }
           if (isOpenSourceVm && syncInputFromSelect && base.openTag && !base.isCustomOpen && cbOpenModelInputEl instanceof HTMLInputElement) {
             cbOpenModelInputEl.value = base.openTag;
@@ -12623,6 +12677,29 @@ https://&lt;your-cloud-host&gt;/mcp
         ];
         let byoPresetIdx = 0;
         let lastByoTriggerEl = byoOpenBtn;
+
+        cbHarnessChips.forEach((chip) => {
+          chip.addEventListener("click", () => {
+            selectedOpenHarness = chip.getAttribute("data-open-harness") || "";
+            cbHarnessChips.forEach((c) => c.setAttribute("aria-pressed", c === chip ? "true" : "false"));
+            renderCustomRecipePreview();
+          });
+        });
+
+        cbToolpackChips.forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const pack = chip.getAttribute("data-toolpack") || "";
+            if (!pack) return;
+            if (selectedVmToolpacks.has(pack)) {
+              selectedVmToolpacks.delete(pack);
+              chip.setAttribute("aria-pressed", "false");
+            } else {
+              selectedVmToolpacks.add(pack);
+              chip.setAttribute("aria-pressed", "true");
+            }
+            renderCustomRecipePreview();
+          });
+        });
 
         renderCustomRecipePreview();
 

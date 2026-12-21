@@ -16,6 +16,13 @@ import {
 } from "./auto-setup.ts";
 import { resolveOpenModelSpec, upsertAgentOpenModelConfig } from "./open-models.ts";
 import { parseHumanSchedule } from "./schedule.ts";
+import {
+  formatHarnessModelForOpenBrain,
+  isSelfHostedOpenModelInput,
+  normalizeOpenModelPullInput,
+  parseVmToolpacks,
+  type VmToolpackId,
+} from "./vm-capabilities.ts";
 
 export class BillingFailsafeBlockedError extends Error {
   public readonly evaluation: FreeTierFailsafeEvaluation;
@@ -99,7 +106,9 @@ export interface ConfigureStandaloneAgentOptions {
   repoDir: string;
   agentOrModel?: string;
   cli?: string;
+  harness?: string;
   model?: string;
+  toolpacks?: string | readonly string[];
   schedule?: string;
   alwaysOn?: boolean;
   noSchedule?: boolean;
@@ -116,6 +125,7 @@ export interface ConfigureStandaloneAgentResult {
   model: string;
   openModelId?: string;
   recommendedHostRamMb?: number;
+  toolpacks: VmToolpackId[];
   schedule: string;
   onCalendar: string;
   noSources: boolean;
@@ -214,6 +224,15 @@ function resolveAgentCliAndModel(opts: {
       };
     }
     if (KNOWN_CLI_PROVIDERS.has(mappedCli)) {
+      if (explicitModelRaw && isSelfHostedOpenModelInput(explicitModelRaw, mappedCli)) {
+        const spec = resolveOpenModelSpec(normalizeOpenModelPullInput(explicitModelRaw));
+        return {
+          cli: mappedCli,
+          model: formatHarnessModelForOpenBrain(mappedCli, spec.id),
+          openModelId: spec.id,
+          recommendedHostRamMb: spec.recommendedHostRamMb,
+        };
+      }
       return {
         cli: mappedCli,
         model: explicitModelRaw,
@@ -332,11 +351,16 @@ export function configureStandaloneAgentSettings(
 
   const resolvedAgent = resolveAgentCliAndModel({
     agentOrModel: opts.agentOrModel,
-    cli: opts.cli,
+    cli: opts.harness ?? opts.cli,
     model: opts.model,
     existingCli: existing.AGENT_CLI,
     existingModel: existing.AGENT_MODEL,
   });
+
+  const parsedToolpacks: VmToolpackId[] =
+    opts.toolpacks !== undefined
+      ? parseVmToolpacks(opts.toolpacks)
+      : parseVmToolpacks(existing.AGENT_VM_TOOLPACKS);
 
   const wantsAlwaysOn = Boolean(opts.alwaysOn) || Boolean(opts.noSchedule);
   const rawSched = wantsAlwaysOn
@@ -356,9 +380,16 @@ export function configureStandaloneAgentSettings(
     const envUpdates: Record<string, string> = {
       AGENT_CLI: resolvedAgent.cli,
       AGENT_MODEL: resolvedAgent.model,
+      AGENT_OPEN_MODEL: resolvedAgent.openModelId ?? "",
     };
-    if (resolvedAgent.cli === "ollama") {
+    if (resolvedAgent.cli === "ollama" || resolvedAgent.openModelId) {
       envUpdates.OLLAMA_HOST = existing.OLLAMA_HOST || "http://127.0.0.1:11434";
+    }
+    if (opts.toolpacks !== undefined) {
+      envUpdates.AGENT_VM_TOOLPACKS = parsedToolpacks.join(",");
+      if (parsedToolpacks.includes("browser")) {
+        envUpdates.COMPUTER_USE_ENABLED = "true";
+      }
     }
     if (opts.schedule !== undefined || wantsAlwaysOn) {
       envUpdates.AGENT_SCHEDULE = rawSched;
@@ -411,6 +442,7 @@ export function configureStandaloneAgentSettings(
     model: resolvedAgent.model,
     openModelId: resolvedAgent.openModelId,
     recommendedHostRamMb: resolvedAgent.recommendedHostRamMb,
+    toolpacks: parsedToolpacks,
     schedule: rawSched,
     onCalendar: parsedSched.onCalendar,
     noSources: Boolean(opts.noSources),
@@ -423,7 +455,9 @@ export interface UnifiedDeployOptions {
   repoDir: string;
   cloudRaw?: string;
   cli?: string;
+  harness?: string;
   model?: string;
+  toolpacks?: string | readonly string[];
   machine?: string;
   region?: string;
   schedule?: string;
@@ -446,6 +480,7 @@ export interface UnifiedDeployResult {
   command: string;
   cliConfigured?: string;
   openModelInstalled?: string;
+  toolpacksConfigured?: VmToolpackId[];
   scheduleConfigured?: string;
   noSources?: boolean;
   noAlerts?: boolean;
@@ -571,8 +606,11 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
     : {};
 
+  const effectiveCliArg = opts.harness ?? opts.cli;
   const hasStandaloneOverrides = Boolean(
-    opts.cli ||
+    effectiveCliArg ||
+      opts.model ||
+      opts.toolpacks !== undefined ||
       opts.schedule !== undefined ||
       opts.alwaysOn ||
       opts.noSchedule ||
@@ -583,8 +621,9 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   const configuredAgent = hasStandaloneOverrides
     ? configureStandaloneAgentSettings({
         repoDir: opts.repoDir,
-        cli: opts.cli,
+        cli: effectiveCliArg,
         model: opts.model,
+        toolpacks: opts.toolpacks,
         schedule: opts.schedule,
         alwaysOn: opts.alwaysOn,
         noSchedule: opts.noSchedule,
@@ -595,10 +634,10 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       })
     : undefined;
 
-  const effectiveOpenModelSpec = opts.model
-    ? resolveOpenModelSpec(opts.model)
-    : configuredAgent?.openModelId
-      ? resolveOpenModelSpec(configuredAgent.openModelId)
+  const effectiveOpenModelSpec = configuredAgent?.openModelId
+    ? resolveOpenModelSpec(configuredAgent.openModelId)
+    : opts.model && isSelfHostedOpenModelInput(opts.model, effectiveCliArg ?? existing.AGENT_CLI)
+      ? resolveOpenModelSpec(normalizeOpenModelPullInput(opts.model))
       : undefined;
 
   const effectiveMachine =
@@ -612,6 +651,10 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   if (configuredAgent) {
     freeDefaults.AGENT_CLI = configuredAgent.cli;
     freeDefaults.AGENT_MODEL = configuredAgent.model;
+    freeDefaults.AGENT_OPEN_MODEL = configuredAgent.openModelId ?? "";
+    if (opts.toolpacks !== undefined) {
+      freeDefaults.AGENT_VM_TOOLPACKS = configuredAgent.toolpacks.join(",");
+    }
   }
   if (cloud === "gcp") {
     if (!existing.GCP_REGION && !opts.region) freeDefaults.GCP_REGION = "us-east1";
@@ -626,7 +669,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   const failsafe = evaluateFreeTierFailsafe({
     repoDir: opts.repoDir,
     cloud,
-    requestedModel: effectiveOpenModelSpec?.id ?? opts.model,
+    requestedModel: effectiveOpenModelSpec?.id,
     requestedMachine: effectiveMachine,
     requestedRegion: opts.region,
     allowPaidFlag: opts.allowPaid,
@@ -666,6 +709,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       command: plan.display,
       cliConfigured: configuredAgent?.cli,
       openModelInstalled: openModelId,
+      toolpacksConfigured: configuredAgent?.toolpacks,
       scheduleConfigured: configuredAgent?.schedule,
       noSources: configuredAgent?.noSources,
       noAlerts: Boolean(opts.noAlerts || opts.alerts?.trim().toLowerCase() === "none"),
@@ -690,7 +734,9 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     upsertEnvKeys(cfgPath, { GCP_REGION: opts.region, GCP_ZONE: `${opts.region}-b` });
   }
   if (openModelId) {
-    upsertAgentOpenModelConfig(opts.repoDir, openModelId);
+    upsertAgentOpenModelConfig(opts.repoDir, openModelId, {
+      preservePrimaryCli: Boolean(configuredAgent && configuredAgent.cli !== "ollama"),
+    });
   }
 
   if (failsafe.requiresPaidApproval) {
@@ -710,6 +756,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     command: plan.display,
     cliConfigured: configuredAgent?.cli,
     openModelInstalled: openModelId,
+    toolpacksConfigured: configuredAgent?.toolpacks,
     scheduleConfigured: configuredAgent?.schedule,
     noSources: configuredAgent?.noSources,
     noAlerts: Boolean(opts.noAlerts || opts.alerts?.trim().toLowerCase() === "none"),

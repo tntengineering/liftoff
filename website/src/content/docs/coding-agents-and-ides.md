@@ -57,3 +57,36 @@ npx --yes @tntgrowth/liftoff skills remove seo-audit
 ```
 
 The built-in **Skill Security Scanner** blocks installation (`exit 2`) if any `SKILL.md` or bundled helper script contains prompt-injection overrides, Trojan Source bidirectional/zero-width Unicode, `.secrets.env` or SSH/environment exfiltration, `169.254.169.254` cloud metadata SSRF, `curl | sh` remote code execution pipes, symlinks, binary executables, or sandbox/billing guard bypasses.
+
+## Composable VM Architecture: Harness x Open-Weight Brain x Toolpacks
+
+LiftOff stays a pure infrastructure, secret-vault, and memory layer while letting you mix and match any **Agent Harness** ("hands"), **Open-Weight Model** ("brain" on `127.0.0.1:11434`), and **VM Workstation Toolpack** (`--tools`) on a single cloud VM:
+
+```bash
+# Inspect all available harnesses and modular workstation toolpacks:
+npx --yes @tntgrowth/liftoff toolpacks
+
+# Example 1: Self-hosted GitHub PR code reviewer on GCP (OpenCode + Qwen 2.5 Coder 7B + gh + ripgrep)
+npx --yes @tntgrowth/liftoff deploy -c gcp \
+  --harness opencode \
+  --model qwen2.5-coder:7b \
+  --tools github,devtools \
+  --always-on --no-sources --no-alerts --allow-paid
+
+# Example 2: GitLab MR & Python data reviewer on Hetzner (Nous Hermes + GLM-4 9B + glab + uv)
+npx --yes @tntgrowth/liftoff deploy -c hetzner \
+  --harness hermes \
+  --model glm4:9b \
+  --tools gitlab,python \
+  --always-on --no-sources --no-alerts --allow-paid
+```
+
+| Toolpack (`--tools`) | Installed VM Binaries | Typical Agent Use Case |
+|---|---|---|
+| `github` (`gh`) | `gh`, `rg`, `diff`, `patch` | Fetching PR diffs, checking Actions runs, and posting PR code reviews (`GITHUB_TOKEN` bridged to `GH_TOKEN` in RAM `tmpfs`). |
+| `gitlab` (`glab`) | `glab`, `rg`, `diff`, `patch` | GitLab merge-request diffs and MR review notes (`GITLAB_TOKEN`). |
+| `devtools` (`rg`) | `rg`, `fd`, `diff`, `patch`, `tree` | Fast codebase search and patch inspection for coding harnesses. |
+| `python` (`uv`) | `python3`, `venv`, `uv` | Python MCP servers, `dbt`, data analysis, and `hermes-agent`. |
+| `database` (`sql`) | `psql`, `mysql`, `sqlite3` | Read/admin SQL schema diagnostics alongside `liftoff guard`. |
+| `kubernetes` (`k8s`) | `kubectl` | Cluster health checks, rollout inspection, and pod log triage. |
+| `browser` | `xvfb-run`, `chromium` | Isolated headless Chromium sandbox for portals with no API. |

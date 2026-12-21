@@ -13,6 +13,8 @@ set -euo pipefail
 
 AGENT_SLUG="${AGENT_SLUG:-my-agent}"
 AGENT_CLI="${AGENT_CLI:-claude}"
+AGENT_OPEN_MODEL="${AGENT_OPEN_MODEL:-}"
+AGENT_VM_TOOLPACKS="${AGENT_VM_TOOLPACKS:-}"
 COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED:-false}"
 COMPUTER_USE_VISION="${COMPUTER_USE_VISION:-}"
 COMPUTER_USE_MAX_STEPS="${COMPUTER_USE_MAX_STEPS:-8}"
@@ -212,9 +214,30 @@ if [[ -d "${DATA_DIR}/reauth-vault" ]]; then
   chmod 0600 "${ENV_FILE}"
 fi
 
-# 4. Verify (and auto-restore if VM was replaced!) subscription CLI authentication before starting run
+# Bridge GITHUB_TOKEN -> GH_TOKEN in RAM tmpfs so `gh` CLI authenticates seamlessly when GITHUB_TOKEN is set
+if grep -q "^GITHUB_TOKEN=" "${ENV_FILE}" && ! grep -q "^GH_TOKEN=" "${ENV_FILE}"; then
+  GH_VAL="$(grep -m1 "^GITHUB_TOKEN=" "${ENV_FILE}" | cut -d= -f2-)"
+  if [[ -n "${GH_VAL}" ]]; then
+    printf 'GH_TOKEN=%s\n' "${GH_VAL}" >> "${ENV_FILE}"
+  fi
+  chown agent:agent "${ENV_FILE}"
+  chmod 0600 "${ENV_FILE}"
+fi
+
+# 4. Verify (and auto-restore if VM was replaced!) subscription CLI or loopback open-weight brain before starting run
 CODEX_PRE_SHA=""
-if [[ "${AGENT_CLI}" == "codex" ]]; then
+if [[ -n "${AGENT_OPEN_MODEL}" || "${AGENT_CLI}" == "ollama" ]]; then
+  NEEDED_OPEN_MODEL="${AGENT_OPEN_MODEL:-${AGENT_MODEL:-qwen3:0.6b}}"
+  NEEDED_OPEN_MODEL="${NEEDED_OPEN_MODEL#ollama:}"
+  NEEDED_OPEN_MODEL="${NEEDED_OPEN_MODEL#ollama/}"
+  if ! curl -fsSL "http://127.0.0.1:11434/api/tags" 2>/dev/null | grep -Fq "${NEEDED_OPEN_MODEL}" && [[ -f "${APP_DIR}/deploy/install-open-model.sh" ]]; then
+    if [[ "${AGENT_CLI}" != "ollama" ]]; then
+      bash "${APP_DIR}/deploy/install-open-model.sh" "${NEEDED_OPEN_MODEL}" --preserve-cli
+    else
+      bash "${APP_DIR}/deploy/install-open-model.sh" "${NEEDED_OPEN_MODEL}"
+    fi
+  fi
+elif [[ "${AGENT_CLI}" == "codex" ]]; then
   if [[ ! -f "/home/agent/.codex/auth.json" ]] && [[ -n "${PROJECT_ID}" ]] && command -v gcloud >/dev/null 2>&1; then
     if CODEX_BACKUP="$(gcloud secrets versions access latest --project="${PROJECT_ID}" --secret="${AGENT_SLUG}-codex-auth-json" 2>/dev/null)" && [[ -n "${CODEX_BACKUP}" ]]; then
       install -d -m 0700 -o agent -g agent "/home/agent/.codex"
@@ -239,10 +262,6 @@ elif [[ "${AGENT_CLI}" == "gemini" ]]; then
   if ! grep -q "^GEMINI_CLI_HOME=" "${ENV_FILE}" && [[ ! -f "/home/agent/.gemini/oauth_creds.json" ]]; then
     echo "ERROR: Google Gemini subscription auth is not active. Run './deploy/connect-subscription.sh --cli gemini' from your computer." >&2
     exit 2
-  fi
-elif [[ "${AGENT_CLI}" == "ollama" ]]; then
-  if ! curl -fsSL "http://127.0.0.1:11434/api/tags" >/dev/null 2>&1 && [[ -f "${APP_DIR}/deploy/install-open-model.sh" ]]; then
-    bash "${APP_DIR}/deploy/install-open-model.sh" "${AGENT_MODEL:-qwen3:0.6b}"
   fi
 fi
 
@@ -280,10 +299,12 @@ fi
 
 flock -w 300 "${FLOCK_FILE}" sudo -u agent env \
   HOME="/home/agent" \
-  PATH="/usr/local/bin:/usr/bin:/bin" \
+  PATH="/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin" \
   AGENT_SLUG="${AGENT_SLUG}" \
   AGENT_CLI="${AGENT_CLI}" \
   AGENT_MODEL="${AGENT_MODEL:-}" \
+  AGENT_OPEN_MODEL="${AGENT_OPEN_MODEL:-}" \
+  AGENT_VM_TOOLPACKS="${AGENT_VM_TOOLPACKS:-}" \
   AGENT_MODE="${AGENT_MODE:-hybrid}" \
   AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}" \
   AGENT_SANDBOX_DRIVER="${AGENT_SANDBOX_DRIVER:-auto}" \

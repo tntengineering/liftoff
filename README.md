@@ -352,7 +352,18 @@ npx --yes @tntgrowth/liftoff deploy -c gcp --model qwen3:0.6b --always-on --no-s
 npx --yes @tntgrowth/liftoff deploy -c gcp --model glm4:9b --allow-paid --always-on --no-sources --no-alerts
 npx --yes @tntgrowth/liftoff deploy -c gcp --model hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M --allow-paid --always-on --no-sources --no-alerts
 
-# Option B: Flat-rate coding plan CLI (e.g. glm, kimi, claude, codex, gemini) on Google Cloud's $0.00/mo 1 GB e2-micro VM
+# Option B: Pair ANY Agent Harness ("hands": opencode, hermes, claude, qwen, pi) + Open-Weight Model ("brain") + VM Toolpacks (--tools)
+# Example: Self-hosted GitHub PR code reviewer on GCP (OpenCode + Qwen 2.5 Coder 7B + gh & ripgrep):
+npx --yes @tntgrowth/liftoff deploy -c gcp \
+  --harness opencode \
+  --model qwen2.5-coder:7b \
+  --tools github,devtools \
+  --always-on --no-sources --no-alerts --allow-paid
+
+# Inspect all composable VM workstation toolpacks (github, gitlab, devtools, python, database, kubernetes, browser):
+npx --yes @tntgrowth/liftoff toolpacks
+
+# Option C: Flat-rate coding plan CLI (e.g. glm, kimi, claude, codex, gemini) on Google Cloud's $0.00/mo 1 GB e2-micro VM
 npx --yes @tntgrowth/liftoff deploy -c gcp --cli glm --always-on --no-sources --no-alerts
 
 # Later, attach GitHub PR code reviews or webhooks without reprovisioning the VM:
@@ -553,7 +564,8 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | `liftoff import-artifact <url/file>` | Replicates an Artifact URL or local `.html`/`.jsx` file into `agent/artifact/`. |
 | `liftoff agents <cmd>` | Fleet and role manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`). |
 | `liftoff cost` | Monthly and month-to-date infrastructure cost report (`--fleet`, `--live`, `--json`). |
-| `liftoff set-agent <cli\|model>` | Configures primary AI CLI (`claude`, `codex`, `gemini`, `glm`, `kimi`, `grok`, `muse`, `copilot`) or open-weight VM model (`glm4:9b`, `qwen2.5-coder:7b`, `deepseek-r1:7b`, `hermes3:8b`, `gemma3:4b`, `qwen3:0.6b`), plus `--always-on`, `--no-sources`, and `--no-alerts`. |
+| `liftoff set-agent <cli\|model>` | Configures primary AI harness/CLI (`--harness opencode\|hermes\|claude\|codex\|gemini\|qwen\|pi\|glm\|kimi`), open-weight VM model (`--model glm4:9b\|qwen2.5-coder:7b\|phi4:14b`), modular VM toolpacks (`--tools github,gitlab,devtools,python,database,kubernetes,browser`), `--always-on`, `--no-sources`, and `--no-alerts`. |
+| `liftoff toolpacks` | Lists composable VM workstation toolpacks (`github`, `gitlab`, `devtools`, `python`, `database`, `kubernetes`, `browser`) and agent harnesses (`--json`). |
 | `liftoff models <list\|install>` | Lists open-weight VM models and installs loopback Ollama (`127.0.0.1:11434`) locally or on `--gcp` / `--ssh` VMs. |
 | `liftoff skills <add\|scan\|list\|remove>` | `npx skills add`-compatible installer (`liftoff skills add <owner/repo> [--skill <name>] [--sync-vm]`) with a built-in **Skill Security Scanner** blocking prompt injection, Trojan Unicode, secret exfiltration, cloud metadata SSRF, and remote shell pipes before writing to `agent/workspace/`. |
 | `liftoff db-guard <subcmd>` | Universal Connector & Database Safety Firewall (`check`, `sql-role --engine postgres\|mysql\|snowflake\|bigquery\|clickhouse`, `explain`, `wrap-mcp`, `inspect-call`, `policy`, `reset-breaker`; aliased as `liftoff guard`). |
