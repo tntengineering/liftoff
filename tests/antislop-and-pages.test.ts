@@ -339,6 +339,18 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     );
     assert.ok(!landingAstro.includes('id="recipe-custom-tab-btn"'), "Old Build your own filter tab button must be removed from #recipes-section");
     assert.ok(landingAstro.includes('id="custom-recipe-modal"'), "Centered Build Your Own CTA must open <dialog id='custom-recipe-modal'>");
+    assert.ok(landingAstro.includes('id="cb-alert-select"'), "Build Your Own modal must decouple Cloud host (#cb-cloud-select) and Alerts (#cb-alert-select)");
+    assert.ok(landingAstro.includes('value="none" data-title="None yet (add later)"'), "Build Your Own Data source dropdown must support None yet (add later)");
+    assert.ok(landingAstro.includes('value="glm-vm"') && landingAstro.includes('value="glm"'), "Build Your Own AI model dropdown must support both open-source GLM-4 9B VM and Z.ai GLM Coding Plan");
+    assert.ok(
+      landingAstro.includes('value="qwen-coder"') &&
+        landingAstro.includes('value="deepseek-r1"') &&
+        landingAstro.includes('value="hermes3"') &&
+        landingAstro.includes('value="kimi"'),
+      "Build Your Own AI model dropdown must include specific open-source and coding models beyond generic Ollama",
+    );
+    assert.ok(landingAstro.includes('value="always-on"'), "Build Your Own Schedule dropdown must include Always-on (no schedule)");
+    assert.ok(landingAstro.includes('value="none" data-title="No alerts"'), "Build Your Own Alerts dropdown must include No alerts option");
     assert.ok(landingAstro.includes('id="byo-open-builder-btn"'), "Centered Build Your Own CTA section must include primary #byo-open-builder-btn");
     assert.ok(landingAstro.includes('id="byo-formula-pill"'), "Centered Build Your Own CTA section must include live cycling #byo-formula-pill");
     assert.ok(landingAstro.includes('id="byo-formula-progress"'), "Try stack box must include 60fps progress sweep bar");

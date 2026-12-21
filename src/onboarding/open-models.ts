@@ -124,6 +124,15 @@ export const OPEN_MODEL_CATALOG: readonly OpenModelSpec[] = [
     fitsFreeOneGbVmWithSwap: false,
     summary: "Low-refusal structured JSON and tool-calling model from Nous Research requiring an 8 GB+ VM.",
   },
+  {
+    id: "glm4:9b",
+    label: "Z.ai GLM-4 (9B Q4_K_M)",
+    parameterBillions: 9.0,
+    weightsRamMb: 5500,
+    recommendedHostRamMb: 8192,
+    fitsFreeOneGbVmWithSwap: false,
+    summary: "Open-weight GLM-4 9B coding, reasoning, and PR review model requiring an 8 GB+ VM.",
+  },
 ];
 
 const OPEN_MODEL_ALIASES: Readonly<Record<string, string>> = {
@@ -134,6 +143,15 @@ const OPEN_MODEL_ALIASES: Readonly<Record<string, string>> = {
   llamaguard: "llama-guard3:1b",
   hermes: "hermes3:8b",
   "hermes-3": "hermes3:8b",
+  glm4: "glm4:9b",
+  "glm-4": "glm4:9b",
+  "glm-4-9b": "glm4:9b",
+  "glm4-9b": "glm4:9b",
+  "deepseek-r1": "deepseek-r1:7b",
+  "qwen-coder": "qwen2.5-coder:7b",
+  "qwen2.5-coder": "qwen2.5-coder:7b",
+  gemma3: "gemma3:4b",
+  "llama3.2": "llama3.2:3b",
 };
 
 const CLOUD_ONLY_FRONTIER_OPEN_WEIGHTS: Readonly<Record<string, { label: string; parameterBillions: number; hint: string }>> = {

@@ -15,6 +15,7 @@ import {
   type SetupTargetId,
 } from "./auto-setup.ts";
 import { resolveOpenModelSpec, upsertAgentOpenModelConfig } from "./open-models.ts";
+import { parseHumanSchedule } from "./schedule.ts";
 
 export class BillingFailsafeBlockedError extends Error {
   public readonly evaluation: FreeTierFailsafeEvaluation;
@@ -94,12 +95,308 @@ function recordDeploySecurityEvent(
   }
 }
 
+export interface ConfigureStandaloneAgentOptions {
+  repoDir: string;
+  agentOrModel?: string;
+  cli?: string;
+  model?: string;
+  schedule?: string;
+  alwaysOn?: boolean;
+  noSchedule?: boolean;
+  noSources?: boolean;
+  noAlerts?: boolean;
+  alerts?: string;
+  dryRun?: boolean;
+}
+
+export interface ConfigureStandaloneAgentResult {
+  configPath: string;
+  connectorsPath: string;
+  cli: string;
+  model: string;
+  openModelId?: string;
+  recommendedHostRamMb?: number;
+  schedule: string;
+  onCalendar: string;
+  noSources: boolean;
+  alertChannel: string;
+  dryRun: boolean;
+}
+
+const KNOWN_CLI_PROVIDERS = new Set([
+  "claude",
+  "codex",
+  "gemini",
+  "grok",
+  "muse",
+  "glm",
+  "kimi",
+  "ergo",
+  "copilot",
+  "kiro",
+  "droid",
+  "hermes",
+  "pi",
+  "prime",
+  "qwen",
+  "ollama",
+  "openai-compat",
+  "opencode",
+  "agy",
+  "mock",
+]);
+
+const CLI_ALIASES: Readonly<Record<string, string>> = {
+  chatgpt: "codex",
+  openai: "codex",
+  antigravity: "agy",
+  zai: "glm",
+  "z.ai": "glm",
+  "glm-cli": "glm",
+  moonshot: "kimi",
+};
+
+const DIRECT_OPEN_MODEL_SHORTCUTS: Readonly<Record<string, string>> = {
+  "glm-vm": "glm4:9b",
+  glm4: "glm4:9b",
+  "glm-4": "glm4:9b",
+  "glm4-9b": "glm4:9b",
+  "glm-4-9b": "glm4:9b",
+  "deepseek-r1": "deepseek-r1:7b",
+  "qwen-coder": "qwen2.5-coder:7b",
+  "qwen2.5-coder": "qwen2.5-coder:7b",
+  hermes3: "hermes3:8b",
+  "hermes-3": "hermes3:8b",
+  gemma3: "gemma3:4b",
+  "llama3.2": "llama3.2:3b",
+};
+
+function resolveAgentCliAndModel(opts: {
+  agentOrModel?: string;
+  cli?: string;
+  model?: string;
+  existingCli?: string;
+  existingModel?: string;
+}): { cli: string; model: string; openModelId?: string; recommendedHostRamMb?: number } {
+  const primaryRaw = (opts.cli ?? opts.agentOrModel ?? "").trim().toLowerCase();
+  const explicitModelRaw = (opts.model ?? "").trim();
+
+  if (primaryRaw) {
+    const shortcutTag = DIRECT_OPEN_MODEL_SHORTCUTS[primaryRaw];
+    if (shortcutTag || primaryRaw.startsWith("ollama:") || primaryRaw.includes(":")) {
+      const spec = resolveOpenModelSpec(shortcutTag ?? primaryRaw);
+      return {
+        cli: "ollama",
+        model: spec.id,
+        openModelId: spec.id,
+        recommendedHostRamMb: spec.recommendedHostRamMb,
+      };
+    }
+    const mappedCli = CLI_ALIASES[primaryRaw] ?? primaryRaw;
+    if (mappedCli === "ollama") {
+      const spec = resolveOpenModelSpec(explicitModelRaw || opts.existingModel || "qwen3:0.6b");
+      return {
+        cli: "ollama",
+        model: spec.id,
+        openModelId: spec.id,
+        recommendedHostRamMb: spec.recommendedHostRamMb,
+      };
+    }
+    if (KNOWN_CLI_PROVIDERS.has(mappedCli)) {
+      return {
+        cli: mappedCli,
+        model: explicitModelRaw,
+      };
+    }
+    throw new Error(
+      `Unknown AI CLI or open-weight model "${opts.cli ?? opts.agentOrModel}". Use a provider (claude, codex, gemini, glm, kimi, grok, muse, copilot, hermes, ollama) or an open-weight tag (glm4:9b, qwen2.5-coder:7b, deepseek-r1:7b, hermes3:8b, gemma3:4b, qwen3:0.6b).`,
+    );
+  }
+
+  if (explicitModelRaw) {
+    const spec = resolveOpenModelSpec(explicitModelRaw);
+    return {
+      cli: "ollama",
+      model: spec.id,
+      openModelId: spec.id,
+      recommendedHostRamMb: spec.recommendedHostRamMb,
+    };
+  }
+
+  const fallbackCli = (opts.existingCli ?? "claude").trim().toLowerCase() || "claude";
+  const fallbackModel = (opts.existingModel ?? "").trim();
+  if (fallbackCli === "ollama") {
+    const spec = resolveOpenModelSpec(fallbackModel || "qwen3:0.6b");
+    return {
+      cli: "ollama",
+      model: spec.id,
+      openModelId: spec.id,
+      recommendedHostRamMb: spec.recommendedHostRamMb,
+    };
+  }
+  return { cli: fallbackCli, model: fallbackModel };
+}
+
+export function selectRecommendedMachineForRam(
+  cloud: CloudDeployTarget,
+  requiredRamMb: number,
+): string | undefined {
+  if (requiredRamMb <= 1024) return undefined;
+  switch (cloud) {
+    case "gcp":
+      return requiredRamMb >= 16384
+        ? "e2-standard-4"
+        : requiredRamMb >= 8192
+          ? "e2-standard-2"
+          : requiredRamMb >= 4096
+            ? "e2-medium"
+            : "e2-small";
+    case "aws":
+      return requiredRamMb >= 8192
+        ? "large_3_0"
+        : requiredRamMb >= 4096
+          ? "medium_3_0"
+          : "small_3_0";
+    case "azure":
+      return requiredRamMb >= 8192
+        ? "Standard_B2ms"
+        : requiredRamMb >= 4096
+          ? "Standard_B2s"
+          : "Standard_B1ms";
+    case "hetzner":
+      return requiredRamMb >= 16384 ? "cx42" : requiredRamMb >= 8192 ? "cx32" : "cx22";
+    case "digitalocean":
+      return requiredRamMb >= 8192
+        ? "s-4vcpu-8gb"
+        : requiredRamMb >= 4096
+          ? "s-2vcpu-4gb"
+          : "s-1vcpu-2gb";
+    case "linode":
+      return requiredRamMb >= 8192
+        ? "g6-standard-4"
+        : requiredRamMb >= 4096
+          ? "g6-standard-2"
+          : "g6-standard-1";
+    default:
+      return undefined;
+  }
+}
+
+export function configureStandaloneAgentSettings(
+  opts: ConfigureStandaloneAgentOptions,
+): ConfigureStandaloneAgentResult {
+  const cfgPath = path.join(opts.repoDir, "agent.config.env");
+  const templatePath = path.join(opts.repoDir, "agent.config.env.example");
+  const connectorsPath = path.join(opts.repoDir, "agent", "connectors.json");
+
+  const existing = fs.existsSync(cfgPath)
+    ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
+    : fs.existsSync(templatePath)
+      ? parseEnvFileContent(fs.readFileSync(templatePath, "utf8"))
+      : {};
+
+  const resolvedAgent = resolveAgentCliAndModel({
+    agentOrModel: opts.agentOrModel,
+    cli: opts.cli,
+    model: opts.model,
+    existingCli: existing.AGENT_CLI,
+    existingModel: existing.AGENT_MODEL,
+  });
+
+  const wantsAlwaysOn = Boolean(opts.alwaysOn) || Boolean(opts.noSchedule);
+  const rawSched = wantsAlwaysOn
+    ? "always-on"
+    : (opts.schedule ?? existing.AGENT_SCHEDULE ?? "weekdays at 8:00am").trim();
+  const parsedSched = parseHumanSchedule(rawSched, existing.AGENT_TIMEZONE || "America/New_York");
+
+  const rawAlerts = opts.noAlerts
+    ? "none"
+    : (opts.alerts ?? existing.AGENT_ALERT_CHANNEL ?? "").trim();
+  const alertChannel = rawAlerts ? rawAlerts.toLowerCase() : "default";
+
+  if (!opts.dryRun) {
+    if (!fs.existsSync(cfgPath) && fs.existsSync(templatePath)) {
+      fs.copyFileSync(templatePath, cfgPath);
+    }
+    const envUpdates: Record<string, string> = {
+      AGENT_CLI: resolvedAgent.cli,
+      AGENT_MODEL: resolvedAgent.model,
+    };
+    if (resolvedAgent.cli === "ollama") {
+      envUpdates.OLLAMA_HOST = existing.OLLAMA_HOST || "http://127.0.0.1:11434";
+    }
+    if (opts.schedule !== undefined || wantsAlwaysOn) {
+      envUpdates.AGENT_SCHEDULE = rawSched;
+      envUpdates.AGENT_SCHEDULE_ONCALENDAR = parsedSched.onCalendar;
+      if (parsedSched.onCalendar === "disabled") {
+        envUpdates.AGENT_ENABLE_QUEUE_POLLER = "false";
+      }
+    }
+    if (opts.noAlerts || opts.alerts !== undefined) {
+      envUpdates.AGENT_ALERT_CHANNEL = alertChannel;
+    }
+    upsertEnvKeys(cfgPath, envUpdates);
+
+    if (opts.noSources || opts.noAlerts || alertChannel === "none") {
+      fs.mkdirSync(path.dirname(connectorsPath), { recursive: true });
+      let doc: {
+        useSampleSignalsWhenEmpty?: boolean;
+        sources?: unknown[];
+        notifications?: unknown[];
+        mcpServers?: unknown[];
+        [k: string]: unknown;
+      } = {
+        useSampleSignalsWhenEmpty: true,
+        sources: [],
+        notifications: [],
+        mcpServers: [],
+      };
+      if (fs.existsSync(connectorsPath)) {
+        try {
+          doc = JSON.parse(fs.readFileSync(connectorsPath, "utf8")) as typeof doc;
+        } catch {
+          // Reset malformed connectors file cleanly
+        }
+      }
+      if (opts.noSources) {
+        doc.useSampleSignalsWhenEmpty = false;
+        doc.sources = [];
+      }
+      if (opts.noAlerts || alertChannel === "none") {
+        doc.notifications = [];
+      }
+      fs.writeFileSync(connectorsPath, `${JSON.stringify(doc, null, 2)}\n`, "utf8");
+    }
+  }
+
+  return {
+    configPath: cfgPath,
+    connectorsPath,
+    cli: resolvedAgent.cli,
+    model: resolvedAgent.model,
+    openModelId: resolvedAgent.openModelId,
+    recommendedHostRamMb: resolvedAgent.recommendedHostRamMb,
+    schedule: rawSched,
+    onCalendar: parsedSched.onCalendar,
+    noSources: Boolean(opts.noSources),
+    alertChannel,
+    dryRun: Boolean(opts.dryRun),
+  };
+}
+
 export interface UnifiedDeployOptions {
   repoDir: string;
   cloudRaw?: string;
+  cli?: string;
   model?: string;
   machine?: string;
   region?: string;
+  schedule?: string;
+  alwaysOn?: boolean;
+  noSchedule?: boolean;
+  noSources?: boolean;
+  noAlerts?: boolean;
+  alerts?: string;
   sshTarget?: string;
   noUi?: boolean;
   storageOnly?: boolean;
@@ -112,7 +409,11 @@ export interface UnifiedDeployResult {
   status: "deployed" | "dry_run";
   cloud: CloudDeployTarget;
   command: string;
+  cliConfigured?: string;
   openModelInstalled?: string;
+  scheduleConfigured?: string;
+  noSources?: boolean;
+  noAlerts?: boolean;
   failsafe: FreeTierFailsafeEvaluation;
 }
 
@@ -129,7 +430,7 @@ export function buildUnderlyingProvisionCommand(
   const extra: string[] = [];
   switch (cloud) {
     case "gcp": {
-      if (opts.noUi) extra.push("--skip-ui");
+      if (opts.noUi) extra.push("--no-ui");
       return {
         cmd: "bash",
         args: ["./deploy/provision-gcp.sh", ...extra],
@@ -235,23 +536,63 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
     : {};
 
+  const hasStandaloneOverrides = Boolean(
+    opts.cli ||
+      opts.schedule !== undefined ||
+      opts.alwaysOn ||
+      opts.noSchedule ||
+      opts.noSources ||
+      opts.noAlerts ||
+      opts.alerts !== undefined,
+  );
+  const configuredAgent = hasStandaloneOverrides
+    ? configureStandaloneAgentSettings({
+        repoDir: opts.repoDir,
+        cli: opts.cli,
+        model: opts.model,
+        schedule: opts.schedule,
+        alwaysOn: opts.alwaysOn,
+        noSchedule: opts.noSchedule,
+        noSources: opts.noSources,
+        noAlerts: opts.noAlerts,
+        alerts: opts.alerts,
+        dryRun: opts.dryRun,
+      })
+    : undefined;
+
+  const effectiveOpenModelSpec = opts.model
+    ? resolveOpenModelSpec(opts.model)
+    : configuredAgent?.openModelId
+      ? resolveOpenModelSpec(configuredAgent.openModelId)
+      : undefined;
+
+  const effectiveMachine =
+    opts.machine ??
+    (effectiveOpenModelSpec && opts.allowPaid
+      ? selectRecommendedMachineForRam(cloud, effectiveOpenModelSpec.recommendedHostRamMb)
+      : undefined);
+
   // Pin free-tier defaults when unset so deployments always start on $0.00/mo infra where supported.
   const freeDefaults: Record<string, string> = {};
+  if (configuredAgent) {
+    freeDefaults.AGENT_CLI = configuredAgent.cli;
+    freeDefaults.AGENT_MODEL = configuredAgent.model;
+  }
   if (cloud === "gcp") {
     if (!existing.GCP_REGION && !opts.region) freeDefaults.GCP_REGION = "us-east1";
-    if (!existing.GCE_MACHINE_TYPE && !opts.machine) freeDefaults.GCE_MACHINE_TYPE = "e2-micro";
+    if (!existing.GCE_MACHINE_TYPE && !effectiveMachine) freeDefaults.GCE_MACHINE_TYPE = "e2-micro";
     if (!existing.GCE_DISK_SIZE_GB) freeDefaults.GCE_DISK_SIZE_GB = "20";
   } else if (cloud === "azure") {
-    if (!existing.AZURE_VM_SIZE && !opts.machine) freeDefaults.AZURE_VM_SIZE = "Standard_B1s";
+    if (!existing.AZURE_VM_SIZE && !effectiveMachine) freeDefaults.AZURE_VM_SIZE = "Standard_B1s";
   } else if (cloud === "aws") {
-    if (!existing.LIGHTSAIL_BUNDLE && !opts.machine) freeDefaults.LIGHTSAIL_BUNDLE = "micro_3_0";
+    if (!existing.LIGHTSAIL_BUNDLE && !effectiveMachine) freeDefaults.LIGHTSAIL_BUNDLE = "micro_3_0";
   }
 
   const failsafe = evaluateFreeTierFailsafe({
     repoDir: opts.repoDir,
     cloud,
-    requestedModel: opts.model,
-    requestedMachine: opts.machine,
+    requestedModel: effectiveOpenModelSpec?.id ?? opts.model,
+    requestedMachine: effectiveMachine,
     requestedRegion: opts.region,
     allowPaidFlag: opts.allowPaid,
     strictFreeFlag: opts.strictFree,
@@ -274,24 +615,25 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
 
   const resolvedSshTarget = opts.sshTarget ?? existing.DEPLOY_SSH_HOST;
   const plan = buildUnderlyingProvisionCommand(cloud, {
-    machine: opts.machine,
+    machine: effectiveMachine,
     region: opts.region,
     sshTarget: resolvedSshTarget,
     noUi: opts.noUi,
     storageOnly: opts.storageOnly,
   });
 
-  let openModelId: string | undefined;
-  if (opts.model) {
-    openModelId = resolveOpenModelSpec(opts.model).id;
-  }
+  const openModelId = effectiveOpenModelSpec?.id;
 
   if (opts.dryRun) {
     return {
       status: "dry_run",
       cloud,
       command: plan.display,
+      cliConfigured: configuredAgent?.cli,
       openModelInstalled: openModelId,
+      scheduleConfigured: configuredAgent?.schedule,
+      noSources: configuredAgent?.noSources,
+      noAlerts: Boolean(opts.noAlerts || opts.alerts?.trim().toLowerCase() === "none"),
       failsafe,
     };
   }
@@ -306,8 +648,8 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   if (Object.keys(freeDefaults).length > 0 && fs.existsSync(cfgPath)) {
     upsertEnvKeys(cfgPath, freeDefaults);
   }
-  if (opts.machine && cloud === "gcp" && fs.existsSync(cfgPath)) {
-    upsertEnvKeys(cfgPath, { GCE_MACHINE_TYPE: opts.machine });
+  if (effectiveMachine && cloud === "gcp" && fs.existsSync(cfgPath)) {
+    upsertEnvKeys(cfgPath, { GCE_MACHINE_TYPE: effectiveMachine });
   }
   if (opts.region && cloud === "gcp" && fs.existsSync(cfgPath)) {
     upsertEnvKeys(cfgPath, { GCP_REGION: opts.region, GCP_ZONE: `${opts.region}-b` });
@@ -331,7 +673,11 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     status: "deployed",
     cloud,
     command: plan.display,
+    cliConfigured: configuredAgent?.cli,
     openModelInstalled: openModelId,
+    scheduleConfigured: configuredAgent?.schedule,
+    noSources: configuredAgent?.noSources,
+    noAlerts: Boolean(opts.noAlerts || opts.alerts?.trim().toLowerCase() === "none"),
     failsafe,
   };
 }

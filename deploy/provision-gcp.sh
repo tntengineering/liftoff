@@ -27,7 +27,7 @@ while [[ $# -gt 0 ]]; do
       CONFIG_FILE="$2"
       shift 2
       ;;
-    --no-ui)
+    --no-ui|--skip-ui)
       FORCE_NO_UI="true"
       shift
       ;;

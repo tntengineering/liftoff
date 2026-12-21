@@ -29,6 +29,7 @@ export const SCHEDULE_PRESETS: ReadonlyArray<{
   { id: "hourly", label: "Every hour", expression: "every hour" },
   { id: "business-15m", label: "Every 15 minutes during business hours (Mon–Fri, 8 AM–6 PM)", expression: "business hours every 15 minutes" },
   { id: "weekly-mon-9am", label: "Weekly on Monday at 9:00 AM", expression: "mondays at 9:00am" },
+  { id: "always-on", label: "Always-on (no recurring schedule; on-demand & webhooks)", expression: "always-on" },
 ];
 
 const DAY_ALIASES: Record<string, { systemd: string; label: string }> = {
@@ -111,6 +112,25 @@ export function parseHumanSchedule(
   }
 
   const lower = trimmed.toLowerCase().replace(/\s+/g, " ");
+
+  // 0. Always-on / manual / on-demand (no recurring cron poll)
+  if (
+    lower === "always-on" ||
+    lower === "always on" ||
+    lower === "on-demand" ||
+    lower === "on demand" ||
+    lower === "manual" ||
+    lower === "none" ||
+    lower === "off" ||
+    lower === "disabled" ||
+    lower === "no-schedule" ||
+    lower === "no schedule"
+  ) {
+    return {
+      onCalendar: "disabled",
+      humanSummary: "Always-on (no recurring schedule; runs on-demand, webhooks, and PR triggers)",
+    };
+  }
 
   // 1. Hourly
   if (lower === "hourly" || lower === "every hour") {
@@ -300,6 +320,18 @@ export function shouldRunScheduledTick(
   now = new Date(),
   lastFiredSlotKey = "",
 ): { due: boolean; slotKey: string } {
+  const cleanCal = onCalendar.trim().toLowerCase();
+  if (
+    !cleanCal ||
+    cleanCal === "disabled" ||
+    cleanCal === "none" ||
+    cleanCal === "manual" ||
+    cleanCal === "always-on" ||
+    cleanCal === "always on" ||
+    cleanCal === "off"
+  ) {
+    return { due: false, slotKey: "disabled" };
+  }
   const tokens = onCalendar.trim().split(/\s+/).filter(Boolean);
   // Possible forms:
   // 1) "*-*-* 07:07:00 America/New_York"

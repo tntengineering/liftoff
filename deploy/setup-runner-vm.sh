@@ -287,7 +287,13 @@ StandardOutput=journal
 StandardError=journal
 EOF
 
-cat >"/etc/systemd/system/${AGENT_SLUG}-run.timer" <<EOF
+if [[ "${SCHEDULE}" == "disabled" || "${SCHEDULE}" == "none" || "${SCHEDULE}" == "manual" || "${SCHEDULE}" == "always-on" || "${SCHEDULE}" == "off" ]]; then
+  systemctl disable --now "${AGENT_SLUG}-run.timer" 2>/dev/null || true
+  rm -f "/etc/systemd/system/${AGENT_SLUG}-run.timer"
+  systemctl daemon-reload
+  echo "[info] Always-on mode: recurring cron timer disabled; VM, model daemon, and trigger watcher remain online 24/7."
+else
+  cat >"/etc/systemd/system/${AGENT_SLUG}-run.timer" <<EOF
 [Unit]
 Description=Scheduled Timer for ${AGENT_NAME}
 
@@ -299,6 +305,9 @@ RandomizedDelaySec=90
 [Install]
 WantedBy=timers.target
 EOF
+  systemctl daemon-reload
+  systemctl enable --now "${AGENT_SLUG}-run.timer"
+fi
 
 cat >"/etc/systemd/system/${AGENT_SLUG}-trigger-watcher.service" <<EOF
 [Unit]
@@ -351,7 +360,6 @@ WantedBy=timers.target
 EOF
 
 systemctl daemon-reload
-systemctl enable --now "${AGENT_SLUG}-run.timer"
 
 if [[ "${ENABLE_WATCHER}" == "true" && -f "${APP_DIR}/dist/cli.js" ]]; then
   systemctl enable --now "${AGENT_SLUG}-trigger-watcher.service"

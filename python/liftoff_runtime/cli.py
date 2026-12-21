@@ -2063,13 +2063,106 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"[{'LOCKDOWN ENGAGED' if engaged else 'UNLOCKED'}] AGENT_LOCKDOWN={val} ({cfg_path})")
         return 0
 
+    if cmd in {"set-agent", "configure-agent"}:
+        parser = argparse.ArgumentParser(prog="liftoff set-agent")
+        parser.add_argument("agent", nargs="?", default="")
+        parser.add_argument("--cli", default="")
+        parser.add_argument("-m", "--model", default="")
+        parser.add_argument("--schedule", default="")
+        parser.add_argument("--always-on", action="store_true")
+        parser.add_argument("--no-schedule", action="store_true")
+        parser.add_argument("--no-sources", action="store_true")
+        parser.add_argument("--no-alerts", action="store_true")
+        parser.add_argument("--alerts", default="")
+        parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument("--json", action="store_true")
+        ns = parser.parse_args(args[1:])
+        repo = pathlib.Path.cwd()
+        raw_agent = (ns.cli or ns.agent or "").strip().lower()
+        open_shortcuts = {
+            "glm-vm": "glm4:9b",
+            "glm4": "glm4:9b",
+            "glm-4": "glm4:9b",
+            "deepseek-r1": "deepseek-r1:7b",
+            "qwen-coder": "qwen2.5-coder:7b",
+            "hermes3": "hermes3:8b",
+            "gemma3": "gemma3:4b",
+            "llama3.2": "llama3.2:3b",
+        }
+        if raw_agent in open_shortcuts or ":" in raw_agent or (ns.model and not raw_agent):
+            resolved_cli = "ollama"
+            resolved_model = open_shortcuts.get(raw_agent, raw_agent.removeprefix("ollama:") if raw_agent else ns.model.strip())
+        elif raw_agent == "ollama":
+            resolved_cli = "ollama"
+            resolved_model = (ns.model or "qwen3:0.6b").strip()
+        else:
+            resolved_cli = raw_agent or "claude"
+            resolved_model = ns.model.strip()
+        sched = "always-on" if (ns.always_on or ns.no_schedule) else (ns.schedule.strip() or "weekdays at 8:00am")
+        on_cal = "disabled" if sched.lower() in {"always-on", "always on", "none", "manual", "off", "on-demand"} else sched
+        alert_ch = "none" if ns.no_alerts else (ns.alerts.strip().lower() or "default")
+        if not ns.dry_run:
+            updates = {"AGENT_CLI": resolved_cli, "AGENT_MODEL": resolved_model}
+            if resolved_cli == "ollama":
+                updates["OLLAMA_HOST"] = "http://127.0.0.1:11434"
+            if ns.schedule or ns.always_on or ns.no_schedule:
+                updates["AGENT_SCHEDULE"] = sched
+                updates["AGENT_SCHEDULE_ONCALENDAR"] = on_cal
+            if ns.no_alerts or ns.alerts:
+                updates["AGENT_ALERT_CHANNEL"] = alert_ch
+            upsert_config_env(repo, updates)
+            if ns.no_sources or ns.no_alerts or alert_ch == "none":
+                conn_path = repo / "agent" / "connectors.json"
+                conn_path.parent.mkdir(parents=True, exist_ok=True)
+                doc = {"useSampleSignalsWhenEmpty": True, "sources": [], "notifications": [], "mcpServers": []}
+                if conn_path.exists():
+                    try:
+                        doc = json.loads(conn_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        pass
+                if ns.no_sources:
+                    doc["useSampleSignalsWhenEmpty"] = False
+                    doc["sources"] = []
+                if ns.no_alerts or alert_ch == "none":
+                    doc["notifications"] = []
+                conn_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        out = {
+            "runtime": "python",
+            "cli": resolved_cli,
+            "model": resolved_model,
+            "schedule": sched,
+            "onCalendar": on_cal,
+            "noSources": bool(ns.no_sources),
+            "alertChannel": alert_ch,
+            "dryRun": bool(ns.dry_run),
+        }
+        print(json.dumps(out, indent=2))
+        return 0
+
     if cmd in {"deploy", "deply"}:
         parser = argparse.ArgumentParser(prog="liftoff deploy")
         parser.add_argument("-c", "--cloud", default="gcp")
+        parser.add_argument("--cli", "--agent", dest="cli", default="")
+        parser.add_argument("-m", "--model", default="")
+        parser.add_argument("--machine", default="")
+        parser.add_argument("--region", default="")
+        parser.add_argument("--schedule", default="")
+        parser.add_argument("--always-on", action="store_true")
+        parser.add_argument("--no-schedule", action="store_true")
+        parser.add_argument("--no-sources", action="store_true")
+        parser.add_argument("--no-alerts", action="store_true")
+        parser.add_argument("--alerts", default="")
         parser.add_argument("--allow-paid", action="store_true")
         parser.add_argument("--dry-run", action="store_true")
         ns = parser.parse_args(args[1:])
         allowed, usd, summary = evaluate_free_tier_failsafe(ns.cloud, ns.allow_paid)
+        heavy_model = bool(ns.model and ns.model.strip().lower() not in {"qwen3:0.6b", "bge-m3", "llama-guard3:1b"})
+        if (heavy_model or bool(ns.machine)) and ns.cloud.lower() != "docker" and not ns.allow_paid:
+            print(
+                f"[BILLING FAILSAFE] Model/machine override ('{ns.model or ns.machine}') exceeds $0.00/mo 1 GB free tier. Pass --allow-paid to confirm.",
+                file=sys.stderr,
+            )
+            return 4
         if not allowed:
             print(
                 f"[BILLING FAILSAFE] '{ns.cloud}' costs ~${usd:.2f}/mo ({summary}). "
@@ -2077,7 +2170,22 @@ def main(argv: Optional[List[str]] = None) -> int:
                 file=sys.stderr,
             )
             return 4
-        print(json.dumps({"status": "dry_run" if ns.dry_run else "ready", "cloud": ns.cloud, "monthlyUsd": usd, "tier": summary}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "status": "dry_run" if ns.dry_run else "ready",
+                    "cloud": ns.cloud,
+                    "monthlyUsd": usd,
+                    "tier": summary,
+                    "cli": ns.cli or ("ollama" if ns.model else None),
+                    "model": ns.model or None,
+                    "alwaysOn": bool(ns.always_on or ns.no_schedule or ns.schedule.lower() == "always-on"),
+                    "noSources": bool(ns.no_sources),
+                    "noAlerts": bool(ns.no_alerts or ns.alerts.lower() == "none"),
+                },
+                indent=2,
+            )
+        )
         return 0
 
     if cmd == "connect":

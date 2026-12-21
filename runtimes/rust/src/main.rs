@@ -412,8 +412,161 @@ fn main() {
             );
             println!("[ok] SSRF & 169.254.169.254 cloud metadata firewall verified");
         }
+        "set-agent" | "configure-agent" => {
+            let mut pos_agent = String::new();
+            let mut cli_flag = String::new();
+            let mut model_flag = String::new();
+            let mut sched_flag = String::new();
+            let mut alerts_flag = String::new();
+            let mut always_on = false;
+            let mut no_sources = false;
+            let mut no_alerts = false;
+            let mut dry_run = false;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--cli" | "--agent" if i + 1 < args.len() => {
+                        cli_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "-m" | "--model" if i + 1 < args.len() => {
+                        model_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--schedule" if i + 1 < args.len() => {
+                        sched_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--alerts" if i + 1 < args.len() => {
+                        alerts_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--always-on" | "--no-schedule" => {
+                        always_on = true;
+                        i += 1;
+                    }
+                    "--no-sources" => {
+                        no_sources = true;
+                        i += 1;
+                    }
+                    "--no-alerts" => {
+                        no_alerts = true;
+                        i += 1;
+                    }
+                    "--dry-run" => {
+                        dry_run = true;
+                        i += 1;
+                    }
+                    other if !other.starts_with('-') && pos_agent.is_empty() => {
+                        pos_agent = other.trim().to_string();
+                        i += 1;
+                    }
+                    _ => i += 1,
+                }
+            }
+            let raw_target = if !cli_flag.is_empty() {
+                cli_flag.to_ascii_lowercase()
+            } else {
+                pos_agent.to_ascii_lowercase()
+            };
+            let shortcut_model = match raw_target.as_str() {
+                "glm-vm" | "glm4" | "glm-4" => Some("glm4:9b"),
+                "deepseek-r1" => Some("deepseek-r1:7b"),
+                "qwen-coder" => Some("qwen2.5-coder:7b"),
+                "hermes3" => Some("hermes3:8b"),
+                "gemma3" => Some("gemma3:4b"),
+                "llama3.2" => Some("llama3.2:3b"),
+                _ => None,
+            };
+            let (resolved_cli, resolved_model) = if let Some(mapped) = shortcut_model {
+                ("ollama".to_string(), mapped.to_string())
+            } else if raw_target.contains(':') || (!model_flag.is_empty() && raw_target.is_empty()) {
+                let tag = if !raw_target.is_empty() {
+                    raw_target.trim_start_matches("ollama:").to_string()
+                } else {
+                    model_flag.clone()
+                };
+                ("ollama".to_string(), tag)
+            } else if raw_target == "ollama" {
+                let tag = if model_flag.is_empty() {
+                    "qwen3:0.6b".to_string()
+                } else {
+                    model_flag.clone()
+                };
+                ("ollama".to_string(), tag)
+            } else {
+                let c = if raw_target.is_empty() {
+                    "claude".to_string()
+                } else {
+                    raw_target
+                };
+                (c, model_flag.clone())
+            };
+            let sched = if always_on {
+                "always-on".to_string()
+            } else if sched_flag.is_empty() {
+                "weekdays at 8:00am".to_string()
+            } else {
+                sched_flag.clone()
+            };
+            let on_cal = match sched.to_ascii_lowercase().as_str() {
+                "always-on" | "always on" | "none" | "manual" | "off" | "on-demand" => "disabled",
+                other_s => other_s,
+            };
+            let alert_ch = if no_alerts {
+                "none".to_string()
+            } else if alerts_flag.is_empty() {
+                "default".to_string()
+            } else {
+                alerts_flag.to_ascii_lowercase()
+            };
+            if !dry_run {
+                let mut entries: Vec<(&str, &str)> = vec![
+                    ("AGENT_CLI", &resolved_cli),
+                    ("AGENT_MODEL", &resolved_model),
+                ];
+                if resolved_cli == "ollama" {
+                    entries.push(("OLLAMA_HOST", "http://127.0.0.1:11434"));
+                }
+                if always_on || !sched_flag.is_empty() {
+                    entries.push(("AGENT_SCHEDULE", &sched));
+                    entries.push(("AGENT_SCHEDULE_ONCALENDAR", on_cal));
+                }
+                if no_alerts || !alerts_flag.is_empty() {
+                    entries.push(("AGENT_ALERT_CHANNEL", &alert_ch));
+                }
+                upsert_config_entries_rust(Path::new("agent.config.env"), &entries);
+                if no_sources || no_alerts || alert_ch == "none" {
+                    let conn_path = Path::new("agent").join("connectors.json");
+                    if let Some(parent) = conn_path.parent() {
+                        let _ = fs::create_dir_all(parent);
+                    }
+                    let sample_flag = if no_sources { "false" } else { "true" };
+                    let doc = format!(
+                        "{{\n  \"useSampleSignalsWhenEmpty\": {sample_flag},\n  \"sources\": [],\n  \"notifications\": [],\n  \"mcpServers\": []\n}}\n"
+                    );
+                    let _ = fs::write(conn_path, doc);
+                }
+            }
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"cli\": \"{}\",\n  \"model\": \"{}\",\n  \"schedule\": \"{}\",\n  \"onCalendar\": \"{}\",\n  \"noSources\": {no_sources},\n  \"alertChannel\": \"{}\",\n  \"dryRun\": {dry_run}\n}}",
+                json_escape(&resolved_cli),
+                json_escape(&resolved_model),
+                json_escape(&sched),
+                json_escape(on_cal),
+                json_escape(&alert_ch)
+            );
+        }
         "deploy" | "deply" => {
             let mut cloud = "gcp".to_string();
+            let mut cli_flag = String::new();
+            let mut model_flag = String::new();
+            let mut machine_flag = String::new();
+            let mut sched_flag = String::new();
+            let mut alerts_flag = String::new();
+            let mut always_on = false;
+            let mut no_sources = false;
+            let mut no_alerts = false;
             let mut allow_paid = false;
             let mut dry_run = false;
             let mut i = 1;
@@ -422,6 +575,38 @@ fn main() {
                     "-c" | "--cloud" if i + 1 < args.len() => {
                         cloud = args[i + 1].to_ascii_lowercase();
                         i += 2;
+                    }
+                    "--cli" | "--agent" if i + 1 < args.len() => {
+                        cli_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "-m" | "--model" if i + 1 < args.len() => {
+                        model_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--machine" if i + 1 < args.len() => {
+                        machine_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--schedule" if i + 1 < args.len() => {
+                        sched_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--alerts" if i + 1 < args.len() => {
+                        alerts_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--always-on" | "--no-schedule" => {
+                        always_on = true;
+                        i += 1;
+                    }
+                    "--no-sources" => {
+                        no_sources = true;
+                        i += 1;
+                    }
+                    "--no-alerts" => {
+                        no_alerts = true;
+                        i += 1;
                     }
                     "--allow-paid" => {
                         allow_paid = true;
@@ -445,6 +630,16 @@ fn main() {
                 eprintln!("Unknown cloud '{cloud}'");
                 process::exit(1);
             };
+            let mod_lower = model_flag.to_ascii_lowercase();
+            let heavy_model = !mod_lower.is_empty()
+                && !matches!(mod_lower.as_str(), "qwen3:0.6b" | "bge-m3" | "llama-guard3:1b");
+            if (heavy_model || !machine_flag.is_empty()) && normalized != "docker" && !allow_paid {
+                eprintln!(
+                    "[BILLING FAILSAFE] Model/machine override ('{}{}') exceeds $0.00/mo 1 GB free tier. Pass --allow-paid to confirm.",
+                    model_flag, machine_flag
+                );
+                process::exit(4);
+            }
             if *usd > 0.0 && !allow_paid {
                 eprintln!(
                     "[BILLING FAILSAFE] '{normalized}' costs ~${usd:.2}/mo ({summary}). Start on $0.00/mo (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid."
@@ -452,8 +647,12 @@ fn main() {
                 process::exit(4);
             }
             let status = if dry_run { "dry_run" } else { "ready" };
+            let always_flag = always_on || sched_flag.eq_ignore_ascii_case("always-on");
+            let alerts_off = no_alerts || alerts_flag.eq_ignore_ascii_case("none");
             println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"{status}\",\n  \"cloud\": \"{normalized}\",\n  \"monthlyUsd\": {usd:.2},\n  \"tier\": \"{summary}\"\n}}"
+                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"{status}\",\n  \"cloud\": \"{normalized}\",\n  \"monthlyUsd\": {usd:.2},\n  \"tier\": \"{summary}\",\n  \"cli\": \"{}\",\n  \"model\": \"{}\",\n  \"alwaysOn\": {always_flag},\n  \"noSources\": {no_sources},\n  \"noAlerts\": {alerts_off}\n}}",
+                json_escape(&cli_flag),
+                json_escape(&model_flag)
             );
         }
         "lockdown" | "unlock" => {

@@ -92,7 +92,10 @@ jobs:
           test ! -f /tmp/py-agent/.env
           test -f /tmp/py-home/.claude.json
           PYTHONPATH=python python3 -m liftoff_runtime.cli blueprint list
+          PYTHONPATH=python python3 -m liftoff_runtime.cli set-agent glm4:9b --always-on --no-sources --no-alerts --dry-run | grep -q '"onCalendar": "disabled"'
           PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c cloudflare --dry-run
+          PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c gcp --model glm4:9b --machine e2-standard-2 --allow-paid --always-on --no-sources --no-alerts --dry-run | grep -q '"alwaysOn": true'
+          if PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c gcp --model glm4:9b --dry-run; then exit 1; fi
           if PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c digitalocean --dry-run; then exit 1; fi
 
       - name: Validate Go static binary build & CLI parity
@@ -113,7 +116,10 @@ jobs:
           test ! -f /tmp/go-agent/.env
           test -f /tmp/go-home/.claude.json
           /tmp/liftoff-go blueprint list
+          /tmp/liftoff-go set-agent glm4:9b --always-on --no-sources --no-alerts --dry-run | grep -q '"onCalendar": "disabled"'
           /tmp/liftoff-go deploy -c aws --dry-run
+          /tmp/liftoff-go deploy -c gcp --model glm4:9b --machine e2-standard-2 --allow-paid --always-on --no-sources --no-alerts --dry-run | grep -q '"alwaysOn": true'
+          if /tmp/liftoff-go deploy -c gcp --model glm4:9b --dry-run; then exit 1; fi
           if /tmp/liftoff-go deploy -c hetzner --dry-run; then exit 1; fi
 
       - name: Validate Rust zero-crate binary build & CLI parity
@@ -134,9 +140,12 @@ jobs:
           test ! -f /tmp/rust-agent/.env
           test -f /tmp/rust-home/.claude.json
           ./target/release/liftoff blueprint list
+          ./target/release/liftoff set-agent glm4:9b --always-on --no-sources --no-alerts --dry-run | grep -q '"onCalendar": "disabled"'
           ./target/release/liftoff migrate-host -c gcp
           if ./target/release/liftoff migrate-host -c digitalocean; then exit 1; fi
           ./target/release/liftoff deploy -c azure --dry-run
+          ./target/release/liftoff deploy -c gcp --model glm4:9b --machine e2-standard-2 --allow-paid --always-on --no-sources --no-alerts --dry-run | grep -q '"alwaysOn": true'
+          if ./target/release/liftoff deploy -c gcp --model glm4:9b --dry-run; then exit 1; fi
           if ./target/release/liftoff deploy -c linode --dry-run; then exit 1; fi
 
   publish-npm:

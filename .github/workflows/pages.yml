@@ -633,8 +633,8 @@ jobs:
                 throw new Error("Expected clicking #byo-open-builder-btn to open #custom-recipe-modal with #custom-recipe-builder");
               }
               const totalIsoDropdowns = await page.$$eval(".iso-dropdown .iso-dd-trigger .iso-dd-art svg", (els) => els.length);
-              if (totalIsoDropdowns !== 7) {
-                throw new Error(`Expected all 7 <select> controls on page to render bespoke .iso-dropdown with isometric SVG, got ${totalIsoDropdowns}`);
+              if (totalIsoDropdowns !== 8) {
+                throw new Error(`Expected all 8 <select> controls on page to render bespoke .iso-dropdown with isometric SVG, got ${totalIsoDropdowns}`);
               }
               await page.click("#cb-source-select-trigger");
               if (await page.isHidden("#cb-source-select-menu")) {
@@ -663,14 +663,17 @@ jobs:
               await page.click("#cb-model-select-trigger");
               await page.click('#cb-model-select-menu .iso-dd-option[data-value="gemini"]');
               await page.click("#cb-cloud-select-trigger");
-              await page.click('#cb-cloud-select-menu .iso-dd-option[data-value="cloudflare|Teams"]');
+              await page.click('#cb-cloud-select-menu .iso-dd-option[data-value="cloudflare"]');
+              await page.click("#cb-alert-select-trigger");
+              await page.click('#cb-alert-select-menu .iso-dd-option[data-value="Teams"]');
               await page.click('.byo-modal-rt-tab[data-byo-rt="npx"]');
               const customRecTitle = await page.textContent("#byo-modal-active-title");
               const customRecCmd = await page.textContent("#byo-modal-cmd-code");
               if (
                 !customRecTitle?.includes("Snowflake SQL + Google Gemini") ||
                 !customRecCmd?.includes("connect snowflake") ||
-                !customRecCmd?.includes("deploy -c cloudflare")
+                !customRecCmd?.includes("deploy -c cloudflare") ||
+                !customRecCmd?.includes("--alerts teams")
               ) {
                 throw new Error(`Custom Recipe Modal did not update preview/CLI: title=${customRecTitle}, cmd=${customRecCmd}`);
               }
@@ -678,6 +681,47 @@ jobs:
               const customChatPrompt = await page.textContent("#byo-modal-cmd-code");
               if (!customChatPrompt?.includes("Snowflake SQL") || !customChatPrompt?.includes("Google Gemini")) {
                 throw new Error(`Custom Recipe Modal chat tab failed, got: ${customChatPrompt}`);
+              }
+
+              // Verify standalone open-source model VM flow (no initial source, GLM-4 9B, always-on, GCP, no alerts)
+              await page.click("#cb-source-select-trigger");
+              await page.click('#cb-source-select-menu .iso-dd-option[data-value="none"]');
+              await page.click("#cb-model-select-trigger");
+              await page.click('#cb-model-select-menu .iso-dd-option[data-value="glm-vm"]');
+              await page.click("#cb-schedule-select-trigger");
+              await page.click('#cb-schedule-select-menu .iso-dd-option[data-value="always-on"]');
+              await page.click("#cb-cloud-select-trigger");
+              await page.click('#cb-cloud-select-menu .iso-dd-option[data-value="gcp"]');
+              await page.click("#cb-alert-select-trigger");
+              await page.click('#cb-alert-select-menu .iso-dd-option[data-value="none"]');
+              await page.click('.byo-modal-rt-tab[data-byo-rt="npx"]');
+              const standaloneTitle = await page.textContent("#byo-modal-active-title");
+              const standaloneChan = await page.textContent("#byo-modal-active-channel");
+              const standaloneCmd = await page.textContent("#byo-modal-cmd-code");
+              if (
+                !standaloneTitle?.includes("Standalone VM + GLM-4 9B") ||
+                standaloneChan?.trim() !== "always-on · no alerts · gcp" ||
+                standaloneCmd?.includes("connect ") ||
+                !standaloneCmd?.includes("set-agent glm4:9b") ||
+                !standaloneCmd?.includes("--model glm4:9b") ||
+                !standaloneCmd?.includes("--machine e2-standard-2") ||
+                !standaloneCmd?.includes("--always-on") ||
+                !standaloneCmd?.includes("--no-sources") ||
+                !standaloneCmd?.includes("--no-alerts") ||
+                !standaloneCmd?.includes("--allow-paid")
+              ) {
+                throw new Error(
+                  `Standalone open-source VM modal audit failed: title=${standaloneTitle}, chan=${standaloneChan}, cmd=${standaloneCmd}`,
+                );
+              }
+              await page.click('.byo-modal-rt-tab[data-byo-rt="chat"]');
+              const standalonePrompt = await page.textContent("#byo-modal-cmd-code");
+              if (
+                !standalonePrompt?.includes("no initial data sources") ||
+                !standalonePrompt?.includes("always-on mode") ||
+                !standalonePrompt?.includes("no outbound alerts")
+              ) {
+                throw new Error(`Standalone open-source VM chat prompt failed: ${standalonePrompt}`);
               }
               await page.click("#close-byo-modal-btn");
               const modalClosed = await page.$eval("#custom-recipe-modal", (el) => el instanceof HTMLDialogElement && !el.open);

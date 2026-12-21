@@ -338,6 +338,23 @@ LiftOff uses **zero cloud SDKs** and **zero runtime npm dependencies**. Deploy f
 | **Any SSH Linux VPS** | `"Deploy my agent over SSH to root@YOUR_SERVER_IP"` | `liftoff deploy -c ssh --target root@YOUR_SERVER_IP` |
 | **Docker / Coolify / Railway** | `"Start my agent in Docker Compose on this host"` | `liftoff deploy -c docker` |
 
+### Standalone Always-On Open-Source Model VMs (Zero Initial Sources, Zero Alerts)
+
+Spin up an always-on open-source model VM (such as **GLM-4 9B**, **Qwen 2.5 Coder 7B**, **DeepSeek R1 7B**, **Nous Hermes 3 8B**, **Gemma 3 4B**, or **Qwen 3 0.6B**) or a flat-rate **Z.ai GLM** / **Moonshot Kimi** coding agent with no initial data sources, no recurring schedule, and no alerts, then attach GitHub PR code reviews or MCP servers whenever you are ready:
+
+```bash
+# Option A: Self-hosted open-weight GLM-4 9B inside an 8 GB Google Cloud VM (loopback Ollama 127.0.0.1:11434)
+npx --yes @tntgrowth/liftoff set-agent glm4:9b --always-on --no-sources --no-alerts
+npx --yes @tntgrowth/liftoff deploy -c gcp --model glm4:9b --machine e2-standard-2 --allow-paid --always-on --no-sources --no-alerts
+
+# Option B: Z.ai GLM Coding Plan CLI on Google Cloud's $0.00/mo 1 GB Always-Free e2-micro VM
+npx --yes @tntgrowth/liftoff set-agent glm --always-on --no-sources --no-alerts
+npx --yes @tntgrowth/liftoff deploy -c gcp --cli glm --always-on --no-sources --no-alerts
+
+# Later, attach GitHub PR code reviews or webhooks without reprovisioning the VM:
+npx --yes @tntgrowth/liftoff connect github --target owner/repo
+```
+
 ---
 
 <a id="multi-account-failover"></a>
@@ -532,6 +549,7 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | `liftoff import-artifact <url/file>` | Replicates an Artifact URL or local `.html`/`.jsx` file into `agent/artifact/`. |
 | `liftoff agents <cmd>` | Fleet and role manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`). |
 | `liftoff cost` | Monthly and month-to-date infrastructure cost report (`--fleet`, `--live`, `--json`). |
+| `liftoff set-agent <cli\|model>` | Configures primary AI CLI (`claude`, `codex`, `gemini`, `glm`, `kimi`, `grok`, `muse`, `copilot`) or open-weight VM model (`glm4:9b`, `qwen2.5-coder:7b`, `deepseek-r1:7b`, `hermes3:8b`, `gemma3:4b`, `qwen3:0.6b`), plus `--always-on`, `--no-sources`, and `--no-alerts`. |
 | `liftoff models <list\|install>` | Lists open-weight VM models and installs loopback Ollama (`127.0.0.1:11434`) locally or on `--gcp` / `--ssh` VMs. |
 | `liftoff skills <add\|scan\|list\|remove>` | `npx skills add`-compatible installer (`liftoff skills add <owner/repo> [--skill <name>] [--sync-vm]`) with a built-in **Skill Security Scanner** blocking prompt injection, Trojan Unicode, secret exfiltration, cloud metadata SSRF, and remote shell pipes before writing to `agent/workspace/`. |
 | `liftoff db-guard <subcmd>` | Universal Connector & Database Safety Firewall (`check`, `sql-role --engine postgres\|mysql\|snowflake\|bigquery\|clickhouse`, `explain`, `wrap-mcp`, `inspect-call`, `policy`, `reset-breaker`; aliased as `liftoff guard`). |

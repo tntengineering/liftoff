@@ -1402,13 +1402,163 @@ func main() {
 		fmt.Println("[ok] SSRF & 169.254.169.254 cloud metadata firewall verified")
 		fmt.Printf("[ok] Local AI CLIs detected: %v\n", clis)
 
+	case "set-agent", "configure-agent":
+		rawRest := os.Args[2:]
+		var posAgent string
+		var flagArgs []string
+		for idx := 0; idx < len(rawRest); idx++ {
+			tok := rawRest[idx]
+			if !strings.HasPrefix(tok, "-") && posAgent == "" {
+				posAgent = tok
+				continue
+			}
+			flagArgs = append(flagArgs, tok)
+			if (tok == "--cli" || tok == "--agent" || tok == "-m" || tok == "--model" || tok == "--schedule" || tok == "--alerts") && idx+1 < len(rawRest) {
+				flagArgs = append(flagArgs, rawRest[idx+1])
+				idx++
+			}
+		}
+		fs := flag.NewFlagSet("set-agent", flag.ExitOnError)
+		cliFlag := fs.String("cli", "", "AI CLI")
+		agentFlag := fs.String("agent", "", "AI CLI or open model")
+		modelFlag := fs.String("model", "", "Open model tag")
+		modelShort := fs.String("m", "", "Open model tag")
+		schedFlag := fs.String("schedule", "", "Schedule")
+		alwaysOn := fs.Bool("always-on", false, "Always-on mode")
+		noSchedule := fs.Bool("no-schedule", false, "Disable recurring schedule")
+		noSources := fs.Bool("no-sources", false, "No initial sources")
+		noAlerts := fs.Bool("no-alerts", false, "Disable outbound alerts")
+		alertsFlag := fs.String("alerts", "", "Alert destination")
+		dryRun := fs.Bool("dry-run", false, "Dry run")
+		_ = fs.Parse(flagArgs)
+		rawTarget := strings.ToLower(strings.TrimSpace(*cliFlag))
+		if rawTarget == "" {
+			rawTarget = strings.ToLower(strings.TrimSpace(*agentFlag))
+		}
+		if rawTarget == "" {
+			rawTarget = strings.ToLower(strings.TrimSpace(posAgent))
+		}
+		mod := strings.TrimSpace(*modelFlag)
+		if mod == "" {
+			mod = strings.TrimSpace(*modelShort)
+		}
+		shortcuts := map[string]string{
+			"glm-vm":      "glm4:9b",
+			"glm4":        "glm4:9b",
+			"glm-4":       "glm4:9b",
+			"deepseek-r1": "deepseek-r1:7b",
+			"qwen-coder":  "qwen2.5-coder:7b",
+			"hermes3":     "hermes3:8b",
+			"gemma3":      "gemma3:4b",
+			"llama3.2":    "llama3.2:3b",
+		}
+		resolvedCli := rawTarget
+		resolvedModel := mod
+		if mapped, ok := shortcuts[rawTarget]; ok {
+			resolvedCli = "ollama"
+			resolvedModel = mapped
+		} else if strings.Contains(rawTarget, ":") || (mod != "" && rawTarget == "") {
+			resolvedCli = "ollama"
+			if rawTarget != "" {
+				resolvedModel = strings.TrimPrefix(rawTarget, "ollama:")
+			}
+		} else if rawTarget == "ollama" {
+			if resolvedModel == "" {
+				resolvedModel = "qwen3:0.6b"
+			}
+		} else if resolvedCli == "" {
+			resolvedCli = "claude"
+		}
+		sched := strings.TrimSpace(*schedFlag)
+		if *alwaysOn || *noSchedule {
+			sched = "always-on"
+		} else if sched == "" {
+			sched = "weekdays at 8:00am"
+		}
+		onCal := sched
+		switch strings.ToLower(sched) {
+		case "always-on", "always on", "none", "manual", "off", "on-demand":
+			onCal = "disabled"
+		}
+		alertCh := strings.ToLower(strings.TrimSpace(*alertsFlag))
+		if *noAlerts {
+			alertCh = "none"
+		} else if alertCh == "" {
+			alertCh = "default"
+		}
+		if !*dryRun {
+			cwd, _ := os.Getwd()
+			updates := map[string]string{
+				"AGENT_CLI":   resolvedCli,
+				"AGENT_MODEL": resolvedModel,
+			}
+			if resolvedCli == "ollama" {
+				updates["OLLAMA_HOST"] = "http://127.0.0.1:11434"
+			}
+			if *schedFlag != "" || *alwaysOn || *noSchedule {
+				updates["AGENT_SCHEDULE"] = sched
+				updates["AGENT_SCHEDULE_ONCALENDAR"] = onCal
+			}
+			if *noAlerts || *alertsFlag != "" {
+				updates["AGENT_ALERT_CHANNEL"] = alertCh
+			}
+			upsertConfigEntriesGo(filepath.Join(cwd, "agent.config.env"), updates)
+			if *noSources || *noAlerts || alertCh == "none" {
+				connPath := filepath.Join(cwd, "agent", "connectors.json")
+				_ = os.MkdirAll(filepath.Dir(connPath), 0o755)
+				doc := map[string]any{
+					"useSampleSignalsWhenEmpty": true,
+					"sources":                   []any{},
+					"notifications":             []any{},
+					"mcpServers":                []any{},
+				}
+				if rawConn, rErr := os.ReadFile(connPath); rErr == nil {
+					_ = json.Unmarshal(rawConn, &doc)
+				}
+				if *noSources {
+					doc["useSampleSignalsWhenEmpty"] = false
+					doc["sources"] = []any{}
+				}
+				if *noAlerts || alertCh == "none" {
+					doc["notifications"] = []any{}
+				}
+				encConn, _ := json.MarshalIndent(doc, "", "  ")
+				_ = os.WriteFile(connPath, append(encConn, '\n'), 0o644)
+			}
+		}
+		out := map[string]any{
+			"runtime":      "go",
+			"cli":          resolvedCli,
+			"model":        resolvedModel,
+			"schedule":     sched,
+			"onCalendar":   onCal,
+			"noSources":    *noSources,
+			"alertChannel": alertCh,
+			"dryRun":       *dryRun,
+		}
+		enc, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(enc))
+
 	case "deploy", "deply":
 		fs := flag.NewFlagSet("deploy", flag.ExitOnError)
 		cloud := fs.String("c", "gcp", "Cloud provider")
 		cloudLong := fs.String("cloud", "", "Cloud provider")
+		cliFlag := fs.String("cli", "", "AI CLI")
+		agentFlag := fs.String("agent", "", "AI CLI")
+		modelFlag := fs.String("model", "", "Open model tag")
+		modelShort := fs.String("m", "", "Open model tag")
+		machineFlag := fs.String("machine", "", "VM machine size")
+		regionFlag := fs.String("region", "", "Cloud region")
+		schedFlag := fs.String("schedule", "", "Schedule")
+		alwaysOn := fs.Bool("always-on", false, "Always-on mode")
+		noSchedule := fs.Bool("no-schedule", false, "Disable recurring schedule")
+		noSources := fs.Bool("no-sources", false, "No initial sources")
+		noAlerts := fs.Bool("no-alerts", false, "Disable outbound alerts")
+		alertsFlag := fs.String("alerts", "", "Alert destination")
 		allowPaid := fs.Bool("allow-paid", false, "Confirm paid cloud tier")
 		dryRun := fs.Bool("dry-run", false, "Dry run")
 		_ = fs.Parse(os.Args[2:])
+		_ = regionFlag
 		target := strings.ToLower(strings.TrimSpace(*cloud))
 		if *cloudLong != "" {
 			target = strings.ToLower(strings.TrimSpace(*cloudLong))
@@ -1422,9 +1572,23 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Unknown cloud %q\n", target)
 			os.Exit(1)
 		}
+		mod := strings.TrimSpace(*modelFlag)
+		if mod == "" {
+			mod = strings.TrimSpace(*modelShort)
+		}
+		modLower := strings.ToLower(mod)
+		heavyModel := modLower != "" && modLower != "qwen3:0.6b" && modLower != "bge-m3" && modLower != "llama-guard3:1b"
+		if (heavyModel || *machineFlag != "") && target != "docker" && !*allowPaid {
+			fmt.Fprintf(os.Stderr, "[BILLING FAILSAFE] Model/machine override (%q) exceeds $0.00/mo 1 GB free tier. Pass --allow-paid to confirm.\n", mod+*machineFlag)
+			os.Exit(4)
+		}
 		if tier.USD > 0 && !*allowPaid {
 			fmt.Fprintf(os.Stderr, "[BILLING FAILSAFE] %s costs ~$%.2f/mo (%s). Start on $0.00/mo (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid.\n", target, tier.USD, tier.Summary)
 			os.Exit(4)
+		}
+		cliSelected := *cliFlag
+		if cliSelected == "" {
+			cliSelected = *agentFlag
 		}
 		out := map[string]any{
 			"runtime":    "go",
@@ -1432,6 +1596,11 @@ func main() {
 			"cloud":      target,
 			"monthlyUsd": tier.USD,
 			"tier":       tier.Summary,
+			"cli":        cliSelected,
+			"model":      mod,
+			"alwaysOn":   *alwaysOn || *noSchedule || strings.EqualFold(*schedFlag, "always-on"),
+			"noSources":  *noSources,
+			"noAlerts":   *noAlerts || strings.EqualFold(*alertsFlag, "none"),
 		}
 		enc, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(enc))

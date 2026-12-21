@@ -122,6 +122,7 @@ import {
 } from "./onboarding/cloud-ops.ts";
 import {
   BillingFailsafeBlockedError,
+  configureStandaloneAgentSettings,
   runUnifiedCloudDeploy,
 } from "./onboarding/deployer.ts";
 import {
@@ -266,7 +267,8 @@ Usage:
 Easy Onboarding & Day-2 Commands:
   deploy -c <cloud>     Unified multi-cloud deploy (gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker)
                         Starts on $0.00/mo free infra; pauses & alerts before any paid host unless --allow-paid is passed.
-                        Pass --model <tag> (e.g. qwen3:0.6b) to auto-install open-weight Ollama models on the VM.
+                        Pass --model <tag> (e.g. glm4:9b, qwen3:0.6b), --cli <provider>, --always-on, --no-sources, --no-alerts.
+  set-agent <cli|model> Configure primary AI CLI or open-weight VM model, schedule (--schedule / --always-on), --no-sources, --no-alerts
   migrate-host -c <cld> Zero-downtime cloud host migration with AES-256-GCM state bundle & free-tier failsafe (--allow-paid, --dry-run)
   blueprint <subcmd>    Shareable zero-secret agent blueprints (list | export [--out <file>] | import <id-or-url-or-file> [--dir <path>])
   autopilot [enable]    Zero-terminal browser launch URLs, online AI /mcp + /openapi.json guides (claude.ai, ChatGPT, Grok, Muse), & 3-step Autopilot
@@ -822,6 +824,79 @@ async function cmdCloud(
   }
 }
 
+async function handleSetAgentCli(rawArgv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: rawArgv,
+    allowPositionals: true,
+    options: {
+      cli: { type: "string" },
+      agent: { type: "string" },
+      model: { type: "string", short: "m" },
+      schedule: { type: "string" },
+      "always-on": { type: "boolean", default: false },
+      "no-schedule": { type: "boolean", default: false },
+      "no-sources": { type: "boolean", default: false },
+      "no-alerts": { type: "boolean", default: false },
+      alerts: { type: "string" },
+      "dry-run": { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "Usage: liftoff set-agent <cli-or-open-model> [options]",
+        "",
+        "Examples:",
+        "  liftoff set-agent glm --always-on --no-sources --no-alerts",
+        "  liftoff set-agent glm4:9b --always-on --no-sources --no-alerts",
+        '  liftoff set-agent claude --schedule "every 15m" --alerts slack',
+        "",
+        "Options:",
+        "      --cli <provider>    AI CLI provider (claude | codex | gemini | glm | kimi | grok | muse | copilot | hermes | ollama)",
+        "  -m, --model <tag>       Open-weight Ollama tag (glm4:9b | qwen2.5-coder:7b | deepseek-r1:7b | hermes3:8b | gemma3:4b | qwen3:0.6b)",
+        '      --schedule <expr>   Plain-English schedule or "always-on" / "none"',
+        "      --always-on         Keep VM and model daemon running 24/7 with no recurring cron poll",
+        "      --no-schedule       Alias for --always-on",
+        "      --no-sources        Start with zero inbound connectors and disable sample signals (add sources later)",
+        "      --no-alerts         Disable all outbound Slack/Teams/Email/Webhook alerts",
+        "      --alerts <dest>     Alert destination (none | slack | teams | email | webhook)",
+        "      --dry-run           Preview resolved configuration without writing files",
+        "      --json              Emit structured JSON output",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const res = configureStandaloneAgentSettings({
+    repoDir: process.cwd(),
+    agentOrModel: positionals[1] ?? values.agent,
+    cli: values.cli,
+    model: values.model,
+    schedule: values.schedule,
+    alwaysOn: values["always-on"],
+    noSchedule: values["no-schedule"],
+    noSources: values["no-sources"],
+    noAlerts: values["no-alerts"],
+    alerts: values.alerts,
+    dryRun: values["dry-run"],
+  });
+
+  if (values.json) {
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  const targetDesc = res.openModelId
+    ? `ollama (${res.openModelId}, recommended >= ${res.recommendedHostRamMb ?? 1024} MB VM)`
+    : `${res.cli}${res.model ? ` (${res.model})` : ""}`;
+  console.log(
+    `[${res.dryRun ? "DRY RUN" : "CONFIGURED"}] Agent=${targetDesc} | Schedule=${res.schedule} (OnCalendar=${res.onCalendar}) | Sources=${res.noSources ? "none (add later)" : "unchanged"} | Alerts=${res.alertChannel}`,
+  );
+}
+
 async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args: rawArgv,
@@ -829,9 +904,17 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
     options: {
       cloud: { type: "string", short: "c" },
       provider: { type: "string" },
+      cli: { type: "string" },
+      agent: { type: "string" },
       model: { type: "string", short: "m" },
       machine: { type: "string" },
       region: { type: "string" },
+      schedule: { type: "string" },
+      "always-on": { type: "boolean", default: false },
+      "no-schedule": { type: "boolean", default: false },
+      "no-sources": { type: "boolean", default: false },
+      "no-alerts": { type: "boolean", default: false },
+      alerts: { type: "string" },
       target: { type: "string" },
       "no-ui": { type: "boolean", default: false },
       "storage-only": { type: "boolean", default: false },
@@ -853,9 +936,16 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
         "",
         "Options:",
         "  -c, --cloud <name>    Cloud provider target (default: gcp)",
-        "  -m, --model <tag>     Auto-install open-weight Ollama model on VM (e.g. qwen3:0.6b, gemma3:4b)",
-        "      --machine <size>  Optional VM/container tier override (e.g. e2-small, Standard_B1ms, cx32)",
+        "      --cli <provider>  Primary AI CLI (claude | codex | gemini | glm | kimi | grok | muse | copilot | hermes | ollama)",
+        "  -m, --model <tag>     Auto-install open-weight Ollama model on VM (e.g. glm4:9b, qwen2.5-coder:7b, qwen3:0.6b)",
+        "      --machine <size>  Optional VM/container tier override (e.g. e2-standard-2, Standard_B2ms, cx32)",
         "      --region <region> Optional region/location override",
+        '      --schedule <expr> Schedule expression or "always-on"',
+        "      --always-on       Keep VM and model daemon running 24/7 with no recurring cron poll",
+        "      --no-schedule     Alias for --always-on",
+        "      --no-sources      Deploy with zero data sources initially (connect GitHub/SQL/MCP later)",
+        "      --no-alerts       Disable all outbound Slack/Teams/Email/Webhook alerts",
+        "      --alerts <dest>   Alert channel (none | slack | teams | email | webhook)",
         "      --target <host>   SSH target user@ip when deploying with -c ssh",
         "      --no-ui           Deploy headless runner only without web UI",
         "      --storage-only    Configure R2/bucket state only (for -c cloudflare)",
@@ -873,9 +963,16 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
     const res = runUnifiedCloudDeploy({
       repoDir: process.cwd(),
       cloudRaw,
+      cli: values.cli ?? values.agent,
       model: values.model,
       machine: values.machine,
       region: values.region,
+      schedule: values.schedule,
+      alwaysOn: values["always-on"],
+      noSchedule: values["no-schedule"],
+      noSources: values["no-sources"],
+      noAlerts: values["no-alerts"],
+      alerts: values.alerts,
       sshTarget: values.target,
       noUi: values["no-ui"],
       storageOnly: values["storage-only"],
@@ -2003,6 +2100,10 @@ async function main(): Promise<void> {
   }
   if (firstArg === "deploy" || firstArg === "deply") {
     await handleUnifiedDeployCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "set-agent" || firstArg === "configure-agent") {
+    await handleSetAgentCli(process.argv.slice(2));
     return;
   }
   if (firstArg === "migrate-host" || firstArg === "migrate") {

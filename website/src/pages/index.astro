@@ -5032,7 +5032,7 @@ try {
         }
       }
       .cost-modal.byo-modal {
-        max-width: 960px;
+        max-width: min(1140px, calc(100vw - 32px));
       }
       .byo-modal .recipe-inspector {
         border: 1px solid var(--outline);
@@ -5472,10 +5472,19 @@ try {
         .custom-recipe-builder {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
+        .custom-recipe-builder .cb-field:last-child {
+          grid-column: 1 / -1;
+        }
       }
-      @media (min-width: 960px) {
+      @media (min-width: 1080px) {
         .custom-recipe-builder {
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+        .custom-recipe-builder .cb-field:last-child {
+          grid-column: auto;
+        }
+        .custom-recipe-builder .cb-field {
+          padding: 14px 14px;
         }
       }
       .cb-field {
@@ -5630,7 +5639,7 @@ try {
       }
       @media (min-width: 640px) {
         :global(.iso-dd-menu) {
-          width: max(100%, 296px);
+          width: max(100%, 288px);
         }
         .custom-recipe-builder .cb-field:nth-child(2n) :global(.iso-dd-menu),
         .calc-controls-grid .cb-field:nth-child(2) :global(.iso-dd-menu) {
@@ -5639,13 +5648,23 @@ try {
         }
       }
       @media (min-width: 960px) {
-        .custom-recipe-builder .cb-field:nth-child(2) :global(.iso-dd-menu) {
+        .calc-controls-grid .cb-field:nth-child(2) :global(.iso-dd-menu) {
           left: 0;
           right: auto;
         }
-        .custom-recipe-builder .cb-field:nth-child(3) :global(.iso-dd-menu),
-        .custom-recipe-builder .cb-field:nth-child(4) :global(.iso-dd-menu),
         .calc-controls-grid .cb-field:nth-child(3) :global(.iso-dd-menu) {
+          left: auto;
+          right: 0;
+        }
+      }
+      @media (min-width: 1080px) {
+        .custom-recipe-builder .cb-field:nth-child(2) :global(.iso-dd-menu),
+        .custom-recipe-builder .cb-field:nth-child(3) :global(.iso-dd-menu) {
+          left: 0;
+          right: auto;
+        }
+        .custom-recipe-builder .cb-field:nth-child(4) :global(.iso-dd-menu),
+        .custom-recipe-builder .cb-field:nth-child(5) :global(.iso-dd-menu) {
           left: auto;
           right: 0;
         }
@@ -8035,7 +8054,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="cost-modal-head">
             <div>
               <h3 class="cost-modal-title" id="byo-modal-title">Build your own cloud agent</h3>
-              <p class="cost-modal-sub">Pick your data source, AI model, schedule, and cloud host to preview findings and copy your setup prompt or CLI.</p>
+              <p class="cost-modal-sub">Pick a data source (or start with none), your AI or open-source model, run mode, cloud host, and alert preference.</p>
             </div>
             <button type="button" class="copy-btn" id="close-byo-modal-btn">Close</button>
           </div>
@@ -8045,6 +8064,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <label class="cb-label" id="cb-source-label" for="cb-source-select">Data source</label>
                 <select class="cb-select cb-select-native" id="cb-source-select" data-iso-select>
                   <option value="bigquery" data-title="Google BigQuery" data-sub="1 GiB scan cap" data-icon="bigquery">Google BigQuery (1 GiB scan cap)</option>
+                  <option value="none" data-title="None yet (add later)" data-sub="standalone VM / on-demand" data-icon="source-none">None yet (add later / on-demand)</option>
                   <option value="snowflake" data-title="Snowflake SQL" data-sub="read-only" data-icon="snowflake">Snowflake SQL (read-only)</option>
                   <option value="databricks" data-title="Databricks SQL" data-sub="Unity Catalog 1 GiB cap" data-icon="databricks">Databricks SQL (Unity Catalog)</option>
                   <option value="clickhouse" data-title="ClickHouse" data-sub="readonly=1 + 1 GiB cap" data-icon="clickhouse">ClickHouse (real-time SQL)</option>
@@ -8061,36 +8081,55 @@ https://&lt;your-cloud-host&gt;/mcp
                 </select>
               </div>
               <div class="cb-field">
-                <label class="cb-label" id="cb-model-label" for="cb-model-select">AI model</label>
+                <label class="cb-label" id="cb-model-label" for="cb-model-select">AI &amp; open-source model</label>
                 <select class="cb-select cb-select-native" id="cb-model-select" data-iso-select>
                   <option value="claude" data-title="Claude" data-sub="subscription or CLI" data-icon="claude">Claude (Subscription / Code)</option>
                   <option value="codex" data-title="OpenAI Codex / ChatGPT" data-sub="subscription or Web" data-icon="codex">OpenAI Codex / ChatGPT</option>
                   <option value="gemini" data-title="Google Gemini" data-sub="subscription or CLI" data-icon="gemini">Google Gemini</option>
+                  <option value="glm-vm" data-title="GLM-4 9B (Open-Source VM)" data-sub="self-hosted weights, 8 GB+ VM" data-icon="glm">GLM-4 9B (Open-Source VM)</option>
+                  <option value="glm" data-title="Z.ai GLM (Coding Plan)" data-sub="fits $0/mo 1 GB VM via CLI" data-icon="glm">Z.ai GLM (Coding Plan CLI)</option>
+                  <option value="qwen-coder" data-title="Qwen 2.5 Coder 7B" data-sub="open-source PR review, 8 GB+ VM" data-icon="ollama">Qwen 2.5 Coder 7B (Open-Source)</option>
+                  <option value="deepseek-r1" data-title="DeepSeek R1 7B" data-sub="open-source reasoning, 8 GB+ VM" data-icon="deepseek">DeepSeek R1 7B (Open-Source)</option>
+                  <option value="hermes3" data-title="Nous Hermes 3 8B" data-sub="open-source tool use, 8 GB+ VM" data-icon="hermes">Nous Hermes 3 8B (Open-Source)</option>
+                  <option value="gemma3" data-title="Gemma 3 4B" data-sub="open-source, fits 4 GB+ VM" data-icon="ollama">Gemma 3 4B (Open-Source)</option>
+                  <option value="llama3" data-title="Llama 3.2 3B" data-sub="open-source, fits 4 GB+ VM" data-icon="ollama">Llama 3.2 3B (Open-Source)</option>
+                  <option value="ollama" data-title="Qwen 3 0.6B (Open-Source)" data-sub="fits $0/mo 1 GB free VM" data-icon="ollama">Qwen 3 0.6B ($0 1 GB VM)</option>
+                  <option value="kimi" data-title="Moonshot Kimi" data-sub="Kimi K2 CLI / coding plan" data-icon="kimi">Moonshot Kimi (K2 CLI)</option>
                   <option value="grok" data-title="xAI Grok" data-sub="grok.com or CLI" data-icon="grok">xAI Grok</option>
                   <option value="muse" data-title="Meta Muse" data-sub="connector or CLI" data-icon="muse">Meta Muse</option>
                   <option value="copilot" data-title="GitHub Copilot / Antigravity" data-sub="IDE and workspace" data-icon="copilot">GitHub Copilot / Antigravity</option>
-                  <option value="ollama" data-title="Open-weight (Ollama)" data-sub="runs inside your VM" data-icon="ollama">Open-weight (Ollama on VM)</option>
                 </select>
               </div>
               <div class="cb-field">
                 <label class="cb-label" id="cb-schedule-label" for="cb-schedule-select">Schedule</label>
                 <select class="cb-select cb-select-native" id="cb-schedule-select" data-iso-select>
                   <option value="hourly" data-title="Every hour" data-sub="24 runs per day" data-icon="sched-hourly">Every hour</option>
+                  <option value="always-on" data-title="Always-on (no schedule)" data-sub="on-demand, webhooks &amp; PRs" data-icon="sched-always">Always-on (no schedule)</option>
                   <option value="every 15m" data-title="Every 15 minutes" data-sub="near-real-time watch" data-icon="sched-15m">Every 15 minutes</option>
                   <option value="weekdays 8am" data-title="Weekdays at 8:00 AM" data-sub="Mon to Fri briefing" data-icon="sched-weekday">Weekdays at 8:00 AM</option>
                   <option value="daily 7am" data-title="Every day at 7:00 AM" data-sub="7 days a week" data-icon="sched-daily">Every day at 7:00 AM</option>
                 </select>
               </div>
               <div class="cb-field">
-                <label class="cb-label" id="cb-cloud-label" for="cb-cloud-select">Cloud &amp; alerts</label>
+                <label class="cb-label" id="cb-cloud-label" for="cb-cloud-select">Cloud host</label>
                 <select class="cb-select cb-select-native" id="cb-cloud-select" data-iso-select>
-                  <option value="gcp|Slack" data-title="Google Cloud + Slack" data-sub="$0/mo free tier" data-icon="cloud-gcp">Google Cloud ($0 free tier) + Slack</option>
-                  <option value="cloudflare|Teams" data-title="Cloudflare + Teams" data-sub="$0/mo free tier" data-icon="cloud-cf">Cloudflare ($0 free tier) + Teams</option>
-                  <option value="aws|Slack" data-title="AWS Lightsail + Slack" data-sub="$0 first 90 days" data-icon="cloud-aws">AWS Lightsail ($0 90d) + Slack</option>
-                  <option value="azure|Teams" data-title="Microsoft Azure + Teams" data-sub="$0 12-month tier" data-icon="cloud-azure">Microsoft Azure ($0 12m) + Teams</option>
-                  <option value="hetzner|Slack" data-title="Hetzner VPS + Slack" data-sub="$4.50/mo 4 GB RAM" data-icon="cloud-hetzner">Hetzner VPS ($4.50/mo) + Slack</option>
-                  <option value="digitalocean|Email" data-title="DigitalOcean + Email" data-sub="$6.00/mo Droplet" data-icon="cloud-do">DigitalOcean ($6.00/mo) + Email</option>
-                  <option value="docker|Webhook" data-title="Docker / Existing Host" data-sub="$0/mo existing host" data-icon="cloud-docker">Docker / Existing Host ($0) + Webhook</option>
+                  <option value="gcp" data-title="Google Cloud" data-sub="$0/mo free tier" data-icon="cloud-gcp">Google Cloud ($0 free tier)</option>
+                  <option value="cloudflare" data-title="Cloudflare" data-sub="$0/mo free tier" data-icon="cloud-cf">Cloudflare ($0 free tier)</option>
+                  <option value="aws" data-title="AWS Lightsail" data-sub="$0 first 90 days" data-icon="cloud-aws">AWS Lightsail ($0 90d)</option>
+                  <option value="azure" data-title="Microsoft Azure" data-sub="$0 12-month tier" data-icon="cloud-azure">Microsoft Azure ($0 12m)</option>
+                  <option value="hetzner" data-title="Hetzner VPS" data-sub="$4.50/mo 4 GB RAM" data-icon="cloud-hetzner">Hetzner VPS ($4.50/mo)</option>
+                  <option value="digitalocean" data-title="DigitalOcean" data-sub="$6.00/mo Droplet" data-icon="cloud-do">DigitalOcean ($6.00/mo)</option>
+                  <option value="docker" data-title="Docker / Existing Host" data-sub="$0/mo existing host" data-icon="cloud-docker">Docker / Existing Host ($0)</option>
+                </select>
+              </div>
+              <div class="cb-field">
+                <label class="cb-label" id="cb-alert-label" for="cb-alert-select">Alerts</label>
+                <select class="cb-select cb-select-native" id="cb-alert-select" data-iso-select>
+                  <option value="Slack" data-title="Slack" data-sub="thread approvals &amp; alerts" data-icon="alert-slack">Slack</option>
+                  <option value="none" data-title="No alerts" data-sub="quiet VM / pull on-demand" data-icon="alert-none">No alerts (quiet / on-demand)</option>
+                  <option value="Teams" data-title="Microsoft Teams" data-sub="channel cards &amp; replies" data-icon="alert-teams">Microsoft Teams</option>
+                  <option value="Email" data-title="Email" data-sub="digest &amp; approval links" data-icon="alert-email">Email</option>
+                  <option value="Webhook" data-title="Webhook / GitHub" data-sub="PR comments &amp; custom hooks" data-icon="alert-webhook">Webhook / GitHub</option>
                 </select>
               </div>
             </div>
@@ -11489,6 +11528,7 @@ https://&lt;your-cloud-host&gt;/mcp
         const cbModelEl = document.getElementById("cb-model-select");
         const cbScheduleEl = document.getElementById("cb-schedule-select");
         const cbCloudEl = document.getElementById("cb-cloud-select");
+        const cbAlertEl = document.getElementById("cb-alert-select");
         const recipeRtTabs = Array.from(document.querySelectorAll("#recipes-section .recipe-rt-tab"));
         const copyRecipeCmdBtn = document.getElementById("copy-recipe-cmd-btn");
         const recTitleEl = document.getElementById("recipe-active-title");
@@ -11502,6 +11542,14 @@ https://&lt;your-cloud-host&gt;/mcp
         let isCustomRecipeMode = false;
 
         const CUSTOM_SOURCES = {
+          none: {
+            label: "Standalone VM (no initial source)",
+            connect: "",
+            findings: [
+              { label: "Model daemon and /mcp stay online 24/7 with zero background polling", owner: "vm", urgent: false },
+              { label: "Attach GitHub PR code reviews, SQL, or webhooks anytime via liftoff connect", owner: "on-demand", urgent: false },
+            ],
+          },
           bigquery: {
             label: "Google BigQuery",
             connect: "bigquery",
@@ -11617,14 +11665,32 @@ https://&lt;your-cloud-host&gt;/mcp
         };
 
         const CUSTOM_MODELS = {
-          claude: "Claude",
-          codex: "OpenAI Codex",
-          gemini: "Google Gemini",
-          grok: "xAI Grok",
-          muse: "Meta Muse",
-          copilot: "GitHub Copilot",
-          ollama: "Ollama open-weight",
+          claude: { label: "Claude", agentArg: "claude", cliArg: "claude", openTag: "", ramGb: 1 },
+          codex: { label: "OpenAI Codex", agentArg: "codex", cliArg: "codex", openTag: "", ramGb: 1 },
+          gemini: { label: "Google Gemini", agentArg: "gemini", cliArg: "gemini", openTag: "", ramGb: 1 },
+          "glm-vm": { label: "GLM-4 9B (Open-Source VM)", agentArg: "glm4:9b", cliArg: "", openTag: "glm4:9b", ramGb: 8 },
+          glm: { label: "Z.ai GLM (Coding Plan)", agentArg: "glm", cliArg: "glm", openTag: "", ramGb: 1 },
+          "qwen-coder": { label: "Qwen 2.5 Coder 7B", agentArg: "qwen2.5-coder:7b", cliArg: "", openTag: "qwen2.5-coder:7b", ramGb: 8 },
+          "deepseek-r1": { label: "DeepSeek R1 7B", agentArg: "deepseek-r1:7b", cliArg: "", openTag: "deepseek-r1:7b", ramGb: 8 },
+          hermes3: { label: "Nous Hermes 3 8B", agentArg: "hermes3:8b", cliArg: "", openTag: "hermes3:8b", ramGb: 8 },
+          gemma3: { label: "Gemma 3 4B", agentArg: "gemma3:4b", cliArg: "", openTag: "gemma3:4b", ramGb: 4 },
+          llama3: { label: "Llama 3.2 3B", agentArg: "llama3.2:3b", cliArg: "", openTag: "llama3.2:3b", ramGb: 4 },
+          ollama: { label: "Qwen 3 0.6B (Open-Source)", agentArg: "qwen3:0.6b", cliArg: "", openTag: "qwen3:0.6b", ramGb: 1 },
+          kimi: { label: "Moonshot Kimi", agentArg: "kimi", cliArg: "kimi", openTag: "", ramGb: 1 },
+          grok: { label: "xAI Grok", agentArg: "grok", cliArg: "grok", openTag: "", ramGb: 1 },
+          muse: { label: "Meta Muse", agentArg: "muse", cliArg: "muse", openTag: "", ramGb: 1 },
+          copilot: { label: "GitHub Copilot", agentArg: "copilot", cliArg: "copilot", openTag: "", ramGb: 1 },
         };
+
+        function resolveCustomMachineFlag(cloudKey, ramGb) {
+          if (ramGb <= 1) return "";
+          if (cloudKey === "gcp") return ramGb >= 8 ? " --machine e2-standard-2" : " --machine e2-medium";
+          if (cloudKey === "aws") return ramGb >= 8 ? " --machine large_3_0" : " --machine medium_3_0";
+          if (cloudKey === "azure") return ramGb >= 8 ? " --machine Standard_B2ms" : " --machine Standard_B2s";
+          if (cloudKey === "hetzner") return ramGb >= 8 ? " --machine cx32" : "";
+          if (cloudKey === "digitalocean") return ramGb >= 8 ? " --machine s-4vcpu-8gb" : " --machine s-2vcpu-4gb";
+          return "";
+        }
 
         function formatRecipeCommand(btn, rt) {
           const recipeId = btn?.getAttribute("data-recipe-id") || activeRecipeId;
@@ -11647,25 +11713,54 @@ https://&lt;your-cloud-host&gt;/mcp
           const srcKey = cbSourceEl instanceof HTMLSelectElement ? cbSourceEl.value : "bigquery";
           const modelKey = cbModelEl instanceof HTMLSelectElement ? cbModelEl.value : "claude";
           const sched = cbScheduleEl instanceof HTMLSelectElement ? cbScheduleEl.value : "hourly";
-          const cloudRaw = cbCloudEl instanceof HTMLSelectElement ? cbCloudEl.value : "gcp|Slack";
-          const [cloudKey = "gcp", alertDest = "Slack"] = cloudRaw.split("|");
+          const cloudKey = (cbCloudEl instanceof HTMLSelectElement ? cbCloudEl.value : "gcp").split("|")[0] || "gcp";
+          const alertDest = cbAlertEl instanceof HTMLSelectElement ? cbAlertEl.value : "Slack";
           const srcMeta = CUSTOM_SOURCES[srcKey] || CUSTOM_SOURCES.bigquery;
-          const modelLabel = CUSTOM_MODELS[modelKey] || "Claude";
-          const paidFlag = cloudKey === "hetzner" || cloudKey === "digitalocean" ? " --allow-paid" : "";
-          const modelFlag = modelKey === "ollama" ? " --model qwen3:1.7b" : "";
+          const modelMeta = CUSTOM_MODELS[modelKey] || CUSTOM_MODELS.claude;
+          const isNoSource = srcKey === "none";
+          const isAlwaysOn = sched === "always-on";
+          const isNoAlert = alertDest === "none";
+          const machineFlag = resolveCustomMachineFlag(cloudKey, modelMeta.ramGb);
+          const needsPaid =
+            cloudKey === "hetzner" ||
+            cloudKey === "digitalocean" ||
+            (cloudKey !== "docker" && modelMeta.ramGb > 1) ||
+            (cloudKey === "cloudflare" && Boolean(modelMeta.openTag));
+          const paidFlag = needsPaid ? " --allow-paid" : "";
+          const modelFlag = modelMeta.openTag ? ` --model ${modelMeta.openTag}` : "";
+          const schedFlag = isAlwaysOn ? " --always-on" : ` --schedule "${sched}"`;
+          const sourceFlag = isNoSource ? " --no-sources" : "";
+          const alertFlag = isNoAlert ? " --no-alerts" : ` --alerts ${alertDest.toLowerCase()}`;
+
           if (rt === "chat") {
-            return `Install @tntgrowth/liftoff, connect ${srcMeta.label} in read-only mode, run ${modelLabel} (${sched}) with persistent database memory, send ${alertDest} alerts, and deploy to ${cloudKey}${paidFlag ? " after confirming the monthly VM price" : " on the $0 free tier"}.`;
+            const srcPhrase = isNoSource
+              ? "start with no initial data sources (so I can connect GitHub PR reviews or MCPs later)"
+              : `connect ${srcMeta.label} in read-only mode`;
+            const schedPhrase = isAlwaysOn ? "in always-on mode with no scheduled polling" : `(${sched})`;
+            const alertPhrase = isNoAlert ? "no outbound alerts" : `${alertDest} alerts`;
+            const tierPhrase = needsPaid
+              ? `after confirming the ${modelMeta.ramGb > 1 ? `${modelMeta.ramGb} GB ` : ""}monthly VM price`
+              : "on the $0 free tier";
+            return `Install @tntgrowth/liftoff, ${srcPhrase}, run ${modelMeta.label} ${schedPhrase} with persistent database memory and ${alertPhrase}, and deploy to ${cloudKey} ${tierPhrase}.`;
           }
           if (rt === "python") {
-            return `uvx --from git+https://github.com/tntengineering/liftoff liftoff connect ${srcMeta.connect} && uvx --from git+https://github.com/tntengineering/liftoff liftoff set-agent ${modelKey} --schedule "${sched}" && uvx --from git+https://github.com/tntengineering/liftoff liftoff deploy -c ${cloudKey}${modelFlag}${paidFlag}`;
+            const pfx = "uvx --from git+https://github.com/tntengineering/liftoff liftoff";
+            const connPart = isNoSource ? "" : `${pfx} connect ${srcMeta.connect} && `;
+            return `${connPart}${pfx} set-agent ${modelMeta.agentArg}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${modelFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
           }
           if (rt === "go") {
-            return `go run github.com/tntengineering/liftoff/cmd/liftoff@latest connect ${srcMeta.connect} && go run github.com/tntengineering/liftoff/cmd/liftoff@latest deploy -c ${cloudKey} --agent ${modelKey} --schedule "${sched}"${modelFlag}${paidFlag}`;
+            const pfx = "go run github.com/tntengineering/liftoff/cmd/liftoff@latest";
+            const connPart = isNoSource ? "" : `${pfx} connect ${srcMeta.connect} && `;
+            const goCliFlag = modelMeta.cliArg ? ` --cli ${modelMeta.cliArg}` : "";
+            return `${connPart}${pfx} set-agent ${modelMeta.agentArg}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${goCliFlag}${modelFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
           }
           if (rt === "rust") {
-            return `liftoff connect ${srcMeta.connect} && liftoff set-agent ${modelKey} --schedule "${sched}" && liftoff deploy -c ${cloudKey}${modelFlag}${paidFlag}`;
+            const connPart = isNoSource ? "" : `liftoff connect ${srcMeta.connect} && `;
+            return `${connPart}liftoff set-agent ${modelMeta.agentArg}${schedFlag}${sourceFlag}${alertFlag} && liftoff deploy -c ${cloudKey}${modelFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
           }
-          return `npx --yes @tntgrowth/liftoff connect ${srcMeta.connect} && npx --yes @tntgrowth/liftoff set-agent ${modelKey} --schedule "${sched}" && npx --yes @tntgrowth/liftoff deploy -c ${cloudKey}${modelFlag}${paidFlag}`;
+          const pfx = "npx --yes @tntgrowth/liftoff";
+          const connPart = isNoSource ? "" : `${pfx} connect ${srcMeta.connect} && `;
+          return `${connPart}${pfx} set-agent ${modelMeta.agentArg}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${modelFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
         }
 
         function renderFindingsRowsInto(targetListEl, findings) {
@@ -11707,12 +11802,18 @@ https://&lt;your-cloud-host&gt;/mcp
           const srcKey = cbSourceEl instanceof HTMLSelectElement ? cbSourceEl.value : "bigquery";
           const modelKey = cbModelEl instanceof HTMLSelectElement ? cbModelEl.value : "claude";
           const sched = cbScheduleEl instanceof HTMLSelectElement ? cbScheduleEl.value : "hourly";
-          const cloudRaw = cbCloudEl instanceof HTMLSelectElement ? cbCloudEl.value : "gcp|Slack";
-          const [cloudKey = "gcp", alertDest = "Slack"] = cloudRaw.split("|");
+          const cloudKey = (cbCloudEl instanceof HTMLSelectElement ? cbCloudEl.value : "gcp").split("|")[0] || "gcp";
+          const alertDest = cbAlertEl instanceof HTMLSelectElement ? cbAlertEl.value : "Slack";
           const srcMeta = CUSTOM_SOURCES[srcKey] || CUSTOM_SOURCES.bigquery;
-          const modelLabel = CUSTOM_MODELS[modelKey] || "Claude";
-          if (byoModalTitleEl) byoModalTitleEl.textContent = `Custom recipe: ${srcMeta.label} + ${modelLabel}`;
-          if (byoModalChanEl) byoModalChanEl.textContent = `${sched} · ${alertDest} · ${cloudKey}`;
+          const modelMeta = CUSTOM_MODELS[modelKey] || CUSTOM_MODELS.claude;
+          const alertLabel = alertDest === "none" ? "no alerts" : alertDest;
+          if (byoModalTitleEl) {
+            byoModalTitleEl.textContent =
+              srcKey === "none"
+                ? `Custom stack: Standalone VM + ${modelMeta.label}`
+                : `Custom recipe: ${srcMeta.label} + ${modelMeta.label}`;
+          }
+          if (byoModalChanEl) byoModalChanEl.textContent = `${sched} · ${alertLabel} · ${cloudKey}`;
           if (byoModalCmdEl) byoModalCmdEl.textContent = formatCustomRecipeCommand(activeByoRt);
           renderFindingsRowsInto(byoModalFindingList, srcMeta.findings);
           replayAnimation(byoModalStageEl, "cmd-animate");
@@ -11763,35 +11864,48 @@ https://&lt;your-cloud-host&gt;/mcp
             source: "bigquery",
             model: "claude",
             schedule: "every 15m",
-            cloud: "gcp|Slack",
+            cloud: "gcp",
+            alerts: "Slack",
+          },
+          {
+            label: "Standalone VM + GLM-4 9B + Always-on -> Google Cloud (no alerts)",
+            source: "none",
+            model: "glm-vm",
+            schedule: "always-on",
+            cloud: "gcp",
+            alerts: "none",
           },
           {
             label: "Synter Ads + Gemini + Hourly -> Cloudflare $0/mo",
             source: "synter",
             model: "gemini",
             schedule: "hourly",
-            cloud: "cloudflare|Teams",
+            cloud: "cloudflare",
+            alerts: "Teams",
           },
           {
             label: "HubSpot CRM + Codex + Weekdays 8am -> AWS Lightsail $0",
             source: "hubspot",
             model: "codex",
             schedule: "weekdays 8am",
-            cloud: "aws|Slack",
+            cloud: "aws",
+            alerts: "Slack",
           },
           {
             label: "Snowflake + xAI Grok + Daily 7am -> Azure $0/mo",
             source: "snowflake",
             model: "grok",
             schedule: "daily 7am",
-            cloud: "azure|Teams",
+            cloud: "azure",
+            alerts: "Teams",
           },
           {
-            label: "ClickHouse + Ollama + Every 15m -> Hetzner VPS",
+            label: "ClickHouse + Qwen Coder 7B + Every 15m -> Hetzner VPS",
             source: "clickhouse",
-            model: "ollama",
+            model: "qwen-coder",
             schedule: "every 15m",
-            cloud: "hetzner|Slack",
+            cloud: "hetzner",
+            alerts: "Slack",
           },
         ];
         let byoPresetIdx = 0;
@@ -11819,6 +11933,10 @@ https://&lt;your-cloud-host&gt;/mcp
             if (cbCloudEl instanceof HTMLSelectElement) {
               cbCloudEl.value = preset.cloud;
               cbCloudEl.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            if (cbAlertEl instanceof HTMLSelectElement && preset.alerts) {
+              cbAlertEl.value = preset.alerts;
+              cbAlertEl.dispatchEvent(new Event("change", { bubbles: true }));
             }
           }
           renderCustomRecipePreview();
@@ -12102,7 +12220,7 @@ https://&lt;your-cloud-host&gt;/mcp
           });
         }
 
-        [cbSourceEl, cbModelEl, cbScheduleEl, cbCloudEl].forEach((sel) => {
+        [cbSourceEl, cbModelEl, cbScheduleEl, cbCloudEl, cbAlertEl].forEach((sel) => {
           if (sel) {
             sel.addEventListener("change", () => {
               renderCustomRecipePreview();
@@ -13246,6 +13364,8 @@ https://&lt;your-cloud-host&gt;/mcp
         // 11b2. Bespoke Architectural Isometric Glimmer Dropdowns (all [data-iso-select] controls)
         (function initIsometricDropdowns() {
           const ISO_SVGS = {
+            "source-none":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 13L35 20L21 27L7 20Z" stroke-dasharray="2.5 2"/><g class="iso-dd-lift"><polygon points="21,6.5 28,10 21,13.5 14,10" fill="var(--surface)"/><line x1="18.5" y1="10" x2="23.5" y2="10" stroke="var(--primary)" stroke-width="1.4"/><line x1="21" y1="7.5" x2="21" y2="12.5" stroke="var(--primary)" stroke-width="1.4"/></g></svg>',
             bigquery:
               '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 14L35 21L21 28L7 21Z"/><path d="M7 21V24L21 31L35 24V21"/><line x1="14" y1="17.5" x2="28" y2="24.5"/><g class="iso-dd-lift"><polygon points="24,4 34,9 24,14 14,9" fill="currentColor" fill-opacity="0.08"/><circle class="iso-dd-pulse" cx="24" cy="9" r="2.1" fill="var(--primary)" stroke="none"/></g></svg>',
             snowflake:
@@ -13286,6 +13406,16 @@ https://&lt;your-cloud-host&gt;/mcp
               '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 14L35 21L21 28L7 21Z"/><g class="iso-dd-lift"><path d="M21 6.5L32 12L21 17.5L10 12Z" fill="var(--surface)"/><polyline points="17.5,11 15,12.2 17.5,13.4"/><polyline points="24.5,11 27,12.2 24.5,13.4"/></g></svg>',
             ollama:
               '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 16L34 22.5L21 29L8 22.5Z"/><path d="M8 22.5V26L21 32.5L34 26V22.5"/><g class="iso-dd-lift"><path d="M21 6L30 10.5L21 15L12 10.5Z"/><path d="M12 10.5V15.5L21 20L30 15.5V10.5"/><circle class="iso-dd-pulse" cx="21" cy="10.5" r="1.9" fill="var(--primary)" stroke="none"/></g></svg>',
+            glm:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 16.5L34.5 23L21 29.5L7.5 23Z"/><path d="M7.5 23V26L21 32.5L34.5 26V23"/><g class="iso-dd-lift"><polygon points="21,5.5 31.5,11 21,16.5 10.5,11" fill="var(--surface)"/><polyline points="16.5,10 25.5,10 16.5,12.5 25.5,12.5" stroke="var(--primary)" stroke-width="1.3"/></g></svg>',
+            deepseek:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 17L35 23.5L21 30L7 23.5Z"/><g class="iso-dd-lift"><path d="M12 12.5C15.5 7.5 26.5 7.5 30 12.5C26.5 16.5 15.5 16.5 12 12.5Z" fill="var(--surface)"/><circle class="iso-dd-pulse" cx="21" cy="12" r="2.1" fill="var(--primary)" stroke="none"/></g></svg>',
+            hermes:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 16L34 22.5L21 29L8 22.5Z"/><g class="iso-dd-lift"><polygon points="21,6 33,11 25,14.5 21,12.5 17,14.5 9,11" fill="var(--surface)"/><circle class="iso-dd-pulse" cx="21" cy="10" r="1.9" fill="var(--primary)" stroke="none"/></g></svg>',
+            kimi:
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 17L35 23.5L21 30L7 23.5Z"/><g class="iso-dd-lift"><path d="M24.5 6.5C19.5 7 16 10.5 16 14.5C16 18 19 20.5 23.5 20.8C20.5 19.2 19.2 16.8 19.5 13.8C19.8 10.5 21.8 8.2 24.5 6.5Z" fill="var(--surface)"/><circle class="iso-dd-pulse" cx="25.5" cy="12" r="1.8" fill="var(--primary)" stroke="none"/></g></svg>',
+            "sched-always":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 16.5L35 23.5L21 30.5L7 23.5Z"/><g class="iso-dd-lift"><path d="M15.5 12.5C13 10 9.5 11.5 9.5 14C9.5 16.5 13 18 15.5 15.5L26.5 10.5C29 8 32.5 9.5 32.5 12C32.5 14.5 29 16 26.5 13.5Z"/><circle class="iso-dd-pulse" cx="21" cy="13" r="2" fill="var(--primary)" stroke="none"/></g></svg>',
             "sched-hourly":
               '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 8L35 15L21 22L7 15Z"/><path d="M7 15V19L21 26L35 19V15"/><g class="iso-dd-lift"><polyline points="21,11.5 21,15 26,16.5"/><circle class="iso-dd-pulse" cx="21" cy="15" r="1.8" fill="var(--primary)" stroke="none"/></g></svg>',
             "sched-15m":
@@ -13314,6 +13444,16 @@ https://&lt;your-cloud-host&gt;/mcp
               '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 9L35 16L21 23L7 16Z"/><path d="M7 16V20L21 27L35 20V16"/><g class="iso-dd-lift"><polyline points="15.5,14.5 19,16.2 15.5,18"/><line x1="21" y1="17.8" x2="26.5" y2="17.8" stroke="var(--primary)" stroke-width="1.7"/></g></svg>',
             "cloud-docker":
               '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 15L21 18L15 21L9 18Z"/><path d="M9 18V23L15 26L21 23V18"/><path d="M27 15L33 18L27 21L21 18Z"/><path d="M21 18V23L27 26L33 23V18"/><g class="iso-dd-lift"><path d="M21 8.5L27 11.5L21 14.5L15 11.5Z" fill="var(--surface)"/><path d="M15 11.5V16L21 19L27 16V11.5"/></g></svg>',
+            "alert-none":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 15L34 21.5L21 28L8 21.5Z" stroke-dasharray="2.5 2"/><g class="iso-dd-lift"><polygon points="21,7 28,10.5 21,14 14,10.5" fill="var(--surface)"/><line x1="16" y1="13" x2="26" y2="8" stroke="var(--primary)" stroke-width="1.4"/></g></svg>',
+            "alert-slack":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16.5 17.5L26.5 22.5L16.5 27.5L6.5 22.5Z"/><path d="M6.5 22.5V25L16.5 30L26.5 25V22.5"/><g class="iso-dd-lift"><path d="M25.5 8L36 13.2L25.5 18.4L15 13.2Z" fill="var(--surface)"/><circle class="iso-dd-pulse" cx="25.5" cy="13.2" r="2.2" fill="var(--primary)" stroke="none"/></g></svg>',
+            "alert-teams":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 15L24 19.5L15 24L6 19.5Z"/><path d="M6 19.5V23L15 27.5L24 23V19.5"/><g class="iso-dd-lift"><path d="M26.5 8.5L35.5 13L26.5 17.5L17.5 13Z" fill="var(--surface)"/><path d="M17.5 13V16.5L26.5 21L35.5 16.5V13"/><circle class="iso-dd-pulse" cx="26.5" cy="13" r="1.9" fill="var(--primary)" stroke="none"/></g></svg>',
+            "alert-email":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 9.5L35 16.5L21 23.5L7 16.5Z"/><path d="M7 16.5V20.5L21 27.5L35 20.5V16.5"/><g class="iso-dd-lift"><polyline points="11,15.5 21,20 31,15.5"/><circle class="iso-dd-pulse" cx="21" cy="15.5" r="1.8" fill="var(--primary)" stroke="none"/></g></svg>',
+            "alert-webhook":
+              '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M11 13L17 16L11 19L5 16Z"/><path d="M31 13L37 16L31 19L25 16Z"/><g class="iso-dd-lift"><line class="iso-dd-flow" x1="17" y1="16" x2="25" y2="16" stroke-dasharray="2 2"/><circle class="iso-dd-pulse" cx="21" cy="16" r="2.1" fill="var(--primary)" stroke="none"/></g></svg>',
             "agents-1":
               '<svg viewBox="0 0 42 34" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 16L35 23L21 30L7 23Z"/><g class="iso-dd-lift"><path d="M21 7.5L27.5 10.8L21 14.1L14.5 10.8Z"/><path d="M14.5 10.8V16.5L21 19.8L27.5 16.5V10.8"/><circle class="iso-dd-pulse" cx="21" cy="10.8" r="1.7" fill="var(--primary)" stroke="none"/></g></svg>',
             "agents-3":
