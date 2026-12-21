@@ -162,6 +162,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
       - uses: actions/setup-node@v5
         with:
@@ -171,35 +173,73 @@ jobs:
       - name: Install dependencies & latest npm CLI for OIDC Trusted Publishing
         run: |
           npm ci
+          npm run build
+          npm run pack:skill
           npm install -g npm@latest
+          echo "Using npm version: $(npm -v)"
 
       - name: Publish @tntgrowth/liftoff via OIDC Trusted Publishing
         run: |
-          PKG_VER=$(node -p "require('./package.json').version")
-          PKG_EXISTS=$(curl -s -o /dev/null -w "%{http_code}" "https://registry.npmjs.org/@tntgrowth%2fliftoff")
-          if [ "$PKG_EXISTS" = "404" ]; then
-            echo "Package @tntgrowth/liftoff is not registered on npm yet."
-            echo "Run 'npm login && npm publish --access public' once locally (browser 2FA), then add GitHub Actions Trusted Publisher (Owner: tntengineering, Repo: liftoff, Workflow: ci.yml) on npmjs.com."
+          unset NODE_AUTH_TOKEN NPM_TOKEN
+          BASE_VER="$(node -p "require('./package.json').version")"
+          PUBLISHED_JSON="$(npm view @tntgrowth/liftoff versions --json 2>/dev/null || echo '[]')"
+          export BASE_VER PUBLISHED_JSON
+
+          PACKAGE_CHANGED="true"
+          if git rev-parse HEAD~1 >/dev/null 2>&1; then
+            NON_WEB_DIFF="$(git diff --name-only HEAD~1 HEAD | grep -vE '^(website/|tests/|\.github/workflows/pages\.yml$)' || true)"
+            if [ -z "$NON_WEB_DIFF" ]; then
+              PACKAGE_CHANGED="false"
+            fi
+          fi
+
+          RESOLVED="$(node -e '
+            const base = process.env.BASE_VER;
+            let raw = JSON.parse(process.env.PUBLISHED_JSON || "[]");
+            if (typeof raw === "string") raw = [raw];
+            const set = new Set(Array.isArray(raw) ? raw : []);
+            const pkgChanged = process.argv[1] === "true";
+            if (!set.has(base)) {
+              console.log(JSON.stringify({ publish: true, version: base }));
+              process.exit(0);
+            }
+            if (!pkgChanged) {
+              console.log(JSON.stringify({ publish: false, version: base }));
+              process.exit(0);
+            }
+            const preMatch = base.match(/^(\d+\.\d+\.\d+-[a-zA-Z0-9]+)\.(\d+)$/);
+            if (preMatch) {
+              let n = Number(preMatch[2]) + 1;
+              while (set.has(`${preMatch[1]}.${n}`)) n += 1;
+              console.log(JSON.stringify({ publish: true, version: `${preMatch[1]}.${n}` }));
+              process.exit(0);
+            }
+            const semMatch = base.match(/^(\d+\.\d+\.)(\d+)$/);
+            if (semMatch) {
+              let p = Number(semMatch[2]) + 1;
+              while (set.has(`${semMatch[1]}${p}`)) p += 1;
+              console.log(JSON.stringify({ publish: true, version: `${semMatch[1]}${p}` }));
+              process.exit(0);
+            }
+            console.log(JSON.stringify({ publish: false, version: base }));
+          ' "$PACKAGE_CHANGED")"
+
+          SHOULD_PUBLISH="$(node -p "JSON.parse(process.argv[1]).publish" "$RESOLVED")"
+          TARGET_VER="$(node -p "JSON.parse(process.argv[1]).version" "$RESOLVED")"
+          if [ "$SHOULD_PUBLISH" != "true" ]; then
+            echo "@tntgrowth/liftoff@${BASE_VER} is already published and no runtime files changed; skipping."
             exit 0
           fi
-          VER_EXISTS=$(curl -s -o /dev/null -w "%{http_code}" "https://registry.npmjs.org/@tntgrowth%2fliftoff/$PKG_VER")
-          if [ "$VER_EXISTS" = "200" ]; then
-            echo "@tntgrowth/liftoff@$PKG_VER is already published on npm."
-            exit 0
+          if [ "$TARGET_VER" != "$BASE_VER" ]; then
+            npm version "$TARGET_VER" --no-git-tag-version
           fi
+
+          echo "Publishing @tntgrowth/liftoff@${TARGET_VER} to npm dist-tag 'latest' via OIDC..."
           set +e
-          if echo "$PKG_VER" | grep -q "-"; then
-            PUB_OUT=$(npm publish --access public --tag beta 2>&1)
-          else
-            PUB_OUT=$(npm publish --access public 2>&1)
-          fi
+          PUB_OUT=$(npm publish --provenance --access public --tag latest --loglevel verbose 2>&1)
           PUB_EXIT=$?
           set -e
-          echo "$PUB_OUT"
+          echo "$PUB_OUT" | grep -E "oidc|npm notice|npm error|^\+" || echo "$PUB_OUT"
           if [ "$PUB_EXIT" -ne 0 ]; then
-            if echo "$PUB_OUT" | grep -Eqi "E401|E403|E404|ENEEDAUTH|Trusted Publisher"; then
-              echo "::warning::Waiting for npm Trusted Publisher link on https://www.npmjs.com/package/@tntgrowth/liftoff/access (Owner: tntengineering, Repo: liftoff, Workflow: ci.yml)."
-              exit 0
-            fi
             exit "$PUB_EXIT"
           fi
