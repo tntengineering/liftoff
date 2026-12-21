@@ -97,20 +97,6 @@ export function parseHumanSchedule(
     };
   }
 
-  // Already a systemd OnCalendar expression
-  if (looksLikeRawOnCalendar(trimmed)) {
-    return {
-      onCalendar: trimmed,
-      humanSummary: `Custom schedule: ${trimmed}`,
-    };
-  }
-
-  // Match preset ID directly if provided
-  const preset = SCHEDULE_PRESETS.find((p) => p.id === trimmed.toLowerCase());
-  if (preset) {
-    return parseHumanSchedule(preset.expression, tz);
-  }
-
   const lower = trimmed.toLowerCase().replace(/\s+/g, " ");
 
   // 0. Always-on / manual / on-demand (no recurring cron poll)
@@ -130,6 +116,20 @@ export function parseHumanSchedule(
       onCalendar: "disabled",
       humanSummary: "Always-on (no recurring schedule; runs on-demand, webhooks, and PR triggers)",
     };
+  }
+
+  // Already a systemd OnCalendar expression
+  if (looksLikeRawOnCalendar(trimmed)) {
+    return {
+      onCalendar: trimmed,
+      humanSummary: `Custom schedule: ${trimmed}`,
+    };
+  }
+
+  // Match preset ID directly if provided
+  const preset = SCHEDULE_PRESETS.find((p) => p.id === trimmed.toLowerCase());
+  if (preset && preset.expression !== trimmed.toLowerCase()) {
+    return parseHumanSchedule(preset.expression, tz);
   }
 
   // 1. Hourly

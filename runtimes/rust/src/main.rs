@@ -509,9 +509,10 @@ fn main() {
             } else {
                 sched_flag.clone()
             };
-            let on_cal = match sched.to_ascii_lowercase().as_str() {
+            let sched_lower = sched.to_ascii_lowercase();
+            let on_cal = match sched_lower.as_str() {
                 "always-on" | "always on" | "none" | "manual" | "off" | "on-demand" => "disabled",
-                other_s => other_s,
+                _ => sched.as_str(),
             };
             let alert_ch = if no_alerts {
                 "none".to_string()
