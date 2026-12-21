@@ -182,6 +182,7 @@ import {
   generateOpenShellPolicyYaml,
   inspectOsSandboxCapabilities,
   normalizeOsSandboxDriver,
+  readConfiguredAllowedEgressHosts,
   writeOpenShellPolicyFile,
 } from "./security/os-sandbox.ts";
 import {
@@ -1918,10 +1919,9 @@ async function handleSandboxCli(rawArgs: string[]): Promise<void> {
     const configPath = upsertAgentConfigEntries(repoDir, updates);
     let writtenPolicyPath: string | undefined;
     if (normalized === "openshell") {
-      const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
       writtenPolicyPath = writeOpenShellPolicyFile(repoDir, {
         sandboxMode: (modeRaw as SandboxMode | undefined) ?? preflight.sandboxMode,
-        allowedEgressHosts: cfg.allowedEgressHosts,
+        allowedEgressHosts: readConfiguredAllowedEgressHosts(repoDir),
       });
     }
     const payload = {
@@ -1957,15 +1957,16 @@ async function handleSandboxCli(rawArgs: string[]): Promise<void> {
         : modeRaw === "read-only"
           ? "read-only"
           : cfg.sandbox;
+    const egressHosts = readConfiguredAllowedEgressHosts(repoDir);
     const yaml = generateOpenShellPolicyYaml({
       workspaceDir: cfg.workspaceDir,
       sandboxMode: effectiveMode,
-      allowedEgressHosts: cfg.allowedEgressHosts,
+      allowedEgressHosts: egressHosts,
     });
     const writtenPath = values.write
       ? writeOpenShellPolicyFile(repoDir, {
           sandboxMode: effectiveMode,
-          allowedEgressHosts: cfg.allowedEgressHosts,
+          allowedEgressHosts: egressHosts,
         })
       : undefined;
     if (values.json) {

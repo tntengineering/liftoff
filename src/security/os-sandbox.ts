@@ -117,6 +117,16 @@ export function openShellPolicyPath(repoDir: string): string {
   return path.join(repoDir, "agent", "openshell-policy.yaml");
 }
 
+export function readConfiguredAllowedEgressHosts(repoDir: string): string[] {
+  const cfgPath = path.join(repoDir, "agent.config.env");
+  const fileCfg = fs.existsSync(cfgPath)
+    ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
+    : {};
+  return parseAllowedEgressHosts(
+    fileCfg.AGENT_ALLOWED_EGRESS_HOSTS ?? process.env.AGENT_ALLOWED_EGRESS_HOSTS,
+  );
+}
+
 function resolveCliAuthDirsToPreserve(
   cli: CliProvider | string,
   env: NodeJS.ProcessEnv,

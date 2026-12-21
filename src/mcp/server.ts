@@ -74,7 +74,7 @@ import {
   saveFailoverChainSettings,
   switchConfiguredAgentAccount,
 } from "../cli-runner/accounts.ts";
-import { type CliProvider, loadConfig, parseEnvFileContent } from "../config.ts";
+import { type CliProvider, loadConfig, parseEnvFileContent, type SandboxMode } from "../config.ts";
 import { syncLocalMcpsToWorkspace } from "./sync-local.ts";
 import {
   replicateArtifactToCloudAgent,
@@ -195,6 +195,7 @@ import {
   generateOpenShellPolicyYaml,
   inspectOsSandboxCapabilities,
   normalizeOsSandboxDriver,
+  readConfiguredAllowedEgressHosts,
   writeOpenShellPolicyFile,
 } from "../security/os-sandbox.ts";
 
@@ -4152,15 +4153,16 @@ export async function executeLiftoffMcpTool(
             true,
           );
         }
+        const egressHosts = readConfiguredAllowedEgressHosts(repoDir);
         const yaml = generateOpenShellPolicyYaml({
           workspaceDir: cfg.workspaceDir,
           sandboxMode: mode,
-          allowedEgressHosts: cfg.allowedEgressHosts,
+          allowedEgressHosts: egressHosts,
         });
         const writtenPath = args.write_policy
           ? writeOpenShellPolicyFile(repoDir, {
               sandboxMode: mode,
-              allowedEgressHosts: cfg.allowedEgressHosts,
+              allowedEgressHosts: egressHosts,
             })
           : null;
         return mcpTextResult({ sandboxMode: mode, writtenPath, yaml });
@@ -4227,10 +4229,9 @@ export async function executeLiftoffMcpTool(
 
         let writtenPolicyPath: string | null = null;
         if (normalized === "openshell") {
-          const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
           writtenPolicyPath = writeOpenShellPolicyFile(repoDir, {
             sandboxMode: modeOverride ?? preflight.sandboxMode,
-            allowedEgressHosts: cfg.allowedEgressHosts,
+            allowedEgressHosts: readConfiguredAllowedEgressHosts(repoDir),
           });
         }
         return mcpTextResult({
