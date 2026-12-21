@@ -3464,19 +3464,21 @@ try {
          Purpose & Hierarchy (R-05 / R-14 / R-19 / R-22 / C-3): Each alternating split pairs staggered scroll-down copy entrance with a zero-overlap 3D isometric LiftOff console mockup (mirroring src/server/views.ts: brand-square sidebar, active route highlight, and live /actions, /team, and /items state transitions) above a docked 3-step control bar. */
       #surfaces-section {
         padding: 0;
+        background: var(--surface);
       }
       .surfaces-intro {
         padding: 56px 20px 36px;
+        background: var(--surface);
         border-bottom: 1px solid var(--outline);
       }
       @media (min-width: 640px) {
         .surfaces-intro {
-          padding: 72px 48px 44px;
+          padding: 80px 48px 52px;
         }
       }
       @media (min-width: 1024px) {
         .surfaces-intro {
-          padding: 88px 64px 52px;
+          padding: 104px 64px 64px;
         }
       }
       #surfaces-heading {
@@ -3485,20 +3487,33 @@ try {
       .surfaces-ledger {
         display: grid;
         grid-template-columns: 1fr;
+        gap: 44px;
+        padding: 40px 0 48px;
+        background: var(--surface);
+      }
+      @media (min-width: 640px) {
+        .surfaces-ledger {
+          gap: 68px;
+          padding: 56px 0 68px;
+        }
+      }
+      @media (min-width: 960px) {
+        .surfaces-ledger {
+          gap: 96px;
+          padding: 72px 0 96px;
+        }
       }
       .surf-split {
         display: grid;
         grid-template-columns: 1fr;
+        border-top: 1px solid var(--outline);
         border-bottom: 1px solid var(--outline);
         min-width: 0;
-      }
-      .surf-split:last-child {
-        border-bottom: none;
       }
       @media (min-width: 960px) {
         .surf-split {
           grid-template-columns: minmax(0, 4.7fr) minmax(0, 7.3fr);
-          min-height: 480px;
+          min-height: 580px;
         }
         .surf-split[data-layout="copy-left"] .surf-split-copy {
           border-right: 1px solid var(--outline);
@@ -3512,29 +3527,31 @@ try {
         }
       }
       .surf-split-copy {
-        background: var(--surface);
-        padding: 44px 20px;
+        background: var(--surface-cell);
+        padding: 52px 20px;
         display: flex;
         flex-direction: column;
         justify-content: center;
-        gap: 22px;
+        gap: 24px;
         min-width: 0;
         border-bottom: 1px solid var(--outline);
       }
       @media (min-width: 640px) {
         .surf-split-copy {
-          padding: 60px 48px;
+          padding: 76px 48px;
+          gap: 28px;
         }
       }
       @media (min-width: 960px) {
         .surf-split-copy {
-          padding: 84px 54px;
+          padding: 116px 58px;
+          gap: 30px;
           border-bottom: none;
         }
       }
       .surf-split-copy-top {
         display: grid;
-        gap: 14px;
+        gap: 18px;
         max-width: 44ch;
       }
       .surf-split-title {
@@ -3618,7 +3635,7 @@ try {
       .surf-iso-viewport {
         position: relative;
         flex: 1 1 auto;
-        padding: 24px 16px 26px;
+        padding: 38px 16px 40px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -3632,12 +3649,12 @@ try {
       }
       @media (min-width: 640px) {
         .surf-iso-viewport {
-          padding: 32px 26px 34px;
+          padding: 54px 28px 58px;
         }
       }
       @media (min-width: 960px) {
         .surf-iso-viewport {
-          padding: 34px 24px 36px;
+          padding: 68px 28px 72px;
         }
       }
       .surf-iso-browser {
@@ -3798,9 +3815,9 @@ try {
         color: var(--ink);
       }
       .liftoff-main-body {
-        padding: 13px 14px;
+        padding: 15px 15px;
         display: grid;
-        gap: 10px;
+        gap: 12px;
         min-width: 0;
       }
 
@@ -4007,7 +4024,7 @@ try {
       .surf-beat-row {
         position: relative;
         width: 100%;
-        min-height: 56px;
+        min-height: 64px;
         text-align: left;
         appearance: none;
         cursor: pointer;
@@ -4015,7 +4032,7 @@ try {
         border-radius: 0;
         background: var(--surface);
         color: var(--ink);
-        padding: 13px 15px 15px;
+        padding: 16px 18px 18px;
         display: grid;
         grid-template-columns: 24px minmax(0, 1fr);
         align-items: start;
