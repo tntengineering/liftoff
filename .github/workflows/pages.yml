@@ -596,9 +596,15 @@ jobs:
                 const bandCx = bandR.left + bandR.width * 0.5;
                 const btnCx = btnR.left + btnR.width * 0.5;
                 const hasTwinkle = Boolean(btn.querySelector("canvas.twinkle-hover-canvas"));
+                const reelSlots = pill.querySelectorAll(".byo-slot").length;
+                const hasProgress = Boolean(document.getElementById("byo-formula-progress"));
+                const hasOldTab = Boolean(document.getElementById("recipe-custom-tab-btn"));
                 return {
                   ok: true,
                   modalInitiallyClosed: !modal.open,
+                  hasOldTab,
+                  reelSlots,
+                  hasProgress,
                   centerDeltaPx: Math.round(Math.abs(bandCx - btnCx)),
                   btnH: Math.round(btnR.height),
                   pillH: Math.round(pillR.height),
@@ -609,6 +615,9 @@ jobs:
               if (
                 !byoAudit.ok ||
                 !byoAudit.modalInitiallyClosed ||
+                byoAudit.hasOldTab ||
+                byoAudit.reelSlots !== 4 ||
+                !byoAudit.hasProgress ||
                 byoAudit.centerDeltaPx > 12 ||
                 byoAudit.btnH < 50 ||
                 byoAudit.pillH < 44 ||

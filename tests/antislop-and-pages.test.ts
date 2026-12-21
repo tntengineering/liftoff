@@ -337,9 +337,11 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       recipesIdx !== -1 && byoCtaIdx > recipesIdx && surfacesIdx > byoCtaIdx,
       "Centered #build-your-own-cta-section must sit directly beneath #recipes-section and above #surfaces-section",
     );
+    assert.ok(!landingAstro.includes('id="recipe-custom-tab-btn"'), "Old Build your own filter tab button must be removed from #recipes-section");
     assert.ok(landingAstro.includes('id="custom-recipe-modal"'), "Centered Build Your Own CTA must open <dialog id='custom-recipe-modal'>");
     assert.ok(landingAstro.includes('id="byo-open-builder-btn"'), "Centered Build Your Own CTA section must include primary #byo-open-builder-btn");
     assert.ok(landingAstro.includes('id="byo-formula-pill"'), "Centered Build Your Own CTA section must include live cycling #byo-formula-pill");
+    assert.ok(landingAstro.includes('id="byo-formula-progress"'), "Try stack box must include 60fps progress sweep bar");
     assert.ok(landingAstro.includes('id="byo-stage-canvas"'), "Centered Build Your Own CTA section must include converging #byo-stage-canvas");
     assert.ok(landingAstro.includes('id="cloud-cost-calculator"'), "Deploy section must include interactive Cloud Cost Calculator");
     assert.ok(landingAstro.includes('id="cloud-cost-modal"'), "Cloud Cost Calculator must open inside a modal dialog");

@@ -5531,12 +5531,14 @@ try {
         color: var(--ink-muted);
       }
       .byo-formula-pill {
+        --byo-reel-pos: 0;
+        --byo-reel-h: 24px;
         position: relative;
         overflow: hidden;
         isolation: isolate;
-        min-height: 44px;
+        min-height: 48px;
         max-width: 100%;
-        padding: 8px 16px;
+        padding: 9px 14px 11px;
         border: 1px solid var(--outline-strong);
         border-radius: 2px;
         background: var(--surface-cell);
@@ -5548,36 +5550,174 @@ try {
         flex-wrap: wrap;
         align-items: center;
         justify-content: center;
-        gap: 7px;
+        gap: 8px 10px;
         cursor: pointer;
         transition:
-          border-color 200ms var(--ease-ui-out),
-          transform 200ms var(--ease-ui-out);
+          border-color 220ms var(--ease-ui-out),
+          transform 220ms var(--ease-ui-out);
       }
       .byo-formula-pill:hover,
       .byo-formula-pill:focus-visible {
         border-color: var(--primary);
+      }
+      .byo-formula-beacon {
+        position: relative;
+        width: 8px;
+        height: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
       }
       .byo-formula-dot {
         width: 6px;
         height: 6px;
         border-radius: 1px;
         background: var(--primary);
-        flex-shrink: 0;
       }
-      .byo-formula-text {
-        display: inline-block;
-        transition:
-          opacity 180ms var(--ease-ui-out),
-          transform 180ms var(--ease-ui-out);
-      }
-      .byo-formula-text.is-swapping {
+      .byo-formula-ping {
+        position: absolute;
+        inset: -3px;
+        border: 1px solid var(--primary);
+        border-radius: 2px;
         opacity: 0;
-        transform: translate3d(0, -5px, 0);
+        transform: scale(0.75);
+        pointer-events: none;
       }
-      .byo-formula-hint {
+      @keyframes byo-beacon-ripple {
+        0% {
+          opacity: 0.85;
+          transform: scale(0.75);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.9);
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .byo-formula-pill.is-cascading .byo-formula-ping {
+          animation: byo-beacon-ripple 680ms cubic-bezier(0.19, 1, 0.22, 1) forwards;
+        }
+      }
+      .byo-reel-group {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 4px 7px;
+      }
+      .byo-slot {
+        height: var(--byo-reel-h);
+        overflow: hidden;
+        display: inline-flex;
+        align-items: flex-start;
+        padding: 0 3px;
+        mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
+      }
+      .byo-slot-track {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transform: translate3d(0, calc(var(--byo-reel-pos, 0) * -24px), 0);
+        transition: transform 620ms cubic-bezier(0.19, 1, 0.22, 1);
+        will-change: transform;
+      }
+      .byo-slot[data-slot="1"] .byo-slot-track {
+        transition-delay: 75ms;
+      }
+      .byo-slot[data-slot="2"] .byo-slot-track {
+        transition-delay: 150ms;
+      }
+      .byo-slot[data-slot="3"] .byo-slot-track {
+        transition-delay: 225ms;
+      }
+      .byo-formula-pill.is-instant-reset .byo-slot-track,
+      [data-motion="paused"] .byo-slot-track {
+        transition: none !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .byo-slot-track {
+          transition: none !important;
+        }
+      }
+      .byo-slot-item {
+        height: var(--byo-reel-h);
+        line-height: var(--byo-reel-h);
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-weight: 500;
+        color: var(--ink);
+      }
+      .byo-slot[data-slot="3"] .byo-slot-item {
+        font-weight: 600;
+      }
+      .byo-op {
+        color: var(--ink-muted);
+        font-size: 0.74rem;
+        transition:
+          color 240ms var(--ease-ui-out),
+          transform 240ms var(--ease-ui-out);
+      }
+      .byo-formula-pill.is-cascading .byo-op[data-op="0"] {
+        color: var(--primary);
+        transition-delay: 40ms;
+      }
+      .byo-formula-pill.is-cascading .byo-op[data-op="1"] {
+        color: var(--primary);
+        transition-delay: 115ms;
+      }
+      .byo-formula-pill.is-cascading .byo-op[data-op="2"] {
+        color: var(--primary);
+        transform: translate3d(2px, 0, 0);
+        transition-delay: 190ms;
+      }
+      .byo-try-chip {
+        padding: 3px 9px;
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        background: var(--surface);
         color: var(--accent-text);
         font-weight: 600;
+        font-size: 0.75rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        transition:
+          background-color 200ms var(--ease-ui-out),
+          border-color 200ms var(--ease-ui-out),
+          color 200ms var(--ease-ui-out);
+      }
+      .byo-try-arrow {
+        width: 12px;
+        height: 12px;
+        flex-shrink: 0;
+        transition: transform 200ms var(--ease-ui-out);
+      }
+      .byo-formula-pill:hover .byo-try-chip,
+      .byo-formula-pill:focus-visible .byo-try-chip {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .byo-formula-pill:hover .byo-try-arrow,
+        html:not([data-motion="paused"]) .byo-formula-pill:focus-visible .byo-try-arrow {
+          transform: translate3d(1.5px, -1.5px, 0);
+        }
+      }
+      .byo-formula-progress {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 100%;
+        height: 2px;
+        background: var(--primary);
+        transform-origin: 0 50%;
+        transform: scaleX(0);
+        opacity: 0.85;
+        pointer-events: none;
+        will-change: transform;
       }
       .byo-btn-reticle {
         position: relative;
@@ -8142,11 +8282,67 @@ https://&lt;your-cloud-host&gt;/mcp
               class="byo-formula-pill"
               id="byo-formula-pill"
               data-preset-idx="0"
-              aria-label="Load highlighted stack into the custom agent builder"
+              aria-haspopup="dialog"
+              aria-controls="custom-recipe-modal"
+              aria-label="Try stack: BigQuery + Claude + Every 15m -> Google Cloud $0/mo"
             >
-              <span class="byo-formula-dot" aria-hidden="true"></span>
-              <span class="byo-formula-text" id="byo-formula-text">BigQuery + Claude + Every 15m -&gt; Google Cloud ($0/mo)</span>
-              <span class="byo-formula-hint">Try stack</span>
+              <span class="byo-formula-beacon" aria-hidden="true">
+                <span class="byo-formula-dot"></span>
+                <span class="byo-formula-ping"></span>
+              </span>
+              <span class="byo-reel-group" aria-hidden="true">
+                <span class="byo-slot" data-slot="0">
+                  <span class="byo-slot-track">
+                    <span class="byo-slot-item">BigQuery</span>
+                    <span class="byo-slot-item">Synter Ads</span>
+                    <span class="byo-slot-item">HubSpot CRM</span>
+                    <span class="byo-slot-item">Snowflake</span>
+                    <span class="byo-slot-item">ClickHouse</span>
+                    <span class="byo-slot-item">BigQuery</span>
+                  </span>
+                </span>
+                <span class="byo-op" data-op="0">+</span>
+                <span class="byo-slot" data-slot="1">
+                  <span class="byo-slot-track">
+                    <span class="byo-slot-item">Claude</span>
+                    <span class="byo-slot-item">Gemini</span>
+                    <span class="byo-slot-item">Codex</span>
+                    <span class="byo-slot-item">xAI Grok</span>
+                    <span class="byo-slot-item">Ollama</span>
+                    <span class="byo-slot-item">Claude</span>
+                  </span>
+                </span>
+                <span class="byo-op" data-op="1">+</span>
+                <span class="byo-slot" data-slot="2">
+                  <span class="byo-slot-track">
+                    <span class="byo-slot-item">Every 15m</span>
+                    <span class="byo-slot-item">Hourly</span>
+                    <span class="byo-slot-item">Weekdays 8am</span>
+                    <span class="byo-slot-item">Daily 7am</span>
+                    <span class="byo-slot-item">Every 15m</span>
+                    <span class="byo-slot-item">Every 15m</span>
+                  </span>
+                </span>
+                <span class="byo-op is-arrow" data-op="2">-&gt;</span>
+                <span class="byo-slot" data-slot="3">
+                  <span class="byo-slot-track">
+                    <span class="byo-slot-item">Google Cloud $0</span>
+                    <span class="byo-slot-item">Cloudflare $0</span>
+                    <span class="byo-slot-item">AWS $0</span>
+                    <span class="byo-slot-item">Azure $0/mo</span>
+                    <span class="byo-slot-item">Hetzner VPS</span>
+                    <span class="byo-slot-item">Google Cloud $0</span>
+                  </span>
+                </span>
+              </span>
+              <span class="byo-try-chip" aria-hidden="true">
+                <span>Try stack</span>
+                <svg class="byo-try-arrow" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3.5 10.5L10.5 3.5" />
+                  <path d="M5 3.5H10.5V9" />
+                </svg>
+              </span>
+              <span class="byo-formula-progress" id="byo-formula-progress" aria-hidden="true"></span>
             </button>
 
             <div class="byo-btn-reticle">
@@ -12411,35 +12607,42 @@ https://&lt;your-cloud-host&gt;/mcp
         // Centered Custom-Agent CTA Band & <dialog id="custom-recipe-modal">
         const byoOpenBtn = document.getElementById("byo-open-builder-btn");
         const byoFormulaPill = document.getElementById("byo-formula-pill");
-        const byoFormulaText = document.getElementById("byo-formula-text");
+        const byoProgressEl = document.getElementById("byo-formula-progress");
         const BYO_PRESETS = [
           {
-            label: "BigQuery + Claude + Every 15m -> Google Cloud ($0/mo)",
+            label: "BigQuery + Claude + Every 15m -> Google Cloud $0/mo",
             source: "bigquery",
             model: "claude",
             schedule: "every 15m",
             cloud: "gcp|Slack",
           },
           {
-            label: "Synter Ads + Gemini + Hourly -> Cloudflare ($0/mo)",
+            label: "Synter Ads + Gemini + Hourly -> Cloudflare $0/mo",
             source: "synter",
             model: "gemini",
             schedule: "hourly",
             cloud: "cloudflare|Teams",
           },
           {
-            label: "HubSpot CRM + Codex + Weekdays 8am -> AWS Lightsail ($0)",
+            label: "HubSpot CRM + Codex + Weekdays 8am -> AWS Lightsail $0",
             source: "hubspot",
             model: "codex",
             schedule: "weekdays 8am",
             cloud: "aws|Slack",
           },
           {
-            label: "Snowflake SQL + Grok + Daily 7am -> Azure ($0/mo)",
+            label: "Snowflake + xAI Grok + Daily 7am -> Azure $0/mo",
             source: "snowflake",
             model: "grok",
             schedule: "daily 7am",
             cloud: "azure|Teams",
+          },
+          {
+            label: "ClickHouse + Ollama + Every 15m -> Hetzner VPS",
+            source: "clickhouse",
+            model: "ollama",
+            schedule: "every 15m",
+            cloud: "hetzner|Slack",
           },
         ];
         let byoPresetIdx = 0;
@@ -12539,7 +12742,12 @@ https://&lt;your-cloud-host&gt;/mcp
         if (byoBandEl) {
           let byoVisible = false;
           let byoHovered = false;
+          let pillPaused = false;
           let byoRaf = 0;
+          let reelTimerSec = 0;
+          let reelWrapTimer = 0;
+          let cascadeClearTimer = 0;
+          const REEL_CYCLE_SEC = 3.4;
 
           function isByoMotionPaused() {
             return (
@@ -12548,20 +12756,53 @@ https://&lt;your-cloud-host&gt;/mcp
             );
           }
 
-          function stepFormulaTicker() {
-            if (!byoFormulaText || !byoVisible || byoHovered || isByoMotionPaused()) return;
-            byoFormulaText.classList.add("is-swapping");
-            window.setTimeout(() => {
-              byoPresetIdx = (byoPresetIdx + 1) % BYO_PRESETS.length;
-              const nextPreset = BYO_PRESETS[byoPresetIdx];
-              if (byoFormulaText && nextPreset) {
-                byoFormulaText.textContent = nextPreset.label;
-              }
-              if (byoFormulaPill) {
-                byoFormulaPill.setAttribute("data-preset-idx", String(byoPresetIdx));
-              }
-              byoFormulaText?.classList.remove("is-swapping");
-            }, 180);
+          function advanceFormulaReel() {
+            if (!byoFormulaPill || isByoMotionPaused()) return;
+            const nextRawPos = byoPresetIdx + 1;
+            byoPresetIdx = nextRawPos % BYO_PRESETS.length;
+            const activeMeta = BYO_PRESETS[byoPresetIdx];
+            byoFormulaPill.setAttribute("data-preset-idx", String(byoPresetIdx));
+            if (activeMeta) {
+              byoFormulaPill.setAttribute("aria-label", `Try stack: ${activeMeta.label}`);
+            }
+
+            byoFormulaPill.classList.remove("is-cascading");
+            void byoFormulaPill.offsetWidth;
+            byoFormulaPill.classList.add("is-cascading");
+            if (cascadeClearTimer) window.clearTimeout(cascadeClearTimer);
+            cascadeClearTimer = window.setTimeout(() => {
+              byoFormulaPill.classList.remove("is-cascading");
+            }, 720);
+
+            if (nextRawPos === BYO_PRESETS.length) {
+              // Roll smoothly upward into the cloned 0th row at index 5, then silently reset to 0 after settling
+              byoFormulaPill.style.setProperty("--byo-reel-pos", String(BYO_PRESETS.length));
+              if (reelWrapTimer) window.clearTimeout(reelWrapTimer);
+              reelWrapTimer = window.setTimeout(() => {
+                if (!byoFormulaPill) return;
+                byoFormulaPill.classList.add("is-instant-reset");
+                byoFormulaPill.style.setProperty("--byo-reel-pos", "0");
+                void byoFormulaPill.offsetWidth;
+                byoFormulaPill.classList.remove("is-instant-reset");
+              }, 880);
+            } else {
+              byoFormulaPill.style.setProperty("--byo-reel-pos", String(byoPresetIdx));
+            }
+          }
+
+          if (byoFormulaPill) {
+            byoFormulaPill.addEventListener("pointerenter", () => {
+              pillPaused = true;
+            });
+            byoFormulaPill.addEventListener("pointerleave", () => {
+              pillPaused = false;
+            });
+            byoFormulaPill.addEventListener("focusin", () => {
+              pillPaused = true;
+            });
+            byoFormulaPill.addEventListener("focusout", () => {
+              pillPaused = false;
+            });
           }
 
           const packets = Array.from({ length: 14 }, (_, idx) => ({
@@ -12599,6 +12840,19 @@ https://&lt;your-cloud-host&gt;/mcp
             if (!ctx) return;
             const dt = lastFrameMs ? Math.min(0.05, (nowMs - lastFrameMs) * 0.001) : 0.016;
             lastFrameMs = nowMs;
+
+            if (!staticOnly && !pillPaused && !(byoModal instanceof HTMLDialogElement && byoModal.open)) {
+              reelTimerSec += dt;
+              if (reelTimerSec >= REEL_CYCLE_SEC) {
+                reelTimerSec = 0;
+                advanceFormulaReel();
+              }
+              if (byoProgressEl) {
+                byoProgressEl.style.transform = `scaleX(${Math.min(1, reelTimerSec / REEL_CYCLE_SEC).toFixed(4)})`;
+              }
+            } else if (staticOnly && byoProgressEl) {
+              byoProgressEl.style.transform = "scaleX(0)";
+            }
 
             ctx.save();
             ctx.setTransform(cdpr, 0, 0, cdpr, 0, 0);
@@ -12694,7 +12948,6 @@ https://&lt;your-cloud-host&gt;/mcp
             syncByoLoop();
           }
 
-          window.setInterval(stepFormulaTicker, 2900);
           window.addEventListener("resize", () => drawByoCanvasFrame(performance.now(), isByoMotionPaused()), {
             passive: true,
           });
