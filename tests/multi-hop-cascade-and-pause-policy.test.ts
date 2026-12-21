@@ -363,12 +363,14 @@ describe("Multi-account bounce-back chains (3-4+ accounts), usage alerts, and Pa
     assert.ok(manageSkill.includes("liftoff_manage_accounts"));
     assert.ok(manageSkill.includes("accounts chain"));
 
-    // Verify README embeds visual previews for both http://127.0.0.1:8080/setup and /agents 1-click controls
-    assert.ok(readme.includes('src="docs/assets/setup-wizard-preview.svg"'));
-    assert.ok(readme.includes('src="docs/assets/fleet-and-failover-preview.svg"'));
-    assert.ok(fs.existsSync(path.join(process.cwd(), "docs", "assets", "setup-wizard-preview.svg")));
+    // Verify README embeds publicly reachable GitHub Pages SVG previews (so npmjs.com never 404s even when GitHub repo is private)
+    assert.ok(!readme.includes('src="docs/assets/'), "README must not use relative docs/assets/ img src that 404s on npmjs.com");
+    assert.ok(!readme.includes('srcset="docs/assets/'), "README must not use relative docs/assets/ srcset that 404s on npmjs.com");
+    assert.ok(readme.includes('src="https://tntengineering.github.io/liftoff/assets/setup-wizard-preview.svg"'));
+    assert.ok(readme.includes('src="https://tntengineering.github.io/liftoff/assets/fleet-and-failover-preview.svg"'));
+    assert.ok(fs.existsSync(path.join(process.cwd(), "website", "public", "assets", "setup-wizard-preview.svg")));
     assert.ok(
-      fs.existsSync(path.join(process.cwd(), "docs", "assets", "fleet-and-failover-preview.svg")),
+      fs.existsSync(path.join(process.cwd(), "website", "public", "assets", "fleet-and-failover-preview.svg")),
     );
   });
 });

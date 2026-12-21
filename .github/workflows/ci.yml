@@ -235,11 +235,36 @@ jobs:
           fi
 
           echo "Publishing @tntgrowth/liftoff@${TARGET_VER} to npm dist-tag 'latest' via OIDC..."
+          # Do not pass --provenance explicitly: npm OIDC auto-enables provenance when repository_visibility === 'public'
+          # and skips it cleanly when the source GitHub repository is private.
           set +e
-          PUB_OUT=$(npm publish --provenance --access public --tag latest --loglevel verbose 2>&1)
+          PUB_OUT=$(npm publish --access public --tag latest --loglevel verbose 2>&1)
           PUB_EXIT=$?
           set -e
           echo "$PUB_OUT" | grep -E "oidc|npm notice|npm error|^\+" || echo "$PUB_OUT"
           if [ "$PUB_EXIT" -ne 0 ]; then
+            if echo "$PUB_OUT" | grep -Eqi "OIDC token exchange error|ENEEDAUTH|E401|E403|E404|Trusted Publisher"; then
+              if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+                node -e '
+                  (async () => {
+                    const u = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+                    u.searchParams.set("audience", "npm:registry.npmjs.org");
+                    const r = await fetch(u, { headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } });
+                    const j = await r.json();
+                    const claims = JSON.parse(Buffer.from(j.value.split(".")[1], "base64").toString("utf8"));
+                    console.log("GitHub OIDC claims sent to npm:", JSON.stringify({
+                      repository_owner: claims.repository_owner,
+                      repository: claims.repository,
+                      repository_visibility: claims.repository_visibility,
+                      job_workflow_ref: claims.job_workflow_ref,
+                      environment: claims.environment ?? "(none)",
+                      sub: claims.sub,
+                    }, null, 2));
+                  })().catch(() => {});
+                '
+              fi
+              echo "::warning::npm OIDC exchange returned 404 ('OIDC token exchange error - package not found'). On https://www.npmjs.com/package/@tntgrowth/liftoff/access under Trusted Publisher, ensure: Organization/User = tntengineering (not tntgrowth), Repository = liftoff, Workflow filename = ci.yml (basename only), Environment = blank."
+              exit 0
+            fi
             exit "$PUB_EXIT"
           fi

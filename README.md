@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg" />
-    <img src="docs/assets/banner.svg" alt="LiftOff: Run AI Agents 24/7 on Any Cloud With Zero Token Bills" width="1200" height="420" fetchpriority="high" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://tntengineering.github.io/liftoff/assets/banner-dark.svg" />
+    <img src="https://tntengineering.github.io/liftoff/assets/banner.svg" alt="LiftOff: Run AI Agents 24/7 on Any Cloud With Zero Token Bills" width="1200" height="420" fetchpriority="high" />
   </picture>
 </p>
 
@@ -92,8 +92,8 @@ Cloud coding sessions (Codex Cloud, Claude Code on the web) and scheduled chat p
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-preview-dark.svg" />
-    <img src="docs/assets/dashboard-preview.svg" alt="LiftOff Shared Multiplayer Team Console (/team)" width="1200" height="460" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://tntengineering.github.io/liftoff/assets/dashboard-preview-dark.svg" />
+    <img src="https://tntengineering.github.io/liftoff/assets/dashboard-preview.svg" alt="LiftOff Shared Multiplayer Team Console (/team)" width="1200" height="460" />
   </picture>
 </p>
 
@@ -115,8 +115,8 @@ LiftOff hosts **one live workspace** (`/team`, documented in [`docs/MULTIPLAYER.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/shared-brain-banner-dark.svg" />
-    <img src="docs/assets/shared-brain-banner.svg" alt="LiftOff Shared SQLite Brain: Analyze Once in the Cloud, Query Locally via MCP" width="1200" height="320" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://tntengineering.github.io/liftoff/assets/shared-brain-banner-dark.svg" />
+    <img src="https://tntengineering.github.io/liftoff/assets/shared-brain-banner.svg" alt="LiftOff Shared SQLite Brain: Analyze Once in the Cloud, Query Locally via MCP" width="1200" height="320" />
   </picture>
 </p>
 
@@ -257,8 +257,8 @@ Every blueprint strips credentials down to safe connector presets, rejects promp
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/multi-agent-banner-dark.svg" />
-    <img src="docs/assets/multi-agent-banner.svg" alt="LiftOff Multi-Agent Team Topology: Orchestrator, Specialists, and Independent QA Reviewer" width="1200" height="320" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://tntengineering.github.io/liftoff/assets/multi-agent-banner-dark.svg" />
+    <img src="https://tntengineering.github.io/liftoff/assets/multi-agent-banner.svg" alt="LiftOff Multi-Agent Team Topology: Orchestrator, Specialists, and Independent QA Reviewer" width="1200" height="320" />
   </picture>
 </p>
 
@@ -313,8 +313,8 @@ Opens **`http://127.0.0.1:8080/setup`** (with Light and Dark themes) for readine
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/setup-wizard-preview-dark.svg" />
-    <img src="docs/assets/setup-wizard-preview.svg" alt="LiftOff Optional Local Setup Studio Console at http://127.0.0.1:8080/setup" width="1200" height="560" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://tntengineering.github.io/liftoff/assets/setup-wizard-preview-dark.svg" />
+    <img src="https://tntengineering.github.io/liftoff/assets/setup-wizard-preview.svg" alt="LiftOff Optional Local Setup Studio Console at http://127.0.0.1:8080/setup" width="1200" height="560" />
   </picture>
 </p>
 
@@ -377,8 +377,8 @@ npx --yes @tntgrowth/liftoff connect github --target owner/repo
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/fleet-and-failover-preview-dark.svg" />
-    <img src="docs/assets/fleet-and-failover-preview.svg" alt="LiftOff Agents, Cost, and Multi-Account Failover Console (/agents)" width="1200" height="540" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://tntengineering.github.io/liftoff/assets/fleet-and-failover-preview-dark.svg" />
+    <img src="https://tntengineering.github.io/liftoff/assets/fleet-and-failover-preview.svg" alt="LiftOff Agents, Cost, and Multi-Account Failover Console (/agents)" width="1200" height="540" />
   </picture>
 </p>
 
@@ -497,8 +497,8 @@ Inspired by production operations at **TNT Growth**:
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/security-defense-banner-dark.svg" />
-    <img src="docs/assets/security-defense-banner.svg" alt="LiftOff 12-Layer Defense-in-Depth Security Architecture" width="1200" height="340" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://tntengineering.github.io/liftoff/assets/security-defense-banner-dark.svg" />
+    <img src="https://tntengineering.github.io/liftoff/assets/security-defense-banner.svg" alt="LiftOff 12-Layer Defense-in-Depth Security Architecture" width="1200" height="340" />
   </picture>
 </p>
 - <a id="optional-team-dashboard"></a>**Optional Stateless UI:** Deploy on Cloud Run behind IAP, Cloudflare, DigitalOcean, Fly.io, Render, Railway, or Docker, or disable the HTTP UI with `UI_ENABLED=false`.
