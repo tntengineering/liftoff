@@ -394,10 +394,11 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="surf-split-computer"'), "Band 3 must render Split 3 (#surf-split-computer)");
     assert.ok(!landingAstro.includes('class="surf-eyebrow"'), "Band 3 must not use numbered uppercase AI-slop eyebrows");
     assert.equal(
-      [...landingAstro.matchAll(/class="surf-beat-row"/g)].length,
-      9,
-      "Band 3 must render 9 always-visible interactive .surf-beat-row steps (3 per split)",
+      [...landingAstro.matchAll(/class="surf-iso-browser"/g)].length,
+      3,
+      "Band 3 must render 3 self-cycling isometric LiftOff UI browsers (1 per split)",
     );
+    assert.ok(!landingAstro.includes('class="surf-beat-row"'), "Band 3 must auto-cycle states without bottom step tabs");
     assert.ok(!landingAstro.includes('class="surface-tabs"'), "Old 7-tab strip must be removed from Band 3");
     assert.ok(!landingAstro.includes('class="wt-camera"'), "Old whole-box .wt-camera zoom rig must be removed from Band 3");
     assert.ok(landingAstro.includes('class="outgrow-grid"'), "Band 4 must render high-conviction .outgrow-grid proof cards");
