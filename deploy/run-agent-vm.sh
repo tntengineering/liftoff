@@ -198,6 +198,8 @@ if [[ -d "${REPO_CHECKOUT}/.git" ]]; then
     git -C "${REPO_CHECKOUT}" fetch --quiet origin main || true
   sudo -u agent git -C "${REPO_CHECKOUT}" merge --ff-only FETCH_HEAD || true
 fi
+# Wipe deploy SSH key from /run tmpfs before launching the LLM agent pipeline
+rm -f "${RUNTIME_SECRET_DIR}/id_ed25519"
 
 # 3b. Merge any 1-tap reauth credential renewed in ${DATA_DIR}/reauth-vault into RAM tmpfs env
 if [[ -d "${DATA_DIR}/reauth-vault" ]]; then
@@ -284,6 +286,8 @@ flock -w 300 "${FLOCK_FILE}" sudo -u agent env \
   AGENT_MODEL="${AGENT_MODEL:-}" \
   AGENT_MODE="${AGENT_MODE:-hybrid}" \
   AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}" \
+  AGENT_SANDBOX_DRIVER="${AGENT_SANDBOX_DRIVER:-auto}" \
+  LIFTOFF_UNLINK_ENV_FILE_ON_LOAD="true" \
   COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED}" \
   COMPUTER_USE_VISION="${COMPUTER_USE_VISION}" \
   COMPUTER_USE_MAX_STEPS="${COMPUTER_USE_MAX_STEPS}" \

@@ -191,6 +191,12 @@ import {
   resolveActiveTelemetryTargets,
 } from "../agent/observability.ts";
 import { setVaultSecrets } from "../security/vault.ts";
+import {
+  generateOpenShellPolicyYaml,
+  inspectOsSandboxCapabilities,
+  normalizeOsSandboxDriver,
+  writeOpenShellPolicyFile,
+} from "../security/os-sandbox.ts";
 
 const MCP_PROTOCOL_VERSION = "2024-11-05";
 const SYNC_TTL_MS = 45_000;
@@ -1580,6 +1586,48 @@ export const LIFTOFF_MCP_TOOLS = [
           max_daily_spend_usd: {
             type: "number",
             description: "Optional policy override for max unapproved daily spend USD.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_sandbox",
+      description:
+        "Two-Tier OS Kernel Sandbox (`liftoff sandbox`): inspects Linux kernel Landlock ABI v3, host RAM, bubblewrap (`bwrap`) mount/tmpfs isolation, and CNCF OpenShell (`ai-openshell/openshell`) readiness; generates zero-trust `agent/openshell-policy.yaml`; or configures `AGENT_SANDBOX_DRIVER` (`auto` | `bwrap` | `openshell` | `native`).",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["status", "set", "policy"],
+            description: "OS sandbox operation (default 'status').",
+          },
+          agent: {
+            type: "string",
+            description: "Optional fleet agent slug.",
+          },
+          driver: {
+            type: "string",
+            enum: ["auto", "bwrap", "openshell", "native"],
+            description: "Target OS sandbox driver for 'set'.",
+          },
+          sandbox_mode: {
+            type: "string",
+            enum: ["read-only", "workspace-write"],
+            description: "Optional workspace access mode for 'set' or 'policy'.",
+          },
+          gateway_url: {
+            type: "string",
+            description: "Optional remote Kubernetes OpenShell gateway URL (`OPENSHELL_GATEWAY_URL`).",
+          },
+          write_policy: {
+            type: "boolean",
+            description: "Write `agent/openshell-policy.yaml` to disk during 'policy' (local stdio only).",
+          },
+          force: {
+            type: "boolean",
+            description: "Bypass host preflight blockers when setting 'bwrap' or 'openshell'.",
           },
         },
       },
@@ -4076,6 +4124,126 @@ export async function executeLiftoffMcpTool(
       }
 
       return mcpTextResult(`Unsupported liftoff_db_guard action "${action}"`, true);
+    }
+
+    if (toolName === "liftoff_sandbox") {
+      const action = typeof args.action === "string" ? args.action : "status";
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+
+      if (action === "status") {
+        const report = inspectOsSandboxCapabilities(repoDir);
+        return mcpTextResult(report, report.blockers.length > 0);
+      }
+
+      if (action === "policy") {
+        const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+        const mode: SandboxMode =
+          args.sandbox_mode === "workspace-write"
+            ? "workspace-write"
+            : args.sandbox_mode === "read-only"
+              ? "read-only"
+              : cfg.sandbox;
+        if (args.write_policy && isRemoteHttp) {
+          return mcpTextResult(
+            "Writing agent/openshell-policy.yaml over remote HTTP /mcp is blocked; run locally or omit write_policy.",
+            true,
+          );
+        }
+        const yaml = generateOpenShellPolicyYaml({
+          workspaceDir: cfg.workspaceDir,
+          sandboxMode: mode,
+          allowedEgressHosts: cfg.allowedEgressHosts,
+        });
+        const writtenPath = args.write_policy
+          ? writeOpenShellPolicyFile(repoDir, {
+              sandboxMode: mode,
+              allowedEgressHosts: cfg.allowedEgressHosts,
+            })
+          : null;
+        return mcpTextResult({ sandboxMode: mode, writtenPath, yaml });
+      }
+
+      if (action === "set") {
+        if (isRemoteHttp) {
+          return mcpTextResult(
+            "Mutating AGENT_SANDBOX_DRIVER over remote HTTP /mcp is blocked; run locally via CLI or stdio MCP.",
+            true,
+          );
+        }
+        const rawDriver = typeof args.driver === "string" ? args.driver.trim().toLowerCase() : "";
+        if (!["auto", "bwrap", "openshell", "native"].includes(rawDriver)) {
+          return mcpTextResult(
+            "liftoff_sandbox 'set' requires driver ('auto' | 'bwrap' | 'openshell' | 'native').",
+            true,
+          );
+        }
+        const normalized = normalizeOsSandboxDriver(rawDriver);
+        const modeOverride =
+          args.sandbox_mode === "workspace-write" || args.sandbox_mode === "read-only"
+            ? args.sandbox_mode
+            : undefined;
+        const gwOverride =
+          typeof args.gateway_url === "string" ? args.gateway_url.trim() : undefined;
+        const preflight = inspectOsSandboxCapabilities(repoDir, {
+          envOverrides: {
+            AGENT_SANDBOX_DRIVER: normalized,
+            ...(modeOverride ? { AGENT_SANDBOX: modeOverride } : {}),
+            ...(gwOverride !== undefined ? { OPENSHELL_GATEWAY_URL: gwOverride } : {}),
+          },
+        });
+        if (
+          preflight.blockers.length > 0 &&
+          !args.force &&
+          (normalized === "bwrap" || normalized === "openshell")
+        ) {
+          return mcpTextResult({ ok: false, preflight }, true);
+        }
+        const cfgUpdates: Record<string, string> = {
+          AGENT_SANDBOX_DRIVER: normalized,
+        };
+        if (modeOverride) cfgUpdates.AGENT_SANDBOX = modeOverride;
+        if (gwOverride !== undefined) cfgUpdates.OPENSHELL_GATEWAY_URL = gwOverride;
+
+        const cfgPath = path.join(repoDir, "agent.config.env");
+        const exPath = path.join(repoDir, "agent.config.env.example");
+        let content = fs.existsSync(cfgPath)
+          ? fs.readFileSync(cfgPath, "utf8")
+          : fs.existsSync(exPath)
+            ? fs.readFileSync(exPath, "utf8")
+            : "";
+        for (const [k, v] of Object.entries(cfgUpdates)) {
+          const escapedVal = v.replace(/"/g, '\\"');
+          const re = new RegExp(`^${k}=.*$`, "m");
+          if (re.test(content)) {
+            content = content.replace(re, `${k}="${escapedVal}"`);
+          } else {
+            content = `${content.trimEnd()}\n${k}="${escapedVal}"\n`;
+          }
+        }
+        fs.writeFileSync(cfgPath, content, "utf8");
+
+        let writtenPolicyPath: string | null = null;
+        if (normalized === "openshell") {
+          const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+          writtenPolicyPath = writeOpenShellPolicyFile(repoDir, {
+            sandboxMode: modeOverride ?? preflight.sandboxMode,
+            allowedEgressHosts: cfg.allowedEgressHosts,
+          });
+        }
+        return mcpTextResult({
+          ok: true,
+          configPath: cfgPath,
+          updated: cfgUpdates,
+          writtenPolicyPath,
+          resolvedDriver: preflight.resolvedDriver,
+          warnings: preflight.warnings,
+        });
+      }
+
+      return mcpTextResult(`Unsupported liftoff_sandbox action "${action}"`, true);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

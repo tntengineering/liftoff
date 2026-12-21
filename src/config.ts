@@ -30,6 +30,7 @@ export type CliProvider =
   | "mock";
 export type AgentExecutionMode = "pipeline" | "workspace" | "hybrid" | "team";
 export type SandboxMode = "read-only" | "workspace-write";
+export type SandboxDriverSetting = "auto" | "bwrap" | "openshell" | "native";
 export type QuotaExhaustionPolicy = "automatic" | "pause";
 export type SelfImproveMode = "off" | "propose" | "autonomous";
 export type StorageBackend = "local" | "gcs" | "s3" | "none";
@@ -73,6 +74,7 @@ export interface AgentConfig {
   model?: string;
   mode: AgentExecutionMode;
   sandbox: SandboxMode;
+  sandboxDriver: SandboxDriverSetting;
   actionQueue: {
     enabled: boolean;
     maxActionsPerRun: number;
@@ -311,6 +313,11 @@ const NON_SECRET_ENV_KEYS = new Set([
   "DBT_SEMANTIC_LAYER_URL",
   "POSTHOG_PROJECT_ID",
   "POSTHOG_HOST",
+  "AGENT_SANDBOX_DRIVER",
+  "OPENSHELL_GATEWAY_URL",
+  "OPENSHELL_POLICY_PATH",
+  "LIFTOFF_UNLINK_ENV_FILE_ON_LOAD",
+  "LIFTOFF_DISABLE_BWRAP",
 ]);
 
 function loadEnvFileIfPresent(
@@ -398,6 +405,19 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   const runtimeSecretEnvFile = nonEmpty(overrides.AGENT_ENV_FILE ?? process.env.AGENT_ENV_FILE);
   if (runtimeSecretEnvFile) {
     loadEnvFileIfPresent(runtimeSecretEnvFile, process.env, true);
+    if (
+      parseBool(
+        overrides.LIFTOFF_UNLINK_ENV_FILE_ON_LOAD ?? process.env.LIFTOFF_UNLINK_ENV_FILE_ON_LOAD,
+        false,
+      ) &&
+      fs.existsSync(runtimeSecretEnvFile)
+    ) {
+      try {
+        fs.unlinkSync(runtimeSecretEnvFile);
+      } catch {
+        // Non-fatal if mounted read-only
+      }
+    }
   }
   loadEnvFileIfPresent(path.join(baseRepoDir, ".env"), process.env, false);
   loadEnvFileIfPresent(path.join(baseRepoDir, "agent.config.env"), process.env, false);
@@ -516,6 +536,15 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     "read-only",
     "AGENT_SANDBOX",
   );
+  const rawDriver = nonEmpty(env.AGENT_SANDBOX_DRIVER)?.toLowerCase();
+  const sandboxDriver: SandboxDriverSetting =
+    rawDriver === "bwrap" || rawDriver === "bubblewrap"
+      ? "bwrap"
+      : rawDriver === "openshell" || rawDriver === "nemoclaw"
+        ? "openshell"
+        : rawDriver === "native" || rawDriver === "off" || rawDriver === "none"
+          ? "native"
+          : "auto";
   const selfImproveMode = parseEnum<SelfImproveMode>(
     env.AGENT_SELF_IMPROVE_MODE,
     ["off", "propose", "autonomous"],
@@ -765,6 +794,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     model,
     mode,
     sandbox,
+    sandboxDriver,
     actionQueue: {
       enabled: parseBool(env.ACTION_QUEUE_ENABLED, false),
       maxActionsPerRun,

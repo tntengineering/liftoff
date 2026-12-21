@@ -1,10 +1,17 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CliProvider, SandboxMode } from "../config.ts";
+import { wrapSpawnWithOsSandbox } from "../security/os-sandbox.ts";
 import { resolveAccountProfileDir } from "./accounts.ts";
 import type { JsonSchema } from "./schema-validator.ts";
+
+const sandboxExecutionStore = new AsyncLocalStorage<{
+  cli: CliProvider;
+  sandboxMode: SandboxMode;
+}>();
 
 export class CliExecutionError extends Error {
   public readonly cli: CliProvider;
@@ -277,10 +284,31 @@ function runCommandWithStdin(
     env?: NodeJS.ProcessEnv;
   },
 ): Promise<SpawnResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+  const effectiveEnv = options.env ?? buildSubscriptionSafeEnv();
+  const sandboxCtx = sandboxExecutionStore.getStore();
+  let spawnCmd = command;
+  let spawnArgs = args;
+  let spawnEnv = effectiveEnv;
+  if (sandboxCtx) {
+    const repoDir = effectiveEnv.AGENT_REPO_DIR?.trim() || process.cwd();
+    const wrapped = wrapSpawnWithOsSandbox({
+      repoDir,
+      command,
+      args,
       cwd: options.cwd,
-      env: options.env ?? buildSubscriptionSafeEnv(),
+      sandboxMode: sandboxCtx.sandboxMode,
+      cli: sandboxCtx.cli,
+      env: effectiveEnv,
+    });
+    spawnCmd = wrapped.command;
+    spawnArgs = wrapped.args;
+    spawnEnv = wrapped.env;
+  }
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(spawnCmd, spawnArgs, {
+      cwd: options.cwd,
+      env: spawnEnv,
       stdio: ["pipe", "pipe", "pipe"],
     });
 
@@ -848,6 +876,13 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
   }
 
   async executeStructured(req: StructuredExecutionRequest): Promise<unknown> {
+    return sandboxExecutionStore.run(
+      { cli: req.cli, sandboxMode: "read-only" },
+      () => this.executeStructuredInner(req),
+    );
+  }
+
+  private async executeStructuredInner(req: StructuredExecutionRequest): Promise<unknown> {
     if (req.cli === "mock") {
       return new MockSubscriptionCliExecutor().executeStructured(req);
     }
@@ -1365,6 +1400,15 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
   }
 
   async executeWorkspaceAgent(req: WorkspaceExecutionRequest): Promise<WorkspaceExecutionResult> {
+    return sandboxExecutionStore.run(
+      { cli: req.cli, sandboxMode: req.sandbox },
+      () => this.executeWorkspaceAgentInner(req),
+    );
+  }
+
+  private async executeWorkspaceAgentInner(
+    req: WorkspaceExecutionRequest,
+  ): Promise<WorkspaceExecutionResult> {
     if (req.cli === "mock") {
       return new MockSubscriptionCliExecutor().executeWorkspaceAgent(req);
     }
@@ -1488,6 +1532,8 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           args.push("--allowed-tools", req.allowedTools.join(","));
         } else if (req.sandbox === "workspace-write") {
           args.push("--approval-mode", "auto_edit");
+        } else {
+          args.push("--allowed-tools", "read_file,list_directory,glob,search_file_content");
         }
         const env = {
           ...buildProfileAwareEnv("gemini", req.accountProfile),
@@ -1894,6 +1940,13 @@ export class MockSubscriptionCliExecutor implements SubscriptionCliExecutor {
   }
 
   async executeStructured(req: StructuredExecutionRequest): Promise<unknown> {
+    return sandboxExecutionStore.run(
+      { cli: req.cli, sandboxMode: "read-only" },
+      () => this.executeStructuredInner(req),
+    );
+  }
+
+  private async executeStructuredInner(req: StructuredExecutionRequest): Promise<unknown> {
     const itemMatches = [
       ...req.prompt.matchAll(/--- ITEM (\S+) ---\n([\s\S]*?)(?=\n--- ITEM |\n*$)/g),
     ];
@@ -2007,6 +2060,15 @@ export class MockSubscriptionCliExecutor implements SubscriptionCliExecutor {
   }
 
   async executeWorkspaceAgent(req: WorkspaceExecutionRequest): Promise<WorkspaceExecutionResult> {
+    return sandboxExecutionStore.run(
+      { cli: req.cli, sandboxMode: req.sandbox },
+      () => this.executeWorkspaceAgentInner(req),
+    );
+  }
+
+  private async executeWorkspaceAgentInner(
+    req: WorkspaceExecutionRequest,
+  ): Promise<WorkspaceExecutionResult> {
     if (req.outputSchema?.properties?.deliverable_markdown) {
       const citeMatches = [...req.prompt.matchAll(/\[(ev-[A-Za-z0-9_-]+)\]/g)].map((cm) => cm[1]!);
       const uniqueCites = [...new Set(citeMatches)].slice(0, 2);

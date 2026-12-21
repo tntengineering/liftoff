@@ -7,6 +7,7 @@ import {
   isEmergencyLockdownActive,
   parseAllowedEgressHosts,
 } from "./defense-layers.ts";
+import { inspectOsSandboxCapabilities } from "./os-sandbox.ts";
 import { inspectVaultStatus } from "./vault.ts";
 
 export interface SecurityCheckItem {
@@ -283,14 +284,25 @@ export function runSecurityAudit(opts: {
         : "Public HTTPS egress permitted with SSRF metadata & daemon firewall (optional AGENT_ALLOWED_EGRESS_HOSTS available).",
   });
 
-  // 11. Destructive command & workspace path confinement
-  checks.push({
-    id: "command_and_path_confinement",
-    title: "Destructive command & workspace path confinement",
-    status: "pass",
-    detail:
-      "inspectCommandSafety() and assertWorkspacePathConfined() block rm -rf /, curl|sh, symlink escapes, .git/hooks, and control-plane edits.",
-  });
+  // 11. Destructive command, workspace path & OS kernel sandbox confinement
+  const sbCap = inspectOsSandboxCapabilities(repoDir, { envOverrides: envMap });
+  checks.push(
+    sbCap.blockers.length > 0
+      ? {
+          id: "command_and_path_confinement",
+          title: "Destructive command, workspace path & OS sandbox confinement",
+          status: "warn",
+          detail: `OS sandbox driver "${sbCap.configuredDriver}" has preflight blocker(s): ${sbCap.blockers.join(" ")}`,
+          remediation:
+            "Run 'liftoff sandbox status' or switch to zero-RAM 'liftoff sandbox set auto' on $0 1 GB VMs.",
+        }
+      : {
+          id: "command_and_path_confinement",
+          title: "Destructive command, workspace path & OS sandbox confinement",
+          status: "pass",
+          detail: `OS sandbox driver: ${sbCap.resolvedDriver} (configured: ${sbCap.configuredDriver}); inspectCommandSafety() and assertWorkspacePathConfined() block rm -rf /, curl|sh, symlink escapes, .git/hooks, and control-plane edits.`,
+        },
+  );
 
   // 12. HTTP anti-clickjacking headers, brute-force rate limiter & emergency kill-switch
   const lockdownActive = isEmergencyLockdownActive(envMap);

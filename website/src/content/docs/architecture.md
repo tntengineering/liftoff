@@ -9,7 +9,7 @@ LiftOff ships **four zero-dependency native runtimes** (`Node.js >= 22.13`, `Pyt
 
 | Runtime | Install / Entrypoint | Standard-library primitives | Best fit |
 |---|---|---|---|
-| **Node.js (`>= 22.13`)** | `npx --yes @tntgrowth/liftoff` (`src/cli.ts`) | `node:sqlite`, `node:http`, `node:crypto`, `node:child_process`, `fetch` | Full pipeline, `/setup` Studio, multiplayer UI, and 35-tool Streamable HTTP + stdio MCP server |
+| **Node.js (`>= 22.13`)** | `npx --yes @tntgrowth/liftoff` (`src/cli.ts`) | `node:sqlite`, `node:http`, `node:crypto`, `node:child_process`, `fetch` | Full pipeline, `/setup` Studio, multiplayer UI, and 36-tool Streamable HTTP + stdio MCP server |
 | **Python (`>= 3.10`)** | `uvx --from git+https://github.com/tntengineering/liftoff liftoff` (`python/liftoff_runtime/cli.py`) | `sqlite3`, `urllib.request`, `subprocess`, `hashlib` | Data, analytics, and Python-first engineering teams |
 | **Go (`>= 1.22`)** | `go install github.com/tntengineering/liftoff/cmd/liftoff@latest` (`cmd/liftoff/main.go`) | `net/http`, `crypto/sha256`, `os/exec`, `encoding/json` | Single static binary daemon on `1 GB` free-tier VMs (`e2-micro`, `Standard_B1s`) |
 | **Rust (pure `std`)** | `cargo install --git https://github.com/tntengineering/liftoff` (`runtimes/rust/src/main.rs`) | `std::process`, `std::fs`, `std::env` (0 Cargo crates) | Minimal binary size, fast CLI orchestration, and strict SSRF/secret guards |
@@ -17,10 +17,11 @@ LiftOff ships **four zero-dependency native runtimes** (`Node.js >= 22.13`, `Pyt
 ## Defense-in-depth invariants
 
 1. **Subscription-safe child environments (`buildSubscriptionSafeEnv`):** Strips `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_GENAI_USE_VERTEXAI`, `XAI_API_KEY`, and `META_API_KEY` across all four runtimes unless `ALLOW_API_KEY_BILLING=true`.
-2. **Read-only sandboxing for untrusted inputs:**
+2. **Two-tier OS kernel & CLI read-only sandboxing (`liftoff sandbox`):**
+   - Linux child CLIs execute inside a zero-RAM `bubblewrap` (`bwrap`) mount/PID/`tmpfs` namespace (`AGENT_SANDBOX_DRIVER="auto"`, masking `/run` secrets, `~/.ssh`, `~/.aws`, and `.secrets.env`), with opt-in CNCF **OpenShell** (`liftoff sandbox set openshell`) Landlock ABI v3 + `seccomp_unotify` + L7 egress proxy confinement on `>= 4 GB` RAM / Linux `>= 6.2` or Kubernetes gateways.
    - `codex exec` runs with `-s read-only --skip-git-repo-check --ephemeral --output-schema <schema.json>` during structured evaluation.
    - `claude -p` runs with `--output-format json --json-schema <schema> --tools ""` in structured steps and restricts tools to `Read,Glob,Grep,LS` when `AGENT_SANDBOX=read-only`.
-   - `gemini`, `grok` (`Grok Build`), and `muse` (`Muse Code`) execute with workspace isolation and schema enforcement.
+   - `gemini` restricts workspace `read-only` tools to `read_file,list_directory,glob,search_file_content`, while `grok` (`Grok Build`) and `muse` (`Muse Code`) execute with workspace isolation and schema enforcement.
 3. **Deterministic JSON Schema + System-1 Specialty Judges:** Every batch output is checked against `ITEM_EVALUATION_SCHEMA` and citation rules (`[ev-...]`). Teams can also attach ~100ms System-1 decision or safety judges (`gemini-decision-2`, `jev`, `shieldgemma:2b`, `llama-guard3:1b`, `qwen2.5-vl:3b`) via `liftoff judge set <model>` to score outputs with calibrated probabilities and zero prose tokens.
 4. **Inbound & outbound secret gates + SSRF firewall:**
    - `src/agent/collector.ts` scrubs tokens from inbound payloads before persistence, and `assertSafeExternalUrl` blocks cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`).

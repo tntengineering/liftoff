@@ -84,6 +84,7 @@
     "agent:skills": "node --experimental-strip-types src/cli.ts skills",
     "agent:vault": "node --experimental-strip-types src/cli.ts vault",
     "agent:db-guard": "node --experimental-strip-types src/cli.ts db-guard",
+    "agent:sandbox": "node --experimental-strip-types src/cli.ts sandbox",
     "agent:security": "node --experimental-strip-types src/cli.ts security-audit",
     "agent:cloud": "node --experimental-strip-types src/cli.ts cloud",
     "agent:fleet": "node --experimental-strip-types src/cli.ts agents",

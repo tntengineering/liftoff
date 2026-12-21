@@ -33,6 +33,7 @@ AGENT_CLI="${AGENT_CLI:-claude}"
 AGENT_MODEL="${AGENT_MODEL:-}"
 AGENT_MODE="${AGENT_MODE:-hybrid}"
 AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}"
+AGENT_SANDBOX_DRIVER="${AGENT_SANDBOX_DRIVER:-auto}"
 COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED:-false}"
 COMPUTER_USE_VISION="${COMPUTER_USE_VISION:-}"
 COMPUTER_USE_MAX_STEPS="${COMPUTER_USE_MAX_STEPS:-8}"
@@ -77,6 +78,7 @@ install -d -m 0755 "${APP_DIR}"
 if ! command -v docker >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
   apt-get update
   apt-get install -y --no-install-recommends \
+    bubblewrap \
     ca-certificates \
     curl \
     docker.io \
@@ -87,6 +89,21 @@ if ! command -v docker >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
     sudo \
     util-linux
   systemctl enable --now docker
+fi
+
+if ! command -v bwrap >/dev/null 2>&1; then
+  apt-get update && apt-get install -y --no-install-recommends bubblewrap || true
+fi
+
+if [[ -d /etc/apparmor.d ]] && command -v apparmor_parser >/dev/null 2>&1 && [[ -x /usr/bin/bwrap ]]; then
+  cat >/etc/apparmor.d/bwrap-liftoff <<'AA_EOF'
+abi <abi/4.0>,
+include <tunables/global>
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+}
+AA_EOF
+  apparmor_parser -r /etc/apparmor.d/bwrap-liftoff 2>/dev/null || true
 fi
 
 if ! command -v node >/dev/null 2>&1; then
@@ -186,10 +203,14 @@ if [[ "${COMPUTER_USE_ENABLED}" == "true" ]]; then
   done
 fi
 
-# Block unprivileged `agent` UID from querying cloud instance metadata (169.254.169.254) directly
+# Block unprivileged `agent` UID from querying IPv4 & IPv6 cloud instance metadata directly
 if command -v iptables >/dev/null 2>&1; then
   iptables -C OUTPUT -d 169.254.169.254/32 -m owner --uid-owner agent -j REJECT 2>/dev/null \
     || iptables -A OUTPUT -d 169.254.169.254/32 -m owner --uid-owner agent -j REJECT || true
+fi
+if command -v ip6tables >/dev/null 2>&1; then
+  ip6tables -C OUTPUT -d fd00:ec2::254/128 -m owner --uid-owner agent -j REJECT 2>/dev/null \
+    || ip6tables -A OUTPUT -d fd00:ec2::254/128 -m owner --uid-owner agent -j REJECT || true
 fi
 
 # Install root-owned runner wrapper script (never from agent-writable repo checkout)

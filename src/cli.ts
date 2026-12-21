@@ -179,6 +179,12 @@ import {
 } from "./onboarding/verify-live.ts";
 import { setEmergencyLockdownState } from "./security/defense-layers.ts";
 import {
+  generateOpenShellPolicyYaml,
+  inspectOsSandboxCapabilities,
+  normalizeOsSandboxDriver,
+  writeOpenShellPolicyFile,
+} from "./security/os-sandbox.ts";
+import {
   detectConfiguredCloudVaultTarget,
   inspectVaultStatus,
   migratePlaintextEnvToVault,
@@ -279,6 +285,8 @@ Easy Onboarding & Day-2 Commands:
   security-audit        Run 12-point defense-in-depth security, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
   db-guard [subcmd]     Universal DB & connector safety firewall (check | sql-role --engine postgres|mysql | explain | wrap-mcp | policy | reset-breaker)
                         Aliases: \`liftoff guard\` / \`liftoff connector-guard\` (blocks DELETE/DROP, caps row scans & spend jumps, wraps stdio MCPs)
+  sandbox [subcmd]      Two-tier OS kernel sandbox (status | set <auto|bwrap|openshell|native> | policy [--write])
+                        Tier 1: zero-RAM bubblewrap (bwrap) mount/tmpfs confinement on $0 1 GB VMs; Tier 2: CNCF OpenShell (>= 4 GB RAM & Linux >= 6.2)
   vault <subcommand>    Zero-.env AES-256-GCM & OS Keychain vault (status | set <KEY> [VAL] | remove <KEY> | migrate --shred | rotate-key | sync -c <cloud>)
                         Works $0 across Cloudflare KMS, AWS SSM SecureString, GCP Secret Manager, Fly, systemd-creds, Docker & macOS/Linux Keychain.
   verify-live           Post-deploy live verification self-probe across SQLite WAL, secret redaction, /mcp auth & SSRF (--send-test-card, --json)
@@ -1797,6 +1805,195 @@ async function handleDbGuardCli(rawArgs: string[]): Promise<void> {
   );
 }
 
+async function handleSandboxCli(rawArgs: string[]): Promise<void> {
+  const repoDir = process.cwd();
+  const { values, positionals } = parseArgs({
+    args: rawArgs,
+    allowPositionals: true,
+    options: {
+      mode: { type: "string", short: "m" },
+      gateway: { type: "string", short: "g" },
+      write: { type: "boolean", default: false },
+      force: { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "LiftOff OS Kernel Sandbox - Two-Tier Subprocess & Secret Isolation",
+        "",
+        "Usage:",
+        "  liftoff sandbox status [--json]",
+        "  liftoff sandbox set <auto|bwrap|openshell|native> [--mode read-only|workspace-write] [--gateway <https://...>] [--force] [--json]",
+        "  liftoff sandbox policy [--mode read-only|workspace-write] [--write] [--json]",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const rawSub = (positionals[1] ?? "status").trim().toLowerCase();
+  const directDrivers = new Set([
+    "auto",
+    "bwrap",
+    "bubblewrap",
+    "openshell",
+    "nemoclaw",
+    "native",
+    "off",
+    "none",
+  ]);
+  const isDirectDriver = directDrivers.has(rawSub);
+  const sub = isDirectDriver ? "set" : rawSub;
+
+  if (sub === "status" || sub === "check" || sub === "preflight") {
+    const report = inspectOsSandboxCapabilities(repoDir);
+    if (values.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(
+        `[${report.blockers.length === 0 ? "PASS" : "BLOCKED"}] OS Sandbox: resolved=${report.resolvedDriver} (configured=${report.configuredDriver}, mode=${report.sandboxMode})`,
+      );
+      console.log(
+        `  Host: ${report.platform} kernel=${report.kernel.raw} (Landlock v3: ${report.kernel.supportsLandlockV3 ? "yes" : "no"}) | RAM=${report.totalRamMb} MB | extraRAM=+${report.estimatedExtraRamMb} MB`,
+      );
+      console.log(
+        `  Drivers: bwrap=${report.bwrapUsable ? "usable" : report.bwrapAvailable ? "restricted-by-apparmor" : "not-installed"} | openshell=${report.openshellReady ? "ready" : report.openshellAvailable ? "preflight-incomplete" : "not-installed"}`,
+      );
+      for (const w of report.warnings) {
+        console.log(`  [WARN] ${w}`);
+      }
+      for (const b of report.blockers) {
+        console.log(`  [BLOCKER] ${b}`);
+      }
+    }
+    if (report.blockers.length > 0) {
+      process.exitCode = 2;
+    }
+    return;
+  }
+
+  if (sub === "set" || sub === "use" || sub === "configure") {
+    const driverInput = isDirectDriver ? rawSub : (positionals[2] ?? "").trim().toLowerCase();
+    if (!driverInput || !directDrivers.has(driverInput)) {
+      throw new Error(
+        `Invalid sandbox driver "${driverInput || "(missing)"}". Expected auto, bwrap, openshell, or native.`,
+      );
+    }
+    const normalized = normalizeOsSandboxDriver(driverInput);
+    const modeRaw = values.mode?.trim().toLowerCase();
+    if (modeRaw && modeRaw !== "read-only" && modeRaw !== "workspace-write") {
+      throw new Error(`Invalid --mode "${modeRaw}". Expected read-only or workspace-write.`);
+    }
+    const envOverrides: Record<string, string | undefined> = {
+      AGENT_SANDBOX_DRIVER: normalized,
+    };
+    if (modeRaw) envOverrides.AGENT_SANDBOX = modeRaw;
+    if (values.gateway !== undefined) envOverrides.OPENSHELL_GATEWAY_URL = values.gateway.trim();
+
+    const preflight = inspectOsSandboxCapabilities(repoDir, { envOverrides });
+    if (
+      preflight.blockers.length > 0 &&
+      !values.force &&
+      (normalized === "bwrap" || normalized === "openshell")
+    ) {
+      if (values.json) {
+        console.log(JSON.stringify({ ok: false, preflight }, null, 2));
+      } else {
+        console.error(
+          `[BLOCKED] Cannot enable "${normalized}" without --force:\n  - ${preflight.blockers.join("\n  - ")}`,
+        );
+      }
+      process.exitCode = 2;
+      return;
+    }
+
+    const updates: Record<string, string> = {
+      AGENT_SANDBOX_DRIVER: normalized,
+    };
+    if (modeRaw) updates.AGENT_SANDBOX = modeRaw;
+    if (values.gateway !== undefined) updates.OPENSHELL_GATEWAY_URL = values.gateway.trim();
+    const configPath = upsertAgentConfigEntries(repoDir, updates);
+    let writtenPolicyPath: string | undefined;
+    if (normalized === "openshell") {
+      const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+      writtenPolicyPath = writeOpenShellPolicyFile(repoDir, {
+        sandboxMode: (modeRaw as SandboxMode | undefined) ?? preflight.sandboxMode,
+        allowedEgressHosts: cfg.allowedEgressHosts,
+      });
+    }
+    const payload = {
+      ok: true,
+      configPath,
+      updated: updates,
+      policyPath: writtenPolicyPath ?? preflight.policyPath,
+      resolvedDriver: preflight.resolvedDriver,
+      warnings: preflight.warnings,
+    };
+    if (values.json) {
+      console.log(JSON.stringify(payload, null, 2));
+    } else {
+      console.log(
+        `[OK] Configured AGENT_SANDBOX_DRIVER="${normalized}" (resolved=${preflight.resolvedDriver}) in ${configPath}`,
+      );
+      if (writtenPolicyPath) {
+        console.log(`  Wrote OpenShell zero-trust policy: ${writtenPolicyPath}`);
+      }
+      for (const w of preflight.warnings) {
+        console.log(`  [WARN] ${w}`);
+      }
+    }
+    return;
+  }
+
+  if (sub === "policy") {
+    const cfg = loadConfig({ ...process.env, AGENT_REPO_DIR: repoDir });
+    const modeRaw = values.mode?.trim().toLowerCase();
+    const effectiveMode: SandboxMode =
+      modeRaw === "workspace-write"
+        ? "workspace-write"
+        : modeRaw === "read-only"
+          ? "read-only"
+          : cfg.sandbox;
+    const yaml = generateOpenShellPolicyYaml({
+      workspaceDir: cfg.workspaceDir,
+      sandboxMode: effectiveMode,
+      allowedEgressHosts: cfg.allowedEgressHosts,
+    });
+    const writtenPath = values.write
+      ? writeOpenShellPolicyFile(repoDir, {
+          sandboxMode: effectiveMode,
+          allowedEgressHosts: cfg.allowedEgressHosts,
+        })
+      : undefined;
+    if (values.json) {
+      console.log(
+        JSON.stringify(
+          {
+            sandboxMode: effectiveMode,
+            writtenPath: writtenPath ?? null,
+            yaml,
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      if (writtenPath) {
+        console.log(`# Wrote ${writtenPath}`);
+      }
+      console.log(yaml);
+    }
+    return;
+  }
+
+  throw new Error(
+    `Unknown sandbox subcommand "${rawSub}". Expected status, set <auto|bwrap|openshell|native>, or policy.`,
+  );
+}
+
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
@@ -1829,6 +2026,10 @@ async function main(): Promise<void> {
   }
   if (firstArg === "db-guard" || firstArg === "guard" || firstArg === "connector-guard") {
     await handleDbGuardCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "sandbox" || firstArg === "os-sandbox") {
+    await handleSandboxCli(process.argv.slice(2));
     return;
   }
 

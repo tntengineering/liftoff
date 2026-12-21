@@ -232,6 +232,10 @@ function readAgentWorkloadFootprint(repoDir: string): {
   if (usesLocalOllama) {
     ramMb += resolveOpenModelSpec(rawCfg.AGENT_MODEL).weightsRamMb;
   }
+  const sandboxDriver = (rawCfg.AGENT_SANDBOX_DRIVER ?? "").trim().toLowerCase();
+  if (sandboxDriver === "openshell" || sandboxDriver === "nemoclaw") {
+    ramMb += 550;
+  }
 
   return {
     paused: false,
@@ -293,9 +297,11 @@ export function assessHostCapacityAndUpgrade(opts: {
     const modelRam = usesLocalOllama
       ? resolveOpenModelSpec(mergedFirstCfg.AGENT_MODEL).weightsRamMb
       : 0;
+    const ovDriver = (mergedFirstCfg.AGENT_SANDBOX_DRIVER ?? "").trim().toLowerCase();
+    const openshellRam = ovDriver === "openshell" || ovDriver === "nemoclaw" ? 550 : 0;
     footprints[0] = {
       paused,
-      ramMb: paused ? 0 : 210 + (mode === "team" ? 400 : 0) + modelRam,
+      ramMb: paused ? 0 : 210 + (mode === "team" ? 400 : 0) + modelRam + openshellRam,
       usesLocalOllama,
       isTeamMode: mode === "team",
       teamConcurrency: 2,
@@ -329,6 +335,15 @@ export function assessHostCapacityAndUpgrade(opts: {
       )
     : 0;
 
+  const usesOpenShell = activeFootprints.some((f) => {
+    const drv = (f.rawCfg.AGENT_SANDBOX_DRIVER ?? "").trim().toLowerCase();
+    return (drv === "openshell" || drv === "nemoclaw") && !f.rawCfg.OPENSHELL_GATEWAY_URL;
+  });
+  if (usesOpenShell && totalRamMb < 4096) {
+    reasons.push(
+      `OpenShell sandbox driver (gateway + supervisor + container runtime) requires >= 4.0 GB RAM; current host has ${(totalRamMb / 1024).toFixed(1)} GB RAM (use "bwrap" on $0 1 GB VMs).`,
+    );
+  }
   if (maxRecommendedModelRam > totalRamMb) {
     reasons.push(
       `Configured open-weight Ollama model recommends ${(maxRecommendedModelRam / 1024).toFixed(1)} GB RAM; current host has ${(totalRamMb / 1024).toFixed(1)} GB RAM.`,
@@ -351,7 +366,7 @@ export function assessHostCapacityAndUpgrade(opts: {
   }
 
   const status: HostCapacityAssessment["status"] =
-    utilizationPercent >= 90 || maxRecommendedModelRam > totalRamMb
+    utilizationPercent >= 90 || maxRecommendedModelRam > totalRamMb || (usesOpenShell && totalRamMb < 4096)
       ? "upgrade_recommended"
       : utilizationPercent >= 75
         ? "warning"
@@ -362,7 +377,11 @@ export function assessHostCapacityAndUpgrade(opts: {
   let recommendedUpgrade: UpgradeRecommendation | undefined;
   const ladder = TIER_LADDERS[opts.platform] ?? TIER_LADDERS.vps!;
   if (status !== "healthy" && opts.platform !== "local" && opts.platform !== "cloudflare") {
-    const requiredSafeRam = Math.ceil(estimatedPeakRamMb / 0.7);
+    const requiredSafeRam = Math.max(
+      Math.ceil(estimatedPeakRamMb / 0.7),
+      maxRecommendedModelRam,
+      usesOpenShell ? 4096 : 0,
+    );
     const currentSpec =
       ladder.find((t) => t.ramMb >= totalRamMb) ?? ladder[ladder.length - 1]!;
     const nextSpec =
