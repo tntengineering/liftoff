@@ -670,8 +670,8 @@ export async function withResolvedCmsAuthHeaders<T>(
     return fn({});
   }
   const cleanKey = authEnvVar.trim();
-  return withScopedVaultSecrets(repoDir, [cleanKey], async (scopedEnv) => {
-    const secretVal = (scopedEnv[cleanKey] ?? process.env[cleanKey] ?? "").trim();
+  return withScopedVaultSecrets(repoDir, async () => {
+    const secretVal = (process.env[cleanKey] ?? "").trim();
     if (!secretVal) {
       return fn({});
     }
