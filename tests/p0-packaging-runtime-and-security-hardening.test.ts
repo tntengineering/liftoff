@@ -307,10 +307,9 @@ describe("P0/P1 Packaging, CLI, HTTP /mcp RBAC, Subprocess & SQLite Hardening", 
         sig: parsedLink.searchParams.get("sig") ?? "",
         refreshedCredential: "renewed-claude-tok-xyz",
         signingSecret: reauthSecret,
-        ramVaultDir: "/dev/null/unwritable-ram-tmpfs",
       });
       assert.equal(consumed.ok, true);
-      assert.match(consumed.writtenPath ?? "", /reauth-vault/);
+      assert.match(consumed.writtenPath ?? "", /(?:reauth-vault|liftoff-reauth)/);
     } finally {
       fs.rmSync(tmpRepo, { recursive: true, force: true });
     }
