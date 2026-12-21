@@ -113,6 +113,7 @@ import {
 } from "./config.ts";
 import { syncLocalMcpsToWorkspace } from "./mcp/sync-local.ts";
 import {
+  connectCloudSubscriptionCrossPlatform,
   deployToCloudProvider,
   getCloudDeploymentSummary,
   loadDeploymentTarget,
@@ -129,6 +130,11 @@ import {
   VM_HARNESS_CATALOG,
   VM_TOOLPACK_CATALOG,
 } from "./onboarding/vm-capabilities.ts";
+import {
+  buildVmHandoffSummary,
+  persistVmHandoffArtifacts,
+} from "./onboarding/vm-handoff.ts";
+import { copyTextToSystemClipboard } from "./onboarding/windows-compat.ts";
 import {
   inspectComputerReadiness,
   MissingPrerequisiteGuidedError,
@@ -274,6 +280,8 @@ Easy Onboarding & Day-2 Commands:
                         Pass --model <tag> (e.g. glm4:9b, qwen2.5-coder:7b), --harness <cli>, --tools <packs>, --always-on, --no-sources, --no-alerts.
   set-agent <cli|model> Configure primary AI harness/CLI, open-weight VM model, --tools <packs>, schedule (--always-on), --no-sources, --no-alerts
   toolpacks             List modular VM workstation toolpacks (github, gitlab, devtools, python, database, kubernetes, browser) & harnesses
+  handoff               Print formatted VM Handoff Summary Card + pre-filled Copy-Paste Prompt (--prompt-only, --copy, --repo owner/repo, --json)
+  connect-subscription  Cross-platform subscription sign-in for Windows, macOS & Linux (--cli claude|codex|gemini, --token <tok>, --switch)
   migrate-host -c <cld> Zero-downtime cloud host migration with AES-256-GCM state bundle & free-tier failsafe (--allow-paid, --dry-run)
   blueprint <subcmd>    Shareable zero-secret agent blueprints (list | export [--out <file>] | import <id-or-url-or-file> [--dir <path>])
   autopilot [enable]    Zero-terminal browser launch URLs, online AI /mcp + /openapi.json guides (claude.ai, ChatGPT, Grok, Muse), & 3-step Autopilot
@@ -738,13 +746,13 @@ async function cmdCloud(
       return;
     }
     case "switch-account": {
-      const scriptPath = path.join(repoDir, "deploy", "connect-subscription.sh");
-      const scriptArgs = ["--switch"];
       const targetCli = cliOverride ?? (args[1] as CliProvider | undefined);
-      if (targetCli) {
-        scriptArgs.push("--cli", targetCli);
-      }
-      execFileSync(scriptPath, scriptArgs, { cwd: repoDir, stdio: "inherit" });
+      const out = connectCloudSubscriptionCrossPlatform({
+        repoDir,
+        cli: targetCli,
+        switchAccount: true,
+      });
+      console.log(out.message);
       return;
     }
     case "status": {
@@ -826,6 +834,122 @@ async function cmdCloud(
       throw new Error(
         `Unknown cloud subcommand "${sub ?? ""}". Expected: preflight | deploy | switch-account | status | run-now | logs | share | revoke | add-secret`,
       );
+  }
+}
+
+async function handleHandoffCli(rawArgv: string[]): Promise<void> {
+  const { values } = parseArgs({
+    args: rawArgv,
+    allowPositionals: true,
+    options: {
+      cloud: { type: "string", short: "c" },
+      repo: { type: "string" },
+      "prompt-only": { type: "boolean", default: false },
+      copy: { type: "boolean", default: false },
+      save: { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "Usage: liftoff handoff [options]",
+        "",
+        "Prints the formatted VM Handoff Summary Card and a pre-filled Copy-Paste Prompt",
+        "ready for another agent (Claude Code, Codex, Cursor, Antigravity) or GitHub Actions.",
+        "",
+        "Options:",
+        "  -c, --cloud <name>    Optional cloud override (default reads agent.config.env)",
+        "      --repo <o/r>      Embed target GitHub/GitLab owner/repo into the generated prompt",
+        "      --prompt-only     Output only the raw Copy-Paste Prompt text",
+        "      --copy            Copy the generated prompt to your OS clipboard (pbcopy / clip.exe / wl-copy)",
+        "      --save            Save zero-secret .agent-data/vm-handoff.json & .agent-data/VM-HANDOFF.md",
+        "      --json            Emit structured JSON output",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const repoDir = process.cwd();
+  const summary = buildVmHandoffSummary({
+    repoDir,
+    cloudOverride: values.cloud,
+    targetRepoOverride: values.repo,
+  });
+
+  const savedPaths = values.save
+    ? persistVmHandoffArtifacts(repoDir, summary)
+    : undefined;
+
+  const clipRes = values.copy
+    ? copyTextToSystemClipboard(summary.copyPasteAgentPrompt)
+    : { copied: false };
+
+  if (values.json) {
+    console.log(
+      JSON.stringify(
+        {
+          handoff: summary,
+          ...(savedPaths ? { savedPaths } : {}),
+          copiedToClipboard: clipRes.copied,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (values["prompt-only"]) {
+    console.log(summary.copyPasteAgentPrompt);
+  } else {
+    console.log(summary.formattedCard);
+    if (savedPaths) {
+      console.log(`Saved handoff files: ${savedPaths.markdownPath}`);
+    }
+    if (clipRes.copied) {
+      console.log(`Copied handoff prompt to clipboard (${clipRes.tool}).`);
+    }
+  }
+}
+
+async function handleConnectSubscriptionCli(rawArgv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: rawArgv,
+    allowPositionals: true,
+    options: {
+      cli: { type: "string" },
+      token: { type: "string" },
+      switch: { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "Usage: liftoff connect-subscription [--cli claude|codex|gemini] [--token <oauth-token>] [--switch]",
+        "",
+        "Cross-platform subscription sign-in for Windows PowerShell, macOS, Linux, and Desktop Apps.",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const res = connectCloudSubscriptionCrossPlatform({
+    repoDir: process.cwd(),
+    cli: values.cli ?? positionals[1],
+    oauthToken: values.token,
+    switchAccount: values.switch,
+  });
+
+  if (values.json) {
+    console.log(JSON.stringify(res, null, 2));
+  } else {
+    console.log(res.message);
   }
 }
 
@@ -1068,6 +1192,10 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
         console.log(`VM workstation toolpacks: ${res.toolpacksConfigured.join(", ")}`);
       }
       console.log(`Provisioner: ${res.command}`);
+      console.log(`\n${res.handoff.formattedCard}`);
+      if (res.savedHandoffPaths) {
+        console.log(`Saved handoff card: ${res.savedHandoffPaths.markdownPath}`);
+      }
     }
   } catch (err) {
     if (err instanceof BillingFailsafeBlockedError) {
@@ -2184,6 +2312,14 @@ async function main(): Promise<void> {
   }
   if (firstArg === "toolpacks" || firstArg === "vm-tools") {
     await handleToolpacksCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "handoff" || firstArg === "vm-info" || firstArg === "connection-info") {
+    await handleHandoffCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "connect-subscription" || firstArg === "auth-subscription") {
+    await handleConnectSubscriptionCli(process.argv.slice(2));
     return;
   }
   if (firstArg === "migrate-host" || firstArg === "migrate") {

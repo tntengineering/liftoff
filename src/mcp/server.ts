@@ -86,6 +86,10 @@ import {
   runUnifiedCloudDeploy,
 } from "../onboarding/deployer.ts";
 import {
+  buildVmHandoffSummary,
+  persistVmHandoffArtifacts,
+} from "../onboarding/vm-handoff.ts";
+import {
   inspectComputerReadiness,
   MissingPrerequisiteGuidedError,
   runGuidedSetupAction,
@@ -719,10 +723,32 @@ export const LIFTOFF_MCP_TOOLS = [
             description:
               "Cloud provider: gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker.",
           },
+          harness: {
+            type: "string",
+            description:
+              "Optional agent harness ('claude', 'codex', 'gemini', 'opencode', 'hermes', 'qwen', 'pi', 'ollama').",
+          },
           model: {
             type: "string",
             description:
-              "Optional open-weight Ollama model to auto-install on the VM (e.g. 'qwen3:0.6b' for 1 GB free VMs, or 'gemma3:4b' / 'qwen3:8b' for 4-8 GB VMs).",
+              "Optional open-weight Ollama/GGUF model to auto-install on the VM (e.g. 'qwen2.5-coder:7b', 'glm4:9b', 'qwen3:0.6b').",
+          },
+          tools: {
+            type: "string",
+            description:
+              "Optional comma-separated VM CLI toolpacks ('github', 'gitlab', 'devtools', 'python', 'database', 'kubernetes', 'browser').",
+          },
+          always_on: {
+            type: "boolean",
+            description: "Keep VM and model daemon running 24/7 with no recurring cron poll.",
+          },
+          no_sources: {
+            type: "boolean",
+            description: "Start with zero data sources initially (connect GitHub/SQL/MCP later).",
+          },
+          no_alerts: {
+            type: "boolean",
+            description: "Disable outbound Slack/Teams/Email/Webhook alerts.",
           },
           machine: {
             type: "string",
@@ -743,6 +769,27 @@ export const LIFTOFF_MCP_TOOLS = [
             type: "boolean",
             description:
               "Set true to preview the Free-Tier Failsafe assessment, open-model RAM footprint, and provisioning command before running.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_vm_handoff",
+      description:
+        "Returns the formatted LiftOff VM Handoff Summary Card and a pre-filled Copy-Paste Prompt (with exact VM name, GCP project ID & project number, zone, OS user, Secret Manager token identifier, installed CLI binaries, and zero-port IAP SSH command) so the user or another coding agent (Codex Desktop, Claude Code Desktop, Cursor, GitHub Actions) can wire workflows to the VM immediately.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          agent: { type: "string", description: "Optional agent slug." },
+          cloud: { type: "string", description: "Optional cloud override (default reads agent.config.env)." },
+          target_repo: {
+            type: "string",
+            description: "Optional GitHub/GitLab owner/repo to embed in the generated copy-paste prompt.",
+          },
+          save: {
+            type: "boolean",
+            description: "Persist zero-secret `.agent-data/vm-handoff.json` and `.agent-data/VM-HANDOFF.md`.",
           },
         },
       },
@@ -2567,7 +2614,12 @@ export async function executeLiftoffMcpTool(
         const res = runUnifiedCloudDeploy({
           repoDir,
           cloudRaw: typeof args.cloud === "string" ? args.cloud : "gcp",
+          harness: typeof args.harness === "string" ? args.harness : undefined,
           model: typeof args.model === "string" ? args.model : undefined,
+          toolpacks: typeof args.tools === "string" ? args.tools : undefined,
+          alwaysOn: Boolean(args.always_on),
+          noSources: Boolean(args.no_sources),
+          noAlerts: Boolean(args.no_alerts),
           machine: typeof args.machine === "string" ? args.machine : undefined,
           region: typeof args.region === "string" ? args.region : undefined,
           sshTarget: typeof args.ssh_target === "string" ? args.ssh_target : undefined,
@@ -2578,6 +2630,8 @@ export async function executeLiftoffMcpTool(
         return mcpTextResult({
           ...res,
           availableOpenModels: OPEN_MODEL_CATALOG,
+          instructionForAssistant:
+            "IMPORTANT FOR DESKTOP & CLI AGENTS: Always show `handoff.formattedCard` (including exact VM name, GCP project ID & project number, zone, OS user, auth secret identifier, and installed CLIs) AND `handoff.copyPasteAgentPrompt` verbatim in a fenced code block so the user can hand it directly to another agent or GitHub Action without looking anything up.",
         });
       } catch (err) {
         if (err instanceof BillingFailsafeBlockedError) {
@@ -2600,6 +2654,27 @@ export async function executeLiftoffMcpTool(
         }
         throw err;
       }
+    }
+
+    if (toolName === "liftoff_vm_handoff") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const summary = buildVmHandoffSummary({
+        repoDir,
+        cloudOverride: typeof args.cloud === "string" ? args.cloud : undefined,
+        targetRepoOverride: typeof args.target_repo === "string" ? args.target_repo : undefined,
+      });
+      const savedPaths = Boolean(args.save)
+        ? persistVmHandoffArtifacts(repoDir, summary)
+        : undefined;
+      return mcpTextResult({
+        handoff: summary,
+        ...(savedPaths ? { savedPaths } : {}),
+        instructionForAssistant:
+          "Display `handoff.formattedCard` and `handoff.copyPasteAgentPrompt` verbatim in a code block so the user can copy-paste it directly into another agent.",
+      });
     }
 
     if (toolName === "liftoff_prepare_computer") {

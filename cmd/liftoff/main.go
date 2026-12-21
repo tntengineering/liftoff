@@ -1402,6 +1402,93 @@ func main() {
 		fmt.Println("[ok] SSRF & 169.254.169.254 cloud metadata firewall verified")
 		fmt.Printf("[ok] Local AI CLIs detected: %v\n", clis)
 
+	case "handoff", "vm-info", "connection-info":
+		fs := flag.NewFlagSet("handoff", flag.ExitOnError)
+		cloudFlag := fs.String("c", "", "Cloud override")
+		cloudLong := fs.String("cloud", "", "Cloud override")
+		repoFlag := fs.String("repo", "", "Target owner/repo")
+		promptOnly := fs.Bool("prompt-only", false, "Print only copy-paste prompt")
+		jsonFlag := fs.Bool("json", false, "Emit JSON")
+		_ = fs.Parse(os.Args[2:])
+		cwd, _ := os.Getwd()
+		cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
+		if len(cfg) == 0 {
+			cfg = parseEnvFileGo(filepath.Join(cwd, "agent.config.env.example"))
+		}
+		slug := strings.TrimSpace(cfg["AGENT_SLUG"])
+		if slug == "" {
+			slug = "my-agent"
+		}
+		cld := strings.ToLower(strings.TrimSpace(*cloudLong))
+		if cld == "" {
+			cld = strings.ToLower(strings.TrimSpace(*cloudFlag))
+		}
+		if cld == "" {
+			cld = strings.ToLower(strings.TrimSpace(cfg["DEPLOY_TARGET"]))
+		}
+		if cld == "" {
+			cld = "gcp"
+		}
+		harness := strings.ToLower(strings.TrimSpace(cfg["AGENT_CLI"]))
+		if harness == "" {
+			harness = "claude"
+		}
+		openMod := strings.TrimSpace(cfg["AGENT_OPEN_MODEL"])
+		projID := strings.TrimSpace(cfg["GCP_PROJECT_ID"])
+		if projID == "" {
+			projID = "<GCP_PROJECT_ID>"
+		}
+		projNum := strings.TrimSpace(cfg["GCP_PROJECT_NUMBER"])
+		if projNum == "" {
+			projNum = "<GCP_PROJECT_NUMBER>"
+		}
+		region := strings.TrimSpace(cfg["GCP_REGION"])
+		if region == "" {
+			region = "us-east1"
+		}
+		zone := strings.TrimSpace(cfg["GCP_ZONE"])
+		if zone == "" {
+			zone = region + "-b"
+		}
+		vmName := slug + "-runner"
+		targetRepo := strings.TrimSpace(*repoFlag)
+		if targetRepo == "" {
+			targetRepo = strings.TrimSpace(cfg["GITHUB_REPO"])
+		}
+		if targetRepo == "" || targetRepo == "your-org/your-agent-repo" {
+			targetRepo = "<OWNER>/<REPO>"
+		}
+		secretID := slug + "-" + harness + "-oauth-token"
+		bins := []string{harness, "git", "jq", "curl", "node"}
+		if strings.Contains(cfg["AGENT_VM_TOOLPACKS"], "github") || strings.Contains(cfg["AGENT_VM_TOOLPACKS"], "gh") {
+			bins = append(bins, "gh", "rg", "diff", "patch")
+		}
+		accessCmd := fmt.Sprintf("gcloud compute ssh %s --project=%s --zone=%s --tunnel-through-iap", vmName, projID, zone)
+		authDesc := fmt.Sprintf("signed into my %s subscription via GCP Secret Manager %s", harness, secretID)
+		if openMod != "" {
+			authDesc = fmt.Sprintf("paired with %s on 127.0.0.1:11434", openMod)
+		}
+		promptStr := fmt.Sprintf("I have a standalone GCE VM (%s in GCP project %s, project number %s, zone %s) provisioned by LiftOff. It already has %s installed under Linux user agent (%s, with GITHUB_TOKEN bridged to GH_TOKEN in RAM). Connect this repository (%s) to that VM using keyless GCP Workload Identity Federation (%s).", vmName, projID, projNum, zone, strings.Join(bins, ", "), authDesc, targetRepo, accessCmd)
+		cardStr := fmt.Sprintf("================================================================================\nLIFTOFF VM HANDOFF SUMMARY (%s)\n================================================================================\nCloud             : %s\nProject / Zone    : %s (%s) / %s\nVM Name / User    : %s (agent)\nHarness & Auth    : %s (%s)\nInstalled CLIs    : %s\nZero-Port Access  : %s\n\n--- COPY-PASTE PROMPT FOR YOUR OTHER AGENT ---\n%s\n================================================================================", slug, cld, projID, projNum, zone, vmName, harness, authDesc, strings.Join(bins, ", "), accessCmd, promptStr)
+		if *jsonFlag {
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":              "go",
+				"vmName":               vmName,
+				"projectId":            projID,
+				"projectNumber":        projNum,
+				"zone":                 zone,
+				"harness":              harness,
+				"installedBinaries":    bins,
+				"copyPasteAgentPrompt": promptStr,
+				"formattedCard":        cardStr,
+			}, "", "  ")
+			fmt.Println(string(enc))
+		} else if *promptOnly {
+			fmt.Println(promptStr)
+		} else {
+			fmt.Println(cardStr)
+		}
+
 	case "toolpacks", "vm-tools":
 		out := map[string]any{
 			"runtime": "go",

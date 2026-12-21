@@ -70,6 +70,6 @@ Then ask one friendly question at a time:
      Check `gcloud` from preflight (offer `brew install --cask google-cloud-sdk` and `gcloud auth login` if needed), let them pick a project from `gcpProjects`, save `GCP_PROJECT_ID`, run `./deploy/provision-gcp.sh`, and run `./deploy/connect-subscription.sh`.
 2. Quietly run `npm run --silent agent:mcp-install` so their local **Claude Desktop, Claude Code, Codex, and Gemini** apps can immediately read their cloud agent's pre-analyzed SQLite findings (without re-scraping Slack or ClickUp!).
 3. Trigger their first live cloud run (`npm run agent:cloud -- run-now` on GCP, or `ssh <host> "sudo systemctl start <slug>-run.service"` on SSH servers) and celebrate by sharing:
-   - Their clickable **Web Dashboard URL** (if enabled)
-   - Their active schedule in plain English
-   - How to manage it anytime in plain English (`/status`, `/run-now`, `/agents`, `/pause`, `/cost`, `/connect`, `/learn`, `/switch-account`, `/share`, `/secrets`)!
+   - **The full formatted VM Handoff Summary Card + Copy-Paste Prompt** (via `liftoff_vm_handoff` or `npx --yes @tntgrowth/liftoff handoff --save`) inside a fenced code block—never summarize away `VM_NAME`, `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`, `GCP_ZONE`, OS user `agent`, Secret Manager secret name, or installed toolpack binaries (`claude`, `gh`, `rg`, etc.), so users in **Codex Desktop App** and **Claude Code Desktop App** can immediately copy-paste it into another repo's agent or GitHub Action!
+   - Their clickable **Web Dashboard URL** (if enabled) and active schedule in plain English
+   - How to manage it anytime in plain English (`/status`, `/run-now`, `/agents`, `/pause`, `/cost`, `/connect`, `/learn`, `/switch-account`, `/share`, `/secrets`, or `liftoff handoff`)!

@@ -344,16 +344,45 @@ if [[ -n "${GITHUB_REPO}" && "${GITHUB_REPO}" != "your-org/your-agent-repo" ]] &
   fi
 fi
 
+EFFECTIVE_CLI_SUMMARY="${AGENT_CLI:-claude}"
+if [[ -n "${AGENT_OPEN_MODEL:-}" ]]; then
+  AUTH_SECRET_SUMMARY="self-hosted ${AGENT_OPEN_MODEL} on loopback Ollama (127.0.0.1:11434, \$0 tokens)"
+elif [[ "${EFFECTIVE_CLI_SUMMARY}" == "ollama" ]]; then
+  AUTH_SECRET_SUMMARY="loopback Ollama daemon on 127.0.0.1:11434 (\$0 tokens)"
+elif [[ "${EFFECTIVE_CLI_SUMMARY}" == "codex" ]]; then
+  AUTH_SECRET_SUMMARY="${AGENT_SLUG}-codex-auth-json (GCP Secret Manager -> RAM tmpfs)"
+elif [[ "${EFFECTIVE_CLI_SUMMARY}" == "gemini" ]]; then
+  AUTH_SECRET_SUMMARY="${AGENT_SLUG}-gemini-oauth-creds (GCP Secret Manager -> RAM tmpfs)"
+else
+  AUTH_SECRET_SUMMARY="${AGENT_SLUG}-claude-oauth-token (GCP Secret Manager -> RAM tmpfs)"
+fi
+
+INSTALLED_TOOLS_SUMMARY="${EFFECTIVE_CLI_SUMMARY}, git, jq, curl, node"
+if [[ "${AGENT_VM_TOOLPACKS:-}" == *"github"* || "${AGENT_VM_TOOLPACKS:-}" == *"gh"* ]]; then
+  INSTALLED_TOOLS_SUMMARY="${INSTALLED_TOOLS_SUMMARY}, gh, rg, diff, patch"
+elif [[ -n "${AGENT_VM_TOOLPACKS:-}" ]]; then
+  INSTALLED_TOOLS_SUMMARY="${INSTALLED_TOOLS_SUMMARY} (toolpacks: ${AGENT_VM_TOOLPACKS})"
+fi
+
 cat <<EOF
 
 ================================================================================
-Provisioning complete for '${AGENT_SLUG}'!
+LIFTOFF VM HANDOFF SUMMARY (${AGENT_SLUG})
+================================================================================
+Cloud & Tier      : Google Cloud ${MACHINE_TYPE} in ${ZONE}
+GCP Project       : ${PROJECT_ID} (project number: ${PROJECT_NUMBER})
+Zone / VM Name    : ${ZONE} / ${VM_NAME} (OS user: agent)
+Harness & Auth    : ${EFFECTIVE_CLI_SUMMARY} (${AUTH_SECRET_SUMMARY})
+Installed CLIs    : ${INSTALLED_TOOLS_SUMMARY}
+Zero-Port Access  : gcloud compute ssh ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} --tunnel-through-iap
+
+--- COPY-PASTE PROMPT FOR YOUR OTHER AGENT (CLAUDE / CODEX / CURSOR) ---
+I have a standalone GCE VM (${VM_NAME} in GCP project ${PROJECT_ID}, project number ${PROJECT_NUMBER}, zone ${ZONE}) provisioned by LiftOff. It already has ${INSTALLED_TOOLS_SUMMARY} installed under Linux user agent (${AUTH_SECRET_SUMMARY}, with GITHUB_TOKEN automatically bridged to GH_TOKEN in RAM). Connect this repository (${GITHUB_REPO:-<OWNER>/<REPO>}) to that VM using keyless GCP Workload Identity Federation (google-github-actions/auth@v2 -> gcloud compute ssh ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} --tunnel-through-iap) with a dedicated least-privilege OIDC binding for pull_request runs.
 
 Next steps:
-1. Connect your Claude or ChatGPT Codex subscription (browser sign-in, no SSH needed):
-   ./deploy/connect-subscription.sh
-
-2. Trigger your first cloud run & watch progress:
-   npm run agent:cloud -- run-now
+1. Connect your subscription (browser sign-in, works on macOS, Linux & Windows):
+   npx --yes @tntgrowth/liftoff connect-subscription --cli ${EFFECTIVE_CLI_SUMMARY}
+2. Reprint or copy this handoff card anytime:
+   npx --yes @tntgrowth/liftoff handoff
 ================================================================================
 EOF

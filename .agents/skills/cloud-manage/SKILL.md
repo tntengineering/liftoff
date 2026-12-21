@@ -63,8 +63,9 @@ description: >-
   Run `node ./bin/liftoff.mjs security-audit` (or call `liftoff_security_audit`) and summarize RAM-only `/run/<slug>` `tmpfs` secrets, SSRF `169.254.169.254` metadata firewall, read-only prompt-injection sandboxing, and the SHA-256 hash-chained `security_audit_log`.
 - **Verify SQL database, CRM, Ads, Billing & MCP connector safety ("Make sure my agent can never delete records or run unsafe SQL"):**
   Run `node ./bin/liftoff.mjs db-guard check` (or call `liftoff_db_guard`), generate read-only `liftoff_reader` SQL roles (`liftoff db-guard sql-role --engine postgres|mysql|snowflake|bigquery|clickhouse`), and wrap workspace `stdio` MCP servers (`liftoff db-guard wrap-mcp`) so destructive tools (`delete_*`, `drop_*`, `refund_*`) are blocked and writes stage in `/actions` with `Idempotency-Key` replay protection.
-- **Check health, live URL, logs, or trigger an immediate run:**
-  `npm run agent:cloud -- status` | `logs` | `run-now`
+- **Check health, live URL, logs, VM handoff card, or trigger an immediate run:**
+  - `npm run agent:cloud -- status` | `logs` | `run-now`
+  - **"What are my VM details / project number / zone?" or "Give me the prompt to connect my other repo / GitHub Action to this VM":** Call the `liftoff_vm_handoff` MCP tool (or run `node ./bin/liftoff.mjs handoff --save`) and paste the formatted **VM Handoff Summary Card** and **Copy-Paste Prompt** verbatim in a fenced code block!
 - **Share or revoke Google Sign-In dashboard access:**
   `npm run agent:cloud -- share <email>` | `revoke <email>`
 - **Safely store or sync an external API token across any cloud (zero `.env` files):**

@@ -23,6 +23,15 @@ import {
   parseVmToolpacks,
   type VmToolpackId,
 } from "./vm-capabilities.ts";
+import {
+  buildVmHandoffSummary,
+  persistVmHandoffArtifacts,
+  type VmHandoffSummary,
+} from "./vm-handoff.ts";
+import {
+  resolveCrossPlatformBash,
+  resolveCrossPlatformSpawnSpec,
+} from "./windows-compat.ts";
 
 export class BillingFailsafeBlockedError extends Error {
   public readonly evaluation: FreeTierFailsafeEvaluation;
@@ -485,6 +494,8 @@ export interface UnifiedDeployResult {
   noSources?: boolean;
   noAlerts?: boolean;
   failsafe: FreeTierFailsafeEvaluation;
+  handoff: VmHandoffSummary;
+  savedHandoffPaths?: { jsonPath: string; markdownPath: string };
 }
 
 export function buildUnderlyingProvisionCommand(
@@ -701,6 +712,17 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   });
 
   const openModelId = effectiveOpenModelSpec?.id;
+  const handoffDraft = buildVmHandoffSummary({
+    repoDir: opts.repoDir,
+    cloudOverride: cloud,
+    tierSummaryOverride: failsafe.tierSummary,
+    estimatedMonthlyUsdOverride: failsafe.estimatedMonthlyUsd,
+    harnessOverride: configuredAgent?.cli,
+    modelOverride: configuredAgent?.model,
+    openModelOverride: openModelId,
+    toolpacksOverride: configuredAgent?.toolpacks,
+    skipLiveCloudLookup: Boolean(opts.dryRun),
+  });
 
   if (opts.dryRun) {
     return {
@@ -714,6 +736,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       noSources: configuredAgent?.noSources,
       noAlerts: Boolean(opts.noAlerts || opts.alerts?.trim().toLowerCase() === "none"),
       failsafe,
+      handoff: handoffDraft,
     };
   }
 
@@ -748,7 +771,32 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     );
   }
 
-  execFileSync(plan.cmd, plan.args, { cwd: opts.repoDir, stdio: "inherit" });
+  if (plan.cmd === "bash") {
+    const bashRt = resolveCrossPlatformBash();
+    if (!bashRt.available) {
+      throw new Error(bashRt.installHint);
+    }
+    execFileSync(bashRt.bashBinary, plan.args, { cwd: opts.repoDir, stdio: "inherit" });
+  } else {
+    const winSpec = resolveCrossPlatformSpawnSpec(plan.cmd, plan.args);
+    execFileSync(winSpec.command, winSpec.args, {
+      cwd: opts.repoDir,
+      stdio: "inherit",
+      windowsVerbatimArguments: winSpec.windowsVerbatimArguments,
+    });
+  }
+
+  const finalHandoff = buildVmHandoffSummary({
+    repoDir: opts.repoDir,
+    cloudOverride: cloud,
+    tierSummaryOverride: failsafe.tierSummary,
+    estimatedMonthlyUsdOverride: failsafe.estimatedMonthlyUsd,
+    harnessOverride: configuredAgent?.cli,
+    modelOverride: configuredAgent?.model,
+    openModelOverride: openModelId,
+    toolpacksOverride: configuredAgent?.toolpacks,
+  });
+  const savedHandoffPaths = persistVmHandoffArtifacts(opts.repoDir, finalHandoff);
 
   return {
     status: "deployed",
@@ -761,5 +809,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     noSources: configuredAgent?.noSources,
     noAlerts: Boolean(opts.noAlerts || opts.alerts?.trim().toLowerCase() === "none"),
     failsafe,
+    handoff: finalHandoff,
+    savedHandoffPaths,
   };
 }

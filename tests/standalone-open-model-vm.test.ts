@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { parseEnvFileContent } from "../src/config.ts";
 import { resolveHarnessOpenModelEnv } from "../src/cli-runner/executor.ts";
+import { executeLiftoffMcpTool, LIFTOFF_MCP_TOOLS } from "../src/mcp/server.ts";
 import {
   BillingFailsafeBlockedError,
   configureStandaloneAgentSettings,
@@ -13,6 +14,14 @@ import {
 import { resolveOpenModelSpec } from "../src/onboarding/open-models.ts";
 import { parseHumanSchedule, shouldRunScheduledTick } from "../src/onboarding/schedule.ts";
 import { parseVmToolpacks } from "../src/onboarding/vm-capabilities.ts";
+import {
+  buildVmHandoffSummary,
+  persistVmHandoffArtifacts,
+} from "../src/onboarding/vm-handoff.ts";
+import {
+  resolveCrossPlatformBash,
+  resolveCrossPlatformSpawnSpec,
+} from "../src/onboarding/windows-compat.ts";
 
 describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
   it("resolves glm4:9b and open-weight shortcuts with accurate 8 GB VM sizing", () => {
@@ -325,5 +334,133 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
       fs.existsSync(path.join(process.cwd(), "deploy", "install-vm-capabilities.sh")),
       "deploy/install-vm-capabilities.sh must exist",
     );
+  });
+
+  it("generates formatted VM Handoff Summary Cards, MCP Desktop App responses, and Windows compatibility shims", async () => {
+    const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-handoff-win-"));
+    try {
+      fs.copyFileSync(
+        path.join(process.cwd(), "agent.config.env.example"),
+        path.join(tmpRepo, "agent.config.env"),
+      );
+      fs.appendFileSync(
+        path.join(tmpRepo, "agent.config.env"),
+        [
+          'AGENT_SLUG="pr-guard"',
+          'GCP_PROJECT_ID="acme-prod-44"',
+          'GCP_PROJECT_NUMBER="482910384712"',
+          'GCP_REGION="us-east1"',
+          'GCP_ZONE="us-east1-b"',
+        ].join("\n") + "\n",
+        "utf8",
+      );
+
+      configureStandaloneAgentSettings({
+        repoDir: tmpRepo,
+        harness: "claude",
+        toolpacks: "github,devtools",
+        alwaysOn: true,
+        noSources: true,
+        noAlerts: true,
+      });
+
+      const handoff = buildVmHandoffSummary({
+        repoDir: tmpRepo,
+        targetRepoOverride: "acme/checkout-service",
+        skipLiveCloudLookup: true,
+      });
+      assert.equal(handoff.vmName, "pr-guard-runner");
+      assert.equal(handoff.projectId, "acme-prod-44");
+      assert.equal(handoff.projectNumber, "482910384712");
+      assert.equal(handoff.zone, "us-east1-b");
+      assert.equal(handoff.osUser, "agent");
+      assert.equal(handoff.authSecretIdentifier, "pr-guard-claude-oauth-token");
+      assert.ok(handoff.installedBinaries.includes("claude"));
+      assert.ok(handoff.installedBinaries.includes("gh"));
+      assert.ok(handoff.installedBinaries.includes("rg"));
+      assert.match(handoff.formattedCard, /LIFTOFF VM HANDOFF SUMMARY \(pr-guard\)/);
+      assert.match(
+        handoff.copyPasteAgentPrompt,
+        /standalone GCE VM \(pr-guard-runner in GCP project acme-prod-44, project number 482910384712, zone us-east1-b\)/,
+      );
+      assert.match(handoff.copyPasteAgentPrompt, /pr-guard-claude-oauth-token/);
+      assert.match(handoff.copyPasteAgentPrompt, /acme\/checkout-service/);
+
+      const saved = persistVmHandoffArtifacts(tmpRepo, handoff);
+      assert.ok(fs.existsSync(saved.jsonPath));
+      assert.ok(fs.existsSync(saved.markdownPath));
+
+      // Verify MCP tools for Codex Desktop App & Claude Code Desktop App
+      assert.ok(LIFTOFF_MCP_TOOLS.some((t) => t.name === "liftoff_vm_handoff"));
+      const mcpHandoffRes = await executeLiftoffMcpTool(
+        "liftoff_vm_handoff",
+        { target_repo: "acme/checkout-service", save: true },
+        { cwd: tmpRepo },
+      );
+      const parsedMcpHandoff = JSON.parse(mcpHandoffRes.content[0]!.text) as {
+        handoff: { vmName: string; copyPasteAgentPrompt: string };
+        instructionForAssistant: string;
+      };
+      assert.equal(parsedMcpHandoff.handoff.vmName, "pr-guard-runner");
+      assert.match(parsedMcpHandoff.instructionForAssistant, /verbatim/);
+
+      const mcpDeployDry = await executeLiftoffMcpTool(
+        "liftoff_deploy_cloud",
+        {
+          cloud: "gcp",
+          harness: "claude",
+          tools: "github",
+          always_on: true,
+          no_sources: true,
+          no_alerts: true,
+          dry_run: true,
+        },
+        { cwd: tmpRepo },
+      );
+      const parsedDeployDry = JSON.parse(mcpDeployDry.content[0]!.text) as {
+        handoff: { vmName: string; formattedCard: string };
+        instructionForAssistant: string;
+      };
+      assert.equal(parsedDeployDry.handoff.vmName, "pr-guard-runner");
+      assert.match(parsedDeployDry.handoff.formattedCard, /LIFTOFF VM HANDOFF SUMMARY/);
+      assert.match(parsedDeployDry.instructionForAssistant, /DESKTOP & CLI AGENTS/);
+
+      // Verify Windows (.cmd wrapper & Git Bash resolution)
+      const winCmdSpec = resolveCrossPlatformSpawnSpec("claude.cmd", ["-p", "review diff"], {
+        platform: "win32",
+        env: { ComSpec: "C:\\Windows\\System32\\cmd.exe", PATH: "C:\\Tools" },
+      });
+      assert.equal(winCmdSpec.command, "C:\\Windows\\System32\\cmd.exe");
+      assert.deepEqual(winCmdSpec.args.slice(0, 3), ["/d", "/s", "/c"]);
+      assert.equal(winCmdSpec.windowsVerbatimArguments, true);
+      assert.match(winCmdSpec.args[3]!, /claude\.cmd -p "review diff"/);
+
+      const winExeSpec = resolveCrossPlatformSpawnSpec("C:\\Tools\\aws.exe", ["sts", "get-caller-identity"], {
+        platform: "win32",
+        env: { PATH: "C:\\Tools" },
+      });
+      assert.equal(winExeSpec.command, "C:\\Tools\\aws.exe");
+      assert.deepEqual(winExeSpec.args, ["sts", "get-caller-identity"]);
+
+      const winGitBash = resolveCrossPlatformBash({
+        platform: "win32",
+        env: { ProgramFiles: "C:\\Program Files" },
+        probeFileExists: (p) => p === "C:\\Program Files\\Git\\bin\\bash.exe",
+      });
+      assert.equal(winGitBash.available, true);
+      assert.equal(winGitBash.flavor, "git-bash");
+      assert.equal(winGitBash.bashBinary, "C:\\Program Files\\Git\\bin\\bash.exe");
+
+      const winMissingBash = resolveCrossPlatformBash({
+        platform: "win32",
+        env: { ProgramFiles: "C:\\Program Files" },
+        probeFileExists: () => false,
+      });
+      assert.equal(winMissingBash.available, false);
+      assert.match(winMissingBash.installHint, /winget install --id Git\.Git/);
+      assert.ok(fs.existsSync(path.join(process.cwd(), "website", "public", "install.ps1")));
+    } finally {
+      fs.rmSync(tmpRepo, { recursive: true, force: true });
+    }
   });
 });

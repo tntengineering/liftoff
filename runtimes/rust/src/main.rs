@@ -142,6 +142,28 @@ fn upsert_config_entries_rust(cfg_path: &Path, updates: &[(&str, &str)]) {
     let _ = fs::write(cfg_path, body);
 }
 
+fn read_env_map(cfg_path: &Path) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    let fallback = Path::new("agent.config.env.example");
+    let raw = fs::read_to_string(cfg_path)
+        .or_else(|_| fs::read_to_string(fallback))
+        .unwrap_or_default();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once('=') {
+            let key = k.trim().to_string();
+            let val = v.trim().trim_matches('"').trim_matches('\'').to_string();
+            if !key.is_empty() {
+                map.insert(key, val);
+            }
+        }
+    }
+    map
+}
+
 fn binary_exists_on_path(bin: &str) -> bool {
     if let Some(path_os) = env::var_os("PATH") {
         for dir in env::split_paths(&path_os) {
@@ -411,6 +433,63 @@ fn main() {
                 safe_env.len()
             );
             println!("[ok] SSRF & 169.254.169.254 cloud metadata firewall verified");
+        }
+        "handoff" | "vm-info" | "connection-info" => {
+            let mut repo_override = String::new();
+            let mut prompt_only = false;
+            let mut json_mode = false;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--repo" if i + 1 < args.len() => {
+                        repo_override = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--prompt-only" => {
+                        prompt_only = true;
+                        i += 1;
+                    }
+                    "--json" => {
+                        json_mode = true;
+                        i += 1;
+                    }
+                    _ => i += 1,
+                }
+            }
+            let cfg = read_env_map(Path::new("agent.config.env"));
+            let slug = cfg.get("AGENT_SLUG").cloned().unwrap_or_else(|| "my-agent".to_string());
+            let harness = cfg.get("AGENT_CLI").cloned().unwrap_or_else(|| "claude".to_string());
+            let proj_id = cfg.get("GCP_PROJECT_ID").cloned().unwrap_or_else(|| "<GCP_PROJECT_ID>".to_string());
+            let proj_num = cfg.get("GCP_PROJECT_NUMBER").cloned().unwrap_or_else(|| "<GCP_PROJECT_NUMBER>".to_string());
+            let region = cfg.get("GCP_REGION").cloned().unwrap_or_else(|| "us-east1".to_string());
+            let zone = cfg.get("GCP_ZONE").cloned().unwrap_or_else(|| format!("{region}-b"));
+            let vm_name = format!("{slug}-runner");
+            let target_repo = if !repo_override.is_empty() {
+                repo_override
+            } else {
+                cfg.get("GITHUB_REPO").cloned().unwrap_or_else(|| "<OWNER>/<REPO>".to_string())
+            };
+            let secret_id = format!("{slug}-{harness}-oauth-token");
+            let access_cmd = format!("gcloud compute ssh {vm_name} --project={proj_id} --zone={zone} --tunnel-through-iap");
+            let prompt_str = format!(
+                "I have a standalone GCE VM ({vm_name} in GCP project {proj_id}, project number {proj_num}, zone {zone}) provisioned by LiftOff. It already has {harness}, git, jq, curl, node installed under Linux user agent (signed into my {harness} subscription via GCP Secret Manager {secret_id}, with GITHUB_TOKEN bridged to GH_TOKEN in RAM). Connect this repository ({target_repo}) to that VM using keyless GCP Workload Identity Federation ({access_cmd})."
+            );
+            let card_str = format!(
+                "================================================================================\nLIFTOFF VM HANDOFF SUMMARY ({slug})\n================================================================================\nProject / Zone    : {proj_id} ({proj_num}) / {zone}\nVM Name / User    : {vm_name} (agent)\nHarness & Auth    : {harness} ({secret_id})\nZero-Port Access  : {access_cmd}\n\n--- COPY-PASTE PROMPT FOR YOUR OTHER AGENT ---\n{prompt_str}\n================================================================================"
+            );
+            if json_mode {
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"vmName\": \"{}\",\n  \"projectId\": \"{}\",\n  \"zone\": \"{}\",\n  \"copyPasteAgentPrompt\": \"{}\"\n}}",
+                    json_escape(&vm_name),
+                    json_escape(&proj_id),
+                    json_escape(&zone),
+                    json_escape(&prompt_str)
+                );
+            } else if prompt_only {
+                println!("{prompt_str}");
+            } else {
+                println!("{card_str}");
+            }
         }
         "toolpacks" | "vm-tools" => {
             println!(

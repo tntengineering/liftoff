@@ -6,6 +6,7 @@ import path from "node:path";
 import type { CliProvider, SandboxMode } from "../config.ts";
 import { wrapSpawnWithOsSandbox } from "../security/os-sandbox.ts";
 import { normalizeOpenModelPullInput } from "../onboarding/vm-capabilities.ts";
+import { resolveCrossPlatformSpawnSpec } from "../onboarding/windows-compat.ts";
 import { resolveAccountProfileDir } from "./accounts.ts";
 import type { JsonSchema } from "./schema-validator.ts";
 
@@ -306,11 +307,16 @@ function runCommandWithStdin(
     spawnEnv = wrapped.env;
   }
 
+  const winSpec = resolveCrossPlatformSpawnSpec(spawnCmd, spawnArgs, {
+    env: spawnEnv,
+  });
+
   return new Promise((resolve, reject) => {
-    const child = spawn(spawnCmd, spawnArgs, {
+    const child = spawn(winSpec.command, winSpec.args, {
       cwd: options.cwd,
       env: spawnEnv,
       stdio: ["pipe", "pipe", "pipe"],
+      windowsVerbatimArguments: winSpec.windowsVerbatimArguments,
     });
 
     const stdoutChunks: Buffer[] = [];

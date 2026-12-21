@@ -4,6 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
 import { loadDeploymentTarget } from "./cloud-ops.ts";
+import {
+  resolveCrossPlatformSpawnSpec,
+  runPosixScriptCrossPlatform,
+} from "./windows-compat.ts";
 
 export interface OpenModelSpec {
   id: string;
@@ -513,18 +517,19 @@ export function installOpenModelOnTarget(opts: InstallOpenModelOptions): Install
           preservePrimaryCli: opts.preservePrimaryCli,
         });
     if (!opts.dryRun) {
-      execFileSync(
-        "gcloud",
-        [
-          "compute",
-          "ssh",
-          vmName,
-          `--project=${projectId}`,
-          `--zone=${zone}`,
-          `--command=${remoteCmd}`,
-        ],
-        { cwd: opts.repoDir, stdio: "inherit" },
-      );
+      const gcloudSpec = resolveCrossPlatformSpawnSpec("gcloud", [
+        "compute",
+        "ssh",
+        vmName,
+        `--project=${projectId}`,
+        `--zone=${zone}`,
+        `--command=${remoteCmd}`,
+      ]);
+      execFileSync(gcloudSpec.command, gcloudSpec.args, {
+        cwd: opts.repoDir,
+        stdio: "inherit",
+        windowsVerbatimArguments: gcloudSpec.windowsVerbatimArguments,
+      });
     }
     return {
       model: spec,
@@ -579,13 +584,12 @@ export function installOpenModelOnTarget(opts: InstallOpenModelOptions): Install
         preservePrimaryCli: opts.preservePrimaryCli,
       });
   if (!opts.dryRun) {
-    const scriptArgs = [scriptLocal, spec.id, "--config", savedConfig];
+    const scriptArgs = [spec.id, "--config", savedConfig];
     if (opts.preservePrimaryCli) {
       scriptArgs.push("--preserve-cli");
     }
-    execFileSync("bash", scriptArgs, {
+    runPosixScriptCrossPlatform(scriptLocal, scriptArgs, {
       cwd: opts.repoDir,
-      stdio: "inherit",
     });
   }
   return {

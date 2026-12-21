@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ProcessSubscriptionCliExecutor } from "../cli-runner/executor.ts";
@@ -10,6 +10,10 @@ import {
   syncVaultToCloudProvider,
 } from "../security/vault.ts";
 import { parseHumanSchedule } from "./schedule.ts";
+import {
+  resolveCrossPlatformSpawnSpec,
+  runPosixScriptCrossPlatform,
+} from "./windows-compat.ts";
 
 export interface GcpProjectSummary {
   projectId: string;
@@ -34,10 +38,12 @@ export interface PreflightReport {
 
 function tryExec(cmd: string, args: string[], timeoutMs = 8_000): { ok: boolean; stdout: string; stderr: string } {
   try {
-    const stdout = execFileSync(cmd, args, {
+    const spec = resolveCrossPlatformSpawnSpec(cmd, args);
+    const stdout = execFileSync(spec.command, spec.args, {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
       timeout: timeoutMs,
+      windowsVerbatimArguments: spec.windowsVerbatimArguments,
     });
     return { ok: true, stdout: stdout.trim(), stderr: "" };
   } catch (err) {
@@ -573,6 +579,109 @@ export function deployToCloudProvider(
   }
 
   const scriptPath = path.join(repoDir, "deploy", scriptName);
-  execFileSync("bash", [scriptPath, ...extraArgs], { cwd: repoDir, stdio: "inherit" });
+  runPosixScriptCrossPlatform(scriptPath, extraArgs, { cwd: repoDir });
   return `Provisioned and deployed agent to ${normalized} via deploy/${scriptName}.`;
+}
+
+/**
+ * Pure-Node cross-platform subscription authenticator for Windows PowerShell, macOS,
+ * Linux, Codex Desktop App, and Claude Code Desktop App (zero `.sh` shell dependency
+ * when uploading a Claude OAuth token or running Codex device-auth).
+ */
+export function connectCloudSubscriptionCrossPlatform(opts: {
+  repoDir: string;
+  cli?: string;
+  oauthToken?: string;
+  switchAccount?: boolean;
+}): { connected: boolean; provider: string; target: string; secretName?: string; message: string } {
+  const configPath = path.join(opts.repoDir, "agent.config.env");
+  const cfg = fs.existsSync(configPath)
+    ? parseEnvFileContent(fs.readFileSync(configPath, "utf8"))
+    : {};
+  const slug = (cfg.AGENT_SLUG ?? "my-agent").trim() || "my-agent";
+  const provider = ((opts.cli ?? cfg.AGENT_CLI ?? "claude").trim().toLowerCase()) || "claude";
+  const deployTarget = (cfg.DEPLOY_TARGET ?? "gcp").trim().toLowerCase();
+
+  // If a token was explicitly provided (e.g. from Desktop App or CLI --token) on GCP, store directly via pure Node + gcloud stdin
+  if (provider === "claude" && opts.oauthToken?.trim() && deployTarget === "gcp") {
+    const projectId = (cfg.GCP_PROJECT_ID ?? "").trim();
+    if (!projectId || projectId === "your-gcp-project-id") {
+      throw new Error("GCP_PROJECT_ID must be set in agent.config.env before uploading subscription credentials.");
+    }
+    const secName = `${slug}-claude-oauth-token`;
+    const runnerSa = `${slug}-runner@${projectId}.iam.gserviceaccount.com`;
+    const descSpec = resolveCrossPlatformSpawnSpec("gcloud", [
+      "secrets",
+      "describe",
+      secName,
+      `--project=${projectId}`,
+    ]);
+    const existsRes = spawnSync(descSpec.command, descSpec.args, {
+      stdio: "ignore",
+      windowsVerbatimArguments: descSpec.windowsVerbatimArguments,
+    });
+    if (existsRes.status !== 0) {
+      const createSpec = resolveCrossPlatformSpawnSpec("gcloud", [
+        "secrets",
+        "create",
+        secName,
+        `--project=${projectId}`,
+        "--replication-policy=automatic",
+      ]);
+      spawnSync(createSpec.command, createSpec.args, {
+        stdio: "ignore",
+        windowsVerbatimArguments: createSpec.windowsVerbatimArguments,
+      });
+      const bindSpec = resolveCrossPlatformSpawnSpec("gcloud", [
+        "secrets",
+        "add-iam-policy-binding",
+        secName,
+        `--project=${projectId}`,
+        `--member=serviceAccount:${runnerSa}`,
+        "--role=roles/secretmanager.secretAccessor",
+      ]);
+      spawnSync(bindSpec.command, bindSpec.args, {
+        stdio: "ignore",
+        windowsVerbatimArguments: bindSpec.windowsVerbatimArguments,
+      });
+    }
+    const addSpec = resolveCrossPlatformSpawnSpec("gcloud", [
+      "secrets",
+      "versions",
+      "add",
+      secName,
+      `--project=${projectId}`,
+      "--data-file=-",
+    ]);
+    const addRes = spawnSync(addSpec.command, addSpec.args, {
+      input: opts.oauthToken.trim(),
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsVerbatimArguments: addSpec.windowsVerbatimArguments,
+    });
+    if (addRes.status !== 0) {
+      throw new Error(
+        `Failed uploading ${secName} to GCP Secret Manager: ${(addRes.stderr ?? "").trim()}`,
+      );
+    }
+    return {
+      connected: true,
+      provider,
+      target: `gcp:${projectId}`,
+      secretName: secName,
+      message: `Stored Claude subscription OAuth token in GCP Secret Manager (${secName}, mounted only into RAM tmpfs on ${slug}-runner).`,
+    };
+  }
+
+  // Interactive browser sign-in delegates through our cross-platform Git Bash / POSIX runner
+  const scriptPath = path.join(opts.repoDir, "deploy", "connect-subscription.sh");
+  const scriptArgs: string[] = ["--cli", provider];
+  if (opts.switchAccount) scriptArgs.push("--switch");
+  runPosixScriptCrossPlatform(scriptPath, scriptArgs, { cwd: opts.repoDir });
+  return {
+    connected: true,
+    provider,
+    target: deployTarget,
+    message: `Connected ${provider} subscription on ${deployTarget}.`,
+  };
 }

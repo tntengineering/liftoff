@@ -2088,6 +2088,58 @@ def main(argv: Optional[List[str]] = None) -> int:
                 seen.append(mapped_tp)
         return seen
 
+    if cmd in {"handoff", "vm-info", "connection-info"}:
+        parser = argparse.ArgumentParser(prog="liftoff handoff")
+        parser.add_argument("-c", "--cloud", default="")
+        parser.add_argument("--repo", default="")
+        parser.add_argument("--prompt-only", action="store_true")
+        parser.add_argument("--json", action="store_true")
+        ns = parser.parse_args(args[1:])
+        repo = pathlib.Path.cwd()
+        cfg = parse_env_file(repo / "agent.config.env") or parse_env_file(repo / "agent.config.env.example")
+        slug = (cfg.get("AGENT_SLUG") or "my-agent").strip()
+        cld = (ns.cloud or cfg.get("DEPLOY_TARGET") or "gcp").strip().lower()
+        harness = (cfg.get("AGENT_CLI") or "claude").strip().lower()
+        open_mod = (cfg.get("AGENT_OPEN_MODEL") or (cfg.get("AGENT_MODEL") if harness == "ollama" else "") or "").strip()
+        tools_list = normalize_toolpacks_py(cfg.get("AGENT_VM_TOOLPACKS") or "")
+        proj_id = (cfg.get("GCP_PROJECT_ID") or "<GCP_PROJECT_ID>").strip()
+        proj_num = (cfg.get("GCP_PROJECT_NUMBER") or "<GCP_PROJECT_NUMBER>").strip()
+        region = (cfg.get("GCP_REGION") or "us-east1").strip()
+        zone = (cfg.get("GCP_ZONE") or f"{region}-b").strip()
+        vm_name = f"{slug}-runner"
+        target_repo = (ns.repo or cfg.get("GITHUB_REPO") or "<OWNER>/<REPO>").strip()
+        if target_repo == "your-org/your-agent-repo":
+            target_repo = "<OWNER>/<REPO>"
+        secret_id = "" if open_mod else f"{slug}-{harness}-oauth-token"
+        bins = [harness, "git", "jq", "curl", "node"] + (["gh", "rg", "diff", "patch"] if "github" in tools_list else [])
+        access_cmd = f"gcloud compute ssh {vm_name} --project={proj_id} --zone={zone} --tunnel-through-iap" if cld == "gcp" else f"ssh <user@server-ip>"
+        prompt_str = (
+            f"I have a standalone GCE VM ({vm_name} in GCP project {proj_id}, project number {proj_num}, zone {zone}) provisioned by LiftOff. "
+            f"It already has {', '.join(bins)} installed under Linux user agent "
+            f"({f'paired with {open_mod} on 127.0.0.1:11434' if open_mod else f'signed into my {harness} subscription via GCP Secret Manager {secret_id}'}, with GITHUB_TOKEN bridged to GH_TOKEN in RAM). "
+            f"Connect this repository ({target_repo}) to that VM using keyless GCP Workload Identity Federation ({access_cmd})."
+        )
+        card_str = (
+            f"================================================================================\n"
+            f"LIFTOFF VM HANDOFF SUMMARY ({slug})\n"
+            f"================================================================================\n"
+            f"Cloud             : {cld}\n"
+            f"Project / Zone    : {proj_id} ({proj_num}) / {zone}\n"
+            f"VM Name / User    : {vm_name} (agent)\n"
+            f"Harness & Auth    : {harness} ({open_mod or secret_id})\n"
+            f"Installed CLIs    : {', '.join(bins)}\n"
+            f"Zero-Port Access  : {access_cmd}\n\n"
+            f"--- COPY-PASTE PROMPT FOR YOUR OTHER AGENT ---\n{prompt_str}\n"
+            f"================================================================================"
+        )
+        if ns.json:
+            print(json.dumps({"runtime": "python", "vmName": vm_name, "projectId": proj_id, "projectNumber": proj_num, "zone": zone, "harness": harness, "installedBinaries": bins, "copyPasteAgentPrompt": prompt_str, "formattedCard": card_str}, indent=2))
+        elif ns.prompt_only:
+            print(prompt_str)
+        else:
+            print(card_str)
+        return 0
+
     if cmd in {"toolpacks", "vm-tools"}:
         catalog_items = [
             {"id": "github", "binaries": ["gh", "rg", "diff", "patch"]},
