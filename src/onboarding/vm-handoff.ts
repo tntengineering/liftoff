@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
@@ -8,7 +7,7 @@ import {
   VM_HARNESS_CATALOG,
   type VmToolpackId,
 } from "./vm-capabilities.ts";
-import { resolveCrossPlatformSpawnSpec } from "./windows-compat.ts";
+import { execCrossPlatformSync } from "./windows-compat.ts";
 
 export interface VmHandoffSummary {
   generatedAt: string;
@@ -55,18 +54,14 @@ export interface BuildVmHandoffOptions {
 function tryLookupGcpProjectNumber(projectId: string): string | undefined {
   if (!projectId || projectId === "your-gcp-project-id") return undefined;
   try {
-    const spec = resolveCrossPlatformSpawnSpec("gcloud", [
-      "projects",
-      "describe",
-      projectId,
-      "--format=value(projectNumber)",
-    ]);
-    const out = execFileSync(spec.command, spec.args, {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5_000,
-      windowsVerbatimArguments: spec.windowsVerbatimArguments,
-    }).trim();
+    const out = execCrossPlatformSync(
+      "gcloud",
+      ["projects", "describe", projectId, "--format=value(projectNumber)"],
+      {
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 5_000,
+      },
+    ).trim();
     return /^\d+$/.test(out) ? out : undefined;
   } catch {
     return undefined;

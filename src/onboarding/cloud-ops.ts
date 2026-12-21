@@ -11,6 +11,7 @@ import {
 } from "../security/vault.ts";
 import { parseHumanSchedule } from "./schedule.ts";
 import {
+  execCrossPlatformSync,
   resolveCrossPlatformSpawnSpec,
   runPosixScriptCrossPlatform,
 } from "./windows-compat.ts";
@@ -38,12 +39,9 @@ export interface PreflightReport {
 
 function tryExec(cmd: string, args: string[], timeoutMs = 8_000): { ok: boolean; stdout: string; stderr: string } {
   try {
-    const spec = resolveCrossPlatformSpawnSpec(cmd, args);
-    const stdout = execFileSync(spec.command, spec.args, {
-      encoding: "utf8",
+    const stdout = execCrossPlatformSync(cmd, args, {
       stdio: ["ignore", "pipe", "pipe"],
       timeout: timeoutMs,
-      windowsVerbatimArguments: spec.windowsVerbatimArguments,
     });
     return { ok: true, stdout: stdout.trim(), stderr: "" };
   } catch (err) {

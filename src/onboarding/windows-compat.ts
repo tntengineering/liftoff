@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, type SpawnSyncOptions, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -57,6 +57,34 @@ export function resolveCrossPlatformSpawnSpec(
   }
 
   return { command, args: [...args] };
+}
+
+export function execCrossPlatformSync(
+  command: string,
+  args: readonly string[],
+  opts?: SpawnSyncOptions,
+): string {
+  const spec = resolveCrossPlatformSpawnSpec(command, args, {
+    env: opts?.env,
+  });
+  const res = spawnSync(spec.command, spec.args, {
+    ...opts,
+    encoding: "utf8",
+    windowsVerbatimArguments: spec.windowsVerbatimArguments,
+  });
+  if (res.error) {
+    throw res.error;
+  }
+  if (res.status !== 0) {
+    const err = new Error(
+      `Command "${command}" exited with status ${res.status}: ${String(res.stderr ?? "").trim()}`,
+    ) as Error & { stdout?: string; stderr?: string; status?: number | null };
+    err.stdout = String(res.stdout ?? "");
+    err.stderr = String(res.stderr ?? "");
+    err.status = res.status;
+    throw err;
+  }
+  return String(res.stdout ?? "");
 }
 
 function findWindowsCommandOnPath(command: string, env: NodeJS.ProcessEnv): string | undefined {

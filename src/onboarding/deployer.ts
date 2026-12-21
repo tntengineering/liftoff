@@ -29,8 +29,8 @@ import {
   type VmHandoffSummary,
 } from "./vm-handoff.ts";
 import {
+  execCrossPlatformSync,
   resolveCrossPlatformBash,
-  resolveCrossPlatformSpawnSpec,
 } from "./windows-compat.ts";
 
 export class BillingFailsafeBlockedError extends Error {
@@ -778,11 +778,9 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     }
     execFileSync(bashRt.bashBinary, plan.args, { cwd: opts.repoDir, stdio: "inherit" });
   } else {
-    const winSpec = resolveCrossPlatformSpawnSpec(plan.cmd, plan.args);
-    execFileSync(winSpec.command, winSpec.args, {
+    execCrossPlatformSync(plan.cmd, plan.args, {
       cwd: opts.repoDir,
       stdio: "inherit",
-      windowsVerbatimArguments: winSpec.windowsVerbatimArguments,
     });
   }
 
