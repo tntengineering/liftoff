@@ -3472,18 +3472,18 @@ try {
         transition: none;
       }
       .surfaces-intro {
-        padding: 56px 20px 36px;
+        padding: 64px 20px 44px;
         background: var(--surface);
         border-bottom: 1px solid var(--outline);
       }
       @media (min-width: 640px) {
         .surfaces-intro {
-          padding: 80px 48px 52px;
+          padding: 84px 48px 56px;
         }
       }
       @media (min-width: 1024px) {
         .surfaces-intro {
-          padding: 104px 64px 64px;
+          padding: 108px 64px 68px;
         }
       }
       #surfaces-heading {
@@ -3492,33 +3492,21 @@ try {
       .surfaces-ledger {
         display: grid;
         grid-template-columns: 1fr;
-        gap: 44px;
-        padding: 40px 0 48px;
         background: var(--surface);
-      }
-      @media (min-width: 640px) {
-        .surfaces-ledger {
-          gap: 68px;
-          padding: 56px 0 68px;
-        }
-      }
-      @media (min-width: 960px) {
-        .surfaces-ledger {
-          gap: 96px;
-          padding: 72px 0 96px;
-        }
       }
       .surf-split {
         display: grid;
         grid-template-columns: 1fr;
-        border-top: 1px solid var(--outline);
         border-bottom: 1px solid var(--outline);
         min-width: 0;
+      }
+      .surf-split:last-child {
+        border-bottom: none;
       }
       @media (min-width: 960px) {
         .surf-split {
           grid-template-columns: minmax(0, 4.7fr) minmax(0, 7.3fr);
-          min-height: 580px;
+          min-height: 640px;
         }
         .surf-split[data-layout="copy-left"] .surf-split-copy {
           border-right: 1px solid var(--outline);
@@ -3532,8 +3520,8 @@ try {
         }
       }
       .surf-split-copy {
-        background: var(--surface-cell);
-        padding: 52px 20px;
+        background: var(--surface);
+        padding: 56px 20px;
         display: flex;
         flex-direction: column;
         justify-content: center;
@@ -3543,13 +3531,13 @@ try {
       }
       @media (min-width: 640px) {
         .surf-split-copy {
-          padding: 76px 48px;
+          padding: 80px 48px;
           gap: 28px;
         }
       }
       @media (min-width: 960px) {
         .surf-split-copy {
-          padding: 116px 58px;
+          padding: 132px 64px;
           gap: 30px;
           border-bottom: none;
         }
@@ -3640,7 +3628,7 @@ try {
       .surf-iso-viewport {
         position: relative;
         flex: 1 1 auto;
-        padding: 38px 16px 40px;
+        padding: 48px 16px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -3654,12 +3642,12 @@ try {
       }
       @media (min-width: 640px) {
         .surf-iso-viewport {
-          padding: 54px 28px 58px;
+          padding: 68px 32px;
         }
       }
       @media (min-width: 960px) {
         .surf-iso-viewport {
-          padding: 68px 28px 72px;
+          padding: 96px 40px;
         }
       }
       .surf-iso-browser {
@@ -3698,17 +3686,45 @@ try {
 
       /* Authentic LiftOff Console Chrome + Sidebar + Main Workspace (matching src/server/views.ts) */
       .liftoff-ui-chrome {
+        position: relative;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 9px 14px;
+        padding: 9px 14px 11px;
         background: var(--surface-low);
         border-bottom: 1px solid var(--outline);
         font-family: var(--font-mono);
         font-size: 0.71rem;
         color: var(--ink-muted);
+      }
+      .liftoff-cycle-bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        background: transparent;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .liftoff-cycle-fill {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: var(--primary);
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+      @keyframes surf-cycle-progress {
+        from { transform: scaleX(0); }
+        to { transform: scaleX(1); }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        [data-motion="running"] .surf-split.is-cycling .liftoff-cycle-fill {
+          animation: surf-cycle-progress 2.2s linear 1 forwards;
+        }
       }
       .liftoff-ui-chrome-left {
         display: inline-flex;
@@ -4012,121 +4028,6 @@ try {
         font-weight: 600;
       }
 
-      /* Docked 3-Step Control Bar Below Isometric Browser (Zero Overlap) */
-      .surf-beat-list {
-        display: grid;
-        grid-template-columns: 1fr;
-        border-top: 1px solid var(--outline);
-        background: var(--outline);
-        gap: 1px;
-        min-width: 0;
-      }
-      @media (min-width: 680px) {
-        .surf-beat-list {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-      }
-      .surf-beat-row {
-        position: relative;
-        width: 100%;
-        min-height: 64px;
-        text-align: left;
-        appearance: none;
-        cursor: pointer;
-        border: none;
-        border-radius: 0;
-        background: var(--surface);
-        color: var(--ink);
-        padding: 16px 18px 18px;
-        display: grid;
-        grid-template-columns: 24px minmax(0, 1fr);
-        align-items: start;
-        gap: 10px;
-        min-width: 0;
-        transition: background-color 180ms var(--ease-gleasing);
-      }
-      .surf-beat-row:hover {
-        background: var(--surface-cell);
-      }
-      .surf-beat-row:focus-visible {
-        outline: 2px solid var(--primary);
-        outline-offset: -2px;
-      }
-      .surf-beat-row[aria-selected="true"] {
-        background: var(--surface-cell);
-      }
-      .surf-beat-num {
-        width: 22px;
-        height: 22px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border: 1px solid var(--outline);
-        background: var(--surface-low);
-        color: var(--ink-muted);
-        font-family: var(--font-mono);
-        font-size: 0.7rem;
-        font-weight: 700;
-        transition:
-          background-color 180ms var(--ease-gleasing),
-          color 180ms var(--ease-gleasing),
-          border-color 180ms var(--ease-gleasing);
-      }
-      .surf-beat-row[aria-selected="true"] .surf-beat-num {
-        background: var(--primary);
-        border-color: var(--primary);
-        color: var(--on-primary);
-      }
-      .surf-beat-content {
-        display: grid;
-        gap: 3px;
-        min-width: 0;
-      }
-      .surf-beat-meta {
-        font-size: 0.8rem;
-        font-weight: 600;
-        color: var(--ink);
-        line-height: 1.25;
-      }
-      .surf-beat-text {
-        font-size: 0.78rem;
-        line-height: 1.42;
-        color: var(--ink-muted);
-      }
-      .surf-beat-row[aria-selected="true"] .surf-beat-text {
-        color: var(--ink);
-      }
-      .surf-beat-progress {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        height: 2px;
-        background: transparent;
-        overflow: hidden;
-        pointer-events: none;
-      }
-      .surf-beat-progress-fill {
-        display: block;
-        width: 100%;
-        height: 100%;
-        background: var(--primary);
-        transform-origin: left center;
-        transform: scaleX(0);
-      }
-      @keyframes surf-beat-sweep {
-        from { transform: scaleX(0); }
-        to { transform: scaleX(1); }
-      }
-      @media (prefers-reduced-motion: no-preference) {
-        [data-motion="running"] .surf-split[data-stepping="1"] .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill {
-          animation: surf-beat-sweep 1.5s linear forwards;
-        }
-      }
-      .surf-split:not([data-stepping="1"]) .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill,
-      [data-motion="paused"] .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill {
-        transform: scaleX(1);
-      }
       .inline-doc-link {
         color: var(--accent-text);
         font-family: var(--font-mono);
@@ -8752,6 +8653,7 @@ https://&lt;your-cloud-host&gt;/mcp
                       <span class="liftoff-ui-url">agent.yourteam.com/actions</span>
                     </span>
                     <span>$0.00/mo VM &middot; $0 tokens</span>
+                    <span class="liftoff-cycle-bar" aria-hidden="true"><span class="liftoff-cycle-fill"></span></span>
                   </div>
 
                   <div class="liftoff-ui-shell">
@@ -8809,35 +8711,6 @@ https://&lt;your-cloud-host&gt;/mcp
                   </div>
                 </div>
               </div>
-
-              <div class="surf-beat-list" role="tablist" aria-label="Remote approval steps">
-                <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
-                  <span class="surf-beat-num">1</span>
-                  <span class="surf-beat-content">
-                    <span class="surf-beat-meta">Staged in /actions</span>
-                    <span class="surf-beat-text">Holds the $450/d budget write and pings your team.</span>
-                  </span>
-                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                </button>
-
-                <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
-                  <span class="surf-beat-num">2</span>
-                  <span class="surf-beat-content">
-                    <span class="surf-beat-meta">Approved remotely</span>
-                    <span class="surf-beat-text">@maya replies from chat to approve and teach a rule.</span>
-                  </span>
-                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                </button>
-
-                <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
-                  <span class="surf-beat-num">3</span>
-                  <span class="surf-beat-content">
-                    <span class="surf-beat-meta">Applied + learned</span>
-                    <span class="surf-beat-text">Executes the cap and saves Rule #15 to your Playbook.</span>
-                  </span>
-                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                </button>
-              </div>
             </div>
           </article>
 
@@ -8881,6 +8754,7 @@ https://&lt;your-cloud-host&gt;/mcp
                       <span class="liftoff-ui-url">agent.yourteam.com/team</span>
                     </span>
                     <span>HTTPS /mcp &middot; $0 viewer seats</span>
+                    <span class="liftoff-cycle-bar" aria-hidden="true"><span class="liftoff-cycle-fill"></span></span>
                   </div>
 
                   <div class="liftoff-ui-shell">
@@ -8944,35 +8818,6 @@ https://&lt;your-cloud-host&gt;/mcp
                   </div>
                 </div>
               </div>
-
-              <div class="surf-beat-list" role="tablist" aria-label="Shared Team Brain steps">
-                <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
-                  <span class="surf-beat-num">1</span>
-                  <span class="surf-beat-content">
-                    <span class="surf-beat-meta">Saved to /team</span>
-                    <span class="surf-beat-text">Morning cloud run updates your shared queue once.</span>
-                  </span>
-                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                </button>
-
-                <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
-                  <span class="surf-beat-num">2</span>
-                  <span class="surf-beat-content">
-                    <span class="surf-beat-meta">Queried from any AI</span>
-                    <span class="surf-beat-text">Ask claude.ai, ChatGPT, or Grok what needs attention.</span>
-                  </span>
-                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                </button>
-
-                <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
-                  <span class="surf-beat-num">3</span>
-                  <span class="surf-beat-content">
-                    <span class="surf-beat-meta">Answered in 11ms</span>
-                    <span class="surf-beat-text">Returns live owner decisions with zero API re-polling.</span>
-                  </span>
-                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                </button>
-              </div>
             </div>
           </article>
 
@@ -9016,6 +8861,7 @@ https://&lt;your-cloud-host&gt;/mcp
                       <span class="liftoff-ui-url">agent.yourteam.com/items?source=computer-use</span>
                     </span>
                     <span>Xvfb &middot; Read-Only Sandbox</span>
+                    <span class="liftoff-cycle-bar" aria-hidden="true"><span class="liftoff-cycle-fill"></span></span>
                   </div>
 
                   <div class="liftoff-ui-shell">
@@ -9094,35 +8940,6 @@ https://&lt;your-cloud-host&gt;/mcp
                     </div>
                   </div>
                 </div>
-              </div>
-
-              <div class="surf-beat-list" role="tablist" aria-label="Browser agent safety steps">
-                <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
-                  <span class="surf-beat-num">1</span>
-                  <span class="surf-beat-content">
-                    <span class="surf-beat-meta">Read table</span>
-                    <span class="surf-beat-text">Extracts #INV-9042 ($4,820) into /items.</span>
-                  </span>
-                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                </button>
-
-                <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
-                  <span class="surf-beat-num">2</span>
-                  <span class="surf-beat-content">
-                    <span class="surf-beat-meta">Hold form click</span>
-                    <span class="surf-beat-text">Blocks the $3,500 submit and stages act-409.</span>
-                  </span>
-                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                </button>
-
-                <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
-                  <span class="surf-beat-num">3</span>
-                  <span class="surf-beat-content">
-                    <span class="surf-beat-meta">Submit on approval</span>
-                    <span class="surf-beat-text">Completes the click only after remote approval.</span>
-                  </span>
-                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                </button>
               </div>
             </div>
           </article>
@@ -13477,119 +13294,86 @@ https://&lt;your-cloud-host&gt;/mcp
           }
         })();
 
-        // 7. Alternating Story Splits: One-Pass Entrance Sequence (< 5s, Zero Endless Loop) + Interactive Beat Selection
+        // 7. Alternating Story Splits: Self-Restarting Automatic Isometric UI State Cycle (while in view)
         (function initSurfaceStorySplits() {
           const splits = Array.from(document.querySelectorAll("#surfaces-section .surf-split"));
+          const BEAT_MS = 2200;
           const prefersReduced =
             rootEl.getAttribute("data-motion") === "paused" ||
             (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
           splits.forEach((splitEl) => {
-            const rows = Array.from(splitEl.querySelectorAll(".surf-beat-row"));
-            if (!rows.length) return;
-            let currentBeat = prefersReduced ? rows.length - 1 : 0;
-            let playedEntrance = prefersReduced;
-            let stepTimers = [];
+            let currentBeat = prefersReduced ? 2 : 0;
+            let cycleTimer = 0;
+            let isVisible = false;
+            const cycleFill = splitEl.querySelector(".liftoff-cycle-fill");
+            const scanBeam = splitEl.querySelector(".wt-cu-scan-beam");
 
-            function clearStepTimers() {
-              stepTimers.forEach((id) => window.clearTimeout(id));
-              stepTimers = [];
-              splitEl.setAttribute("data-stepping", "0");
-            }
-
-            function setBeat(idx, moveFocus) {
-              currentBeat = ((idx % rows.length) + rows.length) % rows.length;
+            function applyBeat(idx) {
+              currentBeat = ((idx % 3) + 3) % 3;
               splitEl.setAttribute("data-active-beat", String(currentBeat));
-              rows.forEach((r, rIdx) => {
-                const active = rIdx === currentBeat;
-                r.setAttribute("aria-selected", active ? "true" : "false");
-                const fill = r.querySelector(".surf-beat-progress-fill");
-                if (fill instanceof HTMLElement && active) {
-                  fill.style.animation = "none";
-                  void fill.offsetWidth;
-                  fill.style.animation = "";
-                }
-              });
-              if (moveFocus && rows[currentBeat] instanceof HTMLElement) {
-                rows[currentBeat].focus();
+              if (cycleFill instanceof HTMLElement) {
+                cycleFill.style.animation = "none";
+                void cycleFill.offsetWidth;
+                cycleFill.style.animation = "";
+              }
+              if (currentBeat === 0 && scanBeam instanceof HTMLElement) {
+                scanBeam.style.animation = "none";
+                void scanBeam.offsetWidth;
+                scanBeam.style.animation = "";
               }
             }
 
-            function playEntranceOnce() {
-              if (playedEntrance) return;
+            function stopCycle() {
+              if (cycleTimer) {
+                window.clearInterval(cycleTimer);
+                cycleTimer = 0;
+              }
+              splitEl.classList.remove("is-cycling");
+            }
+
+            function syncCycle() {
               const pausedNow =
                 rootEl.getAttribute("data-motion") === "paused" ||
                 (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-              if (pausedNow) {
-                playedEntrance = true;
-                setBeat(rows.length - 1, false);
+              if (!isVisible || pausedNow) {
+                stopCycle();
+                if (pausedNow) applyBeat(2);
                 return;
               }
-              playedEntrance = true;
-              splitEl.setAttribute("data-stepping", "1");
-              setBeat(0, false);
-              stepTimers.push(
-                window.setTimeout(() => {
-                  setBeat(1, false);
-                }, 1500),
-              );
-              stepTimers.push(
-                window.setTimeout(() => {
-                  setBeat(2, false);
-                }, 3000),
-              );
-              stepTimers.push(
-                window.setTimeout(() => {
-                  splitEl.setAttribute("data-stepping", "0");
-                }, 4500),
-              );
+              if (!cycleTimer) {
+                splitEl.classList.add("is-cycling");
+                applyBeat(currentBeat);
+                cycleTimer = window.setInterval(() => {
+                  if (rootEl.getAttribute("data-motion") === "paused") {
+                    stopCycle();
+                    return;
+                  }
+                  applyBeat(currentBeat + 1);
+                }, BEAT_MS);
+              }
             }
 
-            rows.forEach((row, rIdx) => {
-              row.addEventListener("click", () => {
-                clearStepTimers();
-                playedEntrance = true;
-                setBeat(rIdx, false);
-              });
-              row.addEventListener("pointerenter", () => {
-                clearStepTimers();
-                playedEntrance = true;
-                setBeat(rIdx, false);
-              });
-              row.addEventListener("keydown", (e) => {
-                if (e.key === "ArrowDown" || e.key === "ArrowRight") {
-                  e.preventDefault();
-                  clearStepTimers();
-                  playedEntrance = true;
-                  setBeat(rIdx + 1, true);
-                } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
-                  e.preventDefault();
-                  clearStepTimers();
-                  playedEntrance = true;
-                  setBeat(rIdx - 1, true);
-                }
-              });
-            });
+            applyBeat(currentBeat);
 
-            setBeat(currentBeat, false);
-
-            if ("IntersectionObserver" in window && !prefersReduced) {
+            if ("IntersectionObserver" in window) {
               const spIo = new IntersectionObserver(
                 (entries) => {
                   entries.forEach((entry) => {
+                    isVisible = entry.isIntersecting;
                     if (entry.isIntersecting) {
                       splitEl.classList.add("is-inview");
-                      playEntranceOnce();
-                      spIo.disconnect();
                     }
+                    syncCycle();
                   });
                 },
-                { rootMargin: "0px 0px -8% 0px", threshold: 0.16 },
+                { rootMargin: "0px 0px -6% 0px", threshold: 0.14 },
               );
               spIo.observe(splitEl);
             } else {
+              isVisible = true;
               splitEl.classList.add("is-inview");
-              playEntranceOnce();
+              syncCycle();
             }
           });
 

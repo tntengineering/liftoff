@@ -856,15 +856,16 @@ jobs:
                   const cpEl = el.querySelector(".surf-split-copy");
                   const cp = cpEl?.getBoundingClientRect();
                   const st = el.querySelector(".surf-split-stage")?.getBoundingClientRect();
-                  const vp = el.querySelector(".surf-iso-viewport")?.getBoundingClientRect();
+                  const vpEl = el.querySelector(".surf-iso-viewport");
+                  const vp = vpEl?.getBoundingClientRect();
                   const isoEl = el.querySelector(".surf-iso-browser");
                   const iso = isoEl?.getBoundingClientRect();
                   const railEl = el.querySelector(".liftoff-ui-rail");
                   const mainEl = el.querySelector(".liftoff-ui-main");
-                  const beatList = el.querySelector(".surf-beat-list")?.getBoundingClientRect();
                   const titleEl = el.querySelector(".surf-split-title");
                   const tagsEl = el.querySelector(".surf-route-tags");
                   const padTop = cpEl ? Number.parseFloat(getComputedStyle(cpEl).paddingTop || "0") : 0;
+                  const vpPadTop = vpEl ? Number.parseFloat(getComputedStyle(vpEl).paddingTop || "0") : 0;
                   const isoTf = isoEl ? getComputedStyle(isoEl).transform : "none";
                   const inView = el.classList.contains("is-inview");
                   const titleOpacity = titleEl ? Number.parseFloat(getComputedStyle(titleEl).opacity || "0") : 0;
@@ -885,18 +886,14 @@ jobs:
                         railEl.offsetTop + railEl.offsetHeight <= mainEl.offsetTop + 1)
                   );
                   const noStageOverlap = Boolean(
-                    cp &&
-                      iso &&
-                      beatList &&
-                      internalNonOverlapping &&
-                      !boxesOverlap(iso, cp) &&
-                      !boxesOverlap(iso, beatList)
+                    cp && iso && internalNonOverlapping && !boxesOverlap(iso, cp)
                   );
                   return cp && st && iso
                     ? {
                         fullBleed: Math.abs(r.left - mainRect.left) <= 2 && Math.abs(r.right - mainRect.right) <= 2,
                         h: Math.round(r.height),
                         padTop: Math.round(padTop),
+                        vpPadTop: Math.round(vpPadTop),
                         cpLeft: Math.round(cp.left),
                         stLeft: Math.round(st.left),
                         inView,
@@ -915,12 +912,9 @@ jobs:
                 const r1 = s1.getBoundingClientRect();
                 const r2 = s2.getBoundingClientRect();
                 const r3 = s3.getBoundingClientRect();
-                const gap12 = Math.round(r2.top - r1.bottom);
-                const gap23 = Math.round(r3.top - r2.bottom);
-                const beatBtns = Array.from(document.querySelectorAll("#surfaces-section .surf-beat-row"));
-                const minBeatH = beatBtns.length
-                  ? Math.min(...beatBtns.map((b) => Math.round(b.getBoundingClientRect().height)))
-                  : 0;
+                const seam12 = Math.abs(Math.round(r2.top - r1.bottom));
+                const seam23 = Math.abs(Math.round(r3.top - r2.bottom));
+                const beatBtns = Array.from(document.querySelectorAll("#surfaces-section .surf-beat-row, #surfaces-section .surf-beat-list"));
                 const browserWin = document.querySelector("#surf-split-computer .wt-cu-browser")?.getBoundingClientRect();
                 const gatePane = document.querySelector("#surf-split-computer .wt-cu-gate")?.getBoundingClientRect();
                 const scanBeam = document.querySelector("#surf-split-computer .wt-cu-scan-beam");
@@ -934,8 +928,9 @@ jobs:
                   Boolean(
                     g &&
                       g.fullBleed &&
-                      g.h >= 560 &&
-                      g.padTop >= 108 &&
+                      g.h >= 620 &&
+                      g.padTop >= 124 &&
+                      g.vpPadTop >= 88 &&
                       g.inView &&
                       g.titleOpacity >= 0.85 &&
                       g.tagsCount === 3 &&
@@ -949,13 +944,12 @@ jobs:
                     splitValid(g1) &&
                       splitValid(g2) &&
                       splitValid(g3) &&
-                      gap12 >= 88 &&
-                      gap23 >= 88 &&
+                      seam12 <= 2 &&
+                      seam23 <= 2 &&
                       g1.cpLeft < g1.stLeft &&
                       g2.stLeft < g2.cpLeft &&
                       g3.cpLeft < g3.stLeft &&
-                      beatBtns.length === 9 &&
-                      minBeatH >= 44 &&
+                      beatBtns.length === 0 &&
                       !hasSlopOrOld &&
                       browserWin &&
                       browserWin.width > 200 &&
@@ -967,10 +961,9 @@ jobs:
                   g1,
                   g2,
                   g3,
-                  gap12,
-                  gap23,
+                  seam12,
+                  seam23,
                   beatCount: beatBtns.length,
-                  minBeatH,
                   browserWinW: browserWin ? Math.round(browserWin.width) : 0,
                   gatePaneW: gatePane ? Math.round(gatePane.width) : 0,
                   hasSlopOrOld,
@@ -979,16 +972,11 @@ jobs:
               if (!surfacesAudit.ok) {
                 throw new Error(`Full-bleed spacious 3-split #surfaces-section audit failed: ${JSON.stringify(surfacesAudit)}`);
               }
-              await page.click('#surf-split-computer .surf-beat-row[data-beat="1"]');
-              if (
-                (await page.getAttribute("#surf-split-computer", "data-active-beat")) !== "1" ||
-                (await page.getAttribute('#surf-split-computer .surf-beat-row[data-beat="1"]', "aria-selected")) !== "true"
-              ) {
-                throw new Error("Clicking Beat 2 in #surf-split-computer did not spotlight step 1");
-              }
-              await page.click('#surf-split-chat .surf-beat-row[data-beat="2"]');
-              if ((await page.getAttribute('#surf-split-chat .surf-beat-row[data-beat="2"]', "aria-selected")) !== "true") {
-                throw new Error("Clicking Beat 3 in #surf-split-chat did not spotlight step 2");
+              const autoBeatBefore = await page.getAttribute("#surf-split-computer", "data-active-beat");
+              await page.waitForTimeout(2350);
+              const autoBeatAfter = await page.getAttribute("#surf-split-computer", "data-active-beat");
+              if (autoBeatBefore === autoBeatAfter) {
+                throw new Error(`Expected #surf-split-computer isometric UI to advance automatically on its own, stayed on beat=${autoBeatBefore}`);
               }
 
               // Verify Band 4 outgrow proof grid (4 cards contrasting scheduled chat sessions vs LiftOff)
