@@ -52,7 +52,7 @@ function createScriptedWizardDriver(script: {
     },
     async text(_message: string, opts?: { defaultValue?: string }): Promise<string> {
       const next = script.texts?.[txtIdx++];
-      return next !== undefined ? next : (opts?.defaultValue ?? "");
+      return next && next.trim() ? next.trim() : (opts?.defaultValue ?? "");
     },
     async confirm(_message: string, initialValue = true): Promise<boolean> {
       const next = script.confirms?.[confIdx++];
