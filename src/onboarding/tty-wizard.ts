@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { CURATED_BLUEPRINTS } from "./blueprints.ts";
-import { listGcpProjects } from "./cloud-ops.ts";
 import { STARTER_RECIPES } from "./recipes.ts";
 import {
   parseVmToolpacks,
@@ -337,8 +336,22 @@ function detectDefaultGcpProject(): string | undefined {
   } catch {
     // Ignore when gcloud is not installed
   }
-  const projects = listGcpProjects();
-  return projects[0]?.projectId;
+  try {
+    const firstListed = execCrossPlatformSync(
+      "gcloud",
+      ["projects", "list", "--limit=1", "--format=value(projectId)"],
+      {
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 3_500,
+      },
+    ).trim();
+    if (firstListed && firstListed !== "your-gcp-project-id") {
+      return firstListed;
+    }
+  } catch {
+    // Ignore when gcloud is not authenticated
+  }
+  return undefined;
 }
 
 function slugifyWizardName(raw: string): string {
