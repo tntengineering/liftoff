@@ -3461,7 +3461,7 @@ try {
       }
 
       /* Band 3: Full-Width Edge-to-Edge Alternating Story Sections
-         Purpose & Hierarchy (R-05 / R-14 / R-19 / R-22 / C-3): Each alternating split pairs staggered scroll-down copy entrance with a zero-overlap 3D isometric LiftOff console mockup (mirroring src/server/views.ts: brand-square sidebar, active route highlight, and live /actions, /team, and /items state transitions) above a docked 3-step control bar. */
+         Purpose & Hierarchy (R-05 / R-07 / R-14 / R-19 / R-31 / C-3): Each alternating split pairs staggered scroll-down copy entrance with a zero-overlap 3D isometric LiftOff console mockup (mirroring src/server/views.ts: brand-square sidebar, active route highlight, and auto-cycling /actions, /team, and /items state transitions) in one open matte #0E0E0E region without a center divider or competing background particles. */
       #surfaces-section,
       #surfaces-section.reveal-band {
         padding: 0;
@@ -3508,30 +3508,25 @@ try {
           grid-template-columns: minmax(0, 4.7fr) minmax(0, 7.3fr);
           min-height: 640px;
         }
-        .surf-split[data-layout="copy-left"] .surf-split-copy {
-          border-right: 1px solid var(--outline);
-        }
         .surf-split[data-layout="stage-left"] {
           grid-template-columns: minmax(0, 7.3fr) minmax(0, 4.7fr);
         }
         .surf-split[data-layout="stage-left"] .surf-split-stage {
           order: -1;
-          border-right: 1px solid var(--outline);
         }
       }
       .surf-split-copy {
         background: var(--surface);
-        padding: 56px 20px;
+        padding: 52px 20px 20px;
         display: flex;
         flex-direction: column;
         justify-content: center;
         gap: 24px;
         min-width: 0;
-        border-bottom: 1px solid var(--outline);
       }
       @media (min-width: 640px) {
         .surf-split-copy {
-          padding: 80px 48px;
+          padding: 68px 48px 28px;
           gap: 28px;
         }
       }
@@ -3539,7 +3534,6 @@ try {
         .surf-split-copy {
           padding: 132px 64px;
           gap: 30px;
-          border-bottom: none;
         }
       }
       .surf-split-copy-top {
@@ -3628,7 +3622,7 @@ try {
       .surf-iso-viewport {
         position: relative;
         flex: 1 1 auto;
-        padding: 48px 16px;
+        padding: 20px 16px 52px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -3638,7 +3632,7 @@ try {
       }
       @media (min-width: 640px) {
         .surf-iso-viewport {
-          padding: 68px 32px;
+          padding: 28px 32px 68px;
         }
       }
       @media (min-width: 960px) {
@@ -3742,7 +3736,7 @@ try {
       }
       @media (min-width: 860px) {
         .liftoff-ui-shell {
-          grid-template-columns: 104px minmax(0, 1fr);
+          grid-template-columns: 122px minmax(0, 1fr);
         }
       }
       .liftoff-ui-rail {
@@ -3760,7 +3754,7 @@ try {
         .liftoff-ui-rail {
           border-bottom: none;
           border-right: 1px solid var(--outline);
-          padding: 12px 8px;
+          padding: 12px 7px;
           flex-direction: column;
           align-items: stretch;
           justify-content: flex-start;
@@ -3798,10 +3792,10 @@ try {
         }
       }
       .liftoff-rail-item {
-        padding: 4px 7px;
+        padding: 4px 6px;
         border-radius: 2px;
         font-family: var(--font-mono);
-        font-size: 0.66rem;
+        font-size: 0.65rem;
         color: var(--ink-muted);
         white-space: nowrap;
       }

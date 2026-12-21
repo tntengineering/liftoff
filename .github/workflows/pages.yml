@@ -872,6 +872,16 @@ jobs:
                       stEl &&
                       getComputedStyle(cpEl).backgroundColor === getComputedStyle(stEl).backgroundColor
                   );
+                  const noMidBorder = Boolean(
+                    cpEl &&
+                      stEl &&
+                      Number.parseFloat(getComputedStyle(cpEl).borderRightWidth || "0") === 0 &&
+                      Number.parseFloat(getComputedStyle(stEl).borderRightWidth || "0") === 0 &&
+                      Number.parseFloat(getComputedStyle(cpEl).borderBottomWidth || "0") === 0
+                  );
+                  const railItemsUnclipped = Array.from(el.querySelectorAll(".liftoff-rail-item")).every(
+                    (it) => it instanceof HTMLElement && it.scrollWidth <= it.clientWidth + 1
+                  );
                   const isoTf = isoEl ? getComputedStyle(isoEl).transform : "none";
                   const inView = el.classList.contains("is-inview");
                   const titleOpacity = titleEl ? Number.parseFloat(getComputedStyle(titleEl).opacity || "0") : 0;
@@ -908,6 +918,8 @@ jobs:
                         activeNav,
                         is3dIso: isoTf.startsWith("matrix3d"),
                         sameDarkBg,
+                        noMidBorder,
+                        railItemsUnclipped,
                         isoContainedInViewport,
                         noStageOverlap,
                       }
@@ -944,6 +956,8 @@ jobs:
                       g.activeNav.length > 0 &&
                       g.is3dIso &&
                       g.sameDarkBg &&
+                      g.noMidBorder &&
+                      g.railItemsUnclipped &&
                       g.isoContainedInViewport &&
                       g.noStageOverlap
                   );
