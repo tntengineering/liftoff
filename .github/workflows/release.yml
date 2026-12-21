@@ -143,9 +143,6 @@ jobs:
           PUB_VER="$(node -p "require('./package.json').version")"
           echo "Publishing @tntgrowth/liftoff@${PUB_VER} to npm dist-tag '${DIST_TAG}' via OIDC..."
           npm publish --provenance --access public --tag "${DIST_TAG}"
-          if [[ "${DIST_TAG}" == "latest" && "${PUB_VER}" == *"-"* ]]; then
-            npm dist-tag add "@tntgrowth/liftoff@${PUB_VER}" beta || true
-          fi
 
       - name: Create GitHub Release on tag push
         if: startsWith(github.ref, 'refs/tags/v')

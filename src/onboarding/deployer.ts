@@ -81,8 +81,29 @@ function upsertEnvKeys(configPath: string, updates: Record<string, string>): voi
   let text = fs.existsSync(configPath) ? fs.readFileSync(configPath, "utf8") : "";
   for (const [k, v] of Object.entries(updates)) {
     const line = `${k}="${v}"`;
-    const re = new RegExp(`^#?\\s*${k}=.*$`, "m");
-    text = re.test(text) ? text.replace(re, line) : `${text.trimEnd()}\n${line}\n`;
+    const activeLineRe = new RegExp(`^\\s*${k}=`);
+    if (new RegExp(`^\\s*${k}=.*$`, "m").test(text)) {
+      let seen = false;
+      text = text
+        .split("\n")
+        .filter((rawLine) => {
+          if (activeLineRe.test(rawLine)) {
+            if (!seen) {
+              seen = true;
+              return true;
+            }
+            return false;
+          }
+          return true;
+        })
+        .map((rawLine) => (activeLineRe.test(rawLine) ? line : rawLine))
+        .join("\n");
+    } else {
+      const commentedRe = new RegExp(`^#\\s*${k}=.*$`, "m");
+      text = commentedRe.test(text)
+        ? text.replace(commentedRe, () => line)
+        : `${text.trimEnd()}\n${line}\n`;
+    }
   }
   fs.writeFileSync(configPath, text, "utf8");
 }
