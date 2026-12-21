@@ -819,7 +819,21 @@ jobs:
                 }
               }
 
-              // Band 3 Full-Width Edge-to-Edge Alternating Story Splits (#surfaces-section): scroll-reveal copy + zero-overlap 3D isometric LiftOff UI browsers
+              // Band 3 Full-Width Edge-to-Edge Alternating Story Splits (#surfaces-section): verify zero vertical jump during #surfaces-heading animation + scroll-reveal copy + zero-overlap 3D isometric LiftOff UI browsers
+              await page.locator("#surfaces-heading").scrollIntoViewIfNeeded();
+              const isoDocTopSamples = [];
+              for (let s = 0; s < 6; s++) {
+                const sampleY = await page.evaluate(() => {
+                  const el = document.querySelector("#surf-split-chat .surf-iso-browser");
+                  return el ? el.getBoundingClientRect().top + window.scrollY : 0;
+                });
+                isoDocTopSamples.push(sampleY);
+                await page.waitForTimeout(75);
+              }
+              const isoJumpPx = Math.max(...isoDocTopSamples) - Math.min(...isoDocTopSamples);
+              if (isoJumpPx > 1) {
+                throw new Error(`Expected zero vertical jump on #surf-split-chat .surf-iso-browser during #surfaces-heading animation, got ${isoJumpPx.toFixed(2)}px (${JSON.stringify(isoDocTopSamples)})`);
+              }
               await page.locator("#surf-split-chat").scrollIntoViewIfNeeded();
               await page.waitForTimeout(150);
               await page.locator("#surf-split-mcp").scrollIntoViewIfNeeded();

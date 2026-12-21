@@ -3462,9 +3462,14 @@ try {
 
       /* Band 3: Full-Width Edge-to-Edge Alternating Story Sections
          Purpose & Hierarchy (R-05 / R-14 / R-19 / R-22 / C-3): Each alternating split pairs staggered scroll-down copy entrance with a zero-overlap 3D isometric LiftOff console mockup (mirroring src/server/views.ts: brand-square sidebar, active route highlight, and live /actions, /team, and /items state transitions) above a docked 3-step control bar. */
-      #surfaces-section {
+      #surfaces-section,
+      #surfaces-section.reveal-band {
         padding: 0;
         background: var(--surface);
+        opacity: 1;
+        transform: none;
+        will-change: auto;
+        transition: none;
       }
       .surfaces-intro {
         padding: 56px 20px 36px;
@@ -11466,20 +11471,49 @@ https://&lt;your-cloud-host&gt;/mcp
           function runTelemetryLockOn(heading, masks) {
             if (reduced || heading.getAttribute("data-decoded") === "1") return;
             heading.setAttribute("data-decoded", "1");
+            const lockedHeadingH = heading.offsetHeight;
             const decodeEntries = [];
             masks.forEach((m) => {
               const wordEl = m.querySelector(".hw-word[data-decode='1']");
               if (!wordEl) return;
               const orig = wordEl.getAttribute("data-orig") || wordEl.textContent || "";
+              const lockedW = wordEl.getBoundingClientRect().width;
               const lineIdx = Number.parseInt(m.style.getPropertyValue("--hw-line") || "0", 10) || 0;
               const colIdx = Number.parseInt(m.style.getPropertyValue("--hw-col") || "0", 10) || 0;
               decodeEntries.push({
                 el: wordEl,
                 orig,
+                lockedW,
                 startMs: lineIdx * 84 + colIdx * 24 + 35,
               });
             });
             if (!decodeEntries.length) return;
+
+            if (lockedHeadingH > 0) {
+              heading.style.minHeight = `${lockedHeadingH}px`;
+            }
+            for (let i = 0; i < decodeEntries.length; i++) {
+              const d = decodeEntries[i];
+              if (d.lockedW > 0) {
+                d.el.style.width = `${d.lockedW.toFixed(2)}px`;
+                d.el.style.overflow = "hidden";
+                d.el.style.whiteSpace = "nowrap";
+                d.el.style.verticalAlign = "bottom";
+              }
+            }
+
+            function releaseDecodeLocks() {
+              heading.style.minHeight = "";
+              for (let i = 0; i < decodeEntries.length; i++) {
+                const el = decodeEntries[i].el;
+                el.textContent = decodeEntries[i].orig;
+                el.classList.remove("is-decoding");
+                el.style.width = "";
+                el.style.overflow = "";
+                el.style.whiteSpace = "";
+                el.style.verticalAlign = "";
+              }
+            }
 
             const t0 = performance.now();
             const durationMs = 310;
@@ -11521,10 +11555,7 @@ https://&lt;your-cloud-host&gt;/mcp
               if (anyActive && elapsed < maxEndMs + 40) {
                 window.requestAnimationFrame(tick);
               } else {
-                for (let i = 0; i < decodeEntries.length; i++) {
-                  decodeEntries[i].el.textContent = decodeEntries[i].orig;
-                  decodeEntries[i].el.classList.remove("is-decoding");
-                }
+                releaseDecodeLocks();
               }
             }
             window.requestAnimationFrame(tick);
