@@ -4265,15 +4265,15 @@ export async function executeLiftoffMcpTool(
         const target: "all" | "claude" | "codex" =
           rawTarget === "claude" || rawTarget === "codex" ? rawTarget : "all";
         const installed = installLiftoffPluginLocally({
-          homeDir: ctx.homeDir,
-          agentRepoDir: ctx.cwd ?? process.cwd(),
+          homeDir: ctx?.homeDir,
+          agentRepoDir: ctx?.cwd ?? process.cwd(),
           target,
         });
         return mcpTextResult({ status: "installed", ...installed });
       }
       if (action === "export") {
         const remoteUrl = typeof args.remote_url === "string" ? args.remote_url : "";
-        const baseCwd = ctx.cwd ?? process.cwd();
+        const baseCwd = ctx?.cwd ?? process.cwd();
         const outputDir =
           typeof args.output_dir === "string" && args.output_dir.trim()
             ? path.resolve(baseCwd, args.output_dir.trim())

@@ -310,7 +310,7 @@ export function verifyRepoPluginPackage(repoRoot?: string): RepoPluginVerificati
         }
         const secretHits = scanForLeakedSecrets(rawMd, relSkill);
         if (secretHits.length > 0) {
-          issues.push(`Leaked secret pattern detected in ${relSkill}: ${secretHits[0]!.detector}`);
+          issues.push(`Leaked secret pattern detected in ${relSkill}: ${secretHits[0]!.kind}`);
         }
       } catch (err) {
         issues.push(err instanceof Error ? err.message : String(err));
@@ -452,7 +452,7 @@ export function installLiftoffPluginLocally(
 
   // Also copy cloud-migrate into ~/.agents/skills so Codex CLI picks it up globally
   const migrateSrc = path.join(repoRoot, ".agents", "skills", "cloud-migrate", "SKILL.md");
-  const globalSkillPaths = [...globalSkills.installedPaths];
+  const globalSkillPaths = [...globalSkills.installedSkillDirs];
   if (fs.existsSync(migrateSrc) && (target === "codex" || target === "all")) {
     const migrateDest = path.join(homeDir, ".agents", "skills", "cloud-agent-migrate", "SKILL.md");
     fs.mkdirSync(path.dirname(migrateDest), { recursive: true });
@@ -648,7 +648,7 @@ export function exportRemoteDeskPlugin(
     const content = fs.readFileSync(path.join(pluginRootDir, digest.relativePath), "utf8");
     const findings = scanForLeakedSecrets(content, digest.relativePath);
     if (findings.length > 0) {
-      throw new Error(`Secret scan blocked plugin export (${digest.relativePath}: ${findings[0]!.detector})`);
+      throw new Error(`Secret scan blocked plugin export (${digest.relativePath}: ${findings[0]!.kind})`);
     }
   }
 
