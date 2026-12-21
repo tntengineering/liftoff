@@ -62,10 +62,18 @@ Resources:
         curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
         apt-get install -y --no-install-recommends nodejs
         rm -rf /opt/liftoff
-        git clone --depth 1 https://github.com/tntengineering/liftoff.git /opt/liftoff
+        mkdir -p /opt/liftoff
+        if npm pack @tntgrowth/liftoff@latest --pack-destination /tmp --quiet; then
+          tar -xzf /tmp/tntgrowth-liftoff-*.tgz --strip-components=1 -C /opt/liftoff
+          rm -f /tmp/tntgrowth-liftoff-*.tgz
+        else
+          git clone --depth 1 https://github.com/tntengineering/liftoff.git /opt/liftoff
+        fi
         cd /opt/liftoff
-        npm ci
-        npm run build
+        if [ ! -f dist/cli.js ]; then
+          npm ci
+          npm run build
+        fi
         cp -n agent.config.env.example agent.config.env
         cat >> agent.config.env <<'EOF_CFG'
         DEPLOY_TARGET="aws"

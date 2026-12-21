@@ -765,6 +765,7 @@ fn main() {
             let mut no_sources = false;
             let mut no_alerts = false;
             let mut allow_paid = false;
+            let mut connect_sub = false;
             let mut dry_run = false;
             let mut i = 1;
             while i < args.len() {
@@ -816,6 +817,16 @@ fn main() {
                         allow_paid = true;
                         i += 1;
                     }
+                    "--strict-free" => {
+                        i += 1;
+                    }
+                    "--connect-subscription" => {
+                        connect_sub = true;
+                        i += 1;
+                    }
+                    "--token" if i + 1 < args.len() => {
+                        i += 2;
+                    }
                     "--dry-run" => {
                         dry_run = true;
                         i += 1;
@@ -853,8 +864,9 @@ fn main() {
             let status = if dry_run { "dry_run" } else { "ready" };
             let always_flag = always_on || sched_flag.eq_ignore_ascii_case("always-on");
             let alerts_off = no_alerts || alerts_flag.eq_ignore_ascii_case("none");
+            let connect_sub_planned = connect_sub && model_flag.is_empty();
             println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"{status}\",\n  \"cloud\": \"{normalized}\",\n  \"monthlyUsd\": {usd:.2},\n  \"tier\": \"{summary}\",\n  \"cli\": \"{}\",\n  \"model\": \"{}\",\n  \"tools\": \"{}\",\n  \"alwaysOn\": {always_flag},\n  \"noSources\": {no_sources},\n  \"noAlerts\": {alerts_off}\n}}",
+                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"{status}\",\n  \"cloud\": \"{normalized}\",\n  \"monthlyUsd\": {usd:.2},\n  \"tier\": \"{summary}\",\n  \"cli\": \"{}\",\n  \"model\": \"{}\",\n  \"tools\": \"{}\",\n  \"alwaysOn\": {always_flag},\n  \"noSources\": {no_sources},\n  \"noAlerts\": {alerts_off},\n  \"connectSubscriptionPlanned\": {connect_sub_planned}\n}}",
                 json_escape(&cli_flag),
                 json_escape(&model_flag),
                 json_escape(&tools_flag)

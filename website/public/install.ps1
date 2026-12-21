@@ -46,7 +46,7 @@ if (-not $hasGitBash -and (Get-Command winget -ErrorAction SilentlyContinue)) {
 }
 
 Write-Host "==> Registering LiftOff MCP across Claude Desktop, Claude Code, Codex & Gemini..." -ForegroundColor Cyan
-npx.cmd --yes @tntgrowth/liftoff install-mcp
+npx.cmd --yes @tntgrowth/liftoff@latest install-mcp
 
 Write-Host ""
-Write-Host "LiftOff is ready on Windows! Run 'npx @tntgrowth/liftoff setup' or ask Claude Code / Codex Desktop to launch your cloud VM." -ForegroundColor Green
+Write-Host "LiftOff is ready on Windows! Run 'npx @tntgrowth/liftoff@latest' for the interactive wizard, 'npx @tntgrowth/liftoff@latest setup' for the browser studio, or ask Claude Code / Codex Desktop to launch your cloud VM." -ForegroundColor Green

@@ -34,12 +34,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p website/src/assets website/public/assets
+          mkdir -p website/src/assets website/public/assets website/public/deploy
           cp docs/assets/*.svg website/src/assets/
           cp docs/assets/*.svg website/public/assets/
           cp llms.txt website/public/llms.txt
           cp llms-full.txt website/public/llms-full.txt
           cp install.sh website/public/install.sh
+          cp deploy/aws-lightsail.cfn.yaml website/public/deploy/aws-lightsail.cfn.yaml
+          cp deploy/azuredeploy.json website/public/deploy/azuredeploy.json
           cd website
           npm install --no-audit --no-fund
           npm run build

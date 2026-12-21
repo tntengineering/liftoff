@@ -1770,10 +1770,15 @@ func main() {
 		noAlerts := fs.Bool("no-alerts", false, "Disable outbound alerts")
 		alertsFlag := fs.String("alerts", "", "Alert destination")
 		allowPaid := fs.Bool("allow-paid", false, "Confirm paid cloud tier")
+		strictFree := fs.Bool("strict-free", false, "Hard-block paid cloud tiers")
+		connectSub := fs.Bool("connect-subscription", false, "Chain subscription sign-in after deploy")
+		tokenFlag := fs.String("token", "", "Optional OAuth token")
 		dryRun := fs.Bool("dry-run", false, "Dry run")
 		_ = fs.Parse(os.Args[2:])
 		_ = regionFlag
 		_ = projectDeployFlag
+		_ = strictFree
+		_ = tokenFlag
 		target := strings.ToLower(strings.TrimSpace(*cloud))
 		if *cloudLong != "" {
 			target = strings.ToLower(strings.TrimSpace(*cloudLong))
@@ -1824,6 +1829,7 @@ func main() {
 			"alwaysOn":   *alwaysOn || *noSchedule || strings.EqualFold(*schedFlag, "always-on"),
 			"noSources":  *noSources,
 			"noAlerts":   *noAlerts || strings.EqualFold(*alertsFlag, "none"),
+			"connectSubscriptionPlanned": *connectSub && mod == "",
 		}
 		enc, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(enc))

@@ -163,11 +163,14 @@ export function buildZeroTerminalLaunchBundle(opts?: {
     ? `https://codespaces.new/${ghSlug}?quickstart=1`
     : `https://github.com/codespaces/new?repo=${encodeURIComponent(repoUrl)}&quickstart=1`;
 
-  const rawRepoBase = `https://raw.githubusercontent.com/${ghSlug}/main`;
+  const templateBase =
+    ghSlug.toLowerCase() === "tntengineering/liftoff"
+      ? "https://tntengineering.github.io/liftoff"
+      : `https://raw.githubusercontent.com/${ghSlug}/main`;
   const cloudRunDeployUrl = `https://deploy.cloud.run/?git_repo=${encodeURIComponent(repoUrl)}`;
   const cloudflareDeployUrl = `https://deploy.workers.cloudflare.com/?url=${encodeURIComponent(repoUrl)}`;
-  const awsCfnUrl = `https://console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=liftoff-agent&templateURL=${encodeURIComponent(`${rawRepoBase}/deploy/aws-lightsail.cfn.yaml`)}`;
-  const azureArmUrl = `https://portal.azure.com/#create/Microsoft.Template/uri/${encodeURIComponent(`${rawRepoBase}/deploy/azuredeploy.json`)}`;
+  const awsCfnUrl = `https://console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=liftoff-agent&templateURL=${encodeURIComponent(`${templateBase}/deploy/aws-lightsail.cfn.yaml`)}`;
+  const azureArmUrl = `https://portal.azure.com/#create/Microsoft.Template/uri/${encodeURIComponent(`${templateBase}/deploy/azuredeploy.json`)}`;
   const digitalOceanAppUrl = `https://cloud.digitalocean.com/apps/new?repo=${encodeURIComponent(`${repoUrl}/tree/main`)}`;
   const flyLaunchUrl = `https://fly.io/launch?repo=${encodeURIComponent(repoUrl)}`;
   const renderDeployUrl = `https://render.com/deploy?repo=${encodeURIComponent(repoUrl)}`;

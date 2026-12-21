@@ -31,7 +31,7 @@ go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff boots
 cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"
 
 # Universal shell installer (auto-detects Node, Python, Go, or Rust)
-curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"
+curl -fsSL https://tntengineering.github.io/liftoff/install.sh | bash -s -- "My Cloud Agent"
 ```
 
 ## Plain-English commands

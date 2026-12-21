@@ -1,0 +1,220 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "vmName": {
+      "type": "string",
+      "defaultValue": "liftoff-agent",
+      "metadata": {
+        "description": "Name of the Ubuntu 24.04 LTS virtual machine."
+      }
+    },
+    "vmSize": {
+      "type": "string",
+      "defaultValue": "Standard_B1s",
+      "allowedValues": [
+        "Standard_B1s",
+        "Standard_B1ms",
+        "Standard_B2s"
+      ],
+      "metadata": {
+        "description": "VM SKU (Standard_B1s is eligible for the 12-month $0.00/mo Azure free tier)."
+      }
+    },
+    "adminUsername": {
+      "type": "string",
+      "defaultValue": "azureuser",
+      "metadata": {
+        "description": "SSH admin username (password authentication is disabled)."
+      }
+    },
+    "sshPublicKey": {
+      "type": "string",
+      "metadata": {
+        "description": "SSH Ed25519 or RSA public key for adminUsername."
+      }
+    },
+    "uiAuthToken": {
+      "type": "securestring",
+      "minLength": 24,
+      "metadata": {
+        "description": "Bearer token protecting /mcp, /openapi.json, and the shared web console."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Azure region for all resources."
+      }
+    }
+  },
+  "variables": {
+    "nsgName": "[concat(parameters('vmName'), '-nsg')]",
+    "vnetName": "[concat(parameters('vmName'), '-vnet')]",
+    "pipName": "[concat(parameters('vmName'), '-ip')]",
+    "nicName": "[concat(parameters('vmName'), '-nic')]",
+    "cloudInitScript": "[concat('#!/usr/bin/env bash\nset -euo pipefail\niptables -C OUTPUT -d 169.254.169.254/32 -m owner ! --uid-owner 0 -j REJECT 2>/dev/null || iptables -I OUTPUT 1 -d 169.254.169.254/32 -m owner ! --uid-owner 0 -j REJECT\nuseradd -m -u 10001 -s /bin/bash agent || true\ninstall -d -m 0700 -o agent -g agent /run/liftoff\nprintf \"UI_AUTH_TOKEN=\\\"%s\\\"\\n\" ', singleQuote(parameters('uiAuthToken')), ' > /run/liftoff/.secrets.env\nchown agent:agent /run/liftoff/.secrets.env\nchmod 0600 /run/liftoff/.secrets.env\napt-get update && apt-get install -y --no-install-recommends ca-certificates curl git gnupg\ncurl -fsSL https://deb.nodesource.com/setup_24.x | bash -\napt-get install -y --no-install-recommends nodejs\nmkdir -p /opt/liftoff\nif npm pack @tntgrowth/liftoff@latest --pack-destination /tmp --quiet; then tar -xzf /tmp/tntgrowth-liftoff-*.tgz --strip-components=1 -C /opt/liftoff && rm -f /tmp/tntgrowth-liftoff-*.tgz; else git clone --depth 1 https://github.com/tntengineering/liftoff.git /opt/liftoff; fi\ncd /opt/liftoff && if [ ! -f dist/cli.js ]; then npm ci && npm run build; fi\ncp -n agent.config.env.example agent.config.env\nprintf \"DEPLOY_TARGET=\\\"azure\\\"\\nUI_ENABLED=\\\"true\\\"\\nUI_AUTH_MODE=\\\"token\\\"\\nALLOW_API_KEY_BILLING=\\\"false\\\"\\nAUTOPILOT_MODE=\\\"true\\\"\\nAUTOPILOT_STREAMABLE_HTTP_MCP=\\\"true\\\"\\n\" >> agent.config.env\ninstall -d -m 0750 -o agent -g agent /var/lib/liftoff /opt/liftoff/agent/workspace\nchown -R root:root /opt/liftoff && chmod -R go-w /opt/liftoff && chown -R agent:agent /opt/liftoff/agent/workspace\ncat > /etc/systemd/system/liftoff-daemon.service <<EOF\n[Unit]\nDescription=LiftOff Shared Cloud Agent & MCP Daemon\nAfter=network-online.target\n[Service]\nType=simple\nUser=agent\nGroup=agent\nWorkingDirectory=/opt/liftoff\nEnvironment=NODE_ENV=production\nEnvironment=PORT=8080\nEnvironment=AGENT_DATA_DIR=/var/lib/liftoff\nEnvironmentFile=/opt/liftoff/agent.config.env\nEnvironmentFile=/run/liftoff/.secrets.env\nExecStart=/usr/bin/node /opt/liftoff/dist/cli.js daemon\nRestart=on-failure\nNoNewPrivileges=true\n[Install]\nWantedBy=multi-user.target\nEOF\nsystemctl daemon-reload && systemctl enable --now liftoff-daemon.service\n')]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('nsgName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "AllowSSH",
+            "properties": {
+              "priority": 1000,
+              "protocol": "Tcp",
+              "access": "Allow",
+              "direction": "Inbound",
+              "sourceAddressPrefix": "*",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRange": "22"
+            }
+          },
+          {
+            "name": "AllowLiftoffConsoleAndMcp",
+            "properties": {
+              "priority": 1010,
+              "protocol": "Tcp",
+              "access": "Allow",
+              "direction": "Inbound",
+              "sourceAddressPrefix": "*",
+              "sourcePortRange": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRange": "8080"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('pipName')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Standard"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static"
+      }
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('vnetName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.24.0.0/16"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "default",
+            "properties": {
+              "addressPrefix": "10.24.0.0/24",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgName'))]"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('nicName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('pipName'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('vnetName'))]"
+      ],
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAllocationMethod": "Dynamic",
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('pipName'))]"
+              },
+              "subnet": {
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('vnetName'), 'default')]"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-09-01",
+      "name": "[parameters('vmName')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]"
+      ],
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('vmSize')]"
+        },
+        "osProfile": {
+          "computerName": "[parameters('vmName')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "customData": "[base64(variables('cloudInitScript'))]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": true,
+            "ssh": {
+              "publicKeys": [
+                {
+                  "path": "[concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys')]",
+                  "keyData": "[parameters('sshPublicKey')]"
+                }
+              ]
+            }
+          }
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "ubuntu-24_04-lts",
+            "sku": "server",
+            "version": "latest"
+          },
+          "osDisk": {
+            "createOption": "FromImage",
+            "managedDisk": {
+              "storageAccountType": "StandardSSD_LRS"
+            }
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('nicName'))]"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "publicIpAddress": {
+      "type": "string",
+      "value": "[reference(variables('pipName')).ipAddress]"
+    },
+    "remoteMcpEndpoint": {
+      "type": "string",
+      "value": "[concat('http://', reference(variables('pipName')).ipAddress, ':8080/mcp')]"
+    }
+  }
+}

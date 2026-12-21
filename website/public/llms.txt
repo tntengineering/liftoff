@@ -42,12 +42,14 @@
 ## Bootstrap Commands
 
 ```bash
+# Interactive terminal launcher (zero dependencies):
+npx --yes @tntgrowth/liftoff@latest
+
 # Node.js (npm):
 npx --yes @tntgrowth/liftoff@latest init "My Cloud Agent"
 
-# Standalone always-on VM (Claude subscription or OpenCode + open-weight model + GitHub CLI toolpack):
-npx --yes @tntgrowth/liftoff@latest deploy -c gcp --project <gcp-project-id> --harness claude --tools github,devtools --always-on --no-sources --no-alerts
-npx --yes @tntgrowth/liftoff@latest connect-subscription --cli claude
+# Standalone always-on VM in 1 command (Claude subscription or OpenCode + open-weight model + GitHub CLI toolpack):
+npx --yes @tntgrowth/liftoff@latest deploy -c gcp --project <gcp-project-id> --harness claude --tools github,devtools --always-on --no-sources --no-alerts --connect-subscription
 npx --yes @tntgrowth/liftoff@latest handoff --repo owner/repo
 
 # Import a hosted multi-agent desk blueprint ($0.00/mo shared VM):
@@ -66,5 +68,5 @@ go install github.com/tntengineering/liftoff/cmd/liftoff@latest
 cargo install --git https://github.com/tntengineering/liftoff
 
 # Shell installer:
-curl -fsSL https://raw.githubusercontent.com/tntengineering/liftoff/main/install.sh | bash -s -- "My Cloud Agent"
+curl -fsSL https://tntengineering.github.io/liftoff/install.sh | bash -s -- "My Cloud Agent"
 ```

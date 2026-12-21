@@ -2290,6 +2290,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("--no-alerts", action="store_true")
         parser.add_argument("--alerts", default="")
         parser.add_argument("--allow-paid", action="store_true")
+        parser.add_argument("--strict-free", action="store_true")
+        parser.add_argument("--connect-subscription", action="store_true")
+        parser.add_argument("--token", default="")
         parser.add_argument("--dry-run", action="store_true")
         ns = parser.parse_args(args[1:])
         resolved_tools = normalize_toolpacks_py(ns.tools)
@@ -2321,6 +2324,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "alwaysOn": bool(ns.always_on or ns.no_schedule or ns.schedule.lower() == "always-on"),
                     "noSources": bool(ns.no_sources),
                     "noAlerts": bool(ns.no_alerts or ns.alerts.lower() == "none"),
+                    "connectSubscriptionPlanned": bool(ns.connect_subscription and not ns.model),
                 },
                 indent=2,
             )

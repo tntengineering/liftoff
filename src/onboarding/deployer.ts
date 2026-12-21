@@ -14,6 +14,7 @@ import {
   MissingPrerequisiteGuidedError,
   type SetupTargetId,
 } from "./auto-setup.ts";
+import { connectCloudSubscriptionCrossPlatform } from "./cloud-ops.ts";
 import { resolveOpenModelSpec, upsertAgentOpenModelConfig } from "./open-models.ts";
 import { parseHumanSchedule } from "./schedule.ts";
 import {
@@ -553,6 +554,8 @@ export interface UnifiedDeployOptions {
   storageOnly?: boolean;
   allowPaid?: boolean;
   strictFree?: boolean;
+  connectSubscription?: boolean;
+  oauthToken?: string;
   dryRun?: boolean;
 }
 
@@ -568,6 +571,14 @@ export interface UnifiedDeployResult {
   scheduleConfigured?: string;
   noSources?: boolean;
   noAlerts?: boolean;
+  connectSubscriptionPlanned?: boolean;
+  subscriptionAuth?: {
+    connected: boolean;
+    provider: string;
+    target: string;
+    secretName?: string;
+    message: string;
+  };
   failsafe: FreeTierFailsafeEvaluation;
   handoff: VmHandoffSummary;
   savedHandoffPaths?: { jsonPath: string; markdownPath: string };
@@ -816,11 +827,17 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     handoffDraft.projectId = opts.project.trim();
   }
 
+  const effectiveSubCli = configuredAgent?.cli ?? existing.AGENT_CLI ?? "claude";
+  const shouldChainSubAuth = Boolean(opts.connectSubscription && !openModelId);
+  const displayCommand = shouldChainSubAuth
+    ? `${plan.display} && liftoff connect-subscription --cli ${effectiveSubCli}`
+    : plan.display;
+
   if (opts.dryRun) {
     return {
       status: "dry_run",
       cloud,
-      command: plan.display,
+      command: displayCommand,
       cliConfigured: configuredAgent?.cli,
       openModelInstalled: openModelId,
       toolpacksConfigured: configuredAgent?.toolpacks,
@@ -828,6 +845,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       scheduleConfigured: configuredAgent?.schedule,
       noSources: configuredAgent?.noSources,
       noAlerts: Boolean(opts.noAlerts || opts.alerts?.trim().toLowerCase() === "none"),
+      ...(shouldChainSubAuth ? { connectSubscriptionPlanned: true } : {}),
       failsafe,
       handoff: handoffDraft,
     };
@@ -887,6 +905,14 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     });
   }
 
+  const subscriptionAuth = shouldChainSubAuth
+    ? connectCloudSubscriptionCrossPlatform({
+        repoDir: opts.repoDir,
+        cli: effectiveSubCli,
+        oauthToken: opts.oauthToken,
+      })
+    : undefined;
+
   const finalHandoff = buildVmHandoffSummary({
     repoDir: opts.repoDir,
     cloudOverride: cloud,
@@ -902,13 +928,15 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   return {
     status: "deployed",
     cloud,
-    command: plan.display,
+    command: displayCommand,
     cliConfigured: configuredAgent?.cli,
     openModelInstalled: openModelId,
     toolpacksConfigured: configuredAgent?.toolpacks,
     scheduleConfigured: configuredAgent?.schedule,
     noSources: configuredAgent?.noSources,
     noAlerts: Boolean(opts.noAlerts || opts.alerts?.trim().toLowerCase() === "none"),
+    ...(shouldChainSubAuth ? { connectSubscriptionPlanned: true } : {}),
+    ...(subscriptionAuth ? { subscriptionAuth } : {}),
     failsafe,
     handoff: finalHandoff,
     savedHandoffPaths,

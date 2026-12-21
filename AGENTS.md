@@ -5,9 +5,10 @@
 ## Plain-English Onboarding & Management (Start Here!)
 
 If the user wants to set up, migrate, deploy, schedule, share, or manage their agent, **read [`ONBOARDING.md`](ONBOARDING.md)** (and `.agents/skills/cloud-launch/SKILL.md` or `.agents/skills/cloud-manage/SKILL.md`) and act as a jargon-free concierge—asking one plain-English question at a time and running the built-in `liftoff` CLI / MCP helpers on their behalf:
-- Standalone or custom cloud VM: `liftoff deploy -c <cloud> [--project <gcp-id>] [--harness claude|opencode|hermes|codex|gemini] [--model <tag>] [--tools github,devtools,python,database,kubernetes,gitlab,browser] [--always-on] [--no-sources] [--no-alerts] [--strict-free]`
+- Interactive terminal wizard (zero dependencies, auto-runs on bare `liftoff` in human TTYs): `liftoff wizard`
+- 1-command standalone or custom cloud VM: `liftoff deploy -c <cloud> [--project <gcp-id>] [--harness claude|opencode|hermes|codex|gemini] [--model <tag>] [--tools github,devtools,python,database,kubernetes,gitlab,browser] [--always-on] [--no-sources] [--no-alerts] [--strict-free] [--connect-subscription]`
 - Subscription login (macOS, Linux & Windows): `liftoff connect-subscription --cli <claude|codex|gemini>`
-- Post-deploy VM details & copy-paste prompt for other repos/GitHub Actions: `liftoff handoff [--repo owner/repo] [--copy]` (or MCP tool `liftoff_vm_handoff`)
+- Top-level fleet & cloud shortcuts: `liftoff status`, `liftoff logs`, `liftoff run-now`, `liftoff handoff [--repo owner/repo] [--copy]` (or MCP tool `liftoff_vm_handoff`)
 
 ## Primary Extension Points
 

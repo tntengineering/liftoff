@@ -232,6 +232,15 @@ import {
   SkillSecurityBlockedError,
 } from "./onboarding/skills.ts";
 import { parseHumanSchedule, shouldRunScheduledTick } from "./onboarding/schedule.ts";
+import {
+  collectInteractiveWizardAnswers,
+  createTerminalPromptDriver,
+  formatHumanBootstrapCard,
+  formatUnknownCommandMessage,
+  normalizeCliInvocation,
+  shouldLaunchInteractiveWizard,
+  WizardCancelledError,
+} from "./onboarding/tty-wizard.ts";
 import { remixSharedViewWithAi, type ViewRemixRequest } from "./server/multiplayer.ts";
 import { startUiServer } from "./server/serve.ts";
 import {
@@ -275,9 +284,10 @@ Usage:
   liftoff <command> [options]
 
 Easy Onboarding & Day-2 Commands:
+  wizard                Interactive arrow-key launcher (auto-runs when typing \`liftoff\` in a terminal; aliases: tui, interactive, launch)
   deploy -c <cloud>     Unified multi-cloud deploy (gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker)
                         Starts on $0.00/mo free infra; pauses & alerts before any paid host unless --allow-paid is passed.
-                        Pass --model <tag> (e.g. glm4:9b, qwen2.5-coder:7b), --harness <cli>, --tools <packs>, --always-on, --no-sources, --no-alerts.
+                        Pass --model <tag> (e.g. glm4:9b, qwen2.5-coder:7b), --harness <cli>, --tools <packs>, --always-on, --no-sources, --no-alerts, --connect-subscription.
   set-agent <cli|model> Configure primary AI harness/CLI, open-weight VM model, --tools <packs>, schedule (--always-on), --no-sources, --no-alerts
   toolpacks             List modular VM workstation toolpacks (github, gitlab, devtools, python, database, kubernetes, browser) & harnesses
   handoff               Print formatted VM Handoff Summary Card + pre-filled Copy-Paste Prompt (--prompt-only, --copy, --repo owner/repo, --json)
@@ -1125,6 +1135,8 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
       "storage-only": { type: "boolean", default: false },
       "allow-paid": { type: "boolean", default: false },
       "strict-free": { type: "boolean", default: false },
+      "connect-subscription": { type: "boolean", default: false },
+      token: { type: "string" },
       "dry-run": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -1159,6 +1171,8 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
         "      --storage-only    Configure R2/bucket state only (for -c cloudflare)",
         "      --allow-paid      Confirm and approve leaving the $0.00/mo free tier",
         "      --strict-free     Hard-block any deployment above $0.00/mo",
+        "      --connect-subscription  Chain cross-platform browser/token subscription sign-in immediately after deploy",
+        "      --token <oauth>   Optional OAuth token to upload during --connect-subscription",
         "      --dry-run         Validate Free-Tier Failsafe & print commands without provisioning",
         "      --json            Emit structured JSON result",
       ].join("\n"),
@@ -1190,6 +1204,8 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
       storageOnly: values["storage-only"],
       allowPaid: values["allow-paid"],
       strictFree: values["strict-free"],
+      connectSubscription: values["connect-subscription"],
+      oauthToken: values.token,
       dryRun: values["dry-run"],
     });
     if (values.json) {
@@ -1207,6 +1223,9 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
         console.log(`VM workstation toolpacks: ${res.toolpacksConfigured.join(", ")}`);
       }
       console.log(`Provisioner: ${res.command}`);
+      if (res.subscriptionAuth) {
+        console.log(res.subscriptionAuth.message);
+      }
       console.log(`\n${res.handoff.formattedCard}`);
       if (res.savedHandoffPaths) {
         console.log(`Saved handoff card: ${res.savedHandoffPaths.markdownPath}`);
@@ -2311,6 +2330,138 @@ async function handleSandboxCli(rawArgs: string[]): Promise<void> {
   );
 }
 
+async function runInteractiveCliLauncher(): Promise<void> {
+  console.log("\n┌  LiftOff Interactive Launcher (zero dependencies)\n│");
+  try {
+    const driver = createTerminalPromptDriver();
+    const plan = await collectInteractiveWizardAnswers({ driver });
+    console.log("◆  Summary:");
+    for (const line of plan.summaryLines) {
+      console.log(`│  ${line}`);
+    }
+    console.log(`│  CLI equivalent: ${plan.cliEquivalent}`);
+    console.log("└\n");
+
+    const { answers } = plan;
+    if (answers.goal === "fleet-status") {
+      const dirs = discoverFleetDirectories({ cwd: process.cwd(), includeCwd: true });
+      const report = estimateFleetInfraCost(dirs.length > 0 ? dirs : [process.cwd()], { probeLive: false });
+      console.log(formatFleetCostText(report));
+      return;
+    }
+
+    if (answers.goal === "browser-studio") {
+      if (!fs.existsSync(path.join(answers.projectDir, "agent.config.env"))) {
+        scaffoldAgentProject(answers.projectDir);
+      }
+      const config = loadConfig({
+        AGENT_REPO_DIR: answers.projectDir,
+        STORAGE_BACKEND: "local",
+        UI_ENABLED: "true",
+        UI_AUTH_MODE: "auto",
+        UI_LOCAL_DEV_EMAIL: "setup@localhost",
+        UI_ADMIN_EMAILS: "setup@localhost",
+      });
+      const running = await startUiServer({
+        config,
+        host: "127.0.0.1",
+        enableLocalSetupWizard: true,
+      });
+      const wizardUrl = `http://127.0.0.1:${running.port}/setup`;
+      console.log(`Setup Studio running at: ${wizardUrl}\n(Press Ctrl+C when finished)`);
+      tryOpenBrowser(wizardUrl);
+      return;
+    }
+
+    if (answers.goal === "blueprint" && answers.blueprintId) {
+      const imported = await importShareableBlueprint({
+        source: answers.blueprintId,
+        targetDir: answers.projectDir,
+      });
+      console.log(imported.nextStepPrompt);
+      return;
+    }
+
+    if (answers.goal === "starter-recipe" && answers.recipeId) {
+      if (!fs.existsSync(path.join(answers.projectDir, "agent.config.env"))) {
+        scaffoldAgentProject(answers.projectDir);
+      }
+      const applied = applyStarterRecipe(answers.projectDir, answers.recipeId, {
+        customAgentName: answers.agentName,
+      });
+      if (!answers.cloud || answers.cloud === "local") {
+        const preview = await runPracticePreview({
+          repoDir: answers.projectDir,
+          recipeId: applied.recipe.id,
+        });
+        console.log(`Applied Starter Recipe "${applied.recipe.title}" (${applied.scheduleSummary})\n`);
+        console.log("=== Practice Preview Card ===");
+        console.log(preview.plainEnglishSummary);
+        console.log(`\nSample Tomorrow Digest:\n${preview.digestPreviewText}`);
+      } else {
+        const res = runUnifiedCloudDeploy({
+          repoDir: answers.projectDir,
+          cloudRaw: answers.cloud,
+          project: answers.gcpProject,
+        });
+        console.log(res.handoff.formattedCard);
+      }
+      return;
+    }
+
+    if (!fs.existsSync(path.join(answers.projectDir, "agent.config.env"))) {
+      scaffoldAgentProject(answers.projectDir);
+      installGlobalSkills({ includeSystemCodex: false });
+      installLiftoffMcpToLocalClients({ agentRepoDir: answers.projectDir });
+    }
+
+    if (!answers.cloud || answers.cloud === "local") {
+      const cfgRes = configureStandaloneAgentSettings({
+        repoDir: answers.projectDir,
+        harness: answers.harness,
+        model: answers.model,
+        toolpacks: answers.toolpacks,
+        project: answers.gcpProject,
+        alwaysOn: answers.alwaysOn,
+        noSources: answers.noSources,
+        noAlerts: answers.noAlerts,
+        strictFree: !answers.allowPaid,
+      });
+      console.log(`Configured standalone agent in ${cfgRes.configPath}`);
+      return;
+    }
+
+    const deployRes = runUnifiedCloudDeploy({
+      repoDir: answers.projectDir,
+      cloudRaw: answers.cloud,
+      harness: answers.harness,
+      model: answers.model,
+      toolpacks: answers.toolpacks,
+      project: answers.gcpProject,
+      alwaysOn: answers.alwaysOn,
+      noSources: answers.noSources,
+      noAlerts: answers.noAlerts,
+      allowPaid: answers.allowPaid,
+      strictFree: !answers.allowPaid,
+      connectSubscription: answers.connectSubscription,
+      dryRun: answers.dryRun,
+    });
+    console.log(
+      `[${deployRes.status === "dry_run" ? "DRY RUN" : "DEPLOYED"}] ${deployRes.failsafe.tierSummary} ($${deployRes.failsafe.estimatedMonthlyUsd.toFixed(2)}/mo)`,
+    );
+    if (deployRes.subscriptionAuth) {
+      console.log(deployRes.subscriptionAuth.message);
+    }
+    console.log(`\n${deployRes.handoff.formattedCard}`);
+  } catch (err) {
+    if (err instanceof WizardCancelledError) {
+      console.log("\n└  Cancelled.");
+      return;
+    }
+    throw err;
+  }
+}
+
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
@@ -2333,15 +2484,15 @@ async function main(): Promise<void> {
     await handleSetAgentCli(process.argv.slice(2));
     return;
   }
-  if (firstArg === "toolpacks" || firstArg === "vm-tools") {
+  if (firstArg === "toolpacks" || firstArg === "toolpack" || firstArg === "vm-tools") {
     await handleToolpacksCli(process.argv.slice(2));
     return;
   }
-  if (firstArg === "handoff" || firstArg === "vm-info" || firstArg === "connection-info") {
+  if (firstArg === "handoff" || firstArg === "hand-off" || firstArg === "vm-info" || firstArg === "connection-info") {
     await handleHandoffCli(process.argv.slice(2));
     return;
   }
-  if (firstArg === "connect-subscription" || firstArg === "auth-subscription") {
+  if (firstArg === "connect-subscription" || firstArg === "connect-sub" || firstArg === "auth-subscription") {
     await handleConnectSubscriptionCli(process.argv.slice(2));
     return;
   }
@@ -2361,20 +2512,20 @@ async function main(): Promise<void> {
     await handleContextSlimCli(process.argv.slice(2));
     return;
   }
-  if (firstArg === "eval" || firstArg === "golden-eval") {
+  if (firstArg === "eval" || firstArg === "evals" || firstArg === "golden-eval") {
     await handleEvalCli(process.argv.slice(2));
     return;
   }
-  if (firstArg === "db-guard" || firstArg === "guard" || firstArg === "connector-guard") {
+  if (firstArg === "db-guard" || firstArg === "guard" || firstArg === "guards" || firstArg === "connector-guard") {
     await handleDbGuardCli(process.argv.slice(2));
     return;
   }
-  if (firstArg === "sandbox" || firstArg === "os-sandbox") {
+  if (firstArg === "sandbox" || firstArg === "sandboxes" || firstArg === "os-sandbox") {
     await handleSandboxCli(process.argv.slice(2));
     return;
   }
 
-  const { values, positionals } = parseArgs({
+  const { values, positionals: rawPositionals } = parseArgs({
     allowPositionals: true,
     options: {
       cli: { type: "string" },
@@ -2485,8 +2636,27 @@ async function main(): Promise<void> {
     },
   });
 
-  const command = positionals[0];
-  if (values.help || !command) {
+  const normalizedInv = normalizeCliInvocation(rawPositionals);
+  const positionals = normalizedInv.positionals;
+  const command = normalizedInv.command;
+
+  if (values.help) {
+    console.log(HELP_TEXT);
+    return;
+  }
+
+  if (!command || command === "wizard") {
+    const explicitWizard = command === "wizard";
+    if (shouldLaunchInteractiveWizard({ explicitWizardCommand: explicitWizard })) {
+      await runInteractiveCliLauncher();
+      return;
+    }
+    if (explicitWizard) {
+      console.log(
+        "Interactive wizard requires a live terminal (TTY). In scripts or AI coding harnesses, run commands directly (e.g. `liftoff deploy -c gcp --harness claude --tools github,devtools --always-on --no-sources --no-alerts --connect-subscription`) or `liftoff --help`.",
+      );
+      return;
+    }
     console.log(HELP_TEXT);
     return;
   }
@@ -2526,21 +2696,20 @@ async function main(): Promise<void> {
           }).backend
         : "sqlite";
       const mcpClients = installLiftoffMcpToLocalClients({ agentRepoDir: scaffoldRes.destDir });
-      console.log(
-        JSON.stringify(
-          {
-            status: "bootstrapped",
-            agentName: nameRaw,
-            agentSlug: slug,
-            projectDir: scaffoldRes.destDir,
-            persistenceBackend: persistenceConfigured,
-            installedSkillDirs: skillsRes.installedSkillDirs,
-            connectedMcpClients: mcpClients.map((c) => c.client),
-          },
-          null,
-          2,
-        ),
-      );
+      const initPayload = {
+        status: "bootstrapped",
+        agentName: nameRaw,
+        agentSlug: slug,
+        projectDir: scaffoldRes.destDir,
+        persistenceBackend: persistenceConfigured,
+        installedSkillDirs: skillsRes.installedSkillDirs,
+        connectedMcpClients: mcpClients.map((c) => c.client),
+      };
+      if (Boolean(process.stdout.isTTY) && !values.json && !process.env.CI) {
+        console.log(formatHumanBootstrapCard(initPayload));
+      } else {
+        console.log(JSON.stringify(initPayload, null, 2));
+      }
       break;
     }
     case "prepare": {
@@ -3549,22 +3718,21 @@ async function main(): Promise<void> {
       });
       const scaffoldRes = scaffoldAgentProject(destDir);
       const mcpClients = installLiftoffMcpToLocalClients({ agentRepoDir: scaffoldRes.destDir });
-      console.log(
-        JSON.stringify(
-          {
-            status: "bootstrapped",
-            agentName: nameRaw,
-            agentSlug: slug,
-            projectDir: scaffoldRes.destDir,
-            onboardingPlaybook: path.join(scaffoldRes.destDir, "ONBOARDING.md"),
-            installedSkillDirs: skillsRes.installedSkillDirs,
-            connectedMcpClients: mcpClients.map((c) => c.client),
-            nextStep: `Prompt Claude Desktop, Claude Code, or Codex directly, or optionally run 'cd "${scaffoldRes.destDir}" && npm run setup' for the visual browser wizard.`,
-          },
-          null,
-          2,
-        ),
-      );
+      const bootstrapPayload = {
+        status: "bootstrapped",
+        agentName: nameRaw,
+        agentSlug: slug,
+        projectDir: scaffoldRes.destDir,
+        onboardingPlaybook: path.join(scaffoldRes.destDir, "ONBOARDING.md"),
+        installedSkillDirs: skillsRes.installedSkillDirs,
+        connectedMcpClients: mcpClients.map((c) => c.client),
+        nextStep: `Prompt Claude Desktop, Claude Code, or Codex directly, or optionally run 'cd "${scaffoldRes.destDir}" && npm run setup' for the visual browser wizard.`,
+      };
+      if (Boolean(process.stdout.isTTY) && !values.json && !process.env.CI) {
+        console.log(formatHumanBootstrapCard(bootstrapPayload));
+      } else {
+        console.log(JSON.stringify(bootstrapPayload, null, 2));
+      }
       break;
     }
     case "create": {
@@ -4976,7 +5144,7 @@ async function main(): Promise<void> {
       break;
     }
     default: {
-      console.error(`Unknown command "${command}".\n\n${HELP_TEXT}`);
+      console.error(formatUnknownCommandMessage(rawPositionals[0] ?? command));
       process.exitCode = 1;
     }
   }

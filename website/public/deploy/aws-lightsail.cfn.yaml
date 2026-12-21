@@ -1,0 +1,124 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  LiftOff 1-Click Browser Deploy on AWS Lightsail (defaults to free-tier micro_3_0 Ubuntu 24.04
+  with non-root 169.254.169.254 IMDS firewall, /run/liftoff RAM tmpfs secrets, and /mcp daemon).
+
+Parameters:
+  InstanceName:
+    Type: String
+    Default: liftoff-agent
+    AllowedPattern: "^[a-zA-Z0-9][a-zA-Z0-9-]{1,61}[a-zA-Z0-9]$"
+    Description: Lightsail instance name.
+  AvailabilityZone:
+    Type: String
+    Default: us-east-1a
+    Description: AWS Availability Zone for the Lightsail instance.
+  BundleId:
+    Type: String
+    Default: micro_3_0
+    AllowedValues:
+      - micro_3_0
+      - small_3_0
+      - medium_3_0
+    Description: Lightsail bundle (micro_3_0 is $0.00/mo for the first 90 days on eligible AWS accounts).
+  UiAuthToken:
+    Type: String
+    NoEcho: true
+    MinLength: 24
+    Description: Secret Bearer token protecting /mcp, /openapi.json, and the shared web console.
+
+Resources:
+  LiftoffLightsailInstance:
+    Type: AWS::Lightsail::Instance
+    Properties:
+      InstanceName: !Ref InstanceName
+      AvailabilityZone: !Ref AvailabilityZone
+      BlueprintId: ubuntu_24_04
+      BundleId: !Ref BundleId
+      Networking:
+        Ports:
+          - FromPort: 22
+            ToPort: 22
+            Protocol: tcp
+          - FromPort: 8080
+            ToPort: 8080
+            Protocol: tcp
+      UserData: !Sub |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        iptables -C OUTPUT -d 169.254.169.254/32 -m owner ! --uid-owner 0 -j REJECT 2>/dev/null \
+          || iptables -I OUTPUT 1 -d 169.254.169.254/32 -m owner ! --uid-owner 0 -j REJECT
+        useradd -m -u 10001 -s /bin/bash agent || true
+        install -d -m 0700 -o agent -g agent /run/liftoff
+        grep -q "/run/liftoff" /etc/fstab || echo "tmpfs /run/liftoff tmpfs rw,nosuid,nodev,noexec,size=32m,mode=0700,uid=10001,gid=10001 0 0" >> /etc/fstab
+        mount -a || true
+        cat > /run/liftoff/.secrets.env <<'EOF_SEC'
+        UI_AUTH_TOKEN="${UiAuthToken}"
+        EOF_SEC
+        chown agent:agent /run/liftoff/.secrets.env
+        chmod 0600 /run/liftoff/.secrets.env
+        apt-get update
+        apt-get install -y --no-install-recommends ca-certificates curl git gnupg
+        curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+        apt-get install -y --no-install-recommends nodejs
+        rm -rf /opt/liftoff
+        mkdir -p /opt/liftoff
+        if npm pack @tntgrowth/liftoff@latest --pack-destination /tmp --quiet; then
+          tar -xzf /tmp/tntgrowth-liftoff-*.tgz --strip-components=1 -C /opt/liftoff
+          rm -f /tmp/tntgrowth-liftoff-*.tgz
+        else
+          git clone --depth 1 https://github.com/tntengineering/liftoff.git /opt/liftoff
+        fi
+        cd /opt/liftoff
+        if [ ! -f dist/cli.js ]; then
+          npm ci
+          npm run build
+        fi
+        cp -n agent.config.env.example agent.config.env
+        cat >> agent.config.env <<'EOF_CFG'
+        DEPLOY_TARGET="aws"
+        UI_ENABLED="true"
+        UI_AUTH_MODE="token"
+        ALLOW_API_KEY_BILLING="false"
+        AUTOPILOT_MODE="true"
+        AUTOPILOT_STREAMABLE_HTTP_MCP="true"
+        EOF_CFG
+        install -d -m 0750 -o agent -g agent /var/lib/liftoff
+        chown -R root:root /opt/liftoff
+        chmod -R go-w /opt/liftoff
+        install -d -m 0750 -o agent -g agent /opt/liftoff/agent/workspace
+        cat > /etc/systemd/system/liftoff-daemon.service <<'EOF_SVC'
+        [Unit]
+        Description=LiftOff Shared Cloud Agent & MCP Daemon
+        After=network-online.target
+        Wants=network-online.target
+
+        [Service]
+        Type=simple
+        User=agent
+        Group=agent
+        WorkingDirectory=/opt/liftoff
+        Environment=NODE_ENV=production
+        Environment=PORT=8080
+        Environment=AGENT_DATA_DIR=/var/lib/liftoff
+        EnvironmentFile=/opt/liftoff/agent.config.env
+        EnvironmentFile=/run/liftoff/.secrets.env
+        ExecStart=/usr/bin/node /opt/liftoff/dist/cli.js daemon
+        Restart=on-failure
+        RestartSec=5
+        NoNewPrivileges=true
+        PrivateTmp=true
+
+        [Install]
+        WantedBy=multi-user.target
+        EOF_SVC
+        systemctl daemon-reload
+        systemctl enable --now liftoff-daemon.service
+
+Outputs:
+  PublicIpAddress:
+    Description: Public IPv4 address of the Lightsail VM.
+    Value: !GetAtt LiftoffLightsailInstance.PublicIpAddress
+  RemoteMcpEndpoint:
+    Description: Streamable HTTP MCP URL (use behind HTTPS/Cloudflare Tunnel for claude.ai and ChatGPT).
+    Value: !Sub "http://${LiftoffLightsailInstance.PublicIpAddress}:8080/mcp"

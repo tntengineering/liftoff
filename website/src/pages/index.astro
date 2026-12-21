@@ -9464,7 +9464,7 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="aws"
-              data-browser-url="https://console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=liftoff-agent&templateURL=https%3A%2F%2Fraw.githubusercontent.com%2Ftntengineering%2Fliftoff%2Fmain%2Fdeploy%2Faws-lightsail.cfn.yaml"
+              data-browser-url="https://console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=liftoff-agent&templateURL=https%3A%2F%2Ftntengineering.github.io%2Fliftoff%2Fdeploy%2Faws-lightsail.cfn.yaml"
               data-browser-label="1-click browser deploy"
               data-prompt="Deploy my agent to AWS Lightsail on the free micro tier and alert me before any paid resize."
               data-cmd="liftoff deploy -c aws"
@@ -9487,7 +9487,7 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-cloud="azure"
-              data-browser-url="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Ftntengineering%2Fliftoff%2Fmain%2Fdeploy%2Fazuredeploy.json"
+              data-browser-url="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Ftntengineering.github.io%2Fliftoff%2Fdeploy%2Fazuredeploy.json"
               data-browser-label="1-click browser deploy"
               data-prompt="Deploy my agent to Microsoft Azure on the free Standard_B1s tier and alert me before paid upgrades."
               data-cmd="liftoff deploy -c azure"
@@ -12500,13 +12500,17 @@ https://&lt;your-cloud-host&gt;/mcp
                 : "";
             return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${goCliFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
           }
+          const subConnectFlag =
+            !modelMeta.openTag && ["claude", "codex", "gemini"].includes(modelMeta.cliArg || "")
+              ? " --connect-subscription"
+              : "";
           if (rt === "rust") {
             const connPart = isNoSource ? "" : `liftoff connect ${srcMeta.connect} && `;
-            return `${connPart}liftoff set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && liftoff deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
+            return `${connPart}liftoff set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && liftoff deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}${subConnectFlag}`;
           }
-          const pfx = "npx --yes @tntgrowth/liftoff";
+          const pfx = "npx --yes @tntgrowth/liftoff@latest";
           const connPart = isNoSource ? "" : `${pfx} connect ${srcMeta.connect} && `;
-          return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
+          return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}${subConnectFlag}`;
         }
 
         function renderFindingsRowsInto(targetListEl, findings) {

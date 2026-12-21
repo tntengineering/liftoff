@@ -759,6 +759,16 @@ export const LIFTOFF_MCP_TOOLS = [
             type: "boolean",
             description: "Hard-lock AGENT_BILLING_FAILSAFE=strict-free so paid hosts are blocked.",
           },
+          connect_subscription: {
+            type: "boolean",
+            description:
+              "Chain cross-platform subscription login (claude, codex, or gemini) immediately after cloud deployment.",
+          },
+          oauth_token: {
+            type: "string",
+            description:
+              "Optional OAuth token to upload directly into the cloud secret store when connect_subscription is true.",
+          },
           machine: {
             type: "string",
             description: "Optional VM/container tier override (e.g. 'e2-micro', 'Standard_B1s', 'cx22').",
@@ -2631,6 +2641,8 @@ export async function executeLiftoffMcpTool(
           noSources: Boolean(args.no_sources),
           noAlerts: Boolean(args.no_alerts),
           strictFree: Boolean(args.strict_free),
+          connectSubscription: Boolean(args.connect_subscription),
+          oauthToken: typeof args.oauth_token === "string" ? args.oauth_token : undefined,
           machine: typeof args.machine === "string" ? args.machine : undefined,
           region: typeof args.region === "string" ? args.region : undefined,
           sshTarget: typeof args.ssh_target === "string" ? args.ssh_target : undefined,
