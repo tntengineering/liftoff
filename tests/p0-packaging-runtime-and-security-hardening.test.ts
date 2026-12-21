@@ -20,7 +20,11 @@ import {
   verifyAndConsumeReauthLink,
 } from "../src/onboarding/reauth-links.ts";
 import { scaffoldAgentProject } from "../src/onboarding/scaffolder.ts";
-import { isValidIanaTimezone, shouldRunScheduledTick } from "../src/onboarding/schedule.ts";
+import {
+  isValidIanaTimezone,
+  parseHumanSchedule,
+  shouldRunScheduledTick,
+} from "../src/onboarding/schedule.ts";
 import { AuthFailureRateLimiter } from "../src/security/defense-layers.ts";
 import { startUiServer } from "../src/server/serve.ts";
 import {
@@ -414,7 +418,9 @@ describe("P0/P1 Packaging, CLI, HTTP /mcp RBAC, Subprocess & SQLite Hardening", 
       const remainingBackups = await storage.listObjects("db/backups/");
       assert.equal(remainingBackups.length, 2, "Old DB backups must be pruned automatically");
 
-      // G. Monthly OnCalendar day-of-month & IANA timezone validation
+      // G. Multi-day + ET shorthand ("Tue and Thu at 12:15 AM ET"), monthly OnCalendar & IANA timezone validation
+      const tueThu = parseHumanSchedule("Tue and Thu at 12:15 AM ET", "UTC");
+      assert.equal(tueThu.onCalendar, "Tue,Thu *-*-* 00:15:00 America/New_York");
       assert.equal(isValidIanaTimezone("America/New_York"), true);
       assert.equal(isValidIanaTimezone("Invalid/Not_A_Zone"), false);
       const janFirst = shouldRunScheduledTick("*-*-01 09:00:00 UTC", new Date("2026-05-01T09:00:10Z"), "");

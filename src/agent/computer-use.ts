@@ -712,11 +712,6 @@ function runSubprocessCapture(
       } catch {
         // ignore stream teardown race
       }
-      try {
-        child.stdin?.destroy();
-      } catch {
-        // ignore stream teardown race
-      }
     };
 
     const settleResolve = (res: { exitCode: number; stdout: string; stderr: string }): void => {

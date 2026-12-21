@@ -83,21 +83,52 @@ function looksLikeRawOnCalendar(input: string): boolean {
   return /\*-\*-(?:\*|\d{1,2})|\b\d{4}-\d{2}-\d{2}\b|\.\.\w{3}\s|\d{2}:\d{2}:\d{2}/.test(input);
 }
 
+const TZ_SHORTHAND_MAP: Readonly<Record<string, string>> = {
+  et: "America/New_York",
+  est: "America/New_York",
+  edt: "America/New_York",
+  eastern: "America/New_York",
+  ct: "America/Chicago",
+  cst: "America/Chicago",
+  cdt: "America/Chicago",
+  central: "America/Chicago",
+  mt: "America/Denver",
+  mst: "America/Denver",
+  mdt: "America/Denver",
+  mountain: "America/Denver",
+  pt: "America/Los_Angeles",
+  pst: "America/Los_Angeles",
+  pdt: "America/Los_Angeles",
+  pacific: "America/Los_Angeles",
+  utc: "UTC",
+  gmt: "UTC",
+};
+
 export function parseHumanSchedule(
   rawSchedule: string,
   timezone = "America/New_York",
 ): ResolvedSchedule {
   const trimmed = rawSchedule.trim();
-  const tz = timezone.trim() || "America/New_York";
+  let tz = timezone.trim() || "America/New_York";
 
-  if (!trimmed) {
+  // Extract trailing timezone shorthand (e.g. "Tue and Thu at 12:15 AM ET") when present
+  const tzSuffixMatch = /^(.+?)\s+(et|est|edt|eastern|ct|cst|cdt|central|mt|mst|mdt|mountain|pt|pst|pdt|pacific|utc|gmt)$/i.exec(
+    trimmed,
+  );
+  const cleanedSchedule = tzSuffixMatch ? tzSuffixMatch[1]!.trim() : trimmed;
+  if (tzSuffixMatch) {
+    const mappedTz = TZ_SHORTHAND_MAP[tzSuffixMatch[2]!.toLowerCase()];
+    if (mappedTz) tz = mappedTz;
+  }
+
+  if (!cleanedSchedule) {
     return {
       onCalendar: `*-*-* 07:07:00 ${tz}`,
       humanSummary: `Every day at 7:07 AM (${tz})`,
     };
   }
 
-  const lower = trimmed.toLowerCase().replace(/\s+/g, " ");
+  const lower = cleanedSchedule.toLowerCase().replace(/\s+/g, " ");
 
   // 0. Always-on / manual / on-demand (no recurring cron poll)
   if (
@@ -219,18 +250,38 @@ export function parseHumanSchedule(
     }
   }
 
-  // Single day of week: "mondays at 9am" / "weekly on friday at 4:30pm"
-  const singleDayMatch =
-    /^(?:weekly\s+on\s+|every\s+)?(mondays?|mon|tuesdays?|tue|wednesdays?|wed|thursdays?|thu|fridays?|fri|saturdays?|sat|sundays?|sun)(?:\s+at)?\s+(.+)$/i.exec(
+  // Multi-day or single day of week: "Tue and Thu at 12:15 AM" / "Mon, Wed, and Fri at 9am" / "mondays at 9am"
+  const dayListMatch =
+    /^(?:weekly\s+on\s+|every\s+)?((?:(?:mondays?|mon|tuesdays?|tue|wednesdays?|wed|thursdays?|thu|fridays?|fri|saturdays?|sat|sundays?|sun)(?:\s*(?:,|&|\band\b)\s*)?)+?)\s+(?:at\s+)?(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)$/i.exec(
       lower,
     );
-  if (singleDayMatch) {
-    const dayInfo = DAY_ALIASES[singleDayMatch[1]!.toLowerCase()];
-    const t = parseClockTime(singleDayMatch[2]!);
-    if (dayInfo && t) {
+  if (dayListMatch) {
+    const rawDays = dayListMatch[1]!
+      .split(/\s*(?:,|&|\band\b)\s*/i)
+      .map((d) => d.trim().toLowerCase())
+      .filter(Boolean);
+    const resolvedDays = rawDays
+      .map((d) => DAY_ALIASES[d])
+      .filter((d): d is { systemd: string; label: string } => Boolean(d));
+    const t = parseClockTime(dayListMatch[2]!);
+    if (resolvedDays.length > 0 && resolvedDays.length === rawDays.length && t) {
+      const uniqueSystemd: string[] = [];
+      const uniqueLabels: string[] = [];
+      for (const d of resolvedDays) {
+        if (!uniqueSystemd.includes(d.systemd)) {
+          uniqueSystemd.push(d.systemd);
+          uniqueLabels.push(d.label);
+        }
+      }
+      const labelJoined =
+        uniqueLabels.length === 1
+          ? uniqueLabels[0]!
+          : uniqueLabels.length === 2
+            ? `${uniqueLabels[0]} and ${uniqueLabels[1]}`
+            : `${uniqueLabels.slice(0, -1).join(", ")}, and ${uniqueLabels[uniqueLabels.length - 1]}`;
       return {
-        onCalendar: `${dayInfo.systemd} *-*-* ${t.hh}:${t.mm}:00 ${tz}`,
-        humanSummary: `${dayInfo.label} at ${t.display} (${tz})`,
+        onCalendar: `${uniqueSystemd.join(",")} *-*-* ${t.hh}:${t.mm}:00 ${tz}`,
+        humanSummary: `${labelJoined} at ${t.display} (${tz})`,
       };
     }
   }
