@@ -1,5 +1,3 @@
-import { OPEN_MODEL_CATALOG } from "./open-models.ts";
-
 export type VmToolpackId =
   | "github"
   | "gitlab"
@@ -244,6 +242,7 @@ export const VM_HARNESS_CATALOG: readonly VmHarnessSpec[] = [
 ];
 
 const OPEN_MODEL_SHORTCUT_KEYS = new Set([
+  "bge-m3",
   "glm-vm",
   "glm4",
   "glm-4",
@@ -262,8 +261,6 @@ const OPEN_MODEL_SHORTCUT_KEYS = new Set([
   "codestral",
   "devstral",
 ]);
-
-const CATALOG_MODEL_IDS = new Set(OPEN_MODEL_CATALOG.map((m) => m.id.toLowerCase()));
 
 /**
  * Determines whether a `--model` argument passed alongside an agent harness
@@ -284,7 +281,7 @@ export function isSelfHostedOpenModelInput(rawModel?: string, cli?: string): boo
   ) {
     return true;
   }
-  if (OPEN_MODEL_SHORTCUT_KEYS.has(clean) || CATALOG_MODEL_IDS.has(clean)) {
+  if (OPEN_MODEL_SHORTCUT_KEYS.has(clean)) {
     return true;
   }
   // Standard Ollama tags include a colon quant/size suffix (e.g. `codellama:13b`, `yi-coder:9b`, `llama3.3:latest`)
