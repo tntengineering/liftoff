@@ -5388,9 +5388,11 @@ try {
           animation: rec-iso-sweep 1.2s var(--ease-ui-out) infinite;
         }
       }
-      .custom-recipe-builder.is-spotlighted {
-        border-color: var(--primary);
-        box-shadow: 0 0 0 1px var(--primary);
+      .cost-modal.byo-modal {
+        max-width: 960px;
+      }
+      .byo-modal .recipe-inspector {
+        border: 1px solid var(--outline);
       }
 
       /* Centered Custom-Agent Assembly CTA Band (R-05 / R-14 / C-2): Gives visitors whose workflow is outside the 12 starter cards a prominent focal pause right beneath #recipes-section, pairing converging gutter signal packets and 30-degree isometric stack wafers with an elliptical text-clear center zone so headline and CTA contrast stay at AAA/AA. */
@@ -7891,7 +7893,6 @@ https://&lt;your-cloud-host&gt;/mcp
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="marketing" aria-selected="false">Marketing &amp; Paid Ads (5)</button>
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="revenue" aria-selected="false">Revenue &amp; Inbox (3)</button>
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="ops" aria-selected="false">Support, Portals &amp; Engineering (4)</button>
-          <button type="button" class="tab-btn recipe-cat-btn" id="recipe-custom-tab-btn" data-recipe-cat="custom" aria-selected="false">Build your own</button>
         </div>
 
         <div class="recipe-frame">
@@ -8063,61 +8064,6 @@ https://&lt;your-cloud-host&gt;/mcp
             }
           </div>
 
-          <div class="custom-recipe-builder" id="custom-recipe-builder" role="region" aria-label="Custom recipe builder" hidden>
-            <div class="cb-field">
-              <label class="cb-label" id="cb-source-label" for="cb-source-select">Data source</label>
-              <select class="cb-select cb-select-native" id="cb-source-select" data-iso-select>
-                <option value="bigquery" data-title="Google BigQuery" data-sub="1 GiB scan cap" data-icon="bigquery">Google BigQuery (1 GiB scan cap)</option>
-                <option value="snowflake" data-title="Snowflake SQL" data-sub="read-only" data-icon="snowflake">Snowflake SQL (read-only)</option>
-                <option value="databricks" data-title="Databricks SQL" data-sub="Unity Catalog 1 GiB cap" data-icon="databricks">Databricks SQL (Unity Catalog)</option>
-                <option value="clickhouse" data-title="ClickHouse" data-sub="readonly=1 + 1 GiB cap" data-icon="clickhouse">ClickHouse (real-time SQL)</option>
-                <option value="dbt" data-title="dbt Semantic Layer" data-sub="governed metrics &amp; freshness" data-icon="dbt">dbt Semantic Layer &amp; Freshness</option>
-                <option value="posthog" data-title="PostHog HogQL" data-sub="funnels &amp; official MCP" data-icon="posthog">PostHog (HogQL + MCP)</option>
-                <option value="ads" data-title="Google &amp; Meta Ads" data-sub="spend and ROAS" data-icon="ads">Google &amp; Meta Ads</option>
-                <option value="synter" data-title="Synter Ad-Ops MCP" data-sub="43+ ad networks ($0 read)" data-icon="ads">Synter Ad-Ops MCP (43+ networks)</option>
-                <option value="slack-clickup" data-title="Slack + ClickUp / Linear" data-sub="messages and tasks" data-icon="slack-clickup">Slack + ClickUp / Linear</option>
-                <option value="hubspot" data-title="HubSpot / Salesforce" data-sub="CRM pipeline" data-icon="hubspot">HubSpot / Salesforce CRM</option>
-                <option value="inbox" data-title="Gmail / Microsoft 365" data-sub="inbox" data-icon="inbox">Gmail / Microsoft 365 Inbox</option>
-                <option value="github" data-title="GitHub PRs &amp; Incidents" data-sub="reviews and pages" data-icon="github">GitHub PRs &amp; Incidents</option>
-                <option value="web-diff" data-title="Public web URL diff" data-sub="no API needed" data-icon="web-diff">Public web URL diff (no API)</option>
-                <option value="portal-cu" data-title="Browser portal" data-sub="no API needed" data-icon="portal-cu">Browser portal (no API)</option>
-              </select>
-            </div>
-            <div class="cb-field">
-              <label class="cb-label" id="cb-model-label" for="cb-model-select">AI model</label>
-              <select class="cb-select cb-select-native" id="cb-model-select" data-iso-select>
-                <option value="claude" data-title="Claude" data-sub="subscription or CLI" data-icon="claude">Claude (Subscription / Code)</option>
-                <option value="codex" data-title="OpenAI Codex / ChatGPT" data-sub="subscription or Web" data-icon="codex">OpenAI Codex / ChatGPT</option>
-                <option value="gemini" data-title="Google Gemini" data-sub="subscription or CLI" data-icon="gemini">Google Gemini</option>
-                <option value="grok" data-title="xAI Grok" data-sub="grok.com or CLI" data-icon="grok">xAI Grok</option>
-                <option value="muse" data-title="Meta Muse" data-sub="connector or CLI" data-icon="muse">Meta Muse</option>
-                <option value="copilot" data-title="GitHub Copilot / Antigravity" data-sub="IDE and workspace" data-icon="copilot">GitHub Copilot / Antigravity</option>
-                <option value="ollama" data-title="Open-weight (Ollama)" data-sub="runs inside your VM" data-icon="ollama">Open-weight (Ollama on VM)</option>
-              </select>
-            </div>
-            <div class="cb-field">
-              <label class="cb-label" id="cb-schedule-label" for="cb-schedule-select">Schedule</label>
-              <select class="cb-select cb-select-native" id="cb-schedule-select" data-iso-select>
-                <option value="hourly" data-title="Every hour" data-sub="24 runs per day" data-icon="sched-hourly">Every hour</option>
-                <option value="every 15m" data-title="Every 15 minutes" data-sub="near-real-time watch" data-icon="sched-15m">Every 15 minutes</option>
-                <option value="weekdays 8am" data-title="Weekdays at 8:00 AM" data-sub="Mon to Fri briefing" data-icon="sched-weekday">Weekdays at 8:00 AM</option>
-                <option value="daily 7am" data-title="Every day at 7:00 AM" data-sub="7 days a week" data-icon="sched-daily">Every day at 7:00 AM</option>
-              </select>
-            </div>
-            <div class="cb-field">
-              <label class="cb-label" id="cb-cloud-label" for="cb-cloud-select">Cloud &amp; alerts</label>
-              <select class="cb-select cb-select-native" id="cb-cloud-select" data-iso-select>
-                <option value="gcp|Slack" data-title="Google Cloud + Slack" data-sub="$0/mo free tier" data-icon="cloud-gcp">Google Cloud ($0 free tier) + Slack</option>
-                <option value="cloudflare|Teams" data-title="Cloudflare + Teams" data-sub="$0/mo free tier" data-icon="cloud-cf">Cloudflare ($0 free tier) + Teams</option>
-                <option value="aws|Slack" data-title="AWS Lightsail + Slack" data-sub="$0 first 90 days" data-icon="cloud-aws">AWS Lightsail ($0 90d) + Slack</option>
-                <option value="azure|Teams" data-title="Microsoft Azure + Teams" data-sub="$0 12-month tier" data-icon="cloud-azure">Microsoft Azure ($0 12m) + Teams</option>
-                <option value="hetzner|Slack" data-title="Hetzner VPS + Slack" data-sub="$4.50/mo 4 GB RAM" data-icon="cloud-hetzner">Hetzner VPS ($4.50/mo) + Slack</option>
-                <option value="digitalocean|Email" data-title="DigitalOcean + Email" data-sub="$6.00/mo Droplet" data-icon="cloud-do">DigitalOcean ($6.00/mo) + Email</option>
-                <option value="docker|Webhook" data-title="Docker / Existing Host" data-sub="$0/mo existing host" data-icon="cloud-docker">Docker / Existing Host ($0) + Webhook</option>
-              </select>
-            </div>
-          </div>
-
           <div class="recipe-inspector" id="recipe-preview-stage" role="tabpanel" aria-live="polite">
             <div class="lp-preview-card" id="lp-practice-preview">
               <div class="lp-preview-bar">
@@ -8212,7 +8158,8 @@ https://&lt;your-cloud-host&gt;/mcp
                 type="button"
                 class="btn btn-primary byo-cta-btn"
                 id="byo-open-builder-btn"
-                aria-controls="custom-recipe-builder"
+                aria-haspopup="dialog"
+                aria-controls="custom-recipe-modal"
               >
                 <svg class="byo-btn-iso" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
                   <path d="M12 13.5L21 18L12 22.5L3 18Z" />
@@ -8244,6 +8191,99 @@ https://&lt;your-cloud-host&gt;/mcp
             </svg>
           </div>
         </div>
+
+        <dialog class="cost-modal byo-modal" id="custom-recipe-modal" aria-labelledby="byo-modal-title">
+          <div class="cost-modal-head">
+            <div>
+              <h3 class="cost-modal-title" id="byo-modal-title">Build your own cloud agent</h3>
+              <p class="cost-modal-sub">Pick your data source, AI model, schedule, and cloud host to preview findings and copy your setup prompt or CLI.</p>
+            </div>
+            <button type="button" class="copy-btn" id="close-byo-modal-btn">Close</button>
+          </div>
+          <div class="cost-modal-body">
+            <div class="custom-recipe-builder" id="custom-recipe-builder" role="region" aria-label="Custom recipe builder">
+              <div class="cb-field">
+                <label class="cb-label" id="cb-source-label" for="cb-source-select">Data source</label>
+                <select class="cb-select cb-select-native" id="cb-source-select" data-iso-select>
+                  <option value="bigquery" data-title="Google BigQuery" data-sub="1 GiB scan cap" data-icon="bigquery">Google BigQuery (1 GiB scan cap)</option>
+                  <option value="snowflake" data-title="Snowflake SQL" data-sub="read-only" data-icon="snowflake">Snowflake SQL (read-only)</option>
+                  <option value="databricks" data-title="Databricks SQL" data-sub="Unity Catalog 1 GiB cap" data-icon="databricks">Databricks SQL (Unity Catalog)</option>
+                  <option value="clickhouse" data-title="ClickHouse" data-sub="readonly=1 + 1 GiB cap" data-icon="clickhouse">ClickHouse (real-time SQL)</option>
+                  <option value="dbt" data-title="dbt Semantic Layer" data-sub="governed metrics &amp; freshness" data-icon="dbt">dbt Semantic Layer &amp; Freshness</option>
+                  <option value="posthog" data-title="PostHog HogQL" data-sub="funnels &amp; official MCP" data-icon="posthog">PostHog (HogQL + MCP)</option>
+                  <option value="ads" data-title="Google &amp; Meta Ads" data-sub="spend and ROAS" data-icon="ads">Google &amp; Meta Ads</option>
+                  <option value="synter" data-title="Synter Ad-Ops MCP" data-sub="43+ ad networks ($0 read)" data-icon="ads">Synter Ad-Ops MCP (43+ networks)</option>
+                  <option value="slack-clickup" data-title="Slack + ClickUp / Linear" data-sub="messages and tasks" data-icon="slack-clickup">Slack + ClickUp / Linear</option>
+                  <option value="hubspot" data-title="HubSpot / Salesforce" data-sub="CRM pipeline" data-icon="hubspot">HubSpot / Salesforce CRM</option>
+                  <option value="inbox" data-title="Gmail / Microsoft 365" data-sub="inbox" data-icon="inbox">Gmail / Microsoft 365 Inbox</option>
+                  <option value="github" data-title="GitHub PRs &amp; Incidents" data-sub="reviews and pages" data-icon="github">GitHub PRs &amp; Incidents</option>
+                  <option value="web-diff" data-title="Public web URL diff" data-sub="no API needed" data-icon="web-diff">Public web URL diff (no API)</option>
+                  <option value="portal-cu" data-title="Browser portal" data-sub="no API needed" data-icon="portal-cu">Browser portal (no API)</option>
+                </select>
+              </div>
+              <div class="cb-field">
+                <label class="cb-label" id="cb-model-label" for="cb-model-select">AI model</label>
+                <select class="cb-select cb-select-native" id="cb-model-select" data-iso-select>
+                  <option value="claude" data-title="Claude" data-sub="subscription or CLI" data-icon="claude">Claude (Subscription / Code)</option>
+                  <option value="codex" data-title="OpenAI Codex / ChatGPT" data-sub="subscription or Web" data-icon="codex">OpenAI Codex / ChatGPT</option>
+                  <option value="gemini" data-title="Google Gemini" data-sub="subscription or CLI" data-icon="gemini">Google Gemini</option>
+                  <option value="grok" data-title="xAI Grok" data-sub="grok.com or CLI" data-icon="grok">xAI Grok</option>
+                  <option value="muse" data-title="Meta Muse" data-sub="connector or CLI" data-icon="muse">Meta Muse</option>
+                  <option value="copilot" data-title="GitHub Copilot / Antigravity" data-sub="IDE and workspace" data-icon="copilot">GitHub Copilot / Antigravity</option>
+                  <option value="ollama" data-title="Open-weight (Ollama)" data-sub="runs inside your VM" data-icon="ollama">Open-weight (Ollama on VM)</option>
+                </select>
+              </div>
+              <div class="cb-field">
+                <label class="cb-label" id="cb-schedule-label" for="cb-schedule-select">Schedule</label>
+                <select class="cb-select cb-select-native" id="cb-schedule-select" data-iso-select>
+                  <option value="hourly" data-title="Every hour" data-sub="24 runs per day" data-icon="sched-hourly">Every hour</option>
+                  <option value="every 15m" data-title="Every 15 minutes" data-sub="near-real-time watch" data-icon="sched-15m">Every 15 minutes</option>
+                  <option value="weekdays 8am" data-title="Weekdays at 8:00 AM" data-sub="Mon to Fri briefing" data-icon="sched-weekday">Weekdays at 8:00 AM</option>
+                  <option value="daily 7am" data-title="Every day at 7:00 AM" data-sub="7 days a week" data-icon="sched-daily">Every day at 7:00 AM</option>
+                </select>
+              </div>
+              <div class="cb-field">
+                <label class="cb-label" id="cb-cloud-label" for="cb-cloud-select">Cloud &amp; alerts</label>
+                <select class="cb-select cb-select-native" id="cb-cloud-select" data-iso-select>
+                  <option value="gcp|Slack" data-title="Google Cloud + Slack" data-sub="$0/mo free tier" data-icon="cloud-gcp">Google Cloud ($0 free tier) + Slack</option>
+                  <option value="cloudflare|Teams" data-title="Cloudflare + Teams" data-sub="$0/mo free tier" data-icon="cloud-cf">Cloudflare ($0 free tier) + Teams</option>
+                  <option value="aws|Slack" data-title="AWS Lightsail + Slack" data-sub="$0 first 90 days" data-icon="cloud-aws">AWS Lightsail ($0 90d) + Slack</option>
+                  <option value="azure|Teams" data-title="Microsoft Azure + Teams" data-sub="$0 12-month tier" data-icon="cloud-azure">Microsoft Azure ($0 12m) + Teams</option>
+                  <option value="hetzner|Slack" data-title="Hetzner VPS + Slack" data-sub="$4.50/mo 4 GB RAM" data-icon="cloud-hetzner">Hetzner VPS ($4.50/mo) + Slack</option>
+                  <option value="digitalocean|Email" data-title="DigitalOcean + Email" data-sub="$6.00/mo Droplet" data-icon="cloud-do">DigitalOcean ($6.00/mo) + Email</option>
+                  <option value="docker|Webhook" data-title="Docker / Existing Host" data-sub="$0/mo existing host" data-icon="cloud-docker">Docker / Existing Host ($0) + Webhook</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="recipe-inspector" id="byo-modal-preview-stage" aria-live="polite">
+              <div class="lp-preview-card" id="byo-modal-preview-card">
+                <div class="lp-preview-bar">
+                  <h4 class="recipe-preview-title" id="byo-modal-active-title">Custom recipe: Google BigQuery + Claude</h4>
+                  <span class="lp-preview-meta">
+                    Read-only preview &middot; <span id="byo-modal-active-channel">hourly &middot; Slack &middot; gcp</span>
+                  </span>
+                </div>
+                <ul class="lp-finding-list" id="byo-modal-finding-list"></ul>
+              </div>
+
+              <div class="recipe-launch-pane">
+                <div class="recipe-launch-head">
+                  <div class="recipe-rt-tabs" id="byo-modal-rt-tabs" role="tablist" aria-label="Custom agent launch method">
+                    <button type="button" class="recipe-rt-tab byo-modal-rt-tab" role="tab" data-byo-rt="chat" aria-selected="true">AI Prompt</button>
+                    <button type="button" class="recipe-rt-tab byo-modal-rt-tab" role="tab" data-byo-rt="npx" aria-selected="false">npx</button>
+                    <button type="button" class="recipe-rt-tab byo-modal-rt-tab" role="tab" data-byo-rt="python" aria-selected="false">Python</button>
+                    <button type="button" class="recipe-rt-tab byo-modal-rt-tab" role="tab" data-byo-rt="go" aria-selected="false">Go</button>
+                    <button type="button" class="recipe-rt-tab byo-modal-rt-tab" role="tab" data-byo-rt="rust" aria-selected="false">Rust</button>
+                  </div>
+                  <button type="button" class="copy-btn copy-btn-primary" id="copy-byo-modal-cmd-btn" data-copy-label="Copy prompt">Copy prompt</button>
+                </div>
+                <pre class="cmd-surface" id="byo-modal-cmd-code" role="tabpanel"></pre>
+                <div class="copy-status" id="copy-byo-modal-cmd-status" aria-live="polite"></div>
+              </div>
+            </div>
+          </div>
+        </dialog>
       </section>
 
       <!-- Band 3: Live Animated Console Walkthroughs (Cursor + Click + Camera Zoom) -->
@@ -11912,6 +11952,7 @@ https://&lt;your-cloud-host&gt;/mcp
         bindCopy("copy-stack-prompt-btn", "stack-prompt-code", "");
         bindCopy("copy-stack-btn", "stack-cmd-code", "");
         bindCopy("copy-recipe-cmd-btn", "recipe-cmd-code", "copy-recipe-cmd-status");
+        bindCopy("copy-byo-modal-cmd-btn", "byo-modal-cmd-code", "copy-byo-modal-cmd-status");
         bindCopy("copy-bp-prompt-btn", "bp-prompt-code", "copy-bp-prompt-status");
         bindCopy("copy-bp-cmd-btn", "bp-cmd-code", "copy-bp-cmd-status");
         bindCopy("copy-readiness-prompt-btn", "readiness-prompt-code", "copy-readiness-status");
@@ -12282,9 +12323,9 @@ https://&lt;your-cloud-host&gt;/mcp
           return `npx --yes @tntgrowth/liftoff connect ${srcMeta.connect} && npx --yes @tntgrowth/liftoff set-agent ${modelKey} --schedule "${sched}" && npx --yes @tntgrowth/liftoff deploy -c ${cloudKey}${modelFlag}${paidFlag}`;
         }
 
-        function renderFindingsRows(findings) {
-          if (!recFindingList) return;
-          recFindingList.innerHTML = "";
+        function renderFindingsRowsInto(targetListEl, findings) {
+          if (!targetListEl) return;
+          targetListEl.innerHTML = "";
           findings.forEach((f) => {
             const li = document.createElement("li");
             li.className = "lp-finding-row";
@@ -12302,9 +12343,20 @@ https://&lt;your-cloud-host&gt;/mcp
             badge.textContent = f.urgent ? "Needs action" : "Routine";
             li.appendChild(left);
             li.appendChild(badge);
-            recFindingList.appendChild(li);
+            targetListEl.appendChild(li);
           });
         }
+
+        const byoModal = document.getElementById("custom-recipe-modal");
+        const closeByoModalBtn = document.getElementById("close-byo-modal-btn");
+        const byoModalTitleEl = document.getElementById("byo-modal-active-title");
+        const byoModalChanEl = document.getElementById("byo-modal-active-channel");
+        const byoModalFindingList = document.getElementById("byo-modal-finding-list");
+        const byoModalCmdEl = document.getElementById("byo-modal-cmd-code");
+        const byoModalStageEl = document.getElementById("byo-modal-preview-stage");
+        const byoModalRtTabs = Array.from(document.querySelectorAll(".byo-modal-rt-tab"));
+        const copyByoModalCmdBtn = document.getElementById("copy-byo-modal-cmd-btn");
+        let activeByoRt = "chat";
 
         function renderCustomRecipePreview() {
           const srcKey = cbSourceEl instanceof HTMLSelectElement ? cbSourceEl.value : "bigquery";
@@ -12314,11 +12366,11 @@ https://&lt;your-cloud-host&gt;/mcp
           const [cloudKey = "gcp", alertDest = "Slack"] = cloudRaw.split("|");
           const srcMeta = CUSTOM_SOURCES[srcKey] || CUSTOM_SOURCES.bigquery;
           const modelLabel = CUSTOM_MODELS[modelKey] || "Claude";
-          if (recTitleEl) recTitleEl.textContent = `Custom recipe: ${srcMeta.label} + ${modelLabel}`;
-          if (recChanEl) recChanEl.textContent = `${sched} · ${alertDest} · ${cloudKey}`;
-          if (recCmdEl) recCmdEl.textContent = formatCustomRecipeCommand(activeRecipeRt);
-          renderFindingsRows(srcMeta.findings);
-          replayAnimation(recStageEl, "cmd-animate");
+          if (byoModalTitleEl) byoModalTitleEl.textContent = `Custom recipe: ${srcMeta.label} + ${modelLabel}`;
+          if (byoModalChanEl) byoModalChanEl.textContent = `${sched} · ${alertDest} · ${cloudKey}`;
+          if (byoModalCmdEl) byoModalCmdEl.textContent = formatCustomRecipeCommand(activeByoRt);
+          renderFindingsRowsInto(byoModalFindingList, srcMeta.findings);
+          replayAnimation(byoModalStageEl, "cmd-animate");
         }
 
         function selectStarterRecipe(btn, moveFocus) {
@@ -12332,7 +12384,7 @@ https://&lt;your-cloud-host&gt;/mcp
           if (recCmdEl) recCmdEl.textContent = formatRecipeCommand(btn, activeRecipeRt);
           try {
             const findings = JSON.parse(btn.getAttribute("data-recipe-findings") || "[]");
-            renderFindingsRows(findings);
+            renderFindingsRowsInto(recFindingList, findings);
           } catch {}
           replayAnimation(recStageEl, "cmd-animate");
           if (moveFocus) btn.focus();
@@ -12342,16 +12394,6 @@ https://&lt;your-cloud-host&gt;/mcp
           catBtn.addEventListener("click", () => {
             const cat = catBtn.getAttribute("data-recipe-cat") || "all";
             recipeCatBtns.forEach((b) => b.setAttribute("aria-selected", b === catBtn ? "true" : "false"));
-            if (cat === "custom") {
-              isCustomRecipeMode = true;
-              if (recipeGridEl) recipeGridEl.hidden = true;
-              if (customBuilderEl) customBuilderEl.hidden = false;
-              renderCustomRecipePreview();
-              return;
-            }
-            isCustomRecipeMode = false;
-            if (customBuilderEl) customBuilderEl.hidden = true;
-            if (recipeGridEl) recipeGridEl.hidden = false;
             let visible = [];
             recipeBtns.forEach((b) => {
               const match = cat === "all" || b.getAttribute("data-recipe-cat") === cat;
@@ -12366,11 +12408,10 @@ https://&lt;your-cloud-host&gt;/mcp
           });
         });
 
-        // Centered Custom-Agent CTA Band: live cycling stack presets, builder spotlight & converging blueprint canvas
+        // Centered Custom-Agent CTA Band & <dialog id="custom-recipe-modal">
         const byoOpenBtn = document.getElementById("byo-open-builder-btn");
         const byoFormulaPill = document.getElementById("byo-formula-pill");
         const byoFormulaText = document.getElementById("byo-formula-text");
-        const byoCustomTabBtn = document.getElementById("recipe-custom-tab-btn");
         const BYO_PRESETS = [
           {
             label: "BigQuery + Claude + Every 15m -> Google Cloud ($0/mo)",
@@ -12402,9 +12443,14 @@ https://&lt;your-cloud-host&gt;/mcp
           },
         ];
         let byoPresetIdx = 0;
-        let byoHighlightTimer = 0;
+        let lastByoTriggerEl = byoOpenBtn;
 
-        function openAndFocusCustomBuilder(preset) {
+        renderCustomRecipePreview();
+
+        function openCustomBuilderModal(preset, triggerEl) {
+          if (triggerEl instanceof HTMLElement) {
+            lastByoTriggerEl = triggerEl;
+          }
           if (preset) {
             if (cbSourceEl instanceof HTMLSelectElement) {
               cbSourceEl.value = preset.source;
@@ -12423,37 +12469,70 @@ https://&lt;your-cloud-host&gt;/mcp
               cbCloudEl.dispatchEvent(new Event("change", { bubbles: true }));
             }
           }
-          if (byoCustomTabBtn instanceof HTMLElement) {
-            byoCustomTabBtn.click();
-          }
-          if (customBuilderEl) {
-            customBuilderEl.classList.add("is-spotlighted");
-            if (byoHighlightTimer) window.clearTimeout(byoHighlightTimer);
-            byoHighlightTimer = window.setTimeout(() => {
-              customBuilderEl.classList.remove("is-spotlighted");
-            }, 1400);
-            const reduced =
-              rootEl.getAttribute("data-motion") === "paused" ||
-              (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-            customBuilderEl.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+          renderCustomRecipePreview();
+          if (byoModal instanceof HTMLDialogElement && !byoModal.open) {
+            byoModal.showModal();
           }
           window.setTimeout(() => {
             const firstTrigger = document.getElementById("cb-source-select-trigger");
             if (firstTrigger instanceof HTMLElement) {
               firstTrigger.focus({ preventScroll: true });
             }
-          }, 260);
+          }, 40);
         }
 
         if (byoOpenBtn) {
-          byoOpenBtn.addEventListener("click", () => openAndFocusCustomBuilder(null));
+          byoOpenBtn.addEventListener("click", () => openCustomBuilderModal(null, byoOpenBtn));
         }
         if (byoFormulaPill) {
           byoFormulaPill.addEventListener("click", () => {
             const chosen = BYO_PRESETS[byoPresetIdx] || BYO_PRESETS[0];
-            openAndFocusCustomBuilder(chosen);
+            openCustomBuilderModal(chosen, byoFormulaPill);
           });
         }
+        if (byoModal instanceof HTMLDialogElement) {
+          if (closeByoModalBtn) {
+            closeByoModalBtn.addEventListener("click", () => {
+              byoModal.close();
+              if (lastByoTriggerEl instanceof HTMLElement) lastByoTriggerEl.focus();
+            });
+          }
+          byoModal.addEventListener("click", (e) => {
+            if (e.target === byoModal) {
+              byoModal.close();
+              if (lastByoTriggerEl instanceof HTMLElement) lastByoTriggerEl.focus();
+            }
+          });
+        }
+
+        byoModalRtTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => {
+            activeByoRt = tab.getAttribute("data-byo-rt") || "chat";
+            byoModalRtTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+            if (copyByoModalCmdBtn) {
+              const nextLbl = activeByoRt === "chat" ? "Copy prompt" : "Copy command";
+              copyByoModalCmdBtn.setAttribute("data-copy-label", nextLbl);
+              if (!copyByoModalCmdBtn.classList.contains("is-copied")) {
+                setBtnLabelSafe(copyByoModalCmdBtn, nextLbl);
+              }
+            }
+            if (byoModalCmdEl) {
+              byoModalCmdEl.textContent = formatCustomRecipeCommand(activeByoRt);
+              replayAnimation(byoModalCmdEl, "cmd-animate");
+            }
+          });
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : byoModalRtTabs.length - 1)) % byoModalRtTabs.length;
+              const nextTab = byoModalRtTabs[nextIdx];
+              if (nextTab instanceof HTMLElement) {
+                nextTab.focus();
+                nextTab.click();
+              }
+            }
+          });
+        });
 
         const byoBandEl = document.getElementById("build-your-own-cta-section");
         const byoCanvas = document.getElementById("byo-stage-canvas");
@@ -12624,7 +12703,7 @@ https://&lt;your-cloud-host&gt;/mcp
         [cbSourceEl, cbModelEl, cbScheduleEl, cbCloudEl].forEach((sel) => {
           if (sel) {
             sel.addEventListener("change", () => {
-              if (isCustomRecipeMode) renderCustomRecipePreview();
+              renderCustomRecipePreview();
             });
           }
         });
