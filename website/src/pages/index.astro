@@ -3619,7 +3619,7 @@ try {
       }
 
       .surf-split-stage {
-        background: var(--surface-low);
+        background: var(--surface);
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -3633,11 +3633,7 @@ try {
         align-items: center;
         justify-content: center;
         overflow: hidden;
-        background-image:
-          linear-gradient(to right, color-mix(in srgb, var(--outline) 48%, transparent) 1px, transparent 1px),
-          linear-gradient(to bottom, color-mix(in srgb, var(--outline) 48%, transparent) 1px, transparent 1px);
-        background-size: 28px 28px;
-        background-position: center center;
+        background: var(--surface);
         min-width: 0;
       }
       @media (min-width: 640px) {

@@ -855,7 +855,8 @@ jobs:
                   const r = el.getBoundingClientRect();
                   const cpEl = el.querySelector(".surf-split-copy");
                   const cp = cpEl?.getBoundingClientRect();
-                  const st = el.querySelector(".surf-split-stage")?.getBoundingClientRect();
+                  const stEl = el.querySelector(".surf-split-stage");
+                  const st = stEl?.getBoundingClientRect();
                   const vpEl = el.querySelector(".surf-iso-viewport");
                   const vp = vpEl?.getBoundingClientRect();
                   const isoEl = el.querySelector(".surf-iso-browser");
@@ -866,6 +867,11 @@ jobs:
                   const tagsEl = el.querySelector(".surf-route-tags");
                   const padTop = cpEl ? Number.parseFloat(getComputedStyle(cpEl).paddingTop || "0") : 0;
                   const vpPadTop = vpEl ? Number.parseFloat(getComputedStyle(vpEl).paddingTop || "0") : 0;
+                  const sameDarkBg = Boolean(
+                    cpEl &&
+                      stEl &&
+                      getComputedStyle(cpEl).backgroundColor === getComputedStyle(stEl).backgroundColor
+                  );
                   const isoTf = isoEl ? getComputedStyle(isoEl).transform : "none";
                   const inView = el.classList.contains("is-inview");
                   const titleOpacity = titleEl ? Number.parseFloat(getComputedStyle(titleEl).opacity || "0") : 0;
@@ -901,6 +907,7 @@ jobs:
                         tagsCount,
                         activeNav,
                         is3dIso: isoTf.startsWith("matrix3d"),
+                        sameDarkBg,
                         isoContainedInViewport,
                         noStageOverlap,
                       }
@@ -936,6 +943,7 @@ jobs:
                       g.tagsCount === 3 &&
                       g.activeNav.length > 0 &&
                       g.is3dIso &&
+                      g.sameDarkBg &&
                       g.isoContainedInViewport &&
                       g.noStageOverlap
                   );
