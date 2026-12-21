@@ -751,44 +751,73 @@ jobs:
                 }
               }
 
-              // Product surface tabs switch live animated Chat-only & Console walkthrough panels + replay button works
-              for (const [tabSel, panelSel, stageSel] of [
-                ["#surf-tab-chat", "#surf-panel-chat", "#wt-stage-chat"],
-                ["#surf-tab-team", "#surf-panel-team", "#wt-stage-team"],
-                ["#surf-tab-failover", "#surf-panel-failover", "#wt-stage-failover"],
-                ["#surf-tab-mcp", "#surf-panel-mcp", "#wt-stage-mcp"],
-                ["#surf-tab-migrate", "#surf-panel-migrate", "#wt-stage-migrate"],
-                ["#surf-tab-setup", "#surf-panel-setup", "#wt-stage-setup"],
-                ["#surf-tab-computer", "#surf-panel-computer", "#wt-stage-computer"],
-              ]) {
-                await page.click(tabSel);
-                if (await page.isHidden(panelSel)) {
-                  throw new Error(`Walkthrough panel ${panelSel} did not reveal`);
-                }
-                const hasCamera = await page.$(`${stageSel} .wt-camera`);
-                const hasPointer = await page.$(`${stageSel} .wt-pointer-rig`);
-                if (!hasCamera || !hasPointer) {
-                  throw new Error(`Walkthrough stage ${stageSel} missing .wt-camera or .wt-pointer-rig`);
-                }
-                await page.click(`${panelSel} .wt-replay-btn`);
-              }
-              await page.click("#surf-tab-computer");
-              const cuVisualAudit = await page.evaluate(() => {
-                const browserWin = document.querySelector("#wt-stage-computer .wt-cu-browser")?.getBoundingClientRect();
-                const gatePane = document.querySelector("#wt-stage-computer .wt-cu-gate")?.getBoundingClientRect();
-                const scanBeam = document.querySelector("#wt-stage-computer .wt-cu-scan-beam");
-                const spikeRow = document.querySelector("#wt-stage-computer .wt-cu-trow-spike")?.textContent || "";
+              // Band 3 Alternating Left/Right Story Splits (#surfaces-section): all 3 splits visible, alternating geometry, rock-still (0 .wt-camera), interactive 3-beat stacks + Computer-Use portal
+              await page.locator("#surfaces-section").scrollIntoViewIfNeeded();
+              const surfacesAudit = await page.evaluate(() => {
+                const sec = document.getElementById("surfaces-section")?.getBoundingClientRect();
+                const s1 = document.getElementById("surf-split-chat");
+                const s2 = document.getElementById("surf-split-mcp");
+                const s3 = document.getElementById("surf-split-computer");
+                if (!sec || !s1 || !s2 || !s3) return { ok: false, reason: "missing splits" };
+                const geom = (el) => {
+                  const cp = el.querySelector(".surf-split-copy")?.getBoundingClientRect();
+                  const st = el.querySelector(".surf-split-stage")?.getBoundingClientRect();
+                  return cp && st ? { cpLeft: Math.round(cp.left), stLeft: Math.round(st.left) } : null;
+                };
+                const g1 = geom(s1);
+                const g2 = geom(s2);
+                const g3 = geom(s3);
+                const beatBtns = Array.from(document.querySelectorAll("#surfaces-section .surf-beat-row"));
+                const minBeatH = beatBtns.length
+                  ? Math.min(...beatBtns.map((b) => Math.round(b.getBoundingClientRect().height)))
+                  : 0;
+                const browserWin = document.querySelector("#surf-split-computer .wt-cu-browser")?.getBoundingClientRect();
+                const gatePane = document.querySelector("#surf-split-computer .wt-cu-gate")?.getBoundingClientRect();
+                const scanBeam = document.querySelector("#surf-split-computer .wt-cu-scan-beam");
+                const spikeRow = document.querySelector("#surf-split-computer .wt-cu-trow-spike")?.textContent || "";
+                const hasOldTabsOrCam = Boolean(document.querySelector("#surfaces-section .surface-tabs, #surfaces-section .wt-camera"));
                 return {
-                  hasBrowser: Boolean(browserWin && browserWin.width > 200),
-                  hasGate: Boolean(gatePane && gatePane.width > 160),
-                  hasScanBeam: Boolean(scanBeam),
-                  hasSpikeRow: spikeRow.includes("#INV-9042"),
+                  ok: Boolean(
+                    g1 &&
+                      g2 &&
+                      g3 &&
+                      g1.cpLeft < g1.stLeft &&
+                      g2.stLeft < g2.cpLeft &&
+                      g3.cpLeft < g3.stLeft &&
+                      beatBtns.length === 9 &&
+                      minBeatH >= 44 &&
+                      sec.height < 1650 &&
+                      !hasOldTabsOrCam &&
+                      browserWin &&
+                      browserWin.width > 200 &&
+                      gatePane &&
+                      gatePane.width > 160 &&
+                      scanBeam &&
+                      spikeRow.includes("#INV-9042")
+                  ),
+                  secH: Math.round(sec.height),
+                  g1,
+                  g2,
+                  g3,
+                  beatCount: beatBtns.length,
+                  minBeatH,
+                  hasOldTabsOrCam,
                 };
               });
-              if (!cuVisualAudit.hasBrowser || !cuVisualAudit.hasGate || !cuVisualAudit.hasScanBeam || !cuVisualAudit.hasSpikeRow) {
-                throw new Error(`Computer-use visual browser walkthrough audit failed: ${JSON.stringify(cuVisualAudit)}`);
+              if (!surfacesAudit.ok) {
+                throw new Error(`Alternating 3-split #surfaces-section audit failed: ${JSON.stringify(surfacesAudit)}`);
               }
-              await page.click("#surf-tab-chat");
+              await page.click('#surf-split-computer .surf-beat-row[data-beat="1"]');
+              if (
+                (await page.getAttribute("#surf-split-computer", "data-active-beat")) !== "1" ||
+                (await page.getAttribute('#surf-split-computer .surf-beat-row[data-beat="1"]', "aria-selected")) !== "true"
+              ) {
+                throw new Error("Clicking Beat 02 in #surf-split-computer did not spotlight step 1");
+              }
+              await page.click('#surf-split-chat .surf-beat-row[data-beat="2"]');
+              if ((await page.getAttribute('#surf-split-chat .surf-beat-row[data-beat="2"]', "aria-selected")) !== "true") {
+                throw new Error("Clicking Beat 03 in #surf-split-chat did not spotlight step 2");
+              }
 
               // Verify Band 4 outgrow proof grid (4 cards contrasting scheduled chat sessions vs LiftOff)
               const outgrowCount = await page.$$eval("#comparison-section .outgrow-card", (els) => els.length);

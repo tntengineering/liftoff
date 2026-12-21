@@ -3460,34 +3460,141 @@ try {
         color: var(--ink);
       }
 
-      /* Band 3: Live Animated Console Walkthroughs (Cursor + Click + Camera Zoom) */
-      .surface-tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
+      /* Band 3: Alternating Flush-Hairline Story Splits (Rock-Still 3-Beat Causal Stacks) */
+      #surfaces-heading {
         margin-bottom: 28px;
       }
-      .surface-panel[hidden] {
-        display: none;
+      .surfaces-ledger {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1px;
+        background: var(--outline);
+        border: 1px solid var(--outline);
       }
-      .wt-bar {
+      .surf-split {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1px;
+        background: var(--outline);
+        min-width: 0;
+      }
+      @media (min-width: 960px) {
+        .surf-split {
+          grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        }
+        .surf-split[data-layout="stage-left"] {
+          grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        }
+        .surf-split[data-layout="stage-left"] .surf-split-stage {
+          order: -1;
+        }
+      }
+      .surf-split-copy {
+        background: var(--surface);
+        padding: 24px 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 16px;
+        min-width: 0;
+      }
+      @media (min-width: 960px) {
+        .surf-split-copy {
+          padding: 28px 32px;
+        }
+      }
+      .surf-split-copy-top {
+        display: grid;
+        gap: 10px;
+      }
+      .surf-eyebrow {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--accent-text);
+      }
+      .surf-split-title {
+        margin: 0;
+        font-size: clamp(1.16rem, 1.6vw, 1.38rem);
+        font-weight: 500;
+        line-height: 1.24;
+        letter-spacing: -0.015em;
+        color: var(--ink);
+      }
+      .surf-split-body {
+        margin: 0;
+        font-size: 0.94rem;
+        line-height: 1.56;
+        color: var(--ink-muted);
+      }
+      .surf-split-body code,
+      .surf-proof-note code {
+        font-family: var(--font-mono);
+        font-size: 0.82em;
+        padding: 1px 5px;
+        border: 1px solid var(--outline);
+        background: var(--surface-low);
+        color: var(--ink);
+      }
+      .surf-proof-note {
+        margin: 2px 0 0;
+        padding: 8px 11px;
+        border: 1px solid var(--outline);
+        background: var(--surface-low);
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        line-height: 1.48;
+        color: var(--ink-muted);
+      }
+      .surf-cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+        padding-top: 4px;
+      }
+      .surf-split-stage {
+        background: var(--surface-low);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 0;
+      }
+      @media (min-width: 960px) {
+        .surf-split-stage {
+          padding: 20px 24px;
+        }
+      }
+      .surf-window {
+        border: 1px solid var(--outline);
+        background: var(--surface-cell);
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .surf-win-bar {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 12px 18px;
-        background: var(--surface-low);
-        border: 1px solid var(--outline);
-        border-bottom: none;
+        gap: 8px;
+        padding: 10px 14px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--outline);
         font-family: var(--font-mono);
-        font-size: 0.75rem;
+        font-size: 0.73rem;
         color: var(--ink-muted);
       }
       .wt-bar-status {
         display: inline-flex;
         align-items: center;
         gap: 8px;
+        color: var(--ink);
+        font-weight: 600;
+        min-width: 0;
       }
       .wt-bar-dot {
         width: 7px;
@@ -3496,161 +3603,15 @@ try {
         background: var(--primary);
         flex-shrink: 0;
       }
-      .wt-replay-btn {
-        min-height: 44px;
-        min-width: 44px;
-        padding: 6px 14px;
-        border: 1px solid var(--outline-strong);
-        border-radius: 3px;
-        background: var(--surface-cell);
-        color: var(--ink);
-        font-family: var(--font-mono);
-        font-size: 0.74rem;
-        cursor: pointer;
-        transition:
-          background-color 180ms var(--ease-gleasing),
-          border-color 180ms var(--ease-gleasing),
-          transform 160ms var(--ease-ui-out);
-      }
-      .wt-replay-btn:hover {
-        background: var(--surface);
-        border-color: var(--ink);
-      }
-      .wt-replay-btn:active {
-        transform: scale(0.97);
-      }
-
-      .wt-stage {
-        position: relative;
-        overflow: hidden;
-        border: 1px solid var(--outline);
-        background: var(--surface);
-      }
-      .wt-camera {
-        transform-origin: var(--cam-x, 74%) var(--cam-y, 50%);
-        will-change: transform;
-      }
-      @media (max-width: 719px) {
-        .wt-camera {
-          transform-origin: 54% 52%;
-        }
-      }
-
-      .wt-console {
-        display: grid;
-        grid-template-columns: 1fr;
-        min-height: 356px;
-        background: var(--surface);
-      }
-      @media (min-width: 760px) {
-        .wt-console {
-          grid-template-columns: 188px minmax(0, 1fr);
-        }
-      }
-      .wt-rail {
-        display: none;
-        border-right: 1px solid var(--outline);
-        background: var(--surface-low);
-        padding: 16px 12px;
-        flex-direction: column;
-        gap: 14px;
-      }
-      @media (min-width: 760px) {
-        .wt-rail {
-          display: flex;
-        }
-      }
-      .wt-rail-brand {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-family: var(--font-mono);
-        font-size: 0.82rem;
-        font-weight: 700;
-        color: var(--ink);
-        padding: 0 6px 10px;
-        border-bottom: 1px solid var(--outline);
-      }
-      .wt-rail-sq {
-        width: 9px;
-        height: 9px;
-        background: var(--primary);
-        display: inline-block;
-      }
-      .wt-rail-group {
-        display: grid;
-        gap: 3px;
-      }
-      .wt-rail-heading {
-        font-family: var(--font-mono);
-        font-size: 0.65rem;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--ink-muted);
-        padding: 0 6px 3px;
-      }
-      .wt-rail-item {
-        padding: 6px 8px;
-        border-radius: 3px;
-        font-size: 0.78rem;
-        color: var(--ink-muted);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .wt-rail-item.is-current {
-        background: var(--primary);
-        color: var(--on-primary);
-        font-weight: 600;
-      }
-
-      .wt-main {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        background: var(--surface-cell);
-      }
-      .wt-topbar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 12px 18px;
-        border-bottom: 1px solid var(--outline);
-        background: var(--surface);
-      }
-      .wt-search-mock {
-        flex: 1 1 200px;
-        min-width: 0;
-        padding: 6px 11px;
-        border: 1px solid var(--outline);
-        border-radius: 3px;
-        background: var(--surface-cell);
-        font-family: var(--font-mono);
-        font-size: 0.73rem;
-        color: var(--ink-muted);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .wt-topbar-meta {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-        font-family: var(--font-mono);
-        font-size: 0.72rem;
-        color: var(--ink-muted);
-      }
       .wt-pill {
         padding: 3px 8px;
         border: 1px solid var(--outline);
-        border-radius: 3px;
+        border-radius: 2px;
         background: var(--surface-low);
         color: var(--ink);
         font-family: var(--font-mono);
-        font-size: 0.7rem;
+        font-size: 0.69rem;
+        white-space: nowrap;
       }
       .wt-pill-ok {
         background: var(--ok-bg);
@@ -3664,261 +3625,131 @@ try {
         border-color: transparent;
         font-weight: 600;
       }
-
-      .wt-body {
-        padding: 18px;
+      .surf-beat-list {
+        padding: 14px;
         display: grid;
-        gap: 12px;
-        min-width: 0;
-      }
-      .wt-row {
-        border: 1px solid var(--outline);
-        background: var(--surface);
-        padding: 12px 14px;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        min-width: 0;
-      }
-      .wt-row-info {
-        flex: 1 1 240px;
-        min-width: 0;
-        display: grid;
-        gap: 4px;
-      }
-      .wt-row-title {
-        font-size: 0.88rem;
-        font-weight: 600;
-        color: var(--ink);
-      }
-      .wt-row-sub {
-        font-family: var(--font-mono);
-        font-size: 0.73rem;
-        color: var(--ink-muted);
-      }
-      .wt-row-actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
         gap: 8px;
-      }
-
-      /* Stacked before/after swap container (zero CLS reflow) */
-      .wt-swap {
-        display: grid;
-      }
-      .wt-swap > .wt-before,
-      .wt-swap > .wt-after {
-        grid-area: 1 / 1;
-        transition: opacity 220ms linear;
-      }
-      .wt-swap > .wt-after {
-        opacity: 0;
-      }
-
-      /* Target simulated button + relative resolution-independent cursor rig */
-      .wt-click-target {
         position: relative;
+        min-width: 0;
+      }
+      .surf-beat-row {
+        position: relative;
+        width: 100%;
+        min-height: 44px;
+        text-align: left;
+        appearance: none;
+        cursor: pointer;
+        border: 1px solid var(--outline);
+        border-radius: 0;
+        background: var(--surface);
+        color: var(--ink);
+        padding: 11px 13px 13px;
+        display: grid;
+        grid-template-columns: 26px minmax(0, 1fr);
+        align-items: start;
+        gap: 11px;
+        min-width: 0;
+        transition:
+          background-color 180ms var(--ease-gleasing),
+          border-color 180ms var(--ease-gleasing),
+          box-shadow 180ms var(--ease-gleasing);
+      }
+      .surf-beat-row:hover {
+        border-color: var(--outline-strong);
+        background: var(--surface-cell);
+      }
+      .surf-beat-row:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+      }
+      .surf-beat-row[aria-selected="true"] {
+        background: var(--surface-cell);
+        border-color: var(--outline-strong);
+        box-shadow: inset 2px 0 0 0 var(--primary);
+      }
+      .surf-beat-num {
+        width: 24px;
+        height: 24px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 7px 13px;
-        border: 1px solid var(--ink);
-        border-radius: 3px;
-        background: var(--surface-cell);
-        color: var(--ink);
+        border: 1px solid var(--outline);
+        background: var(--surface-low);
+        color: var(--ink-muted);
         font-family: var(--font-mono);
-        font-size: 0.75rem;
+        font-size: 0.69rem;
         font-weight: 700;
-        white-space: nowrap;
+        transition:
+          background-color 180ms var(--ease-gleasing),
+          color 180ms var(--ease-gleasing),
+          border-color 180ms var(--ease-gleasing);
       }
-      .wt-pointer-rig {
-        position: absolute;
-        left: 52%;
-        top: 56%;
-        width: 28px;
-        height: 28px;
-        pointer-events: none;
-        z-index: 6;
-        opacity: 0;
-        will-change: transform, opacity;
-      }
-      .wt-pointer-svg {
-        display: block;
-        width: 24px;
-        height: 24px;
-        transform-origin: 2px 2px;
-        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
-      }
-      .wt-click-ring {
-        position: absolute;
-        left: -13px;
-        top: -13px;
-        width: 30px;
-        height: 30px;
-        border-radius: 50%;
-        border: 2px solid var(--primary);
-        opacity: 0;
-        transform: scale(0.25);
-        pointer-events: none;
-      }
-
-      .wt-outcome-box {
-        border: 1px solid var(--outline);
-        background: var(--surface-low);
-        padding: 11px 14px;
-        font-family: var(--font-mono);
-        font-size: 0.75rem;
-      }
-      .wt-outcome-active {
-        border-color: var(--primary);
-        background: var(--surface);
-        color: var(--ink);
-      }
-
-      .wt-progress-track {
-        height: 8px;
-        background: var(--surface-low);
-        border: 1px solid var(--outline);
-        overflow: hidden;
-      }
-      .wt-progress-fill {
-        height: 100%;
-        width: 100%;
-        background: var(--primary);
-        transform-origin: left center;
-        transform: scaleX(0.86);
-      }
-
-      /* 8.4s Choreographed Keyframes: Overview -> Camera Zoom-In -> Cursor Click + Ripple -> Live UI Mutation -> Zoom-Out */
-      @keyframes wt-cam-zoom {
-        0%, 14% { transform: scale3d(1, 1, 1); }
-        32%, 72% { transform: scale3d(1.18, 1.18, 1); }
-        88%, 100% { transform: scale3d(1, 1, 1); }
-      }
-      @keyframes wt-cam-zoom-mobile {
-        0%, 14% { transform: scale3d(1, 1, 1); }
-        32%, 72% { transform: scale3d(1.07, 1.07, 1); }
-        88%, 100% { transform: scale3d(1, 1, 1); }
-      }
-      @keyframes wt-cursor-glide {
-        0%, 6% { opacity: 0; transform: translate3d(-136px, 74px, 0); }
-        12% { opacity: 1; transform: translate3d(-112px, 58px, 0); }
-        34%, 43% { opacity: 1; transform: translate3d(0, 0, 0); }
-        58%, 78% { opacity: 1; transform: translate3d(-34px, 34px, 0); }
-        88%, 100% { opacity: 0; transform: translate3d(-44px, 42px, 0); }
-      }
-      @keyframes wt-cursor-press {
-        0%, 36% { transform: scale(1); }
-        39% { transform: scale(0.82); }
-        43%, 100% { transform: scale(1); }
-      }
-      @keyframes wt-ring-pop {
-        0%, 37% { opacity: 0; transform: scale(0.25); }
-        39% { opacity: 0.95; transform: scale(0.55); }
-        50% { opacity: 0; transform: scale(2.35); }
-        100% { opacity: 0; transform: scale(2.35); }
-      }
-      @keyframes wt-btn-activate {
-        0%, 38% {
-          background-color: var(--surface-cell);
-          border-color: var(--ink);
-          color: var(--ink);
-        }
-        40%, 88% {
-          background-color: var(--primary);
-          border-color: var(--primary);
-          color: var(--on-primary);
-        }
-        94%, 100% {
-          background-color: var(--surface-cell);
-          border-color: var(--ink);
-          color: var(--ink);
-        }
-      }
-      @keyframes wt-show-before {
-        0%, 39% { opacity: 1; }
-        41%, 90% { opacity: 0; }
-        94%, 100% { opacity: 1; }
-      }
-      @keyframes wt-show-after {
-        0%, 39% { opacity: 0; }
-        41%, 90% { opacity: 1; }
-        94%, 100% { opacity: 0; }
-      }
-      @keyframes wt-fill-bar {
-        0%, 40% { transform: scaleX(0.86); }
-        54%, 90% { transform: scaleX(1); }
-        95%, 100% { transform: scaleX(0.86); }
-      }
-
-      @media (prefers-reduced-motion: no-preference) {
-        [data-motion="running"] .wt-stage .wt-camera {
-          animation: wt-cam-zoom 8.4s var(--ease-ui-out) infinite;
-        }
-        @media (max-width: 719px) {
-          [data-motion="running"] .wt-stage .wt-camera {
-            animation: wt-cam-zoom-mobile 8.4s var(--ease-ui-out) infinite;
-          }
-        }
-        [data-motion="running"] .wt-stage .wt-pointer-rig {
-          animation: wt-cursor-glide 8.4s var(--ease-ui-out) infinite;
-        }
-        [data-motion="running"] .wt-stage .wt-pointer-svg {
-          animation: wt-cursor-press 8.4s var(--ease-ui-out) infinite;
-        }
-        [data-motion="running"] .wt-stage .wt-click-ring {
-          animation: wt-ring-pop 8.4s var(--ease-ui-out) infinite;
-        }
-        [data-motion="running"] .wt-stage .wt-click-target {
-          animation: wt-btn-activate 8.4s var(--ease-ui-out) infinite;
-        }
-        [data-motion="running"] .wt-stage .wt-before {
-          animation: wt-show-before 8.4s linear infinite;
-        }
-        [data-motion="running"] .wt-stage .wt-after {
-          animation: wt-show-after 8.4s linear infinite;
-        }
-        [data-motion="running"] .wt-stage .wt-progress-fill {
-          animation: wt-fill-bar 8.4s var(--ease-ui-out) infinite;
-        }
-      }
-
-      /* Reduced-motion fallback shows the completed post-action Console state cleanly */
-      [data-motion="paused"] .wt-before {
-        opacity: 0;
-      }
-      [data-motion="paused"] .wt-after {
-        opacity: 1;
-      }
-      [data-motion="paused"] .wt-click-target {
+      .surf-beat-row[aria-selected="true"] .surf-beat-num {
         background: var(--primary);
         border-color: var(--primary);
         color: var(--on-primary);
       }
-      [data-motion="paused"] .wt-progress-fill {
-        transform: scaleX(1);
+      .surf-beat-content {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
       }
-
-      .wt-replaying * {
-        animation: none !important;
-      }
-      .surface-footer {
-        margin-top: 14px;
+      .surf-beat-head {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        font-size: 0.92rem;
+        gap: 8px;
+      }
+      .surf-beat-meta {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: var(--ink);
+      }
+      .surf-beat-text {
+        font-size: 0.83rem;
+        line-height: 1.46;
         color: var(--ink-muted);
+      }
+      .surf-beat-row[aria-selected="true"] .surf-beat-text {
+        color: var(--ink);
+      }
+      .surf-beat-progress {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        background: transparent;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .surf-beat-progress-fill {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: var(--primary);
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+      @keyframes surf-beat-sweep {
+        from { transform: scaleX(0); }
+        to { transform: scaleX(1); }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        [data-motion="running"] .surf-split:not([data-paused="1"]) .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill {
+          animation: surf-beat-sweep 3.6s linear forwards;
+        }
+      }
+      .surf-split[data-paused="1"] .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill,
+      [data-motion="paused"] .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill {
+        transform: scaleX(1);
       }
       .inline-doc-link {
         color: var(--accent-text);
         font-family: var(--font-mono);
-        font-size: 0.84rem;
+        font-size: 0.82rem;
         font-weight: 700;
         text-decoration: underline;
         text-underline-offset: 3px;
@@ -3931,18 +3762,16 @@ try {
         transform: translate3d(4px, 0, 0);
       }
 
-      /* Computer-Use Headless Browser + Intercept Gate Walkthrough (#wt-stage-computer)
-         UX purpose (R-19 / R-22 / R-31): Visually demonstrates the 3-beat Computer-Use sequence on legacy no-API portals: (1) Vision scanline extracts invoice row into agent.db, (2) pointer clicks portal spend-cap submit, (3) click guard intercepts before form POST and stages Reply-to-Approve in Slack. */
+      /* Split 3: Computer-Use Headless Browser + 3-Beat Click Guard */
       .wt-cu-grid {
         display: grid;
         grid-template-columns: 1fr;
-        min-height: 364px;
         background: var(--outline);
         gap: 1px;
       }
-      @media (min-width: 860px) {
+      @media (min-width: 760px) {
         .wt-cu-grid {
-          grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.78fr);
+          grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
         }
       }
       .wt-cu-browser {
@@ -3957,11 +3786,11 @@ try {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 10px 14px;
+        padding: 9px 12px;
         background: var(--surface-low);
         border-bottom: 1px solid var(--outline);
         font-family: var(--font-mono);
-        font-size: 0.73rem;
+        font-size: 0.71rem;
         color: var(--ink);
       }
       .wt-cu-url-left {
@@ -3971,7 +3800,7 @@ try {
         min-width: 0;
       }
       .wt-cu-url-txt {
-        padding: 3px 8px;
+        padding: 2px 7px;
         background: var(--surface-cell);
         border: 1px solid var(--outline);
         border-radius: 2px;
@@ -3981,11 +3810,11 @@ try {
         white-space: nowrap;
       }
       .wt-cu-webpage {
-        padding: 16px;
+        padding: 13px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 14px;
+        gap: 11px;
         flex: 1 1 auto;
         background: var(--surface);
         min-width: 0;
@@ -3996,13 +3825,13 @@ try {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        font-size: 0.84rem;
+        font-size: 0.8rem;
         font-weight: 600;
         color: var(--ink);
       }
       .wt-cu-portal-sub {
         font-family: var(--font-mono);
-        font-size: 0.71rem;
+        font-size: 0.69rem;
         font-weight: 400;
         color: var(--ink-muted);
       }
@@ -4028,11 +3857,11 @@ try {
         display: grid;
         grid-template-columns: minmax(0, 1.5fr) auto auto;
         align-items: center;
-        gap: 10px;
-        padding: 9px 12px;
+        gap: 8px;
+        padding: 7px 10px;
         border-bottom: 1px solid var(--outline);
         font-family: var(--font-mono);
-        font-size: 0.74rem;
+        font-size: 0.71rem;
         color: var(--ink);
       }
       .wt-cu-trow:last-child {
@@ -4040,7 +3869,7 @@ try {
       }
       .wt-cu-thead {
         background: var(--surface-low);
-        font-size: 0.68rem;
+        font-size: 0.65rem;
         font-weight: 700;
         color: var(--ink-muted);
       }
@@ -4059,16 +3888,16 @@ try {
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        padding: 7px 12px;
+        gap: 6px;
+        padding: 6px 10px;
         background: var(--surface-low);
         border-top: 1px solid var(--outline);
         font-family: var(--font-mono);
-        font-size: 0.71rem;
+        font-size: 0.68rem;
         color: var(--ink-muted);
       }
       .wt-cu-extract-tag {
-        padding: 2px 7px;
+        padding: 2px 6px;
         border-radius: 2px;
         background: var(--ok-bg);
         color: var(--ok-fg);
@@ -4079,22 +3908,26 @@ try {
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        padding: 11px 13px;
+        gap: 8px;
+        padding: 9px 11px;
         border: 1px solid var(--outline-strong);
         border-radius: 2px;
         background: var(--surface-cell);
+        transition: border-color 180ms var(--ease-gleasing);
+      }
+      #surf-split-computer[data-active-beat="1"] .wt-cu-form-bar {
+        border-color: var(--primary);
       }
       .wt-cu-input-mock {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: 7px;
         font-family: var(--font-mono);
-        font-size: 0.74rem;
+        font-size: 0.71rem;
         color: var(--ink);
       }
       .wt-cu-input-box {
-        padding: 4px 9px;
+        padding: 3px 8px;
         border: 1px solid var(--outline-strong);
         border-radius: 2px;
         background: var(--surface);
@@ -4104,162 +3937,37 @@ try {
         background: var(--surface-cell);
         display: flex;
         flex-direction: column;
+        justify-content: center;
         min-width: 0;
       }
-      .wt-cu-gate-body {
-        padding: 16px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 10px;
-        flex: 1 1 auto;
+      .wt-cu-gate .surf-beat-list {
+        padding: 11px;
+        gap: 7px;
       }
-      .wt-cu-step {
-        border: 1px solid var(--outline);
-        border-radius: 2px;
-        background: var(--surface);
-        padding: 10px 12px;
-        display: grid;
-        gap: 4px;
-      }
-      .wt-cu-step-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        font-family: var(--font-mono);
-        font-size: 0.7rem;
-        font-weight: 700;
-        color: var(--ink);
-      }
-      .wt-cu-step-desc {
-        font-size: 0.8rem;
-        line-height: 1.45;
-        color: var(--ink-muted);
+      .wt-cu-gate .surf-beat-row {
+        padding: 9px 11px 11px;
       }
       @keyframes wt-cu-scan {
-        0%, 4% {
+        0%, 6% {
           opacity: 0;
           transform: translate3d(0, 4px, 0);
         }
-        8% {
+        14% {
           opacity: 0.95;
         }
-        28% {
+        72% {
           opacity: 0.95;
-          transform: translate3d(0, 72px, 0);
+          transform: translate3d(0, 74px, 0);
         }
-        36%, 100% {
+        88%, 100% {
           opacity: 0;
-          transform: translate3d(0, 44px, 0);
-        }
-      }
-      @keyframes wt-cu-tag-pop {
-        0%, 18% {
-          opacity: 0.35;
-        }
-        25%, 90% {
-          opacity: 1;
-        }
-        96%, 100% {
-          opacity: 0.35;
+          transform: translate3d(0, 48px, 0);
         }
       }
       @media (prefers-reduced-motion: no-preference) {
-        [data-motion="running"] #wt-stage-computer .wt-cu-scan-beam {
-          animation: wt-cu-scan 8.4s var(--ease-ui-out) infinite;
+        [data-motion="running"] #surf-split-computer[data-active-beat="0"] .wt-cu-scan-beam {
+          animation: wt-cu-scan 3.4s var(--ease-ui-out) infinite;
         }
-        [data-motion="running"] #wt-stage-computer .wt-cu-extract-tag {
-          animation: wt-cu-tag-pop 8.4s var(--ease-ui-out) infinite;
-        }
-      }
-
-      /* Chat-Only Conversational Walkthrough Stage (#wt-stage-chat) */
-      .wt-chat-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        min-height: 356px;
-        background: var(--outline);
-        gap: 1px;
-      }
-      @media (min-width: 820px) {
-        .wt-chat-grid {
-          grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-        }
-      }
-      .wt-chat-col {
-        background: var(--surface-cell);
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-      }
-      .wt-chat-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 12px 18px;
-        border-bottom: 1px solid var(--outline);
-        background: var(--surface);
-        font-family: var(--font-mono);
-        font-size: 0.74rem;
-        font-weight: 700;
-        color: var(--ink);
-      }
-      .wt-chat-feed {
-        padding: 18px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        flex: 1 1 auto;
-        justify-content: space-between;
-        min-width: 0;
-      }
-      .wt-chat-msg {
-        border: 1px solid var(--outline);
-        background: var(--surface);
-        padding: 12px 14px;
-        border-radius: 3px;
-        display: grid;
-        gap: 5px;
-        min-width: 0;
-      }
-      .wt-chat-msg-user {
-        background: var(--surface-cell);
-        border-color: var(--outline-strong);
-      }
-      .wt-chat-sender {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        font-family: var(--font-mono);
-        font-size: 0.71rem;
-        font-weight: 700;
-        color: var(--ink-muted);
-      }
-      .wt-chat-sender strong {
-        color: var(--ink);
-      }
-      .wt-chat-text {
-        font-size: 0.85rem;
-        line-height: 1.5;
-        color: var(--ink);
-      }
-      .wt-chat-composer {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding-top: 6px;
-        border-top: 1px solid var(--outline);
-      }
-      .wt-chat-composer-hint {
-        font-family: var(--font-mono);
-        font-size: 0.72rem;
-        color: var(--ink-muted);
       }
 
       /* Band 4: High-Conviction Outgrow Proof Grid + Comparison Matrix */
@@ -8482,729 +8190,284 @@ https://&lt;your-cloud-host&gt;/mcp
         </dialog>
       </section>
 
-      <!-- Band 3: Live Animated Console Walkthroughs (Cursor + Click + Camera Zoom) -->
-      <section class="band section-pad reveal-band parallax-band" id="surfaces-section" aria-labelledby="surfaces-heading">
-        <h2 id="surfaces-heading">Approve actions in Slack, share one team board, or query live context from Web AI</h2>
+      <!-- Band 3: Alternating Left/Right Story Splits (Always-Visible 3-Beat Causal Stacks) -->
+      <section class="band section-pad reveal-band" id="surfaces-section" aria-labelledby="surfaces-heading">
+        <h2 id="surfaces-heading">Control runs in Slack, share one Team Brain, and cover portals without APIs</h2>
 
-        <div class="surface-tabs" role="tablist" aria-label="Product views">
-          <button
-            type="button"
-            class="tab-btn"
-            role="tab"
-            id="surf-tab-chat"
-            aria-selected="true"
-            aria-controls="surf-panel-chat"
-          >
-            Chat-only (Slack, Teams &amp; Claude)
-          </button>
-          <button
-            type="button"
-            class="tab-btn"
-            role="tab"
-            id="surf-tab-team"
-            aria-selected="false"
-            aria-controls="surf-panel-team"
-          >
-            Team workspace (/team)
-          </button>
-          <button
-            type="button"
-            class="tab-btn"
-            role="tab"
-            id="surf-tab-failover"
-            aria-selected="false"
-            aria-controls="surf-panel-failover"
-          >
-            Account bounce-back (/agents)
-          </button>
-          <button
-            type="button"
-            class="tab-btn"
-            role="tab"
-            id="surf-tab-mcp"
-            aria-selected="false"
-            aria-controls="surf-panel-mcp"
-          >
-            Online AI &amp; Team Brain (/mcp)
-          </button>
-          <button
-            type="button"
-            class="tab-btn"
-            role="tab"
-            id="surf-tab-migrate"
-            aria-selected="false"
-            aria-controls="surf-panel-migrate"
-          >
-            Git brain migration
-          </button>
-          <button
-            type="button"
-            class="tab-btn"
-            role="tab"
-            id="surf-tab-setup"
-            aria-selected="false"
-            aria-controls="surf-panel-setup"
-          >
-            Setup Studio (/setup)
-          </button>
-          <button
-            type="button"
-            class="tab-btn"
-            role="tab"
-            id="surf-tab-computer"
-            aria-selected="false"
-            aria-controls="surf-panel-computer"
-          >
-            Computer-use browser
-          </button>
-        </div>
+        <div class="surfaces-ledger">
+          <!-- Split 1: Copy Left / Visual Right (Slack & Teams Reply-to-Approve + Learn) -->
+          <article class="surf-split" id="surf-split-chat" data-layout="copy-left" data-active-beat="0">
+            <div class="surf-split-copy">
+              <div class="surf-split-copy-top">
+                <span class="surf-eyebrow">01 &middot; Slack &amp; Teams Control</span>
+                <h3 class="surf-split-title">Approve staged actions and teach permanent rules from Slack or Teams</h3>
+                <p class="surf-split-body">
+                  Run headless with <code>UI_ENABLED=false</code> so your team never has to adopt another dashboard. Every ad budget cap, CRM update, or SQL write pauses in chat until a teammate replies to approve it or save a permanent Playbook rule.
+                </p>
+              </div>
+              <div class="surf-cta-row">
+                <button
+                  type="button"
+                  class="copy-btn copy-btn-primary surf-copy-prompt-btn"
+                  id="surf-copy-chat-btn"
+                  data-copy-label="Copy Slack setup prompt"
+                  data-cmd="Connect LiftOff to Slack in headless mode, hold every spend or CRM write for thread approval, and save 'Learn:' replies to my Playbook."
+                >
+                  Copy Slack setup prompt
+                </button>
+                <a class="inline-doc-link" href={`${base}/multiplayer/`}>Two-way chat &amp; multiplayer guide</a>
+              </div>
+            </div>
 
-        <!-- Panel 0: Pure Chat-Only Mode (Slack / Teams Thread Reply + Claude Desktop MCP, Zero Browser) -->
-        <div class="surface-panel parallax-surface" id="surf-panel-chat" role="tabpanel" aria-labelledby="surf-tab-chat">
-          <div class="wt-bar">
-            <span class="wt-bar-status">
-              <span class="wt-bar-dot" aria-hidden="true"></span>
-              <span>Headless chat mode (UI_ENABLED=false) &middot; Slack, Teams &amp; Claude Desktop</span>
-            </span>
-            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-chat">Replay</button>
-          </div>
-          <div class="wt-stage" id="wt-stage-chat" style="--cam-x: 42%; --cam-y: 58%;" aria-hidden="true">
-            <div class="wt-camera">
-              <div class="wt-chat-grid">
-                <div class="wt-chat-col">
-                  <div class="wt-chat-head">
+            <div class="surf-split-stage">
+              <div class="surf-window">
+                <div class="surf-win-bar">
+                  <span class="wt-bar-status">
+                    <span class="wt-bar-dot" aria-hidden="true"></span>
                     <span>#growth-alerts &middot; Slack / Microsoft Teams</span>
-                    <span class="wt-pill wt-pill-ok">No browser required</span>
-                  </div>
-                  <div class="wt-chat-feed">
-                    <div class="wt-chat-msg">
-                      <div class="wt-chat-sender"><strong>LiftOff Agent</strong><span>08:00 AM</span></div>
-                      <div class="wt-chat-text">
-                        Brand-Competitor CPA jumped +64% ($218 vs $133 target). Staged <code>act-204</code>: cap daily budget at $450/day.
-                      </div>
-                    </div>
-
-                    <div class="wt-chat-msg wt-chat-msg-user">
-                      <div class="wt-chat-sender"><strong>@maya (in thread)</strong><span>08:01 AM</span></div>
-                      <div class="wt-chat-text">
-                        &ldquo;Approve act-204 and Learn: ignore weekend brand variance under $40&rdquo;
-                      </div>
-                      <div class="wt-chat-composer">
-                        <span class="wt-chat-composer-hint">HMAC-SHA256 signed reply</span>
-                        <div class="wt-click-target">
-                          <span class="wt-swap">
-                            <span class="wt-before">Send reply</span>
-                            <span class="wt-after">Approved + Learned</span>
-                          </span>
-                          <span class="wt-pointer-rig">
-                            <span class="wt-click-ring"></span>
-                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
-                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
-                            </svg>
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="wt-swap">
-                      <div class="wt-outcome-box wt-before">
-                        Waiting for plain-English reply (&ldquo;Approve&rdquo;, &ldquo;Assign @owner&rdquo;, or &ldquo;Learn: &lt;rule&gt;&rdquo;)...
-                      </div>
-                      <div class="wt-outcome-box wt-outcome-active wt-after">
-                        LiftOff &middot; 08:01 AM: Applied $450/day cap (act-204) and saved permanent Playbook rule #15 to agent.db.
-                      </div>
-                    </div>
-                  </div>
+                  </span>
+                  <span class="wt-pill wt-pill-ok">HMAC-SHA256 &middot; No browser required</span>
                 </div>
-
-                <div class="wt-chat-col">
-                  <div class="wt-chat-head">
-                    <span>Claude Desktop / Codex &middot; Local Chat</span>
-                    <span class="wt-pill">11ms SQLite MCP</span>
-                  </div>
-                  <div class="wt-chat-feed">
-                    <div class="wt-chat-msg wt-chat-msg-user">
-                      <div class="wt-chat-sender"><strong>You (local chat)</strong><span>09:15 AM</span></div>
-                      <div class="wt-chat-text">
-                        &ldquo;What happened while my laptop was closed, did Maya handle it, and what is our monthly server bill?&rdquo;
-                      </div>
-                    </div>
-
-                    <div class="wt-swap">
-                      <div class="wt-outcome-box wt-before">
-                        Reading cloud-synced agent.db via liftoff_get_briefing (0 external API calls)...
-                      </div>
-                      <div class="wt-outcome-box wt-outcome-active wt-after">
-                        Claude: Maya approved act-204 in Slack at 08:01 AM ($450 cap live) and taught rule #15. All 3 cloud agents run at $0.00/mo on GCP Free Tier + $0.00 token bills.
-                      </div>
-                    </div>
-
-                    <div class="wt-chat-msg">
-                      <div class="wt-chat-sender"><strong>Plain-English Controls</strong><span>/cost &middot; /pause &middot; /agents</span></div>
-                      <div class="wt-chat-text">
-                        Add another co-hosted agent, pause a schedule, or rotate seats from chat without touching a web UI.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="surface-footer">
-            <span>Approve staged actions and teach permanent routing rules in Slack or Teams with zero browser UI.</span>
-            <a class="inline-doc-link" href={`${base}/multiplayer/`}>Two-way chat &amp; multiplayer guide</a>
-          </div>
-        </div>
-
-        <!-- Panel 1: Team Workspace (/team) Live Console Walkthrough -->
-        <div class="surface-panel parallax-surface" id="surf-panel-team" role="tabpanel" aria-labelledby="surf-tab-team" hidden>
-          <div class="wt-bar">
-            <span class="wt-bar-status">
-              <span class="wt-bar-dot" aria-hidden="true"></span>
-              <span>/team</span>
-            </span>
-            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-team">Replay</button>
-          </div>
-          <div class="wt-stage" id="wt-stage-team" style="--cam-x: 78%; --cam-y: 44%;" aria-hidden="true">
-            <div class="wt-camera">
-              <div class="wt-console">
-                <div class="wt-rail">
-                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>LiftOff Console</span></div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Workspaces</div>
-                    <div class="wt-rail-item"><span>Overview</span><span>Live</span></div>
-                    <div class="wt-rail-item"><span>Items Explorer</span><span>22</span></div>
-                    <div class="wt-rail-item"><span>Action Queue</span><span>1</span></div>
-                  </div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Collaboration</div>
-                    <div class="wt-rail-item is-current"><span>Team &amp; Playbook</span><span>3</span></div>
-                    <div class="wt-rail-item"><span>Memory &amp; Rules</span><span>14</span></div>
-                  </div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Infrastructure</div>
-                    <div class="wt-rail-item"><span>Agents &amp; Cost</span><span>$0</span></div>
-                  </div>
-                </div>
-                <div class="wt-main">
-                  <div class="wt-topbar">
-                    <div class="wt-search-mock">Filter 22 evaluated items, @owners, citations, or rules...</div>
-                    <div class="wt-topbar-meta">
-                      <span class="wt-pill">Persistent SQLite + Postgres</span>
-                      <span class="wt-pill wt-pill-ok">IAP Signed-In</span>
-                    </div>
-                  </div>
-                  <div class="wt-body">
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-row-title">sig-101: Checkout webhook retries spiking in us-east1</div>
-                        <div class="wt-row-sub">5xx rate hit 8.4% on /webhooks/stripe &middot; citations [ev-101a, ev-101b]</div>
-                      </div>
-                      <div class="wt-row-actions">
-                        <div class="wt-swap">
-                          <span class="wt-pill wt-pill-warn wt-before">Unassigned</span>
-                          <span class="wt-pill wt-pill-ok wt-after">Assigned: @maya</span>
-                        </div>
-                        <div class="wt-click-target">
-                          <span class="wt-swap">
-                            <span class="wt-before">Claim @maya</span>
-                            <span class="wt-after">Claimed &amp; Learned</span>
-                          </span>
-                          <span class="wt-pointer-rig">
-                            <span class="wt-click-ring"></span>
-                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
-                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
-                            </svg>
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="wt-swap">
-                      <div class="wt-outcome-box wt-before">
-                        Shared Playbook standby: Overrides made by Editors train tomorrow's scheduled run automatically.
-                      </div>
-                      <div class="wt-outcome-box wt-outcome-active wt-after">
-                        Playbook rule queued: Route Stripe 5xx spikes -&gt; @maya &middot; Synced to agent.db &amp; Postgres mirror.
-                      </div>
-                    </div>
-
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-row-title">sig-102: Q1 billing CSV column ordering regression</div>
-                        <div class="wt-row-sub">Staging QA flagged swapped headers &middot; fix PR #418 &middot; owner: @alex</div>
-                      </div>
-                      <div class="wt-row-actions">
-                        <span class="wt-pill">High priority</span>
-                        <span class="wt-pill">SHA-256 cached</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="surface-footer">
-            <span>Claim items, invite read-only teammates at $0 seat cost, and turn overrides into playbook rules.</span>
-            <a class="inline-doc-link" href={`${base}/multiplayer/`}>Multiplayer &amp; playbook guide</a>
-          </div>
-        </div>
-
-        <!-- Panel 2: Account Bounce-Back (/agents) Live Console Walkthrough -->
-        <div class="surface-panel parallax-surface" id="surf-panel-failover" role="tabpanel" aria-labelledby="surf-tab-failover" hidden>
-          <div class="wt-bar">
-            <span class="wt-bar-status">
-              <span class="wt-bar-dot" aria-hidden="true"></span>
-              <span>/agents</span>
-            </span>
-            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-failover">Replay</button>
-          </div>
-          <div class="wt-stage" id="wt-stage-failover" style="--cam-x: 76%; --cam-y: 46%;" aria-hidden="true">
-            <div class="wt-camera">
-              <div class="wt-console">
-                <div class="wt-rail">
-                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>LiftOff Console</span></div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Workspaces</div>
-                    <div class="wt-rail-item"><span>Overview</span><span>Live</span></div>
-                    <div class="wt-rail-item"><span>Items Explorer</span><span>22</span></div>
-                  </div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Infrastructure</div>
-                    <div class="wt-rail-item is-current"><span>Agents &amp; Cost</span><span>$0.00</span></div>
-                    <div class="wt-rail-item"><span>Failover Pool</span><span>4 seats</span></div>
-                    <div class="wt-rail-item"><span>Security Audit</span><span>Pass</span></div>
-                  </div>
-                </div>
-                <div class="wt-main">
-                  <div class="wt-topbar">
-                    <div class="wt-search-mock">Chain: codex:seat1 -&gt; codex:seat2 -&gt; claude:team -&gt; ollama</div>
-                    <div class="wt-topbar-meta">
-                      <span class="wt-pill">AI Tokens: $0.00/mo</span>
-                      <span class="wt-pill wt-pill-ok">Host: $0.00/mo Free VM</span>
-                    </div>
-                  </div>
-                  <div class="wt-body">
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-swap">
-                          <div class="wt-row-title wt-before">Quota pause on codex:seat1 at item 19/22 (429 usage cap)</div>
-                          <div class="wt-row-title wt-after">Resumed on codex:seat2 from CONTINUATION.md (22/22 complete)</div>
-                        </div>
-                        <div class="wt-row-sub">19 validated digests kept in SQLite step_cache &middot; 0 items re-evaluated</div>
-                      </div>
-                      <div class="wt-row-actions">
-                        <div class="wt-click-target">
-                          <span class="wt-swap">
-                            <span class="wt-before">Switch to codex:seat2 &amp; Resume</span>
-                            <span class="wt-after">Active: codex:seat2</span>
-                          </span>
-                          <span class="wt-pointer-rig">
-                            <span class="wt-click-ring"></span>
-                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
-                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
-                            </svg>
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="wt-progress-track">
-                      <div class="wt-progress-fill"></div>
-                    </div>
-
-                    <div class="wt-swap">
-                      <div class="wt-outcome-box wt-before">
-                        Checkpoint held: 19/22 items cached (86%) &middot; Waiting on seat switch approval or automatic policy.
-                      </div>
-                      <div class="wt-outcome-box wt-outcome-active wt-after">
-                        Batch finished: 22/22 items published to agent.db + Turso mirror &middot; Slack switch alert sent.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="surface-footer">
-            <span>Keep cached digests in SQLite when a 429 cap hits and finish on backup seats.</span>
-            <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Subscriptions &amp; failover guide</a>
-          </div>
-        </div>
-
-        <!-- Panel 3: Local MCP Database Bridge Walkthrough -->
-        <div class="surface-panel parallax-surface" id="surf-panel-mcp" role="tabpanel" aria-labelledby="surf-tab-mcp" hidden>
-          <div class="wt-bar">
-            <span class="wt-bar-status">
-              <span class="wt-bar-dot" aria-hidden="true"></span>
-              <span>https://&lt;your-vm-host&gt;/mcp &amp; liftoff mcp</span>
-            </span>
-            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-mcp">Replay</button>
-          </div>
-          <div class="wt-stage" id="wt-stage-mcp" style="--cam-x: 76%; --cam-y: 44%;" aria-hidden="true">
-            <div class="wt-camera">
-              <div class="wt-console">
-                <div class="wt-rail">
-                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Web + Local MCP</span></div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Connected Clients</div>
-                    <div class="wt-rail-item is-current"><span>claude.ai &amp; ChatGPT</span><span>/mcp</span></div>
-                    <div class="wt-rail-item"><span>xAI Grok &amp; Meta Muse</span><span>/mcp</span></div>
-                    <div class="wt-rail-item"><span>Claude Code &amp; Codex</span><span>stdio</span></div>
-                  </div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Team Brain</div>
-                    <div class="wt-rail-item"><span>agent.db</span><span>Synced</span></div>
-                    <div class="wt-rail-item"><span>MCP Tools</span><span>31</span></div>
-                  </div>
-                </div>
-                <div class="wt-main">
-                  <div class="wt-topbar">
-                    <div class="wt-search-mock">Prompt: "What is urgent on Acme today, and what did @maya already decide?"</div>
-                    <div class="wt-topbar-meta">
-                      <span class="wt-pill wt-pill-ok">0 raw API re-polls</span>
-                    </div>
-                  </div>
-                  <div class="wt-body">
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-row-title">MCP tool call: liftoff_team_brain &amp; liftoff_get_briefing</div>
-                        <div class="wt-row-sub">Serves [CANON | LIVE | INFERENCE] facts with per-client email ACLs over HTTPS /mcp</div>
-                      </div>
-                      <div class="wt-row-actions">
-                        <div class="wt-click-target">
-                          <span class="wt-swap">
-                            <span class="wt-before">Run MCP Query</span>
-                            <span class="wt-after">11ms &middot; Returned</span>
-                          </span>
-                          <span class="wt-pointer-rig">
-                            <span class="wt-click-ring"></span>
-                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
-                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
-                            </svg>
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="wt-swap">
-                      <div class="wt-outcome-box wt-before">
-                        Ready to serve claude.ai, ChatGPT, Grok, Meta Muse, Gemini, and local CLIs from one SQLite or Postgres brain.
-                      </div>
-                      <div class="wt-outcome-box wt-outcome-active wt-after">
-                        [CANON] Max 20%/day budget step &middot; [LIVE] Acme Q4 target CPA is $135 (claimed by @maya 2m ago).
-                      </div>
-                    </div>
-
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-row-title">liftoff-mcp-proxy &amp; /openapi.json</div>
-                        <div class="wt-row-sub">Shares SaaS, CRM &amp; design OAuth 2.1 grants via 127.0.0.1 vault plus OpenAPI 3.1 for Custom GPTs</div>
-                      </div>
-                      <div class="wt-row-actions">
-                        <span class="wt-pill">0 tokens in LLM</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="surface-footer">
-            <span>Query one shared Team Brain from claude.ai, ChatGPT, Grok, Muse, or local CLIs over /mcp.</span>
-            <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Web AI &amp; Team Brain guide</a>
-          </div>
-        </div>
-
-        <!-- Panel 3b: Guided Git Markdown Brain -> Two-Plane Team Brain Migration Walkthrough -->
-        <div class="surface-panel parallax-surface" id="surf-panel-migrate" role="tabpanel" aria-labelledby="surf-tab-migrate" hidden>
-          <div class="wt-bar">
-            <span class="wt-bar-status">
-              <span class="wt-bar-dot" aria-hidden="true"></span>
-              <span>liftoff brain migrate ./company-brain --apply</span>
-            </span>
-            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-migrate">Replay</button>
-          </div>
-          <div class="wt-stage" id="wt-stage-migrate" style="--cam-x: 75%; --cam-y: 46%;" aria-hidden="true">
-            <div class="wt-camera">
-              <div class="wt-console">
-                <div class="wt-rail">
-                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Migration Advisor</span></div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">GitHub Plane 1</div>
-                    <div class="wt-rail-item is-current"><span>wiki/ &amp; playbooks/</span><span>Keep</span></div>
-                    <div class="wt-rail-item"><span>skills/ &amp; RUBRIC.md</span><span>Keep</span></div>
-                  </div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Cloud VM Plane 2</div>
-                    <div class="wt-rail-item"><span>clients/ &amp; projects/</span><span>Move</span></div>
-                    <div class="wt-rail-item"><span>verdicts/ &amp; notes/</span><span>Move</span></div>
-                  </div>
-                </div>
-                <div class="wt-main">
-                  <div class="wt-topbar">
-                    <div class="wt-search-mock">Audit Markdown repo: keep reviewed playbooks in GitHub, move live client state to Cloud VM</div>
-                    <div class="wt-topbar-meta">
-                      <span class="wt-pill wt-pill-ok">Secret gate clean</span>
-                    </div>
-                  </div>
-                  <div class="wt-body">
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-row-title">Keep on GitHub: wiki/domains/, playbooks/, policies/, skills/</div>
-                        <div class="wt-row-sub">Keeps PR review &amp; CODEOWNERS; GitHub push webhook refreshes read-only [CANON] FTS5 chunks</div>
-                      </div>
-                      <div class="wt-row-actions">
-                        <div class="wt-click-target">
-                          <span class="wt-swap">
-                            <span class="wt-before">Audit &amp; Split Repo</span>
-                            <span class="wt-after">Split Applied</span>
-                          </span>
-                          <span class="wt-pointer-rig">
-                            <span class="wt-click-ring"></span>
-                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
-                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
-                            </svg>
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="wt-swap">
-                      <div class="wt-outcome-box wt-before">
-                        Scanning .md folders to separate slow-changing SOPs from high-churn client and account context.
-                      </div>
-                      <div class="wt-outcome-box wt-outcome-active wt-after">
-                        Kept 184 SOP &amp; skill files on GitHub ([CANON]) &middot; Moved clients/ &amp; projects/ into Cloud VM [LIVE] entities with email ACLs.
-                      </div>
-                    </div>
-
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-row-title">Move to Cloud VM: clients/, accounts/, projects/, verdicts/</div>
-                        <div class="wt-row-sub">Ends daily PR merge queues; claude.ai, ChatGPT, Grok &amp; Muse read/write live context via /mcp</div>
-                      </div>
-                      <div class="wt-row-actions">
-                        <span class="wt-pill">Per-client ACLs</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="surface-footer">
-            <span>Run <code>liftoff brain migrate</code> to keep reviewed playbooks on GitHub and move live state to /mcp.</span>
-            <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Migration advisor guide</a>
-          </div>
-        </div>
-
-        <!-- Panel 4: Setup Studio (/setup) Live Console Walkthrough -->
-        <div class="surface-panel parallax-surface" id="surf-panel-setup" role="tabpanel" aria-labelledby="surf-tab-setup" hidden>
-          <div class="wt-bar">
-            <span class="wt-bar-status">
-              <span class="wt-bar-dot" aria-hidden="true"></span>
-              <span>http://127.0.0.1:8080/setup</span>
-            </span>
-            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-setup">Replay</button>
-          </div>
-          <div class="wt-stage" id="wt-stage-setup" style="--cam-x: 77%; --cam-y: 45%;" aria-hidden="true">
-            <div class="wt-camera">
-              <div class="wt-console">
-                <div class="wt-rail">
-                  <div class="wt-rail-brand"><span class="wt-rail-sq"></span><span>Setup Studio</span></div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Configuration</div>
-                    <div class="wt-rail-item"><span>Schedule &amp; Rules</span><span>7:30am</span></div>
-                    <div class="wt-rail-item is-current"><span>Import &amp; Artifact</span><span>URL</span></div>
-                    <div class="wt-rail-item"><span>Local MCP Sync</span><span>4 tools</span></div>
-                  </div>
-                  <div class="wt-rail-group">
-                    <div class="wt-rail-heading">Bind Guard</div>
-                    <div class="wt-rail-item"><span>127.0.0.1 Only</span><span>404 prod</span></div>
-                  </div>
-                </div>
-                <div class="wt-main">
-                  <div class="wt-topbar">
-                    <div class="wt-search-mock">https://gist.github.com/org/retention-board.jsx</div>
-                    <div class="wt-topbar-meta">
-                      <span class="wt-pill wt-pill-ok">Schedule: Weekdays at 7:30am</span>
-                    </div>
-                  </div>
-                  <div class="wt-body">
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-row-title">Replicate Artifact URL &amp; Import Local Claude/Codex MCPs</div>
-                        <div class="wt-row-sub">Converts React .jsx / .html prototypes into a shared cloud app with live SQLite state</div>
-                      </div>
-                      <div class="wt-row-actions">
-                        <div class="wt-click-target">
-                          <span class="wt-swap">
-                            <span class="wt-before">Replicate URL</span>
-                            <span class="wt-after">Hosted at /</span>
-                          </span>
-                          <span class="wt-pointer-rig">
-                            <span class="wt-click-ring"></span>
-                            <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
-                              <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
-                            </svg>
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="wt-swap">
-                      <div class="wt-outcome-box wt-before">
-                        Ready to import ~/Desktop/my-agent or replicate a public Artifact / GitHub Gist URL in one click.
-                      </div>
-                      <div class="wt-outcome-box wt-outcome-active wt-after">
-                        Replicated retention-board.jsx -&gt; synthesized agent/RUBRIC.md + synced 4 local MCP connectors.
-                      </div>
-                    </div>
-
-                    <div class="wt-row">
-                      <div class="wt-row-info">
-                        <div class="wt-row-title">Database &amp; Retention</div>
-                        <div class="wt-row-sub">Built-in SQLite memory (no forced cutoff) + optional Supabase / Neon / Turso sync</div>
-                      </div>
-                      <div class="wt-row-actions">
-                        <span class="wt-pill">BACKUP_RETENTION_DAYS=0</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="surface-footer">
-            <span>Import a local agent folder or host a React Artifact from localhost (disabled on production).</span>
-            <a class="inline-doc-link" href={`${base}/migrating/`}>Local import &amp; Artifact guide</a>
-          </div>
-        </div>
-
-        <!-- Panel 5: Computer-Use Browser Sandbox (Live Headless Chromium Viewport + Vision Scan + /actions Intercept) -->
-        <div class="surface-panel parallax-surface" id="surf-panel-computer" role="tabpanel" aria-labelledby="surf-tab-computer" hidden>
-          <div class="wt-bar">
-            <span class="wt-bar-status">
-              <span class="wt-bar-dot" aria-hidden="true"></span>
-              <span>xvfb-run &middot; 1280x800 headless Chromium (read-only)</span>
-            </span>
-            <button type="button" class="wt-replay-btn" data-replay-stage="wt-stage-computer">Replay</button>
-          </div>
-          <div class="wt-stage" id="wt-stage-computer" style="--cam-x: 48%; --cam-y: 68%;" aria-hidden="true">
-            <div class="wt-camera">
-              <div class="wt-cu-grid">
-                <div class="wt-cu-browser">
-                  <div class="wt-cu-urlbar">
-                    <span class="wt-cu-url-left">
-                      <span class="hb-win-controls">
-                        <span class="hb-win-sq hb-win-sq-accent"></span>
-                        <span class="hb-win-sq"></span>
-                        <span class="hb-win-sq"></span>
+                <div class="surf-beat-list" role="tablist" aria-label="Slack approval and rule learning sequence">
+                  <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
+                    <span class="surf-beat-num">01</span>
+                    <span class="surf-beat-content">
+                      <span class="surf-beat-head">
+                        <span class="surf-beat-meta">08:00 AM &middot; LiftOff staged act-204</span>
+                        <span class="wt-pill">0 external writes</span>
                       </span>
-                      <span class="wt-cu-url-txt">https://ads-portal.vendor.example/billing</span>
+                      <span class="surf-beat-text">Brand-Competitor CPA jumped +64% ($218 vs $133 target). Proposed cap: $450/day.</span>
                     </span>
-                    <span class="wt-pill">Portal has no API</span>
-                  </div>
+                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                  </button>
 
-                  <div class="wt-cu-webpage">
-                    <div class="wt-cu-portal-head">
-                      <span>Vendor Billing Portal &middot; Account #8841</span>
-                      <span class="wt-cu-portal-sub">Vision: qwen2.5-vl:3b</span>
-                    </div>
-
-                    <div class="wt-cu-table-wrap">
-                      <span class="wt-cu-scan-beam"></span>
-                      <div class="wt-cu-trow wt-cu-thead">
-                        <span>INVOICE / CAMPAIGN</span>
-                        <span>AMOUNT</span>
-                        <span>DELTA</span>
-                      </div>
-                      <div class="wt-cu-trow wt-cu-trow-spike">
-                        <span>#INV-9042 &middot; Regional Display</span>
-                        <span>$4,820</span>
-                        <span class="wt-cu-spike-val">+38% spike</span>
-                      </div>
-                      <div class="wt-cu-trow">
-                        <span>#INV-9041 &middot; Core Search</span>
-                        <span>$1,290</span>
-                        <span>On target</span>
-                      </div>
-                      <div class="wt-cu-extract-bar">
-                        <span>Vision + DOM table read</span>
-                        <span class="wt-cu-extract-tag">Saved -&gt; agent.db</span>
-                      </div>
-                    </div>
-
-                    <div class="wt-cu-form-bar">
-                      <span class="wt-cu-input-mock">
-                        <span>Monthly cap</span>
-                        <span class="wt-cu-input-box">$3,500</span>
+                  <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
+                    <span class="surf-beat-num">02</span>
+                    <span class="surf-beat-content">
+                      <span class="surf-beat-head">
+                        <span class="surf-beat-meta">08:01 AM &middot; @maya replied in thread</span>
+                        <span class="wt-pill">Plain-English reply</span>
                       </span>
-                      <div class="wt-click-target">
-                        <span class="wt-swap">
-                          <span class="wt-before">Submit $3,500 Cap</span>
-                          <span class="wt-after">Intercepted -&gt; #409</span>
-                        </span>
-                        <span class="wt-pointer-rig">
-                          <span class="wt-click-ring"></span>
-                          <svg class="wt-pointer-svg" viewBox="0 0 24 24" width="24" height="24">
-                            <path d="M3 2L10.2 20.4L13.1 13.5L20 10.6L3 2Z" fill="var(--ink)" stroke="var(--surface-cell)" stroke-width="1.6" stroke-linejoin="round" />
-                          </svg>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                      <span class="surf-beat-text">&ldquo;Approve act-204 and Learn: ignore weekend brand variance under $40&rdquo;</span>
+                    </span>
+                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                  </button>
+
+                  <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
+                    <span class="surf-beat-num">03</span>
+                    <span class="surf-beat-content">
+                      <span class="surf-beat-head">
+                        <span class="surf-beat-meta">08:01 AM &middot; Executed &amp; saved to agent.db</span>
+                        <span class="wt-pill wt-pill-ok">Rule #15 active</span>
+                      </span>
+                      <span class="surf-beat-text">Applied $450/day cap once and saved permanent Playbook rule #15 on your $0/mo cloud VM.</span>
+                    </span>
+                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                  </button>
                 </div>
+              </div>
+            </div>
+          </article>
 
-                <div class="wt-cu-gate">
-                  <div class="wt-chat-head">
-                    <span>Click Guard &amp; Slack Gate</span>
-                    <span class="wt-pill wt-pill-ok">0 secrets in env</span>
+          <!-- Split 2: Visual Left / Copy Right (Web AI /mcp + Shared /team Brain) -->
+          <article class="surf-split" id="surf-split-mcp" data-layout="stage-left" data-active-beat="0">
+            <div class="surf-split-copy">
+              <div class="surf-split-copy-top">
+                <span class="surf-eyebrow">02 &middot; Web AI &amp; Shared Team Brain</span>
+                <h3 class="surf-split-title">Query one live Team Brain from claude.ai, ChatGPT, Grok, or /team</h3>
+                <p class="surf-split-body">
+                  Scheduled prompts in single-player chat tabs trap findings on one person&rsquo;s screen, and shared Artifacts fork into stale copies. LiftOff serves live SQLite or Postgres memory over HTTPS <code>/mcp</code> in 11ms, backed by a shared <code>/team</code> queue with $0 viewer seats.
+                </p>
+                <p class="surf-proof-note">
+                  Moving from a Markdown repo? Run <code>liftoff brain migrate</code> to keep reviewed SOPs on GitHub and serve live state over <code>/mcp</code>.
+                </p>
+              </div>
+              <div class="surf-cta-row">
+                <button
+                  type="button"
+                  class="copy-btn copy-btn-primary surf-copy-prompt-btn"
+                  id="surf-copy-mcp-btn"
+                  data-copy-label="Copy /mcp brain prompt"
+                  data-cmd="Enable the HTTPS /mcp Team Brain and /team workspace on my LiftOff VM so claude.ai, ChatGPT, Grok, and Claude Code share live memory."
+                >
+                  Copy /mcp brain prompt
+                </button>
+                <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Web AI &amp; Team Brain guide</a>
+              </div>
+            </div>
+
+            <div class="surf-split-stage">
+              <div class="surf-window">
+                <div class="surf-win-bar">
+                  <span class="wt-bar-status">
+                    <span class="wt-bar-dot" aria-hidden="true"></span>
+                    <span>https://&lt;your-vm&gt;/mcp &amp; /team</span>
+                  </span>
+                  <span class="wt-pill wt-pill-ok">0 raw API re-polls</span>
+                </div>
+                <div class="surf-beat-list" role="tablist" aria-label="Web AI and shared Team Brain sequence">
+                  <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
+                    <span class="surf-beat-num">01</span>
+                    <span class="surf-beat-content">
+                      <span class="surf-beat-head">
+                        <span class="surf-beat-meta">07:30 AM &middot; Scheduled cloud run published</span>
+                        <span class="wt-pill">SQLite + Postgres</span>
+                      </span>
+                      <span class="surf-beat-text">22 signals evaluated once on your cloud VM; @maya claimed Acme CPA on /team (hosted .jsx Artifact synced).</span>
+                    </span>
+                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                  </button>
+
+                  <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
+                    <span class="surf-beat-num">02</span>
+                    <span class="surf-beat-content">
+                      <span class="surf-beat-head">
+                        <span class="surf-beat-meta">09:15 AM &middot; Asked in claude.ai / ChatGPT / Grok</span>
+                        <span class="wt-pill">HTTPS /mcp</span>
+                      </span>
+                      <span class="surf-beat-text">&ldquo;What is urgent on Acme today, and what did @maya already decide?&rdquo;</span>
+                    </span>
+                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                  </button>
+
+                  <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
+                    <span class="surf-beat-num">03</span>
+                    <span class="surf-beat-content">
+                      <span class="surf-beat-head">
+                        <span class="surf-beat-meta">09:15 AM &middot; Returned from liftoff_get_briefing</span>
+                        <span class="wt-pill wt-pill-ok">11ms &middot; $0 tokens</span>
+                      </span>
+                      <span class="surf-beat-text">[CANON] Max 20%/day budget step &middot; [LIVE] Acme Q4 target CPA $135 (claimed by @maya, act-204 live).</span>
+                    </span>
+                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Split 3: Copy Left / Visual Right (Read-Only Computer-Use Browser + Click Firewall) -->
+          <article class="surf-split" id="surf-split-computer" data-layout="copy-left" data-active-beat="0">
+            <div class="surf-split-copy">
+              <div class="surf-split-copy-top">
+                <span class="surf-eyebrow">03 &middot; Computer-Use Browser</span>
+                <h3 class="surf-split-title">Read legacy portals that have no API while blocking unapproved clicks</h3>
+                <p class="surf-split-body">
+                  When a vendor billing portal or regional ad network has no API, LiftOff opens it inside an isolated read-only headless Chromium sandbox. Vision and DOM extraction run freely, while form submits and spend clicks pause for Slack approval before <code>POST</code>.
+                </p>
+              </div>
+              <div class="surf-cta-row">
+                <button
+                  type="button"
+                  class="copy-btn copy-btn-primary surf-copy-prompt-btn"
+                  id="surf-copy-computer-btn"
+                  data-copy-label="Copy browser agent prompt"
+                  data-cmd="Set up a read-only computer-use browser agent in headless Chromium to extract tables from my vendor portal and hold any form submit for Slack approval."
+                >
+                  Copy browser agent prompt
+                </button>
+                <a class="inline-doc-link" href={`${base}/computer-use/`}>Computer-use browser guide</a>
+              </div>
+            </div>
+
+            <div class="surf-split-stage">
+              <div class="surf-window">
+                <div class="wt-cu-grid">
+                  <div class="wt-cu-browser">
+                    <div class="wt-cu-urlbar">
+                      <span class="wt-cu-url-left">
+                        <span class="hb-win-controls">
+                          <span class="hb-win-sq hb-win-sq-accent"></span>
+                          <span class="hb-win-sq"></span>
+                          <span class="hb-win-sq"></span>
+                        </span>
+                        <span class="wt-cu-url-txt">https://ads-portal.vendor.example/billing</span>
+                      </span>
+                      <span class="wt-pill">Portal has no API</span>
+                    </div>
+
+                    <div class="wt-cu-webpage">
+                      <div class="wt-cu-portal-head">
+                        <span>Vendor Billing Portal &middot; #8841</span>
+                        <span class="wt-cu-portal-sub">Vision: qwen2.5-vl:3b</span>
+                      </div>
+
+                      <div class="wt-cu-table-wrap">
+                        <span class="wt-cu-scan-beam" aria-hidden="true"></span>
+                        <div class="wt-cu-trow wt-cu-thead">
+                          <span>INVOICE / CAMPAIGN</span>
+                          <span>AMOUNT</span>
+                          <span>DELTA</span>
+                        </div>
+                        <div class="wt-cu-trow wt-cu-trow-spike">
+                          <span>#INV-9042 &middot; Regional Display</span>
+                          <span>$4,820</span>
+                          <span class="wt-cu-spike-val">+38% spike</span>
+                        </div>
+                        <div class="wt-cu-trow">
+                          <span>#INV-9041 &middot; Core Search</span>
+                          <span>$1,290</span>
+                          <span>On target</span>
+                        </div>
+                        <div class="wt-cu-extract-bar">
+                          <span>Vision + DOM table read</span>
+                          <span class="wt-cu-extract-tag">Saved -&gt; agent.db</span>
+                        </div>
+                      </div>
+
+                      <div class="wt-cu-form-bar">
+                        <span class="wt-cu-input-mock">
+                          <span>Monthly cap</span>
+                          <span class="wt-cu-input-box">$3,500</span>
+                        </span>
+                        <span class="wt-pill wt-pill-warn">Intercepted -&gt; act-409</span>
+                      </div>
+                    </div>
                   </div>
-                  <div class="wt-cu-gate-body">
-                    <div class="wt-cu-step">
-                      <div class="wt-cu-step-head">
-                        <span>01 &middot; Read-only Vision</span>
-                        <span>200 OK</span>
-                      </div>
-                      <div class="wt-cu-step-desc">
-                        Opens portal inside isolated Xvfb + Chromium and saves #INV-9042 ($4,820) to SQLite.
-                      </div>
-                    </div>
 
-                    <div class="wt-cu-step">
-                      <div class="wt-cu-step-head">
-                        <span>02 &middot; Form &amp; Spend Guard</span>
-                        <span>classifyStep()</span>
-                      </div>
-                      <div class="wt-swap">
-                        <div class="wt-cu-step-desc wt-before">
-                          Scroll and table reads run freely; form submits and spend edits require approval.
-                        </div>
-                        <div class="wt-cu-step-desc wt-after" style="color:var(--ink);font-weight:500;">
-                          Blocked live POST /billing/cap before the click reached the vendor site.
-                        </div>
-                      </div>
-                    </div>
+                  <div class="wt-cu-gate">
+                    <div class="surf-beat-list" role="tablist" aria-label="Computer-use browser sandbox sequence">
+                      <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
+                        <span class="surf-beat-num">01</span>
+                        <span class="surf-beat-content">
+                          <span class="surf-beat-head">
+                            <span class="surf-beat-meta">Read-only Xvfb + Chromium</span>
+                            <span class="wt-pill">200 OK</span>
+                          </span>
+                          <span class="surf-beat-text">Extracts #INV-9042 ($4,820, +38% spike) via vision + DOM into agent.db.</span>
+                        </span>
+                        <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                      </button>
 
-                    <div class="wt-swap">
-                      <div class="wt-outcome-box wt-before">
-                        03 &middot; /actions queue idle &middot; 0 external portal writes executed.
-                      </div>
-                      <div class="wt-outcome-box wt-outcome-active wt-after">
-                        Slack #growth-ops: Reply &ldquo;Approve act-409&rdquo; to execute the $3,500 cap click.
-                      </div>
+                      <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
+                        <span class="surf-beat-num">02</span>
+                        <span class="surf-beat-content">
+                          <span class="surf-beat-head">
+                            <span class="surf-beat-meta">classifyStep() Click Guard</span>
+                            <span class="wt-pill wt-pill-warn">POST blocked</span>
+                          </span>
+                          <span class="surf-beat-text">Blocks live $3,500 cap form submit before the click reaches the vendor site.</span>
+                        </span>
+                        <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                      </button>
+
+                      <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
+                        <span class="surf-beat-num">03</span>
+                        <span class="surf-beat-content">
+                          <span class="surf-beat-head">
+                            <span class="surf-beat-meta">Routed to Slack #growth-ops</span>
+                            <span class="wt-pill wt-pill-ok">Held in /actions</span>
+                          </span>
+                          <span class="surf-beat-text">Stages act-409 in Slack: reply &ldquo;Approve act-409&rdquo; to execute the $3,500 click.</span>
+                        </span>
+                        <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                      </button>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-          <div class="surface-footer">
-            <span>Extract tables from no-API web portals in headless Chromium while gating every spend or form click.</span>
-            <a class="inline-doc-link" href={`${base}/computer-use/`}>Computer-use browser guide</a>
-          </div>
+          </article>
         </div>
       </section>
 
@@ -11532,7 +10795,7 @@ https://&lt;your-cloud-host&gt;/mcp
           const decodePhrases = [
             "Zero API token bills.",
             "Ready-to-run agents",
-            "query live context",
+            "one Team Brain,",
             "laptop cron jobs",
             "in one command",
             "$0/mo,",
@@ -13287,47 +12550,130 @@ https://&lt;your-cloud-host&gt;/mcp
           }
         })();
 
-        // 7. Product surface tabs with quintic panel entrance + walkthrough replay
-        function restartWalkthroughStage(stageEl) {
-          if (!stageEl) return;
-          stageEl.classList.add("wt-replaying");
-          void stageEl.offsetWidth;
-          stageEl.classList.remove("wt-replaying");
-        }
-        const surfTabs = Array.from(document.querySelectorAll('[id^="surf-tab-"]'));
-        function selectSurfTab(tab, moveFocus) {
-          surfTabs.forEach((t) => {
-            const active = t === tab;
-            t.setAttribute("aria-selected", active ? "true" : "false");
-            const panelId = t.getAttribute("aria-controls");
-            const panel = panelId ? document.getElementById(panelId) : null;
-            if (panel) {
-              panel.hidden = !active;
-              if (active) {
-                replayAnimation(panel, "panel-enter");
-                restartWalkthroughStage(panel.querySelector(".wt-stage"));
+        // 7. Alternating Story Splits: 3-Beat Spotlight Sequencer + Direct Prompt Copy
+        (function initSurfaceStorySplits() {
+          const splits = Array.from(document.querySelectorAll("#surfaces-section .surf-split"));
+          const prefersReduced =
+            rootEl.getAttribute("data-motion") === "paused" ||
+            (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+          splits.forEach((splitEl, splitIdx) => {
+            const rows = Array.from(splitEl.querySelectorAll(".surf-beat-row"));
+            if (!rows.length) return;
+            let currentBeat = prefersReduced ? rows.length - 1 : 0;
+            let inViewport = true;
+            let hoveredOrFocused = false;
+            let timerId = 0;
+
+            function setBeat(idx, moveFocus) {
+              currentBeat = ((idx % rows.length) + rows.length) % rows.length;
+              splitEl.setAttribute("data-active-beat", String(currentBeat));
+              rows.forEach((r, rIdx) => {
+                const active = rIdx === currentBeat;
+                r.setAttribute("aria-selected", active ? "true" : "false");
+                const fill = r.querySelector(".surf-beat-progress-fill");
+                if (fill instanceof HTMLElement && active) {
+                  fill.style.animation = "none";
+                  void fill.offsetWidth;
+                  fill.style.animation = "";
+                }
+              });
+              if (moveFocus && rows[currentBeat] instanceof HTMLElement) {
+                rows[currentBeat].focus();
               }
             }
-          });
-          if (moveFocus) tab.focus();
-        }
-        surfTabs.forEach((tab, idx) => {
-          tab.addEventListener("click", () => selectSurfTab(tab, false));
-          tab.addEventListener("keydown", (e) => {
-            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-              e.preventDefault();
-              const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : surfTabs.length - 1)) % surfTabs.length;
-              selectSurfTab(surfTabs[nextIdx], true);
+
+            function syncTimer() {
+              if (timerId) {
+                window.clearInterval(timerId);
+                timerId = 0;
+              }
+              const pausedNow =
+                hoveredOrFocused ||
+                rootEl.getAttribute("data-motion") === "paused" ||
+                (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+              splitEl.setAttribute("data-paused", pausedNow ? "1" : "0");
+              if (!pausedNow && inViewport) {
+                timerId = window.setInterval(() => {
+                  setBeat(currentBeat + 1, false);
+                }, 3600);
+              }
+            }
+
+            rows.forEach((row, rIdx) => {
+              row.addEventListener("click", () => {
+                setBeat(rIdx, false);
+                syncTimer();
+              });
+              row.addEventListener("pointerenter", () => {
+                hoveredOrFocused = true;
+                setBeat(rIdx, false);
+                syncTimer();
+              });
+              row.addEventListener("keydown", (e) => {
+                if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  setBeat(rIdx + 1, true);
+                } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  setBeat(rIdx - 1, true);
+                }
+              });
+            });
+
+            splitEl.addEventListener("pointerleave", () => {
+              hoveredOrFocused = false;
+              syncTimer();
+            });
+            splitEl.addEventListener("focusin", () => {
+              hoveredOrFocused = true;
+              syncTimer();
+            });
+            splitEl.addEventListener("focusout", (ev) => {
+              if (!splitEl.contains(ev.relatedTarget)) {
+                hoveredOrFocused = false;
+                syncTimer();
+              }
+            });
+
+            setBeat(currentBeat, false);
+            window.setTimeout(() => {
+              syncTimer();
+            }, splitIdx * 420);
+
+            if ("IntersectionObserver" in window) {
+              const spIo = new IntersectionObserver(
+                (entries) => {
+                  entries.forEach((entry) => {
+                    inViewport = entry.isIntersecting;
+                    syncTimer();
+                  });
+                },
+                { rootMargin: "80px 0px", threshold: 0.05 },
+              );
+              spIo.observe(splitEl);
             }
           });
-        });
-        document.querySelectorAll(".wt-replay-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const stageId = btn.getAttribute("data-replay-stage");
-            const stageEl = stageId ? document.getElementById(stageId) : null;
-            restartWalkthroughStage(stageEl);
+
+          document.querySelectorAll(".surf-copy-prompt-btn").forEach((btn) => {
+            if (!btn.getAttribute("data-copy-label")) {
+              btn.setAttribute("data-copy-label", (btn.textContent || "Copy prompt").trim());
+            }
+            btn.addEventListener("click", async () => {
+              const text = btn.getAttribute("data-cmd") || "";
+              const restoreLabel = btn.getAttribute("data-copy-label") || "Copy prompt";
+              try {
+                await navigator.clipboard.writeText(text);
+                btn.classList.add("is-copied");
+                setBtnLabelSafe(btn, "Copied");
+                window.setTimeout(() => {
+                  btn.classList.remove("is-copied");
+                  setBtnLabelSafe(btn, restoreLabel);
+                }, 1400);
+              } catch {}
+            });
           });
-        });
+        })();
 
         // 8. Auto-playing Multi-Account Failover Ring & Multi-Agent Stage Controls
         const relayIsoBox = document.getElementById("relay-iso-box");

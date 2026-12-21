@@ -362,23 +362,20 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("grok.com/connectors"));
     assert.ok(landingAstro.includes("Meta Muse"));
     assert.ok(landingAstro.includes("liftoff brain migrate"));
-    assert.ok(landingAstro.includes('id="surf-tab-migrate"'), "Band 3 must include guided Git brain migration tab");
-    assert.ok(landingAstro.includes('id="surf-panel-migrate"'), "Band 3 must include guided Git brain migration panel");
-    assert.ok(landingAstro.includes('id="wt-stage-migrate"'), "Band 3 must include guided Git brain migration walkthrough stage");
-    assert.ok(landingAstro.includes('id="surf-tab-chat"'), "Band 3 must include pure Chat-only walkthrough tab");
-    assert.ok(landingAstro.includes('id="wt-stage-chat"'), "Band 3 must include pure Chat-only walkthrough stage");
-    assert.ok(landingAstro.includes('id="wt-stage-team"'));
-    assert.ok(landingAstro.includes('id="wt-stage-failover"'));
-    assert.ok(landingAstro.includes('id="wt-stage-mcp"'));
-    assert.ok(landingAstro.includes('id="wt-stage-setup"'));
-    assert.ok(landingAstro.includes('id="wt-stage-computer"'), "Band 3 must include interactive Computer Use walkthrough stage");
-    assert.ok(landingAstro.includes('id="surf-tab-computer"'), "Band 3 must include Computer-use browser tab");
+    assert.ok(landingAstro.includes('class="surfaces-ledger"'), "Band 3 must render flush-hairline .surfaces-ledger");
+    assert.ok(landingAstro.includes('id="surf-split-chat"'), "Band 3 must render Split 1 (#surf-split-chat)");
+    assert.ok(landingAstro.includes('id="surf-split-mcp"'), "Band 3 must render Split 2 (#surf-split-mcp)");
+    assert.ok(landingAstro.includes('id="surf-split-computer"'), "Band 3 must render Split 3 (#surf-split-computer)");
+    assert.equal(
+      [...landingAstro.matchAll(/class="surf-beat-row"/g)].length,
+      9,
+      "Band 3 must render 9 always-visible interactive .surf-beat-row steps (3 per split)",
+    );
+    assert.ok(!landingAstro.includes('class="surface-tabs"'), "Old 7-tab strip must be removed from Band 3");
+    assert.ok(!landingAstro.includes('class="wt-camera"'), "Old whole-box .wt-camera zoom rig must be removed from Band 3");
     assert.ok(landingAstro.includes('class="outgrow-grid"'), "Band 4 must render high-conviction .outgrow-grid proof cards");
     assert.ok(landingAstro.includes('id="stack-active-iso"'), "Integration dock must mirror active card's functional isometric icon");
     assert.ok(landingAstro.includes('id="stack-filter-same-btn"'), "Integration dock must provide functional category filter action");
-    assert.ok(landingAstro.includes('class="wt-camera"'));
-    assert.ok(landingAstro.includes('class="wt-pointer-rig"'));
-    assert.ok(landingAstro.includes('class="wt-replay-btn"'));
     assert.ok(landingAstro.includes("Persistent node:sqlite + Postgres/Turso sync"));
     assert.ok(landingAstro.includes('id="recipes-section"'), "Landing page must highlight Starter Recipes");
     assert.ok(landingAstro.includes('id="recipe-tile-grid"'), "Landing page must use balanced 11-tile recipe grid");
@@ -580,7 +577,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     );
     assert.ok(
       landingAstro.includes('class="wt-cu-grid"'),
-      "#wt-stage-computer must render live simulated headless browser + click-guard approval grid (.wt-cu-grid)",
+      "#surf-split-computer must render live simulated headless browser + click-guard approval grid (.wt-cu-grid)",
     );
     assert.ok(
       landingAstro.includes("ledger-iso-hover-lift") &&
