@@ -5388,7 +5388,288 @@ try {
           animation: rec-iso-sweep 1.2s var(--ease-ui-out) infinite;
         }
       }
-      /* Custom Recipe Builder, Isometric Glimmer Dropdowns & Cloud Cost Estimator Modal
+      .custom-recipe-builder.is-spotlighted {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 1px var(--primary);
+      }
+
+      /* Centered Custom-Agent Assembly CTA Band (R-05 / R-14 / C-2): Gives visitors whose workflow is outside the 12 starter cards a prominent focal pause right beneath #recipes-section, pairing converging gutter signal packets and 30-degree isometric stack wafers with an elliptical text-clear center zone so headline and CTA contrast stay at AAA/AA. */
+      .byo-cta-band {
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+        background: var(--surface);
+        padding: 40px 20px;
+      }
+      @media (min-width: 640px) {
+        .byo-cta-band {
+          padding: 54px 32px;
+        }
+      }
+      @media (min-width: 980px) {
+        .byo-cta-band {
+          padding: 66px 40px;
+        }
+      }
+      .byo-stage-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 0;
+      }
+      .byo-stage-grid {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: center;
+        gap: 24px;
+      }
+      @media (min-width: 980px) {
+        .byo-stage-grid {
+          grid-template-columns: 188px minmax(0, 1fr) 188px;
+          gap: 28px;
+        }
+      }
+      .byo-iso-wing {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        color: var(--ink);
+        pointer-events: none;
+      }
+      @media (min-width: 980px) {
+        .byo-iso-wing {
+          display: flex;
+        }
+      }
+      .byo-wing-svg {
+        width: 176px;
+        height: 152px;
+        overflow: visible;
+      }
+      .byo-wing-svg .byo-wafer-top,
+      .byo-wing-svg .byo-wafer-mid,
+      .byo-wing-svg .byo-wafer-bot,
+      .byo-wing-svg .byo-orbit-shield {
+        transition: transform 360ms var(--ease-ui-out), stroke 240ms var(--ease-ui-out);
+      }
+      @keyframes byo-wafer-float-a {
+        0%, 100% { transform: translate3d(0, 0, 0); }
+        50% { transform: translate3d(0, -6px, 0); }
+      }
+      @keyframes byo-wafer-float-b {
+        0%, 100% { transform: translate3d(0, 0, 0); }
+        50% { transform: translate3d(0, 5px, 0); }
+      }
+      @keyframes byo-stream-dash {
+        to { stroke-dashoffset: -24; }
+      }
+      @keyframes byo-node-pulse {
+        0%, 100% { transform: scale(1); opacity: 0.9; }
+        50% { transform: scale(1.32); opacity: 1; }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .byo-wing-svg .byo-wafer-top {
+          animation: byo-wafer-float-a 3.8s ease-in-out infinite;
+        }
+        html:not([data-motion="paused"]) .byo-wing-svg .byo-wafer-bot {
+          animation: byo-wafer-float-b 3.8s ease-in-out infinite;
+        }
+        html:not([data-motion="paused"]) .byo-wing-svg .byo-orbit-shield {
+          animation: byo-wafer-float-a 3.2s ease-in-out infinite;
+        }
+        html:not([data-motion="paused"]) .byo-wing-svg .byo-axis-stream {
+          animation: byo-stream-dash 1.35s linear infinite;
+        }
+        html:not([data-motion="paused"]) .byo-wing-svg .byo-lock-dot {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: byo-node-pulse 2.2s ease-in-out infinite;
+        }
+        html:not([data-motion="paused"]) .byo-cta-band:hover .byo-wing-svg .byo-wafer-top {
+          animation-play-state: paused;
+          transform: translate3d(0, 4px, 0);
+        }
+        html:not([data-motion="paused"]) .byo-cta-band:hover .byo-wing-svg .byo-wafer-bot {
+          animation-play-state: paused;
+          transform: translate3d(0, -4px, 0);
+        }
+        html:not([data-motion="paused"]) .byo-cta-band:hover .byo-wing-svg .byo-accent-plane {
+          stroke: var(--primary);
+        }
+      }
+      .byo-center-stack {
+        max-width: 650px;
+        width: 100%;
+        min-width: 0;
+        margin: 0 auto;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+      }
+      .byo-center-stack h2 {
+        margin: 0;
+        font-size: clamp(1.58rem, 2.85vw, 2.32rem);
+        font-weight: 300;
+        line-height: 1.14;
+        letter-spacing: -0.022em;
+        color: var(--ink);
+        text-wrap: balance;
+      }
+      .byo-cta-lead {
+        margin: 0;
+        max-width: 54ch;
+        font-size: 0.98rem;
+        line-height: 1.55;
+        color: var(--ink-muted);
+      }
+      .byo-formula-pill {
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+        min-height: 44px;
+        max-width: 100%;
+        padding: 8px 16px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        line-height: 1.35;
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        cursor: pointer;
+        transition:
+          border-color 200ms var(--ease-ui-out),
+          transform 200ms var(--ease-ui-out);
+      }
+      .byo-formula-pill:hover,
+      .byo-formula-pill:focus-visible {
+        border-color: var(--primary);
+      }
+      .byo-formula-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 1px;
+        background: var(--primary);
+        flex-shrink: 0;
+      }
+      .byo-formula-text {
+        display: inline-block;
+        transition:
+          opacity 180ms var(--ease-ui-out),
+          transform 180ms var(--ease-ui-out);
+      }
+      .byo-formula-text.is-swapping {
+        opacity: 0;
+        transform: translate3d(0, -5px, 0);
+      }
+      .byo-formula-hint {
+        color: var(--accent-text);
+        font-weight: 600;
+      }
+      .byo-btn-reticle {
+        position: relative;
+        display: inline-flex;
+        padding: 7px;
+        margin-top: 4px;
+        max-width: 100%;
+      }
+      .byo-reticle-corner {
+        position: absolute;
+        width: 9px;
+        height: 9px;
+        border-color: var(--outline-strong);
+        border-style: solid;
+        pointer-events: none;
+        transition:
+          transform 240ms var(--ease-ui-out),
+          border-color 240ms var(--ease-ui-out);
+      }
+      .byo-reticle-corner.is-tl {
+        top: 0;
+        left: 0;
+        border-width: 1px 0 0 1px;
+      }
+      .byo-reticle-corner.is-tr {
+        top: 0;
+        right: 0;
+        border-width: 1px 1px 0 0;
+      }
+      .byo-reticle-corner.is-bl {
+        bottom: 0;
+        left: 0;
+        border-width: 0 0 1px 1px;
+      }
+      .byo-reticle-corner.is-br {
+        bottom: 0;
+        right: 0;
+        border-width: 0 1px 1px 0;
+      }
+      .byo-btn-reticle:hover .byo-reticle-corner,
+      .byo-btn-reticle:focus-within .byo-reticle-corner {
+        border-color: var(--primary);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .byo-btn-reticle:hover .byo-reticle-corner.is-tl,
+        html:not([data-motion="paused"]) .byo-btn-reticle:focus-within .byo-reticle-corner.is-tl {
+          transform: translate3d(-3px, -3px, 0);
+        }
+        html:not([data-motion="paused"]) .byo-btn-reticle:hover .byo-reticle-corner.is-tr,
+        html:not([data-motion="paused"]) .byo-btn-reticle:focus-within .byo-reticle-corner.is-tr {
+          transform: translate3d(3px, -3px, 0);
+        }
+        html:not([data-motion="paused"]) .byo-btn-reticle:hover .byo-reticle-corner.is-bl,
+        html:not([data-motion="paused"]) .byo-btn-reticle:focus-within .byo-reticle-corner.is-bl {
+          transform: translate3d(-3px, 3px, 0);
+        }
+        html:not([data-motion="paused"]) .byo-btn-reticle:hover .byo-reticle-corner.is-br,
+        html:not([data-motion="paused"]) .byo-btn-reticle:focus-within .byo-reticle-corner.is-br {
+          transform: translate3d(3px, 3px, 0);
+        }
+      }
+      .byo-cta-btn {
+        min-height: 52px;
+        padding: 0 28px;
+        font-size: 1rem;
+        font-weight: 600;
+        gap: 11px;
+        max-width: 100%;
+      }
+      .byo-btn-iso {
+        width: 22px;
+        height: 22px;
+        flex-shrink: 0;
+        overflow: visible;
+      }
+      .byo-btn-iso .byo-btn-wafer-top {
+        transition: transform 240ms var(--ease-ui-out);
+      }
+      .byo-cta-arrow {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        transition: transform 220ms var(--ease-ui-out);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-motion="paused"]) .byo-cta-btn:hover .byo-btn-wafer-top,
+        html:not([data-motion="paused"]) .byo-cta-btn:focus-visible .byo-btn-wafer-top {
+          transform: translate3d(0, -2.5px, 0);
+        }
+        html:not([data-motion="paused"]) .byo-cta-btn:hover .byo-cta-arrow,
+        html:not([data-motion="paused"]) .byo-cta-btn:focus-visible .byo-cta-arrow {
+          transform: translate3d(2px, -2px, 0);
+        }
+      }
          Purpose & Hierarchy (R-14 / R-26 / R-31 / R-32 / R-39): Replaces OS native <select> popups with sharp 1px architectural hairline comboboxes pairing Commit Mono subtitles, animated 30-degree isometric domain icons, and live twinkling micro-pixel hover fields across every dropdown on the page, while housing the multi-cloud cost calculator in an Escape-closable <dialog> so the left cloud rail aligns flush to the bottom hairline. */
       .recipe-tile-grid[hidden],
       .custom-recipe-builder[hidden] {
@@ -7876,6 +8157,91 @@ https://&lt;your-cloud-host&gt;/mcp
               <pre class="cmd-surface" id="recipe-cmd-code" role="tabpanel" data-npx-default="npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard">{starterRecipes[0]!.prompt}</pre>
               <div class="copy-status" id="copy-recipe-cmd-status" aria-live="polite"></div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 2b: Centered Custom Agent Assembly CTA -->
+      <section class="band byo-cta-band reveal-band" id="build-your-own-cta-section" aria-labelledby="byo-cta-heading">
+        <canvas class="byo-stage-canvas" id="byo-stage-canvas" aria-hidden="true"></canvas>
+
+        <div class="byo-stage-grid">
+          <div class="byo-iso-wing" aria-hidden="true">
+            <svg class="byo-wing-svg" viewBox="0 0 180 156" fill="none">
+              <line class="byo-axis-stream" x1="90" y1="16" x2="90" y2="140" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2" stroke-dasharray="3 3" />
+              <g class="byo-wafer-bot">
+                <polygon points="90,94 146,118 90,142 34,118" fill="var(--surface-cell)" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.25" />
+                <text x="90" y="122" text-anchor="middle" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="8.5">CRON / HOOK</text>
+              </g>
+              <g class="byo-wafer-mid">
+                <polygon class="byo-accent-plane" points="90,56 146,80 90,104 34,80" fill="var(--surface-cell)" stroke="currentColor" stroke-opacity="0.7" stroke-width="1.3" />
+                <text x="90" y="84" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="8.5" font-weight="600">AI MODEL</text>
+              </g>
+              <g class="byo-wafer-top">
+                <polygon class="byo-accent-plane" points="90,18 146,42 90,66 34,42" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.4" />
+                <circle class="byo-lock-dot" cx="90" cy="42" r="3.2" fill="var(--primary)" />
+              </g>
+              <line class="byo-axis-stream" x1="146" y1="80" x2="178" y2="80" stroke="var(--primary)" stroke-width="1.35" stroke-dasharray="3 3" />
+            </svg>
+          </div>
+
+          <div class="byo-center-stack">
+            <h2 id="byo-cta-heading">Need a workflow outside these templates? Build your own agent.</h2>
+            <p class="byo-cta-lead">
+              Combine any SQL warehouse, ad platform, CRM, AI model, and $0/mo cloud host into a custom read-only preview in seconds.
+            </p>
+
+            <button
+              type="button"
+              class="byo-formula-pill"
+              id="byo-formula-pill"
+              data-preset-idx="0"
+              aria-label="Load highlighted stack into the custom agent builder"
+            >
+              <span class="byo-formula-dot" aria-hidden="true"></span>
+              <span class="byo-formula-text" id="byo-formula-text">BigQuery + Claude + Every 15m -&gt; Google Cloud ($0/mo)</span>
+              <span class="byo-formula-hint">Try stack</span>
+            </button>
+
+            <div class="byo-btn-reticle">
+              <span class="byo-reticle-corner is-tl" aria-hidden="true"></span>
+              <span class="byo-reticle-corner is-tr" aria-hidden="true"></span>
+              <span class="byo-reticle-corner is-bl" aria-hidden="true"></span>
+              <span class="byo-reticle-corner is-br" aria-hidden="true"></span>
+              <button
+                type="button"
+                class="btn btn-primary byo-cta-btn"
+                id="byo-open-builder-btn"
+                aria-controls="custom-recipe-builder"
+              >
+                <svg class="byo-btn-iso" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                  <path d="M12 13.5L21 18L12 22.5L3 18Z" />
+                  <path d="M12 8.8L21 13.3L12 17.8L3 13.3Z" fill="var(--primary)" />
+                  <g class="byo-btn-wafer-top">
+                    <path d="M12 3.5L21 8L12 12.5L3 8Z" fill="var(--on-primary)" stroke="var(--on-primary)" fill-opacity="0.22" />
+                  </g>
+                </svg>
+                <span>Build your own agent</span>
+                <svg class="byo-cta-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 12L12 4" />
+                  <path d="M5.5 4H12V10.5" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="byo-iso-wing" aria-hidden="true">
+            <svg class="byo-wing-svg" viewBox="0 0 180 156" fill="none">
+              <line class="byo-axis-stream" x1="34" y1="80" x2="2" y2="80" stroke="var(--primary)" stroke-width="1.35" stroke-dasharray="3 3" />
+              <polygon points="90,54 142,78 90,102 38,78" fill="var(--surface-cell)" stroke="currentColor" stroke-opacity="0.7" stroke-width="1.3" />
+              <path d="M38 78V114L90 138L142 114V78" fill="var(--surface-cell)" stroke="currentColor" stroke-opacity="0.48" stroke-width="1.25" />
+              <line x1="90" y1="102" x2="90" y2="138" stroke="currentColor" stroke-opacity="0.48" stroke-width="1.2" />
+              <text x="90" y="82" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="8.5" font-weight="600">$0 CLOUD VM</text>
+              <g class="byo-orbit-shield">
+                <polygon class="byo-accent-plane" points="90,16 126,33 90,50 54,33" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.4" />
+                <circle class="byo-lock-dot" cx="90" cy="33" r="3.2" fill="var(--primary)" />
+              </g>
+            </svg>
           </div>
         </div>
       </section>
@@ -10939,6 +11305,7 @@ https://&lt;your-cloud-host&gt;/mcp
             "429 usage caps",
             "cross-model QA",
             "security review",
+            "Build your own agent.",
             "zero-token billing,",
             "architecture specs",
             "$0/mo cloud VM",
@@ -11998,6 +12365,261 @@ https://&lt;your-cloud-host&gt;/mcp
             }
           });
         });
+
+        // Centered Custom-Agent CTA Band: live cycling stack presets, builder spotlight & converging blueprint canvas
+        const byoOpenBtn = document.getElementById("byo-open-builder-btn");
+        const byoFormulaPill = document.getElementById("byo-formula-pill");
+        const byoFormulaText = document.getElementById("byo-formula-text");
+        const byoCustomTabBtn = document.getElementById("recipe-custom-tab-btn");
+        const BYO_PRESETS = [
+          {
+            label: "BigQuery + Claude + Every 15m -> Google Cloud ($0/mo)",
+            source: "bigquery",
+            model: "claude",
+            schedule: "every 15m",
+            cloud: "gcp|Slack",
+          },
+          {
+            label: "Synter Ads + Gemini + Hourly -> Cloudflare ($0/mo)",
+            source: "synter",
+            model: "gemini",
+            schedule: "hourly",
+            cloud: "cloudflare|Teams",
+          },
+          {
+            label: "HubSpot CRM + Codex + Weekdays 8am -> AWS Lightsail ($0)",
+            source: "hubspot",
+            model: "codex",
+            schedule: "weekdays 8am",
+            cloud: "aws|Slack",
+          },
+          {
+            label: "Snowflake SQL + Grok + Daily 7am -> Azure ($0/mo)",
+            source: "snowflake",
+            model: "grok",
+            schedule: "daily 7am",
+            cloud: "azure|Teams",
+          },
+        ];
+        let byoPresetIdx = 0;
+        let byoHighlightTimer = 0;
+
+        function openAndFocusCustomBuilder(preset) {
+          if (preset) {
+            if (cbSourceEl instanceof HTMLSelectElement) {
+              cbSourceEl.value = preset.source;
+              cbSourceEl.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            if (cbModelEl instanceof HTMLSelectElement) {
+              cbModelEl.value = preset.model;
+              cbModelEl.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            if (cbScheduleEl instanceof HTMLSelectElement) {
+              cbScheduleEl.value = preset.schedule;
+              cbScheduleEl.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            if (cbCloudEl instanceof HTMLSelectElement) {
+              cbCloudEl.value = preset.cloud;
+              cbCloudEl.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+          }
+          if (byoCustomTabBtn instanceof HTMLElement) {
+            byoCustomTabBtn.click();
+          }
+          if (customBuilderEl) {
+            customBuilderEl.classList.add("is-spotlighted");
+            if (byoHighlightTimer) window.clearTimeout(byoHighlightTimer);
+            byoHighlightTimer = window.setTimeout(() => {
+              customBuilderEl.classList.remove("is-spotlighted");
+            }, 1400);
+            const reduced =
+              rootEl.getAttribute("data-motion") === "paused" ||
+              (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+            customBuilderEl.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+          }
+          window.setTimeout(() => {
+            const firstTrigger = document.getElementById("cb-source-select-trigger");
+            if (firstTrigger instanceof HTMLElement) {
+              firstTrigger.focus({ preventScroll: true });
+            }
+          }, 260);
+        }
+
+        if (byoOpenBtn) {
+          byoOpenBtn.addEventListener("click", () => openAndFocusCustomBuilder(null));
+        }
+        if (byoFormulaPill) {
+          byoFormulaPill.addEventListener("click", () => {
+            const chosen = BYO_PRESETS[byoPresetIdx] || BYO_PRESETS[0];
+            openAndFocusCustomBuilder(chosen);
+          });
+        }
+
+        const byoBandEl = document.getElementById("build-your-own-cta-section");
+        const byoCanvas = document.getElementById("byo-stage-canvas");
+        if (byoBandEl) {
+          let byoVisible = false;
+          let byoHovered = false;
+          let byoRaf = 0;
+
+          function isByoMotionPaused() {
+            return (
+              rootEl.getAttribute("data-motion") === "paused" ||
+              (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+            );
+          }
+
+          function stepFormulaTicker() {
+            if (!byoFormulaText || !byoVisible || byoHovered || isByoMotionPaused()) return;
+            byoFormulaText.classList.add("is-swapping");
+            window.setTimeout(() => {
+              byoPresetIdx = (byoPresetIdx + 1) % BYO_PRESETS.length;
+              const nextPreset = BYO_PRESETS[byoPresetIdx];
+              if (byoFormulaText && nextPreset) {
+                byoFormulaText.textContent = nextPreset.label;
+              }
+              if (byoFormulaPill) {
+                byoFormulaPill.setAttribute("data-preset-idx", String(byoPresetIdx));
+              }
+              byoFormulaText?.classList.remove("is-swapping");
+            }, 180);
+          }
+
+          const packets = Array.from({ length: 14 }, (_, idx) => ({
+            side: idx % 2 === 0 ? -1 : 1,
+            lane: (idx % 7) / 6,
+            prog: (idx * 0.19) % 1,
+            speed: 0.16 + (idx % 4) * 0.045,
+            accent: idx % 3 === 0,
+          }));
+
+          let cw = 0;
+          let ch = 0;
+          let cdpr = 1;
+          let lastFrameMs = 0;
+
+          function syncByoCanvasSize() {
+            if (!(byoCanvas instanceof HTMLCanvasElement)) return null;
+            const rect = byoBandEl.getBoundingClientRect();
+            const w = Math.max(1, Math.round(rect.width));
+            const h = Math.max(1, Math.round(rect.height));
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            if (w !== cw || h !== ch || dpr !== cdpr) {
+              cw = w;
+              ch = h;
+              cdpr = dpr;
+              byoCanvas.width = Math.round(w * dpr);
+              byoCanvas.height = Math.round(h * dpr);
+            }
+            return byoCanvas.getContext("2d");
+          }
+
+          function drawByoCanvasFrame(nowMs, staticOnly) {
+            byoRaf = 0;
+            const ctx = syncByoCanvasSize();
+            if (!ctx) return;
+            const dt = lastFrameMs ? Math.min(0.05, (nowMs - lastFrameMs) * 0.001) : 0.016;
+            lastFrameMs = nowMs;
+
+            ctx.save();
+            ctx.setTransform(cdpr, 0, 0, cdpr, 0, 0);
+            ctx.clearRect(0, 0, cw, ch);
+
+            const isDark = rootEl.getAttribute("data-theme") === "dark";
+            const cx = cw * 0.5;
+            const cy = ch * 0.52;
+            const clearRx = Math.min(360, cw * 0.43);
+            const clearRy = ch * 0.48;
+
+            // Subtle architectural lattice dots strictly outside the center text-clear ellipse
+            const step = 22;
+            for (let y = 18; y < ch - 12; y += step) {
+              for (let x = 18; x < cw - 12; x += step) {
+                const nx = (x - cx) / Math.max(1, clearRx);
+                const ny = (y - cy) / Math.max(1, clearRy);
+                const ellDist = Math.hypot(nx, ny);
+                if (ellDist <= 1.04) continue;
+                const edgeFade = Math.min(1, (ellDist - 1.04) * 1.35);
+                const vFade = Math.sin((y / ch) * Math.PI);
+                const alpha = edgeFade * vFade * (isDark ? 0.16 : 0.13);
+                if (alpha < 0.02) continue;
+                ctx.fillStyle = isDark ? `rgba(245,245,243,${alpha.toFixed(3)})` : `rgba(17,17,16,${alpha.toFixed(3)})`;
+                ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
+              }
+            }
+
+            if (!staticOnly && cw >= 640) {
+              const boost = byoHovered ? 1.85 : 1;
+              for (let i = 0; i < packets.length; i++) {
+                const p = packets[i];
+                p.prog = (p.prog + dt * p.speed * boost) % 1;
+                const outerX = p.side < 0 ? 16 : cw - 16;
+                const targetX = cx + p.side * (clearRx * 1.05);
+                const px = outerX + (targetX - outerX) * p.prog;
+                const py = ch * (0.18 + p.lane * 0.64);
+                const fade = Math.sin(p.prog * Math.PI);
+                const pAlpha = fade * (p.accent ? 0.82 : isDark ? 0.36 : 0.28);
+                if (pAlpha < 0.03) continue;
+                ctx.fillStyle = p.accent
+                  ? `rgba(227,42,1,${pAlpha.toFixed(3)})`
+                  : isDark
+                    ? `rgba(245,245,243,${pAlpha.toFixed(3)})`
+                    : `rgba(68,68,64,${pAlpha.toFixed(3)})`;
+                const sz = p.accent ? 2.6 : 2;
+                ctx.fillRect(px - sz * 0.5, py - sz * 0.5, sz, sz);
+              }
+            }
+            ctx.restore();
+
+            if (!staticOnly && byoVisible && !isByoMotionPaused()) {
+              byoRaf = window.requestAnimationFrame((t) => drawByoCanvasFrame(t, false));
+            }
+          }
+
+          function syncByoLoop() {
+            if (isByoMotionPaused()) {
+              if (byoRaf) {
+                window.cancelAnimationFrame(byoRaf);
+                byoRaf = 0;
+              }
+              drawByoCanvasFrame(performance.now(), true);
+              return;
+            }
+            if (byoVisible && !byoRaf) {
+              lastFrameMs = 0;
+              byoRaf = window.requestAnimationFrame((t) => drawByoCanvasFrame(t, false));
+            }
+          }
+
+          byoBandEl.addEventListener("pointerenter", () => {
+            byoHovered = true;
+          });
+          byoBandEl.addEventListener("pointerleave", () => {
+            byoHovered = false;
+          });
+
+          drawByoCanvasFrame(performance.now(), true);
+          if ("IntersectionObserver" in window) {
+            const io = new IntersectionObserver(
+              (entries) => {
+                entries.forEach((entry) => {
+                  byoVisible = entry.isIntersecting;
+                });
+                syncByoLoop();
+              },
+              { threshold: 0.05 },
+            );
+            io.observe(byoBandEl);
+          } else {
+            byoVisible = true;
+            syncByoLoop();
+          }
+
+          window.setInterval(stepFormulaTicker, 2900);
+          window.addEventListener("resize", () => drawByoCanvasFrame(performance.now(), isByoMotionPaused()), {
+            passive: true,
+          });
+        }
 
         [cbSourceEl, cbModelEl, cbScheduleEl, cbCloudEl].forEach((sel) => {
           if (sel) {
@@ -13348,7 +13970,7 @@ https://&lt;your-cloud-host&gt;/mcp
         // 11c. Cursor-Tracked Twinkling Micro-Pixel Hover Field (container-proportional pixel scale, zero idle CPU)
         (function initTwinkleHoverSurfaces() {
           const TWINKLE_SEL =
-            ".btn, .copy-btn, .tab-btn, .hb-view-tab, .ask-ai-link, .sec-nav-btn, .wt-replay-btn, .burger-btn, .bp-cli-tab, .recipe-rt-tab, .closer-rt-tab, .recipe-pick-btn, .bp-card-btn, .ledger-cell, .host-btn, .doc-cell, .iso-dd-trigger, .iso-dd-option";
+            ".btn, .copy-btn, .tab-btn, .hb-view-tab, .ask-ai-link, .sec-nav-btn, .wt-replay-btn, .burger-btn, .bp-cli-tab, .recipe-rt-tab, .closer-rt-tab, .recipe-pick-btn, .bp-card-btn, .ledger-cell, .host-btn, .doc-cell, .iso-dd-trigger, .iso-dd-option, .byo-formula-pill";
           const states = new WeakMap();
           const activeStates = new Set();
           let twinkleRaf = 0;

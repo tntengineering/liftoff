@@ -330,6 +330,16 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="choose-cloud-btn"'), "Hero Web AI console must render cloud-agnostic #choose-cloud-btn");
     assert.ok(landingAstro.includes('id="hero-zero-token-callout"'), "Hero summary must highlight zero API token bills");
     assert.ok(landingAstro.includes('id="custom-recipe-builder"'), "Recipes section must include interactive Custom Recipe Builder");
+    const recipesIdx = landingAstro.indexOf('id="recipes-section"');
+    const byoCtaIdx = landingAstro.indexOf('id="build-your-own-cta-section"');
+    const surfacesIdx = landingAstro.indexOf('id="surfaces-section"');
+    assert.ok(
+      recipesIdx !== -1 && byoCtaIdx > recipesIdx && surfacesIdx > byoCtaIdx,
+      "Centered #build-your-own-cta-section must sit directly beneath #recipes-section and above #surfaces-section",
+    );
+    assert.ok(landingAstro.includes('id="byo-open-builder-btn"'), "Centered Build Your Own CTA section must include primary #byo-open-builder-btn");
+    assert.ok(landingAstro.includes('id="byo-formula-pill"'), "Centered Build Your Own CTA section must include live cycling #byo-formula-pill");
+    assert.ok(landingAstro.includes('id="byo-stage-canvas"'), "Centered Build Your Own CTA section must include converging #byo-stage-canvas");
     assert.ok(landingAstro.includes('id="cloud-cost-calculator"'), "Deploy section must include interactive Cloud Cost Calculator");
     assert.ok(landingAstro.includes('id="cloud-cost-modal"'), "Cloud Cost Calculator must open inside a modal dialog");
     assert.ok(landingAstro.includes('id="modal-host-prompt-code"'), "Cloud Cost Calculator modal must provide AI harness prompt alongside CLI");

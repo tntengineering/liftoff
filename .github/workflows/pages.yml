@@ -628,6 +628,49 @@ jobs:
               await page.click('.recipe-rt-tab[data-recipe-rt="npx"]');
               await page.click('.recipe-cat-btn[data-recipe-cat="all"]');
 
+              // Centered Build-Your-Own Agent CTA section (#build-your-own-cta-section) directly under #recipes-section
+              await page.locator("#build-your-own-cta-section").scrollIntoViewIfNeeded();
+              await page.hover("#byo-open-builder-btn");
+              await page.waitForTimeout(120);
+              const byoAudit = await page.evaluate(() => {
+                const band = document.getElementById("build-your-own-cta-section");
+                const btn = document.getElementById("byo-open-builder-btn");
+                const pill = document.getElementById("byo-formula-pill");
+                const canvas = document.getElementById("byo-stage-canvas");
+                if (!band || !btn || !pill || !(canvas instanceof HTMLCanvasElement)) {
+                  return { ok: false, reason: "missing elements" };
+                }
+                const bandR = band.getBoundingClientRect();
+                const btnR = btn.getBoundingClientRect();
+                const pillR = pill.getBoundingClientRect();
+                const bandCx = bandR.left + bandR.width * 0.5;
+                const btnCx = btnR.left + btnR.width * 0.5;
+                const hasTwinkle = Boolean(btn.querySelector("canvas.twinkle-hover-canvas"));
+                return {
+                  ok: true,
+                  centerDeltaPx: Math.round(Math.abs(bandCx - btnCx)),
+                  btnH: Math.round(btnR.height),
+                  pillH: Math.round(pillR.height),
+                  canvasW: canvas.width,
+                  hasTwinkle,
+                };
+              });
+              if (
+                !byoAudit.ok ||
+                byoAudit.centerDeltaPx > 12 ||
+                byoAudit.btnH < 50 ||
+                byoAudit.pillH < 44 ||
+                byoAudit.canvasW < 300 ||
+                !byoAudit.hasTwinkle
+              ) {
+                throw new Error(`Centered Build-Your-Own CTA audit failed: ${JSON.stringify(byoAudit)}`);
+              }
+              await page.click("#byo-open-builder-btn");
+              if (await page.isHidden("#custom-recipe-builder")) {
+                throw new Error("Expected clicking #byo-open-builder-btn to open #custom-recipe-builder");
+              }
+              await page.click('.recipe-cat-btn[data-recipe-cat="all"]');
+
               // Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section): card switch + download link + prompt/CLI tabs
               const initBpHref = await page.getAttribute("#blueprint-download-link", "href");
               const dlRect = await page.$eval("#blueprint-download-link", (el) => {
