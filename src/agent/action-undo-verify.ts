@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
 import { assertNotInEmergencyLockdown } from "../security/defense-layers.ts";
-import { assertSafeExternalUrl } from "../security/network-guard.ts";
+import { withResolvedCmsAuthHeaders } from "../security/draft-staging.ts";
+import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
 import { scanForLeakedSecrets, scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import {
   AgentDatabase,
@@ -21,6 +22,7 @@ export interface ActionUndoRecord {
   reversible: boolean;
   undoTarget: string;
   undoMethod: "POST" | "PUT" | "PATCH";
+  authEnvVar?: string;
   beforeSnapshot: Record<string, unknown>;
   undoPayload: Record<string, unknown>;
   undoStatus: "available" | "undone" | "not_reversible" | "failed";
@@ -129,6 +131,7 @@ function readUndoLedgerFromDb(db: AgentDatabase): ActionUndoRecord[] {
       reversible: typeof obj.reversible === "boolean" ? obj.reversible : undoStatus !== "not_reversible",
       undoTarget: typeof obj.undoTarget === "string" ? obj.undoTarget : "",
       undoMethod: normalizeUndoMethod(obj.undoMethod),
+      authEnvVar: typeof obj.authEnvVar === "string" && obj.authEnvVar.trim() ? obj.authEnvVar.trim() : undefined,
       beforeSnapshot: asPlainRecord(obj.beforeSnapshot) ?? {},
       undoPayload: asPlainRecord(obj.undoPayload) ?? {},
       undoStatus,
@@ -233,6 +236,9 @@ function buildSynthesizedRecord(opts: {
     reversible: explicitReversible,
     undoTarget: cleanUndoTarget,
     undoMethod,
+    ...(typeof payloadObj.authEnvVar === "string" && payloadObj.authEnvVar.trim()
+      ? { authEnvVar: scrubSecrets(payloadObj.authEnvVar.trim()) }
+      : {}),
     beforeSnapshot: cleanBefore,
     undoPayload: synthesizedPayload,
     undoStatus: explicitReversible ? "available" : "not_reversible",
@@ -286,6 +292,7 @@ export function captureActionUndoSnapshot(opts: {
  */
 export async function undoExecutedAction(opts: {
   dbPath: string;
+  repoDir?: string;
   actionId?: string;
   actor: string;
   dryRun?: boolean;
@@ -356,14 +363,22 @@ export async function undoExecutedAction(opts: {
   if (trimmedTarget && hasUrlScheme && !opts.dryRun) {
     const safeUrl = assertSafeExternalUrl(trimmedTarget);
     const bodyPayload = scrubJsonValue(target.undoPayload);
+    const repoDirForAuth = opts.repoDir
+      ? path.resolve(opts.repoDir)
+      : path.resolve(path.dirname(opts.dbPath), "..");
 
     try {
-      const resp = await fetch(safeUrl.toString(), {
-        method: target.undoMethod,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bodyPayload),
-        signal: AbortSignal.timeout(15_000),
-      });
+      const resp = await withResolvedCmsAuthHeaders(
+        repoDirForAuth,
+        target.authEnvVar,
+        async (authHeaders) =>
+          safeExternalFetch(safeUrl.toString(), {
+            method: target.undoMethod,
+            headers: { "Content-Type": "application/json", ...authHeaders },
+            body: JSON.stringify(bodyPayload),
+            signal: AbortSignal.timeout(15_000),
+          }),
+      );
 
       if (!resp.ok) {
         const failReason = `Rollback HTTP ${resp.status} from ${safeUrl.origin}${safeUrl.pathname}`;

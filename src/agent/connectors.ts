@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { type AgentConfig, parseEnvFileContent } from "../config.ts";
 import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
+import { CMS_CONNECTOR_CATALOG } from "../security/draft-staging.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import { loadUnlockedVaultSecrets, withScopedVaultSecrets } from "../security/vault.ts";
 import {
@@ -2712,6 +2713,50 @@ export function addConnectorPreset(
       query:
         targetVal ||
         "SELECT id, title, summary, status, updated_at FROM signals ORDER BY updated_at DESC LIMIT 25",
+    });
+  } else if (
+    clean === "wordpress" ||
+    clean === "webflow" ||
+    clean === "shopify" ||
+    clean === "hubspot-cms" ||
+    clean === "ghost" ||
+    clean === "contentful" ||
+    clean === "strapi" ||
+    clean === "cms-rest"
+  ) {
+    const catalogEntry =
+      clean === "cms-rest"
+        ? {
+            defaultPathSuffix: "/api/pages",
+            defaultAuthEnvVar: "CMS_API_TOKEN",
+            itemsPath: undefined,
+            idField: "id",
+            titleField: "title",
+            textField: "content",
+          }
+        : CMS_CONNECTOR_CATALOG[clean];
+    const baseOrFullUrl = targetVal || "https://example.com";
+    const resolvedUrl =
+      baseOrFullUrl.includes("/wp-json/") ||
+      baseOrFullUrl.includes("/v2/") ||
+      baseOrFullUrl.includes("/admin/api/") ||
+      baseOrFullUrl.includes("/cms/v3/") ||
+      baseOrFullUrl.includes("/ghost/api/") ||
+      baseOrFullUrl.includes("/entries") ||
+      baseOrFullUrl.includes("/api/")
+        ? assertSafeExternalUrl(baseOrFullUrl).toString()
+        : assertSafeExternalUrl(
+            `${baseOrFullUrl.replace(/\/+$/, "")}${catalogEntry.defaultPathSuffix}`,
+          ).toString();
+    connCfg.sources.push({
+      id: `${clean}-${nextIdx}`,
+      type: "http-json",
+      url: resolvedUrl,
+      authEnvVar: opts?.secretEnvVar?.trim() || catalogEntry.defaultAuthEnvVar,
+      ...(catalogEntry.itemsPath ? { itemsPath: catalogEntry.itemsPath } : {}),
+      idField: catalogEntry.idField,
+      titleField: catalogEntry.titleField,
+      textField: catalogEntry.textField,
     });
   } else {
     throw new Error(`Unsupported connector preset "${providerRaw}".`);

@@ -4,6 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
+import { undoExecutedAction } from "../agent/action-undo-verify.ts";
 import {
   configureBotBridge,
   evaluateTeamActionRbac,
@@ -109,6 +110,11 @@ import {
 import { replicateArtifactToCloudAgent } from "../onboarding/artifact-replicator.ts";
 import { importLocalAgentFolder } from "../onboarding/importer.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
+import {
+  getDraftStagingTwinByActionOrId,
+  listDraftStagingTwins,
+  renderStagingTwinVisualPreviewHtml,
+} from "../security/draft-staging.ts";
 import { loadOrgGuardrailLedger } from "../security/team-guardrails.ts";
 import { loadUnlockedVaultSecrets } from "../security/vault.ts";
 import {
@@ -1979,6 +1985,26 @@ export async function startUiServer(opts: {
                 )}`,
               );
               return;
+            } else if (
+              kind === "wordpress" ||
+              kind === "webflow" ||
+              kind === "shopify" ||
+              kind === "hubspot-cms" ||
+              kind === "ghost" ||
+              kind === "contentful" ||
+              kind === "strapi" ||
+              kind === "cms-rest"
+            ) {
+              addConnectorPreset(config.repoDir, config.workspaceDir, kind, {
+                target: target || "https://example.com",
+              });
+              redirect(
+                res,
+                `/setup?flash=${encodeURIComponent(
+                  `Added draft-first "${kind}" CMS connector to agent/connectors.json!`,
+                )}`,
+              );
+              return;
             } else {
               throw new Error(`Unknown connector kind "${kind}"`);
             }
@@ -2383,40 +2409,64 @@ export async function startUiServer(opts: {
         return;
       }
 
+      if (req.method === "GET" && pathname === "/api/staging-twins") {
+        await ensureSyncedDb(forceRefresh);
+        const twinsById = new Map<string, ReturnType<typeof listDraftStagingTwins>[number]>();
+        for (const candidateDb of [serveDbPath, localAgentDbPath]) {
+          if (!fs.existsSync(candidateDb)) continue;
+          for (const t of listDraftStagingTwins(candidateDb)) {
+            if (!twinsById.has(t.twinId)) twinsById.set(t.twinId, t);
+          }
+        }
+        const twins = [...twinsById.values()];
+        sendJson(res, 200, { count: twins.length, twins }, corsOrigin);
+        return;
+      }
+
       if (req.method === "GET" && pathname === "/api/actions") {
         const hasDb = await ensureSyncedDb(forceRefresh);
-        if (!hasDb) {
+        const hasLocalDb = fs.existsSync(localAgentDbPath);
+        if (!hasDb && !hasLocalDb) {
           sendJson(res, 200, { enabled: config.actionQueue.enabled, actions: [] }, corsOrigin);
           return;
         }
-        const db = new AgentDatabase(serveDbPath, { readOnly: true });
-        try {
-          // Also overlay any append-only action decision objects not yet compacted into remote db
-          const actionKeys =
-            storage.kind !== "none"
-              ? await storage.listObjects(`${STORAGE_KEYS.actionDecisionsPrefix}/`)
-              : [];
-          const byId = new Map(db.listStagedActions({ limit: 60 }).map((a) => [a.id, a]));
-          for (const key of actionKeys) {
-            if (!key.endsWith(".json")) continue;
-            const rawObj = await storage.getObject(key);
-            if (!rawObj) continue;
+        const byId = new Map<string, StagedActionRecord>();
+        for (const candidateDb of [localAgentDbPath, serveDbPath]) {
+          if (!fs.existsSync(candidateDb)) continue;
+          try {
+            const db = new AgentDatabase(candidateDb, { readOnly: true });
             try {
-              const parsed = JSON.parse(rawObj.data.toString("utf8")) as StagedActionRecord;
-              if (parsed.id) byId.set(parsed.id, parsed);
-            } catch {
-              // ignore
+              for (const a of db.listStagedActions({ limit: 60 })) {
+                byId.set(a.id, a);
+              }
+            } finally {
+              db.close();
             }
+          } catch {
+            // Skip if candidate DB has no staged_actions table yet
           }
-          sendJson(
-            res,
-            200,
-            { enabled: config.actionQueue.enabled, actions: [...byId.values()] },
-            corsOrigin,
-          );
-        } finally {
-          db.close();
         }
+        const actionKeys =
+          storage.kind !== "none"
+            ? await storage.listObjects(`${STORAGE_KEYS.actionDecisionsPrefix}/`)
+            : [];
+        for (const key of actionKeys) {
+          if (!key.endsWith(".json")) continue;
+          const rawObj = await storage.getObject(key);
+          if (!rawObj) continue;
+          try {
+            const parsed = JSON.parse(rawObj.data.toString("utf8")) as StagedActionRecord;
+            if (parsed.id) byId.set(parsed.id, parsed);
+          } catch {
+            // ignore
+          }
+        }
+        sendJson(
+          res,
+          200,
+          { enabled: config.actionQueue.enabled, actions: [...byId.values()] },
+          corsOrigin,
+        );
         return;
       }
 
@@ -2455,9 +2505,30 @@ export async function startUiServer(opts: {
           }
         }
 
+        let targetDbPath = serveDbPath;
+        if (fs.existsSync(localAgentDbPath)) {
+          let existsInServe = false;
+          if (fs.existsSync(serveDbPath)) {
+            try {
+              const sdb = new AgentDatabase(serveDbPath, { readOnly: true });
+              try {
+                existsInServe = Boolean(sdb.getStagedAction(actionId));
+              } finally {
+                sdb.close();
+              }
+            } catch {
+              existsInServe = false;
+            }
+          }
+          if (!existsInServe) {
+            targetDbPath = localAgentDbPath;
+          }
+        }
+
         try {
           const updated = await decideAndExecuteStagedAction({
-            dbPath: serveDbPath,
+            dbPath: targetDbPath,
+            repoDir: config.repoDir,
             storage,
             actionId,
             decision,
@@ -2465,6 +2536,18 @@ export async function startUiServer(opts: {
             overrideTarget,
             overridePayload,
           });
+          if (targetDbPath !== localAgentDbPath && fs.existsSync(localAgentDbPath)) {
+            try {
+              const ldb = new AgentDatabase(localAgentDbPath);
+              try {
+                ldb.upsertStagedAction(updated);
+              } finally {
+                ldb.close();
+              }
+            } catch {
+              // Best-effort sync to localAgentDbPath
+            }
+          }
           await recordTeamActivity(storage, config, {
             actorEmail: viewer.email,
             kind: "override",
@@ -2487,6 +2570,76 @@ export async function startUiServer(opts: {
           } else {
             redirect(res, `/actions?flash=${encodeURIComponent(`Note: ${msg}`)}`);
           }
+        }
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/actions/undo") {
+        if (!viewer.canEdit) {
+          sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
+          return;
+        }
+        await ensureSyncedDb(true);
+        const rawBody = await readRequestBody(req);
+        const contentType = req.headers["content-type"] ?? "";
+        let actionId: string | undefined;
+        if (contentType.includes("application/json")) {
+          const parsed = JSON.parse(rawBody || "{}") as { action_id?: string };
+          actionId = parsed.action_id?.trim() || undefined;
+        } else {
+          const params = new URLSearchParams(rawBody);
+          actionId = params.get("action_id")?.trim() || undefined;
+        }
+
+        let targetDbPath = fs.existsSync(serveDbPath) ? serveDbPath : localAgentDbPath;
+        if (actionId && fs.existsSync(localAgentDbPath)) {
+          let existsInServe = false;
+          if (fs.existsSync(serveDbPath)) {
+            try {
+              const sdb = new AgentDatabase(serveDbPath, { readOnly: true });
+              try {
+                existsInServe = Boolean(sdb.getStagedAction(actionId));
+              } finally {
+                sdb.close();
+              }
+            } catch {
+              existsInServe = false;
+            }
+          }
+          if (!existsInServe) targetDbPath = localAgentDbPath;
+        }
+
+        const undoRes = await undoExecutedAction({
+          dbPath: targetDbPath,
+          repoDir: config.repoDir,
+          actionId,
+          actor: viewer.email,
+        });
+
+        if (undoRes.ok && undoRes.record && storage.kind !== "none") {
+          try {
+            const rdb = new AgentDatabase(targetDbPath, { readOnly: true });
+            try {
+              const updatedStaged = rdb.getStagedAction(undoRes.record.actionId);
+              if (updatedStaged) {
+                await storage.putObject(
+                  `${STORAGE_KEYS.actionDecisionsPrefix}/${updatedStaged.id}.json`,
+                  JSON.stringify(updatedStaged, null, 2),
+                  { contentType: "application/json" },
+                );
+              }
+            } finally {
+              rdb.close();
+            }
+          } catch {
+            // Best-effort decision sync
+          }
+        }
+
+        if (req.headers.accept?.includes("application/json") || contentType.includes("application/json")) {
+          sendJson(res, undoRes.ok ? 200 : 400, undoRes, corsOrigin);
+        } else {
+          redirect(res, `/actions?flash=${encodeURIComponent(undoRes.message)}`);
         }
         return;
       }
@@ -3318,6 +3471,61 @@ export async function startUiServer(opts: {
         return;
       }
 
+      const previewMatch = pathname.match(/^\/actions\/([^/]+)\/preview$/);
+      if (req.method === "GET" && previewMatch) {
+        const lookupId = decodeURIComponent(previewMatch[1] ?? "").trim();
+        const twin =
+          (fs.existsSync(serveDbPath) ? getDraftStagingTwinByActionOrId(serveDbPath, lookupId) : undefined) ??
+          (fs.existsSync(localAgentDbPath)
+            ? getDraftStagingTwinByActionOrId(localAgentDbPath, lookupId)
+            : undefined);
+        if (!twin) {
+          sendHtml(res, 404, "<h1>Draft Preview Not Found</h1>");
+          return;
+        }
+        let actionStatus = "pending";
+        for (const candidateDb of [serveDbPath, localAgentDbPath]) {
+          if (!fs.existsSync(candidateDb)) continue;
+          try {
+            const rdb = new AgentDatabase(candidateDb, { readOnly: true });
+            try {
+              const act = rdb.getStagedAction(twin.actionId);
+              if (act) {
+                actionStatus = act.status;
+                break;
+              }
+            } finally {
+              rdb.close();
+            }
+          } catch {
+            // ignore
+          }
+        }
+        if (storage.kind !== "none") {
+          const decObj = await storage.getObject(
+            `${STORAGE_KEYS.actionDecisionsPrefix}/${twin.actionId}.json`,
+          );
+          if (decObj) {
+            try {
+              const parsed = JSON.parse(decObj.data.toString("utf8")) as StagedActionRecord;
+              if (parsed.status) actionStatus = parsed.status;
+            } catch {
+              // ignore
+            }
+          }
+        }
+        sendHtml(
+          res,
+          200,
+          renderStagingTwinVisualPreviewHtml({
+            twin,
+            actionStatus,
+            canEdit: viewer.canEdit,
+          }),
+        );
+        return;
+      }
+
       if (req.method === "GET" && pathname === "/actions") {
         let wdState: string | undefined;
         if (storage.kind !== "none") {
@@ -3330,7 +3538,8 @@ export async function startUiServer(opts: {
             }
           }
         }
-        if (!hasDb) {
+        const hasLocalDb = fs.existsSync(localAgentDbPath);
+        if (!hasDb && !hasLocalDb) {
           sendHtml(
             res,
             200,
@@ -3345,38 +3554,48 @@ export async function startUiServer(opts: {
           );
           return;
         }
-        const db = new AgentDatabase(serveDbPath, { readOnly: true });
-        try {
-          const byId = new Map(db.listStagedActions({ limit: 60 }).map((a) => [a.id, a]));
-          if (storage.kind !== "none") {
-            const actionKeys = await storage.listObjects(`${STORAGE_KEYS.actionDecisionsPrefix}/`);
-            for (const key of actionKeys) {
-              if (!key.endsWith(".json")) continue;
-              const rawObj = await storage.getObject(key);
-              if (!rawObj) continue;
-              try {
-                const parsed = JSON.parse(rawObj.data.toString("utf8")) as StagedActionRecord;
-                if (parsed.id) byId.set(parsed.id, parsed);
-              } catch {
-                // ignore
+        const byId = new Map<string, StagedActionRecord>();
+        for (const candidateDb of [localAgentDbPath, serveDbPath]) {
+          if (!fs.existsSync(candidateDb)) continue;
+          try {
+            const db = new AgentDatabase(candidateDb, { readOnly: true });
+            try {
+              for (const a of db.listStagedActions({ limit: 60 })) {
+                byId.set(a.id, a);
               }
+            } finally {
+              db.close();
+            }
+          } catch {
+            // ignore
+          }
+        }
+        if (storage.kind !== "none") {
+          const actionKeys = await storage.listObjects(`${STORAGE_KEYS.actionDecisionsPrefix}/`);
+          for (const key of actionKeys) {
+            if (!key.endsWith(".json")) continue;
+            const rawObj = await storage.getObject(key);
+            if (!rawObj) continue;
+            try {
+              const parsed = JSON.parse(rawObj.data.toString("utf8")) as StagedActionRecord;
+              if (parsed.id) byId.set(parsed.id, parsed);
+            } catch {
+              // ignore
             }
           }
-          sendHtml(
-            res,
-            200,
-            renderActionQueuePage({
-              agentName: config.name,
-              viewer,
-              actionQueueEnabled: config.actionQueue.enabled,
-              actions: [...byId.values()],
-              watchdogState: wdState,
-              flashMessage,
-            }),
-          );
-        } finally {
-          db.close();
         }
+        sendHtml(
+          res,
+          200,
+          renderActionQueuePage({
+            agentName: config.name,
+            viewer,
+            actionQueueEnabled: config.actionQueue.enabled,
+            actions: [...byId.values()],
+            watchdogState: wdState,
+            flashMessage,
+          }),
+        );
         return;
       }
 

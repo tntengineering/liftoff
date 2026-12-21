@@ -1824,6 +1824,58 @@ export function renderActionQueuePage(opts: {
   const pending = actions.filter((a) => a.status === "pending");
   const history = actions.filter((a) => a.status !== "pending");
 
+  const renderImpactReceiptHtml = (act: StagedActionRecord): string => {
+    const receipt =
+      act.payload && typeof act.payload.impactReceipt === "object" && act.payload.impactReceipt !== null
+        ? (act.payload.impactReceipt as {
+            surfaceLabel?: string;
+            beforeAfterLines?: string[];
+            qaPassed?: boolean;
+            qaCriticalCount?: number;
+            qaWarningCount?: number;
+            reversibleNote?: string;
+          })
+        : undefined;
+    const previewPath =
+      act.payload && typeof act.payload.stagingPreviewPath === "string"
+        ? act.payload.stagingPreviewPath
+        : "";
+    if (!receipt && !previewPath) return "";
+
+    const qaBadge =
+      receipt?.qaPassed === false
+        ? `<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;">${Number(receipt.qaCriticalCount ?? 1)} QA Blocker(s)</span>`
+        : `<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;background:#dcfce7;color:#14532d;border:1px solid #bbf7d0;">Pre-Publish QA Passed</span>`;
+
+    const lines = Array.isArray(receipt?.beforeAfterLines) ? receipt!.beforeAfterLines : [];
+    return `
+      <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:10px 12px;margin:8px 0 10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:${lines.length > 0 ? "6px" : "0"};">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${receipt?.surfaceLabel ? `<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;background:#111110;color:#ffffff;">${escapeHtml(receipt.surfaceLabel)}</span>` : ""}
+            ${qaBadge}
+          </div>
+          ${
+            previewPath
+              ? `<a href="${escapeHtml(previewPath)}" style="font-size:13px;font-weight:600;color:#c22500;text-decoration:underline;">Open Side-by-Side Visual Preview</a>`
+              : ""
+          }
+        </div>
+        ${
+          lines.length > 0
+            ? `<ul style="margin:4px 0;padding-left:18px;font-size:13px;color:#1e293b;">${lines
+                .map((l) => `<li>${escapeHtml(String(l))}</li>`)
+                .join("")}</ul>`
+            : ""
+        }
+        ${
+          receipt?.reversibleNote
+            ? `<div style="font-size:12px;color:#475569;margin-top:4px;">${escapeHtml(receipt.reversibleNote)}</div>`
+            : ""
+        }
+      </div>`;
+  };
+
   const pendingHtml =
     pending.length === 0
       ? `<p style="margin:0;color:#64748b;font-size:14px;">${
@@ -1843,26 +1895,32 @@ export function renderActionQueuePage(opts: {
             </div>
             <span style="font-size:12px;color:#64748b;">Run <code>${escapeHtml(act.runId)}</code></span>
           </div>
-          <div style="font-size:13px;color:#334155;margin:6px 0 10px;">${escapeHtml(act.rationale)}</div>
+          <div style="font-size:13px;color:#334155;margin:6px 0 8px;">${escapeHtml(act.rationale)}</div>
+          ${renderImpactReceiptHtml(act)}
           ${
             viewer.canEdit
               ? `<form method="POST" action="/actions/decide" style="display:grid;gap:8px;">
                   <input type="hidden" name="action_id" value="${escapeHtml(act.id)}" />
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                    <label style="font-size:12px;font-weight:600;color:#475569;">Target URL:</label>
-                    <input type="text" name="target" value="${escapeHtml(act.target)}" placeholder="https://hooks.slack.com/... or webhook URL (optional if env var set)" style="flex:1;min-width:260px;" />
-                  </div>
-                  <textarea name="payload_json" rows="3" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;">${escapeHtml(
-                    JSON.stringify(act.payload, null, 2),
-                  )}</textarea>
-                  <div style="display:flex;gap:8px;">
+                  <details style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;">
+                    <summary style="font-size:12px;font-weight:600;color:#475569;cursor:pointer;">Advanced target URL &amp; API payload</summary>
+                    <div style="display:grid;gap:8px;margin-top:8px;">
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                        <label style="font-size:12px;font-weight:600;color:#475569;">Target URL:</label>
+                        <input type="text" name="target" value="${escapeHtml(act.target)}" placeholder="https://hooks.slack.com/... or webhook URL (optional if env var set)" style="flex:1;min-width:260px;" />
+                      </div>
+                      <textarea name="payload_json" rows="3" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;">${escapeHtml(
+                        JSON.stringify(act.payload, null, 2),
+                      )}</textarea>
+                    </div>
+                  </details>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
                     <button type="submit" name="decision" value="approve" class="btn" style="background:#15803d;">Approve &amp; Execute</button>
                     <button type="submit" name="decision" value="dismiss" class="btn btn-secondary">Dismiss</button>
                   </div>
                 </form>`
-              : `<pre style="margin:0;font-size:12px;background:#fff;padding:8px;border-radius:6px;border:1px solid #e2e8f0;">${escapeHtml(
+              : `<details style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;"><summary style="font-size:12px;font-weight:600;color:#475569;cursor:pointer;">View API payload</summary><pre style="margin:8px 0 0;font-size:12px;">${escapeHtml(
                   JSON.stringify(act.payload, null, 2),
-                )}</pre>`
+                )}</pre></details>`
           }
         </div>`,
           )
@@ -1879,17 +1937,33 @@ export function renderActionQueuePage(opts: {
               <th>Status</th>
               <th>Decided By</th>
               <th>Result</th>
+              <th>Rollback</th>
             </tr>
           </thead>
           <tbody>
             ${history
               .map(
                 (h) => `<tr>
-                  <td><strong>${escapeHtml(h.title)}</strong><div style="font-size:12px;color:#64748b;">${escapeHtml(h.updatedAt)}</div></td>
+                  <td>
+                    <strong>${escapeHtml(h.title)}</strong>
+                    <div style="font-size:12px;color:#64748b;">${escapeHtml(h.updatedAt)}${
+                      h.payload && typeof h.payload.stagingPreviewPath === "string"
+                        ? ` · <a href="${escapeHtml(h.payload.stagingPreviewPath)}" class="link">Preview</a>`
+                        : ""
+                    }</div>
+                  </td>
                   <td><code>${escapeHtml(h.kind)}</code></td>
                   <td><strong>${escapeHtml(h.status.toUpperCase())}</strong></td>
-                  <td>${escapeHtml(h.decidedBy ?? "—")}</td>
-                  <td style="font-size:13px;">${escapeHtml(h.executionResult ?? "—")}</td>
+                  <td>${escapeHtml(h.decidedBy ?? "-")}</td>
+                  <td style="font-size:13px;">${escapeHtml(h.executionResult ?? "-")}</td>
+                  <td>${
+                    viewer.canEdit && h.status === "executed" && h.payload?.reversible !== false
+                      ? `<form method="POST" action="/actions/undo" style="margin:0;">
+                          <input type="hidden" name="action_id" value="${escapeHtml(h.id)}" />
+                          <button type="submit" class="btn btn-secondary" style="font-size:12px;padding:4px 10px;">Undo</button>
+                        </form>`
+                      : `<span style="font-size:12px;color:#64748b;">-</span>`
+                  }</td>
                 </tr>`,
               )
               .join("")}

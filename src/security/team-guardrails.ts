@@ -8,6 +8,10 @@ import {
   DEFAULT_CONNECTOR_GUARD_POLICY,
   inspectConnectorToolCall,
 } from "./connector-guard.ts";
+import {
+  createStagedDraftTwinSync,
+  inspectAndRewriteLivePublishCall,
+} from "./draft-staging.ts";
 import { scanForLeakedSecrets, scrubSecrets } from "./redact.ts";
 import { AgentDatabase, openReadOnlySqlite, sha256Hex, type StagedActionRecord } from "../storage/db.ts";
 
@@ -714,6 +718,57 @@ export function evaluatePreToolUseHook(
       return finalize(
         "block",
         `Blocked by LiftOff Connector Firewall (${policy.role}): ${inspection.reason}`,
+      );
+    }
+
+    const candidateUrl =
+      typeof toolInput.url === "string" && toolInput.url.trim()
+        ? toolInput.url.trim()
+        : typeof toolInput.endpoint === "string" && toolInput.endpoint.trim()
+          ? toolInput.endpoint.trim()
+          : `${mcpDesc.connectorId}/${mcpDesc.innerTool}`;
+
+    const cmsInspection = inspectAndRewriteLivePublishCall({
+      connectorId: mcpDesc.connectorId,
+      toolName: mcpDesc.innerTool,
+      targetUrl: candidateUrl,
+      payload: toolInput,
+      beforeCells:
+        toolInput.beforeCells && typeof toolInput.beforeCells === "object"
+          ? (toolInput.beforeCells as Record<string, string>)
+          : undefined,
+    });
+
+    if (
+      cmsInspection.isCmsOrLiveDocumentWrite &&
+      (cmsInspection.attemptedDirectLivePublish ||
+        cmsInspection.formulaOverwritesBlocked.length > 0 ||
+        inspection.decision === "stage_for_approval")
+    ) {
+      const stagedTwin = createStagedDraftTwinSync({
+        repoDir,
+        dbPath,
+        connectorId: mcpDesc.connectorId,
+        toolName: mcpDesc.innerTool,
+        liveTargetUrl: candidateUrl,
+        actorEmail: policy.actorEmail,
+        runId: `interactive-${sessionId}`,
+        itemId: `${mcpDesc.connectorId}:${mcpDesc.innerTool}`,
+        beforeSnapshot:
+          toolInput.beforeSnapshot && typeof toolInput.beforeSnapshot === "object"
+            ? (toolInput.beforeSnapshot as Record<string, unknown>)
+            : undefined,
+        beforeCells:
+          toolInput.beforeCells && typeof toolInput.beforeCells === "object"
+            ? (toolInput.beforeCells as Record<string, string>)
+            : undefined,
+        proposedPayload: toolInput,
+        authEnvVar: typeof toolInput.authEnvVar === "string" ? toolInput.authEnvVar : undefined,
+      });
+      return finalize(
+        "stage_approval",
+        `Paused direct live publish in isolated draft twin (${stagedTwin.stagedAction.id}): ${cmsInspection.reason} Review side-by-side visual preview at /actions/${stagedTwin.stagedAction.id}/preview before promoting to production.`,
+        stagedTwin.stagedAction.id,
       );
     }
 

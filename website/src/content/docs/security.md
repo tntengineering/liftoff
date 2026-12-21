@@ -118,3 +118,7 @@ LiftOff eliminates plaintext `.env` files across laptops, serverless containers,
 ### 12. Tamper-evident SHA-256 `security_audit_log`
 
 Security events (lockdowns, publication gate blocks, staged action approvals, reauth completions) append to `security_audit_log` with `entry_hash = sha256(prev_hash | event_id | created_at | event_type | actor | summary | metadata_json)`. `liftoff security-audit` and `liftoff verify-live` recompute every link from genesis to detect row tampering or deletion.
+
+### 13. Platform-agnostic Draft-First Staging Twins (`liftoff staging` & `PreToolUse` hooks)
+
+For marketers, editors, and operators updating websites, CMSs, storefronts, or spreadsheets outside GitHub (`wordpress`, `webflow`, `shopify`, `hubspot-cms`, `ghost`, `contentful`, `strapi`, `notion`, `sheets`, or custom REST/MCP surfaces), `evaluatePreToolUseHook` and `createStagedDraftTwin` intercept direct live-publish flags (`status: "publish"`, `published: true`, `isDraft: false`, `state: "PUBLISHED"`, and `=` spreadsheet formula overwrites), run automated Pre-Publish QA (`auditStagedContentQa`), capture the live production snapshot for 1-click `Undo`, and resolve CMS auth headers strictly at runtime from `liftoff vault` with zero credentials stored in SQLite.

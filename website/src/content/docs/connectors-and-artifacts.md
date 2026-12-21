@@ -181,3 +181,30 @@ Teammates never have to open a browser dashboard to act on a morning digest. Poi
 - **Teach new Playbook rules:** `"Learn: Always ignore automated staging alerts"`
 
 Every reply verifies `X-Slack-Signature` (`v0=`), Microsoft Teams `Authorization: HMAC <base64>`, `X-Webhook-Signature` (`HMAC-SHA256`), or `X-Webhook-Secret`, scrubs secrets, and syncs across SQLite and object storage.
+
+## Platform-Agnostic Draft-First Staging Twins (`liftoff staging` & `GET /actions/:id/preview`)
+
+Teams managing websites, storefronts, landing pages, or spreadsheet models rarely keep those surfaces in GitHub. LiftOff gives any CMS, storefront, document workspace, or custom REST/MCP endpoint (`wordpress`, `webflow`, `shopify`, `hubspot-cms`, `ghost`, `contentful`, `strapi`, `notion`, `sheets`, or `cms-rest`) the safety equivalent of an isolated Git worktree before changes touch production:
+
+```bash
+# 1. Connect any CMS or storefront in read-only signal mode (zero raw tokens in SQLite)
+liftoff connect webflow --target https://api.webflow.com
+liftoff connect shopify --target https://acme-store.myshopify.com
+liftoff connect wordpress --target https://marketing.example.com
+
+# 2. Capture live baseline, run Pre-Publish QA, and stage an isolated draft preview
+liftoff staging stage --url https://marketing.example.com/wp-json/wp/v2/pages/42 \
+  --auth-env WORDPRESS_AUTH_TOKEN \
+  --title "Updated Enterprise Pricing" \
+  --content "<h1>Enterprise Pricing</h1><p>Flat predictable seats with 24/7 cloud execution.</p>"
+
+# 3. Inspect side-by-side Before vs. After diff, promote to production, or revert in 1 command
+liftoff staging preview act-stg-123
+liftoff staging promote act-stg-123
+liftoff staging undo act-stg-123
+```
+
+- **Real-time `PreToolUse` live-publish interception:** When enrolled with `liftoff guard enroll --role marketer`, outbound MCP calls attempting direct live publication (`status: "publish"`, `published: true`, `isDraft: false`, `state: "PUBLISHED"`, `/publish` endpoints, or overwriting existing `=` spreadsheet formula cells) are rewritten into isolated drafts and routed to `/actions/<id>/preview`.
+- **Automated Pre-Publish QA:** Scans proposed updates before approval, flagging placeholder copy (`Lorem ipsum`, `[TODO]`, `example.com`), broken or `javascript:` links, insecure `http://` assets, inline `<script>` handlers, missing image `alt` text, formula overwrites, and leaked secrets.
+- **Plain-English Impact Receipts & Visual Preview:** Normalizes `budget_micros`, cents, and HTML markup into human-readable Before vs. After cards at `/actions` and a dedicated zero-JS side-by-side comparison page at `GET /actions/:id/preview`.
+- **Vault-scoped 1-click Promote & Undo:** `WORDPRESS_AUTH_TOKEN`, `WEBFLOW_API_TOKEN`, `SHOPIFY_ACCESS_TOKEN`, `HUBSPOT_ACCESS_TOKEN`, and custom API tokens resolve at execution time from `liftoff vault` (`withResolvedCmsAuthHeaders`) so credentials never enter `agent.db` while supporting 1-click or 1-reply `"Undo"` rollback to the saved live baseline.

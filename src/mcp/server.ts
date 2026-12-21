@@ -146,6 +146,12 @@ import {
   prepareIsolatedSandboxSession,
 } from "../security/team-guardrails.ts";
 import {
+  createStagedDraftTwin,
+  getDraftStagingTwinByActionOrId,
+  listDraftStagingTwins,
+  type StagingProviderId,
+} from "../security/draft-staging.ts";
+import {
   assertWorkspacePathConfined,
   inspectCommandSafety,
 } from "../security/defense-layers.ts";
@@ -1940,6 +1946,87 @@ export const LIFTOFF_MCP_TOOLS = [
         },
       },
     },
+    {
+      name: "liftoff_staging_twin",
+      description:
+        "Platform-agnostic Draft-First Staging Twins (`liftoff staging`): gives websites, CMSs, storefronts, and spreadsheets (WordPress, Webflow, Shopify, HubSpot CMS, Ghost, Contentful, Strapi, Notion, Sheets, or any custom REST/MCP endpoint) an isolated draft preview, live-baseline backup, automated Pre-Publish QA, plain-English impact receipt, 1-click promotion (`promote`), and instant rollback (`undo`).",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["list", "preview", "stage", "promote", "undo"],
+            description: "Operation to perform (defaults to 'list').",
+          },
+          id: {
+            type: "string",
+            description: "Action ID (`act-stg-...`) or Twin ID (`twin-...`) for 'preview', 'promote', or 'undo'.",
+          },
+          provider: {
+            type: "string",
+            enum: [
+              "wordpress",
+              "webflow",
+              "shopify",
+              "hubspot-cms",
+              "ghost",
+              "contentful",
+              "strapi",
+              "notion",
+              "sheets",
+              "generic-cms",
+            ],
+            description: "Optional provider override for 'stage' (auto-detected from URL or payload when omitted).",
+          },
+          live_url: {
+            type: "string",
+            description: "Target production REST URL or MCP resource identifier for 'stage'.",
+          },
+          draft_url: {
+            type: "string",
+            description: "Optional draft preview endpoint URL for 'stage'.",
+          },
+          auth_env: {
+            type: "string",
+            description: "Optional Vault/environment variable name holding the CMS credential (never stored in SQLite).",
+          },
+          title: {
+            type: "string",
+            description: "Optional human-readable page or resource title for 'stage'.",
+          },
+          payload: {
+            type: "object",
+            description: "Proposed update payload for 'stage' (automatically rewritten to draft state until approved).",
+          },
+          before_snapshot: {
+            type: "object",
+            description: "Optional pre-change live snapshot for offline comparison and 1-click rollback.",
+          },
+          before_cells: {
+            type: "object",
+            description: "Optional map of existing spreadsheet cells (e.g. {\"B12\": \"=SUM(B2:B11)\"}) to block formula overwrites.",
+          },
+          method: {
+            type: "string",
+            enum: ["POST", "PUT", "PATCH"],
+            description: "HTTP method used when promoting to production (default 'PUT').",
+          },
+          fetch_live_baseline: {
+            type: "boolean",
+            description: "Fetch the current live JSON baseline before staging (default true).",
+          },
+          push_remote_draft: {
+            type: "boolean",
+            description: "Push the rewritten draft-only payload to draft_url immediately (default false).",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
 ] as const;
 
 export const TOOLS = LIFTOFF_MCP_TOOLS;
@@ -1970,6 +2057,7 @@ export const READ_ONLY_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
   "liftoff_sandbox",
   "liftoff_os_sandbox",
   "liftoff_plugin_bundle",
+  "liftoff_staging_twin",
 ]);
 
 export const EDITOR_COLLAB_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
@@ -2048,6 +2136,12 @@ function checkHttpMcpViewerRbac(
     if (rawToolName === "liftoff_sandbox" || rawToolName === "liftoff_os_sandbox") {
       const act = String(args.action ?? "status").trim().toLowerCase();
       if ((act !== "status" && act !== "policy") || Boolean(args.write_policy)) {
+        return `Permission denied: read-only viewer role cannot invoke ${rawToolName} (${act}).`;
+      }
+    }
+    if (rawToolName === "liftoff_staging_twin") {
+      const act = String(args.action ?? "list").trim().toLowerCase();
+      if (act !== "list" && act !== "preview") {
         return `Permission denied: read-only viewer role cannot invoke ${rawToolName} (${act}).`;
       }
     }
@@ -2521,6 +2615,7 @@ export async function executeLiftoffMcpTool(
           : `${process.env.USER || "local-chat"}@local-mcp`;
       const updated = await decideAndExecuteStagedAction({
         dbPath: synced.dbPath,
+        repoDir,
         storage,
         actionId,
         decision,
@@ -3667,6 +3762,7 @@ export async function executeLiftoffMcpTool(
 
       const undoRes = await undoExecutedAction({
         dbPath: localDbPath,
+        repoDir,
         actionId,
         actor,
         dryRun,
@@ -4817,6 +4913,128 @@ export async function executeLiftoffMcpTool(
       }
 
       return mcpTextResult(`Unsupported liftoff_sandbox action "${action}"`, true);
+    }
+
+    if (toolName === "liftoff_staging_twin") {
+      const action = String(args.action ?? "list").trim().toLowerCase();
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfg = loadConfig({
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: path.join(repoDir, ".agent-data"),
+      });
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+
+      if (action === "list") {
+        const twins = listDraftStagingTwins(dbPath);
+        return mcpTextResult({ count: twins.length, twins });
+      }
+
+      if (action === "preview") {
+        const lookupId = String(args.id ?? "").trim();
+        if (!lookupId) {
+          return mcpTextResult("liftoff_staging_twin 'preview' requires id.", true);
+        }
+        const twin = getDraftStagingTwinByActionOrId(dbPath, lookupId);
+        if (!twin) {
+          return mcpTextResult(`Draft staging twin "${lookupId}" not found.`, true);
+        }
+        return mcpTextResult({
+          twin,
+          previewUrlPath: `/actions/${twin.actionId}/preview`,
+        });
+      }
+
+      if (action === "stage") {
+        const liveUrl = String(args.live_url ?? "").trim();
+        if (!liveUrl) {
+          return mcpTextResult("liftoff_staging_twin 'stage' requires live_url.", true);
+        }
+        const actorEmail =
+          ctx?.transport === "http" && ctx.viewer
+            ? ctx.viewer.email
+            : `${process.env.USER || "local-chat"}@local-mcp`;
+        const methodRaw = String(args.method ?? "PUT").trim().toUpperCase();
+        const promoteMethod: "POST" | "PUT" | "PATCH" =
+          methodRaw === "POST" || methodRaw === "PATCH" ? methodRaw : "PUT";
+        const created = await createStagedDraftTwin({
+          repoDir,
+          dbPath,
+          provider: typeof args.provider === "string" ? (args.provider as StagingProviderId) : undefined,
+          liveTargetUrl: liveUrl,
+          isolatedDraftUrl: typeof args.draft_url === "string" ? args.draft_url : undefined,
+          authEnvVar: typeof args.auth_env === "string" ? args.auth_env : undefined,
+          actorEmail,
+          resourceTitle: typeof args.title === "string" ? args.title : undefined,
+          beforeSnapshot:
+            args.before_snapshot && typeof args.before_snapshot === "object"
+              ? (args.before_snapshot as Record<string, unknown>)
+              : undefined,
+          beforeCells:
+            args.before_cells && typeof args.before_cells === "object"
+              ? (args.before_cells as Record<string, string>)
+              : undefined,
+          proposedPayload:
+            args.payload && typeof args.payload === "object"
+              ? (args.payload as Record<string, unknown>)
+              : {},
+          promoteMethod,
+          fetchLiveBaseline:
+            args.fetch_live_baseline === undefined ? true : Boolean(args.fetch_live_baseline),
+          pushRemoteDraft: Boolean(args.push_remote_draft),
+        });
+        return mcpTextResult({
+          ok: true,
+          twinId: created.twin.twinId,
+          actionId: created.stagedAction.id,
+          previewPath: `/actions/${created.stagedAction.id}/preview`,
+          impactReceipt: created.twin.impactReceipt,
+          qaFindings: created.twin.qaFindings,
+        });
+      }
+
+      if (action === "promote") {
+        const lookupId = String(args.id ?? "").trim();
+        if (!lookupId) {
+          return mcpTextResult("liftoff_staging_twin 'promote' requires id.", true);
+        }
+        const twin = getDraftStagingTwinByActionOrId(dbPath, lookupId);
+        const actionId = twin?.actionId ?? lookupId;
+        const storage = createStorageAdapter(cfg);
+        const actorEmail =
+          ctx?.transport === "http" && ctx.viewer
+            ? ctx.viewer.email
+            : `${process.env.USER || "local-chat"}@local-mcp`;
+        const updated = await decideAndExecuteStagedAction({
+          dbPath,
+          repoDir,
+          storage,
+          actionId,
+          decision: "approve",
+          actorEmail,
+        });
+        return mcpTextResult(updated, updated.status !== "executed");
+      }
+
+      if (action === "undo") {
+        const lookupId = typeof args.id === "string" && args.id.trim() ? args.id.trim() : undefined;
+        const twin = lookupId ? getDraftStagingTwinByActionOrId(dbPath, lookupId) : undefined;
+        const actionId = twin?.actionId ?? lookupId;
+        const actorEmail =
+          ctx?.transport === "http" && ctx.viewer
+            ? ctx.viewer.email
+            : `${process.env.USER || "local-chat"}@local-mcp`;
+        const undoRes = await undoExecutedAction({
+          dbPath,
+          repoDir,
+          actionId,
+          actor: actorEmail,
+        });
+        return mcpTextResult(undoRes, !undoRes.ok);
+      }
+
+      return mcpTextResult(`Unsupported liftoff_staging_twin action "${action}"`, true);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

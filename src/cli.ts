@@ -203,6 +203,12 @@ import {
   runSessionStopProtectedSave,
 } from "./security/team-guardrails.ts";
 import {
+  createStagedDraftTwin,
+  getDraftStagingTwinByActionOrId,
+  listDraftStagingTwins,
+  type StagingProviderId,
+} from "./security/draft-staging.ts";
+import {
   formatLiveVerificationText,
   runLiveVerification,
 } from "./onboarding/verify-live.ts";
@@ -330,6 +336,8 @@ Easy Onboarding & Day-2 Commands:
   security-audit        Run 12-point defense-in-depth security, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
   db-guard [subcmd]     Universal DB & connector safety firewall (check | sql-role --engine postgres|mysql | explain | wrap-mcp | policy | reset-breaker)
                         Aliases: \`liftoff guard\` / \`liftoff connector-guard\` (blocks DELETE/DROP, caps row scans & spend jumps, wraps stdio MCPs)
+  staging [subcmd]      Platform-agnostic Draft-First Staging Twins for websites, CMSs, storefronts & spreadsheets
+                        (list | stage --url <u?> [--provider wordpress|webflow|shopify|hubspot-cms|...] | preview <id> | promote <id> | undo [id])
   sandbox [subcmd]      Two-tier OS kernel sandbox (status | set <auto|bwrap|openshell|native> | policy [--write])
                         Tier 1: zero-RAM bubblewrap (bwrap) mount/tmpfs confinement on $0 1 GB VMs; Tier 2: CNCF OpenShell (>= 4 GB RAM & Linux >= 6.2)
   vault <subcommand>    Zero-.env AES-256-GCM & OS Keychain vault (status | set <KEY> [VAL] | remove <KEY> | migrate --shred | rotate-key | sync -c <cloud>)
@@ -2677,10 +2685,211 @@ async function handlePluginCli(argv: string[]): Promise<void> {
   throw new Error(`Unknown plugin subcommand "${sub}". Expected: verify, install, or export.`);
 }
 
+async function handleStagingCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      provider: { type: "string" },
+      url: { type: "string" },
+      "draft-url": { type: "string" },
+      "auth-env": { type: "string" },
+      title: { type: "string" },
+      content: { type: "string" },
+      payload: { type: "string" },
+      method: { type: "string" },
+      from: { type: "string" },
+      "fetch-baseline": { type: "boolean", default: true },
+      "no-fetch-baseline": { type: "boolean", default: false },
+      "push-draft": { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "LiftOff Draft-First Staging Twins - Isolated Previews for Any Website, CMS, Storefront, or Spreadsheet",
+        "",
+        "Usage:",
+        "  liftoff staging list [--json]                                  List staged draft twins & Pre-Publish QA status",
+        "  liftoff staging stage --url <live-url> [options]               Capture live baseline, run QA, and stage draft preview",
+        "  liftoff staging preview <action-id-or-twin-id> [--json]        Inspect side-by-side Before vs. After diff & QA report",
+        "  liftoff staging promote <action-id-or-twin-id> [--from <email>] Approve & promote staged draft to production",
+        "  liftoff staging undo [action-id] [--dry-run] [--json]          Revert published update back to saved live baseline",
+        "",
+        "Providers (--provider, auto-detected from URL/payload when omitted):",
+        "  wordpress | webflow | shopify | hubspot-cms | ghost | contentful | strapi | notion | sheets | generic-cms",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const repoDir = process.cwd();
+  const cfg = loadConfig({ AGENT_REPO_DIR: repoDir });
+  fs.mkdirSync(cfg.dataDir, { recursive: true });
+  const dbPath = path.join(cfg.dataDir, "agent.db");
+  const sub = (positionals[1] ?? "list").trim().toLowerCase();
+
+  if (sub === "list" || sub === "ls" || sub === "status") {
+    const twins = listDraftStagingTwins(dbPath);
+    if (values.json) {
+      console.log(JSON.stringify({ count: twins.length, twins }, null, 2));
+      return;
+    }
+    if (twins.length === 0) {
+      console.log("No draft staging twins recorded yet. Stage one via `liftoff staging stage --url <https://...>` or use Claude/Codex with `liftoff guard enroll`.");
+      return;
+    }
+    console.log(`=== Draft-First Staging Twins (${twins.length}) ===`);
+    for (const t of twins.slice(0, 20)) {
+      const qaTag = t.impactReceipt.qaPassed ? "QA:PASS" : `QA:BLOCK(${t.impactReceipt.qaCriticalCount})`;
+      console.log(
+        `  [${t.actionId}] ${t.impactReceipt.surfaceLabel} · "${t.resourceTitle}" · ${qaTag} · preview: /actions/${t.actionId}/preview`,
+      );
+    }
+    return;
+  }
+
+  if (sub === "preview" || sub === "show" || sub === "diff") {
+    const lookup = (positionals[2] ?? "").trim();
+    if (!lookup) {
+      throw new Error("Usage: liftoff staging preview <action-id-or-twin-id> [--json]");
+    }
+    const twin = getDraftStagingTwinByActionOrId(dbPath, lookup);
+    if (!twin) {
+      throw new Error(`No draft staging twin found for "${lookup}".`);
+    }
+    if (values.json) {
+      console.log(JSON.stringify(twin, null, 2));
+      return;
+    }
+    console.log(`=== ${twin.impactReceipt.surfaceLabel} Draft Preview: ${twin.resourceTitle} ===`);
+    console.log(`Action ID:    ${twin.actionId} (Twin: ${twin.twinId}, SHA-256: ${twin.payloadSha256.slice(0, 12)})`);
+    console.log(`Visual URL:   http://127.0.0.1:${cfg.ui.port}/actions/${twin.actionId}/preview`);
+    console.log(`QA Status:    ${twin.impactReceipt.qaPassed ? "PASSED" : `${twin.impactReceipt.qaCriticalCount} critical blocker(s)`}`);
+    for (const f of twin.qaFindings) {
+      console.log(`  [${f.severity.toUpperCase()}] ${f.message}`);
+    }
+    console.log("\nPlain-English Impact:");
+    for (const line of twin.impactReceipt.beforeAfterLines) {
+      console.log(`  - ${line}`);
+    }
+    console.log("\nChange Diff:");
+    for (const blk of twin.diffBlocks) {
+      const prefix = blk.kind === "added" ? "+ " : blk.kind === "removed" ? "- " : "  ";
+      console.log(`  ${prefix}${blk.text}`);
+    }
+    return;
+  }
+
+  if (sub === "stage" || sub === "create") {
+    const liveUrl = (values.url ?? positionals[2] ?? "").trim();
+    if (!liveUrl) {
+      throw new Error("Usage: liftoff staging stage --url <https://...> [--title '...'] [--content '...'] [--payload '{...}']");
+    }
+    let proposedPayload: Record<string, unknown> = {};
+    if (values.payload?.trim()) {
+      proposedPayload = JSON.parse(values.payload) as Record<string, unknown>;
+    }
+    if (values.title?.trim() && proposedPayload.title === undefined) {
+      proposedPayload.title = values.title.trim();
+    }
+    if (values.content !== undefined && proposedPayload.content === undefined) {
+      proposedPayload.content = values.content;
+    }
+    const methodRaw = (values.method ?? "PUT").trim().toUpperCase();
+    const promoteMethod: "POST" | "PUT" | "PATCH" =
+      methodRaw === "POST" || methodRaw === "PATCH" ? methodRaw : "PUT";
+
+    const created = await createStagedDraftTwin({
+      repoDir,
+      dbPath,
+      provider: values.provider?.trim() as StagingProviderId | undefined,
+      liveTargetUrl: liveUrl,
+      isolatedDraftUrl: values["draft-url"],
+      authEnvVar: values["auth-env"],
+      actorEmail: values.from ?? process.env.USER ?? "operator",
+      resourceTitle: values.title,
+      proposedPayload,
+      promoteMethod,
+      fetchLiveBaseline: values["no-fetch-baseline"] ? false : Boolean(values["fetch-baseline"]),
+      pushRemoteDraft: Boolean(values["push-draft"]),
+    });
+
+    if (values.json) {
+      console.log(JSON.stringify(created, null, 2));
+    } else {
+      console.log(
+        `[STAGED DRAFT] ${created.twin.impactReceipt.surfaceLabel}: "${created.twin.resourceTitle}" (${created.stagedAction.id})`,
+      );
+      console.log(`  Visual Preview: /actions/${created.stagedAction.id}/preview`);
+      console.log(
+        `  Pre-Publish QA: ${created.twin.impactReceipt.qaPassed ? "PASSED" : `FLAGGED (${created.twin.qaFindings.length} finding(s))`}`,
+      );
+      console.log(`  Promote Live:   liftoff staging promote ${created.stagedAction.id}`);
+    }
+    return;
+  }
+
+  if (sub === "promote" || sub === "publish" || sub === "approve") {
+    const lookup = (positionals[2] ?? "").trim();
+    if (!lookup) {
+      throw new Error("Usage: liftoff staging promote <action-id-or-twin-id>");
+    }
+    const twin = getDraftStagingTwinByActionOrId(dbPath, lookup);
+    const actionId = twin?.actionId ?? lookup;
+    const storage = createStorageAdapter(cfg);
+    const updated = await decideAndExecuteStagedAction({
+      dbPath,
+      repoDir,
+      storage,
+      actionId,
+      decision: "approve",
+      actorEmail: values.from ?? `${process.env.USER || "operator"}@cli`,
+    });
+    if (values.json) {
+      console.log(JSON.stringify(updated, null, 2));
+    } else {
+      console.log(`[${updated.status.toUpperCase()}] ${updated.title}: ${updated.executionResult ?? "done"}`);
+    }
+    if (updated.status !== "executed") {
+      process.exitCode = 2;
+    }
+    return;
+  }
+
+  if (sub === "undo" || sub === "rollback" || sub === "revert") {
+    const lookup = positionals[2]?.trim();
+    const twin = lookup ? getDraftStagingTwinByActionOrId(dbPath, lookup) : undefined;
+    const actionId = twin?.actionId ?? lookup;
+    const undoRes = await undoExecutedAction({
+      dbPath,
+      repoDir,
+      actionId,
+      actor: values.from ?? process.env.USER ?? "cli",
+      dryRun: Boolean(values["dry-run"]),
+    });
+    if (values.json) {
+      console.log(JSON.stringify(undoRes, null, 2));
+    } else {
+      console.log(undoRes.message);
+    }
+    if (!undoRes.ok) {
+      process.exitCode = 2;
+    }
+    return;
+  }
+
+  throw new Error(`Unknown staging subcommand "${sub}". Expected: list, stage, preview, promote, or undo.`);
+}
+
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
-    let ver = "0.9.0-beta.4";
+    let ver = "0.9.0-beta.5";
     try {
       const pkgFile = new URL("../package.json", import.meta.url);
       const parsedPkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as { version?: string };
@@ -2741,6 +2950,15 @@ async function main(): Promise<void> {
   }
   if (firstArg === "plugin" || firstArg === "plugins") {
     await handlePluginCli(process.argv.slice(2));
+    return;
+  }
+  if (
+    firstArg === "staging" ||
+    firstArg === "stagings" ||
+    firstArg === "draft-twin" ||
+    firstArg === "draft"
+  ) {
+    await handleStagingCli(process.argv.slice(2));
     return;
   }
 
@@ -3097,6 +3315,7 @@ async function main(): Promise<void> {
       const actionId = positionals[1]?.trim() || values.id?.trim() || undefined;
       const undoRes = await undoExecutedAction({
         dbPath,
+        repoDir: cfg.repoDir,
         actionId,
         actor: values.from ?? process.env.USER ?? "cli",
         dryRun: values["dry-run"] ?? false,

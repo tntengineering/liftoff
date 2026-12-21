@@ -1,6 +1,6 @@
 {
   "name": "@tntgrowth/liftoff",
-  "version": "0.9.0-beta.4",
+  "version": "0.9.0-beta.5",
   "description": "LiftOff: Run Claude, OpenAI Codex, Gemini, and open-weight agents 24/7 in the cloud on your existing subscription, with pluggable SQLite/Postgres/NoSQL/Vector memory, Caveman token-saver mode, and a shared team app.",
   "license": "MIT",
   "publishConfig": {

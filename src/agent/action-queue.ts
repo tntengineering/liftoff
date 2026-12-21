@@ -9,6 +9,7 @@ import {
   inspectCommandSafety,
 } from "../security/defense-layers.ts";
 import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
+import { withResolvedCmsAuthHeaders } from "../security/draft-staging.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import {
   AgentDatabase,
@@ -157,6 +158,7 @@ function resolveDefaultActionUrl(action: StagedActionRecord): string {
  */
 export async function decideAndExecuteStagedAction(opts: {
   dbPath: string;
+  repoDir?: string;
   storage: StorageAdapter;
   actionId: string;
   decision: "approve" | "dismiss";
@@ -342,9 +344,45 @@ export async function decideAndExecuteStagedAction(opts: {
     );
   }
 
+  if (effectivePayload.mcpLogicalTarget === true && !/^https?:\/\//i.test(effectiveTarget)) {
+    const logicalUpdated: StagedActionRecord = {
+      ...action,
+      updatedAt: nowIso,
+      status: "executed",
+      target: effectiveTarget,
+      payload: effectivePayload,
+      decidedBy: opts.actorEmail,
+      executionResult: `Approved staged draft (${effectiveTarget}); marked ready for production promotion.`,
+    };
+    await persistActionRecord(opts.dbPath, opts.storage, logicalUpdated);
+    captureActionUndoSnapshot({
+      dbPath: opts.dbPath,
+      action: logicalUpdated,
+      ...(typeof logicalUpdated.payload.verifyAfterMinutes === "number"
+        ? { verifyAfterMinutes: logicalUpdated.payload.verifyAfterMinutes }
+        : {}),
+    });
+    await emitBestEffortFeedbackFromDbPath({
+      dbPath: opts.dbPath,
+      runId: logicalUpdated.runId,
+      itemId: logicalUpdated.itemId || logicalUpdated.id,
+      actionId: logicalUpdated.id,
+      decision: "approve",
+      actor: opts.actorEmail,
+    });
+    return logicalUpdated;
+  }
+
   const safeUrl = assertSafeActionTargetUrl(effectiveTarget);
   let status: StagedActionRecord["status"] = "executed";
   let executionResult = "";
+  const repoDirForAuth = opts.repoDir
+    ? path.resolve(opts.repoDir)
+    : path.resolve(path.dirname(opts.dbPath), "..");
+  const authEnvVar =
+    typeof effectivePayload.authEnvVar === "string" && effectivePayload.authEnvVar.trim()
+      ? effectivePayload.authEnvVar.trim()
+      : undefined;
 
   try {
     let bodyObj: unknown = effectivePayload;
@@ -395,12 +433,14 @@ export async function decideAndExecuteStagedAction(opts: {
       }
     }
 
-    const resp = await safeExternalFetch(safeUrl.toString(), {
-      method,
-      headers,
-      body: method === "GET" || method === "HEAD" ? undefined : JSON.stringify(bodyObj),
-      signal: AbortSignal.timeout(20_000),
-    });
+    const resp = await withResolvedCmsAuthHeaders(repoDirForAuth, authEnvVar, async (authHeaders) =>
+      safeExternalFetch(safeUrl.toString(), {
+        method,
+        headers: { ...headers, ...authHeaders },
+        body: method === "GET" || method === "HEAD" ? undefined : JSON.stringify(bodyObj),
+        signal: AbortSignal.timeout(20_000),
+      }),
+    );
 
     if (!resp.ok) {
       status = "failed";

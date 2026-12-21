@@ -264,6 +264,7 @@ export async function executeInboundReply(opts: {
   if (intent.kind === "undo_action") {
     const undoRes = await undoExecutedAction({
       dbPath: opts.dbPath,
+      repoDir: opts.config.repoDir,
       actionId: intent.actionId,
       actor,
     });
@@ -329,6 +330,7 @@ export async function executeInboundReply(opts: {
     const decision = intent.kind === "approve_action" ? "approve" : "dismiss";
     const record = await decideAndExecuteStagedAction({
       dbPath: opts.dbPath,
+      repoDir: opts.config.repoDir,
       storage: opts.storage,
       actionId: targetActionId,
       decision,
