@@ -1451,13 +1451,18 @@ func main() {
 			"hermes3":     "hermes3:8b",
 			"gemma3":      "gemma3:4b",
 			"llama3.2":    "llama3.2:3b",
+			"mistral":     "mistral:7b",
+			"phi4":        "phi4:14b",
+			"phi-4":       "phi4:14b",
+			"codestral":   "codestral:22b",
+			"devstral":    "devstral:24b",
 		}
 		resolvedCli := rawTarget
 		resolvedModel := mod
 		if mapped, ok := shortcuts[rawTarget]; ok {
 			resolvedCli = "ollama"
 			resolvedModel = mapped
-		} else if strings.Contains(rawTarget, ":") || (mod != "" && rawTarget == "") {
+		} else if strings.Contains(rawTarget, ":") || strings.Contains(rawTarget, "/") || (mod != "" && rawTarget == "") {
 			resolvedCli = "ollama"
 			if rawTarget != "" {
 				resolvedModel = strings.TrimPrefix(rawTarget, "ollama:")

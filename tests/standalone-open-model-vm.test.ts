@@ -23,6 +23,15 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
     assert.equal(resolveOpenModelSpec("glm-4").id, "glm4:9b");
     assert.equal(resolveOpenModelSpec("deepseek-r1").id, "deepseek-r1:7b");
     assert.equal(resolveOpenModelSpec("qwen-coder").id, "qwen2.5-coder:7b");
+    assert.equal(resolveOpenModelSpec("phi4").id, "phi4:14b");
+    assert.equal(resolveOpenModelSpec("phi4").recommendedHostRamMb, 16384);
+    assert.equal(resolveOpenModelSpec("devstral").id, "devstral:24b");
+    assert.equal(resolveOpenModelSpec("devstral").recommendedHostRamMb, 32768);
+
+    const hfSpec = resolveOpenModelSpec("hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M");
+    assert.equal(hfSpec.id, "hf.co/unsloth/qwen3-coder-14b-gguf:q4_k_m");
+    assert.equal(hfSpec.parameterBillions, 14);
+    assert.equal(hfSpec.recommendedHostRamMb, 16384);
   });
 
   it("supports always-on / no-schedule mode without firing recurring cron ticks", () => {
@@ -143,6 +152,30 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
       assert.equal(gcpGlmCli.cliConfigured, "glm");
       assert.equal(gcpGlmCli.failsafe.startsOnFreeInfra, true);
       assert.equal(gcpGlmCli.failsafe.estimatedMonthlyUsd, 0);
+
+      // 4. Arbitrary HuggingFace GGUF or custom Ollama tag works on a standalone VM and right-sizes to 16 GB (e2-standard-4)
+      const hfCfg = configureStandaloneAgentSettings({
+        repoDir: tmpRepo,
+        agentOrModel: "hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M",
+        alwaysOn: true,
+        noSources: true,
+        noAlerts: true,
+      });
+      assert.equal(hfCfg.cli, "ollama");
+      assert.equal(hfCfg.recommendedHostRamMb, 16384);
+
+      const gcpHfVm = runUnifiedCloudDeploy({
+        repoDir: tmpRepo,
+        cloudRaw: "gcp",
+        model: "hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M",
+        allowPaid: true,
+        alwaysOn: true,
+        noSources: true,
+        noAlerts: true,
+        dryRun: true,
+      });
+      assert.equal(gcpHfVm.failsafe.configuredRamMb, 16384);
+      assert.match(gcpHfVm.failsafe.tierSummary, /e2-standard-4/);
     } finally {
       fs.rmSync(tmpRepo, { recursive: true, force: true });
     }

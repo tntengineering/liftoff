@@ -3460,7 +3460,8 @@ try {
         color: var(--ink);
       }
 
-      /* Band 3: Full-Width Edge-to-Edge Alternating Story Sections */
+      /* Band 3: Full-Width Edge-to-Edge Alternating Story Sections
+         Purpose & Hierarchy (R-05 / R-14 / R-19 / R-22 / C-3): Each alternating split pairs staggered scroll-down copy entrance with a zero-overlap 3D isometric LiftOff console mockup (mirroring src/server/views.ts: brand-square sidebar, active route highlight, and live /actions, /team, and /items state transitions) above a docked 3-step control bar. */
       #surfaces-section {
         padding: 0;
       }
@@ -3496,14 +3497,14 @@ try {
       }
       @media (min-width: 960px) {
         .surf-split {
-          grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-          min-height: 440px;
+          grid-template-columns: minmax(0, 4.7fr) minmax(0, 7.3fr);
+          min-height: 480px;
         }
         .surf-split[data-layout="copy-left"] .surf-split-copy {
           border-right: 1px solid var(--outline);
         }
         .surf-split[data-layout="stage-left"] {
-          grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+          grid-template-columns: minmax(0, 7.3fr) minmax(0, 4.7fr);
         }
         .surf-split[data-layout="stage-left"] .surf-split-stage {
           order: -1;
@@ -3516,7 +3517,7 @@ try {
         display: flex;
         flex-direction: column;
         justify-content: center;
-        gap: 28px;
+        gap: 22px;
         min-width: 0;
         border-bottom: 1px solid var(--outline);
       }
@@ -3527,7 +3528,7 @@ try {
       }
       @media (min-width: 960px) {
         .surf-split-copy {
-          padding: 84px 64px;
+          padding: 84px 54px;
           border-bottom: none;
         }
       }
@@ -3550,54 +3551,422 @@ try {
         line-height: 1.62;
         color: var(--ink-muted);
       }
+      .surf-route-tags {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .surf-route-tag {
+        padding: 4px 9px;
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        background: var(--surface-low);
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        color: var(--ink-muted);
+      }
       .surf-cta-row {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 16px;
       }
+
+      /* Staggered scroll-down slide-up + fade-in for headings, sub-tags, and actions */
+      @media (prefers-reduced-motion: no-preference) {
+        [data-motion="running"] .surf-split[data-surf-reveal] .surf-split-title,
+        [data-motion="running"] .surf-split[data-surf-reveal] .surf-split-body,
+        [data-motion="running"] .surf-split[data-surf-reveal] .surf-route-tags,
+        [data-motion="running"] .surf-split[data-surf-reveal] .surf-cta-row {
+          opacity: 0;
+          transform: translate3d(0, 20px, 0);
+          will-change: transform, opacity;
+        }
+        [data-motion="running"] .surf-split[data-surf-reveal].is-inview .surf-split-title {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+          transition: opacity 440ms var(--ease-ui-out), transform 440ms var(--ease-ui-out);
+        }
+        [data-motion="running"] .surf-split[data-surf-reveal].is-inview .surf-split-body {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+          transition: opacity 440ms var(--ease-ui-out) 85ms, transform 440ms var(--ease-ui-out) 85ms;
+        }
+        [data-motion="running"] .surf-split[data-surf-reveal].is-inview .surf-route-tags {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+          transition: opacity 420ms var(--ease-ui-out) 160ms, transform 420ms var(--ease-ui-out) 160ms;
+        }
+        [data-motion="running"] .surf-split[data-surf-reveal].is-inview .surf-cta-row {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+          transition: opacity 420ms var(--ease-ui-out) 230ms, transform 420ms var(--ease-ui-out) 230ms;
+        }
+      }
+
       .surf-split-stage {
         background: var(--surface-low);
-        padding: 36px 20px;
         display: flex;
         flex-direction: column;
+        justify-content: space-between;
+        min-width: 0;
+      }
+      .surf-iso-viewport {
+        position: relative;
+        flex: 1 1 auto;
+        padding: 24px 16px 26px;
+        display: flex;
+        align-items: center;
         justify-content: center;
+        overflow: hidden;
+        background-image:
+          linear-gradient(to right, color-mix(in srgb, var(--outline) 48%, transparent) 1px, transparent 1px),
+          linear-gradient(to bottom, color-mix(in srgb, var(--outline) 48%, transparent) 1px, transparent 1px);
+        background-size: 28px 28px;
+        background-position: center center;
         min-width: 0;
       }
       @media (min-width: 640px) {
-        .surf-split-stage {
-          padding: 52px 48px;
+        .surf-iso-viewport {
+          padding: 32px 26px 34px;
         }
       }
       @media (min-width: 960px) {
-        .surf-split-stage {
-          padding: 72px 56px;
+        .surf-iso-viewport {
+          padding: 34px 24px 36px;
         }
       }
-      .surf-window {
-        border: 1px solid var(--outline);
+      .surf-iso-browser {
+        width: 100%;
+        max-width: 650px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 3px;
         background: var(--surface);
         display: flex;
         flex-direction: column;
         min-width: 0;
+        box-shadow: 5px 5px 0 var(--surface-cell), 6px 6px 0 var(--outline-strong);
+        transition:
+          transform 320ms var(--ease-ui-out),
+          border-color 200ms var(--ease-gleasing),
+          box-shadow 320ms var(--ease-ui-out);
       }
-      .surf-win-bar {
+      @media (min-width: 760px) {
+        .surf-split[data-layout="copy-left"] .surf-iso-browser {
+          transform: perspective(1500px) rotateX(9deg) rotateY(-11deg) rotateZ(1.2deg) scale(0.955);
+          box-shadow: 8px 8px 0 var(--surface-cell), 9px 9px 0 var(--outline-strong);
+        }
+        .surf-split[data-layout="stage-left"] .surf-iso-browser {
+          transform: perspective(1500px) rotateX(9deg) rotateY(11deg) rotateZ(-1.2deg) scale(0.955);
+          box-shadow: -8px 8px 0 var(--surface-cell), -9px 9px 0 var(--outline-strong);
+        }
+        @media (prefers-reduced-motion: no-preference) {
+          [data-motion="running"] .surf-split[data-layout="copy-left"] .surf-iso-browser:hover {
+            transform: perspective(1500px) rotateX(6deg) rotateY(-7deg) rotateZ(0.6deg) scale(0.968);
+          }
+          [data-motion="running"] .surf-split[data-layout="stage-left"] .surf-iso-browser:hover {
+            transform: perspective(1500px) rotateX(6deg) rotateY(7deg) rotateZ(-0.6deg) scale(0.968);
+          }
+        }
+      }
+
+      /* Authentic LiftOff Console Chrome + Sidebar + Main Workspace (matching src/server/views.ts) */
+      .liftoff-ui-chrome {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 12px 18px;
+        padding: 9px 14px;
         background: var(--surface-low);
         border-bottom: 1px solid var(--outline);
         font-family: var(--font-mono);
-        font-size: 0.74rem;
+        font-size: 0.71rem;
         color: var(--ink-muted);
       }
-      .surf-win-title {
+      .liftoff-ui-chrome-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+      }
+      .liftoff-ui-url {
+        color: var(--ink);
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .liftoff-ui-shell {
+        display: grid;
+        grid-template-columns: 1fr;
+        min-width: 0;
+      }
+      @media (min-width: 860px) {
+        .liftoff-ui-shell {
+          grid-template-columns: 104px minmax(0, 1fr);
+        }
+      }
+      .liftoff-ui-rail {
+        background: var(--surface-cell);
+        border-bottom: 1px solid var(--outline);
+        padding: 9px 10px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        min-width: 0;
+      }
+      @media (min-width: 860px) {
+        .liftoff-ui-rail {
+          border-bottom: none;
+          border-right: 1px solid var(--outline);
+          padding: 12px 8px;
+          flex-direction: column;
+          align-items: stretch;
+          justify-content: flex-start;
+          gap: 10px;
+        }
+      }
+      .liftoff-rail-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 4px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .liftoff-brand-sq {
+        width: 8px;
+        height: 8px;
+        background: var(--primary);
+        flex-shrink: 0;
+      }
+      .liftoff-rail-nav {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+      }
+      @media (min-width: 860px) {
+        .liftoff-rail-nav {
+          display: grid;
+          gap: 2px;
+        }
+      }
+      .liftoff-rail-item {
+        padding: 4px 7px;
+        border-radius: 2px;
+        font-family: var(--font-mono);
+        font-size: 0.66rem;
+        color: var(--ink-muted);
+        white-space: nowrap;
+      }
+      .liftoff-rail-item.is-active {
+        background: var(--primary);
+        color: var(--on-primary);
+        font-weight: 700;
+      }
+      .liftoff-ui-main {
+        background: var(--surface);
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .liftoff-main-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--outline);
+        background: var(--surface);
+      }
+      .liftoff-main-title {
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .liftoff-main-body {
+        padding: 13px 14px;
+        display: grid;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      /* Live UI State Cards inside Split 1 (/actions) and Split 2 (/team & /mcp) */
+      .lui-card {
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        padding: 11px 12px;
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+        transition:
+          border-color 220ms var(--ease-gleasing),
+          background-color 220ms var(--ease-gleasing);
+      }
+      .lui-row-between {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-width: 0;
+      }
+      .lui-id {
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: var(--accent-text);
+      }
+      .lui-headline {
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--ink);
+        line-height: 1.35;
+      }
+      .lui-sub {
+        font-family: var(--font-mono);
+        font-size: 0.71rem;
+        color: var(--ink-muted);
+        line-height: 1.4;
+      }
+      .lui-btn-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .lui-chip {
+        padding: 3px 8px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.68rem;
+        font-weight: 600;
+        transition:
+          background-color 200ms var(--ease-gleasing),
+          border-color 200ms var(--ease-gleasing),
+          color 200ms var(--ease-gleasing);
+      }
+      .lui-event-feed {
+        display: grid;
+        gap: 1px;
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        min-width: 0;
+      }
+      .lui-event-row {
+        padding: 8px 11px;
+        background: var(--surface);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 0.71rem;
+        color: var(--ink-muted);
+        transition:
+          background-color 200ms var(--ease-gleasing),
+          color 200ms var(--ease-gleasing);
+      }
+
+      /* Per-Beat UI State Choreography for Block 1 (/actions) */
+      #surf-split-chat[data-active-beat="0"] .lui-act-card {
+        border-color: var(--outline-strong);
+      }
+      #surf-split-chat[data-active-beat="0"] .lui-ev-0,
+      #surf-split-chat[data-active-beat="1"] .lui-ev-1,
+      #surf-split-chat[data-active-beat="2"] .lui-ev-2 {
+        background: var(--surface-cell);
         color: var(--ink);
         font-weight: 600;
       }
+      #surf-split-chat[data-active-beat="1"] .lui-approve-chip {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--on-primary);
+      }
+      #surf-split-chat[data-active-beat="2"] .lui-approve-chip {
+        background: var(--ok-bg);
+        border-color: transparent;
+        color: var(--ok-fg);
+      }
+      #surf-split-chat .lui-badge-b0,
+      #surf-split-chat .lui-badge-b1,
+      #surf-split-chat .lui-badge-b2 {
+        display: none;
+      }
+      #surf-split-chat[data-active-beat="0"] .lui-badge-b0,
+      #surf-split-chat[data-active-beat="1"] .lui-badge-b1,
+      #surf-split-chat[data-active-beat="2"] .lui-badge-b2 {
+        display: inline-flex;
+      }
+
+      /* Per-Beat UI State Choreography for Block 2 (/team & /mcp) */
+      .lui-team-table {
+        display: grid;
+        border: 1px solid var(--outline);
+        background: var(--surface-cell);
+        min-width: 0;
+      }
+      .lui-team-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1.4fr) auto auto;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 11px;
+        border-bottom: 1px solid var(--outline);
+        font-family: var(--font-mono);
+        font-size: 0.71rem;
+        color: var(--ink);
+        transition: background-color 200ms var(--ease-gleasing);
+      }
+      .lui-team-row:last-child {
+        border-bottom: none;
+      }
+      .lui-team-head {
+        background: var(--surface-low);
+        font-size: 0.66rem;
+        font-weight: 700;
+        color: var(--ink-muted);
+      }
+      #surf-split-mcp[data-active-beat="1"] .lui-team-acme,
+      #surf-split-mcp[data-active-beat="2"] .lui-team-acme {
+        background: var(--surface);
+      }
+      #surf-split-mcp[data-active-beat="0"] .lui-mcp-0,
+      #surf-split-mcp[data-active-beat="1"] .lui-mcp-1,
+      #surf-split-mcp[data-active-beat="2"] .lui-mcp-2 {
+        background: var(--surface-cell);
+        color: var(--ink);
+        font-weight: 600;
+      }
+      #surf-split-mcp .lui-mcp-pill-0,
+      #surf-split-mcp .lui-mcp-pill-1,
+      #surf-split-mcp .lui-mcp-pill-2 {
+        display: none;
+      }
+      #surf-split-mcp[data-active-beat="0"] .lui-mcp-pill-0,
+      #surf-split-mcp[data-active-beat="1"] .lui-mcp-pill-1,
+      #surf-split-mcp[data-active-beat="2"] .lui-mcp-pill-2 {
+        display: inline-flex;
+      }
+
       .wt-pill {
         padding: 3px 8px;
         border: 1px solid var(--outline);
@@ -3605,7 +3974,7 @@ try {
         background: var(--surface);
         color: var(--ink-muted);
         font-family: var(--font-mono);
-        font-size: 0.7rem;
+        font-size: 0.69rem;
         white-space: nowrap;
       }
       .wt-pill-ok {
@@ -3620,32 +3989,39 @@ try {
         border-color: transparent;
         font-weight: 600;
       }
+
+      /* Docked 3-Step Control Bar Below Isometric Browser (Zero Overlap) */
       .surf-beat-list {
         display: grid;
+        grid-template-columns: 1fr;
+        border-top: 1px solid var(--outline);
+        background: var(--outline);
+        gap: 1px;
         min-width: 0;
+      }
+      @media (min-width: 680px) {
+        .surf-beat-list {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
       }
       .surf-beat-row {
         position: relative;
         width: 100%;
-        min-height: 48px;
+        min-height: 56px;
         text-align: left;
         appearance: none;
         cursor: pointer;
         border: none;
-        border-bottom: 1px solid var(--outline);
         border-radius: 0;
         background: var(--surface);
         color: var(--ink);
-        padding: 18px 20px 20px;
+        padding: 13px 15px 15px;
         display: grid;
-        grid-template-columns: 26px minmax(0, 1fr);
+        grid-template-columns: 24px minmax(0, 1fr);
         align-items: start;
-        gap: 14px;
+        gap: 10px;
         min-width: 0;
         transition: background-color 180ms var(--ease-gleasing);
-      }
-      .surf-beat-row:last-child {
-        border-bottom: none;
       }
       .surf-beat-row:hover {
         background: var(--surface-cell);
@@ -3658,8 +4034,8 @@ try {
         background: var(--surface-cell);
       }
       .surf-beat-num {
-        width: 24px;
-        height: 24px;
+        width: 22px;
+        height: 22px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -3667,7 +4043,7 @@ try {
         background: var(--surface-low);
         color: var(--ink-muted);
         font-family: var(--font-mono);
-        font-size: 0.72rem;
+        font-size: 0.7rem;
         font-weight: 700;
         transition:
           background-color 180ms var(--ease-gleasing),
@@ -3681,17 +4057,18 @@ try {
       }
       .surf-beat-content {
         display: grid;
-        gap: 4px;
+        gap: 3px;
         min-width: 0;
       }
       .surf-beat-meta {
-        font-size: 0.84rem;
+        font-size: 0.8rem;
         font-weight: 600;
         color: var(--ink);
+        line-height: 1.25;
       }
       .surf-beat-text {
-        font-size: 0.9rem;
-        line-height: 1.5;
+        font-size: 0.78rem;
+        line-height: 1.42;
         color: var(--ink-muted);
       }
       .surf-beat-row[aria-selected="true"] .surf-beat-text {
@@ -3744,16 +4121,17 @@ try {
         transform: translate3d(4px, 0, 0);
       }
 
-      /* Split 3: Browser Portal + 3-Step Guard */
+      /* Split 3: LiftOff /items + Headless Browser Portal & Click-Guard Ledger */
       .wt-cu-grid {
         display: grid;
         grid-template-columns: 1fr;
         background: var(--outline);
         gap: 1px;
+        min-width: 0;
       }
       @media (min-width: 760px) {
         .wt-cu-grid {
-          grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+          grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.86fr);
         }
       }
       .wt-cu-browser {
@@ -3767,19 +4145,13 @@ try {
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        padding: 11px 14px;
+        gap: 6px;
+        padding: 8px 11px;
         background: var(--surface-low);
         border-bottom: 1px solid var(--outline);
         font-family: var(--font-mono);
-        font-size: 0.72rem;
+        font-size: 0.69rem;
         color: var(--ink);
-      }
-      .wt-cu-url-left {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        min-width: 0;
       }
       .wt-cu-url-txt {
         color: var(--ink-muted);
@@ -3788,11 +4160,11 @@ try {
         white-space: nowrap;
       }
       .wt-cu-webpage {
-        padding: 18px;
+        padding: 12px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 14px;
+        gap: 10px;
         flex: 1 1 auto;
         background: var(--surface);
         min-width: 0;
@@ -3816,13 +4188,13 @@ try {
       }
       .wt-cu-trow {
         display: grid;
-        grid-template-columns: minmax(0, 1.5fr) auto auto;
+        grid-template-columns: minmax(0, 1.4fr) auto auto;
         align-items: center;
-        gap: 10px;
-        padding: 10px 12px;
+        gap: 8px;
+        padding: 8px 10px;
         border-bottom: 1px solid var(--outline);
         font-family: var(--font-mono);
-        font-size: 0.73rem;
+        font-size: 0.7rem;
         color: var(--ink);
       }
       .wt-cu-trow:last-child {
@@ -3830,7 +4202,7 @@ try {
       }
       .wt-cu-thead {
         background: var(--surface-low);
-        font-size: 0.67rem;
+        font-size: 0.64rem;
         font-weight: 700;
         color: var(--ink-muted);
       }
@@ -3846,8 +4218,8 @@ try {
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        padding: 11px 12px;
+        gap: 6px;
+        padding: 8px 10px;
         border: 1px solid var(--outline);
         background: var(--surface-low);
         transition: border-color 180ms var(--ease-gleasing);
@@ -3855,16 +4227,29 @@ try {
       #surf-split-computer[data-active-beat="1"] .wt-cu-form-bar {
         border-color: var(--primary);
       }
+      #surf-split-computer[data-active-beat="2"] .wt-cu-form-bar {
+        border-color: var(--ok-fg);
+      }
+      #surf-split-computer .wt-cu-pill-b0,
+      #surf-split-computer .wt-cu-pill-b1,
+      #surf-split-computer .wt-cu-pill-b2 {
+        display: none;
+      }
+      #surf-split-computer[data-active-beat="0"] .wt-cu-pill-b0,
+      #surf-split-computer[data-active-beat="1"] .wt-cu-pill-b1,
+      #surf-split-computer[data-active-beat="2"] .wt-cu-pill-b2 {
+        display: inline-flex;
+      }
       .wt-cu-input-mock {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         font-family: var(--font-mono);
-        font-size: 0.73rem;
+        font-size: 0.69rem;
         color: var(--ink);
       }
       .wt-cu-input-box {
-        padding: 3px 8px;
+        padding: 2px 6px;
         border: 1px solid var(--outline-strong);
         background: var(--surface);
         font-weight: 700;
@@ -3873,14 +4258,46 @@ try {
         background: var(--surface);
         display: flex;
         flex-direction: column;
-        justify-content: stretch;
+        justify-content: space-between;
         min-width: 0;
       }
-      .wt-cu-gate .surf-beat-list {
-        flex: 1 1 auto;
+      .wt-cu-gate-head {
+        padding: 8px 11px;
+        border-bottom: 1px solid var(--outline);
+        background: var(--surface-low);
+        font-family: var(--font-mono);
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: var(--ink);
       }
-      .wt-cu-gate .surf-beat-row {
-        padding: 15px 16px 17px;
+      .wt-cu-gate-rows {
+        display: grid;
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .wt-cu-gate-item {
+        padding: 9px 11px;
+        border-bottom: 1px solid var(--outline);
+        display: grid;
+        gap: 3px;
+        font-family: var(--font-mono);
+        font-size: 0.68rem;
+        color: var(--ink-muted);
+        background: var(--surface);
+        transition: background-color 180ms var(--ease-gleasing), color 180ms var(--ease-gleasing);
+      }
+      .wt-cu-gate-item:last-child {
+        border-bottom: none;
+      }
+      .wt-cu-gate-item strong {
+        color: var(--ink);
+        font-size: 0.71rem;
+      }
+      #surf-split-computer[data-active-beat="0"] .wt-cu-gi-0,
+      #surf-split-computer[data-active-beat="1"] .wt-cu-gi-1,
+      #surf-split-computer[data-active-beat="2"] .wt-cu-gi-2 {
+        background: var(--surface-cell);
+        color: var(--ink);
       }
       @keyframes wt-cu-scan {
         0% {
@@ -3892,11 +4309,11 @@ try {
         }
         82% {
           opacity: 0.95;
-          transform: translate3d(0, 76px, 0);
+          transform: translate3d(0, 68px, 0);
         }
         100% {
           opacity: 0;
-          transform: translate3d(0, 84px, 0);
+          transform: translate3d(0, 76px, 0);
         }
       }
       @media (prefers-reduced-motion: no-preference) {
@@ -5506,6 +5923,77 @@ try {
         font-weight: 600;
         color: var(--ink-muted);
         cursor: pointer;
+      }
+      .cb-open-model-bar[hidden] {
+        display: none !important;
+      }
+      .cb-open-model-bar {
+        padding: 16px 18px;
+        border: 1px solid var(--outline);
+        background: var(--surface-cell);
+        display: grid;
+        gap: 12px;
+      }
+      .cb-open-model-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 14px;
+      }
+      .cb-open-model-ram {
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        color: var(--accent-text);
+        font-weight: 600;
+      }
+      .cb-open-model-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .cb-open-model-input {
+        flex: 1 1 260px;
+        min-height: 44px;
+        padding: 8px 12px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.84rem;
+      }
+      .cb-open-model-input:focus-visible {
+        outline: 1.5px solid var(--primary);
+        outline-offset: 1px;
+      }
+      .cb-open-model-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .cb-model-chip {
+        min-height: 44px;
+        padding: 0 11px;
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        background: var(--surface);
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        cursor: pointer;
+        transition: border-color 160ms var(--ease-gleasing), color 160ms var(--ease-gleasing), background-color 160ms var(--ease-gleasing);
+      }
+      .cb-model-chip:hover {
+        border-color: var(--ink);
+        color: var(--ink);
+      }
+      .cb-model-chip[aria-pressed="true"] {
+        border-color: var(--primary);
+        background: var(--primary);
+        color: var(--on-primary);
+        font-weight: 700;
       }
       .cb-select-native {
         position: absolute;
@@ -8086,14 +8574,18 @@ https://&lt;your-cloud-host&gt;/mcp
                   <option value="claude" data-title="Claude" data-sub="subscription or CLI" data-icon="claude">Claude (Subscription / Code)</option>
                   <option value="codex" data-title="OpenAI Codex / ChatGPT" data-sub="subscription or Web" data-icon="codex">OpenAI Codex / ChatGPT</option>
                   <option value="gemini" data-title="Google Gemini" data-sub="subscription or CLI" data-icon="gemini">Google Gemini</option>
+                  <option value="custom-open" data-title="Any Open-Source Model" data-sub="Ollama, HuggingFace GGUF, or vLLM" data-icon="ollama">Any open-source model (type any tag)</option>
                   <option value="glm-vm" data-title="GLM-4 9B (Open-Source VM)" data-sub="self-hosted weights, 8 GB+ VM" data-icon="glm">GLM-4 9B (Open-Source VM)</option>
-                  <option value="glm" data-title="Z.ai GLM (Coding Plan)" data-sub="fits $0/mo 1 GB VM via CLI" data-icon="glm">Z.ai GLM (Coding Plan CLI)</option>
                   <option value="qwen-coder" data-title="Qwen 2.5 Coder 7B" data-sub="open-source PR review, 8 GB+ VM" data-icon="ollama">Qwen 2.5 Coder 7B (Open-Source)</option>
                   <option value="deepseek-r1" data-title="DeepSeek R1 7B" data-sub="open-source reasoning, 8 GB+ VM" data-icon="deepseek">DeepSeek R1 7B (Open-Source)</option>
+                  <option value="mistral" data-title="Mistral 7B (Open-Source)" data-sub="instruction &amp; tools, 8 GB+ VM" data-icon="ollama">Mistral 7B (Open-Source)</option>
+                  <option value="phi4" data-title="Microsoft Phi-4 14B" data-sub="open-source code &amp; STEM, 16 GB+ VM" data-icon="ollama">Microsoft Phi-4 14B (Open-Source)</option>
+                  <option value="devstral" data-title="Mistral Devstral 24B" data-sub="open-source SWE agent, 32 GB VM" data-icon="ollama">Mistral Devstral 24B (Open-Source)</option>
                   <option value="hermes3" data-title="Nous Hermes 3 8B" data-sub="open-source tool use, 8 GB+ VM" data-icon="hermes">Nous Hermes 3 8B (Open-Source)</option>
                   <option value="gemma3" data-title="Gemma 3 4B" data-sub="open-source, fits 4 GB+ VM" data-icon="ollama">Gemma 3 4B (Open-Source)</option>
                   <option value="llama3" data-title="Llama 3.2 3B" data-sub="open-source, fits 4 GB+ VM" data-icon="ollama">Llama 3.2 3B (Open-Source)</option>
                   <option value="ollama" data-title="Qwen 3 0.6B (Open-Source)" data-sub="fits $0/mo 1 GB free VM" data-icon="ollama">Qwen 3 0.6B ($0 1 GB VM)</option>
+                  <option value="glm" data-title="Z.ai GLM (Coding Plan)" data-sub="fits $0/mo 1 GB VM via CLI" data-icon="glm">Z.ai GLM (Coding Plan CLI)</option>
                   <option value="kimi" data-title="Moonshot Kimi" data-sub="Kimi K2 CLI / coding plan" data-icon="kimi">Moonshot Kimi (K2 CLI)</option>
                   <option value="grok" data-title="xAI Grok" data-sub="grok.com or CLI" data-icon="grok">xAI Grok</option>
                   <option value="muse" data-title="Meta Muse" data-sub="connector or CLI" data-icon="muse">Meta Muse</option>
@@ -8134,6 +8626,33 @@ https://&lt;your-cloud-host&gt;/mcp
               </div>
             </div>
 
+            <div class="cb-open-model-bar" id="cb-open-model-bar" hidden>
+              <div class="cb-open-model-top">
+                <label class="cb-label" for="cb-open-model-input">Open-source model tag (any Ollama or hf.co/... GGUF model)</label>
+                <span class="cb-open-model-ram" id="cb-open-model-ram-hint" aria-live="polite">~5.5 GB weights &middot; 8 GB+ VM recommended</span>
+              </div>
+              <div class="cb-open-model-controls">
+                <input
+                  type="text"
+                  class="cb-open-model-input"
+                  id="cb-open-model-input"
+                  value="glm4:9b"
+                  spellcheck="false"
+                  autocomplete="off"
+                  placeholder="Type any tag, e.g. mistral:7b, phi4:14b, devstral:24b, hf.co/org/model-gguf"
+                />
+                <div class="cb-open-model-chips" role="group" aria-label="Popular open-source model tags">
+                  <button type="button" class="cb-model-chip" data-open-tag="glm4:9b" aria-pressed="true">glm4:9b</button>
+                  <button type="button" class="cb-model-chip" data-open-tag="qwen2.5-coder:7b" aria-pressed="false">qwen2.5-coder:7b</button>
+                  <button type="button" class="cb-model-chip" data-open-tag="deepseek-r1:7b" aria-pressed="false">deepseek-r1:7b</button>
+                  <button type="button" class="cb-model-chip" data-open-tag="mistral:7b" aria-pressed="false">mistral:7b</button>
+                  <button type="button" class="cb-model-chip" data-open-tag="phi4:14b" aria-pressed="false">phi4:14b</button>
+                  <button type="button" class="cb-model-chip" data-open-tag="devstral:24b" aria-pressed="false">devstral:24b</button>
+                  <button type="button" class="cb-model-chip" data-open-tag="qwen3:0.6b" aria-pressed="false">qwen3:0.6b ($0 VM)</button>
+                </div>
+              </div>
+            </div>
+
             <div class="recipe-inspector" id="byo-modal-preview-stage" aria-live="polite">
               <div class="lp-preview-card" id="byo-modal-preview-card">
                 <div class="lp-preview-bar">
@@ -8171,13 +8690,18 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
 
         <div class="surfaces-ledger">
-          <article class="surf-split" id="surf-split-chat" data-layout="copy-left" data-active-beat="0">
+          <article class="surf-split" id="surf-split-chat" data-surf-reveal data-layout="copy-left" data-active-beat="0">
             <div class="surf-split-copy">
               <div class="surf-split-copy-top">
                 <h3 class="surf-split-title">Approve actions and teach new rules from any chat or inbox</h3>
                 <p class="surf-split-body">
-                  Every budget cap, CRM update, or database write pauses until someone replies in Slack, Microsoft Teams, Email, or mobile to approve it or save a rule.
+                  Every budget cap, CRM update, or database write pauses in /actions until someone replies in Slack, Microsoft Teams, Email, or mobile to approve it or save a rule.
                 </p>
+                <ul class="surf-route-tags" aria-label="Remote approval capabilities">
+                  <li class="surf-route-tag">/actions queue</li>
+                  <li class="surf-route-tag">Slack &middot; Teams &middot; Email</li>
+                  <li class="surf-route-tag">1-reply Undo &amp; Learn</li>
+                </ul>
               </div>
               <div class="surf-cta-row">
                 <button
@@ -8194,50 +8718,119 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
 
             <div class="surf-split-stage">
-              <div class="surf-window">
-                <div class="surf-win-bar">
-                  <span class="surf-win-title">Remote Approval Thread</span>
-                  <span>Slack &middot; Teams &middot; Email &middot; Webhooks</span>
-                </div>
-                <div class="surf-beat-list" role="tablist" aria-label="Remote approval steps">
-                  <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
-                    <span class="surf-beat-num">1</span>
-                    <span class="surf-beat-content">
-                      <span class="surf-beat-meta">LiftOff</span>
-                      <span class="surf-beat-text">Google Ads CPA rose +64% ($218 vs $133). Cap daily budget at $450?</span>
+              <div class="surf-iso-viewport">
+                <div class="surf-iso-browser" aria-label="LiftOff /actions governance console preview">
+                  <div class="liftoff-ui-chrome">
+                    <span class="liftoff-ui-chrome-left">
+                      <span class="hb-win-controls" aria-hidden="true">
+                        <span class="hb-win-sq hb-win-sq-accent"></span>
+                        <span class="hb-win-sq"></span>
+                        <span class="hb-win-sq"></span>
+                      </span>
+                      <span class="liftoff-ui-url">agent.yourteam.com/actions</span>
                     </span>
-                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                  </button>
+                    <span>$0.00/mo VM &middot; $0 tokens</span>
+                  </div>
 
-                  <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
-                    <span class="surf-beat-num">2</span>
-                    <span class="surf-beat-content">
-                      <span class="surf-beat-meta">@maya replied</span>
-                      <span class="surf-beat-text">&ldquo;Approve, and ignore weekend brand swings under $40.&rdquo;</span>
-                    </span>
-                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                  </button>
+                  <div class="liftoff-ui-shell">
+                    <div class="liftoff-ui-rail" aria-hidden="true">
+                      <span class="liftoff-rail-brand">
+                        <span class="liftoff-brand-sq"></span>
+                        <span>Growth Desk</span>
+                      </span>
+                      <ul class="liftoff-rail-nav">
+                        <li class="liftoff-rail-item">Overview</li>
+                        <li class="liftoff-rail-item">Items</li>
+                        <li class="liftoff-rail-item is-active">Actions</li>
+                        <li class="liftoff-rail-item">Team &amp; Playbook</li>
+                        <li class="liftoff-rail-item">Agents &amp; Cost</li>
+                      </ul>
+                    </div>
 
-                  <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
-                    <span class="surf-beat-num">3</span>
-                    <span class="surf-beat-content">
-                      <span class="surf-beat-meta">Applied remotely</span>
-                      <span class="surf-beat-text">$450/day cap set. Saved weekend rule to your Playbook.</span>
-                    </span>
-                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                  </button>
+                    <div class="liftoff-ui-main">
+                      <div class="liftoff-main-head">
+                        <span class="liftoff-main-title">Staged Actions</span>
+                        <span class="wt-pill wt-pill-warn lui-badge-b0">1 awaiting reply</span>
+                        <span class="wt-pill lui-badge-b1">Reply verified</span>
+                        <span class="wt-pill wt-pill-ok lui-badge-b2">Executed &middot; Rule #15 live</span>
+                      </div>
+
+                      <div class="liftoff-main-body">
+                        <div class="lui-card lui-act-card">
+                          <div class="lui-row-between">
+                            <span class="lui-id">act-204 &middot; Google Ads</span>
+                            <span class="lui-btn-group">
+                              <span class="lui-chip lui-approve-chip">Approve</span>
+                              <span class="lui-chip">Undo</span>
+                            </span>
+                          </div>
+                          <div class="lui-headline">Cap Brand-Competitor daily budget at $450/day</div>
+                          <div class="lui-sub">CPA rose +64% ($218 vs $133 target) &middot; outbound POST paused</div>
+                        </div>
+
+                        <div class="lui-event-feed">
+                          <div class="lui-event-row lui-ev-0">
+                            <span>08:00 &middot; Sent approval card to chat &amp; email</span>
+                            <span>Held</span>
+                          </div>
+                          <div class="lui-event-row lui-ev-1">
+                            <span>08:01 &middot; @maya: &ldquo;Approve &amp; ignore weekend &lt; $40&rdquo;</span>
+                            <span>HMAC OK</span>
+                          </div>
+                          <div class="lui-event-row lui-ev-2">
+                            <span>08:01 &middot; Applied $450/d cap + saved Playbook Rule #15</span>
+                            <span>agent.db</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
+              </div>
+
+              <div class="surf-beat-list" role="tablist" aria-label="Remote approval steps">
+                <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
+                  <span class="surf-beat-num">1</span>
+                  <span class="surf-beat-content">
+                    <span class="surf-beat-meta">Staged in /actions</span>
+                    <span class="surf-beat-text">Holds the $450/d budget write and pings your team.</span>
+                  </span>
+                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                </button>
+
+                <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
+                  <span class="surf-beat-num">2</span>
+                  <span class="surf-beat-content">
+                    <span class="surf-beat-meta">Approved remotely</span>
+                    <span class="surf-beat-text">@maya replies from chat to approve and teach a rule.</span>
+                  </span>
+                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                </button>
+
+                <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
+                  <span class="surf-beat-num">3</span>
+                  <span class="surf-beat-content">
+                    <span class="surf-beat-meta">Applied + learned</span>
+                    <span class="surf-beat-text">Executes the cap and saves Rule #15 to your Playbook.</span>
+                  </span>
+                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                </button>
               </div>
             </div>
           </article>
 
-          <article class="surf-split" id="surf-split-mcp" data-layout="stage-left" data-active-beat="0">
+          <article class="surf-split" id="surf-split-mcp" data-surf-reveal data-layout="stage-left" data-active-beat="0">
             <div class="surf-split-copy">
               <div class="surf-split-copy-top">
                 <h3 class="surf-split-title">Ask your favorite AI what happened while you were away</h3>
                 <p class="surf-split-body">
-                  Connect your cloud agent once so your whole team queries the same live context from claude.ai, ChatGPT, Grok, Muse, Copilot, or /team.
+                  Connect your cloud agent once so your whole team queries the same live context from claude.ai, ChatGPT, Grok, Muse, Copilot, or the /team board.
                 </p>
+                <ul class="surf-route-tags" aria-label="Shared memory capabilities">
+                  <li class="surf-route-tag">/team board</li>
+                  <li class="surf-route-tag">HTTPS /mcp</li>
+                  <li class="surf-route-tag">SQLite &amp; Postgres</li>
+                </ul>
               </div>
               <div class="surf-cta-row">
                 <button
@@ -8254,50 +8847,125 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
 
             <div class="surf-split-stage">
-              <div class="surf-window">
-                <div class="surf-win-bar">
-                  <span class="surf-win-title">Web &amp; Desktop AI</span>
-                  <span>claude.ai &middot; ChatGPT &middot; Grok &middot; Copilot</span>
-                </div>
-                <div class="surf-beat-list" role="tablist" aria-label="Shared Team Brain steps">
-                  <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
-                    <span class="surf-beat-num">1</span>
-                    <span class="surf-beat-content">
-                      <span class="surf-beat-meta">Overnight cloud run</span>
-                      <span class="surf-beat-text">Checked 22 client accounts at 7:30 AM and saved updates to your database.</span>
+              <div class="surf-iso-viewport">
+                <div class="surf-iso-browser" aria-label="LiftOff /team and /mcp shared workspace preview">
+                  <div class="liftoff-ui-chrome">
+                    <span class="liftoff-ui-chrome-left">
+                      <span class="hb-win-controls" aria-hidden="true">
+                        <span class="hb-win-sq hb-win-sq-accent"></span>
+                        <span class="hb-win-sq"></span>
+                        <span class="hb-win-sq"></span>
+                      </span>
+                      <span class="liftoff-ui-url">agent.yourteam.com/team</span>
                     </span>
-                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                  </button>
+                    <span>HTTPS /mcp &middot; $0 viewer seats</span>
+                  </div>
 
-                  <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
-                    <span class="surf-beat-num">2</span>
-                    <span class="surf-beat-content">
-                      <span class="surf-beat-meta">You ask from any AI</span>
-                      <span class="surf-beat-text">&ldquo;What needs attention on Acme today, and did Maya handle the ad spike?&rdquo;</span>
-                    </span>
-                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                  </button>
+                  <div class="liftoff-ui-shell">
+                    <div class="liftoff-ui-rail" aria-hidden="true">
+                      <span class="liftoff-rail-brand">
+                        <span class="liftoff-brand-sq"></span>
+                        <span>Growth Desk</span>
+                      </span>
+                      <ul class="liftoff-rail-nav">
+                        <li class="liftoff-rail-item">Overview</li>
+                        <li class="liftoff-rail-item">Items</li>
+                        <li class="liftoff-rail-item">Actions</li>
+                        <li class="liftoff-rail-item is-active">Team &amp; Playbook</li>
+                        <li class="liftoff-rail-item">Agents &amp; Cost</li>
+                      </ul>
+                    </div>
 
-                  <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
-                    <span class="surf-beat-num">3</span>
-                    <span class="surf-beat-content">
-                      <span class="surf-beat-meta">Instant answer</span>
-                      <span class="surf-beat-text">Maya capped Brand Ads at $450/day at 8:01 AM. Renewal call is on track.</span>
-                    </span>
-                    <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                  </button>
+                    <div class="liftoff-ui-main">
+                      <div class="liftoff-main-head">
+                        <span class="liftoff-main-title">Team Queue &amp; /mcp Brain</span>
+                        <span class="wt-pill lui-mcp-pill-0">22 synced &middot; 07:30</span>
+                        <span class="wt-pill wt-pill-warn lui-mcp-pill-1">GET /mcp query</span>
+                        <span class="wt-pill wt-pill-ok lui-mcp-pill-2">200 OK &middot; 11ms</span>
+                      </div>
+
+                      <div class="liftoff-main-body">
+                        <div class="lui-team-table">
+                          <div class="lui-team-row lui-team-head">
+                            <span>ACCOUNT / SIGNAL</span>
+                            <span>OWNER</span>
+                            <span>STATE</span>
+                          </div>
+                          <div class="lui-team-row lui-team-acme">
+                            <span>Acme Corp &middot; Brand CPA</span>
+                            <span>@maya</span>
+                            <span>Capped $450/d</span>
+                          </div>
+                          <div class="lui-team-row">
+                            <span>Globex &middot; Q4 Renewal</span>
+                            <span>@alex</span>
+                            <span>On track</span>
+                          </div>
+                        </div>
+
+                        <div class="lui-event-feed">
+                          <div class="lui-event-row lui-mcp-0">
+                            <span>07:30 &middot; Evaluated 22 accounts (18 cached at 0 tokens)</span>
+                            <span>SQLite</span>
+                          </div>
+                          <div class="lui-event-row lui-mcp-1">
+                            <span>09:15 &middot; claude.ai / ChatGPT -&gt; liftoff_get_briefing(&ldquo;Acme&rdquo;)</span>
+                            <span>/mcp</span>
+                          </div>
+                          <div class="lui-event-row lui-mcp-2">
+                            <span>09:15 &middot; Returned @maya $450/d cap + Rule #15 context</span>
+                            <span>11ms</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
+              </div>
+
+              <div class="surf-beat-list" role="tablist" aria-label="Shared Team Brain steps">
+                <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
+                  <span class="surf-beat-num">1</span>
+                  <span class="surf-beat-content">
+                    <span class="surf-beat-meta">Saved to /team</span>
+                    <span class="surf-beat-text">Morning cloud run updates your shared queue once.</span>
+                  </span>
+                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                </button>
+
+                <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
+                  <span class="surf-beat-num">2</span>
+                  <span class="surf-beat-content">
+                    <span class="surf-beat-meta">Queried from any AI</span>
+                    <span class="surf-beat-text">Ask claude.ai, ChatGPT, or Grok what needs attention.</span>
+                  </span>
+                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                </button>
+
+                <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
+                  <span class="surf-beat-num">3</span>
+                  <span class="surf-beat-content">
+                    <span class="surf-beat-meta">Answered in 11ms</span>
+                    <span class="surf-beat-text">Returns live owner decisions with zero API re-polling.</span>
+                  </span>
+                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                </button>
               </div>
             </div>
           </article>
 
-          <article class="surf-split" id="surf-split-computer" data-layout="copy-left" data-active-beat="0">
+          <article class="surf-split" id="surf-split-computer" data-surf-reveal data-layout="copy-left" data-active-beat="0">
             <div class="surf-split-copy">
               <div class="surf-split-copy-top">
                 <h3 class="surf-split-title">Pull numbers from legacy web portals that have no API</h3>
                 <p class="surf-split-body">
-                  A read-only cloud browser opens vendor billing or ad portals on schedule, extracts the tables, and holds any form submit until you approve it remotely.
+                  A read-only cloud browser opens vendor billing or ad portals on schedule, extracts the tables into /items, and holds any form submit until you approve it remotely.
                 </p>
+                <ul class="surf-route-tags" aria-label="Browser agent capabilities">
+                  <li class="surf-route-tag">/items explorer</li>
+                  <li class="surf-route-tag">Headless Chromium</li>
+                  <li class="surf-route-tag">Click Guard</li>
+                </ul>
               </div>
               <div class="surf-cta-row">
                 <button
@@ -8314,82 +8982,125 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
 
             <div class="surf-split-stage">
-              <div class="surf-window">
-                <div class="wt-cu-grid">
-                  <div class="wt-cu-browser">
-                    <div class="wt-cu-urlbar">
-                      <span class="wt-cu-url-left">
-                        <span class="hb-win-controls">
-                          <span class="hb-win-sq hb-win-sq-accent"></span>
-                          <span class="hb-win-sq"></span>
-                          <span class="hb-win-sq"></span>
-                        </span>
-                        <span class="wt-cu-url-txt">billing.vendor-portal.com</span>
+              <div class="surf-iso-viewport">
+                <div class="surf-iso-browser" aria-label="LiftOff /items computer-use sandbox preview">
+                  <div class="liftoff-ui-chrome">
+                    <span class="liftoff-ui-chrome-left">
+                      <span class="hb-win-controls" aria-hidden="true">
+                        <span class="hb-win-sq hb-win-sq-accent"></span>
+                        <span class="hb-win-sq"></span>
+                        <span class="hb-win-sq"></span>
                       </span>
-                      <span class="wt-pill">No API</span>
-                    </div>
-
-                    <div class="wt-cu-webpage">
-                      <div class="wt-cu-table-wrap">
-                        <span class="wt-cu-scan-beam" aria-hidden="true"></span>
-                        <div class="wt-cu-trow wt-cu-thead">
-                          <span>INVOICE</span>
-                          <span>AMOUNT</span>
-                          <span>CHANGE</span>
-                        </div>
-                        <div class="wt-cu-trow wt-cu-trow-spike">
-                          <span>#INV-9042 &middot; Display</span>
-                          <span>$4,820</span>
-                          <span class="wt-cu-spike-val">+38%</span>
-                        </div>
-                        <div class="wt-cu-trow">
-                          <span>#INV-9041 &middot; Search</span>
-                          <span>$1,290</span>
-                          <span>Normal</span>
-                        </div>
-                      </div>
-
-                      <div class="wt-cu-form-bar">
-                        <span class="wt-cu-input-mock">
-                          <span>Monthly cap</span>
-                          <span class="wt-cu-input-box">$3,500</span>
-                        </span>
-                        <span class="wt-pill wt-pill-warn">Held for approval</span>
-                      </div>
-                    </div>
+                      <span class="liftoff-ui-url">agent.yourteam.com/items?source=computer-use</span>
+                    </span>
+                    <span>Xvfb &middot; Read-Only Sandbox</span>
                   </div>
 
-                  <div class="wt-cu-gate">
-                    <div class="surf-beat-list" role="tablist" aria-label="Browser agent safety steps">
-                      <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
-                        <span class="surf-beat-num">1</span>
-                        <span class="surf-beat-content">
-                          <span class="surf-beat-meta">Read table</span>
-                          <span class="surf-beat-text">Pulls invoice #INV-9042 ($4,820) from the portal page.</span>
-                        </span>
-                        <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                      </button>
+                  <div class="liftoff-ui-shell">
+                    <div class="liftoff-ui-rail" aria-hidden="true">
+                      <span class="liftoff-rail-brand">
+                        <span class="liftoff-brand-sq"></span>
+                        <span>Growth Desk</span>
+                      </span>
+                      <ul class="liftoff-rail-nav">
+                        <li class="liftoff-rail-item">Overview</li>
+                        <li class="liftoff-rail-item is-active">Items</li>
+                        <li class="liftoff-rail-item">Actions</li>
+                        <li class="liftoff-rail-item">Team &amp; Playbook</li>
+                        <li class="liftoff-rail-item">Agents &amp; Cost</li>
+                      </ul>
+                    </div>
 
-                      <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
-                        <span class="surf-beat-num">2</span>
-                        <span class="surf-beat-content">
-                          <span class="surf-beat-meta">Hold form click</span>
-                          <span class="surf-beat-text">Stops the $3,500 cap click before it submits to the site.</span>
-                        </span>
-                        <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                      </button>
+                    <div class="liftoff-ui-main">
+                      <div class="wt-cu-grid">
+                        <div class="wt-cu-browser">
+                          <div class="wt-cu-urlbar">
+                            <span class="wt-cu-url-txt">billing.vendor-portal.com</span>
+                            <span class="wt-pill">No API</span>
+                          </div>
 
-                      <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
-                        <span class="surf-beat-num">3</span>
-                        <span class="surf-beat-content">
-                          <span class="surf-beat-meta">Request remote approval</span>
-                          <span class="surf-beat-text">Sends an approval prompt to your team channel before clicking.</span>
-                        </span>
-                        <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
-                      </button>
+                          <div class="wt-cu-webpage">
+                            <div class="wt-cu-table-wrap">
+                              <span class="wt-cu-scan-beam" aria-hidden="true"></span>
+                              <div class="wt-cu-trow wt-cu-thead">
+                                <span>INVOICE</span>
+                                <span>AMOUNT</span>
+                                <span>CHANGE</span>
+                              </div>
+                              <div class="wt-cu-trow wt-cu-trow-spike">
+                                <span>#INV-9042 &middot; Display</span>
+                                <span>$4,820</span>
+                                <span class="wt-cu-spike-val">+38%</span>
+                              </div>
+                              <div class="wt-cu-trow">
+                                <span>#INV-9041 &middot; Search</span>
+                                <span>$1,290</span>
+                                <span>Normal</span>
+                              </div>
+                            </div>
+
+                            <div class="wt-cu-form-bar">
+                              <span class="wt-cu-input-mock">
+                                <span>Cap</span>
+                                <span class="wt-cu-input-box">$3,500</span>
+                              </span>
+                              <span class="wt-pill wt-cu-pill-b0">Read-only</span>
+                              <span class="wt-pill wt-pill-warn wt-cu-pill-b1">Held -&gt; act-409</span>
+                              <span class="wt-pill wt-pill-ok wt-cu-pill-b2">Approved</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div class="wt-cu-gate">
+                          <div class="wt-cu-gate-head">Click-Guard Audit</div>
+                          <div class="wt-cu-gate-rows">
+                            <div class="wt-cu-gate-item wt-cu-gi-0">
+                              <strong>extract_table</strong>
+                              <span>#INV-9042 saved to agent.db</span>
+                            </div>
+                            <div class="wt-cu-gate-item wt-cu-gi-1">
+                              <strong>submit_form ($3,500)</strong>
+                              <span>POST blocked -&gt; /actions</span>
+                            </div>
+                            <div class="wt-cu-gate-item wt-cu-gi-2">
+                              <strong>Remote approval</strong>
+                              <span>@maya approved act-409</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
+              </div>
+
+              <div class="surf-beat-list" role="tablist" aria-label="Browser agent safety steps">
+                <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
+                  <span class="surf-beat-num">1</span>
+                  <span class="surf-beat-content">
+                    <span class="surf-beat-meta">Read table</span>
+                    <span class="surf-beat-text">Extracts #INV-9042 ($4,820) into /items.</span>
+                  </span>
+                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                </button>
+
+                <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
+                  <span class="surf-beat-num">2</span>
+                  <span class="surf-beat-content">
+                    <span class="surf-beat-meta">Hold form click</span>
+                    <span class="surf-beat-text">Blocks the $3,500 submit and stages act-409.</span>
+                  </span>
+                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                </button>
+
+                <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
+                  <span class="surf-beat-num">3</span>
+                  <span class="surf-beat-content">
+                    <span class="surf-beat-meta">Submit on approval</span>
+                    <span class="surf-beat-text">Completes the click only after remote approval.</span>
+                  </span>
+                  <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
+                </button>
               </div>
             </div>
           </article>
@@ -11529,6 +12240,10 @@ https://&lt;your-cloud-host&gt;/mcp
         const cbScheduleEl = document.getElementById("cb-schedule-select");
         const cbCloudEl = document.getElementById("cb-cloud-select");
         const cbAlertEl = document.getElementById("cb-alert-select");
+        const cbOpenModelBarEl = document.getElementById("cb-open-model-bar");
+        const cbOpenModelInputEl = document.getElementById("cb-open-model-input");
+        const cbOpenModelRamEl = document.getElementById("cb-open-model-ram-hint");
+        const cbModelChips = Array.from(document.querySelectorAll(".cb-model-chip"));
         const recipeRtTabs = Array.from(document.querySelectorAll("#recipes-section .recipe-rt-tab"));
         const copyRecipeCmdBtn = document.getElementById("copy-recipe-cmd-btn");
         const recTitleEl = document.getElementById("recipe-active-title");
@@ -11668,10 +12383,14 @@ https://&lt;your-cloud-host&gt;/mcp
           claude: { label: "Claude", agentArg: "claude", cliArg: "claude", openTag: "", ramGb: 1 },
           codex: { label: "OpenAI Codex", agentArg: "codex", cliArg: "codex", openTag: "", ramGb: 1 },
           gemini: { label: "Google Gemini", agentArg: "gemini", cliArg: "gemini", openTag: "", ramGb: 1 },
+          "custom-open": { label: "Open-Source Model", agentArg: "glm4:9b", cliArg: "", openTag: "glm4:9b", ramGb: 8, isCustomOpen: true },
           "glm-vm": { label: "GLM-4 9B (Open-Source VM)", agentArg: "glm4:9b", cliArg: "", openTag: "glm4:9b", ramGb: 8 },
           glm: { label: "Z.ai GLM (Coding Plan)", agentArg: "glm", cliArg: "glm", openTag: "", ramGb: 1 },
           "qwen-coder": { label: "Qwen 2.5 Coder 7B", agentArg: "qwen2.5-coder:7b", cliArg: "", openTag: "qwen2.5-coder:7b", ramGb: 8 },
           "deepseek-r1": { label: "DeepSeek R1 7B", agentArg: "deepseek-r1:7b", cliArg: "", openTag: "deepseek-r1:7b", ramGb: 8 },
+          mistral: { label: "Mistral 7B (Open-Source)", agentArg: "mistral:7b", cliArg: "", openTag: "mistral:7b", ramGb: 8 },
+          phi4: { label: "Microsoft Phi-4 14B", agentArg: "phi4:14b", cliArg: "", openTag: "phi4:14b", ramGb: 16 },
+          devstral: { label: "Mistral Devstral 24B", agentArg: "devstral:24b", cliArg: "", openTag: "devstral:24b", ramGb: 32 },
           hermes3: { label: "Nous Hermes 3 8B", agentArg: "hermes3:8b", cliArg: "", openTag: "hermes3:8b", ramGb: 8 },
           gemma3: { label: "Gemma 3 4B", agentArg: "gemma3:4b", cliArg: "", openTag: "gemma3:4b", ramGb: 4 },
           llama3: { label: "Llama 3.2 3B", agentArg: "llama3.2:3b", cliArg: "", openTag: "llama3.2:3b", ramGb: 4 },
@@ -11682,13 +12401,132 @@ https://&lt;your-cloud-host&gt;/mcp
           copilot: { label: "GitHub Copilot", agentArg: "copilot", cliArg: "copilot", openTag: "", ramGb: 1 },
         };
 
+        function sanitizeOpenModelTag(raw) {
+          const clean = String(raw || "").trim().replace(/[^a-zA-Z0-9._:/-]/g, "");
+          return clean || "qwen3:0.6b";
+        }
+
+        function estimateOpenModelTagSpec(rawTag) {
+          const tag = sanitizeOpenModelTag(rawTag);
+          const lower = tag.toLowerCase();
+          const knownWeightsMb = {
+            "qwen3:0.6b": 520,
+            "bge-m3": 560,
+            "llama-guard3:1b": 590,
+            "qwen3:1.7b": 1350,
+            "llama3.2:3b": 2300,
+            "gemma3:4b": 3100,
+            "mistral:7b": 4400,
+            "deepseek-r1:7b": 4500,
+            "qwen2.5-coder:7b": 4500,
+            "hermes3:8b": 4700,
+            "glm4:9b": 5500,
+            "gemma3:12b": 8100,
+            "phi4:14b": 9100,
+            "codestral:22b": 13200,
+            "devstral:24b": 14400,
+          };
+          let weightsMb = knownWeightsMb[lower] || 0;
+          if (!weightsMb) {
+            const m =
+              lower.match(/:(\d+(?:\.\d+)?)b\b/) ||
+              lower.match(/(?:^|[-_/.])(\d+(?:\.\d+)?)b(?=[-_.:/]|$)/);
+            const paramsB = m ? Number.parseFloat(m[1]) : 7.0;
+            const safeB = Number.isFinite(paramsB) && paramsB > 0 ? paramsB : 7.0;
+            weightsMb = Math.max(480, Math.round(safeB * 640 + 150));
+          }
+          const ramGb =
+            weightsMb <= 600
+              ? 1
+              : weightsMb <= 1450
+                ? 2
+                : weightsMb <= 3300
+                  ? 4
+                  : weightsMb <= 6200
+                    ? 8
+                    : weightsMb <= 13500
+                      ? 16
+                      : 32;
+          const weightsLabel =
+            weightsMb < 1000
+              ? `~${weightsMb} MB weights`
+              : `~${(weightsMb / 1024).toFixed(1)} GB weights`;
+          const vmNote =
+            ramGb === 1 ? "fits $0/mo 1 GB free VM" : `${ramGb} GB+ VM recommended`;
+          return { tag, ramGb, summary: `${weightsLabel} · ${vmNote}` };
+        }
+
+        function resolveEffectiveCustomModel() {
+          const modelKey = cbModelEl instanceof HTMLSelectElement ? cbModelEl.value : "claude";
+          const base = CUSTOM_MODELS[modelKey] || CUSTOM_MODELS.claude;
+          if (!base.openTag && !base.isCustomOpen) {
+            return base;
+          }
+          const rawInput =
+            cbOpenModelInputEl instanceof HTMLInputElement && cbOpenModelInputEl.value.trim()
+              ? cbOpenModelInputEl.value
+              : base.openTag || "glm4:9b";
+          const est = estimateOpenModelTagSpec(rawInput);
+          const customChanged = est.tag.toLowerCase() !== (base.openTag || "").toLowerCase();
+          return {
+            label: base.isCustomOpen || customChanged ? `${est.tag} (Open-Source VM)` : base.label,
+            agentArg: est.tag,
+            cliArg: "",
+            openTag: est.tag,
+            ramGb: est.ramGb,
+            ramSummary: est.summary,
+          };
+        }
+
         function resolveCustomMachineFlag(cloudKey, ramGb) {
           if (ramGb <= 1) return "";
-          if (cloudKey === "gcp") return ramGb >= 8 ? " --machine e2-standard-2" : " --machine e2-medium";
-          if (cloudKey === "aws") return ramGb >= 8 ? " --machine large_3_0" : " --machine medium_3_0";
-          if (cloudKey === "azure") return ramGb >= 8 ? " --machine Standard_B2ms" : " --machine Standard_B2s";
-          if (cloudKey === "hetzner") return ramGb >= 8 ? " --machine cx32" : "";
-          if (cloudKey === "digitalocean") return ramGb >= 8 ? " --machine s-4vcpu-8gb" : " --machine s-2vcpu-4gb";
+          if (cloudKey === "gcp") {
+            return ramGb >= 32
+              ? " --machine e2-standard-8"
+              : ramGb >= 16
+                ? " --machine e2-standard-4"
+                : ramGb >= 8
+                  ? " --machine e2-standard-2"
+                  : ramGb >= 4
+                    ? " --machine e2-medium"
+                    : " --machine e2-small";
+          }
+          if (cloudKey === "aws") {
+            return ramGb >= 32
+              ? " --machine 2xlarge_3_0"
+              : ramGb >= 16
+                ? " --machine xlarge_3_0"
+                : ramGb >= 8
+                  ? " --machine large_3_0"
+                  : ramGb >= 4
+                    ? " --machine medium_3_0"
+                    : " --machine small_3_0";
+          }
+          if (cloudKey === "azure") {
+            return ramGb >= 32
+              ? " --machine Standard_B8ms"
+              : ramGb >= 16
+                ? " --machine Standard_B4ms"
+                : ramGb >= 8
+                  ? " --machine Standard_B2ms"
+                  : ramGb >= 4
+                    ? " --machine Standard_B2s"
+                    : " --machine Standard_B1ms";
+          }
+          if (cloudKey === "hetzner") {
+            return ramGb >= 32 ? " --machine cx52" : ramGb >= 16 ? " --machine cx42" : ramGb >= 8 ? " --machine cx32" : "";
+          }
+          if (cloudKey === "digitalocean") {
+            return ramGb >= 32
+              ? " --machine s-8vcpu-32gb"
+              : ramGb >= 16
+                ? " --machine s-8vcpu-16gb"
+                : ramGb >= 8
+                  ? " --machine s-4vcpu-8gb"
+                  : ramGb >= 4
+                    ? " --machine s-2vcpu-4gb"
+                    : " --machine s-1vcpu-2gb";
+          }
           return "";
         }
 
@@ -11716,7 +12554,7 @@ https://&lt;your-cloud-host&gt;/mcp
           const cloudKey = (cbCloudEl instanceof HTMLSelectElement ? cbCloudEl.value : "gcp").split("|")[0] || "gcp";
           const alertDest = cbAlertEl instanceof HTMLSelectElement ? cbAlertEl.value : "Slack";
           const srcMeta = CUSTOM_SOURCES[srcKey] || CUSTOM_SOURCES.bigquery;
-          const modelMeta = CUSTOM_MODELS[modelKey] || CUSTOM_MODELS.claude;
+          const modelMeta = resolveEffectiveCustomModel();
           const isNoSource = srcKey === "none";
           const isAlwaysOn = sched === "always-on";
           const isNoAlert = alertDest === "none";
@@ -11798,14 +12636,34 @@ https://&lt;your-cloud-host&gt;/mcp
         const copyByoModalCmdBtn = document.getElementById("copy-byo-modal-cmd-btn");
         let activeByoRt = "chat";
 
+        function syncOpenModelBarUi(syncInputFromSelect) {
+          const modelKey = cbModelEl instanceof HTMLSelectElement ? cbModelEl.value : "claude";
+          const base = CUSTOM_MODELS[modelKey] || CUSTOM_MODELS.claude;
+          const isOpenSourceVm = Boolean(base.openTag || base.isCustomOpen);
+          if (cbOpenModelBarEl) {
+            cbOpenModelBarEl.hidden = !isOpenSourceVm;
+          }
+          if (isOpenSourceVm && syncInputFromSelect && base.openTag && !base.isCustomOpen && cbOpenModelInputEl instanceof HTMLInputElement) {
+            cbOpenModelInputEl.value = base.openTag;
+          }
+          if (isOpenSourceVm && cbOpenModelInputEl instanceof HTMLInputElement) {
+            const est = estimateOpenModelTagSpec(cbOpenModelInputEl.value);
+            if (cbOpenModelRamEl) cbOpenModelRamEl.textContent = est.summary;
+            cbModelChips.forEach((chip) => {
+              const chipTag = chip.getAttribute("data-open-tag") || "";
+              chip.setAttribute("aria-pressed", chipTag.toLowerCase() === est.tag.toLowerCase() ? "true" : "false");
+            });
+          }
+        }
+
         function renderCustomRecipePreview() {
           const srcKey = cbSourceEl instanceof HTMLSelectElement ? cbSourceEl.value : "bigquery";
-          const modelKey = cbModelEl instanceof HTMLSelectElement ? cbModelEl.value : "claude";
           const sched = cbScheduleEl instanceof HTMLSelectElement ? cbScheduleEl.value : "hourly";
           const cloudKey = (cbCloudEl instanceof HTMLSelectElement ? cbCloudEl.value : "gcp").split("|")[0] || "gcp";
           const alertDest = cbAlertEl instanceof HTMLSelectElement ? cbAlertEl.value : "Slack";
           const srcMeta = CUSTOM_SOURCES[srcKey] || CUSTOM_SOURCES.bigquery;
-          const modelMeta = CUSTOM_MODELS[modelKey] || CUSTOM_MODELS.claude;
+          syncOpenModelBarUi(false);
+          const modelMeta = resolveEffectiveCustomModel();
           const alertLabel = alertDest === "none" ? "no alerts" : alertDest;
           if (byoModalTitleEl) {
             byoModalTitleEl.textContent =
@@ -11868,9 +12726,9 @@ https://&lt;your-cloud-host&gt;/mcp
             alerts: "Slack",
           },
           {
-            label: "Standalone VM + GLM-4 9B + Always-on -> Google Cloud (no alerts)",
+            label: "Standalone VM + Any Open-Source Model + Always-on -> Google Cloud",
             source: "none",
-            model: "glm-vm",
+            model: "custom-open",
             schedule: "always-on",
             cloud: "gcp",
             alerts: "none",
@@ -12223,9 +13081,26 @@ https://&lt;your-cloud-host&gt;/mcp
         [cbSourceEl, cbModelEl, cbScheduleEl, cbCloudEl, cbAlertEl].forEach((sel) => {
           if (sel) {
             sel.addEventListener("change", () => {
+              if (sel === cbModelEl) {
+                syncOpenModelBarUi(true);
+              }
               renderCustomRecipePreview();
             });
           }
+        });
+        if (cbOpenModelInputEl instanceof HTMLInputElement) {
+          cbOpenModelInputEl.addEventListener("input", () => {
+            renderCustomRecipePreview();
+          });
+        }
+        cbModelChips.forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const chosenTag = chip.getAttribute("data-open-tag") || "glm4:9b";
+            if (cbOpenModelInputEl instanceof HTMLInputElement) {
+              cbOpenModelInputEl.value = chosenTag;
+            }
+            renderCustomRecipePreview();
+          });
         });
 
         recipeBtns.forEach((btn) => {
@@ -12655,15 +13530,17 @@ https://&lt;your-cloud-host&gt;/mcp
                 (entries) => {
                   entries.forEach((entry) => {
                     if (entry.isIntersecting) {
+                      splitEl.classList.add("is-inview");
                       playEntranceOnce();
                       spIo.disconnect();
                     }
                   });
                 },
-                { rootMargin: "0px 0px -12% 0px", threshold: 0.2 },
+                { rootMargin: "0px 0px -8% 0px", threshold: 0.16 },
               );
               spIo.observe(splitEl);
             } else {
+              splitEl.classList.add("is-inview");
               playEntranceOnce();
             }
           });

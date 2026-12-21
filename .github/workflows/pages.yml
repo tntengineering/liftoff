@@ -723,6 +723,30 @@ jobs:
               ) {
                 throw new Error(`Standalone open-source VM chat prompt failed: ${standalonePrompt}`);
               }
+
+              // Verify arbitrary custom open-source model tag input (any Ollama or hf.co/... GGUF tag)
+              await page.click("#cb-model-select-trigger");
+              await page.click('#cb-model-select-menu .iso-dd-option[data-value="custom-open"]');
+              if (await page.isHidden("#cb-open-model-bar")) {
+                throw new Error("Expected #cb-open-model-bar to be visible when Any Open-Source Model is selected");
+              }
+              await page.fill("#cb-open-model-input", "hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M");
+              await page.click('.byo-modal-rt-tab[data-byo-rt="npx"]');
+              const customTagHint = await page.textContent("#cb-open-model-ram-hint");
+              const customTagTitle = await page.textContent("#byo-modal-active-title");
+              const customTagCmd = await page.textContent("#byo-modal-cmd-code");
+              if (
+                !customTagHint?.includes("16 GB+ VM recommended") ||
+                !customTagTitle?.includes("hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M") ||
+                !customTagCmd?.includes("set-agent hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M") ||
+                !customTagCmd?.includes("--model hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M") ||
+                !customTagCmd?.includes("--machine e2-standard-4") ||
+                !customTagCmd?.includes("--allow-paid")
+              ) {
+                throw new Error(
+                  `Arbitrary open-source model input audit failed: hint=${customTagHint}, title=${customTagTitle}, cmd=${customTagCmd}`,
+                );
+              }
               await page.click("#close-byo-modal-btn");
               const modalClosed = await page.$eval("#custom-recipe-modal", (el) => el instanceof HTMLDialogElement && !el.open);
               if (!modalClosed) {
@@ -795,27 +819,79 @@ jobs:
                 }
               }
 
-              // Band 3 Full-Width Edge-to-Edge Alternating Story Splits (#surfaces-section): flush with #main-content, spacious vertical padding, zero AI-slop eyebrows, alternating geometry, interactive 3-step stacks
-              await page.locator("#surfaces-section").scrollIntoViewIfNeeded();
+              // Band 3 Full-Width Edge-to-Edge Alternating Story Splits (#surfaces-section): scroll-reveal copy + zero-overlap 3D isometric LiftOff UI browsers
+              await page.locator("#surf-split-chat").scrollIntoViewIfNeeded();
+              await page.waitForTimeout(150);
+              await page.locator("#surf-split-mcp").scrollIntoViewIfNeeded();
+              await page.waitForTimeout(150);
+              await page.locator("#surf-split-computer").scrollIntoViewIfNeeded();
+              await page.waitForTimeout(560);
               const surfacesAudit = await page.evaluate(() => {
                 const mainRect = document.getElementById("main-content")?.getBoundingClientRect();
                 const s1 = document.getElementById("surf-split-chat");
                 const s2 = document.getElementById("surf-split-mcp");
                 const s3 = document.getElementById("surf-split-computer");
                 if (!mainRect || !s1 || !s2 || !s3) return { ok: false, reason: "missing splits" };
+                const boxesOverlap = (a, b) =>
+                  a.left < b.right - 1.5 &&
+                  a.right > b.left + 1.5 &&
+                  a.top < b.bottom - 1.5 &&
+                  a.bottom > b.top + 1.5;
                 const geom = (el) => {
                   const r = el.getBoundingClientRect();
                   const cpEl = el.querySelector(".surf-split-copy");
                   const cp = cpEl?.getBoundingClientRect();
                   const st = el.querySelector(".surf-split-stage")?.getBoundingClientRect();
+                  const vp = el.querySelector(".surf-iso-viewport")?.getBoundingClientRect();
+                  const isoEl = el.querySelector(".surf-iso-browser");
+                  const iso = isoEl?.getBoundingClientRect();
+                  const railEl = el.querySelector(".liftoff-ui-rail");
+                  const mainEl = el.querySelector(".liftoff-ui-main");
+                  const beatList = el.querySelector(".surf-beat-list")?.getBoundingClientRect();
+                  const titleEl = el.querySelector(".surf-split-title");
+                  const tagsEl = el.querySelector(".surf-route-tags");
                   const padTop = cpEl ? Number.parseFloat(getComputedStyle(cpEl).paddingTop || "0") : 0;
-                  return cp && st
+                  const isoTf = isoEl ? getComputedStyle(isoEl).transform : "none";
+                  const inView = el.classList.contains("is-inview");
+                  const titleOpacity = titleEl ? Number.parseFloat(getComputedStyle(titleEl).opacity || "0") : 0;
+                  const tagsCount = tagsEl ? tagsEl.querySelectorAll(".surf-route-tag").length : 0;
+                  const activeNav = el.querySelector(".liftoff-rail-item.is-active")?.textContent?.trim() || "";
+                  const isoContainedInViewport = Boolean(
+                    vp &&
+                      iso &&
+                      iso.left >= vp.left - 2 &&
+                      iso.right <= vp.right + 2 &&
+                      iso.top >= vp.top - 2 &&
+                      iso.bottom <= vp.bottom + 2
+                  );
+                  const internalNonOverlapping = Boolean(
+                    railEl instanceof HTMLElement &&
+                      mainEl instanceof HTMLElement &&
+                      (railEl.offsetLeft + railEl.offsetWidth <= mainEl.offsetLeft + 1 ||
+                        railEl.offsetTop + railEl.offsetHeight <= mainEl.offsetTop + 1)
+                  );
+                  const noStageOverlap = Boolean(
+                    cp &&
+                      iso &&
+                      beatList &&
+                      internalNonOverlapping &&
+                      !boxesOverlap(iso, cp) &&
+                      !boxesOverlap(iso, beatList)
+                  );
+                  return cp && st && iso
                     ? {
                         fullBleed: Math.abs(r.left - mainRect.left) <= 2 && Math.abs(r.right - mainRect.right) <= 2,
                         h: Math.round(r.height),
                         padTop: Math.round(padTop),
                         cpLeft: Math.round(cp.left),
                         stLeft: Math.round(st.left),
+                        inView,
+                        titleOpacity,
+                        tagsCount,
+                        activeNav,
+                        is3dIso: isoTf.startsWith("matrix3d"),
+                        isoContainedInViewport,
+                        noStageOverlap,
                       }
                     : null;
                 };
@@ -835,18 +911,25 @@ jobs:
                     "#surfaces-section .surf-eyebrow, #surfaces-section .surface-tabs, #surfaces-section .wt-camera"
                   )
                 );
+                const splitValid = (g) =>
+                  Boolean(
+                    g &&
+                      g.fullBleed &&
+                      g.h >= 420 &&
+                      g.padTop >= 72 &&
+                      g.inView &&
+                      g.titleOpacity >= 0.85 &&
+                      g.tagsCount === 3 &&
+                      g.activeNav.length > 0 &&
+                      g.is3dIso &&
+                      g.isoContainedInViewport &&
+                      g.noStageOverlap
+                  );
                 return {
                   ok: Boolean(
-                    g1 &&
-                      g2 &&
-                      g3 &&
-                      g1.fullBleed &&
-                      g2.fullBleed &&
-                      g3.fullBleed &&
-                      g1.h >= 420 &&
-                      g2.h >= 420 &&
-                      g3.h >= 420 &&
-                      g1.padTop >= 72 &&
+                    splitValid(g1) &&
+                      splitValid(g2) &&
+                      splitValid(g3) &&
                       g1.cpLeft < g1.stLeft &&
                       g2.stLeft < g2.cpLeft &&
                       g3.cpLeft < g3.stLeft &&
@@ -865,6 +948,8 @@ jobs:
                   g3,
                   beatCount: beatBtns.length,
                   minBeatH,
+                  browserWinW: browserWin ? Math.round(browserWin.width) : 0,
+                  gatePaneW: gatePane ? Math.round(gatePane.width) : 0,
                   hasSlopOrOld,
                 };
               });

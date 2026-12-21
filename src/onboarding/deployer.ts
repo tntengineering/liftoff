@@ -169,6 +169,11 @@ const DIRECT_OPEN_MODEL_SHORTCUTS: Readonly<Record<string, string>> = {
   "hermes-3": "hermes3:8b",
   gemma3: "gemma3:4b",
   "llama3.2": "llama3.2:3b",
+  mistral: "mistral:7b",
+  phi4: "phi4:14b",
+  "phi-4": "phi4:14b",
+  codestral: "codestral:22b",
+  devstral: "devstral:24b",
 };
 
 function resolveAgentCliAndModel(opts: {
@@ -183,8 +188,14 @@ function resolveAgentCliAndModel(opts: {
 
   if (primaryRaw) {
     const shortcutTag = DIRECT_OPEN_MODEL_SHORTCUTS[primaryRaw];
-    if (shortcutTag || primaryRaw.startsWith("ollama:") || primaryRaw.includes(":")) {
-      const spec = resolveOpenModelSpec(shortcutTag ?? primaryRaw);
+    if (
+      shortcutTag ||
+      primaryRaw.startsWith("ollama:") ||
+      primaryRaw.includes(":") ||
+      primaryRaw.includes("/")
+    ) {
+      const rawOpenInput = shortcutTag ?? (opts.cli ?? opts.agentOrModel ?? "").trim();
+      const spec = resolveOpenModelSpec(rawOpenInput);
       return {
         cli: "ollama",
         model: spec.id,
@@ -244,39 +255,63 @@ export function selectRecommendedMachineForRam(
   if (requiredRamMb <= 1024) return undefined;
   switch (cloud) {
     case "gcp":
-      return requiredRamMb >= 16384
-        ? "e2-standard-4"
-        : requiredRamMb >= 8192
-          ? "e2-standard-2"
-          : requiredRamMb >= 4096
-            ? "e2-medium"
-            : "e2-small";
+      return requiredRamMb >= 32768
+        ? "e2-standard-8"
+        : requiredRamMb >= 16384
+          ? "e2-standard-4"
+          : requiredRamMb >= 8192
+            ? "e2-standard-2"
+            : requiredRamMb >= 4096
+              ? "e2-medium"
+              : "e2-small";
     case "aws":
-      return requiredRamMb >= 8192
-        ? "large_3_0"
-        : requiredRamMb >= 4096
-          ? "medium_3_0"
-          : "small_3_0";
+      return requiredRamMb >= 32768
+        ? "2xlarge_3_0"
+        : requiredRamMb >= 16384
+          ? "xlarge_3_0"
+          : requiredRamMb >= 8192
+            ? "large_3_0"
+            : requiredRamMb >= 4096
+              ? "medium_3_0"
+              : "small_3_0";
     case "azure":
-      return requiredRamMb >= 8192
-        ? "Standard_B2ms"
-        : requiredRamMb >= 4096
-          ? "Standard_B2s"
-          : "Standard_B1ms";
+      return requiredRamMb >= 32768
+        ? "Standard_B8ms"
+        : requiredRamMb >= 16384
+          ? "Standard_B4ms"
+          : requiredRamMb >= 8192
+            ? "Standard_B2ms"
+            : requiredRamMb >= 4096
+              ? "Standard_B2s"
+              : "Standard_B1ms";
     case "hetzner":
-      return requiredRamMb >= 16384 ? "cx42" : requiredRamMb >= 8192 ? "cx32" : "cx22";
+      return requiredRamMb >= 32768
+        ? "cx52"
+        : requiredRamMb >= 16384
+          ? "cx42"
+          : requiredRamMb >= 8192
+            ? "cx32"
+            : "cx22";
     case "digitalocean":
-      return requiredRamMb >= 8192
-        ? "s-4vcpu-8gb"
-        : requiredRamMb >= 4096
-          ? "s-2vcpu-4gb"
-          : "s-1vcpu-2gb";
+      return requiredRamMb >= 32768
+        ? "s-8vcpu-32gb"
+        : requiredRamMb >= 16384
+          ? "s-8vcpu-16gb"
+          : requiredRamMb >= 8192
+            ? "s-4vcpu-8gb"
+            : requiredRamMb >= 4096
+              ? "s-2vcpu-4gb"
+              : "s-1vcpu-2gb";
     case "linode":
-      return requiredRamMb >= 8192
-        ? "g6-standard-4"
-        : requiredRamMb >= 4096
-          ? "g6-standard-2"
-          : "g6-standard-1";
+      return requiredRamMb >= 32768
+        ? "g6-standard-8"
+        : requiredRamMb >= 16384
+          ? "g6-standard-6"
+          : requiredRamMb >= 8192
+            ? "g6-standard-4"
+            : requiredRamMb >= 4096
+              ? "g6-standard-2"
+              : "g6-standard-1";
     default:
       return undefined;
   }

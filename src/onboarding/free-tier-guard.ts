@@ -113,6 +113,7 @@ export function evaluateFreeTierFailsafe(opts: {
       "e2-medium": { ramMb: 4096, usd: 24.46 },
       "e2-standard-2": { ramMb: 8192, usd: 48.92 },
       "e2-standard-4": { ramMb: 16384, usd: 97.83 },
+      "e2-standard-8": { ramMb: 32768, usd: 195.66 },
     };
     const spec = machineSpecs[machine] ?? { ramMb: 4096, usd: 24.46 };
     configuredRamMb = spec.ramMb;
@@ -164,6 +165,8 @@ export function evaluateFreeTierFailsafe(opts: {
       Standard_B1ms: { ramMb: 2048, usd: 15.18 },
       Standard_B2s: { ramMb: 4096, usd: 30.37 },
       Standard_B2ms: { ramMb: 8192, usd: 60.74 },
+      Standard_B4ms: { ramMb: 16384, usd: 121.47 },
+      Standard_B8ms: { ramMb: 32768, usd: 242.94 },
     };
     const spec = azSpecs[vmSize] ?? { ramMb: 2048, usd: 15.18 };
     configuredRamMb = spec.ramMb;
@@ -186,6 +189,8 @@ export function evaluateFreeTierFailsafe(opts: {
       small_3_0: { ramMb: 2048, usd: 10.0 },
       medium_3_0: { ramMb: 4096, usd: 20.0 },
       large_3_0: { ramMb: 8192, usd: 40.0 },
+      xlarge_3_0: { ramMb: 16384, usd: 80.0 },
+      "2xlarge_3_0": { ramMb: 32768, usd: 160.0 },
     };
     const spec = awsSpecs[bundle] ?? { ramMb: 1024, usd: 5.0 };
     configuredRamMb = spec.ramMb;
@@ -208,8 +213,29 @@ export function evaluateFreeTierFailsafe(opts: {
     freeTierWindowNote = "$0.00/mo extra cloud compute on hardware you already run.";
   } else if (opts.cloud === "digitalocean") {
     const sz = (opts.requestedMachine ?? cfg.DO_DROPLET_SIZE ?? "s-1vcpu-1gb").trim();
-    configuredRamMb = sz.includes("8gb") ? 8192 : sz.includes("4gb") ? 4096 : sz.includes("2gb") ? 2048 : 1024;
-    estimatedMonthlyUsd = configuredRamMb >= 8192 ? 48 : configuredRamMb >= 4096 ? 24 : configuredRamMb >= 2048 ? 12 : 6;
+    configuredRamMb = sz.includes("32gb")
+      ? 32768
+      : sz.includes("16gb")
+        ? 16384
+        : sz.includes("8gb")
+          ? 8192
+          : sz.includes("4gb")
+            ? 4096
+            : sz.includes("2gb")
+              ? 2048
+              : 1024;
+    estimatedMonthlyUsd =
+      configuredRamMb >= 32768
+        ? 192
+        : configuredRamMb >= 16384
+          ? 96
+          : configuredRamMb >= 8192
+            ? 48
+            : configuredRamMb >= 4096
+              ? 24
+              : configuredRamMb >= 2048
+                ? 12
+                : 6;
     startsOnFreeInfra = false;
     tierSummary = `DigitalOcean Droplet ${sz} (${configuredRamMb} MB RAM)`;
     freeTierWindowNote = "DigitalOcean has no permanent $0/mo VM tier.";
@@ -224,8 +250,8 @@ export function evaluateFreeTierFailsafe(opts: {
     reasons.push(`Linode instance "${tp}" is a paid VM ($${estimatedMonthlyUsd.toFixed(2)}/mo).`);
   } else if (opts.cloud === "hetzner") {
     const tp = (opts.requestedMachine ?? cfg.HETZNER_SERVER_TYPE ?? "cx22").trim();
-    configuredRamMb = tp === "cx42" ? 16384 : tp === "cx32" ? 8192 : 4096;
-    estimatedMonthlyUsd = tp === "cx42" ? 18.5 : tp === "cx32" ? 8.5 : 4.5;
+    configuredRamMb = tp === "cx52" ? 32768 : tp === "cx42" ? 16384 : tp === "cx32" ? 8192 : 4096;
+    estimatedMonthlyUsd = tp === "cx52" ? 36.9 : tp === "cx42" ? 18.5 : tp === "cx32" ? 8.5 : 4.5;
     startsOnFreeInfra = false;
     tierSummary = `Hetzner Cloud ${tp} (${configuredRamMb} MB RAM)`;
     freeTierWindowNote = "Hetzner CX22 starts at ~$4.50/mo (4 GB RAM, no permanent $0/mo tier).";

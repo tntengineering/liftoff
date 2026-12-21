@@ -476,11 +476,18 @@ fn main() {
                 "hermes3" => Some("hermes3:8b"),
                 "gemma3" => Some("gemma3:4b"),
                 "llama3.2" => Some("llama3.2:3b"),
+                "mistral" => Some("mistral:7b"),
+                "phi4" | "phi-4" => Some("phi4:14b"),
+                "codestral" => Some("codestral:22b"),
+                "devstral" => Some("devstral:24b"),
                 _ => None,
             };
             let (resolved_cli, resolved_model) = if let Some(mapped) = shortcut_model {
                 ("ollama".to_string(), mapped.to_string())
-            } else if raw_target.contains(':') || (!model_flag.is_empty() && raw_target.is_empty()) {
+            } else if raw_target.contains(':')
+                || raw_target.contains('/')
+                || (!model_flag.is_empty() && raw_target.is_empty())
+            {
                 let tag = if !raw_target.is_empty() {
                     raw_target.trim_start_matches("ollama:").to_string()
                 } else {

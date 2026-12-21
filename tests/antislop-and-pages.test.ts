@@ -351,6 +351,16 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     );
     assert.ok(landingAstro.includes('value="always-on"'), "Build Your Own Schedule dropdown must include Always-on (no schedule)");
     assert.ok(landingAstro.includes('value="none" data-title="No alerts"'), "Build Your Own Alerts dropdown must include No alerts option");
+    assert.ok(
+      landingAstro.includes('value="custom-open"') && landingAstro.includes('id="cb-open-model-input"'),
+      "Build Your Own modal must let users enter any arbitrary Ollama or GGUF open-source model tag",
+    );
+    assert.ok(
+      landingAstro.includes('class="surf-iso-browser"') &&
+        landingAstro.includes('class="liftoff-ui-rail"') &&
+        landingAstro.includes('class="surf-route-tags"'),
+      "Alternating #surfaces-section splits must render isometric LiftOff UI browser mockups and scroll-reveal route sub-tags",
+    );
     assert.ok(landingAstro.includes('id="byo-open-builder-btn"'), "Centered Build Your Own CTA section must include primary #byo-open-builder-btn");
     assert.ok(landingAstro.includes('id="byo-formula-pill"'), "Centered Build Your Own CTA section must include live cycling #byo-formula-pill");
     assert.ok(landingAstro.includes('id="byo-formula-progress"'), "Try stack box must include 60fps progress sweep bar");

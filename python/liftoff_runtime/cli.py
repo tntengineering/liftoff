@@ -2088,8 +2088,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             "hermes3": "hermes3:8b",
             "gemma3": "gemma3:4b",
             "llama3.2": "llama3.2:3b",
+            "mistral": "mistral:7b",
+            "phi4": "phi4:14b",
+            "phi-4": "phi4:14b",
+            "codestral": "codestral:22b",
+            "devstral": "devstral:24b",
         }
-        if raw_agent in open_shortcuts or ":" in raw_agent or (ns.model and not raw_agent):
+        if raw_agent in open_shortcuts or ":" in raw_agent or "/" in raw_agent or (ns.model and not raw_agent):
             resolved_cli = "ollama"
             resolved_model = open_shortcuts.get(raw_agent, raw_agent.removeprefix("ollama:") if raw_agent else ns.model.strip())
         elif raw_agent == "ollama":

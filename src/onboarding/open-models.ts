@@ -133,6 +133,51 @@ export const OPEN_MODEL_CATALOG: readonly OpenModelSpec[] = [
     fitsFreeOneGbVmWithSwap: false,
     summary: "Open-weight GLM-4 9B coding, reasoning, and PR review model requiring an 8 GB+ VM.",
   },
+  {
+    id: "mistral:7b",
+    label: "Mistral (7B Q4_K_M)",
+    parameterBillions: 7.0,
+    weightsRamMb: 4400,
+    recommendedHostRamMb: 8192,
+    fitsFreeOneGbVmWithSwap: false,
+    summary: "General-purpose instruction and tool-calling open-weight model requiring an 8 GB+ VM.",
+  },
+  {
+    id: "gemma3:12b",
+    label: "Gemma 3 (12B Q4_K_M)",
+    parameterBillions: 12.0,
+    weightsRamMb: 8100,
+    recommendedHostRamMb: 16384,
+    fitsFreeOneGbVmWithSwap: false,
+    summary: "Multimodal and long-context 12B open-weight model requiring a 16 GB+ VM.",
+  },
+  {
+    id: "phi4:14b",
+    label: "Microsoft Phi-4 (14B Q4_K_M)",
+    parameterBillions: 14.0,
+    weightsRamMb: 9100,
+    recommendedHostRamMb: 16384,
+    fitsFreeOneGbVmWithSwap: false,
+    summary: "High-density STEM, code review, and reasoning open-weight model requiring a 16 GB+ VM.",
+  },
+  {
+    id: "codestral:22b",
+    label: "Mistral Codestral (22B Q4_K_M)",
+    parameterBillions: 22.0,
+    weightsRamMb: 13200,
+    recommendedHostRamMb: 16384,
+    fitsFreeOneGbVmWithSwap: false,
+    summary: "Multi-language code generation and PR review open-weight model requiring a 16 GB+ VM.",
+  },
+  {
+    id: "devstral:24b",
+    label: "Mistral Devstral (24B Q4_K_M)",
+    parameterBillions: 24.0,
+    weightsRamMb: 14400,
+    recommendedHostRamMb: 32768,
+    fitsFreeOneGbVmWithSwap: false,
+    summary: "Software engineering agent open-weight model requiring a 24-32 GB+ VM.",
+  },
 ];
 
 const OPEN_MODEL_ALIASES: Readonly<Record<string, string>> = {
@@ -152,6 +197,11 @@ const OPEN_MODEL_ALIASES: Readonly<Record<string, string>> = {
   "qwen2.5-coder": "qwen2.5-coder:7b",
   gemma3: "gemma3:4b",
   "llama3.2": "llama3.2:3b",
+  mistral: "mistral:7b",
+  phi4: "phi4:14b",
+  "phi-4": "phi4:14b",
+  codestral: "codestral:22b",
+  devstral: "devstral:24b",
 };
 
 const CLOUD_ONLY_FRONTIER_OPEN_WEIGHTS: Readonly<Record<string, { label: string; parameterBillions: number; hint: string }>> = {
@@ -214,11 +264,13 @@ export function resolveOpenModelSpec(rawModel?: string): OpenModelSpec {
     };
   }
 
-  // Estimate RAM from `<family>:<size>b` tag when user passes a custom Ollama tag (e.g. mistral:7b, phi4:14b).
-  const sizeMatch = clean.match(/:(\d+(?:\.\d+)?)b\b/);
+  // Estimate RAM from `<family>:<size>b` or HuggingFace GGUF `<org>/<model>-<size>B-GGUF` tags.
+  const sizeMatch =
+    clean.match(/:(\d+(?:\.\d+)?)b\b/) ??
+    clean.match(/(?:^|[-_/.])(\d+(?:\.\d+)?)b(?=[-_.:/]|$)/);
   const paramsB = sizeMatch ? Number.parseFloat(sizeMatch[1]!) : 7.0;
   const safeParams = Number.isFinite(paramsB) && paramsB > 0 ? paramsB : 7.0;
-  const weightsRamMb = Math.max(480, Math.round(safeParams * 680 + 150));
+  const weightsRamMb = Math.max(480, Math.round(safeParams * 640 + 150));
   const fitsFree = weightsRamMb <= 600;
   const recommendedHostRamMb = fitsFree
     ? 1024
@@ -228,7 +280,9 @@ export function resolveOpenModelSpec(rawModel?: string): OpenModelSpec {
         ? 4096
         : weightsRamMb <= 6200
           ? 8192
-          : 16384;
+          : weightsRamMb <= 13500
+            ? 16384
+            : 32768;
 
   return {
     id: clean,
