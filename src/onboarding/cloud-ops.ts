@@ -20,6 +20,24 @@ import {
 export interface GcpProjectSummary {
   projectId: string;
   name: string;
+  billingEnabled?: boolean;
+  billingAccountName?: string;
+}
+
+export interface GcpBillingAccountSummary {
+  accountId: string;
+  displayName: string;
+  open: boolean;
+}
+
+export interface GcpBillingReadinessReport {
+  projectId: string;
+  billingEnabled: boolean;
+  billingAccountId?: string;
+  accessibleBillingAccounts: GcpBillingAccountSummary[];
+  alreadyBilledProjects: string[];
+  adminSlackSnippet: string;
+  zeroBillingFallbacks: string[];
 }
 
 export interface PreflightReport {
@@ -36,6 +54,7 @@ export interface PreflightReport {
   gcloudAuthenticated: boolean;
   gcloudAccount?: string;
   gcpProjects: GcpProjectSummary[];
+  gcpBillingAccounts?: GcpBillingAccountSummary[];
 }
 
 function tryExec(cmd: string, args: string[], timeoutMs = 8_000): { ok: boolean; stdout: string; stderr: string } {
@@ -87,6 +106,7 @@ export async function runOnboardingPreflight(): Promise<PreflightReport> {
   let gcloudAuthenticated = false;
   let gcloudAccount: string | undefined;
   let gcpProjects: GcpProjectSummary[] = [];
+  let gcpBillingAccounts: GcpBillingAccountSummary[] = [];
 
   if (gcloudInstalled) {
     const acct = tryExec("gcloud", [
@@ -116,6 +136,57 @@ export async function runOnboardingPreflight(): Promise<PreflightReport> {
           // Ignore malformed gcloud output
         }
       }
+
+      const billAccts = tryExec(
+        "gcloud",
+        ["billing", "accounts", "list", "--format=json(name,displayName,open)"],
+        8_000,
+      );
+      if (billAccts.ok && billAccts.stdout) {
+        try {
+          const parsedAccts = JSON.parse(billAccts.stdout) as Array<{
+            name?: string;
+            displayName?: string;
+            open?: boolean;
+          }>;
+          gcpBillingAccounts = parsedAccts
+            .filter((a) => Boolean(a.name))
+            .map((a) => ({
+              accountId: String(a.name).replace(/^billingAccounts\//, ""),
+              displayName: a.displayName ?? String(a.name),
+              open: Boolean(a.open),
+            }));
+        } catch {
+          // Ignore malformed billing accounts JSON
+        }
+      }
+
+      // Enrich up to 8 candidate projects with billingEnabled so wizards surface ready projects first
+      for (const proj of gcpProjects.slice(0, 8)) {
+        const bInfo = tryExec(
+          "gcloud",
+          [
+            "billing",
+            "projects",
+            "describe",
+            proj.projectId,
+            "--format=json(billingEnabled,billingAccountName)",
+          ],
+          4_000,
+        );
+        if (bInfo.ok && bInfo.stdout) {
+          try {
+            const parsedInfo = JSON.parse(bInfo.stdout) as {
+              billingEnabled?: boolean;
+              billingAccountName?: string;
+            };
+            proj.billingEnabled = Boolean(parsedInfo.billingEnabled);
+            proj.billingAccountName = parsedInfo.billingAccountName;
+          } catch {
+            // Ignore billing describe parse error
+          }
+        }
+      }
     }
   }
 
@@ -133,6 +204,128 @@ export async function runOnboardingPreflight(): Promise<PreflightReport> {
     gcloudAuthenticated,
     gcloudAccount,
     gcpProjects,
+    gcpBillingAccounts,
+  };
+}
+
+/**
+ * Checks whether a target GCP project has an active billing account linked (required by Google Cloud
+ * even for `$0.00/mo` Always-Free `e2-micro` VMs), lists sibling projects that already have active
+ * billing, optionally links an open billing account when permitted, and builds a ready-to-paste
+ * Slack snippet for the org's Billing Admin when the user lacks `roles/billing.user`.
+ */
+export function inspectGcpBillingReadiness(opts: {
+  projectId: string;
+  autoLink?: boolean;
+  execOverride?: (cmd: string, args: string[]) => { ok: boolean; stdout: string; stderr: string };
+}): GcpBillingReadinessReport {
+  const run = opts.execOverride ?? ((cmd: string, args: string[]) => tryExec(cmd, args, 8_000));
+  const projectId = opts.projectId.trim();
+
+  let billingEnabled = false;
+  let billingAccountId: string | undefined;
+
+  const desc = run("gcloud", [
+    "billing",
+    "projects",
+    "describe",
+    projectId,
+    "--format=json(billingEnabled,billingAccountName)",
+  ]);
+  if (desc.ok && desc.stdout) {
+    try {
+      const parsed = JSON.parse(desc.stdout) as {
+        billingEnabled?: boolean;
+        billingAccountName?: string;
+      };
+      billingEnabled = Boolean(parsed.billingEnabled);
+      if (parsed.billingAccountName) {
+        billingAccountId = parsed.billingAccountName.replace(/^billingAccounts\//, "");
+      }
+    } catch {
+      // Ignore parse error
+    }
+  }
+
+  const accessibleBillingAccounts: GcpBillingAccountSummary[] = [];
+  const accts = run("gcloud", [
+    "billing",
+    "accounts",
+    "list",
+    "--format=json(name,displayName,open)",
+  ]);
+  if (accts.ok && accts.stdout) {
+    try {
+      const list = JSON.parse(accts.stdout) as Array<{
+        name?: string;
+        displayName?: string;
+        open?: boolean;
+      }>;
+      for (const a of list) {
+        if (!a.name) continue;
+        accessibleBillingAccounts.push({
+          accountId: a.name.replace(/^billingAccounts\//, ""),
+          displayName: a.displayName ?? a.name,
+          open: Boolean(a.open),
+        });
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  const openAcct = accessibleBillingAccounts.find((a) => a.open);
+  if (!billingEnabled && opts.autoLink && openAcct) {
+    const linkRes = run("gcloud", [
+      "billing",
+      "projects",
+      "link",
+      projectId,
+      `--billing-account=${openAcct.accountId}`,
+    ]);
+    if (linkRes.ok) {
+      billingEnabled = true;
+      billingAccountId = openAcct.accountId;
+    }
+  }
+
+  const alreadyBilledProjects: string[] = [];
+  const projs = run("gcloud", ["projects", "list", "--format=value(projectId)", "--limit=15"]);
+  if (projs.ok && projs.stdout) {
+    for (const candidate of projs.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 8)) {
+      if (candidate === projectId) continue;
+      const pDesc = run("gcloud", [
+        "billing",
+        "projects",
+        "describe",
+        candidate,
+        "--format=value(billingEnabled)",
+      ]);
+      if (pDesc.ok && /^true$/i.test(pDesc.stdout.trim())) {
+        alreadyBilledProjects.push(candidate);
+      }
+    }
+  }
+
+  const suggestedAcct = openAcct?.accountId ?? "<ORG_BILLING_ACCOUNT_ID>";
+  const adminSlackSnippet =
+    `Hi! Could a GCP Billing Admin link our billing account to project \`${projectId}\` (needed even for Google's $0/mo free e2-micro VM)? One-liner:\n` +
+    `\`gcloud billing projects link ${projectId} --billing-account=${suggestedAcct}\``;
+
+  return {
+    projectId,
+    billingEnabled,
+    billingAccountId,
+    accessibleBillingAccounts,
+    alreadyBilledProjects,
+    adminSlackSnippet,
+    zeroBillingFallbacks: [
+      ...(alreadyBilledProjects.length > 0
+        ? [`Deploy into an existing billed project right now: npx @tntgrowth/liftoff deploy -c gcp --project ${alreadyBilledProjects[0]}`]
+        : []),
+      "Co-host on an existing team VM for $0 extra: npx @tntgrowth/liftoff agents add \"My Agent\" --share-host",
+      "Deploy to Cloudflare or Docker without GCP Billing Admin: npx @tntgrowth/liftoff deploy -c cloudflare",
+    ],
   };
 }
 

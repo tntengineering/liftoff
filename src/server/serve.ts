@@ -109,6 +109,7 @@ import {
 import { replicateArtifactToCloudAgent } from "../onboarding/artifact-replicator.ts";
 import { importLocalAgentFolder } from "../onboarding/importer.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
+import { loadOrgGuardrailLedger } from "../security/team-guardrails.ts";
 import { loadUnlockedVaultSecrets } from "../security/vault.ts";
 import {
   appendInboundWebhookEvent,
@@ -3270,11 +3271,28 @@ export async function startUiServer(opts: {
         return;
       }
 
+      if (req.method === "GET" && pathname === "/api/org-guardrails") {
+        const dbTarget = fs.existsSync(localAgentDbPath)
+          ? localAgentDbPath
+          : fs.existsSync(serveDbPath)
+            ? serveDbPath
+            : undefined;
+        const ledger = loadOrgGuardrailLedger(config.repoDir, { dbPathOverride: dbTarget });
+        sendJson(res, 200, ledger, corsOrigin);
+        return;
+      }
+
       if (req.method === "GET" && pathname === "/agents") {
         const fleet = listFleetAgents({ cwd: config.repoDir, includeCwd: true });
         const teamSpec = loadTeamSpec(config.repoDir);
         const peers = loadPeersConfig(config.repoDir).peers;
         const continuationCheckpoint = await loadContinuationCheckpoint({ storage });
+        const dbTarget = fs.existsSync(localAgentDbPath)
+          ? localAgentDbPath
+          : fs.existsSync(serveDbPath)
+            ? serveDbPath
+            : undefined;
+        const guardrailLedger = loadOrgGuardrailLedger(config.repoDir, { dbPathOverride: dbTarget });
         sendHtml(
           res,
           200,
@@ -3293,6 +3311,7 @@ export async function startUiServer(opts: {
             fallbackChainLabels: config.fallbackTargets.map((t) => formatAccountTarget(t)),
             quotaPolicy: config.quotaPolicy,
             continuationCheckpoint,
+            guardrailLedger,
             flashMessage,
           }),
         );

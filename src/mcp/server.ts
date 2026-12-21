@@ -140,6 +140,12 @@ import {
   wrapWorkspaceStdioMcpServers,
 } from "../security/connector-guard.ts";
 import {
+  enrollTeamGuardrails,
+  loadOrgGuardrailLedger,
+  type OrgGuardrailRole,
+  prepareIsolatedSandboxSession,
+} from "../security/team-guardrails.ts";
+import {
   assertWorkspacePathConfined,
   inspectCommandSafety,
 } from "../security/defense-layers.ts";
@@ -1661,6 +1667,9 @@ export const LIFTOFF_MCP_TOOLS = [
               "wrap_mcp",
               "policy",
               "reset_breaker",
+              "enroll",
+              "isolate",
+              "ledger",
             ],
             description: "Safety firewall action (default 'check').",
           },
@@ -1712,6 +1721,15 @@ export const LIFTOFF_MCP_TOOLS = [
           max_daily_spend_usd: {
             type: "number",
             description: "Optional policy override for max unapproved daily spend USD.",
+          },
+          guardrail_role: {
+            type: "string",
+            enum: ["marketer", "analyst", "operator", "builder"],
+            description: "Role profile when action='enroll'.",
+          },
+          actor_email: {
+            type: "string",
+            description: "Teammate email address for action='enroll' or 'isolate'.",
           },
         },
       },
@@ -4620,6 +4638,46 @@ export async function executeLiftoffMcpTool(
             ? saveConnectorGuardPolicy(repoDir, updates)
             : loadConnectorGuardPolicy(repoDir);
         return mcpTextResult(policy);
+      }
+
+      if (action === "ledger") {
+        return mcpTextResult(loadOrgGuardrailLedger(repoDir, { homeDir: ctx?.homeDir }));
+      }
+
+      if (action === "enroll") {
+        if (isRemoteHttp) {
+          return mcpTextResult(
+            "liftoff_db_guard 'enroll' writes workspace hooks/policy and must be run from a local AI harness or CLI.",
+            true,
+          );
+        }
+        const rawRole = typeof args.guardrail_role === "string" ? args.guardrail_role : "marketer";
+        const role: OrgGuardrailRole =
+          rawRole === "analyst" || rawRole === "operator" || rawRole === "builder"
+            ? rawRole
+            : "marketer";
+        const enrolled = enrollTeamGuardrails({
+          repoDir,
+          role,
+          actorEmail: typeof args.actor_email === "string" ? args.actor_email : undefined,
+          homeDir: ctx?.homeDir,
+        });
+        return mcpTextResult({ status: "enrolled", ...enrolled });
+      }
+
+      if (action === "isolate") {
+        if (isRemoteHttp) {
+          return mcpTextResult(
+            "liftoff_db_guard 'isolate' creates a local sandbox worktree and must be run locally.",
+            true,
+          );
+        }
+        return mcpTextResult(
+          prepareIsolatedSandboxSession({
+            repoDir,
+            actorEmail: typeof args.actor_email === "string" ? args.actor_email : undefined,
+          }),
+        );
       }
 
       if (action === "reset_breaker") {

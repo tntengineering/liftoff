@@ -8,7 +8,7 @@
 <h1 align="center">LiftOff <code>v0.9-beta</code></h1>
 
 <p align="center">
-  <strong>Public Beta (<code>@tntgrowth/liftoff@0.9.0-beta.1</code>) · MIT License · <a href="SECURITY.md">Security Policy</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://tntgrowth.com/book-a-call">Done-For-You Rollout</a></strong>
+  <strong>Public Beta (<code>@tntgrowth/liftoff@0.9.0-beta.4</code>) · MIT License · <a href="SECURITY.md">Security Policy</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://tntgrowth.com/book-a-call">Done-For-You Rollout</a></strong>
 </p>
 
 <p align="center">
@@ -44,6 +44,7 @@
 
 ### Core Capabilities
 
+- [**Unified Claude & OpenAI Codex Plugins + Managed Team Guardrails (`liftoff plugin` & `liftoff guard enroll`)**](https://tntengineering.github.io/liftoff/coding-agents-and-ides/): Install LiftOff's 14-skill + auto-wired MCP plugin across **Claude Code / Desktop / Cowork** (`.claude-plugin/marketplace.json`) and **OpenAI Codex Desktop / ChatGPT Workspace** (`.agents/plugins/marketplace.json` + `agent-plugins.org` `plugin.json`) via `liftoff plugin install`, export credential-free remote `/mcp` connector plugins for teammates (`liftoff plugin export --url https://<desk>`), and enroll marketers, analysts, and operators into real-time `PreToolUse` blast-radius hooks + isolated draft worktrees + automatic SHA-256 protected deliverable saves (`liftoff guard enroll --role marketer`) visible in `/agents`.
 - [**Web AI `/mcp`, Custom GPT Actions & Scoped OAuth Proxy**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Deploy onto any supported `$0/mo` cloud host (`liftoff deploy -c <cloud> --enable-mcp-http`), then paste `https://<your-cloud-host>/mcp` into **`claude.ai` Connectors, ChatGPT Web, xAI Grok (`grok.com/connectors`), Meta Muse (`Settings -> Connectors`), Cognition Devin, Gemini, or OpenBot** or `https://<your-cloud-host>/openapi.json` into **Custom GPT Actions / Microsoft Copilot Studio**. Includes **OAuth 2.1 Dynamic Client Registration** and a **Scoped MCP Proxy (`liftoff-mcp-proxy`)** so cloud agents share remote SaaS, CRM, and design MCPs 24/7 without exposing raw tokens to the LLM.
 - [**Two-Plane Hybrid Team Brain & Guided Git Migration (`liftoff brain migrate`)**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Scan any Markdown company-brain repository (`liftoff brain migrate ./my-brain [--apply]`) to keep slow-changing playbooks, policies, and skills in GitHub (`canon_chunks` FTS5) while moving high-churn `clients/`, `projects/`, and verdicts into shared SQLite/Postgres (`[CANON | LIVE | INFERENCE]` `atomic_facts` with per-client email ACLs) plus optional 2-model consensus verification before high-stakes writes.
 - [**Zero-GitHub Onboarding & Starter Recipes**](#zero-github-quickstart): Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** in plain English, pick from 11 ready-made **Starter Recipes** (marketing, revenue, support, engineering, and no-API web portals) with a safe read-only **Practice Preview Card** (`liftoff recipes` / `liftoff preview`), push org-wide across your Claude Team, or open the optional local Setup Studio (`npm run setup`) with no coding or `git` required.

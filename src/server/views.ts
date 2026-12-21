@@ -1,3 +1,4 @@
+import type { OrgGuardrailLedgerSummary } from "../security/team-guardrails.ts";
 import type { ContinuationCheckpoint } from "../agent/continuation.ts";
 import type { PeerAgentSpec } from "../agent/peer-mesh.ts";
 import { escapeHtml, renderPriorityBadge } from "../agent/report.ts";
@@ -1075,6 +1076,7 @@ export function renderAgentsAndCostPage(opts: {
   fallbackChainLabels?: string[];
   quotaPolicy?: QuotaExhaustionPolicy;
   continuationCheckpoint?: ContinuationCheckpoint | null;
+  guardrailLedger?: OrgGuardrailLedgerSummary;
   flashMessage?: string;
 }): string {
   const {
@@ -1089,6 +1091,7 @@ export function renderAgentsAndCostPage(opts: {
     fallbackChainLabels = [],
     quotaPolicy = "automatic",
     continuationCheckpoint = null,
+    guardrailLedger,
     flashMessage,
   } = opts;
 
@@ -1391,6 +1394,62 @@ export function renderAgentsAndCostPage(opts: {
       }
     </section>`;
 
+  const guardrailLedgerHtml = guardrailLedger
+    ? `<section class="panel" id="team-guardrails-ledger">
+        <h2 style="margin:0 0 6px;font-size:17px;">Managed Team Guardrails &amp; Protected Saves (Claude Code &amp; Codex)</h2>
+        <p style="margin:0 0 12px;font-size:13px;color:#475569;">Enforces real-time <code>PreToolUse</code> blast-radius rules across non-technical seats (<code>marketer</code>, <code>analyst</code>, <code>operator</code>) and saves SHA-256 verified session deliverables off laptops via <code>liftoff guard enroll</code>.</p>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;margin-bottom:12px;">
+          <span><strong>Enrolled Seats:</strong> ${guardrailLedger.totals.enrolledSeats}</span>
+          <span><strong>Blocked Risky Calls:</strong> ${guardrailLedger.totals.blockedCount}</span>
+          <span><strong>Staged in /actions:</strong> ${guardrailLedger.totals.stagedApprovalsCount}</span>
+          <span><strong>Protected Saves:</strong> ${guardrailLedger.totals.protectedSavesCount}</span>
+        </div>
+        ${
+          guardrailLedger.seats.length > 0
+            ? `<table>
+                <thead>
+                  <tr>
+                    <th>Teammate</th>
+                    <th>Role Profile</th>
+                    <th>Draft Branch / Sandbox</th>
+                    <th>Last Active</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${guardrailLedger.seats
+                    .slice(0, 12)
+                    .map(
+                      (seat) => `<tr>
+                        <td><code>${escapeHtml(seat.actorEmail)}</code></td>
+                        <td><strong>${escapeHtml(seat.role)}</strong></td>
+                        <td><code>${escapeHtml(seat.draftBranch ?? seat.sandboxDir ?? "workspace")}</code></td>
+                        <td>${escapeHtml(seat.lastActiveAt)}</td>
+                      </tr>`,
+                    )
+                    .join("")}
+                </tbody>
+              </table>`
+            : `<p style="margin:0;font-size:13px;color:#64748b;">No seats enrolled yet. Run <code>npx @tntgrowth/liftoff guard enroll --role marketer --user teammate@company.com</code> to enable real-time laptop &amp; cloud guardrails.</p>`
+        }
+        ${
+          guardrailLedger.protectedSaves.length > 0
+            ? `<div style="margin-top:12px;font-size:13px;">
+                <strong>Recent Protected Session Saves:</strong>
+                <ul style="margin:6px 0 0;padding-left:18px;">
+                  ${guardrailLedger.protectedSaves
+                    .slice(0, 6)
+                    .map(
+                      (sv) =>
+                        `<li><code>${escapeHtml(sv.sessionId)}</code> by <code>${escapeHtml(sv.actorEmail)}</code> (${sv.files.length} file(s), sha256:<code>${escapeHtml(sv.contentDigest.slice(0, 12))}</code>${sv.draftBranch ? `, branch <code>${escapeHtml(sv.draftBranch)}</code>` : ""})</li>`,
+                    )
+                    .join("")}
+                </ul>
+              </div>`
+            : ""
+        }
+      </section>`
+    : "";
+
   return pageShell({
     title: "Agents & Cost",
     agentName,
@@ -1448,6 +1507,8 @@ export function renderAgentsAndCostPage(opts: {
       ${addAgentFormHtml}
 
       ${failoverPanelHtml}
+
+      ${guardrailLedgerHtml}
 
       <section class="panel">
         <h2 style="margin:0 0 6px;font-size:17px;">Infrastructure Cost Breakdown</h2>

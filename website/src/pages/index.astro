@@ -7981,6 +7981,17 @@ https://&lt;your-cloud-host&gt;/mcp
                       type="button"
                       class="cli-tab"
                       role="tab"
+                      id="install-tab-plugin"
+                      aria-selected="false"
+                      aria-controls="install-code"
+                      data-cmd="npx --yes @tntgrowth/liftoff plugin install"
+                    >
+                      Plugin
+                    </button>
+                    <button
+                      type="button"
+                      class="cli-tab"
+                      role="tab"
                       id="install-tab-uvx"
                       aria-selected="false"
                       aria-controls="install-code"
@@ -10675,6 +10686,17 @@ https://&lt;your-cloud-host&gt;/mcp
                   type="button"
                   class="tab-btn"
                   role="tab"
+                  id="sec-tab-teamguard"
+                  aria-selected="false"
+                  aria-controls="sec-cmd-code"
+                  data-cmd="liftoff guard enroll --role marketer --user cate@company.com"
+                >
+                  Team Guardrails
+                </button>
+                <button
+                  type="button"
+                  class="tab-btn"
+                  role="tab"
                   id="sec-tab-lockdown"
                   aria-selected="false"
                   aria-controls="sec-cmd-code"
@@ -10753,6 +10775,18 @@ https://&lt;your-cloud-host&gt;/mcp
             >
               <span class="readiness-tab-title">RAM &amp; OAuth Vault</span>
               <span class="readiness-tab-sub">/run tmpfs + 127.0.0.1 proxy</span>
+            </button>
+            <button
+              type="button"
+              class="readiness-tab"
+              role="tab"
+              aria-selected="false"
+              data-rd-title="Guardrailed Claude Code and Codex environments for marketers, analysts, and operators"
+              data-rd-body="Install the unified Claude and OpenAI Codex plugin (liftoff plugin install) and enroll roles with liftoff guard enroll --role marketer. Real-time PreToolUse hooks block rm -rf, .env reads, and force-pushes, stage ad or CRM writes in /actions for manager approval, and auto-save SHA-256 verified session deliverables off laptops into /agents."
+              data-rd-prompt="Install the LiftOff plugin for Claude and Codex, enroll this workspace under the marketer guardrail profile, and show the /agents seat ledger."
+            >
+              <span class="readiness-tab-title">Plugins &amp; Team Guardrails</span>
+              <span class="readiness-tab-sub">PreToolUse hooks + protected saves</span>
             </button>
           </div>
 

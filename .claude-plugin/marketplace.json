@@ -32,6 +32,7 @@
         "./plugins/cloud-agent/skills/agents",
         "./plugins/cloud-agent/skills/connect",
         "./plugins/cloud-agent/skills/connector-safety",
+        "./plugins/cloud-agent/skills/guardrails",
         "./plugins/cloud-agent/skills/cost",
         "./plugins/cloud-agent/skills/handoff",
         "./plugins/cloud-agent/skills/learn",

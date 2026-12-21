@@ -1,0 +1,26 @@
+{
+  "description": "LiftOff Managed Team Guardrails: real-time PreToolUse safety firewall and session-end protected deliverable snapshot when an org role profile is enrolled.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/run-hook.mjs\" pretool"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/run-hook.mjs\" stop"
+          }
+        ]
+      }
+    ]
+  }
+}

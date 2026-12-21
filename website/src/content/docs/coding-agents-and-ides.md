@@ -19,6 +19,27 @@ LiftOff works across consumer Web AI apps (`claude.ai`, ChatGPT, Grok, Meta Muse
 | **Prime Agent (`prime`)** | `AGENT_CLI="prime"` (`prime agent run ...`) | Streamable HTTP `https://<vm>/mcp` & OpenAPI `/openapi.json` | Persistent Python RLM + SQLite `agent.db` |
 | **Qwen Code / QM (`qwen` / `qm`)** | `AGENT_CLI="qwen"` (or `qm` alias, `qwen -p ...`) | `~/.qwen/settings.json` (`liftoff install-mcp`) + `https://<vm>/mcp` | `AGENTS.md` + Ollama/vLLM weights |
 
+## Unified Claude & OpenAI Codex / ChatGPT Plugin (`liftoff plugin`)
+
+LiftOff ships a dual-manifest plugin bundle (`plugins/cloud-agent/`) compatible with **Anthropic Claude Code / Desktop / Cowork** (`.claude-plugin/marketplace.json`) and **OpenAI Codex Desktop / ChatGPT Workspace** (`agent-plugins.org` v1.0.0 `plugin.json` + `.agents/plugins/marketplace.json`), with `.mcp.json` auto-wired out of the box:
+
+```bash
+# Install LiftOff's unified plugin + 14 skills + MCP into local Claude & OpenAI Codex:
+npx --yes @tntgrowth/liftoff plugin install
+
+# Verify version parity, frontmatter & SHA-256 content digest across both catalogs:
+npx --yes @tntgrowth/liftoff plugin verify
+
+# Export a credential-free remote /mcp connector plugin for teammates (Claude + Codex + ChatGPT):
+npx --yes @tntgrowth/liftoff plugin export \
+  --url https://retention.yourteam.com \
+  --name retention-desk \
+  --out ./release/retention-desk-plugin
+
+# Enroll marketers, analysts, or operators into Managed Team Guardrails (PreToolUse + Stop auto-save):
+npx --yes @tntgrowth/liftoff guard enroll --role marketer --user cate@company.com
+```
+
 ## 1-Command Local MCP Registration
 
 Running `liftoff install-mcp` registers the local `liftoff` stdio MCP server across Claude Desktop, Claude Code, Codex, and Gemini CLI, and automatically wires `~/.copilot/mcp-config.json`, `~/.gemini/antigravity/mcp_config.json`, `~/.kiro/settings/mcp.json`, `~/.factory/mcp.json`, and `~/.qwen/settings.json` whenever those tools are present on your machine:

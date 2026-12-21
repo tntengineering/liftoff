@@ -21,6 +21,8 @@ liftoff sandbox policy --write            # Generates zero-trust agent/openshell
 liftoff db-guard check                    # Audits DB superusers, Stripe sk_live_* keys, SQL cursors & unwrapped stdio MCPs
 liftoff db-guard sql-role -e postgres     # Generates least-privilege SELECT-only liftoff_reader DDL (10s statement_timeout)
 liftoff db-guard wrap-mcp                 # Wraps .mcp.json stdio servers behind destructive/bulk/spend JSON-RPC firewall
+liftoff guard enroll --role marketer      # Enrolls real-time PreToolUse + Stop protected-save hooks for Claude Code & Codex seats
+liftoff guard ledger                      # Inspects enrolled team seats, blocked risky calls & SHA-256 session saves
 liftoff vault migrate --shred             # Encrypts & shreds plaintext .env / .secrets.env into AES-256-GCM vault
 liftoff vault sync                        # Auto-detects active cloud (or pass -c cloudflare|aws|gcp|azure|do|linode|hetzner|fly|ssh|docker|render|railway)
 liftoff verify-live                       # Live self-probe across SQLite WAL, /mcp 401, CSRF 403 & SSRF blocks

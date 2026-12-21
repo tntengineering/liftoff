@@ -195,6 +195,14 @@ import {
   wrapWorkspaceStdioMcpServers,
 } from "./security/connector-guard.ts";
 import {
+  enrollTeamGuardrails,
+  evaluatePreToolUseHook,
+  loadOrgGuardrailLedger,
+  type OrgGuardrailRole,
+  prepareIsolatedSandboxSession,
+  runSessionStopProtectedSave,
+} from "./security/team-guardrails.ts";
+import {
   formatLiveVerificationText,
   runLiveVerification,
 } from "./onboarding/verify-live.ts";
@@ -2003,12 +2011,43 @@ async function handleDbGuardCli(rawArgs: string[]): Promise<void> {
     return;
   }
 
+  if (sub === "hook-pretool") {
+    let rawStdin = "";
+    try {
+      rawStdin = fs.readFileSync(0, "utf8");
+    } catch {
+      rawStdin = "";
+    }
+    const parsedInput = rawStdin.trim() ? (JSON.parse(rawStdin) as Record<string, unknown>) : {};
+    const evaluated = evaluatePreToolUseHook(parsedInput, { repoDir });
+    if (evaluated.enforced) {
+      console.log(JSON.stringify(evaluated.claudeHookOutput));
+    }
+    return;
+  }
+
+  if (sub === "hook-stop") {
+    let rawStdin = "";
+    try {
+      rawStdin = fs.readFileSync(0, "utf8");
+    } catch {
+      rawStdin = "";
+    }
+    const parsedInput = rawStdin.trim() ? (JSON.parse(rawStdin) as Record<string, unknown>) : {};
+    runSessionStopProtectedSave(parsedInput, { repoDir });
+    return;
+  }
+
   const { values, positionals } = parseArgs({
     args: rawArgs,
     allowPositionals: true,
     options: {
       engine: { type: "string", short: "e" },
       role: { type: "string" },
+      user: { type: "string" },
+      harness: { type: "string" },
+      global: { type: "boolean", default: false },
+      "no-isolate": { type: "boolean", default: false },
       database: { type: "string", short: "d" },
       schema: { type: "string" },
       query: { type: "string", short: "q" },
@@ -2143,8 +2182,73 @@ async function handleDbGuardCli(rawArgs: string[]): Promise<void> {
     return;
   }
 
+  if (sub === "enroll") {
+    const rawRole = (values.role ?? positionals[2] ?? "marketer").trim().toLowerCase();
+    const validRoles = new Set<OrgGuardrailRole>(["marketer", "analyst", "operator", "builder"]);
+    if (!validRoles.has(rawRole as OrgGuardrailRole)) {
+      throw new Error(`Invalid guardrail role "${rawRole}". Expected marketer, analyst, operator, or builder.`);
+    }
+    const rawHarness = (values.harness ?? "both").trim().toLowerCase();
+    const harness: "claude" | "codex" | "both" =
+      rawHarness === "claude" || rawHarness === "codex" ? rawHarness : "both";
+    const enrolled = enrollTeamGuardrails({
+      repoDir,
+      role: rawRole as OrgGuardrailRole,
+      actorEmail: values.user,
+      harness,
+      globalScope: Boolean(values.global),
+      isolateSandbox: !values["no-isolate"],
+    });
+    if (values.json) {
+      console.log(JSON.stringify(enrolled, null, 2));
+    } else {
+      console.log(
+        `[OK] Enrolled Managed Team Guardrails (role=${enrolled.policy.role}, user=${enrolled.policy.actorEmail}):`,
+      );
+      console.log(`  - Policy file:     ${enrolled.policyPath}`);
+      console.log(`  - Claude hooks:    ${enrolled.claudeSettingsPath}`);
+      if (enrolled.isolatedSandbox) {
+        console.log(
+          `  - Isolated work:   ${enrolled.isolatedSandbox.sandboxDir}${enrolled.isolatedSandbox.draftBranch ? ` (branch ${enrolled.isolatedSandbox.draftBranch})` : ""}`,
+        );
+      }
+    }
+    return;
+  }
+
+  if (sub === "isolate") {
+    const sandbox = prepareIsolatedSandboxSession({
+      repoDir,
+      actorEmail: values.user,
+    });
+    console.log(JSON.stringify(sandbox, null, 2));
+    return;
+  }
+
+  if (sub === "ledger" || sub === "seats" || sub === "activity") {
+    const ledger = loadOrgGuardrailLedger(repoDir);
+    if (values.json) {
+      console.log(JSON.stringify(ledger, null, 2));
+    } else {
+      console.log(
+        `Team Guardrails Ledger: ${ledger.totals.enrolledSeats} seat(s) · ${ledger.totals.blockedCount} blocked · ${ledger.totals.stagedApprovalsCount} staged · ${ledger.totals.protectedSavesCount} protected save(s)`,
+      );
+      for (const seat of ledger.seats.slice(0, 15)) {
+        console.log(
+          `  - Seat: ${seat.actorEmail} [${seat.role}] lastActive=${seat.lastActiveAt}${seat.draftBranch ? ` branch=${seat.draftBranch}` : ""}`,
+        );
+      }
+      for (const ev of ledger.recentEvents.slice(0, 10)) {
+        console.log(
+          `  - [${ev.decision.toUpperCase()}] ${ev.actorEmail} (${ev.role}) ${ev.toolName}: ${ev.reason}`,
+        );
+      }
+    }
+    return;
+  }
+
   throw new Error(
-    `Unknown db-guard subcommand "${sub}". Expected check, sql-role, explain, wrap-mcp, inspect-call, policy, or reset-breaker.`,
+    `Unknown db-guard subcommand "${sub}". Expected check, enroll, isolate, ledger, sql-role, explain, wrap-mcp, inspect-call, policy, or reset-breaker.`,
   );
 }
 
@@ -2576,7 +2680,7 @@ async function handlePluginCli(argv: string[]): Promise<void> {
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
-    let ver = "0.9.0-beta.3";
+    let ver = "0.9.0-beta.4";
     try {
       const pkgFile = new URL("../package.json", import.meta.url);
       const parsedPkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as { version?: string };

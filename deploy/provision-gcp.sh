@@ -120,6 +120,31 @@ run_cmd() {
 
 echo "==> Provisioning '${AGENT_SLUG}' in GCP project '${PROJECT_ID}' (${REGION}) [UI_ENABLED=${UI_ENABLED}]"
 
+# 0. Preflight GCP Billing Account Link Check (Google requires billing linked even for $0/mo Always-Free e2-micro)
+if [[ "${DRY_RUN}" != "true" ]]; then
+  BILLING_ACTIVE="$(gcloud billing projects describe "${PROJECT_ID}" --format='value(billingEnabled)' 2>/dev/null || true)"
+  if [[ "${BILLING_ACTIVE}" != "True" && "${BILLING_ACTIVE}" != "true" ]]; then
+    OPEN_BILLING_ACCT="$(gcloud billing accounts list --filter='open=true' --format='value(name)' --limit=1 2>/dev/null | sed 's|^billingAccounts/||' || true)"
+    if [[ -n "${OPEN_BILLING_ACCT}" ]]; then
+      echo "==> Linking open GCP billing account '${OPEN_BILLING_ACCT}' to '${PROJECT_ID}'..."
+      gcloud billing projects link "${PROJECT_ID}" --billing-account="${OPEN_BILLING_ACCT}" || true
+      BILLING_ACTIVE="$(gcloud billing projects describe "${PROJECT_ID}" --format='value(billingEnabled)' 2>/dev/null || true)"
+    fi
+    if [[ "${BILLING_ACTIVE}" != "True" && "${BILLING_ACTIVE}" != "true" ]]; then
+      echo "ERROR: GCP project '${PROJECT_ID}' does not have an active Billing Account linked yet." >&2
+      echo "Google Cloud requires a linked billing account even for the \$0.00/mo Always-Free e2-micro VM." >&2
+      echo "" >&2
+      echo "  Option 1 - Send this 1-liner to a GCP Billing Admin in Slack:" >&2
+      echo "    gcloud billing projects link ${PROJECT_ID} --billing-account=${OPEN_BILLING_ACCT:-<ORG_BILLING_ACCOUNT_ID>}" >&2
+      echo "  Option 2 - Check which existing org projects already have billing active:" >&2
+      echo "    npx @tntgrowth/liftoff preflight" >&2
+      echo "  Option 3 - Co-host on an existing team VM (\$0 extra) or deploy to Cloudflare:" >&2
+      echo "    npx @tntgrowth/liftoff deploy -c cloudflare" >&2
+      exit 1
+    fi
+  fi
+fi
+
 # 1. Enable APIs
 APIS=(
   compute.googleapis.com

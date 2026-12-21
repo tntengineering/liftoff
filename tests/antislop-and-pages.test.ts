@@ -272,6 +272,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="hero-prompt-code"'));
     assert.ok(landingAstro.includes('id="copy-prompt-btn"'));
     assert.ok(landingAstro.includes('id="install-tab-npx"'));
+    assert.ok(landingAstro.includes('id="install-tab-plugin"'));
     assert.ok(landingAstro.includes('id="install-tab-uvx"'));
     assert.ok(landingAstro.includes('id="install-tab-go"'));
     assert.ok(landingAstro.includes('id="install-tab-cargo"'));
