@@ -2467,7 +2467,7 @@ async function runInteractiveCliLauncher(): Promise<void> {
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
-    let ver = "0.9.0-beta.1";
+    let ver = "0.9.0-beta.2";
     try {
       const pkgFile = new URL("../package.json", import.meta.url);
       const parsedPkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as { version?: string };
