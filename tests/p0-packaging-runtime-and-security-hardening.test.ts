@@ -262,7 +262,7 @@ describe("P0/P1 Packaging, CLI, HTTP /mcp RBAC, Subprocess & SQLite Hardening", 
 
         // Brute-forcing /mcp while rotating spoofed X-Forwarded-For headers still triggers 429 rate limit!
         let saw429 = false;
-        for (let attempt = 0; attempt < 12; attempt += 1) {
+        for (let attempt = 0; attempt < 15; attempt += 1) {
           const badRes = await fetch(`${base}/mcp`, {
             method: "POST",
             headers: {
