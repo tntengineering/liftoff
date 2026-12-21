@@ -1,13 +1,46 @@
 {
   "name": "liftoff",
   "owner": {
-    "name": "TNT Growth"
+    "name": "TNT Growth",
+    "url": "https://github.com/tntengineering"
+  },
+  "metadata": {
+    "description": "LiftOff: Run Claude, OpenAI Codex, Gemini, and open-weight agents 24/7 in the cloud on your existing subscription with persistent SQLite memory, zero-.env encrypted secret vaults, connector guards, and a shared multiplayer team app.",
+    "version": "0.9.0",
+    "repository": "https://github.com/tntengineering/liftoff"
   },
   "plugins": [
     {
       "name": "cloud-agent",
       "source": "./plugins/cloud-agent",
-      "description": "LiftOff — Run Claude, Codex, and Gemini agents 24/7 in the cloud on your existing subscription with persistent SQLite memory, zero-code connectors, and a shared multiplayer team app."
+      "strict": false,
+      "version": "0.9.0",
+      "description": "Guided plain-English skills and MCP tools to launch, migrate, schedule, guard, and share 24/7 cloud agents on your existing Claude, Codex, or Gemini subscription.",
+      "keywords": [
+        "liftoff",
+        "tnt-growth",
+        "cloud-agent",
+        "claude-code",
+        "codex",
+        "mcp",
+        "autonomous-agents",
+        "sqlite"
+      ],
+      "skills": [
+        "./plugins/cloud-agent/skills/launch",
+        "./plugins/cloud-agent/skills/migrate-repo",
+        "./plugins/cloud-agent/skills/agents",
+        "./plugins/cloud-agent/skills/connect",
+        "./plugins/cloud-agent/skills/connector-safety",
+        "./plugins/cloud-agent/skills/cost",
+        "./plugins/cloud-agent/skills/handoff",
+        "./plugins/cloud-agent/skills/learn",
+        "./plugins/cloud-agent/skills/run-now",
+        "./plugins/cloud-agent/skills/secrets",
+        "./plugins/cloud-agent/skills/share",
+        "./plugins/cloud-agent/skills/status",
+        "./plugins/cloud-agent/skills/switch-account"
+      ]
     }
   ]
 }

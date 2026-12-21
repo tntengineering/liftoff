@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "liftoff": {
+      "command": "npx",
+      "args": [
+        "--yes",
+        "@tntgrowth/liftoff@latest",
+        "mcp"
+      ]
+    }
+  }
+}

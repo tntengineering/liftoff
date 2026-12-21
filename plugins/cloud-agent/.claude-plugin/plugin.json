@@ -1,5 +1,17 @@
 {
   "name": "cloud-agent",
-  "version": "1.1.0",
-  "description": "Guided plain-English wizard to create or move any Claude, Codex, or Gemini agent to run automatically in the cloud on a schedule (even when your laptop is closed), with subscription-only billing and an optional team dashboard."
+  "version": "0.9.0",
+  "description": "Guided plain-English skills and auto-wired MCP tools to launch, migrate, schedule, guard, and share 24/7 cloud agents on your existing Claude, OpenAI Codex, or Gemini subscription.",
+  "author": {
+    "name": "TNT Growth"
+  },
+  "repository": "https://github.com/tntengineering/liftoff",
+  "keywords": [
+    "liftoff",
+    "tnt-growth",
+    "cloud-agent",
+    "claude-code",
+    "codex",
+    "mcp"
+  ]
 }

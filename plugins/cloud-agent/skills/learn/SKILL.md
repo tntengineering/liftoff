@@ -1,19 +1,17 @@
 ---
 name: learn
 description: >-
-  Teach your cloud agent a new permanent rule in plain English, review/approve
-  self-improvement rule proposals, or compact its cross-run memory.
+  Teach your cloud agent a permanent playbook rule, run Golden Regression evaluations
+  (`liftoff eval`), or compact cross-run SQLite memory.
 ---
 
-# Agent Memory & Self-Improvement (`/learn`)
+# Agent Playbook Rules, Golden Evals & Memory Compaction (`/learn`)
 
-1. If the user gave a specific correction or rule in plain English (for example: *"Always treat billing webhook retries over 3% as critical"*):
-   - Run:
-     ```bash
-     node --experimental-strip-types src/cli.ts learn --rule "<their rule in crisp imperative English>"
-     ```
-   - This saves the rule into `agent.db` as an **Active Learned Rule** and syncs it to cloud storage so the cloud runner uses it automatically on every future run!
-2. If the user asked to review or generate improvements from recent overrides:
-   - Run `node --experimental-strip-types src/cli.ts learn` to synthesize proposed rules from recent human overrides, and let them review/approve in chat or on `/memory` in their dashboard.
-3. If the user asked to compact long-term memory:
-   - Run `node --experimental-strip-types src/cli.ts compact`.
+1. **Save a New Permanent Rule:**
+   ```bash
+   npx --yes @tntgrowth/liftoff@latest learn --rule "<crisp imperative rule>"
+   ```
+2. **Verify Rubric Changes Against Golden Regression Cases (`liftoff eval`):**
+   - Run `npx --yes @tntgrowth/liftoff@latest eval run` to make sure new `RUBRIC.md` edits do not regress previously overridden or dismissed items.
+3. **Review Rule Proposals or Compact Memory:**
+   - Run `npx --yes @tntgrowth/liftoff@latest learn` to synthesize proposed rules from human overrides, or `npx --yes @tntgrowth/liftoff@latest compact` to compact older memory entries.

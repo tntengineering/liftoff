@@ -1,0 +1,1 @@
+Generate a formatted VM Handoff Summary Card (`liftoff handoff`), scan and install a third-party `SKILL.md` bundle (`liftoff skills add`), or export a shareable Claude + Codex remote connector plugin (`liftoff plugin export`). Follow `plugins/cloud-agent/skills/handoff/SKILL.md`.

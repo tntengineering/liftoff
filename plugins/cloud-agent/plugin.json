@@ -1,0 +1,44 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "cloud-agent",
+  "version": "0.9.0",
+  "description": "Guided plain-English skills and auto-wired MCP tools to launch, migrate, schedule, guard, and share 24/7 cloud agents on your existing Claude, OpenAI Codex, or Gemini subscription.",
+  "author": {
+    "name": "TNT Growth"
+  },
+  "repository": "https://github.com/tntengineering/liftoff",
+  "skills": [
+    "skills/launch/SKILL.md",
+    "skills/migrate-repo/SKILL.md",
+    "skills/agents/SKILL.md",
+    "skills/connect/SKILL.md",
+    "skills/connector-safety/SKILL.md",
+    "skills/cost/SKILL.md",
+    "skills/handoff/SKILL.md",
+    "skills/learn/SKILL.md",
+    "skills/run-now/SKILL.md",
+    "skills/secrets/SKILL.md",
+    "skills/share/SKILL.md",
+    "skills/status/SKILL.md",
+    "skills/switch-account/SKILL.md"
+  ],
+  "extensions": {
+    "com.openai": {
+      "platforms": [
+        "codex",
+        "chatgpt"
+      ],
+      "interface": {
+        "displayName": "LiftOff Cloud Agent",
+        "shortDescription": "Deploy & manage 24/7 cloud agents on your existing subscription",
+        "longDescription": "Guided plain-English skills and MCP tools to move local repos or workflows into the cloud on a schedule, with plain-code collectors, silent shadow-mode comparisons, multi-seat usage failover, zero-.env encrypted secret vaults, connector safety guards, and hosted team desks.",
+        "developerName": "TNT Growth",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Interactive"
+        ],
+        "defaultPrompt": "Help me move an agent or repository to run in the cloud on a schedule with LiftOff."
+      }
+    }
+  }
+}

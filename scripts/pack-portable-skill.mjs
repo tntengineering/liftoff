@@ -36,6 +36,15 @@ try {
   });
   console.log(`[ok] Built portable archive: ${tarPath}`);
 
+  // Also pack the unified Claude (.claude-plugin) + OpenAI Codex/ChatGPT (.agents/plugins + agent-plugins.org) plugin bundle
+  const pluginBundleTar = path.join(releaseDir, "liftoff-claude-codex-plugin.tar.gz");
+  execFileSync(
+    "tar",
+    ["-czf", pluginBundleTar, "-C", repoRoot, ".claude-plugin", ".agents/plugins", "plugins/cloud-agent"],
+    { stdio: "inherit" },
+  );
+  console.log(`[ok] Built unified Claude + Codex plugin bundle: ${pluginBundleTar}`);
+
   try {
     const zipPath = path.join(releaseDir, "cloud-agent-skill.zip");
     if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
@@ -44,6 +53,15 @@ try {
       stdio: "inherit",
     });
     console.log(`[ok] Built Claude Desktop uploadable zip: ${zipPath}`);
+
+    const pluginZip = path.join(releaseDir, "liftoff-claude-codex-plugin.zip");
+    if (fs.existsSync(pluginZip)) fs.unlinkSync(pluginZip);
+    execFileSync(
+      "zip",
+      ["-rq", pluginZip, ".claude-plugin", ".agents/plugins", "plugins/cloud-agent"],
+      { cwd: repoRoot, stdio: "inherit" },
+    );
+    console.log(`[ok] Built unified Claude + Codex uploadable plugin zip: ${pluginZip}`);
   } catch {
     console.log("[info] 'zip' binary not found; skipped .zip archive (tar.gz created).");
   }

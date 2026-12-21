@@ -47,6 +47,11 @@ import {
   upsertBrainEntity,
 } from "../agent/team-brain.ts";
 import {
+  exportRemoteDeskPlugin,
+  installLiftoffPluginLocally,
+  verifyRepoPluginPackage,
+} from "./plugin-pack.ts";
+import {
   buildDelegatedOAuthStart,
   buildZeroTerminalLaunchBundle,
   configureAutopilotMode,
@@ -1880,6 +1885,43 @@ export const LIFTOFF_MCP_TOOLS = [
         },
       },
     },
+    {
+      name: "liftoff_plugin_bundle",
+      description:
+        "Verifies LiftOff's unified Claude (.claude-plugin) and OpenAI Codex/ChatGPT (agent-plugins.org) plugin manifests (`verify`), installs the local plugin + MCP bindings into Claude Code/Desktop and OpenAI Codex (`install`), or exports a shareable remote `/mcp` connector plugin for teammates (`export`).",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["verify", "install", "export"],
+            description: "Operation to perform (defaults to 'verify').",
+          },
+          target: {
+            type: "string",
+            enum: ["all", "claude", "codex"],
+            description: "For 'install': target AI client family (defaults to 'all').",
+          },
+          remote_url: {
+            type: "string",
+            description: "For 'export': HTTPS URL of the deployed LiftOff cloud desk or /mcp endpoint.",
+          },
+          output_dir: {
+            type: "string",
+            description: "For 'export': local output directory for the generated plugin package.",
+          },
+          plugin_name: {
+            type: "string",
+            description: "Optional kebab-case plugin slug for 'export'.",
+          },
+          display_name: {
+            type: "string",
+            description: "Optional human-readable display name for 'export'.",
+          },
+        },
+      },
+    },
 ] as const;
 
 export const TOOLS = LIFTOFF_MCP_TOOLS;
@@ -1909,6 +1951,7 @@ export const READ_ONLY_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
   "liftoff_db_guard",
   "liftoff_sandbox",
   "liftoff_os_sandbox",
+  "liftoff_plugin_bundle",
 ]);
 
 export const EDITOR_COLLAB_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
@@ -4199,6 +4242,51 @@ export async function executeLiftoffMcpTool(
         });
       }
       return mcpTextResult(`Unsupported liftoff_manage_skills action "${action}"`, true);
+    }
+
+    if (toolName === "liftoff_plugin_bundle") {
+      const action = typeof args.action === "string" ? args.action : "verify";
+      if (isRemoteHttp && action !== "verify") {
+        return mcpTextResult(
+          {
+            blocked: true,
+            error:
+              "Remote HTTP /mcp restricts liftoff_plugin_bundle to read-only 'verify'. Run 'install' or 'export' from a local AI harness or CLI.",
+          },
+          true,
+        );
+      }
+      if (action === "verify") {
+        const report = verifyRepoPluginPackage();
+        return mcpTextResult(report, !report.valid);
+      }
+      if (action === "install") {
+        const rawTarget = typeof args.target === "string" ? args.target : "all";
+        const target: "all" | "claude" | "codex" =
+          rawTarget === "claude" || rawTarget === "codex" ? rawTarget : "all";
+        const installed = installLiftoffPluginLocally({
+          homeDir: ctx.homeDir,
+          agentRepoDir: ctx.cwd ?? process.cwd(),
+          target,
+        });
+        return mcpTextResult({ status: "installed", ...installed });
+      }
+      if (action === "export") {
+        const remoteUrl = typeof args.remote_url === "string" ? args.remote_url : "";
+        const baseCwd = ctx.cwd ?? process.cwd();
+        const outputDir =
+          typeof args.output_dir === "string" && args.output_dir.trim()
+            ? path.resolve(baseCwd, args.output_dir.trim())
+            : path.join(baseCwd, "release", "liftoff-remote-desk-plugin");
+        const exported = exportRemoteDeskPlugin({
+          remoteUrl,
+          outputDir,
+          pluginName: typeof args.plugin_name === "string" ? args.plugin_name : undefined,
+          displayName: typeof args.display_name === "string" ? args.display_name : undefined,
+        });
+        return mcpTextResult({ status: "exported", ...exported });
+      }
+      return mcpTextResult(`Unsupported liftoff_plugin_bundle action "${action}"`, true);
     }
 
     if (toolName === "liftoff_manage_telemetry") {

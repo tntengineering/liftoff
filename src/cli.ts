@@ -56,6 +56,11 @@ import {
   recordAtomicFact,
 } from "./agent/team-brain.ts";
 import {
+  exportRemoteDeskPlugin,
+  installLiftoffPluginLocally,
+  verifyRepoPluginPackage,
+} from "./mcp/plugin-pack.ts";
+import {
   buildZeroTerminalLaunchBundle,
   configureAutopilotMode,
 } from "./onboarding/browser-launch.ts";
@@ -2464,10 +2469,114 @@ async function runInteractiveCliLauncher(): Promise<void> {
   }
 }
 
+async function handlePluginCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      url: { type: "string" },
+      out: { type: "string" },
+      name: { type: "string" },
+      "display-name": { type: "string" },
+      description: { type: "string" },
+      version: { type: "string" },
+      target: { type: "string" },
+      "allow-loopback": { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help) {
+    console.log(
+      [
+        "liftoff plugin <verify|install|export> [options]",
+        "",
+        "Unified Claude (.claude-plugin) & OpenAI Codex/ChatGPT (agent-plugins.org) Plugin Manager:",
+        "  liftoff plugin verify [--json]                         Verify manifests, skills & SHA-256 content digest",
+        "  liftoff plugin install [--target all|claude|codex]     Install LiftOff plugin + MCP into Claude & Codex",
+        "  liftoff plugin export --url <https://desk> --out <dir> Generate a shareable remote /mcp connector plugin",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const sub = (positionals[1] ?? "verify").trim().toLowerCase();
+  if (sub === "verify" || sub === "status" || sub === "check") {
+    const report = verifyRepoPluginPackage();
+    if (values.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(
+        `[${report.valid ? "OK" : "INVALID"}] ${report.pluginName} v${report.version} · ${report.skillCount} skills · platforms=${report.platforms.join(",")} · digest=${report.contentDigest.slice(0, 16)}`,
+      );
+      for (const issue of report.issues) {
+        console.error(`  - ${issue}`);
+      }
+    }
+    if (!report.valid) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (sub === "install") {
+    const rawTarget = (values.target ?? "all").trim().toLowerCase();
+    const target: "all" | "claude" | "codex" =
+      rawTarget === "claude" || rawTarget === "codex" ? rawTarget : "all";
+    const res = installLiftoffPluginLocally({
+      target,
+      agentRepoDir: process.cwd(),
+    });
+    if (values.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `[OK] Installed LiftOff plugin v${res.version} (${res.target}, digest ${res.contentDigest.slice(0, 12)}):`,
+      );
+      if (res.claudePluginDir) console.log(`  - Claude plugin:   ${res.claudePluginDir}`);
+      if (res.codexPluginDir) console.log(`  - Codex plugin:    ${res.codexPluginDir}`);
+      if (res.codexMarketplacePath) console.log(`  - Codex catalog:   ${res.codexMarketplacePath}`);
+      for (const mcp of res.mcpClients) {
+        console.log(`  - MCP (${mcp.client}): ${mcp.configPath}`);
+      }
+    }
+    return;
+  }
+
+  if (sub === "export") {
+    const remoteUrl = values.url ?? positionals[2] ?? "";
+    const outDir = values.out ?? path.join(process.cwd(), "release", "liftoff-remote-desk-plugin");
+    const exported = exportRemoteDeskPlugin({
+      remoteUrl,
+      outputDir: outDir,
+      pluginName: values.name,
+      displayName: values["display-name"],
+      description: values.description,
+      version: values.version,
+      allowLoopback: Boolean(values["allow-loopback"]),
+    });
+    if (values.json) {
+      console.log(JSON.stringify(exported, null, 2));
+    } else {
+      console.log(
+        `[OK] Exported dual Claude + OpenAI Codex/ChatGPT remote connector plugin "${exported.pluginName}" -> ${exported.outputDir}`,
+      );
+      console.log(`  - Remote MCP endpoint:   ${exported.mcpEndpointUrl}`);
+      console.log(`  - Claude catalog:        ${exported.claudeMarketplacePath}`);
+      console.log(`  - Codex/ChatGPT catalog: ${exported.openaiMarketplacePath}`);
+      console.log(`  - SHA-256 digest:        ${exported.contentDigest}`);
+    }
+    return;
+  }
+
+  throw new Error(`Unknown plugin subcommand "${sub}". Expected: verify, install, or export.`);
+}
+
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
-    let ver = "0.9.0-beta.2";
+    let ver = "0.9.0-beta.3";
     try {
       const pkgFile = new URL("../package.json", import.meta.url);
       const parsedPkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as { version?: string };
@@ -2524,6 +2633,10 @@ async function main(): Promise<void> {
   }
   if (firstArg === "sandbox" || firstArg === "sandboxes" || firstArg === "os-sandbox") {
     await handleSandboxCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "plugin" || firstArg === "plugins") {
+    await handlePluginCli(process.argv.slice(2));
     return;
   }
 

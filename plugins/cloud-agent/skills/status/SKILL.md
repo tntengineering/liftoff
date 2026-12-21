@@ -1,14 +1,13 @@
 ---
 name: status
-description: Check the health, schedule, recent runs, and live dashboard link of your cloud agent in plain English.
+description: Check the health, schedule, recent runs, watchdog alerts, token telemetry, and live dashboard link of your cloud agent in plain English.
 ---
 
-# Check Agent Status (Plain English)
+# Check Agent Status, Logs & Telemetry (`/status`)
 
-1. Check if `agent.config.env` exists. If not, let the user know the agent hasn't been configured yet and offer to run `/launch` or `npm run setup`.
-2. Run `npm run agent:doctor` and (if `GCP_PROJECT_ID` is set) `npm run agent:cloud -- status` and `npm run agent:cloud -- logs` (if anything looks wrong).
-3. Summarize in 3–4 friendly, jargon-free bullet points:
-   - Whether the cloud runner is online and healthy
-   - What schedule it runs on
-   - The clickable web dashboard link (if enabled)
-   - If any issue was found, explain how to fix it in plain English and offer to do it for them.
+1. Run `npx --yes @tntgrowth/liftoff@latest doctor` and `npx --yes @tntgrowth/liftoff@latest status` (plus `npx --yes @tntgrowth/liftoff@latest logs` if the last run failed or held).
+2. Summarize in 3 to 4 plain-English bullet points:
+   - Whether the cloud runner is online, healthy, or paused
+   - The active schedule (for example `Tue,Thu 00:15 America/New_York` or `always-on`) and active AI seat/failover chain
+   - Recent run outcome, token telemetry (`liftoff telemetry status`), and clickable dashboard URL (if `UI_ENABLED=true`)
+   - Any Watchdog warning or 1-tap `/reauth` action needed, offering to fix it automatically.

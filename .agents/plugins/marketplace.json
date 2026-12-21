@@ -1,0 +1,15 @@
+{
+  "name": "liftoff",
+  "interface": {
+    "displayName": "LiftOff by TNT"
+  },
+  "plugins": [
+    {
+      "name": "cloud-agent",
+      "source": {
+        "source": "local",
+        "path": "./plugins/cloud-agent"
+      }
+    }
+  ]
+}

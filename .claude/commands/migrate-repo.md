@@ -1,0 +1,1 @@
+Migrate an existing repository or laptop script into a 24/7 LiftOff cloud agent with plain-code collectors, silent shadow-mode baseline comparisons, multi-seat usage failover, encrypted vault secrets, and a hosted team desk. Follow `plugins/cloud-agent/skills/migrate-repo/SKILL.md` step-by-step, asking one plain-English question at a time.
