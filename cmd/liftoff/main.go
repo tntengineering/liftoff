@@ -1516,7 +1516,7 @@ func main() {
 				continue
 			}
 			flagArgs = append(flagArgs, tok)
-			if (tok == "--cli" || tok == "--harness" || tok == "--agent" || tok == "-m" || tok == "--model" || tok == "--tools" || tok == "--toolpacks" || tok == "--schedule" || tok == "--alerts") && idx+1 < len(rawRest) {
+			if (tok == "--cli" || tok == "--harness" || tok == "--agent" || tok == "-m" || tok == "--model" || tok == "--tools" || tok == "--toolpacks" || tok == "--project" || tok == "--schedule" || tok == "--alerts") && idx+1 < len(rawRest) {
 				flagArgs = append(flagArgs, rawRest[idx+1])
 				idx++
 			}
@@ -1529,12 +1529,14 @@ func main() {
 		modelShort := fs.String("m", "", "Open model tag")
 		toolsFlag := fs.String("tools", "", "VM toolpacks")
 		toolpacksFlag := fs.String("toolpacks", "", "VM toolpacks")
+		projectFlag := fs.String("project", "", "GCP project ID")
 		schedFlag := fs.String("schedule", "", "Schedule")
 		alwaysOn := fs.Bool("always-on", false, "Always-on mode")
 		noSchedule := fs.Bool("no-schedule", false, "Disable recurring schedule")
 		noSources := fs.Bool("no-sources", false, "No initial sources")
 		noAlerts := fs.Bool("no-alerts", false, "Disable outbound alerts")
 		alertsFlag := fs.String("alerts", "", "Alert destination")
+		strictFree := fs.Bool("strict-free", false, "Strict free tier")
 		dryRun := fs.Bool("dry-run", false, "Dry run")
 		_ = fs.Parse(flagArgs)
 		rawTarget := strings.ToLower(strings.TrimSpace(*harnessFlag))
@@ -1683,12 +1685,27 @@ func main() {
 					updates["COMPUTER_USE_ENABLED"] = "true"
 				}
 			}
+			if strings.TrimSpace(*projectFlag) != "" {
+				updates["GCP_PROJECT_ID"] = strings.TrimSpace(*projectFlag)
+			}
 			if *schedFlag != "" || *alwaysOn || *noSchedule {
 				updates["AGENT_SCHEDULE"] = sched
 				updates["AGENT_SCHEDULE_ONCALENDAR"] = onCal
+				if onCal == "disabled" {
+					updates["AGENT_ENABLE_QUEUE_POLLER"] = "false"
+				}
 			}
 			if *noAlerts || *alertsFlag != "" {
 				updates["AGENT_ALERT_CHANNEL"] = alertCh
+				if alertCh == "none" {
+					updates["WATCHDOG_ENABLED"] = "false"
+				}
+			}
+			if *noSources && alertCh == "none" {
+				updates["UI_ENABLED"] = "false"
+			}
+			if *strictFree {
+				updates["AGENT_BILLING_FAILSAFE"] = "strict-free"
 			}
 			upsertConfigEntriesGo(filepath.Join(cwd, "agent.config.env"), updates)
 			if *noSources || *noAlerts || alertCh == "none" {
@@ -1743,6 +1760,7 @@ func main() {
 		modelShort := fs.String("m", "", "Open model tag")
 		toolsFlag := fs.String("tools", "", "VM toolpacks")
 		toolpacksFlag := fs.String("toolpacks", "", "VM toolpacks")
+		projectDeployFlag := fs.String("project", "", "GCP project ID")
 		machineFlag := fs.String("machine", "", "VM machine size")
 		regionFlag := fs.String("region", "", "Cloud region")
 		schedFlag := fs.String("schedule", "", "Schedule")
@@ -1755,6 +1773,7 @@ func main() {
 		dryRun := fs.Bool("dry-run", false, "Dry run")
 		_ = fs.Parse(os.Args[2:])
 		_ = regionFlag
+		_ = projectDeployFlag
 		target := strings.ToLower(strings.TrimSpace(*cloud))
 		if *cloudLong != "" {
 			target = strings.ToLower(strings.TrimSpace(*cloudLong))

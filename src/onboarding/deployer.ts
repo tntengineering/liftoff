@@ -118,12 +118,16 @@ export interface ConfigureStandaloneAgentOptions {
   harness?: string;
   model?: string;
   toolpacks?: string | readonly string[];
+  project?: string;
   schedule?: string;
   alwaysOn?: boolean;
   noSchedule?: boolean;
   noSources?: boolean;
   noAlerts?: boolean;
   alerts?: string;
+  ui?: boolean;
+  noUi?: boolean;
+  strictFree?: boolean;
   dryRun?: boolean;
 }
 
@@ -135,10 +139,14 @@ export interface ConfigureStandaloneAgentResult {
   openModelId?: string;
   recommendedHostRamMb?: number;
   toolpacks: VmToolpackId[];
+  project?: string;
   schedule: string;
   onCalendar: string;
   noSources: boolean;
   alertChannel: string;
+  watchdogEnabled: boolean;
+  uiEnabled: boolean;
+  strictFree: boolean;
   dryRun: boolean;
 }
 
@@ -381,6 +389,19 @@ export function configureStandaloneAgentSettings(
     ? "none"
     : (opts.alerts ?? existing.AGENT_ALERT_CHANNEL ?? "").trim();
   const alertChannel = rawAlerts ? rawAlerts.toLowerCase() : "default";
+  const isQuietNoAlerts = Boolean(opts.noAlerts || alertChannel === "none");
+  const watchdogEnabled = isQuietNoAlerts
+    ? false
+    : (existing.WATCHDOG_ENABLED ?? "true").trim().toLowerCase() !== "false";
+  const headlessStandaloneDefault = Boolean(opts.noSources && isQuietNoAlerts);
+  const uiEnabled =
+    opts.ui === true
+      ? true
+      : opts.noUi === true || headlessStandaloneDefault
+        ? false
+        : (existing.UI_ENABLED ?? "true").trim().toLowerCase() !== "false";
+  const cleanProject = opts.project?.trim() || undefined;
+  const strictFree = Boolean(opts.strictFree);
 
   if (!opts.dryRun) {
     if (!fs.existsSync(cfgPath) && fs.existsSync(templatePath)) {
@@ -400,6 +421,9 @@ export function configureStandaloneAgentSettings(
         envUpdates.COMPUTER_USE_ENABLED = "true";
       }
     }
+    if (cleanProject) {
+      envUpdates.GCP_PROJECT_ID = cleanProject;
+    }
     if (opts.schedule !== undefined || wantsAlwaysOn) {
       envUpdates.AGENT_SCHEDULE = rawSched;
       envUpdates.AGENT_SCHEDULE_ONCALENDAR = parsedSched.onCalendar;
@@ -409,6 +433,15 @@ export function configureStandaloneAgentSettings(
     }
     if (opts.noAlerts || opts.alerts !== undefined) {
       envUpdates.AGENT_ALERT_CHANNEL = alertChannel;
+      if (isQuietNoAlerts) {
+        envUpdates.WATCHDOG_ENABLED = "false";
+      }
+    }
+    if (opts.ui !== undefined || opts.noUi !== undefined || headlessStandaloneDefault) {
+      envUpdates.UI_ENABLED = uiEnabled ? "true" : "false";
+    }
+    if (strictFree) {
+      envUpdates.AGENT_BILLING_FAILSAFE = "strict-free";
     }
     upsertEnvKeys(cfgPath, envUpdates);
 
@@ -452,12 +485,29 @@ export function configureStandaloneAgentSettings(
     openModelId: resolvedAgent.openModelId,
     recommendedHostRamMb: resolvedAgent.recommendedHostRamMb,
     toolpacks: parsedToolpacks,
+    ...(cleanProject ? { project: cleanProject } : {}),
     schedule: rawSched,
     onCalendar: parsedSched.onCalendar,
     noSources: Boolean(opts.noSources),
     alertChannel,
+    watchdogEnabled,
+    uiEnabled,
+    strictFree,
     dryRun: Boolean(opts.dryRun),
   };
+}
+
+export function detectActiveGcloudProject(): string | undefined {
+  try {
+    const out = execCrossPlatformSync("gcloud", ["config", "get-value", "project"], {
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 3_500,
+    }).trim();
+    if (!out || out === "(unset)" || out === "your-gcp-project-id") return undefined;
+    return /^[a-z][a-z0-9-]{4,29}$/.test(out) ? out : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export interface UnifiedDeployOptions {
@@ -467,6 +517,7 @@ export interface UnifiedDeployOptions {
   harness?: string;
   model?: string;
   toolpacks?: string | readonly string[];
+  project?: string;
   machine?: string;
   region?: string;
   schedule?: string;
@@ -476,6 +527,7 @@ export interface UnifiedDeployOptions {
   noAlerts?: boolean;
   alerts?: string;
   sshTarget?: string;
+  ui?: boolean;
   noUi?: boolean;
   storageOnly?: boolean;
   allowPaid?: boolean;
@@ -490,6 +542,8 @@ export interface UnifiedDeployResult {
   cliConfigured?: string;
   openModelInstalled?: string;
   toolpacksConfigured?: VmToolpackId[];
+  projectConfigured?: string;
+  detectedGcpProject?: string;
   scheduleConfigured?: string;
   noSources?: boolean;
   noAlerts?: boolean;
@@ -622,12 +676,15 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     effectiveCliArg ||
       opts.model ||
       opts.toolpacks !== undefined ||
+      opts.project ||
       opts.schedule !== undefined ||
       opts.alwaysOn ||
       opts.noSchedule ||
       opts.noSources ||
       opts.noAlerts ||
-      opts.alerts !== undefined,
+      opts.alerts !== undefined ||
+      opts.ui !== undefined ||
+      opts.strictFree,
   );
   const configuredAgent = hasStandaloneOverrides
     ? configureStandaloneAgentSettings({
@@ -635,12 +692,16 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
         cli: effectiveCliArg,
         model: opts.model,
         toolpacks: opts.toolpacks,
+        project: opts.project,
         schedule: opts.schedule,
         alwaysOn: opts.alwaysOn,
         noSchedule: opts.noSchedule,
         noSources: opts.noSources,
         noAlerts: opts.noAlerts,
         alerts: opts.alerts,
+        ui: opts.ui,
+        noUi: opts.noUi,
+        strictFree: opts.strictFree,
         dryRun: opts.dryRun,
       })
     : undefined;
@@ -668,6 +729,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     }
   }
   if (cloud === "gcp") {
+    if (opts.project?.trim()) freeDefaults.GCP_PROJECT_ID = opts.project.trim();
     if (!existing.GCP_REGION && !opts.region) freeDefaults.GCP_REGION = "us-east1";
     if (!existing.GCE_MACHINE_TYPE && !effectiveMachine) freeDefaults.GCE_MACHINE_TYPE = "e2-micro";
     if (!existing.GCE_DISK_SIZE_GB) freeDefaults.GCE_DISK_SIZE_GB = "20";
@@ -712,6 +774,12 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   });
 
   const openModelId = effectiveOpenModelSpec?.id;
+  const configuredProject = (opts.project ?? existing.GCP_PROJECT_ID ?? "").trim();
+  const hasPlaceholderProject =
+    cloud === "gcp" && (!configuredProject || configuredProject === "your-gcp-project-id");
+  const detectedGcpProject =
+    hasPlaceholderProject && !opts.dryRun ? detectActiveGcloudProject() : undefined;
+
   const handoffDraft = buildVmHandoffSummary({
     repoDir: opts.repoDir,
     cloudOverride: cloud,
@@ -723,6 +791,9 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     toolpacksOverride: configuredAgent?.toolpacks,
     skipLiveCloudLookup: Boolean(opts.dryRun),
   });
+  if (opts.project?.trim() && cloud === "gcp") {
+    handoffDraft.projectId = opts.project.trim();
+  }
 
   if (opts.dryRun) {
     return {
@@ -732,12 +803,23 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       cliConfigured: configuredAgent?.cli,
       openModelInstalled: openModelId,
       toolpacksConfigured: configuredAgent?.toolpacks,
+      ...(opts.project?.trim() ? { projectConfigured: opts.project.trim() } : {}),
       scheduleConfigured: configuredAgent?.schedule,
       noSources: configuredAgent?.noSources,
       noAlerts: Boolean(opts.noAlerts || opts.alerts?.trim().toLowerCase() === "none"),
       failsafe,
       handoff: handoffDraft,
     };
+  }
+
+  if (hasPlaceholderProject) {
+    const hintProj = detectedGcpProject ?? "<your-gcp-project-id>";
+    const detectedNote = detectedGcpProject
+      ? ` Active gcloud project detected: "${detectedGcpProject}".`
+      : "";
+    throw new Error(
+      `GCP_PROJECT_ID in agent.config.env is still set to the placeholder.${detectedNote} Confirm and deploy with: liftoff deploy -c gcp --project ${hintProj}`,
+    );
   }
 
   if (cloud !== "ssh") {

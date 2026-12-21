@@ -15,8 +15,11 @@ Whenever a user asks to set up, migrate, deploy, schedule, add/pause/remove agen
   - `npm run agent:fleet -- <list|add|pause|resume|remove|add-role|pause-role|resume-role|remove-role>` — manage multiple agents (`--share-host` for `$0` extra infra) or team sub-agents
   - `npm run agent:cost -- --fleet --live` — report monthly & month-to-date infra cost across any cloud/VPS + AI token savings
   - `node ./bin/liftoff.mjs accounts <list|add|chain>` & `node ./bin/liftoff.mjs switch-account <--next|target> [--resume]` — configure 2–4+ backup bounce-back accounts (`--policy automatic|pause`) or resume mid-task when an account runs out of usage
-  - `node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<plain English>" --timezone "<tz>"` — convert plain-English schedules into `OnCalendar`
-  - `./deploy/provision-gcp.sh` & `./deploy/connect-subscription.sh` — one-command cloud setup & browser sign-in
+  - `node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<plain English>" --timezone "<tz>"` - convert plain-English schedules into `OnCalendar`
+  - `npx --yes @tntgrowth/liftoff set-agent --harness <claude|opencode|hermes|codex|gemini> [--model <tag>] [--tools github,devtools,python,database,kubernetes,gitlab,browser] [--always-on] [--no-sources] [--no-alerts] [--project <gcp-id>] [--strict-free]` - configure standalone VMs, toolpacks, and on-demand mode in one command
+  - `npx --yes @tntgrowth/liftoff deploy -c <gcp|cloudflare|aws|azure|hetzner|digitalocean|linode|ssh|docker> [--project <gcp-id>] [--harness ...] [--tools ...] [--always-on] [--no-sources] [--no-alerts]` - unified cloud deploy with $0 Billing Failsafe and automatic VM Handoff Card
+  - `npx --yes @tntgrowth/liftoff connect-subscription --cli <claude|codex|gemini>` - cross-platform browser subscription login (macOS, Linux & Windows)
+  - `npx --yes @tntgrowth/liftoff handoff [--repo owner/repo] [--copy]` - print formatted VM Handoff Summary Card + Copy-Paste Prompt for other agents or GitHub Actions
   - `npm run agent:cloud -- status | run-now | logs | share <email> | revoke <email> | add-secret <ENV_NAME>`
 
 ## Technical Invariants (When Writing or Adapting Agent Code)

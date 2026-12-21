@@ -102,6 +102,8 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
       assert.equal(envMap.AGENT_SCHEDULE_ONCALENDAR, "disabled");
       assert.equal(envMap.AGENT_ENABLE_QUEUE_POLLER, "false");
       assert.equal(envMap.AGENT_ALERT_CHANNEL, "none");
+      assert.equal(envMap.WATCHDOG_ENABLED, "false");
+      assert.equal(envMap.UI_ENABLED, "false");
 
       const connDoc = JSON.parse(
         fs.readFileSync(path.join(tmpRepo, "agent", "connectors.json"), "utf8"),
@@ -359,10 +361,20 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
         repoDir: tmpRepo,
         harness: "claude",
         toolpacks: "github,devtools",
+        project: "casper-428915",
         alwaysOn: true,
         noSources: true,
         noAlerts: true,
+        strictFree: true,
       });
+
+      const cfgAfterSet = parseEnvFileContent(
+        fs.readFileSync(path.join(tmpRepo, "agent.config.env"), "utf8"),
+      );
+      assert.equal(cfgAfterSet.GCP_PROJECT_ID, "casper-428915");
+      assert.equal(cfgAfterSet.WATCHDOG_ENABLED, "false");
+      assert.equal(cfgAfterSet.UI_ENABLED, "false");
+      assert.equal(cfgAfterSet.AGENT_BILLING_FAILSAFE, "strict-free");
 
       const handoff = buildVmHandoffSummary({
         repoDir: tmpRepo,
@@ -370,7 +382,7 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
         skipLiveCloudLookup: true,
       });
       assert.equal(handoff.vmName, "pr-guard-runner");
-      assert.equal(handoff.projectId, "acme-prod-44");
+      assert.equal(handoff.projectId, "casper-428915");
       assert.equal(handoff.projectNumber, "482910384712");
       assert.equal(handoff.zone, "us-east1-b");
       assert.equal(handoff.osUser, "agent");
@@ -381,7 +393,7 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
       assert.match(handoff.formattedCard, /LIFTOFF VM HANDOFF SUMMARY \(pr-guard\)/);
       assert.match(
         handoff.copyPasteAgentPrompt,
-        /standalone GCE VM \(pr-guard-runner in GCP project acme-prod-44, project number 482910384712, zone us-east1-b\)/,
+        /standalone GCE VM \(pr-guard-runner in GCP project casper-428915, project number 482910384712, zone us-east1-b\)/,
       );
       assert.match(handoff.copyPasteAgentPrompt, /pr-guard-claude-oauth-token/);
       assert.match(handoff.copyPasteAgentPrompt, /acme\/checkout-service/);

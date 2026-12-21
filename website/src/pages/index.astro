@@ -12474,14 +12474,16 @@ https://&lt;your-cloud-host&gt;/mcp
             const srcPhrase = isNoSource
               ? "start with no initial data sources (so I can connect GitHub PR reviews or MCPs later)"
               : `connect ${srcMeta.label} in read-only mode`;
-            const schedPhrase = isAlwaysOn ? "in always-on mode with no scheduled polling" : `(${sched})`;
-            const alertPhrase = isNoAlert ? "no outbound alerts" : `${alertDest} alerts`;
+            const schedPhrase = isAlwaysOn
+              ? "in always-on mode with all scheduled timers disabled (--always-on)"
+              : `(${sched})`;
+            const alertPhrase = isNoAlert ? "no outbound alerts (--no-alerts)" : `${alertDest} alerts`;
             const harnessPhrase = activeOpenHarness ? ` paired with the ${activeOpenHarness} agent harness` : "";
             const toolsPhrase = toolsList.length > 0 ? `, pre-install the ${toolsList.join(", ")} VM CLI toolpacks` : "";
             const tierPhrase = needsPaid
               ? `after confirming the ${modelMeta.ramGb > 1 ? `${modelMeta.ramGb} GB ` : ""}monthly VM price`
               : "on the $0 free tier";
-            return `Install @tntgrowth/liftoff, ${srcPhrase}, run ${modelMeta.label}${harnessPhrase} ${schedPhrase} with persistent database memory and ${alertPhrase}${toolsPhrase}, and deploy to ${cloudKey} ${tierPhrase}.`;
+            return `Install @tntgrowth/liftoff@latest, ${srcPhrase}, run ${modelMeta.label}${harnessPhrase} ${schedPhrase} with persistent database memory and ${alertPhrase}${toolsPhrase}, and deploy to ${cloudKey} ${tierPhrase}.`;
           }
           if (rt === "python") {
             const pfx = "uvx --from git+https://github.com/tntengineering/liftoff liftoff";

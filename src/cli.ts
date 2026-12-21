@@ -1013,12 +1013,16 @@ async function handleSetAgentCli(rawArgv: string[]): Promise<void> {
       model: { type: "string", short: "m" },
       tools: { type: "string" },
       toolpacks: { type: "string" },
+      project: { type: "string" },
       schedule: { type: "string" },
       "always-on": { type: "boolean", default: false },
       "no-schedule": { type: "boolean", default: false },
       "no-sources": { type: "boolean", default: false },
       "no-alerts": { type: "boolean", default: false },
       alerts: { type: "string" },
+      ui: { type: "boolean" },
+      "no-ui": { type: "boolean", default: false },
+      "strict-free": { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -1041,12 +1045,14 @@ async function handleSetAgentCli(rawArgv: string[]): Promise<void> {
         "  -m, --model <tag>         Open-weight Ollama/GGUF tag (glm4:9b | qwen2.5-coder:7b | deepseek-r1:7b | phi4:14b | qwen3:0.6b)",
         "      --tools <packs>       Comma-separated VM toolpacks (github, gitlab, devtools, python, database, kubernetes, browser)",
         "      --toolpacks <packs>   Alias for --tools",
+        "      --project <id>        Set GCP_PROJECT_ID directly in agent.config.env",
         '      --schedule <expr>     Plain-English schedule or "always-on" / "none"',
         "      --always-on           Keep VM and model daemon running 24/7 with no recurring cron poll",
         "      --no-schedule         Alias for --always-on",
         "      --no-sources          Start with zero inbound connectors and disable sample signals (add sources later)",
-        "      --no-alerts           Disable all outbound Slack/Teams/Email/Webhook alerts",
+        "      --no-alerts           Disable all outbound Slack/Teams/Email/Webhook & Watchdog alerts",
         "      --alerts <dest>       Alert destination (none | slack | teams | email | webhook)",
+        "      --strict-free         Persist AGENT_BILLING_FAILSAFE=strict-free in agent.config.env",
         "      --dry-run             Preview resolved configuration without writing files",
         "      --json                Emit structured JSON output",
       ].join("\n"),
@@ -1061,12 +1067,16 @@ async function handleSetAgentCli(rawArgv: string[]): Promise<void> {
     harness: values.harness,
     model: values.model,
     toolpacks: values.toolpacks ?? values.tools,
+    project: values.project,
     schedule: values.schedule,
     alwaysOn: values["always-on"],
     noSchedule: values["no-schedule"],
     noSources: values["no-sources"],
     noAlerts: values["no-alerts"],
     alerts: values.alerts,
+    ui: values.ui,
+    noUi: values["no-ui"],
+    strictFree: values["strict-free"],
     dryRun: values["dry-run"],
   });
 
@@ -1100,6 +1110,7 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
       model: { type: "string", short: "m" },
       tools: { type: "string" },
       toolpacks: { type: "string" },
+      project: { type: "string" },
       machine: { type: "string" },
       region: { type: "string" },
       schedule: { type: "string" },
@@ -1109,6 +1120,7 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
       "no-alerts": { type: "boolean", default: false },
       alerts: { type: "string" },
       target: { type: "string" },
+      ui: { type: "boolean" },
       "no-ui": { type: "boolean", default: false },
       "storage-only": { type: "boolean", default: false },
       "allow-paid": { type: "boolean", default: false },
@@ -1133,6 +1145,7 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
         "  -m, --model <tag>         Auto-install open-weight Ollama/GGUF model on VM (e.g. glm4:9b, qwen2.5-coder:7b, qwen3:0.6b)",
         "      --tools <packs>       Modular VM workstation toolpacks (github, gitlab, devtools, python, database, kubernetes, browser)",
         "      --toolpacks <packs>   Alias for --tools",
+        "      --project <id>        GCP project ID override (sets GCP_PROJECT_ID in agent.config.env)",
         "      --machine <size>      Optional VM/container tier override (e.g. e2-standard-2, Standard_B2ms, cx32)",
         "      --region <region> Optional region/location override",
         '      --schedule <expr> Schedule expression or "always-on"',
@@ -1162,6 +1175,7 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
       harness: values.harness,
       model: values.model,
       toolpacks: values.toolpacks ?? values.tools,
+      project: values.project,
       machine: values.machine,
       region: values.region,
       schedule: values.schedule,
@@ -1171,6 +1185,7 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
       noAlerts: values["no-alerts"],
       alerts: values.alerts,
       sshTarget: values.target,
+      ui: values.ui,
       noUi: values["no-ui"],
       storageOnly: values["storage-only"],
       allowPaid: values["allow-paid"],
@@ -2299,7 +2314,15 @@ async function handleSandboxCli(rawArgs: string[]): Promise<void> {
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
-    console.log("liftoff 0.9.0-beta.1");
+    let ver = "0.9.0-beta.1";
+    try {
+      const pkgFile = new URL("../package.json", import.meta.url);
+      const parsedPkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as { version?: string };
+      if (parsedPkg.version) ver = parsedPkg.version;
+    } catch {
+      // Keep default version when running outside package layout
+    }
+    console.log(`liftoff ${ver}`);
     return;
   }
   if (firstArg === "deploy" || firstArg === "deply") {

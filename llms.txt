@@ -43,7 +43,12 @@
 
 ```bash
 # Node.js (npm):
-npx --yes @tntgrowth/liftoff init "My Cloud Agent"
+npx --yes @tntgrowth/liftoff@latest init "My Cloud Agent"
+
+# Standalone always-on VM (Claude subscription or OpenCode + open-weight model + GitHub CLI toolpack):
+npx --yes @tntgrowth/liftoff@latest deploy -c gcp --project <gcp-project-id> --harness claude --tools github,devtools --always-on --no-sources --no-alerts
+npx --yes @tntgrowth/liftoff@latest connect-subscription --cli claude
+npx --yes @tntgrowth/liftoff@latest handoff --repo owner/repo
 
 # Import a hosted multi-agent desk blueprint ($0.00/mo shared VM):
 npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json

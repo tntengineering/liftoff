@@ -83,6 +83,7 @@ import {
 import { runOnboardingPreflight, saveWizardSettings } from "../onboarding/cloud-ops.ts";
 import {
   BillingFailsafeBlockedError,
+  detectActiveGcloudProject,
   runUnifiedCloudDeploy,
 } from "../onboarding/deployer.ts";
 import {
@@ -738,9 +739,13 @@ export const LIFTOFF_MCP_TOOLS = [
             description:
               "Optional comma-separated VM CLI toolpacks ('github', 'gitlab', 'devtools', 'python', 'database', 'kubernetes', 'browser').",
           },
+          project: {
+            type: "string",
+            description: "Optional GCP project ID (sets GCP_PROJECT_ID in agent.config.env).",
+          },
           always_on: {
             type: "boolean",
-            description: "Keep VM and model daemon running 24/7 with no recurring cron poll.",
+            description: "Keep VM and model daemon running 24/7 with all recurring cron timers disabled.",
           },
           no_sources: {
             type: "boolean",
@@ -748,7 +753,11 @@ export const LIFTOFF_MCP_TOOLS = [
           },
           no_alerts: {
             type: "boolean",
-            description: "Disable outbound Slack/Teams/Email/Webhook alerts.",
+            description: "Disable outbound Slack/Teams/Email/Webhook & Watchdog alerts.",
+          },
+          strict_free: {
+            type: "boolean",
+            description: "Hard-lock AGENT_BILLING_FAILSAFE=strict-free so paid hosts are blocked.",
           },
           machine: {
             type: "string",
@@ -2617,9 +2626,11 @@ export async function executeLiftoffMcpTool(
           harness: typeof args.harness === "string" ? args.harness : undefined,
           model: typeof args.model === "string" ? args.model : undefined,
           toolpacks: typeof args.tools === "string" ? args.tools : undefined,
+          project: typeof args.project === "string" ? args.project : undefined,
           alwaysOn: Boolean(args.always_on),
           noSources: Boolean(args.no_sources),
           noAlerts: Boolean(args.no_alerts),
+          strictFree: Boolean(args.strict_free),
           machine: typeof args.machine === "string" ? args.machine : undefined,
           region: typeof args.region === "string" ? args.region : undefined,
           sshTarget: typeof args.ssh_target === "string" ? args.ssh_target : undefined,
@@ -2627,8 +2638,13 @@ export async function executeLiftoffMcpTool(
           allowPaid: Boolean(args.allow_paid),
           dryRun: Boolean(args.dry_run),
         });
+        const detectedGcpProject =
+          res.cloud === "gcp" && res.handoff.projectId === "<GCP_PROJECT_ID>"
+            ? detectActiveGcloudProject()
+            : undefined;
         return mcpTextResult({
           ...res,
+          ...(detectedGcpProject ? { detectedGcpProject } : {}),
           availableOpenModels: OPEN_MODEL_CATALOG,
           instructionForAssistant:
             "IMPORTANT FOR DESKTOP & CLI AGENTS: Always show `handoff.formattedCard` (including exact VM name, GCP project ID & project number, zone, OS user, auth secret identifier, and installed CLIs) AND `handoff.copyPasteAgentPrompt` verbatim in a fenced code block so the user can hand it directly to another agent or GitHub Action without looking anything up.",

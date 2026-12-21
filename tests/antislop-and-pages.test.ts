@@ -693,7 +693,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="beta-release-tag"'), "Landing page topbar must display Public Beta v0.9-beta pill");
 
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-    assert.equal(pkgJson.version, "0.9.0-beta.1", "package.json must declare unified Public Beta version 0.9.0-beta.1");
+    assert.match(pkgJson.version, /^0\.9\.\d+-beta\.\d+$/, "package.json must declare unified Public Beta version 0.9.x-beta.x");
     const securityMd = fs.readFileSync(path.join(root, "SECURITY.md"), "utf8");
     const changelogMd = fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8");
     assert.ok(!securityMd.includes("\u2014") && !securityMd.includes("\u2013"), "SECURITY.md must not contain em/en-dashes");

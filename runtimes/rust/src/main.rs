@@ -501,11 +501,13 @@ fn main() {
             let mut cli_flag = String::new();
             let mut model_flag = String::new();
             let mut tools_flag = String::new();
+            let mut project_flag = String::new();
             let mut sched_flag = String::new();
             let mut alerts_flag = String::new();
             let mut always_on = false;
             let mut no_sources = false;
             let mut no_alerts = false;
+            let mut strict_free = false;
             let mut dry_run = false;
             let mut i = 1;
             while i < args.len() {
@@ -520,6 +522,10 @@ fn main() {
                     }
                     "--tools" | "--toolpacks" if i + 1 < args.len() => {
                         tools_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--project" if i + 1 < args.len() => {
+                        project_flag = args[i + 1].trim().to_string();
                         i += 2;
                     }
                     "--schedule" if i + 1 < args.len() => {
@@ -540,6 +546,10 @@ fn main() {
                     }
                     "--no-alerts" => {
                         no_alerts = true;
+                        i += 1;
+                    }
+                    "--strict-free" => {
+                        strict_free = true;
                         i += 1;
                     }
                     "--dry-run" => {
@@ -697,12 +707,27 @@ fn main() {
                         entries.push(("COMPUTER_USE_ENABLED", "true"));
                     }
                 }
+                if !project_flag.is_empty() {
+                    entries.push(("GCP_PROJECT_ID", &project_flag));
+                }
                 if always_on || !sched_flag.is_empty() {
                     entries.push(("AGENT_SCHEDULE", &sched));
                     entries.push(("AGENT_SCHEDULE_ONCALENDAR", on_cal));
+                    if on_cal == "disabled" {
+                        entries.push(("AGENT_ENABLE_QUEUE_POLLER", "false"));
+                    }
                 }
                 if no_alerts || !alerts_flag.is_empty() {
                     entries.push(("AGENT_ALERT_CHANNEL", &alert_ch));
+                    if alert_ch == "none" {
+                        entries.push(("WATCHDOG_ENABLED", "false"));
+                    }
+                }
+                if no_sources && alert_ch == "none" {
+                    entries.push(("UI_ENABLED", "false"));
+                }
+                if strict_free {
+                    entries.push(("AGENT_BILLING_FAILSAFE", "strict-free"));
                 }
                 upsert_config_entries_rust(Path::new("agent.config.env"), &entries);
                 if no_sources || no_alerts || alert_ch == "none" {
@@ -758,6 +783,9 @@ fn main() {
                     }
                     "--tools" | "--toolpacks" if i + 1 < args.len() => {
                         tools_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--project" if i + 1 < args.len() => {
                         i += 2;
                     }
                     "--machine" if i + 1 < args.len() => {

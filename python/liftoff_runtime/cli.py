@@ -2159,12 +2159,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("--cli", "--harness", dest="cli", default="")
         parser.add_argument("-m", "--model", default="")
         parser.add_argument("--tools", "--toolpacks", dest="tools", default="")
+        parser.add_argument("--project", default="")
         parser.add_argument("--schedule", default="")
         parser.add_argument("--always-on", action="store_true")
         parser.add_argument("--no-schedule", action="store_true")
         parser.add_argument("--no-sources", action="store_true")
         parser.add_argument("--no-alerts", action="store_true")
         parser.add_argument("--alerts", default="")
+        parser.add_argument("--strict-free", action="store_true")
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--json", action="store_true")
         ns = parser.parse_args(args[1:])
@@ -2226,11 +2228,21 @@ def main(argv: Optional[List[str]] = None) -> int:
                 updates["AGENT_VM_TOOLPACKS"] = ",".join(resolved_tools)
                 if "browser" in resolved_tools:
                     updates["COMPUTER_USE_ENABLED"] = "true"
+            if ns.project.strip():
+                updates["GCP_PROJECT_ID"] = ns.project.strip()
             if ns.schedule or ns.always_on or ns.no_schedule:
                 updates["AGENT_SCHEDULE"] = sched
                 updates["AGENT_SCHEDULE_ONCALENDAR"] = on_cal
+                if on_cal == "disabled":
+                    updates["AGENT_ENABLE_QUEUE_POLLER"] = "false"
             if ns.no_alerts or ns.alerts:
                 updates["AGENT_ALERT_CHANNEL"] = alert_ch
+                if alert_ch == "none":
+                    updates["WATCHDOG_ENABLED"] = "false"
+            if ns.no_sources and alert_ch == "none":
+                updates["UI_ENABLED"] = "false"
+            if ns.strict_free:
+                updates["AGENT_BILLING_FAILSAFE"] = "strict-free"
             upsert_config_env(repo, updates)
             if ns.no_sources or ns.no_alerts or alert_ch == "none":
                 conn_path = repo / "agent" / "connectors.json"
@@ -2268,6 +2280,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("--cli", "--harness", "--agent", dest="cli", default="")
         parser.add_argument("-m", "--model", default="")
         parser.add_argument("--tools", "--toolpacks", dest="tools", default="")
+        parser.add_argument("--project", default="")
         parser.add_argument("--machine", default="")
         parser.add_argument("--region", default="")
         parser.add_argument("--schedule", default="")
