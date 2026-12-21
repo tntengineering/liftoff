@@ -118,6 +118,7 @@ import {
 import {
   AgentDatabase,
   type AnnotationRecord,
+  openReadOnlySqlite,
   type PipelineStatus,
   type PipelineTriggerRequest,
   type StagedActionRecord,
@@ -676,9 +677,11 @@ export async function startUiServer(opts: {
             : null;
         if (candidateDb) {
           try {
-            const probeDb = new AgentDatabase(candidateDb, { readOnly: true });
+            const probeDb = openReadOnlySqlite(candidateDb);
             try {
-              probeDb.getRun();
+              probeDb
+                .prepare("SELECT count(*) AS table_count FROM sqlite_master WHERE type = 'table'")
+                .get();
             } finally {
               probeDb.close();
             }
