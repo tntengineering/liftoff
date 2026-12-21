@@ -362,10 +362,15 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("grok.com/connectors"));
     assert.ok(landingAstro.includes("Meta Muse"));
     assert.ok(landingAstro.includes("liftoff brain migrate"));
-    assert.ok(landingAstro.includes('class="surfaces-ledger"'), "Band 3 must render flush-hairline .surfaces-ledger");
+    assert.ok(
+      landingAstro.includes('<section class="band reveal-band" id="surfaces-section"'),
+      "Band 3 (#surfaces-section) must span full container width without .section-pad side margins",
+    );
+    assert.ok(landingAstro.includes('class="surfaces-ledger"'), "Band 3 must render full-bleed .surfaces-ledger");
     assert.ok(landingAstro.includes('id="surf-split-chat"'), "Band 3 must render Split 1 (#surf-split-chat)");
     assert.ok(landingAstro.includes('id="surf-split-mcp"'), "Band 3 must render Split 2 (#surf-split-mcp)");
     assert.ok(landingAstro.includes('id="surf-split-computer"'), "Band 3 must render Split 3 (#surf-split-computer)");
+    assert.ok(!landingAstro.includes('class="surf-eyebrow"'), "Band 3 must not use numbered uppercase AI-slop eyebrows");
     assert.equal(
       [...landingAstro.matchAll(/class="surf-beat-row"/g)].length,
       9,

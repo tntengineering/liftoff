@@ -3460,117 +3460,123 @@ try {
         color: var(--ink);
       }
 
-      /* Band 3: Alternating Flush-Hairline Story Splits (Rock-Still 3-Beat Causal Stacks) */
+      /* Band 3: Full-Width Edge-to-Edge Alternating Story Sections */
+      #surfaces-section {
+        padding: 0;
+      }
+      .surfaces-intro {
+        padding: 56px 20px 36px;
+        border-bottom: 1px solid var(--outline);
+      }
+      @media (min-width: 640px) {
+        .surfaces-intro {
+          padding: 72px 48px 44px;
+        }
+      }
+      @media (min-width: 1024px) {
+        .surfaces-intro {
+          padding: 88px 64px 52px;
+        }
+      }
       #surfaces-heading {
-        margin-bottom: 28px;
+        margin: 0;
       }
       .surfaces-ledger {
         display: grid;
         grid-template-columns: 1fr;
-        gap: 1px;
-        background: var(--outline);
-        border: 1px solid var(--outline);
       }
       .surf-split {
         display: grid;
         grid-template-columns: 1fr;
-        gap: 1px;
-        background: var(--outline);
+        border-bottom: 1px solid var(--outline);
         min-width: 0;
+      }
+      .surf-split:last-child {
+        border-bottom: none;
       }
       @media (min-width: 960px) {
         .surf-split {
           grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+          min-height: 440px;
+        }
+        .surf-split[data-layout="copy-left"] .surf-split-copy {
+          border-right: 1px solid var(--outline);
         }
         .surf-split[data-layout="stage-left"] {
           grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
         }
         .surf-split[data-layout="stage-left"] .surf-split-stage {
           order: -1;
+          border-right: 1px solid var(--outline);
         }
       }
       .surf-split-copy {
         background: var(--surface);
-        padding: 24px 20px;
+        padding: 44px 20px;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
-        gap: 16px;
+        justify-content: center;
+        gap: 28px;
         min-width: 0;
+        border-bottom: 1px solid var(--outline);
+      }
+      @media (min-width: 640px) {
+        .surf-split-copy {
+          padding: 60px 48px;
+        }
       }
       @media (min-width: 960px) {
         .surf-split-copy {
-          padding: 28px 32px;
+          padding: 84px 64px;
+          border-bottom: none;
         }
       }
       .surf-split-copy-top {
         display: grid;
-        gap: 10px;
-      }
-      .surf-eyebrow {
-        font-family: var(--font-mono);
-        font-size: 0.72rem;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--accent-text);
+        gap: 14px;
+        max-width: 44ch;
       }
       .surf-split-title {
         margin: 0;
-        font-size: clamp(1.16rem, 1.6vw, 1.38rem);
-        font-weight: 500;
-        line-height: 1.24;
-        letter-spacing: -0.015em;
+        font-size: clamp(1.36rem, 2.05vw, 1.72rem);
+        font-weight: 400;
+        line-height: 1.2;
+        letter-spacing: -0.018em;
         color: var(--ink);
       }
       .surf-split-body {
         margin: 0;
-        font-size: 0.94rem;
-        line-height: 1.56;
-        color: var(--ink-muted);
-      }
-      .surf-split-body code,
-      .surf-proof-note code {
-        font-family: var(--font-mono);
-        font-size: 0.82em;
-        padding: 1px 5px;
-        border: 1px solid var(--outline);
-        background: var(--surface-low);
-        color: var(--ink);
-      }
-      .surf-proof-note {
-        margin: 2px 0 0;
-        padding: 8px 11px;
-        border: 1px solid var(--outline);
-        background: var(--surface-low);
-        font-family: var(--font-mono);
-        font-size: 0.74rem;
-        line-height: 1.48;
+        font-size: 1rem;
+        line-height: 1.62;
         color: var(--ink-muted);
       }
       .surf-cta-row {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 14px;
-        padding-top: 4px;
+        gap: 16px;
       }
       .surf-split-stage {
         background: var(--surface-low);
-        padding: 16px;
+        padding: 36px 20px;
         display: flex;
         flex-direction: column;
         justify-content: center;
         min-width: 0;
       }
+      @media (min-width: 640px) {
+        .surf-split-stage {
+          padding: 52px 48px;
+        }
+      }
       @media (min-width: 960px) {
         .surf-split-stage {
-          padding: 20px 24px;
+          padding: 72px 56px;
         }
       }
       .surf-window {
         border: 1px solid var(--outline);
-        background: var(--surface-cell);
+        background: var(--surface);
         display: flex;
         flex-direction: column;
         min-width: 0;
@@ -3581,36 +3587,25 @@ try {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 10px 14px;
-        background: var(--surface);
+        padding: 12px 18px;
+        background: var(--surface-low);
         border-bottom: 1px solid var(--outline);
         font-family: var(--font-mono);
-        font-size: 0.73rem;
+        font-size: 0.74rem;
         color: var(--ink-muted);
       }
-      .wt-bar-status {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
+      .surf-win-title {
         color: var(--ink);
         font-weight: 600;
-        min-width: 0;
-      }
-      .wt-bar-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--primary);
-        flex-shrink: 0;
       }
       .wt-pill {
         padding: 3px 8px;
         border: 1px solid var(--outline);
         border-radius: 2px;
-        background: var(--surface-low);
-        color: var(--ink);
+        background: var(--surface);
+        color: var(--ink-muted);
         font-family: var(--font-mono);
-        font-size: 0.69rem;
+        font-size: 0.7rem;
         white-space: nowrap;
       }
       .wt-pill-ok {
@@ -3626,36 +3621,33 @@ try {
         font-weight: 600;
       }
       .surf-beat-list {
-        padding: 14px;
         display: grid;
-        gap: 8px;
-        position: relative;
         min-width: 0;
       }
       .surf-beat-row {
         position: relative;
         width: 100%;
-        min-height: 44px;
+        min-height: 48px;
         text-align: left;
         appearance: none;
         cursor: pointer;
-        border: 1px solid var(--outline);
+        border: none;
+        border-bottom: 1px solid var(--outline);
         border-radius: 0;
         background: var(--surface);
         color: var(--ink);
-        padding: 11px 13px 13px;
+        padding: 18px 20px 20px;
         display: grid;
         grid-template-columns: 26px minmax(0, 1fr);
         align-items: start;
-        gap: 11px;
+        gap: 14px;
         min-width: 0;
-        transition:
-          background-color 180ms var(--ease-gleasing),
-          border-color 180ms var(--ease-gleasing),
-          box-shadow 180ms var(--ease-gleasing);
+        transition: background-color 180ms var(--ease-gleasing);
+      }
+      .surf-beat-row:last-child {
+        border-bottom: none;
       }
       .surf-beat-row:hover {
-        border-color: var(--outline-strong);
         background: var(--surface-cell);
       }
       .surf-beat-row:focus-visible {
@@ -3664,8 +3656,6 @@ try {
       }
       .surf-beat-row[aria-selected="true"] {
         background: var(--surface-cell);
-        border-color: var(--outline-strong);
-        box-shadow: inset 2px 0 0 0 var(--primary);
       }
       .surf-beat-num {
         width: 24px;
@@ -3677,7 +3667,7 @@ try {
         background: var(--surface-low);
         color: var(--ink-muted);
         font-family: var(--font-mono);
-        font-size: 0.69rem;
+        font-size: 0.72rem;
         font-weight: 700;
         transition:
           background-color 180ms var(--ease-gleasing),
@@ -3694,22 +3684,14 @@ try {
         gap: 4px;
         min-width: 0;
       }
-      .surf-beat-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
       .surf-beat-meta {
-        font-family: var(--font-mono);
-        font-size: 0.72rem;
-        font-weight: 700;
+        font-size: 0.84rem;
+        font-weight: 600;
         color: var(--ink);
       }
       .surf-beat-text {
-        font-size: 0.83rem;
-        line-height: 1.46;
+        font-size: 0.9rem;
+        line-height: 1.5;
         color: var(--ink-muted);
       }
       .surf-beat-row[aria-selected="true"] .surf-beat-text {
@@ -3738,11 +3720,11 @@ try {
         to { transform: scaleX(1); }
       }
       @media (prefers-reduced-motion: no-preference) {
-        [data-motion="running"] .surf-split:not([data-paused="1"]) .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill {
-          animation: surf-beat-sweep 3.6s linear forwards;
+        [data-motion="running"] .surf-split[data-stepping="1"] .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill {
+          animation: surf-beat-sweep 1.5s linear forwards;
         }
       }
-      .surf-split[data-paused="1"] .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill,
+      .surf-split:not([data-stepping="1"]) .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill,
       [data-motion="paused"] .surf-beat-row[aria-selected="true"] .surf-beat-progress-fill {
         transform: scaleX(1);
       }
@@ -3762,7 +3744,7 @@ try {
         transform: translate3d(4px, 0, 0);
       }
 
-      /* Split 3: Computer-Use Headless Browser + 3-Beat Click Guard */
+      /* Split 3: Browser Portal + 3-Step Guard */
       .wt-cu-grid {
         display: grid;
         grid-template-columns: 1fr;
@@ -3771,11 +3753,11 @@ try {
       }
       @media (min-width: 760px) {
         .wt-cu-grid {
-          grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+          grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
         }
       }
       .wt-cu-browser {
-        background: var(--surface-cell);
+        background: var(--surface);
         display: flex;
         flex-direction: column;
         min-width: 0;
@@ -3786,11 +3768,11 @@ try {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 9px 12px;
+        padding: 11px 14px;
         background: var(--surface-low);
         border-bottom: 1px solid var(--outline);
         font-family: var(--font-mono);
-        font-size: 0.71rem;
+        font-size: 0.72rem;
         color: var(--ink);
       }
       .wt-cu-url-left {
@@ -3800,45 +3782,24 @@ try {
         min-width: 0;
       }
       .wt-cu-url-txt {
-        padding: 2px 7px;
-        background: var(--surface-cell);
-        border: 1px solid var(--outline);
-        border-radius: 2px;
-        color: var(--ink);
+        color: var(--ink-muted);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
       .wt-cu-webpage {
-        padding: 13px;
+        padding: 18px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 11px;
+        gap: 14px;
         flex: 1 1 auto;
         background: var(--surface);
         min-width: 0;
       }
-      .wt-cu-portal-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        font-size: 0.8rem;
-        font-weight: 600;
-        color: var(--ink);
-      }
-      .wt-cu-portal-sub {
-        font-family: var(--font-mono);
-        font-size: 0.69rem;
-        font-weight: 400;
-        color: var(--ink-muted);
-      }
       .wt-cu-table-wrap {
         position: relative;
-        border: 1px solid var(--outline-strong);
-        border-radius: 2px;
+        border: 1px solid var(--outline);
         background: var(--surface-cell);
         overflow: hidden;
       }
@@ -3857,11 +3818,11 @@ try {
         display: grid;
         grid-template-columns: minmax(0, 1.5fr) auto auto;
         align-items: center;
-        gap: 8px;
-        padding: 7px 10px;
+        gap: 10px;
+        padding: 10px 12px;
         border-bottom: 1px solid var(--outline);
         font-family: var(--font-mono);
-        font-size: 0.71rem;
+        font-size: 0.73rem;
         color: var(--ink);
       }
       .wt-cu-trow:last-child {
@@ -3869,38 +3830,15 @@ try {
       }
       .wt-cu-thead {
         background: var(--surface-low);
-        font-size: 0.65rem;
+        font-size: 0.67rem;
         font-weight: 700;
         color: var(--ink-muted);
       }
       .wt-cu-trow-spike {
-        position: relative;
-        outline: 1.5px dashed var(--primary);
-        outline-offset: -2px;
         background: var(--surface);
       }
       .wt-cu-spike-val {
         color: var(--accent-text);
-        font-weight: 700;
-      }
-      .wt-cu-extract-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        padding: 6px 10px;
-        background: var(--surface-low);
-        border-top: 1px solid var(--outline);
-        font-family: var(--font-mono);
-        font-size: 0.68rem;
-        color: var(--ink-muted);
-      }
-      .wt-cu-extract-tag {
-        padding: 2px 6px;
-        border-radius: 2px;
-        background: var(--ok-bg);
-        color: var(--ok-fg);
         font-weight: 700;
       }
       .wt-cu-form-bar {
@@ -3909,10 +3847,9 @@ try {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 9px 11px;
-        border: 1px solid var(--outline-strong);
-        border-radius: 2px;
-        background: var(--surface-cell);
+        padding: 11px 12px;
+        border: 1px solid var(--outline);
+        background: var(--surface-low);
         transition: border-color 180ms var(--ease-gleasing);
       }
       #surf-split-computer[data-active-beat="1"] .wt-cu-form-bar {
@@ -3921,52 +3858,50 @@ try {
       .wt-cu-input-mock {
         display: inline-flex;
         align-items: center;
-        gap: 7px;
+        gap: 8px;
         font-family: var(--font-mono);
-        font-size: 0.71rem;
+        font-size: 0.73rem;
         color: var(--ink);
       }
       .wt-cu-input-box {
         padding: 3px 8px;
         border: 1px solid var(--outline-strong);
-        border-radius: 2px;
         background: var(--surface);
         font-weight: 700;
       }
       .wt-cu-gate {
-        background: var(--surface-cell);
+        background: var(--surface);
         display: flex;
         flex-direction: column;
-        justify-content: center;
+        justify-content: stretch;
         min-width: 0;
       }
       .wt-cu-gate .surf-beat-list {
-        padding: 11px;
-        gap: 7px;
+        flex: 1 1 auto;
       }
       .wt-cu-gate .surf-beat-row {
-        padding: 9px 11px 11px;
+        padding: 15px 16px 17px;
       }
       @keyframes wt-cu-scan {
-        0%, 6% {
+        0% {
           opacity: 0;
-          transform: translate3d(0, 4px, 0);
+          transform: translate3d(0, 2px, 0);
         }
-        14% {
+        16% {
           opacity: 0.95;
         }
-        72% {
+        82% {
           opacity: 0.95;
-          transform: translate3d(0, 74px, 0);
+          transform: translate3d(0, 76px, 0);
         }
-        88%, 100% {
+        100% {
           opacity: 0;
-          transform: translate3d(0, 48px, 0);
+          transform: translate3d(0, 84px, 0);
         }
       }
       @media (prefers-reduced-motion: no-preference) {
         [data-motion="running"] #surf-split-computer[data-active-beat="0"] .wt-cu-scan-beam {
-          animation: wt-cu-scan 3.4s var(--ease-ui-out) infinite;
+          animation: wt-cu-scan 1.4s var(--ease-ui-out) 1 both;
         }
       }
 
@@ -8190,19 +8125,19 @@ https://&lt;your-cloud-host&gt;/mcp
         </dialog>
       </section>
 
-      <!-- Band 3: Alternating Left/Right Story Splits (Always-Visible 3-Beat Causal Stacks) -->
-      <section class="band section-pad reveal-band" id="surfaces-section" aria-labelledby="surfaces-heading">
-        <h2 id="surfaces-heading">Control runs in Slack, share one Team Brain, and cover portals without APIs</h2>
+      <!-- Band 3: Full-Width Edge-to-Edge Alternating Story Sections -->
+      <section class="band reveal-band" id="surfaces-section" aria-labelledby="surfaces-heading">
+        <div class="surfaces-intro">
+          <h2 id="surfaces-heading">How your team works with a running agent</h2>
+        </div>
 
         <div class="surfaces-ledger">
-          <!-- Split 1: Copy Left / Visual Right (Slack & Teams Reply-to-Approve + Learn) -->
           <article class="surf-split" id="surf-split-chat" data-layout="copy-left" data-active-beat="0">
             <div class="surf-split-copy">
               <div class="surf-split-copy-top">
-                <span class="surf-eyebrow">01 &middot; Slack &amp; Teams Control</span>
-                <h3 class="surf-split-title">Approve staged actions and teach permanent rules from Slack or Teams</h3>
+                <h3 class="surf-split-title">Approve changes and teach rules right from Slack</h3>
                 <p class="surf-split-body">
-                  Run headless with <code>UI_ENABLED=false</code> so your team never has to adopt another dashboard. Every ad budget cap, CRM update, or SQL write pauses in chat until a teammate replies to approve it or save a permanent Playbook rule.
+                  Every budget cap or CRM update waits in your chat thread until someone replies to approve it or save a rule for tomorrow.
                 </p>
               </div>
               <div class="surf-cta-row">
@@ -8210,57 +8145,45 @@ https://&lt;your-cloud-host&gt;/mcp
                   type="button"
                   class="copy-btn copy-btn-primary surf-copy-prompt-btn"
                   id="surf-copy-chat-btn"
-                  data-copy-label="Copy Slack setup prompt"
-                  data-cmd="Connect LiftOff to Slack in headless mode, hold every spend or CRM write for thread approval, and save 'Learn:' replies to my Playbook."
+                  data-copy-label="Copy Slack prompt"
+                  data-cmd="Connect LiftOff to Slack, hold every spend or CRM write for thread approval, and save 'Learn:' replies to my Playbook."
                 >
-                  Copy Slack setup prompt
+                  Copy Slack prompt
                 </button>
-                <a class="inline-doc-link" href={`${base}/multiplayer/`}>Two-way chat &amp; multiplayer guide</a>
+                <a class="inline-doc-link" href={`${base}/multiplayer/`}>Slack &amp; Teams guide</a>
               </div>
             </div>
 
             <div class="surf-split-stage">
               <div class="surf-window">
                 <div class="surf-win-bar">
-                  <span class="wt-bar-status">
-                    <span class="wt-bar-dot" aria-hidden="true"></span>
-                    <span>#growth-alerts &middot; Slack / Microsoft Teams</span>
-                  </span>
-                  <span class="wt-pill wt-pill-ok">HMAC-SHA256 &middot; No browser required</span>
+                  <span class="surf-win-title">#growth-alerts</span>
+                  <span>Slack or Microsoft Teams</span>
                 </div>
-                <div class="surf-beat-list" role="tablist" aria-label="Slack approval and rule learning sequence">
+                <div class="surf-beat-list" role="tablist" aria-label="Slack approval steps">
                   <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
-                    <span class="surf-beat-num">01</span>
+                    <span class="surf-beat-num">1</span>
                     <span class="surf-beat-content">
-                      <span class="surf-beat-head">
-                        <span class="surf-beat-meta">08:00 AM &middot; LiftOff staged act-204</span>
-                        <span class="wt-pill">0 external writes</span>
-                      </span>
-                      <span class="surf-beat-text">Brand-Competitor CPA jumped +64% ($218 vs $133 target). Proposed cap: $450/day.</span>
+                      <span class="surf-beat-meta">LiftOff</span>
+                      <span class="surf-beat-text">Google Ads CPA rose +64% ($218 vs $133). Cap daily budget at $450?</span>
                     </span>
                     <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
                   </button>
 
                   <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
-                    <span class="surf-beat-num">02</span>
+                    <span class="surf-beat-num">2</span>
                     <span class="surf-beat-content">
-                      <span class="surf-beat-head">
-                        <span class="surf-beat-meta">08:01 AM &middot; @maya replied in thread</span>
-                        <span class="wt-pill">Plain-English reply</span>
-                      </span>
-                      <span class="surf-beat-text">&ldquo;Approve act-204 and Learn: ignore weekend brand variance under $40&rdquo;</span>
+                      <span class="surf-beat-meta">@maya in thread</span>
+                      <span class="surf-beat-text">&ldquo;Approve, and ignore weekend brand swings under $40.&rdquo;</span>
                     </span>
                     <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
                   </button>
 
                   <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
-                    <span class="surf-beat-num">03</span>
+                    <span class="surf-beat-num">3</span>
                     <span class="surf-beat-content">
-                      <span class="surf-beat-head">
-                        <span class="surf-beat-meta">08:01 AM &middot; Executed &amp; saved to agent.db</span>
-                        <span class="wt-pill wt-pill-ok">Rule #15 active</span>
-                      </span>
-                      <span class="surf-beat-text">Applied $450/day cap once and saved permanent Playbook rule #15 on your $0/mo cloud VM.</span>
+                      <span class="surf-beat-meta">Applied</span>
+                      <span class="surf-beat-text">$450/day cap set. Saved weekend rule to your Playbook.</span>
                     </span>
                     <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
                   </button>
@@ -8269,17 +8192,12 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
           </article>
 
-          <!-- Split 2: Visual Left / Copy Right (Web AI /mcp + Shared /team Brain) -->
           <article class="surf-split" id="surf-split-mcp" data-layout="stage-left" data-active-beat="0">
             <div class="surf-split-copy">
               <div class="surf-split-copy-top">
-                <span class="surf-eyebrow">02 &middot; Web AI &amp; Shared Team Brain</span>
-                <h3 class="surf-split-title">Query one live Team Brain from claude.ai, ChatGPT, Grok, or /team</h3>
+                <h3 class="surf-split-title">Ask claude.ai, ChatGPT, or Grok what happened overnight</h3>
                 <p class="surf-split-body">
-                  Scheduled prompts in single-player chat tabs trap findings on one person&rsquo;s screen, and shared Artifacts fork into stale copies. LiftOff serves live SQLite or Postgres memory over HTTPS <code>/mcp</code> in 11ms, backed by a shared <code>/team</code> queue with $0 viewer seats.
-                </p>
-                <p class="surf-proof-note">
-                  Moving from a Markdown repo? Run <code>liftoff brain migrate</code> to keep reviewed SOPs on GitHub and serve live state over <code>/mcp</code>.
+                  Connect your cloud agent once so everyone on the team queries the same live findings instead of passing around stale spreadsheets or forked Artifacts.
                 </p>
               </div>
               <div class="surf-cta-row">
@@ -8287,10 +8205,10 @@ https://&lt;your-cloud-host&gt;/mcp
                   type="button"
                   class="copy-btn copy-btn-primary surf-copy-prompt-btn"
                   id="surf-copy-mcp-btn"
-                  data-copy-label="Copy /mcp brain prompt"
+                  data-copy-label="Copy Web AI prompt"
                   data-cmd="Enable the HTTPS /mcp Team Brain and /team workspace on my LiftOff VM so claude.ai, ChatGPT, Grok, and Claude Code share live memory."
                 >
-                  Copy /mcp brain prompt
+                  Copy Web AI prompt
                 </button>
                 <a class="inline-doc-link" href={`${base}/claude-web-and-team-brain/`}>Web AI &amp; Team Brain guide</a>
               </div>
@@ -8299,45 +8217,33 @@ https://&lt;your-cloud-host&gt;/mcp
             <div class="surf-split-stage">
               <div class="surf-window">
                 <div class="surf-win-bar">
-                  <span class="wt-bar-status">
-                    <span class="wt-bar-dot" aria-hidden="true"></span>
-                    <span>https://&lt;your-vm&gt;/mcp &amp; /team</span>
-                  </span>
-                  <span class="wt-pill wt-pill-ok">0 raw API re-polls</span>
+                  <span class="surf-win-title">claude.ai &middot; ChatGPT &middot; Grok</span>
+                  <span>Shared /mcp memory</span>
                 </div>
-                <div class="surf-beat-list" role="tablist" aria-label="Web AI and shared Team Brain sequence">
+                <div class="surf-beat-list" role="tablist" aria-label="Shared Team Brain steps">
                   <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
-                    <span class="surf-beat-num">01</span>
+                    <span class="surf-beat-num">1</span>
                     <span class="surf-beat-content">
-                      <span class="surf-beat-head">
-                        <span class="surf-beat-meta">07:30 AM &middot; Scheduled cloud run published</span>
-                        <span class="wt-pill">SQLite + Postgres</span>
-                      </span>
-                      <span class="surf-beat-text">22 signals evaluated once on your cloud VM; @maya claimed Acme CPA on /team (hosted .jsx Artifact synced).</span>
+                      <span class="surf-beat-meta">Overnight cloud run</span>
+                      <span class="surf-beat-text">Checked 22 client accounts at 7:30 AM and saved updates to your database.</span>
                     </span>
                     <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
                   </button>
 
                   <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
-                    <span class="surf-beat-num">02</span>
+                    <span class="surf-beat-num">2</span>
                     <span class="surf-beat-content">
-                      <span class="surf-beat-head">
-                        <span class="surf-beat-meta">09:15 AM &middot; Asked in claude.ai / ChatGPT / Grok</span>
-                        <span class="wt-pill">HTTPS /mcp</span>
-                      </span>
-                      <span class="surf-beat-text">&ldquo;What is urgent on Acme today, and what did @maya already decide?&rdquo;</span>
+                      <span class="surf-beat-meta">You ask in chat</span>
+                      <span class="surf-beat-text">&ldquo;What needs attention on Acme today, and did Maya handle the ad spike?&rdquo;</span>
                     </span>
                     <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
                   </button>
 
                   <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
-                    <span class="surf-beat-num">03</span>
+                    <span class="surf-beat-num">3</span>
                     <span class="surf-beat-content">
-                      <span class="surf-beat-head">
-                        <span class="surf-beat-meta">09:15 AM &middot; Returned from liftoff_get_briefing</span>
-                        <span class="wt-pill wt-pill-ok">11ms &middot; $0 tokens</span>
-                      </span>
-                      <span class="surf-beat-text">[CANON] Max 20%/day budget step &middot; [LIVE] Acme Q4 target CPA $135 (claimed by @maya, act-204 live).</span>
+                      <span class="surf-beat-meta">Instant answer</span>
+                      <span class="surf-beat-text">Maya capped Brand Ads at $450/day at 8:01 AM. Renewal call is on track.</span>
                     </span>
                     <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
                   </button>
@@ -8346,14 +8252,12 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
           </article>
 
-          <!-- Split 3: Copy Left / Visual Right (Read-Only Computer-Use Browser + Click Firewall) -->
           <article class="surf-split" id="surf-split-computer" data-layout="copy-left" data-active-beat="0">
             <div class="surf-split-copy">
               <div class="surf-split-copy-top">
-                <span class="surf-eyebrow">03 &middot; Computer-Use Browser</span>
-                <h3 class="surf-split-title">Read legacy portals that have no API while blocking unapproved clicks</h3>
+                <h3 class="surf-split-title">Read legacy web portals that have no API</h3>
                 <p class="surf-split-body">
-                  When a vendor billing portal or regional ad network has no API, LiftOff opens it inside an isolated read-only headless Chromium sandbox. Vision and DOM extraction run freely, while form submits and spend clicks pause for Slack approval before <code>POST</code>.
+                  A read-only browser opens vendor billing or partner ad portals on schedule, pulls the numbers, and holds any form click for Slack approval.
                 </p>
               </div>
               <div class="surf-cta-row">
@@ -8361,12 +8265,12 @@ https://&lt;your-cloud-host&gt;/mcp
                   type="button"
                   class="copy-btn copy-btn-primary surf-copy-prompt-btn"
                   id="surf-copy-computer-btn"
-                  data-copy-label="Copy browser agent prompt"
+                  data-copy-label="Copy browser prompt"
                   data-cmd="Set up a read-only computer-use browser agent in headless Chromium to extract tables from my vendor portal and hold any form submit for Slack approval."
                 >
-                  Copy browser agent prompt
+                  Copy browser prompt
                 </button>
-                <a class="inline-doc-link" href={`${base}/computer-use/`}>Computer-use browser guide</a>
+                <a class="inline-doc-link" href={`${base}/computer-use/`}>Browser agent guide</a>
               </div>
             </div>
 
@@ -8381,37 +8285,28 @@ https://&lt;your-cloud-host&gt;/mcp
                           <span class="hb-win-sq"></span>
                           <span class="hb-win-sq"></span>
                         </span>
-                        <span class="wt-cu-url-txt">https://ads-portal.vendor.example/billing</span>
+                        <span class="wt-cu-url-txt">billing.vendor-portal.com</span>
                       </span>
-                      <span class="wt-pill">Portal has no API</span>
+                      <span class="wt-pill">No API</span>
                     </div>
 
                     <div class="wt-cu-webpage">
-                      <div class="wt-cu-portal-head">
-                        <span>Vendor Billing Portal &middot; #8841</span>
-                        <span class="wt-cu-portal-sub">Vision: qwen2.5-vl:3b</span>
-                      </div>
-
                       <div class="wt-cu-table-wrap">
                         <span class="wt-cu-scan-beam" aria-hidden="true"></span>
                         <div class="wt-cu-trow wt-cu-thead">
-                          <span>INVOICE / CAMPAIGN</span>
+                          <span>INVOICE</span>
                           <span>AMOUNT</span>
-                          <span>DELTA</span>
+                          <span>CHANGE</span>
                         </div>
                         <div class="wt-cu-trow wt-cu-trow-spike">
-                          <span>#INV-9042 &middot; Regional Display</span>
+                          <span>#INV-9042 &middot; Display</span>
                           <span>$4,820</span>
-                          <span class="wt-cu-spike-val">+38% spike</span>
+                          <span class="wt-cu-spike-val">+38%</span>
                         </div>
                         <div class="wt-cu-trow">
-                          <span>#INV-9041 &middot; Core Search</span>
+                          <span>#INV-9041 &middot; Search</span>
                           <span>$1,290</span>
-                          <span>On target</span>
-                        </div>
-                        <div class="wt-cu-extract-bar">
-                          <span>Vision + DOM table read</span>
-                          <span class="wt-cu-extract-tag">Saved -&gt; agent.db</span>
+                          <span>Normal</span>
                         </div>
                       </div>
 
@@ -8420,45 +8315,36 @@ https://&lt;your-cloud-host&gt;/mcp
                           <span>Monthly cap</span>
                           <span class="wt-cu-input-box">$3,500</span>
                         </span>
-                        <span class="wt-pill wt-pill-warn">Intercepted -&gt; act-409</span>
+                        <span class="wt-pill wt-pill-warn">Held for approval</span>
                       </div>
                     </div>
                   </div>
 
                   <div class="wt-cu-gate">
-                    <div class="surf-beat-list" role="tablist" aria-label="Computer-use browser sandbox sequence">
+                    <div class="surf-beat-list" role="tablist" aria-label="Browser agent safety steps">
                       <button type="button" class="surf-beat-row" role="tab" data-beat="0" aria-selected="true">
-                        <span class="surf-beat-num">01</span>
+                        <span class="surf-beat-num">1</span>
                         <span class="surf-beat-content">
-                          <span class="surf-beat-head">
-                            <span class="surf-beat-meta">Read-only Xvfb + Chromium</span>
-                            <span class="wt-pill">200 OK</span>
-                          </span>
-                          <span class="surf-beat-text">Extracts #INV-9042 ($4,820, +38% spike) via vision + DOM into agent.db.</span>
+                          <span class="surf-beat-meta">Read table</span>
+                          <span class="surf-beat-text">Pulls invoice #INV-9042 ($4,820) from the portal page.</span>
                         </span>
                         <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
                       </button>
 
                       <button type="button" class="surf-beat-row" role="tab" data-beat="1" aria-selected="false">
-                        <span class="surf-beat-num">02</span>
+                        <span class="surf-beat-num">2</span>
                         <span class="surf-beat-content">
-                          <span class="surf-beat-head">
-                            <span class="surf-beat-meta">classifyStep() Click Guard</span>
-                            <span class="wt-pill wt-pill-warn">POST blocked</span>
-                          </span>
-                          <span class="surf-beat-text">Blocks live $3,500 cap form submit before the click reaches the vendor site.</span>
+                          <span class="surf-beat-meta">Hold form click</span>
+                          <span class="surf-beat-text">Stops the $3,500 cap click before it submits to the site.</span>
                         </span>
                         <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
                       </button>
 
                       <button type="button" class="surf-beat-row" role="tab" data-beat="2" aria-selected="false">
-                        <span class="surf-beat-num">03</span>
+                        <span class="surf-beat-num">3</span>
                         <span class="surf-beat-content">
-                          <span class="surf-beat-head">
-                            <span class="surf-beat-meta">Routed to Slack #growth-ops</span>
-                            <span class="wt-pill wt-pill-ok">Held in /actions</span>
-                          </span>
-                          <span class="surf-beat-text">Stages act-409 in Slack: reply &ldquo;Approve act-409&rdquo; to execute the $3,500 click.</span>
+                          <span class="surf-beat-meta">Ask in Slack</span>
+                          <span class="surf-beat-text">Sends one approval message to #growth-ops first.</span>
                         </span>
                         <span class="surf-beat-progress" aria-hidden="true"><span class="surf-beat-progress-fill"></span></span>
                       </button>
@@ -10795,7 +10681,7 @@ https://&lt;your-cloud-host&gt;/mcp
           const decodePhrases = [
             "Zero API token bills.",
             "Ready-to-run agents",
-            "one Team Brain,",
+            "running agent",
             "laptop cron jobs",
             "in one command",
             "$0/mo,",
@@ -12550,20 +12436,25 @@ https://&lt;your-cloud-host&gt;/mcp
           }
         })();
 
-        // 7. Alternating Story Splits: 3-Beat Spotlight Sequencer + Direct Prompt Copy
+        // 7. Alternating Story Splits: One-Pass Entrance Sequence (< 5s, Zero Endless Loop) + Interactive Beat Selection
         (function initSurfaceStorySplits() {
           const splits = Array.from(document.querySelectorAll("#surfaces-section .surf-split"));
           const prefersReduced =
             rootEl.getAttribute("data-motion") === "paused" ||
             (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-          splits.forEach((splitEl, splitIdx) => {
+          splits.forEach((splitEl) => {
             const rows = Array.from(splitEl.querySelectorAll(".surf-beat-row"));
             if (!rows.length) return;
             let currentBeat = prefersReduced ? rows.length - 1 : 0;
-            let inViewport = true;
-            let hoveredOrFocused = false;
-            let timerId = 0;
+            let playedEntrance = prefersReduced;
+            let stepTimers = [];
+
+            function clearStepTimers() {
+              stepTimers.forEach((id) => window.clearTimeout(id));
+              stepTimers = [];
+              splitEl.setAttribute("data-stepping", "0");
+            }
 
             function setBeat(idx, moveFocus) {
               currentBeat = ((idx % rows.length) + rows.length) % rows.length;
@@ -12583,75 +12474,79 @@ https://&lt;your-cloud-host&gt;/mcp
               }
             }
 
-            function syncTimer() {
-              if (timerId) {
-                window.clearInterval(timerId);
-                timerId = 0;
-              }
+            function playEntranceOnce() {
+              if (playedEntrance) return;
               const pausedNow =
-                hoveredOrFocused ||
                 rootEl.getAttribute("data-motion") === "paused" ||
                 (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-              splitEl.setAttribute("data-paused", pausedNow ? "1" : "0");
-              if (!pausedNow && inViewport) {
-                timerId = window.setInterval(() => {
-                  setBeat(currentBeat + 1, false);
-                }, 3600);
+              if (pausedNow) {
+                playedEntrance = true;
+                setBeat(rows.length - 1, false);
+                return;
               }
+              playedEntrance = true;
+              splitEl.setAttribute("data-stepping", "1");
+              setBeat(0, false);
+              stepTimers.push(
+                window.setTimeout(() => {
+                  setBeat(1, false);
+                }, 1500),
+              );
+              stepTimers.push(
+                window.setTimeout(() => {
+                  setBeat(2, false);
+                }, 3000),
+              );
+              stepTimers.push(
+                window.setTimeout(() => {
+                  splitEl.setAttribute("data-stepping", "0");
+                }, 4500),
+              );
             }
 
             rows.forEach((row, rIdx) => {
               row.addEventListener("click", () => {
+                clearStepTimers();
+                playedEntrance = true;
                 setBeat(rIdx, false);
-                syncTimer();
               });
               row.addEventListener("pointerenter", () => {
-                hoveredOrFocused = true;
+                clearStepTimers();
+                playedEntrance = true;
                 setBeat(rIdx, false);
-                syncTimer();
               });
               row.addEventListener("keydown", (e) => {
                 if (e.key === "ArrowDown" || e.key === "ArrowRight") {
                   e.preventDefault();
+                  clearStepTimers();
+                  playedEntrance = true;
                   setBeat(rIdx + 1, true);
                 } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
                   e.preventDefault();
+                  clearStepTimers();
+                  playedEntrance = true;
                   setBeat(rIdx - 1, true);
                 }
               });
             });
 
-            splitEl.addEventListener("pointerleave", () => {
-              hoveredOrFocused = false;
-              syncTimer();
-            });
-            splitEl.addEventListener("focusin", () => {
-              hoveredOrFocused = true;
-              syncTimer();
-            });
-            splitEl.addEventListener("focusout", (ev) => {
-              if (!splitEl.contains(ev.relatedTarget)) {
-                hoveredOrFocused = false;
-                syncTimer();
-              }
-            });
-
             setBeat(currentBeat, false);
-            window.setTimeout(() => {
-              syncTimer();
-            }, splitIdx * 420);
 
-            if ("IntersectionObserver" in window) {
+            if ("IntersectionObserver" in window && !prefersReduced) {
               const spIo = new IntersectionObserver(
                 (entries) => {
                   entries.forEach((entry) => {
-                    inViewport = entry.isIntersecting;
-                    syncTimer();
+                    if (entry.isIntersecting) {
+                      playEntranceOnce();
+                      spIo.disconnect();
+                    }
                   });
                 },
-                { rootMargin: "80px 0px", threshold: 0.05 },
+                { rootMargin: "0px 0px -12% 0px", threshold: 0.2 },
               );
               spIo.observe(splitEl);
+            } else {
+              playEntranceOnce();
             }
           });
 

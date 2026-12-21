@@ -751,18 +751,29 @@ jobs:
                 }
               }
 
-              // Band 3 Alternating Left/Right Story Splits (#surfaces-section): all 3 splits visible, alternating geometry, rock-still (0 .wt-camera), interactive 3-beat stacks + Computer-Use portal
+              // Band 3 Full-Width Edge-to-Edge Alternating Story Splits (#surfaces-section): flush with #main-content, spacious vertical padding, zero AI-slop eyebrows, alternating geometry, interactive 3-step stacks
               await page.locator("#surfaces-section").scrollIntoViewIfNeeded();
               const surfacesAudit = await page.evaluate(() => {
-                const sec = document.getElementById("surfaces-section")?.getBoundingClientRect();
+                const mainRect = document.getElementById("main-content")?.getBoundingClientRect();
                 const s1 = document.getElementById("surf-split-chat");
                 const s2 = document.getElementById("surf-split-mcp");
                 const s3 = document.getElementById("surf-split-computer");
-                if (!sec || !s1 || !s2 || !s3) return { ok: false, reason: "missing splits" };
+                if (!mainRect || !s1 || !s2 || !s3) return { ok: false, reason: "missing splits" };
                 const geom = (el) => {
-                  const cp = el.querySelector(".surf-split-copy")?.getBoundingClientRect();
+                  const r = el.getBoundingClientRect();
+                  const cpEl = el.querySelector(".surf-split-copy");
+                  const cp = cpEl?.getBoundingClientRect();
                   const st = el.querySelector(".surf-split-stage")?.getBoundingClientRect();
-                  return cp && st ? { cpLeft: Math.round(cp.left), stLeft: Math.round(st.left) } : null;
+                  const padTop = cpEl ? Number.parseFloat(getComputedStyle(cpEl).paddingTop || "0") : 0;
+                  return cp && st
+                    ? {
+                        fullBleed: Math.abs(r.left - mainRect.left) <= 2 && Math.abs(r.right - mainRect.right) <= 2,
+                        h: Math.round(r.height),
+                        padTop: Math.round(padTop),
+                        cpLeft: Math.round(cp.left),
+                        stLeft: Math.round(st.left),
+                      }
+                    : null;
                 };
                 const g1 = geom(s1);
                 const g2 = geom(s2);
@@ -775,19 +786,29 @@ jobs:
                 const gatePane = document.querySelector("#surf-split-computer .wt-cu-gate")?.getBoundingClientRect();
                 const scanBeam = document.querySelector("#surf-split-computer .wt-cu-scan-beam");
                 const spikeRow = document.querySelector("#surf-split-computer .wt-cu-trow-spike")?.textContent || "";
-                const hasOldTabsOrCam = Boolean(document.querySelector("#surfaces-section .surface-tabs, #surfaces-section .wt-camera"));
+                const hasSlopOrOld = Boolean(
+                  document.querySelector(
+                    "#surfaces-section .surf-eyebrow, #surfaces-section .surface-tabs, #surfaces-section .wt-camera"
+                  )
+                );
                 return {
                   ok: Boolean(
                     g1 &&
                       g2 &&
                       g3 &&
+                      g1.fullBleed &&
+                      g2.fullBleed &&
+                      g3.fullBleed &&
+                      g1.h >= 420 &&
+                      g2.h >= 420 &&
+                      g3.h >= 420 &&
+                      g1.padTop >= 72 &&
                       g1.cpLeft < g1.stLeft &&
                       g2.stLeft < g2.cpLeft &&
                       g3.cpLeft < g3.stLeft &&
                       beatBtns.length === 9 &&
                       minBeatH >= 44 &&
-                      sec.height < 1650 &&
-                      !hasOldTabsOrCam &&
+                      !hasSlopOrOld &&
                       browserWin &&
                       browserWin.width > 200 &&
                       gatePane &&
@@ -795,28 +816,27 @@ jobs:
                       scanBeam &&
                       spikeRow.includes("#INV-9042")
                   ),
-                  secH: Math.round(sec.height),
                   g1,
                   g2,
                   g3,
                   beatCount: beatBtns.length,
                   minBeatH,
-                  hasOldTabsOrCam,
+                  hasSlopOrOld,
                 };
               });
               if (!surfacesAudit.ok) {
-                throw new Error(`Alternating 3-split #surfaces-section audit failed: ${JSON.stringify(surfacesAudit)}`);
+                throw new Error(`Full-bleed spacious 3-split #surfaces-section audit failed: ${JSON.stringify(surfacesAudit)}`);
               }
               await page.click('#surf-split-computer .surf-beat-row[data-beat="1"]');
               if (
                 (await page.getAttribute("#surf-split-computer", "data-active-beat")) !== "1" ||
                 (await page.getAttribute('#surf-split-computer .surf-beat-row[data-beat="1"]', "aria-selected")) !== "true"
               ) {
-                throw new Error("Clicking Beat 02 in #surf-split-computer did not spotlight step 1");
+                throw new Error("Clicking Beat 2 in #surf-split-computer did not spotlight step 1");
               }
               await page.click('#surf-split-chat .surf-beat-row[data-beat="2"]');
               if ((await page.getAttribute('#surf-split-chat .surf-beat-row[data-beat="2"]', "aria-selected")) !== "true") {
-                throw new Error("Clicking Beat 03 in #surf-split-chat did not spotlight step 2");
+                throw new Error("Clicking Beat 3 in #surf-split-chat did not spotlight step 2");
               }
 
               // Verify Band 4 outgrow proof grid (4 cards contrasting scheduled chat sessions vs LiftOff)
