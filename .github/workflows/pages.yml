@@ -1347,7 +1347,7 @@ jobs:
                 };
               });
               if (
-                readinessAudit.count !== 4 ||
+                readinessAudit.count !== 5 ||
                 !readinessAudit.firstSelected ||
                 readinessAudit.minH < 44 ||
                 readinessAudit.bottomGap > 2
@@ -1358,6 +1358,11 @@ jobs:
               const rdSecondPrompt = await page.textContent("#readiness-prompt-code");
               if (!rdSecondPrompt?.includes("429 failover seat")) {
                 throw new Error(`Expected clicking 2nd readiness tab to update #readiness-prompt-code, got: ${rdSecondPrompt}`);
+              }
+              await page.click("#readiness-section .readiness-tab:nth-child(5)");
+              const rdFifthPrompt = await page.textContent("#readiness-prompt-code");
+              if (!rdFifthPrompt?.includes("marketer guardrail profile")) {
+                throw new Error(`Expected clicking 5th readiness tab to update #readiness-prompt-code, got: ${rdFifthPrompt}`);
               }
 
               await page.locator("#footer-wordmark").scrollIntoViewIfNeeded();
