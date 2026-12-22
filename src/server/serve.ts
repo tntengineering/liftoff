@@ -190,6 +190,7 @@ import {
   upsertTeamMember,
 } from "./multiplayer.ts";
 import { renderSetupWizardPage } from "./setup-wizard.ts";
+import { previewSchedule, reviewRunAccess, savedScheduleWarning } from "../onboarding/run-review.ts";
 import { LocalChecks } from "../onboarding/local-checks.ts";
 import { listUnresolvedDeliveries, resolveDelivery } from "../agent/delivery.ts";
 import { retryNotification } from "../agent/connectors.ts";
@@ -1721,6 +1722,15 @@ export async function startUiServer(opts: {
             STORAGE_BACKEND: "local", AGENT_REPO_DIR: config.repoDir, AGENT_DATA_DIR: config.dataDir,
           });
         };
+        if (req.method === "POST" && pathname === "/setup/schedule-preview") {
+          try {
+            const params = new URLSearchParams(await readRequestBody(req, 4096));
+            sendJson(res, 200, previewSchedule(params.get("schedule") ?? "", params.get("timezone") ?? ""));
+          } catch (err) {
+            sendJson(res, 400, { error: scrubSecrets(err instanceof Error ? err.message : "Check the schedule.") });
+          }
+          return;
+        }
         if (req.method === "GET" && pathname === "/setup/checks") {
           const state = localChecks.status();
           const last = state?.results[0];
@@ -1786,6 +1796,11 @@ export async function startUiServer(opts: {
           const demo = reqUrl.searchParams.get("demo");
           const demoRecipe = STARTER_RECIPES.find((r) => r.id === demo);
           const preflight = await runOnboardingPreflight();
+          const local = localConfig();
+          const trust = await loadSharedTrustDialState({
+            repoDir: local.repoDir, dbPath: path.join(local.dataDir, "agent.db"),
+            storage: createStorageAdapter(local), trustMode: local.trustMode,
+          }).catch(() => undefined);
           const previewCard =
             demoRecipe || reqUrl.searchParams.get("preview") === "1"
               ? await runPracticePreview({
@@ -1800,9 +1815,10 @@ export async function startUiServer(opts: {
             renderSetupWizardPage({
               repoDir: config.repoDir,
               preflight,
+              access: reviewRunAccess(local, trust?.stage),
               previewCard,
               checks: localChecks.status(),
-              pending: await listUnresolvedDeliveries(localConfig()).catch(() => null),
+              pending: await listUnresolvedDeliveries(local).catch(() => null),
               flashMessage: reqUrl.searchParams.get("flash") ?? undefined,
               errorMessage: reqUrl.searchParams.get("error") ?? undefined,
             }),
@@ -2302,6 +2318,13 @@ export async function startUiServer(opts: {
         if (req.method === "POST" && pathname === "/setup/save") {
           const params = new URLSearchParams(await readRequestBody(req));
           try {
+            const settingsPath = path.join(config.repoDir, "agent.config.env");
+            const current: Record<string, string> = fs.existsSync(settingsPath) ? parseEnvFileContent(fs.readFileSync(settingsPath, "utf8")) : {};
+            if (savedScheduleWarning(current) && params.get("replace_timer") !== current.AGENT_SCHEDULE_ONCALENDAR) {
+              throw new Error("Confirm the replacement of the saved timer under Advanced setup before saving.");
+            }
+            const schedule = params.get("schedule") ?? "";
+            if (!schedule.trim()) throw new Error("Enter a schedule or choose a preset.");
             const cliRaw = (params.get("cli") ?? "claude") as CliProvider;
             const modeRaw = (params.get("mode") ?? "hybrid") as
               | "pipeline"
@@ -2310,6 +2333,7 @@ export async function startUiServer(opts: {
               | "team";
             const saved = saveWizardSettings(config.repoDir, {
               agentName: params.get("agent_name") ?? "My Autonomous Agent",
+              agentSlug: current.ACTIVE_BLUEPRINT_ID ? current.AGENT_SLUG : undefined,
               cli: cliRaw,
               fallbackChain: params.get("fallback_chain") ?? undefined,
               quotaPolicy: params.get("quota_policy") === "pause" ? "pause" : "automatic",
@@ -2317,7 +2341,7 @@ export async function startUiServer(opts: {
               selfImproveMode:
                 (params.get("self_improve_mode") as "off" | "propose" | "autonomous" | null) ??
                 "propose",
-              scheduleInput: params.get("schedule") ?? "weekdays at 8:00am",
+              scheduleInput: schedule,
               timezone: params.get("timezone") ?? "America/New_York",
               uiEnabled: params.get("ui_enabled") === "true",
               adminEmails: params.get("admin_emails") ?? "",
@@ -2647,7 +2671,11 @@ export async function startUiServer(opts: {
           );
           return;
         }
-        sendJson(res, 200, recommendAgentArchitecture(goal), corsOrigin);
+        try {
+          sendJson(res, 200, recommendAgentArchitecture(goal), corsOrigin);
+        } catch (err) {
+          sendJson(res, 400, { error: scrubSecrets(err instanceof Error ? err.message : "Check the requested schedule.") }, corsOrigin);
+        }
         return;
       }
 

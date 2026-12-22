@@ -18,6 +18,38 @@ const sourceOnly = values["source-only"];
 assert.ok(!(sourceOnly && values.output), "Source-only checks cannot produce a release archive");
 const recipes = ["ad-spend-guard", "landing-page-qa", "call-lead-scorer"];
 
+function verifyBlueprints(run, tmp, options) {
+  const { blueprints } = JSON.parse(run(options, "blueprint", "list", "--json"));
+  assert.ok(blueprints.length >= 5, "Missing curated blueprints");
+  for (const blueprint of blueprints) {
+    const { id, agents } = blueprint;
+    const [primary, ...planned] = agents;
+    const file = path.join(root, "website", "public", "blueprints", id + ".liftoff.json");
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), blueprint, id + " download differs from the CLI");
+    const expected = run(options, "resolve-schedule", "--schedule", primary.schedule, "--timezone", "America/New_York").trim();
+    for (const source of [id, file]) {
+      const cwd = fs.mkdtempSync(path.join(tmp, "import-"));
+      const result = JSON.parse(run(options, "blueprint", "import", source, "--dir", cwd, "--json"));
+      assert.equal(result.configuredAgent, primary.slug);
+      assert.deepEqual(result.plannedAgents, planned.map(agent => agent.slug));
+      assert.equal(result.hostingStarted, false);
+      const saved = JSON.parse(fs.readFileSync(path.join(cwd, "agent", "blueprint.manifest.json"), "utf8"));
+      assert.equal(saved.blueprintId, id);
+      assert.deepEqual(saved.agents, agents);
+      const preview = JSON.parse(run({ ...options, cwd }, "preview", "--sample", "--json"));
+      assert.equal(preview.dataSource, "sample_preview");
+      assert.ok(preview.itemsChecked > 0, source);
+      assert.equal(preview.scheduleSummary, primary.schedule);
+      const env = { ...options.env, AGENT_PAUSED: "true", STORAGE_BACKEND: "none" };
+      const daemon = JSON.parse(run({ cwd, env }, "daemon", "--once", "--json"));
+      assert.equal(daemon.slug, primary.slug);
+      assert.equal(daemon.onCalendar, expected, source);
+      assert.equal(daemon.scheduleWarning, undefined, source);
+    }
+    console.log("Blueprint import, sample preview and paused timer passed by ID and file for " + id);
+  }
+}
+
 async function verifySetup(command, args, options) {
   const probe = net.createServer();
   probe.listen(0, "127.0.0.1");
@@ -136,18 +168,19 @@ try {
     assert.equal(fs.realpathSync(command), fs.realpathSync(entry));
   }
   const options = { cwd: workspace, env };
-  const run = (...params) => execFileSync(command, [...args, ...params], {
-    ...options, timeout: 15000, encoding: "utf8",
+  const run = (context, ...params) => execFileSync(command, [...args, ...params], {
+    ...context, timeout: 15000, encoding: "utf8",
   });
-  assert.equal(run("--version").trim(), "liftoff " + manifest.version);
+  assert.equal(run(options, "--version").trim(), "liftoff " + manifest.version);
   for (const recipe of recipes) {
-    const preview = JSON.parse(run("preview", recipe, "--sample", "--json"));
+    const preview = JSON.parse(run(options, "preview", recipe, "--sample", "--json"));
     assert.equal(preview.recipeId, recipe);
     assert.equal(preview.dataSource, "sample_preview");
     assert.ok(preview.itemsChecked > 0 && preview.findings.length === preview.itemsChecked, recipe);
     assert.deepEqual(fs.readdirSync(workspace), [], "Sample preview wrote to the empty workspace");
     console.log("Sample preview passed for " + recipe);
   }
+  verifyBlueprints(run, tmp, options);
   await verifySetup(command, args, options);
   if (values.output) fs.copyFileSync(archive, values.output, fs.constants.COPYFILE_EXCL);
   if (!sourceOnly) console.log("Verified installed npm package " + pack.id + " " + pack.integrity);

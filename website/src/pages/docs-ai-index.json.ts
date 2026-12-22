@@ -124,13 +124,11 @@ function replaceBalancedDivBlocks(
     divTokenRegex.lastIndex = blockStart;
     let depth = 0;
     let blockEnd = -1;
-    let token: RegExpExecArray | null;
-
-    while ((token = divTokenRegex.exec(source)) !== null) {
+    for (const token of source.matchAll(divTokenRegex)) {
       if (token[0].startsWith("</")) {
         depth -= 1;
         if (depth === 0) {
-          blockEnd = divTokenRegex.lastIndex;
+          blockEnd = token.index + token[0].length;
           break;
         }
       } else if (!token[0].endsWith("/>")) {
@@ -163,8 +161,7 @@ function normalizeDocBody(rawBody: string): string {
       const fences: string[] = [];
       const panelRegex =
         /<div\b[^>]*class="[^"]*\brt-panel\b[^"]*"[^>]*data-rt="([^"]+)"[^>]*>[\s\S]*?<pre[^>]*><code[^>]*>([\s\S]*?)<\/code><\/pre>[\s\S]*?<\/div>/gi;
-      let panelMatch: RegExpExecArray | null;
-      while ((panelMatch = panelRegex.exec(block)) !== null) {
+      for (const panelMatch of block.matchAll(panelRegex)) {
         const rtKey = panelMatch[1]?.trim() ?? "cli";
         const code = decodeHtmlEntities(panelMatch[2] ?? "").replace(/\s+$/, "");
         if (!code.trim()) continue;

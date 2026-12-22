@@ -97,7 +97,7 @@ export function runSecurityAudit(opts: {
   const gitignorePath = path.join(repoDir, ".gitignore");
   const gitignoreText = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, "utf8") : "";
   const ignoresEnv = /^\.env\b/m.test(gitignoreText);
-  let permIssues: string[] = [];
+  const permIssues: string[] = [];
   for (const secretName of [".env", ".secrets.env"]) {
     const p = path.join(repoDir, secretName);
     if (fs.existsSync(p) && process.platform !== "win32") {

@@ -1,0 +1,11 @@
+language js
+
+or {
+  `await $response.json() as $type`,
+  `(await $response.json()) as $type`
+} as $cast where {
+  register_diagnostic(
+    span = $cast,
+    message = "Validate the JSON response with a Zod schema before using it."
+  )
+}

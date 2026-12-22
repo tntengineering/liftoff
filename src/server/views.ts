@@ -44,8 +44,8 @@ function pageShell(opts: {
   <script>
     (function () {
       try {
-        var saved = sessionStorage.getItem("liftoff-session-theme");
-        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        const saved = sessionStorage.getItem("liftoff-session-theme");
+        const theme = saved === "light" || saved === "dark" ? saved : "dark";
         document.documentElement.setAttribute("data-theme", theme);
       } catch (e) {}
     })();
@@ -378,9 +378,9 @@ function pageShell(opts: {
   </div>
   <script>
     (function () {
-      var btn = document.getElementById("theme-toggle");
+      const btn = document.getElementById("theme-toggle");
       function syncTheme() {
-        var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
         if (btn) {
           btn.setAttribute("aria-pressed", isDark ? "true" : "false");
           btn.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
@@ -389,7 +389,7 @@ function pageShell(opts: {
       syncTheme();
       if (btn) {
         btn.addEventListener("click", function () {
-          var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+          const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
           document.documentElement.setAttribute("data-theme", next);
           try {
             sessionStorage.setItem("liftoff-session-theme", next);
@@ -399,11 +399,11 @@ function pageShell(opts: {
           syncTheme();
         });
       }
-      var mb = document.getElementById("app-menu-btn");
-      var sb = document.getElementById("app-sidebar");
+      const mb = document.getElementById("app-menu-btn");
+      const sb = document.getElementById("app-sidebar");
       if (mb && sb) {
         mb.addEventListener("click", function () {
-          var open = sb.classList.toggle("is-open");
+          const open = sb.classList.toggle("is-open");
           mb.setAttribute("aria-expanded", open ? "true" : "false");
         });
         document.addEventListener("keydown", function (ev) {

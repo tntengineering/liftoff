@@ -423,7 +423,7 @@ export function saveWizardSettings(repoDir: string, input: WizardSettingsInput):
     `GCP_RUNTIME_SECRETS="${existingMap.GCP_RUNTIME_SECRETS ?? ""}"`,
     `GCP_GITHUB_SSH_SECRET="${existingMap.GCP_GITHUB_SSH_SECRET ?? ""}"`,
     ...existingContent.split(/\r?\n/).filter((line) =>
-      /^(?:export\s+)?(?:AGENT_TRUST_MODE|AGENT_LOCKDOWN|EMERGENCY_LOCKDOWN|AGENT_SIGNALS_FILE|ACTIVE_RECIPE_ID|ACTION_QUEUE_ENABLED|AGENT_BILLING_FAILSAFE)\s*=/.test(line.trim())
+      /^(?:export\s+)?(?:AGENT_TRUST_MODE|AGENT_LOCKDOWN|EMERGENCY_LOCKDOWN|AGENT_SIGNALS_FILE|ACTIVE_RECIPE_ID|ACTIVE_BLUEPRINT_ID|ACTION_QUEUE_ENABLED|AGENT_BILLING_FAILSAFE|ALLOW_API_KEY_BILLING)\s*=/.test(line.trim())
     ),
     ...(existingMap.WATCHDOG_ALERT_WEBHOOK_URL
       ? [`WATCHDOG_ALERT_WEBHOOK_URL="${existingMap.WATCHDOG_ALERT_WEBHOOK_URL}"`]

@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { decideAndExecuteStagedAction } from "../src/agent/action-queue.ts";
 import {
   listActionUndoRecords,
@@ -210,7 +211,7 @@ describe("Day-2 Operational Capabilities: Reauth, Action Undo/Verify, Rule Repla
           },
         );
         assert.equal(completeRes.status, 200);
-        const completeJson = (await completeRes.json()) as { ok: boolean; status: string };
+        const completeJson = z.object({ ok: z.boolean(), status: z.string() }).parse(await completeRes.json());
         assert.equal(completeJson.ok, true);
         assert.equal(completeJson.status, "completed");
 
@@ -729,11 +730,15 @@ describe("Day-2 Operational Capabilities: Reauth, Action Undo/Verify, Rule Repla
           body: rawWebhook,
         });
         assert.equal(whRes.status, 202);
-        const whJson = (await whRes.json()) as {
-          accepted: boolean;
-          triggeredRun: boolean;
-          wakeupDecision: { decision: string; estimatedPromptsUsed: number; matchedSignal?: string };
-        };
+        const whJson = z.object({
+          accepted: z.boolean(),
+          triggeredRun: z.boolean(),
+          wakeupDecision: z.object({
+            decision: z.string(),
+            estimatedPromptsUsed: z.number(),
+            matchedSignal: z.string(),
+          }),
+        }).parse(await whRes.json());
         assert.equal(whJson.accepted, true);
         assert.equal(whJson.triggeredRun, true);
         assert.equal(whJson.wakeupDecision.decision, "wake_immediately");
@@ -1125,21 +1130,21 @@ describe("Day-2 Operational Capabilities: Reauth, Action Undo/Verify, Rule Repla
       try {
         const apiRoiRes = await fetch(`http://127.0.0.1:${ui.port}/api/roi?days=7`);
         assert.equal(apiRoiRes.status, 200);
-        const apiRoiJson = (await apiRoiRes.json()) as {
-          runsCompleted: number;
-          signalAcceptanceRate: number;
-          digestMarkdown: string;
-        };
+        const apiRoiJson = z.object({
+          runsCompleted: z.number(),
+          signalAcceptanceRate: z.number(),
+          digestMarkdown: z.string(),
+        }).parse(await apiRoiRes.json());
         assert.equal(apiRoiJson.runsCompleted, 1);
         assert.equal(apiRoiJson.signalAcceptanceRate, 0.2);
         assert.ok(apiRoiJson.digestMarkdown.includes("Growth Desk"));
 
         const apiBpRes = await fetch(`http://127.0.0.1:${ui.port}/api/blueprints`);
         assert.equal(apiBpRes.status, 200);
-        const apiBpJson = (await apiBpRes.json()) as {
-          count: number;
-          blueprints: Array<{ id: string }>;
-        };
+        const apiBpJson = z.object({
+          count: z.number(),
+          blueprints: z.array(z.object({ id: z.string() })),
+        }).parse(await apiBpRes.json());
         assert.equal(apiBpJson.count, 5);
         assert.ok(apiBpJson.blueprints.some((b) => b.id === "paid-media-command-desk"));
       } finally {

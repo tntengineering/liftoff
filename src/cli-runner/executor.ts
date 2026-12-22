@@ -90,6 +90,10 @@ interface SpawnResult {
   stderr: string;
 }
 
+export function allowsApiKeyBilling(env: NodeJS.ProcessEnv = process.env): boolean {
+  return ["1", "true", "yes"].includes((env.ALLOW_API_KEY_BILLING ?? "").trim().toLowerCase());
+}
+
 /**
  * Strips per-token API & Vertex billing environment variables by default so `claude`, `codex`,
  * and `gemini` strictly run against the user's flat-rate subscription rather than incurring
@@ -99,10 +103,7 @@ interface SpawnResult {
  */
 export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv };
-  const allowApiBilling = ["1", "true", "yes"].includes(
-    (env.ALLOW_API_KEY_BILLING ?? "").trim().toLowerCase(),
-  );
-  if (!allowApiBilling) {
+  if (!allowsApiKeyBilling(env)) {
     delete env.ANTHROPIC_API_KEY;
     delete env.OPENAI_API_KEY;
     delete env.GEMINI_API_KEY;

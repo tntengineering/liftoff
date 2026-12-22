@@ -4,6 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { addConnectorPreset, loadConnectorsConfig } from "../src/agent/connectors.ts";
 import { loadConfig } from "../src/config.ts";
 import { executeLiftoffMcpTool } from "../src/mcp/server.ts";
@@ -326,7 +327,7 @@ describe("Platform-Agnostic Draft-First Staging Twins (Webflow, Shopify, WordPre
         }),
       });
       assert.equal(promoteResp.status, 200);
-      const promotedAction = (await promoteResp.json()) as { status: string };
+      const promotedAction = z.object({ status: z.string() }).parse(await promoteResp.json());
       assert.equal(promotedAction.status, "executed");
       assert.equal(
         liveCmsState.title,
@@ -346,7 +347,7 @@ describe("Platform-Agnostic Draft-First Staging Twins (Webflow, Shopify, WordPre
         body: JSON.stringify({ action_id: staged.stagedAction.id }),
       });
       assert.equal(undoResp.status, 200);
-      const undoPayload = (await undoResp.json()) as { ok: boolean };
+      const undoPayload = z.object({ ok: z.boolean() }).parse(await undoResp.json());
       assert.equal(undoPayload.ok, true);
       assert.equal(
         liveCmsState.title,

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import {
   evaluateTeamActionRbac,
   handleBotBridgeOperation,
@@ -29,6 +30,10 @@ import {
   type StagedActionRecord,
 } from "../src/storage/db.ts";
 import { createStorageAdapter, STORAGE_KEYS } from "../src/storage/index.ts";
+
+const operationResult = z.object({ ok: z.boolean() });
+const stagedAction = z.object({ id: z.string(), status: z.string() });
+const actionSnapshot = z.object({ stagedActions: z.array(stagedAction) });
 
 const GUARDED_ENV_KEYS = [
   "AGENT_SLUG",
@@ -231,7 +236,9 @@ describe("Challenger Shard 2: Claude Duet & OpenAI Dots HMAC & Auth Bypass Probe
         // Dashboard /api/status authenticates via local-dev fallback...
         const statusRes = await fetch(`${baseUrl}/api/status`);
         assert.equal(statusRes.status, 200);
-        const statusJson = (await statusRes.json()) as { viewer: { via: string; email: string } };
+        const statusJson = z.object({
+          viewer: z.object({ via: z.string(), email: z.string() }),
+        }).parse(await statusRes.json());
         assert.equal(statusJson.viewer.via, "local-dev");
         assert.equal(statusJson.viewer.email, "dev@localhost");
 
@@ -435,9 +442,7 @@ describe("Challenger Shard 2: Claude Duet & OpenAI Dots HMAC & Auth Bypass Probe
           headers: verifySnapHeaders,
         });
         assert.equal(verifySnapRes.status, 200);
-        const verifySnapJson = (await verifySnapRes.json()) as {
-          stagedActions: Array<{ id: string; status: string }>;
-        };
+        const verifySnapJson = actionSnapshot.parse(await verifySnapRes.json());
         assert.ok(
           verifySnapJson.stagedActions.some(
             (a) => a.id === "act-get-csrf-probe" && a.status === "pending",
@@ -617,7 +622,7 @@ describe("Challenger Shard 2: /team RBAC Normalization, Reply Escalation & VPC S
             403,
             `Expected 403 on /api/bridges/claude-duet for ${JSON.stringify(blockedBridgePayload)}`,
           );
-          const json = (await res.json()) as { ok: boolean };
+          const json = operationResult.parse(await res.json());
           assert.equal(json.ok, false);
         }
 
@@ -674,12 +679,11 @@ describe("Challenger Shard 2: /team RBAC Normalization, Reply Escalation & VPC S
           actorEmail: "  EDITOR@Acme.com  ",
         });
         assert.equal(bridgeReplyApprove.status, 200);
-        const bridgeReplyJson = (await bridgeReplyApprove.json()) as {
-          ok: boolean;
-          actorEmail: string;
-          role: string;
-          outcome: { actionRecord?: { id: string; status: string; decidedBy?: string } };
-        };
+        const bridgeReplyJson = operationResult.extend({
+          actorEmail: z.string(),
+          role: z.string(),
+          outcome: z.object({ actionRecord: stagedAction.extend({ decidedBy: z.string() }) }),
+        }).parse(await bridgeReplyApprove.json());
         assert.equal(bridgeReplyJson.ok, true);
         assert.equal(bridgeReplyJson.actorEmail, "editor@acme.com");
         assert.equal(bridgeReplyJson.role, "editor");
@@ -692,7 +696,7 @@ describe("Challenger Shard 2: /team RBAC Normalization, Reply Escalation & VPC S
           From: "Ops Editor <  EDITOR@Acme.com  >",
         });
         assert.equal(emailEditorApprove.status, 200);
-        const emailEditorJson = (await emailEditorApprove.json()) as { ok: boolean; intent: string };
+        const emailEditorJson = operationResult.extend({ intent: z.string() }).parse(await emailEditorApprove.json());
         assert.equal(emailEditorJson.ok, true);
         assert.equal(emailEditorJson.intent, "approve_action");
 
@@ -724,9 +728,7 @@ describe("Challenger Shard 2: /team RBAC Normalization, Reply Escalation & VPC S
           headers: snapOverlayHeaders,
         });
         assert.equal(snapOverlayRes.status, 200);
-        const snapOverlayJson = (await snapOverlayRes.json()) as {
-          stagedActions: Array<{ id: string; status: string }>;
-        };
+        const snapOverlayJson = actionSnapshot.parse(await snapOverlayRes.json());
         assert.ok(
           !snapOverlayJson.stagedActions.some((a) => a.id === "act-storage-overlay"),
           "Staged actions already marked executed in storage actions/decisions/ must not appear as pending in bridge snapshot",
@@ -758,7 +760,7 @@ describe("Challenger Shard 2: /team RBAC Normalization, Reply Escalation & VPC S
             400,
             `vpc_sql_query must reject non-read-only query with 400: ${sqlProbe}`,
           );
-          const sqlJson = (await sqlRes.json()) as { ok: boolean };
+          const sqlJson = operationResult.parse(await sqlRes.json());
           assert.equal(sqlJson.ok, false);
         }
 
@@ -773,10 +775,9 @@ describe("Challenger Shard 2: /team RBAC Normalization, Reply Escalation & VPC S
           sql: "SELECT COUNT(*) AS cnt FROM items",
         });
         assert.equal(verifyIntactRes.status, 200);
-        const verifyIntactJson = (await verifyIntactRes.json()) as {
-          ok: boolean;
-          rows: Array<{ cnt: number }>;
-        };
+        const verifyIntactJson = operationResult.extend({
+          rows: z.array(z.object({ cnt: z.number() })),
+        }).parse(await verifyIntactRes.json());
         assert.equal(verifyIntactJson.ok, true);
         assert.equal(verifyIntactJson.rows[0]?.cnt, 2, "items table must remain completely intact");
       } finally {

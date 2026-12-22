@@ -37,7 +37,17 @@ Select a frequency, then **Start local checks**. The first check runs immediatel
 
 Review the last successful read, next check and recent results on this screen. Setup Studio keeps ten checks for each source and displays up to 100 findings per check. **Pause checks** stops future reads. A read already in progress can finish. Local checks use no AI, send no alerts and require no cloud hosting. Connected services may charge for reads.
 
+If you see **Last check failed**, the timer is still on. Fix the source and choose **Retry check**, or wait for the next retry. The last successful read stays visible until the next success.
+
 ## Advanced setup
+
+After importing a team blueprint, open the imported folder and run `liftoff preview --sample` to see the first agent’s example. Import configures one agent on this computer. The other agents remain in the saved plan. Open **Connectors & MCP** in Setup Studio to add a source, then use **Check saved data**. Each hosted agent needs its own setup.
+
+Under **Advanced setup**, enter a schedule and check the next three times in your chosen time zone. You can also run `liftoff resolve-schedule --schedule "every evening at 7" --timezone America/New_York --json`. The preview covers up to 100 days. Enter `manual` to run only on demand.
+
+LiftOff accepts evenly spaced calendar intervals such as 15 minutes, 30 minutes or an hour. It rejects intervals such as 45 minutes that would produce uneven gaps. If an older timer differs from the saved text, compare the current times with the proposed times before confirming a replacement. Restart the runner to load the saved settings.
+
+Review **Before you run this agent** or run `liftoff trust status` in the runner's folder. Check workspace edits, approvals, digest destinations and CLI billing. An enabled destination may still need credentials. Approval mode can send digests automatically. API key billing settings apply to supported CLI tools. Hosting, subscriptions and external services may have separate charges.
 
 Advanced AI runs have their own schedule and may send records to the selected model. Confirm the account, data, time zone and destinations before starting a runner. For a silent first run, select Shadow Mode under Team or run `liftoff trust set shadow`. The model still evaluates records and LiftOff saves findings. Review them before switching to Approval Required.
 

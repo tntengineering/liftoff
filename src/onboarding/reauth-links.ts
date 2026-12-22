@@ -885,8 +885,8 @@ export function renderReauthPortalHtml(opts: {
   <script>
     (function () {
       try {
-        var saved = sessionStorage.getItem("liftoff-session-theme");
-        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        const saved = sessionStorage.getItem("liftoff-session-theme");
+        const theme = saved === "light" || saved === "dark" ? saved : "dark";
         document.documentElement.setAttribute("data-theme", theme);
       } catch (e) {}
     })();
@@ -1196,34 +1196,34 @@ export function renderReauthPortalHtml(opts: {
 
   <script>
     (function () {
-      var themeBtn = document.getElementById("theme-toggle");
+      const themeBtn = document.getElementById("theme-toggle");
       if (themeBtn) {
         themeBtn.addEventListener("click", function () {
-          var current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-          var next = current === "dark" ? "light" : "dark";
+          const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+          const next = current === "dark" ? "light" : "dark";
           document.documentElement.setAttribute("data-theme", next);
           try { localStorage.setItem("liftoff-theme", next); } catch (e) {}
         });
       }
 
-      var toggleVisBtn = document.getElementById("toggle-visibility");
-      var credInput = document.getElementById("refreshed-credential");
+      const toggleVisBtn = document.getElementById("toggle-visibility");
+      const credInput = document.getElementById("refreshed-credential");
       if (toggleVisBtn && credInput) {
         toggleVisBtn.addEventListener("click", function () {
-          var isHidden = credInput.getAttribute("type") === "password";
+          const isHidden = credInput.getAttribute("type") === "password";
           credInput.setAttribute("type", isHidden ? "text" : "password");
           toggleVisBtn.textContent = isHidden ? "Hide token" : "Show token";
         });
       }
 
-      var form = document.getElementById("reauth-form");
-      var statusBox = document.getElementById("form-status");
-      var submitBtn = document.getElementById("submit-btn");
+      const form = document.getElementById("reauth-form");
+      const statusBox = document.getElementById("form-status");
+      const submitBtn = document.getElementById("submit-btn");
       if (form && statusBox && submitBtn && window.fetch) {
         form.addEventListener("submit", function (ev) {
           ev.preventDefault();
-          var data = new FormData(form);
-          var payload = {};
+          const data = new FormData(form);
+          const payload = {};
           data.forEach(function (val, key) { payload[key] = String(val); });
           if (!payload.refreshedCredential || !payload.refreshedCredential.trim()) {
             statusBox.setAttribute("data-state", "error");

@@ -42,7 +42,7 @@
       "recipeId": "sla-watchdog",
       "schedule": "every day at 2:00am",
       "channelSummary": "SQLite SHA-256 audit chain + secret scan -> Slack #secops",
-      "rubricMarkdown": "# Nightly Security Posture & Audit Chain Rubric\n\n- Flag any broken hash link in `security_audit_log`, blocked secret-scanner publication holds, SSRF firewall alerts, or unexpected `ALLOW_API_KEY_BILLING` changes as `high` priority (`action_required = true`) for `@secops`.\n- Log intact audit-chain verifications and clean egress checks as `low` priority (`action_required = false`).",
+      "rubricMarkdown": "# Nightly Security Posture & Audit Chain Rubric\n\n- Flag any broken hash link in `security_audit_log`, blocked secret-scanner publication holds, SSRF firewall alerts, or unexpected changes to per-token billing as `high` priority (`action_required = true`) for `@secops`.\n- Log intact audit-chain verifications and clean egress checks as `low` priority (`action_required = false`).",
       "connectorPresets": [
         "github",
         "slack-webhook"
@@ -51,5 +51,5 @@
     }
   ],
   "exportedAt": "2026-12-19T00:00:00.000Z",
-  "integritySha256": "22a2abb8a05c5d7057b6f987014f3a7b913c12f19c99b2a3ef619d4daa3e81ed"
+  "integritySha256": "413a98dcd1a46983c1af9038d2ead18ae78a12a2e46a7c4f150434412aaee13d"
 }

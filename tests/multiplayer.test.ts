@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
 import { loadConfig } from "../src/config.ts";
 import { startUiServer } from "../src/server/serve.ts";
@@ -172,14 +173,15 @@ describe("True Team Multiplayer (Roles, Assignments, Shared Playbook, Shared Vie
         assert.ok(vpHomeHtml.includes("sig-101"));
 
         // Verify Team API reports full roster, playbook versions, view versions, and live activity stream
-        const teamApi = (await (
-          await fetch(`${baseUrl}/api/team`, { headers: mayaHeaders })
-        ).json()) as {
-          members: Array<{ email: string; role: string }>;
-          activity: Array<{ kind: string; summary: string }>;
-          playbook: { versionsCount: number; content: string };
-          sharedView: { hasCustomView: boolean; versionsCount: number };
-        };
+        const teamSchema = z.object({
+          members: z.array(z.object({ email: z.string(), role: z.string() })),
+          activity: z.array(z.object({ kind: z.string(), summary: z.string() })),
+          playbook: z.object({ versionsCount: z.int(), content: z.string() }),
+          sharedView: z.object({ hasCustomView: z.boolean(), versionsCount: z.int() }),
+        });
+        const teamResp = await fetch(`${baseUrl}/api/team`, { headers: mayaHeaders });
+        assert.equal(teamResp.status, 200);
+        const teamApi = teamSchema.parse(await teamResp.json());
         assert.equal(teamApi.members.length, 3);
         assert.equal(teamApi.playbook.versionsCount, 2);
         assert.ok(teamApi.playbook.content.includes("Ignore Brand Search CPA spikes"));
@@ -219,9 +221,9 @@ describe("True Team Multiplayer (Roles, Assignments, Shared Playbook, Shared Vie
         await restorePb.text();
         assert.equal(restorePb.status, 303);
 
-        const afterRestoreApi = (await (
-          await fetch(`${baseUrl}/api/team`, { headers: mayaHeaders })
-        ).json()) as { playbook: { content: string; versionsCount: number } };
+        const restoredResp = await fetch(`${baseUrl}/api/team`, { headers: mayaHeaders });
+        assert.equal(restoredResp.status, 200);
+        const afterRestoreApi = teamSchema.parse(await restoredResp.json());
         assert.ok(afterRestoreApi.playbook.content.includes("# Initial Growth Playbook"));
         assert.equal(afterRestoreApi.playbook.versionsCount, 3);
 
@@ -243,7 +245,7 @@ describe("True Team Multiplayer (Roles, Assignments, Shared Playbook, Shared Vie
           { headers: vpHeaders },
         );
         assert.equal(kvGetVp.status, 200);
-        const kvGetBody = (await kvGetVp.json()) as { value: string };
+        const kvGetBody = z.object({ value: z.string() }).parse(await kvGetVp.json());
         assert.ok(kvGetBody.value.includes("CFO transition underway"));
 
         const kvBlockedVp = await fetch(`${baseUrl}/api/artifact-storage`, {

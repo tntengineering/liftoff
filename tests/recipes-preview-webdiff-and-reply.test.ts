@@ -5,6 +5,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { collectConfiguredConnectorSignals, enableMcpPreset, saveConnectorsConfig } from "../src/agent/connectors.ts";
 import { collectSignals } from "../src/agent/collector.ts";
 import { buildEffectiveRubricAndContext } from "../src/agent/memory.ts";
@@ -17,7 +18,7 @@ import {
 import { setAgentTokenSaverMode } from "../src/agent/token-saver.ts";
 import { parseAccountCandidateTarget } from "../src/cli-runner/accounts.ts";
 import { buildSubscriptionSafeEnv } from "../src/cli-runner/executor.ts";
-import { collectWebDiffSignals } from "../src/agent/web-watcher.ts";
+import { collectWebDiffSignals, computeReadableTextDiff } from "../src/agent/web-watcher.ts";
 import { loadConfig, parseEnvFileContent } from "../src/config.ts";
 import { handleMcpJsonRpcMessage } from "../src/mcp/server.ts";
 import { saveWizardSettings } from "../src/onboarding/cloud-ops.ts";
@@ -44,6 +45,9 @@ import {
   PersistencePaidTierBlockedError,
 } from "../src/storage/persistence.ts";
 import { createStorageAdapter } from "../src/storage/index.ts";
+import { parseMcpResult } from "./mcp-result.ts";
+
+const serverAddress = z.object({ port: z.int().positive() });
 
 describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way Reply Router", () => {
   it("keeps legacy sample settings out of operational reads and distinguishes missing, empty and failed checks", async () => {
@@ -150,6 +154,47 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
     }
   });
 
+  it("explains the change, reply and deadline in the offline samples", async () => {
+    const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-examples-"));
+    try {
+      const sample = (recipeId: string) => runPracticePreview({ repoDir, recipeId, skipLiveFetch: true });
+      const pricing = await sample("web-competitor");
+      assert.match(pricing.digestPreviewText, /from \$39 to \$49 per seat/);
+      assert.match(pricing.digestPreviewText, /Check the plan and billing period/);
+      assert.equal(pricing.findings[1]?.label, "First reading");
+      const inbox = await sample("inbox-vip");
+      assert.deepEqual(inbox.findings.map(f => f.label), ["Review contract", "Check impact", "No reply requested"]);
+      assert.equal(inbox.urgentCount, 2);
+      const support = await sample("sla-watchdog");
+      assert.match(support.digestPreviewText, /reported 8 minutes left to reply/);
+      assert.equal(support.findings[1]?.label, "Waiting on customer");
+      assert.equal(support.urgentCount, 1);
+      for (const card of [pricing, inbox, support]) {
+        assert.equal(card.dataSource, "sample_preview");
+        assert.match(card.plainEnglishSummary, /No AI evaluation ran/);
+        assert.doesNotMatch(card.digestPreviewText, /Keyword match|No match/);
+      }
+      assert.deepEqual(fs.readdirSync(repoDir), []);
+    } finally {
+      fs.rmSync(repoDir, { recursive: true, force: true });
+    }
+  });
+
+  it("only compares matching prices in a single pair of page changes", () => {
+    const check = (after: string) => {
+      const diff = computeReadableTextDiff("Team: €59.50/seat", after);
+      return evaluateRecipeItem("web-competitor", {
+        id: "pricing", title: "Pricing", status: "changed", evidence: [{ text: diff.summary + "\nCurrent excerpt: " + after }],
+      });
+    };
+    assert.match(check("Team: €39/seat (includes SSO)").explanation, /from €59.50 to €39 per seat/);
+    for (const after of ["Team: $49/seat", "Team: €49/month", "Starter: €49/seat", "Team: €49/seat\nPro: €69/seat", "Contact us"]) {
+      const ambiguous = check(after);
+      assert.equal(ambiguous.label, "Page changed");
+      assert.doesNotMatch(ambiguous.explanation, /[€$]/);
+    }
+  });
+
   it("applies all 12 Starter Recipes (including 5 marketing recipes, synter-cross-channel-ads, and portal-browser-ops) cleanly and builds Practice Preview Cards", async () => {
     assert.equal(STARTER_RECIPES.length, 12);
     assert.ok(STARTER_RECIPES.some((r) => r.id === "portal-browser-ops"));
@@ -193,7 +238,7 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
       res.end(currentHtml);
     });
     await new Promise<void>((resolve) => webServer.listen(0, "127.0.0.1", () => resolve()));
-    const port = (webServer.address() as { port: number }).port;
+    const { port } = serverAddress.parse(webServer.address());
     const pageUrl = `http://127.0.0.1:${port}/pricing`;
 
     const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-webdiff-test-"));
@@ -297,18 +342,20 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
   });
 
   it("verifies signed Slack, Microsoft Teams, Email, and MCP replies at POST /api/webhooks/reply", async () => {
-    const dispatchedPayloads: Array<Record<string, unknown>> = [];
+    const reply = z.object({ ok: z.boolean(), intent: z.string() });
+    const chatReply = reply.extend({ text: z.string() });
+    const dispatchedPayloads: unknown[] = [];
     const sinkServer = http.createServer((req, res) => {
       let body = "";
-      req.on("data", (c) => (body += c));
+      req.on("data", (c) => { body += c; });
       req.on("end", () => {
-        dispatchedPayloads.push(JSON.parse(body || "{}") as Record<string, unknown>);
+        dispatchedPayloads.push(JSON.parse(body));
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: true }));
       });
     });
     await new Promise<void>((resolve) => sinkServer.listen(0, "127.0.0.1", () => resolve()));
-    const sinkPort = (sinkServer.address() as { port: number }).port;
+    const { port: sinkPort } = serverAddress.parse(sinkServer.address());
 
     const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-reply-test-"));
     const prevSecret = process.env.REPLY_WEBHOOK_SECRET;
@@ -410,7 +457,7 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
           body: challengeBody,
         });
         assert.equal(challengeRes.status, 200);
-        const challengeJson = (await challengeRes.json()) as { challenge: string };
+        const challengeJson = z.object({ challenge: z.string() }).parse(await challengeRes.json());
         assert.equal(challengeJson.challenge, "slack-challenge-token-xyz");
 
         // 3. Slack Slash Command ("Approve act-901") approves & dispatches staged action
@@ -429,15 +476,11 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
           body: slashForm,
         });
         assert.equal(approveRes.status, 200);
-        const approveJson = (await approveRes.json()) as {
-          ok: boolean;
-          intent: string;
-          text: string;
-        };
+        const approveJson = chatReply.parse(await approveRes.json());
         assert.equal(approveJson.ok, true);
         assert.equal(approveJson.intent, "approve_action");
         assert.ok(approveJson.text.includes("Approved and executed act-901"));
-        assert.equal(dispatchedPayloads.length, 1);
+        z.tuple([z.object({ text: z.literal("VIP renewal redlines ready for review.") })]).parse(dispatchedPayloads);
 
         // 4. Microsoft Teams Outgoing Webhook ("Assign sig-201 to @alex") with Authorization: HMAC <base64>
         const teamsBody = JSON.stringify({
@@ -458,7 +501,7 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
           body: teamsBody,
         });
         assert.equal(teamsRes.status, 200);
-        const teamsJson = (await teamsRes.json()) as { ok: boolean; intent: string; text: string };
+        const teamsJson = chatReply.parse(await teamsRes.json());
         assert.equal(teamsJson.ok, true);
         assert.equal(teamsJson.intent, "assign_item");
         assert.ok(teamsJson.text.includes("@alex"));
@@ -482,7 +525,7 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
           body: emailBody,
         });
         assert.equal(emailRes.status, 200);
-        const emailJson = (await emailRes.json()) as { ok: boolean; intent: string };
+        const emailJson = reply.parse(await emailRes.json());
         assert.equal(emailJson.ok, true);
         assert.equal(emailJson.intent, "learn_rule");
 
@@ -532,9 +575,10 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
           },
           { cwd: tmpRepo, homeDir: tmpRepo },
         );
-        const previewOut = JSON.parse(
-          ((mcpRecipes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-        ) as { recipeId: string; monthlyAiTokenUsd: number | null };
+        const previewOut = parseMcpResult(mcpRecipes, z.object({
+          recipeId: z.string(),
+          monthlyAiTokenUsd: z.number().nullable(),
+        }));
         assert.equal(previewOut.recipeId, "lead-router");
         assert.equal(previewOut.monthlyAiTokenUsd, null);
 
@@ -550,9 +594,7 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
           },
           { cwd: tmpRepo, homeDir: tmpRepo },
         );
-        const replyOut = JSON.parse(
-          ((mcpReply?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-        ) as { ok: boolean; intent: string };
+        const replyOut = parseMcpResult(mcpReply, reply);
         assert.equal(replyOut.ok, true);
         assert.equal(replyOut.intent, "assign_item");
       } finally {
@@ -629,9 +671,10 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
         },
         { cwd: tmpRepo, homeDir: tmpRepo },
       );
-      const oauthRes = JSON.parse(
-        ((mcpOauth?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-      ) as { recommendedFlow: string; providers: Array<{ provider: string; connected: boolean }> };
+      const oauthRes = parseMcpResult(mcpOauth, z.object({
+        recommendedFlow: z.string(),
+        providers: z.array(z.object({ provider: z.string(), connected: z.boolean() })),
+      }));
       assert.equal(oauthRes.recommendedFlow, "browser_oauth_pkce_first_with_token_fallback_for_devs");
       assert.ok(oauthRes.providers.some((p) => p.provider === "gmail" && p.connected));
     } finally {

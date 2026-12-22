@@ -247,8 +247,7 @@ export class S3StorageAdapter implements StorageAdapter {
       }
       const xml = await resp.text();
       const keyRegex = /<Contents>[\s\S]*?<Key>([\s\S]*?)<\/Key>[\s\S]*?<\/Contents>/g;
-      let match: RegExpExecArray | null;
-      while ((match = keyRegex.exec(xml)) !== null) {
+      for (const match of xml.matchAll(keyRegex)) {
         if (match[1]) keys.push(decodeXmlEntities(match[1]));
       }
       const truncated = /<IsTruncated>\s*true\s*<\/IsTruncated>/i.test(xml);

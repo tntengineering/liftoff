@@ -86,12 +86,12 @@ function buildSandboxedBridgeScript(payload: unknown): string {
   return `<script>
 window.__LIFTOFF_DATA__ = ${safeJsonForInlineScript(payload)};
 (function () {
-  var seq = 0;
-  var pending = Object.create(null);
+  let seq = 0;
+  const pending = Object.create(null);
   window.addEventListener('message', function (ev) {
-    var msg = ev.data;
+    const msg = ev.data;
     if (!msg || msg.__liftoffArtifactReply !== 1 || !msg.id) return;
-    var entry = pending[msg.id];
+    const entry = pending[msg.id];
     if (!entry) return;
     delete pending[msg.id];
     if (msg.ok) entry.resolve(msg.result);
@@ -99,7 +99,7 @@ window.__LIFTOFF_DATA__ = ${safeJsonForInlineScript(payload)};
   });
   function rpc(method, args) {
     return new Promise(function (resolve, reject) {
-      var id = 'lf-' + (++seq) + '-' + Date.now();
+      const id = 'lf-' + (++seq) + '-' + Date.now();
       pending[id] = { resolve: resolve, reject: reject };
       window.parent.postMessage({ __liftoffArtifactRpc: 1, id: id, method: method, args: args || {} }, '*');
       setTimeout(function () {

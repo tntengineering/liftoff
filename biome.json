@@ -1,0 +1,69 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "plugins": [
+    { "path": "./tools/biome/validate-response.grit", "includes": ["tests/**/*.ts"] }
+  ],
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!!**/node_modules",
+      "!!**/dist",
+      "!!dist-test",
+      "!!release",
+      "!!website/.astro",
+      "!!package-lock.json"
+    ]
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "all",
+      "suspicious": {
+        "noVar": "error"
+      },
+      "style": {
+        "useConst": "error"
+      },
+      "correctness": {
+        "useQwikValidLexicalScope": "warn"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "website/**",
+        "src/agent/team-brain.ts",
+        "src/storage/db.ts",
+        "src/onboarding/local-checks.ts",
+        "src/mcp/server.ts",
+        "tests/**"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnresolvedImports": "warn"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "website/src/assets/logos/*.svg",
+        "website/public/favicon.svg"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noSvgWithoutTitle": "warn"
+          }
+        }
+      }
+    }
+  ]
+}

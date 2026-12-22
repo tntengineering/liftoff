@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { isSafeLearnedRule } from "../src/agent/memory.ts";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
 import { loadConfig } from "../src/config.ts";
@@ -122,15 +123,18 @@ describe("Cross-run memory auto-compaction & self-improvement modes", () => {
       try {
         const memApiResp = await fetch(`${baseUrl}/api/memory`);
         assert.equal(memApiResp.status, 200);
-        const memData = (await memApiResp.json()) as {
-          compactedSummary: string;
-          proposedRules: Array<{ id: string; ruleText: string }>;
-          activeRules: Array<{ id: string }>;
-        };
+        const memorySchema = z.object({
+          compactedSummary: z.string(),
+          proposedRules: z.array(z.object({ id: z.string(), ruleText: z.string() })),
+          activeRules: z.array(z.object({ id: z.string() })),
+        });
+        const memData = memorySchema.parse(await memApiResp.json());
         assert.ok(memData.compactedSummary.length > 0);
         assert.equal(memData.proposedRules.length, 1);
         assert.equal(memData.activeRules.length, 0);
-        proposedRuleId = memData.proposedRules[0]!.id;
+        const [proposedRule] = memData.proposedRules;
+        assert.ok(proposedRule);
+        proposedRuleId = proposedRule.id;
 
         // Verify /memory HTML page renders proposed rule
         const pageResp = await fetch(`${baseUrl}/memory`);
@@ -151,9 +155,9 @@ describe("Cross-run memory auto-compaction & self-improvement modes", () => {
         });
         assert.equal(approveResp.status, 201);
 
-        const memAfter = (await (await fetch(`${baseUrl}/api/memory`)).json()) as {
-          activeRules: Array<{ id: string }>;
-        };
+        const afterResp = await fetch(`${baseUrl}/api/memory`);
+        assert.equal(afterResp.status, 200);
+        const memAfter = memorySchema.parse(await afterResp.json());
         assert.equal(memAfter.activeRules.length, 1);
       } finally {
         await ui.close();

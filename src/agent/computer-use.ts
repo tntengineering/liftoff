@@ -1007,8 +1007,7 @@ export function parseHtmlToBrowserObservation(
 
   const formRanges: Array<{ start: number; end: number; action?: string }> = [];
   const formRegex = /<form\b([^>]*)>([\s\S]*?)<\/form>/gi;
-  let formMatch: RegExpExecArray | null;
-  while ((formMatch = formRegex.exec(rawHtml)) !== null) {
+  for (const formMatch of rawHtml.matchAll(formRegex)) {
     const attrs = formMatch[1] ?? "";
     const action = getAttr(attrs, "action");
     formRanges.push({
@@ -1020,9 +1019,9 @@ export function parseHtmlToBrowserObservation(
 
   const controlRegex =
     /<(a|button|input|select|textarea)\b([^>]*)(?:\/>|>([\s\S]*?)<\/\1>|)/gi;
-  let match: RegExpExecArray | null;
   let idx = 0;
-  while ((match = controlRegex.exec(rawHtml)) !== null && idx < 80) {
+  for (const match of rawHtml.matchAll(controlRegex)) {
+    if (idx >= 80) break;
     const tag = (match[1] ?? "button").toLowerCase();
     const attrs = match[2] ?? "";
     const innerRaw = (match[3] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();

@@ -11,6 +11,41 @@ import { applyStarterRecipe } from "../src/onboarding/recipes.ts";
 import { renderCheckCenter } from "../src/server/check-center.ts";
 import { connectAccount } from "../src/server/business-setup.ts";
 
+it("shows a failed read and next retry while the timer stays active, then clears the warning on recovery", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-retry-"));
+  const checks = new LocalChecks(root);
+  try {
+    applySpreadsheetRecipe(root, "ad-spend-guard", "Budget\t120\t100", false);
+    const { key } = checks.status()!;
+    await checks.control("start", key, 15);
+    const initial = checks.status()!;
+    const snapshot = path.join(root, ".agent-data", "imported-signals.json");
+    fs.renameSync(snapshot, snapshot + ".bak");
+    await checks.control("check", key);
+    const failed = checks.status()!;
+    assert.ok(failed.active && failed.nextAt && failed.results[0]?.error);
+    assert.equal(failed.lastSuccess, initial.lastSuccess);
+    const panel = renderCheckCenter(failed);
+    assert.match(panel, /badge-warn">Last check failed/);
+    assert.match(panel, /Next retry<\/dt><dd>\w+ \d+, \d{4}/);
+    assert.match(panel, /Retry check/);
+    assert.doesNotMatch(panel, />Running</);
+
+    fs.renameSync(snapshot + ".bak", snapshot);
+    await checks.control("check", key);
+    const recovered = checks.status()!;
+    assert.ok(recovered.results[1]?.error);
+    assert.equal(recovered.results[0]?.error, undefined);
+    const updated = renderCheckCenter(recovered);
+    assert.match(updated, /badge-ok">Running/);
+    assert.match(updated, /Next check/);
+    assert.doesNotMatch(updated, /Last check failed|Next retry|Retry check/);
+  } finally {
+    checks.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it("runs one local timer per workspace and recovers a missing snapshot without losing history", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-schedule-"));
   const first = new LocalChecks(root);

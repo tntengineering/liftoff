@@ -40,6 +40,26 @@ export interface LiftoffBlueprintAgentSpec {
   judgeId?: string;
 }
 
+function isManifestAgent(value: unknown): value is Record<string, unknown> & { slug: string } {
+  return !!value && typeof value === "object" && "slug" in value &&
+    typeof value.slug === "string" && value.slug.trim() !== "";
+}
+
+export function readBlueprintManifest(repoDir: string) {
+  const file = path.join(repoDir, "agent", "blueprint.manifest.json");
+  const manifest: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (!manifest || typeof manifest !== "object" || !("agents" in manifest) || !Array.isArray(manifest.agents)) {
+    throw new Error("The saved team plan is missing its agent list.");
+  }
+  const agents: unknown[] = manifest.agents;
+  if (!agents.length || !agents.every(isManifestAgent)) {
+    throw new Error("Each agent in the saved team plan needs a name.");
+  }
+  const blueprintId = "blueprintId" in manifest && typeof manifest.blueprintId === "string"
+    ? manifest.blueprintId : undefined;
+  return { blueprintId, agents };
+}
+
 export interface LiftoffShareableBlueprint {
   schemaVersion: "liftoff.blueprint.v1";
   id: string;
@@ -82,7 +102,11 @@ export interface ImportShareableBlueprintOptions {
 export interface ImportShareableBlueprintResult {
   blueprint: LiftoffShareableBlueprint;
   targetDir: string;
+  /** Legacy field containing every slug from the imported manifest. */
   installedAgents: string[];
+  configuredAgent: string;
+  plannedAgents: string[];
+  hostingStarted: false;
   nextStepPrompt: string;
 }
 
@@ -446,7 +470,7 @@ export const CURATED_BLUEPRINTS: readonly LiftoffShareableBlueprint[] = [
         rubricMarkdown: [
           "# Nightly Security Posture & Audit Chain Rubric",
           "",
-          "- Flag any broken hash link in `security_audit_log`, blocked secret-scanner publication holds, SSRF firewall alerts, or unexpected `ALLOW_API_KEY_BILLING` changes as `high` priority (`action_required = true`) for `@secops`.",
+          "- Flag any broken hash link in `security_audit_log`, blocked secret-scanner publication holds, SSRF firewall alerts, or unexpected changes to per-token billing as `high` priority (`action_required = true`) for `@secops`.",
           "- Log intact audit-chain verifications and clean egress checks as `low` priority (`action_required = false`).",
         ].join("\n"),
         connectorPresets: ["github", "slack-webhook"],
@@ -655,12 +679,12 @@ export function exportShareableBlueprint(
   const manifestPath = path.join(repoDir, "agent", "blueprint.manifest.json");
   if (fs.existsSync(manifestPath)) {
     try {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-        agents?: LiftoffBlueprintAgentSpec[];
-      };
-      if (Array.isArray(manifest.agents)) {
+      const manifest = readBlueprintManifest(repoDir);
+      // Older workspaces omitted the ID. An explicit empty ID detaches the saved plan.
+      const active = cfg.ACTIVE_BLUEPRINT_ID === undefined || manifest.blueprintId === cfg.ACTIVE_BLUEPRINT_ID;
+      if (active) {
         for (const extra of manifest.agents) {
-          if (extra && typeof extra.slug === "string" && extra.slug !== primaryAgent.slug) {
+          if (extra.slug !== primaryAgent.slug) {
             coHostedAgents.push({
               slug: slugifyAgentName(extra.slug),
               title: String(extra.title ?? extra.slug),
@@ -788,6 +812,9 @@ function validateParsedBlueprintPayload(parsed: unknown): LiftoffShareableBluepr
     if (typeof ag.slug !== "string" || !ag.slug.trim()) {
       throw new Error("Invalid blueprint agent: missing `slug`.");
     }
+    if (ag.schedule != null && typeof ag.schedule !== "string") {
+      throw new Error(`Invalid blueprint agent "${ag.slug}": expected a text schedule.`);
+    }
     if (typeof ag.rubricMarkdown !== "string" || !ag.rubricMarkdown.trim()) {
       throw new Error(`Invalid blueprint agent "${ag.slug}": missing \`rubricMarkdown\`.`);
     }
@@ -875,10 +902,12 @@ export async function importShareableBlueprint(
     });
   }
 
+  const scheduleInput = primaryAgent.schedule?.trim() || "weekdays at 8:00am";
   const matchingRecipe = STARTER_RECIPES.find((r) => r.id === primaryAgent.recipeId);
   if (matchingRecipe) {
     applyStarterRecipe(targetDir, matchingRecipe.id, {
       customAgentName: primaryAgent.title,
+      scheduleInput,
     });
   } else {
     saveWizardSettings(targetDir, {
@@ -886,7 +915,7 @@ export async function importShareableBlueprint(
       agentSlug: primaryAgent.slug,
       cli: "claude",
       mode: "hybrid",
-      scheduleInput: primaryAgent.schedule || "weekdays at 8:00am",
+      scheduleInput,
       timezone: "America/New_York",
       uiEnabled: true,
       adminEmails: "",
@@ -902,10 +931,10 @@ export async function importShareableBlueprint(
     "utf8",
   );
 
+  const configuredAgent = slugifyAgentName(primaryAgent.slug || blueprint.id);
   const configOverrides: Record<string, string> = {
-    AGENT_SLUG: slugifyAgentName(primaryAgent.slug || blueprint.id),
+    AGENT_SLUG: configuredAgent,
     AGENT_NAME: primaryAgent.title,
-    AGENT_SCHEDULE: primaryAgent.schedule || "weekdays at 8:00am",
     DEPLOY_TARGET: blueprint.recommendedCloud || "gcp",
     AGENT_BILLING_FAILSAFE: "confirm",
     ACTIVE_BLUEPRINT_ID: blueprint.id,
@@ -957,12 +986,26 @@ export async function importShareableBlueprint(
   );
 
   const installedAgents = blueprint.agents.map((a) => a.slug);
-  const nextStepPrompt = `Imported "${blueprint.title}" (${installedAgents.length} co-hosted agent(s): ${installedAgents.join(", ")}) into ${targetDir}. Run 'liftoff preview' on this computer first. Use 'liftoff deploy -c ${blueprint.recommendedCloud || "gcp"} --dry-run' to check hosting costs.`;
+  const plannedAgents = installedAgents.slice(1);
+  const nextStepPrompt = [
+    `Imported "${blueprint.title}" into ${targetDir}.`,
+    `1 agent configured locally (${configuredAgent}). Hosting has not started.`,
+    ...(plannedAgents.length ? [`${plannedAgents.length} planned for later (${plannedAgents.join(", ")}).`] : []),
+    "",
+    "Open that folder to continue.",
+    ...(matchingRecipe ? ["Run 'liftoff preview --sample' to try an example without reading your data."] : []),
+    matchingRecipe?.id === "portal-browser-ops"
+      ? "Connect a test portal in agent/connectors.json. Live previews cannot run browser automation."
+      : "Run 'liftoff setup' and open Connectors & MCP to add a source. Check your data with 'liftoff preview'.",
+  ].join("\n");
 
   return {
     blueprint,
     targetDir,
     installedAgents,
+    configuredAgent,
+    plannedAgents,
+    hostingStarted: false,
     nextStepPrompt,
   };
 }

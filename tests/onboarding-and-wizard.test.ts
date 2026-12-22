@@ -28,7 +28,7 @@ describe("Plain-English schedule parser", () => {
     );
     assert.equal(
       parseHumanSchedule("Business hours every 15 minutes", "America/New_York").onCalendar,
-      "Mon..Fri *-*-* 08..18:00/15:00 America/New_York",
+      "Mon..Fri *-*-* 08..17:00/15:00 America/New_York",
     );
     assert.equal(
       parseHumanSchedule("Mondays at 9:00am", "America/Los_Angeles").onCalendar,

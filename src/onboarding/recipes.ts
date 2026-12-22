@@ -713,7 +713,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
             id: "ev-web-401",
             timestamp: "2026-12-18T12:00:00Z",
             author: "competitor.example",
-            text: "Urgent pricing update detected: Added (+ Team plan $49/seat with SOC2) | Removed (- Team plan $39/seat).",
+            text: "Added (1): + Team plan $49/seat with SOC2\nRemoved (1): - Team plan $39/seat",
           },
         ],
       },
@@ -1077,6 +1077,7 @@ export function recipeNeedsReplacement(repoDir: string): boolean {
 
 export interface ApplyStarterRecipeOptions {
   customAgentName?: string;
+  scheduleInput?: string;
   timezone?: string;
   sourceUrl?: string;
   sourceAuth?: boolean;
@@ -1088,6 +1089,7 @@ export interface ApplyStarterRecipeOptions {
 
 function configuredRecipe(recipe: StarterRecipe, opts: ApplyStarterRecipeOptions): StarterRecipe {
   const configured = structuredClone(recipe);
+  if (opts.scheduleInput) configured.scheduleInput = opts.scheduleInput;
   const isPage = recipe.id === "landing-page-qa";
   const isFeed = recipe.id === "ad-spend-guard" || recipe.id === "call-lead-scorer";
   const url = opts.sourceUrl?.trim();
@@ -1185,6 +1187,9 @@ export function applyStarterRecipe(
     ACTION_QUEUE_ENABLED: recipe.actionQueueEnabled ? "true" : "false",
     ACTIVE_RECIPE_ID: recipe.id,
   };
+  if (opts.replace && (existing.ACTIVE_BLUEPRINT_ID || fs.existsSync(path.join(repoDir, "agent", "blueprint.manifest.json")))) {
+    extraLines.ACTIVE_BLUEPRINT_ID = "";
+  }
   let updatedCfg = rawAfter;
   for (const [k, v] of Object.entries(extraLines)) {
     const re = new RegExp(`^\\s*(?:export\\s+)?${k}\\s*=.*$`, "gm");
@@ -1224,7 +1229,8 @@ export async function runPracticePreview(opts: {
   const demo = opts.skipLiveFetch === true;
   const cost = estimateAgentInfraCost(opts.repoDir);
   const agentName = (demo ? recipe?.defaultAgentName : rawEnv.AGENT_NAME) || recipe?.defaultAgentName || cost.name;
-  const scheduleSummary = (demo ? recipe?.scheduleInput : rawEnv.AGENT_SCHEDULE) || recipe?.scheduleInput || "unscheduled";
+  const activeRecipe = !opts.recipeId || recipe?.id === rawEnv.ACTIVE_RECIPE_ID;
+  const scheduleSummary = (activeRecipe && rawEnv.AGENT_SCHEDULE) || recipe?.scheduleInput || "unscheduled";
 
   function card(
     dataSource: PracticePreviewCard["dataSource"],

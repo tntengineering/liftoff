@@ -29,8 +29,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run dmmulroy/anti-slop Oxlint gate
-        run: npm run lint:anti-slop
+      - name: Lint with Biome and Oxlint
+        run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck

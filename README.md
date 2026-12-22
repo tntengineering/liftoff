@@ -573,6 +573,10 @@ flowchart LR
 <a id="developer-cli"></a>
 ## Developer CLI Quickstart (Node, Python, Go, or Rust)
 
+For contributions from a repository checkout, `npm ci` installs the development tools. Run `npm run lint` for Biome and the existing Oxlint checks. Biome uses the full stable rule set. Use `const` by default and `let` for reassignment. The lint step also checks embedded browser scripts for legacy declarations.
+
+In tests, validate JSON responses with Zod, for example `schema.parse(await response.json())`. Biome rejects direct type assertions on those responses. Zod is a development dependency.
+
 LiftOff ships zero-dependency CLIs across **Node.js (`>= 22.13`)**, **Python (`>= 3.10`)**, **Go (`>= 1.22`)**, and **Rust**:
 
 ```bash

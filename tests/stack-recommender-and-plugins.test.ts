@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { loadConfig } from "../src/config.ts";
 import { executeLiftoffMcpTool } from "../src/mcp/server.ts";
 import {
@@ -95,6 +96,11 @@ describe("Natural-Language Stack Recommender & Missing-Connector Flagging", () =
   it("exposes liftoff_recommend_stack via MCP (with RBAC) and HTTP /api/recommend + /api/connector-requests", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-rec-http-"));
     try {
+      fs.writeFileSync(path.join(tmpDir, "agent.config.env"), "AGENT_SLUG=rec-test\n");
+      const planSchema = z.object({
+        matchedConnectors: z.array(z.object({ id: z.string() })),
+        missingConnectors: z.array(z.object({ slug: z.string() })),
+      });
       // 1. MCP recommend action works for read-only HTTP viewer
       const viewerCtx = {
         cwd: tmpDir,
@@ -117,10 +123,9 @@ describe("Natural-Language Stack Recommender & Missing-Connector Flagging", () =
         viewerCtx,
       );
       assert.ok(!mcpRec.isError);
-      const mcpPlan = JSON.parse(mcpRec.content[0]!.text) as {
-        matchedConnectors: Array<{ id: string }>;
-        missingConnectors: Array<{ slug: string }>;
-      };
+      const [content] = mcpRec.content;
+      assert.ok(content);
+      const mcpPlan = planSchema.parse(JSON.parse(content.text));
       assert.ok(mcpPlan.matchedConnectors.some((c) => c.id === "hubspot"));
       assert.ok(mcpPlan.missingConnectors.some((m) => m.slug === "fathom"));
 
@@ -177,10 +182,7 @@ describe("Natural-Language Stack Recommender & Missing-Connector Flagging", () =
           { headers: { Authorization: "Bearer tok_rec_test_secret_999" } },
         );
         assert.equal(recRes.status, 200);
-        const recJson = (await recRes.json()) as {
-          matchedConnectors: Array<{ id: string }>;
-          missingConnectors: Array<{ slug: string }>;
-        };
+        const recJson = planSchema.parse(await recRes.json());
         assert.ok(recJson.matchedConnectors.some((c) => c.id === "wordpress"));
         assert.ok(recJson.missingConnectors.some((m) => m.slug === "netsuite"));
 
@@ -201,7 +203,7 @@ describe("Natural-Language Stack Recommender & Missing-Connector Flagging", () =
           headers: { Authorization: "Bearer tok_rec_test_secret_999" },
         });
         assert.equal(listRes.status, 200);
-        const listJson = (await listRes.json()) as { count: number };
+        const listJson = z.object({ count: z.int().nonnegative() }).parse(await listRes.json());
         assert.equal(listJson.count, 2);
       } finally {
         await ui.close();

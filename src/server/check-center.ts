@@ -29,8 +29,10 @@ function frequency(minutes: number) {
 export function renderCheckCenter(state: LocalCheckStatus) {
   if (!state) return "";
   const [last, ...prior] = state.results;
+  const retrying = state.active && !state.busy && Boolean(last?.error);
   const mode = state.blocked ? "Agent paused or locked" : state.busy ? "Checking now" :
-    state.active ? "Running" : state.paused ? "Paused" : state.interval ? "Stopped" : "Saved · schedule off";
+    retrying ? "Last check failed" : state.active ? "Running" :
+    state.paused ? "Paused" : state.interval ? "Stopped" : "Saved · schedule off";
   const result = (row: NonNullable<typeof last>) => row.error
     ? `<p class="badge badge-warn">Check failed</p><p>${h(row.error)}</p>`
     : row.count ? `<p>${row.count} checked · ${row.attention} flagged for attention${row.count > row.findings.length ? " · showing the first 100" : ""}</p>${renderFindings(row.findings)}`
@@ -46,7 +48,7 @@ export function renderCheckCenter(state: LocalCheckStatus) {
     <dl class="check-grid">
       <div><dt>Source</dt><dd>${h(state.label)}</dd></div>
       <div><dt>Last successful read</dt><dd>${when(state.lastSuccess)}</dd></div>
-      <div><dt>Next check</dt><dd>${state.nextAt ? when(state.nextAt) : state.busy && state.active ? "After this check" : "Not scheduled"}</dd></div>
+      <div><dt>${retrying ? "Next retry" : "Next check"}</dt><dd>${state.nextAt ? when(state.nextAt) : state.busy && state.active ? "After this check" : "Not scheduled"}</dd></div>
       <div><dt>Results go to</dt><dd>This screen only</dd></div>
     </dl>
     <p>Keep this computer awake and Setup Studio running. Times are local. No AI or hosting fees for these checks. Connected services may charge for reads.</p>

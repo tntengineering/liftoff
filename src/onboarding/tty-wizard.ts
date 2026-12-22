@@ -292,7 +292,7 @@ export function createTerminalPromptDriver(
           }
           if (str === "a" || str === "A") {
             if (selected.size === options.length) selected.clear();
-            else options.forEach((o) => selected.add(o.value));
+            else for (const option of options) selected.add(option.value);
             return { done: false };
           }
           if (key.name === "return" || key.name === "enter") {
@@ -414,8 +414,8 @@ export async function collectInteractiveWizardAnswers(opts: {
     },
     {
       value: "blueprint",
-      label: "Multi-Agent Department Desk (.liftoff.json)",
-      hint: "Paid Media, RevOps, Retention, FinOps, or Engineering Release Desk on a shared server",
+      label: "Import a team blueprint (.liftoff.json)",
+      hint: "Configure the first agent locally and save the rest of the plan for later",
     },
     {
       value: "fleet-status",
@@ -443,11 +443,11 @@ export async function collectInteractiveWizardAnswers(opts: {
 
   if (goal === "blueprint") {
     const blueprintId = await opts.driver.select(
-      "Choose a Multi-Agent Department Desk Blueprint:",
+      "Choose a team blueprint",
       CURATED_BLUEPRINTS.map((bp) => ({
         value: bp.id,
         label: bp.title,
-        hint: `${bp.agents.length} agents on a shared VM`,
+        hint: `${bp.agents.length} agents in the plan. Start with ${bp.agents[0]?.title}.`,
       })),
     );
     const chosenBp = CURATED_BLUEPRINTS.find((b) => b.id === blueprintId);

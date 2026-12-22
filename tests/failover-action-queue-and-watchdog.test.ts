@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { assertSafeActionTargetUrl } from "../src/agent/action-queue.ts";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
 import { runWatchdogHealthCheck } from "../src/agent/watchdog.ts";
@@ -175,10 +176,10 @@ describe("Automatic Subscription Quota Failover, Optional Action Queue, and Sile
       try {
         const listResp = await fetch(`${uiBase}/api/actions`);
         assert.equal(listResp.status, 200);
-        const listJson = (await listResp.json()) as {
-          enabled: boolean;
-          actions: Array<{ id: string; status: string; itemId: string }>;
-        };
+        const listJson = z.object({
+          enabled: z.boolean(),
+          actions: z.array(z.object({ id: z.string(), status: z.string() })),
+        }).parse(await listResp.json());
         assert.equal(listJson.enabled, true);
         assert.equal(listJson.actions.length, 1);
         assert.equal(listJson.actions[0]?.status, "pending");
@@ -193,7 +194,8 @@ describe("Automatic Subscription Quota Failover, Optional Action Queue, and Sile
           });
           assert.ok(change.status === 302 || change.status === 303);
           const state = await fetch(`${uiBase}/api/trust-dial`);
-          assert.equal(((await state.json()) as { stage: string }).stage, stage);
+          const trust = z.object({ stage: z.string() }).parse(await state.json());
+          assert.equal(trust.stage, stage);
         };
         await switchTrust("shadow");
         const blocked = await fetch(`${uiBase}/actions/decide`, {
@@ -219,7 +221,7 @@ describe("Automatic Subscription Quota Failover, Optional Action Queue, and Sile
           }),
         });
         assert.equal(approveResp.status, 200);
-        const approvedAction = (await approveResp.json()) as { status: string };
+        const approvedAction = z.object({ status: z.string() }).parse(await approveResp.json());
         assert.equal(approvedAction.status, "executed");
         assert.equal(executedActionPayloads.length, 1);
         assert.equal(executedActionPayloads[0]?.approvedNote, "Escalated to payment on-call");

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
 import {
   addTeamRole,
@@ -250,9 +251,9 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
         const baseUrl = `http://127.0.0.1:${ui.port}`;
         const costResp = await fetch(`${baseUrl}/api/cost`);
         assert.equal(costResp.status, 200);
-        const costPayload = (await costResp.json()) as {
-          agent: { platform: string; standaloneMonthlyUsd: number };
-        };
+        const costPayload = z.object({
+          agent: z.object({ platform: z.string(), standaloneMonthlyUsd: z.number() }),
+        }).parse(await costResp.json());
         assert.equal(costPayload.agent.platform, "digitalocean");
         assert.equal(costPayload.agent.standaloneMonthlyUsd, 6.0);
 
@@ -294,7 +295,7 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
           body: "paused=true",
         });
         assert.equal(pauseApiResp.status, 200);
-        const pauseJson = (await pauseApiResp.json()) as { paused: boolean };
+        const pauseJson = z.object({ paused: z.boolean() }).parse(await pauseApiResp.json());
         assert.equal(pauseJson.paused, true);
       } finally {
         await ui.close();

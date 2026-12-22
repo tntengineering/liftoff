@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import {
   auditKnowledgeRepoForTeamBrain,
   ensureTeamBrainSchema,
@@ -275,7 +276,9 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
             params: { name: "delete_design", arguments: { id: "daf-101" } },
           }),
         });
-        const delJson = (await delRes.json()) as { result: { isError: boolean } };
+        const delJson = z.object({
+          result: z.object({ isError: z.boolean() }),
+        }).parse(await delRes.json());
         assert.equal(delJson.result.isError, true);
         assert.equal(upstreamCallCount, 1);
 
@@ -384,12 +387,15 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
         // 1. OAuth Protected Resource discovery + OpenAPI 3.1 schema for Custom GPTs
         const prRes = await fetch(`${base}/.well-known/oauth-protected-resource`);
         assert.equal(prRes.status, 200);
-        const prJson = (await prRes.json()) as { resource: string };
+        const prJson = z.object({ resource: z.string() }).parse(await prRes.json());
         assert.equal(prJson.resource, `${base}/mcp`);
 
         const oaRes = await fetch(`${base}/openapi.json`);
         assert.equal(oaRes.status, 200);
-        const oaJson = (await oaRes.json()) as { openapi: string; paths: Record<string, unknown> };
+        const oaJson = z.object({
+          openapi: z.string(),
+          paths: z.object({ "/api/brain": z.object({}) }),
+        }).parse(await oaRes.json());
         assert.equal(oaJson.openapi, "3.1.0");
         assert.ok("/api/brain" in oaJson.paths);
 
@@ -413,7 +419,9 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
         assert.equal(initMcp.status, 200);
         const sessionId = initMcp.headers.get("mcp-session-id");
         assert.ok(sessionId && sessionId.length > 8);
-        const listPayload = (await initMcp.json()) as { result: { tools: Array<{ name: string }> } };
+        const listPayload = z.object({
+          result: z.object({ tools: z.array(z.object({ name: z.string() })) }),
+        }).parse(await initMcp.json());
         assert.equal(listPayload.result.tools.length, 42);
 
         // 4. Custom GPT / REST online AI POST & GET /api/brain
@@ -436,7 +444,9 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
           headers: { Authorization: "Bearer tok_online_ai_test_secret_123" },
         });
         assert.equal(readBrain.status, 200);
-        const readBrainJson = (await readBrain.json()) as { facts: Array<{ claim: string }> };
+        const readBrainJson = z.object({
+          facts: z.array(z.object({ claim: z.string() })),
+        }).parse(await readBrain.json());
         assert.equal(readBrainJson.facts.length, 1);
       } finally {
         await ui.close();

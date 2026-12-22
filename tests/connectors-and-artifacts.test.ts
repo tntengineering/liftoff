@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import {
   deliverConfiguredNotifications, enableMcpPreset, loadConnectorsConfig, retryNotification, saveConnectorsConfig,
 } from "../src/agent/connectors.ts";
@@ -73,9 +74,9 @@ describe("Zero-code connectors, outbound notifications, MCP presets, and Claude 
       // 1. Enable an official MCP preset with zero code changes
       const mcpRes = enableMcpPreset(tmpRepo, workspaceDir, "hubspot");
       assert.equal(mcpRes.preset.id, "hubspot");
-      const mcpJson = JSON.parse(fs.readFileSync(mcpRes.mcpJsonPath, "utf8")) as {
-        mcpServers: Record<string, { args: string[] }>;
-      };
+      const mcpJson = z.object({
+        mcpServers: z.object({ hubspot: z.object({ args: z.array(z.string()) }) }),
+      }).parse(JSON.parse(fs.readFileSync(mcpRes.mcpJsonPath, "utf8")));
       assert.ok(mcpJson.mcpServers.hubspot?.args.includes("@hubspot/mcp-server"));
 
       // 2. Configure zero-code inbound http-json source + outbound webhook sink
@@ -189,11 +190,11 @@ export default function RenewalArtifact({ data }) {
         // /api/data returns structured JSON for live polling
         const dataResp = await fetch(`${baseUrl}/api/data`);
         assert.equal(dataResp.status, 200);
-        const dataJson = (await dataResp.json()) as {
-          agentName: string;
-          run: { runId: string };
-          items: Array<{ itemId: string }>;
-        };
+        const dataJson = z.object({
+          agentName: z.string(),
+          run: z.object({ runId: z.string() }),
+          items: z.array(z.object({ itemId: z.string() })),
+        }).parse(await dataResp.json());
         assert.equal(dataJson.agentName, "Daily Ops Artifact Agent");
         assert.equal(dataJson.run.runId, "20261217T120000Z");
         assert.equal(dataJson.items[0]?.itemId, "alert-42");
@@ -334,9 +335,14 @@ export default function RenewalArtifact({ data }) {
           } finally {
             await studio.close();
           }
-          const reconciled = await (await fetch(`${baseUrl}/api/status`)).json() as {
-            pipelineStatus: { delivery: { accepted: number; unknown: number }; stage: string };
-          };
+          const statusResponse = await fetch(`${baseUrl}/api/status`);
+          assert.equal(statusResponse.status, 200);
+          const reconciled = z.object({
+            pipelineStatus: z.object({
+              delivery: z.object({ accepted: z.int().nonnegative(), unknown: z.int().nonnegative() }),
+              stage: z.string(),
+            }),
+          }).parse(await statusResponse.json());
           assert.equal(reconciled.pipelineStatus.delivery.accepted, 1);
           assert.equal(reconciled.pipelineStatus.delivery.unknown, 0);
           assert.doesNotMatch(reconciled.pipelineStatus.stage, /unconfirmed/);

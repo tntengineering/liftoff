@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { loadConfig } from "../src/config.ts";
 import {
   AGENT_PLUGINS_SCHEMA_V1,
@@ -276,7 +277,9 @@ describe("Unified Claude (.claude-plugin) & OpenAI Codex/ChatGPT (agent-plugins.
           headers: { Authorization: "Bearer tok_grd_12345" },
         });
         assert.equal(apiRes.status, 200);
-        const apiJson = (await apiRes.json()) as { totals: { blockedCount: number; protectedSavesCount: number } };
+        const apiJson = z.object({
+          totals: z.object({ blockedCount: z.int(), protectedSavesCount: z.int() }),
+        }).parse(await apiRes.json());
         assert.equal(apiJson.totals.blockedCount, 3);
         assert.equal(apiJson.totals.protectedSavesCount, 1);
 

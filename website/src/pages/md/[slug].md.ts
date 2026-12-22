@@ -101,13 +101,11 @@ function replaceBalancedDivBlocks(
     divTokenRegex.lastIndex = blockStart;
     let depth = 0;
     let blockEnd = -1;
-    let token: RegExpExecArray | null;
-
-    while ((token = divTokenRegex.exec(source)) !== null) {
+    for (const token of source.matchAll(divTokenRegex)) {
       if (token[0].startsWith("</")) {
         depth -= 1;
         if (depth === 0) {
-          blockEnd = divTokenRegex.lastIndex;
+          blockEnd = token.index + token[0].length;
           break;
         }
       } else if (!token[0].endsWith("/>")) {
@@ -131,8 +129,7 @@ function replaceBalancedDivBlocks(
 function convertRuntimeTabsToMarkdown(block: string): string {
   const tabLabels = new Map<string, string>();
   const tabRegex = /<button\b[^>]*data-rt="([^"]+)"[^>]*>([\s\S]*?)<\/button>/gi;
-  let tabMatch: RegExpExecArray | null;
-  while ((tabMatch = tabRegex.exec(block)) !== null) {
+  for (const tabMatch of block.matchAll(tabRegex)) {
     const rtKey = tabMatch[1]?.trim() ?? "";
     const label = decodeHtmlEntities((tabMatch[2] ?? "").replace(/<[^>]+>/g, "").trim());
     if (rtKey && label) {
@@ -143,8 +140,7 @@ function convertRuntimeTabsToMarkdown(block: string): string {
   const sections: string[] = [];
   const panelRegex =
     /<div\b[^>]*class="[^"]*\brt-panel\b[^"]*"[^>]*data-rt="([^"]+)"[^>]*>[\s\S]*?<pre[^>]*><code[^>]*>([\s\S]*?)<\/code><\/pre>[\s\S]*?<\/div>/gi;
-  let panelMatch: RegExpExecArray | null;
-  while ((panelMatch = panelRegex.exec(block)) !== null) {
+  for (const panelMatch of block.matchAll(panelRegex)) {
     const rtKey = panelMatch[1]?.trim() ?? "cli";
     const code = decodeHtmlEntities(panelMatch[2] ?? "").replace(/\s+$/, "");
     if (!code.trim()) continue;

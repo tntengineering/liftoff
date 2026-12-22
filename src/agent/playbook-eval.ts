@@ -233,8 +233,7 @@ function extractOwnerMentions(text: string): string[] {
   const owners: string[] = [];
   const seen = new Set<string>();
   const regex = /(?:^|[^A-Za-z0-9._+-])@([A-Za-z0-9_][A-Za-z0-9_.-]*)/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(text)) !== null) {
+  for (const match of text.matchAll(regex)) {
     const rawHandle = (match[1] ?? "").replace(/[.,;:!?-]+$/g, "").toLowerCase();
     if (!rawHandle) continue;
     const formatted = `@${rawHandle}`;

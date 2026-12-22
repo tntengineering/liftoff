@@ -3,12 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
 import { loadConfig } from "../src/config.ts";
 import { parseAccountCandidateTarget } from "../src/cli-runner/accounts.ts";
 import { installLiftoffMcpToLocalClients } from "../src/mcp/install.ts";
 import { handleMcpJsonRpcMessage } from "../src/mcp/server.ts";
 import { registerAgentDirectory } from "../src/onboarding/fleet.ts";
+import { parseMcpResult } from "./mcp-result.ts";
 
 describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
   it("auto-installs into Claude Desktop, Claude Code, Gemini & Codex while preserving existing config", () => {
@@ -39,31 +41,25 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         platform: "darwin",
       });
 
-      const desktopJson = JSON.parse(
-        fs.readFileSync(
-          path.join(
-            tmpHome,
-            "Library",
-            "Application Support",
-            "Claude",
-            "claude_desktop_config.json",
-          ),
-          "utf8",
-        ),
-      ) as { mcpServers: Record<string, { command: string; args: string[] }> };
-      assert.ok(desktopJson.mcpServers.liftoff?.args.includes("mcp"));
+      const client = z.object({
+        theme: z.string().optional(),
+        mcpServers: z.object({
+          liftoff: z.object({ command: z.string(), args: z.array(z.string()) }),
+          existing: z.object({ command: z.string() }).optional(),
+        }),
+      });
+      const readClient = (file: string) => client.parse(JSON.parse(fs.readFileSync(file, "utf8")));
+      const desktopJson = readClient(
+        path.join(tmpHome, "Library", "Application Support", "Claude", "claude_desktop_config.json"),
+      );
+      assert.ok(desktopJson.mcpServers.liftoff.args.includes("mcp"));
 
-      const claudeCodeJson = JSON.parse(fs.readFileSync(claudeCodePath, "utf8")) as {
-        theme: string;
-        mcpServers: Record<string, unknown>;
-      };
+      const claudeCodeJson = readClient(claudeCodePath);
       assert.equal(claudeCodeJson.theme, "dark");
-      assert.ok(claudeCodeJson.mcpServers.existing);
+      assert.equal(claudeCodeJson.mcpServers.existing?.command, "echo");
       assert.ok(claudeCodeJson.mcpServers.liftoff);
 
-      const geminiJson = JSON.parse(
-        fs.readFileSync(path.join(tmpHome, ".gemini", "settings.json"), "utf8"),
-      ) as { mcpServers: Record<string, unknown> };
+      const geminiJson = readClient(path.join(tmpHome, ".gemini", "settings.json"));
       assert.ok(geminiJson.mcpServers.liftoff);
 
       const codexToml = fs.readFileSync(codexTomlPath, "utf8");
@@ -149,7 +145,10 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      const initPayload = initRes?.result as { serverInfo: { name: string }; instructions: string };
+      const initPayload = z.object({
+        serverInfo: z.object({ name: z.string() }),
+        instructions: z.string(),
+      }).parse(initRes?.result);
       assert.equal(initPayload.serverInfo.name, "liftoff");
       assert.ok(initPayload.instructions.includes("BEFORE re-querying raw Slack/ClickUp"));
 
@@ -158,7 +157,7 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         { jsonrpc: "2.0", id: 2, method: "tools/list" },
         ctx,
       );
-      const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools;
+      const { tools } = z.object({ tools: z.array(z.object({ name: z.string() })) }).parse(listRes?.result);
       assert.equal(tools.length, 42);
       assert.ok(tools.some((t) => t.name === "liftoff_recommend_stack"));
       assert.ok(tools.some((t) => t.name === "liftoff_pqc"));
@@ -205,12 +204,10 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      const briefJson = JSON.parse(
-        ((briefRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-      ) as {
-        agent: { slug: string };
-        latestRun: { runId: string; itemsTotal: number };
-      };
+      const briefJson = parseMcpResult(briefRes, z.object({
+        agent: z.object({ slug: z.string() }),
+        latestRun: z.object({ runId: z.string(), itemsTotal: z.int() }),
+      }));
       assert.equal(briefJson.agent.slug, "eng-desk");
       assert.equal(briefJson.latestRun.runId, "20261218T070000Z");
       assert.equal(briefJson.latestRun.itemsTotal, 3);
@@ -228,9 +225,7 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      const sqlRows = JSON.parse(
-        ((sqlOk?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-      ) as { rowCount: number };
+      const sqlRows = parseMcpResult(sqlOk, z.object({ rowCount: z.int() }));
       assert.equal(sqlRows.rowCount, 3);
 
       const sqlBlocked = await handleMcpJsonRpcMessage(
@@ -245,7 +240,7 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      assert.equal((sqlBlocked?.result as { isError?: boolean }).isError, true);
+      z.object({ isError: z.literal(true) }).parse(sqlBlocked?.result);
 
       // 5. Two-way write-back from local Claude (`liftoff_save_update`) syncs straight to shared cloud state!
       const saveRes = await handleMcpJsonRpcMessage(
@@ -265,7 +260,7 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      assert.ok(!(saveRes?.result as { isError?: boolean }).isError);
+      parseMcpResult(saveRes, z.object({ saved: z.literal(true) }));
 
       // Next briefing call (`refresh: true`) merges the new cloud annotation into the synced SQLite view!
       const refreshedBrief = await handleMcpJsonRpcMessage(
@@ -277,9 +272,10 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      const refreshedText =
-        (refreshedBrief?.result as { content: Array<{ text: string }> }).content[0]?.text ?? "";
-      assert.ok(refreshedText.includes("Handled in local Claude session"));
+      const refreshed = parseMcpResult(refreshedBrief, z.object({
+        recentTeamUpdates: z.array(z.object({ note: z.string() })),
+      }));
+      assert.ok(refreshed.recentTeamUpdates.some(update => update.note.includes("Handled in local Claude session")));
 
       // 6. Plain-English account chain + rotation via MCP (`liftoff_manage_accounts`) from Home folder!
       const setChainRes = await handleMcpJsonRpcMessage(
@@ -298,9 +294,9 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      const chainPayload = JSON.parse(
-        ((setChainRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-      ) as { fallbackChain: string[]; quotaPolicy: string };
+      const chainPayload = parseMcpResult(setChainRes, z.object({
+        fallbackChain: z.array(z.string()), quotaPolicy: z.string(),
+      }));
       assert.deepEqual(chainPayload.fallbackChain, ["codex:seat2", "codex:seat3", "claude"]);
       assert.equal(chainPayload.quotaPolicy, "pause");
 
@@ -319,9 +315,9 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      const rotatePayload = JSON.parse(
-        ((rotateRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-      ) as { newActiveAccount: string; queuedImmediateResume: boolean };
+      const rotatePayload = parseMcpResult(rotateRes, z.object({
+        newActiveAccount: z.string(), queuedImmediateResume: z.boolean(),
+      }));
       assert.equal(rotatePayload.newActiveAccount, "codex:seat2");
       assert.equal(rotatePayload.queuedImmediateResume, true);
 
@@ -344,9 +340,7 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      const cfgSavePayload = JSON.parse(
-        ((cfgSaveRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-      ) as { scheduleSummary: string };
+      const cfgSavePayload = parseMcpResult(cfgSaveRes, z.object({ scheduleSummary: z.string() }));
       assert.ok(cfgSavePayload.scheduleSummary.toLowerCase().includes("7:30"));
 
       // 8. Computer-Use sandbox check + dry-run session via MCP (`liftoff_computer_use`)
@@ -362,13 +356,10 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      assert.ok(!(cuCheckRes?.result as { isError?: boolean }).isError);
-      const cuCheckPayload = JSON.parse(
-        ((cuCheckRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-      ) as {
-        agent: string;
-        sandbox: { xvfbAvailable: boolean; displayArgs: string[] };
-      };
+      const cuCheckPayload = parseMcpResult(cuCheckRes, z.object({
+        agent: z.string(),
+        sandbox: z.object({ xvfbAvailable: z.boolean(), displayArgs: z.array(z.string()) }),
+      }));
       assert.equal(cuCheckPayload.agent, "engineering-desk");
       assert.equal(typeof cuCheckPayload.sandbox.xvfbAvailable, "boolean");
       assert.ok(cuCheckPayload.sandbox.displayArgs.includes("--auto-servernum"));
@@ -390,14 +381,11 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      assert.ok(!(cuRunRes?.result as { isError?: boolean }).isError);
-      const cuRunPayload = JSON.parse(
-        ((cuRunRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-      ) as {
-        status: string;
-        displayServer: string;
-        initialUrl: string;
-      };
+      const cuRunPayload = parseMcpResult(cuRunRes, z.object({
+        status: z.string(),
+        displayServer: z.string(),
+        initialUrl: z.string(),
+      }));
       assert.equal(cuRunPayload.status, "completed");
       assert.equal(cuRunPayload.displayServer, "simulated");
       assert.equal(cuRunPayload.initialUrl, "https://portal.example.com/campaigns");
@@ -420,16 +408,13 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         },
         ctx,
       );
-      assert.ok(!(swarmRes?.result as { isError?: boolean }).isError);
-      const swarmPayload = JSON.parse(
-        ((swarmRes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-      ) as {
-        status: string;
-        itemsTotal: number;
-        concurrency: number;
-        peakActiveWorkers: number;
-        judgeModel: string;
-      };
+      const swarmPayload = parseMcpResult(swarmRes, z.object({
+        status: z.string(),
+        itemsTotal: z.int(),
+        concurrency: z.int(),
+        peakActiveWorkers: z.int(),
+        judgeModel: z.string(),
+      }));
       assert.equal(swarmPayload.status, "completed");
       assert.equal(swarmPayload.itemsTotal, 20);
       assert.equal(swarmPayload.concurrency, 10);

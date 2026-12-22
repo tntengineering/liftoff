@@ -37,6 +37,20 @@ function formatAmount(cents: number, symbol: string): string {
   });
 }
 
+function priceChange(diff: string) {
+  const pair = /^Added \(1\): \+ ([^\n]+)\nRemoved \(1\): - ([^\n]+)(?:\n|$)/.exec(diff);
+  if (!pair?.[1] || !pair[2]) return;
+  const price = /^([^$€£|]*)([$€£][\d,.]+)\/(seat|user|month|year)(?: [^$€£|]*)?$/i;
+  const added = price.exec(pair[1]);
+  const removed = price.exec(pair[2]);
+  if (!added?.[2] || !removed?.[2] || !added[3] || added[1] !== removed[1] || added[3] !== removed[3]) return;
+  const before = parseAmount(removed[2]);
+  const after = parseAmount(added[2]);
+  if (!before || !after || before.symbol !== after.symbol || before.cents === after.cents) return;
+  return "The listed price changed from " + formatAmount(before.cents, before.symbol) + " to " +
+    formatAmount(after.cents, after.symbol) + " per " + added[3].toLowerCase() + ".";
+}
+
 type RecipeInput = Pick<RawSignalItem, "id" | "title" | "status" | "ownerHint" | "landingPage"> & {
   evidence: { text: string }[];
 };
@@ -140,6 +154,46 @@ export function evaluateRecipeItem(recipeId: string | undefined, item: RecipeInp
     }
     return result("low", "Page checked", "There is no reported change to review.",
       "Confirm the initial page is working before relying on future comparisons.");
+  }
+
+  if (recipeId === "web-competitor") {
+    if (item.status === "baseline") return result("low", "First reading",
+      "This is the first snapshot of the page.", "Compare it with the next reading to see changes.");
+    if (item.status === "unchanged") return result("low", "No change",
+      "The page text matches the previous reading.", "Keep watching for updates.");
+    if (item.status === "changed") {
+      const change = item.evidence.length === 1 && priceChange(details);
+      if (change) return result("high", "Price changed", change,
+        "Check the plan and billing period on the pricing page.");
+      return result("high", "Page changed", "The page text differs from the previous reading.",
+        "Review the added and removed lines before acting.");
+    }
+  }
+
+  if (recipeId === "inbox-vip") {
+    if (/\bno (?:reply|response) (?:needed|required)\b/i.test(text)) {
+      return result("low", "No reply requested", "The sender says no reply is needed.",
+        "Leave this message for later.");
+    }
+    if (/\b(?:renewal|redlines?)\b/i.test(text)) {
+      return result("high", "Review contract", "The thread mentions a renewal or proposed edits.",
+        "Check the deadline and confirm who will reply.");
+    }
+    if (/\b(?:blocker|blocking|timeouts?|502|403|billing failure)\b/i.test(text)) {
+      return result("high", "Check impact", "The message reports a possible service issue.",
+        "Check whether it still affects the sender and coordinate a reply with support.");
+    }
+  }
+
+  if (recipeId === "sla-watchdog") {
+    if (/^(?:resolved|solved|closed)$/i.test(item.status)) return result("low", "Closed or resolved",
+      "The ticket has a closing status.", "Check for a newer customer reply before reopening it.");
+    if (/\bwaiting (?:on|for) (?:the )?customer\b/i.test(text)) return result("low", "Waiting on customer",
+      "The notes indicate that support is waiting for a customer response.", "Check for a new reply before following up.");
+    const remaining = /\bSLA breaches in (\d{1,4}) minutes?\b/i.exec(details);
+    if (remaining) return result("high", "Check deadline",
+      "The ticket reported " + remaining[1] + (remaining[1] === "1" ? " minute" : " minutes") + " left to reply.",
+      "Verify the current deadline and assign someone to respond.");
   }
 
   const urgent = /\b(urgent|blocker|blocking|spike|breach|timeout|502|403|redline|closes\s+friday|at-risk|dropped|hotfix|pricing\s+update|changed|over (?:budget|target)|overspend(?:ing)?|missed|voicemail|call back)\b/i.test(text) &&

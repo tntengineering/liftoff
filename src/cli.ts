@@ -282,6 +282,7 @@ import {
   SkillSecurityBlockedError,
 } from "./onboarding/skills.ts";
 import { parseHumanSchedule, shouldRunScheduledTick } from "./onboarding/schedule.ts";
+import { previewSchedule, reviewRunAccess, savedScheduleWarning } from "./onboarding/run-review.ts";
 import {
   collectInteractiveWizardAnswers,
   createTerminalPromptDriver,
@@ -448,7 +449,7 @@ Core Runtime Commands:
   daemon                Run HTTP dashboard + trigger watcher + in-process AGENT_SCHEDULE scheduler (for Docker / Fly / Railway)
   trigger               Queue an immediate run request in object storage
   watch-trigger         Daemon on the runner VM that polls status/trigger.json and launches runs
-  resolve-schedule      Convert a plain-English schedule into a systemd OnCalendar string
+  resolve-schedule      Convert a schedule to OnCalendar. Add --json to preview upcoming times.
 `.trim();
 
 function tryOpenBrowser(url: string): void {
@@ -701,6 +702,8 @@ async function cmdDaemon(
     process.env.AGENT_SCHEDULE_ONCALENDAR ??
     fileMap.AGENT_SCHEDULE_ONCALENDAR ??
     parseHumanSchedule(rawSchedule, config.timezone).onCalendar;
+  const scheduleWarning = savedScheduleWarning(fileMap);
+  if (scheduleWarning && !opts.json) console.warn(scheduleWarning);
 
   let lastSlotKey = "";
   let schedInFlight = false;
@@ -753,6 +756,7 @@ async function cmdDaemon(
       uiEnabled: config.ui.enabled,
       storage: storage.kind,
       onCalendar: resolvedCal,
+      scheduleWarning,
       scheduleTick: schedRes,
     };
     if (opts.json) {
@@ -3070,14 +3074,16 @@ async function handleTrustCli(argv: string[]): Promise<void> {
     const state = await loadSharedTrustDialState({
       repoDir, dbPath: path.join(cfg.dataDir, "agent.db"), storage: createStorageAdapter(cfg), trustMode: cfg.trustMode,
     });
+    const access = reviewRunAccess(cfg, state.stage);
     if (values.json) {
-      console.log(JSON.stringify(state, null, 2));
+      console.log(JSON.stringify({ ...state, access }, null, 2));
     } else {
       console.log(`Trust Graduation Dial: ${state.stageLabel} (${state.stage})`);
       console.log(`  Status:    ${state.plainEnglishStatus}`);
       console.log(
         `  Agreement: ${Math.round(state.agreementRate * 100)}% (${state.matchedItems}/${state.totalReviewedItems} matched across ${state.distinctRunsReviewed} run(s))`,
       );
+      console.log(`  Inputs · ${access.inputs}\n  Workspace · ${access.workspace}\n  Actions · ${access.actions}\n  Digest destinations · ${access.digests}\n  CLI billing · ${access.billing}`);
     }
     return;
   }
@@ -3832,6 +3838,9 @@ async function main(): Promise<void> {
         console.log("=== Practice Preview Card (100% Read-Only) ===");
         console.log(preview.plainEnglishSummary);
         if (preview.itemsChecked) console.log(preview.digestPreviewText);
+        if (!preview.itemsChecked && !values.sample && preview.recipeId) {
+          console.log(`Try an offline example with liftoff preview ${preview.recipeId} --sample. Run liftoff setup to review connections.`);
+        }
       }
       break;
     }
@@ -5558,8 +5567,10 @@ async function main(): Promise<void> {
     }
     case "resolve-schedule": {
       const raw = values.schedule ?? positionals.slice(1).join(" ");
-      const parsed = parseHumanSchedule(raw, values.timezone ?? "America/New_York");
-      console.log(parsed.onCalendar);
+      const timezone = values.timezone ?? "America/New_York";
+      console.log(values.json
+        ? JSON.stringify(previewSchedule(raw, timezone), null, 2)
+        : parseHumanSchedule(raw, timezone).onCalendar);
       break;
     }
     case "cloud": {

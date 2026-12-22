@@ -21,13 +21,13 @@ export const SCHEDULE_PRESETS: ReadonlyArray<{
   label: string;
   expression: string;
 }> = [
-  { id: "daily-7am", label: "Every morning at 7:00 AM", expression: "daily at 7:07am" },
+  { id: "daily-7am", label: "Every morning at 7:00 AM", expression: "daily at 7:00am" },
   { id: "daily-8am", label: "Every morning at 8:00 AM", expression: "daily at 8:00am" },
   { id: "weekdays-8am", label: "Weekdays (Mon–Fri) at 8:00 AM", expression: "weekdays at 8:00am" },
   { id: "weekdays-9am", label: "Weekdays (Mon–Fri) at 9:00 AM", expression: "weekdays at 9:00am" },
   { id: "twice-daily", label: "Twice a day (9:00 AM & 5:00 PM, Mon–Fri)", expression: "weekdays at 9am and 5pm" },
   { id: "hourly", label: "Every hour", expression: "every hour" },
-  { id: "business-15m", label: "Every 15 minutes during business hours (Mon–Fri, 8 AM–6 PM)", expression: "business hours every 15 minutes" },
+  { id: "business-15m", label: "Every 15 minutes on weekdays from 8 AM to 5:45 PM", expression: "business hours every 15 minutes" },
   { id: "weekly-mon-9am", label: "Weekly on Monday at 9:00 AM", expression: "mondays at 9:00am" },
   { id: "always-on", label: "Always-on (no recurring schedule; on-demand & webhooks)", expression: "always-on" },
 ];
@@ -83,6 +83,18 @@ function looksLikeRawOnCalendar(input: string): boolean {
   return /\*-\*-(?:\*|\d{1,2})|\b\d{4}-\d{2}-\d{2}\b|\.\.\w{3}\s|\d{2}:\d{2}:\d{2}/.test(input);
 }
 
+function calendarFields(onCalendar: string) {
+  const fields = onCalendar.trim().split(/\s+/);
+  const clock = fields.findIndex(field => field.includes(":"));
+  const timeClause = fields[clock];
+  if (!timeClause || clock > 2 || fields.length > clock + 2) return;
+  const prefix = fields.slice(0, clock);
+  const dateClause = prefix.at(-1)?.includes("-") ? prefix.pop() : undefined;
+  const dayClause = prefix[0];
+  if (prefix.length > 1 || (dayClause && !/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|\*)/.test(dayClause))) return;
+  return { dayClause, dateClause, timeClause, tz: fields[clock + 1] ?? "UTC" };
+}
+
 const TZ_SHORTHAND_MAP: Readonly<Record<string, string>> = {
   et: "America/New_York",
   est: "America/New_York",
@@ -121,6 +133,10 @@ export function parseHumanSchedule(
     if (mappedTz) tz = mappedTz;
   }
 
+  if (!isValidIanaTimezone(tz)) {
+    throw new Error("Choose a valid time zone such as America/New_York or UTC.");
+  }
+
   if (!cleanedSchedule) {
     return {
       onCalendar: `*-*-* 07:07:00 ${tz}`,
@@ -130,7 +146,6 @@ export function parseHumanSchedule(
 
   const lower = cleanedSchedule.toLowerCase().replace(/\s+/g, " ");
 
-  // 0. Always-on / manual / on-demand (no recurring cron poll)
   if (
     lower === "always-on" ||
     lower === "always on" ||
@@ -151,6 +166,10 @@ export function parseHumanSchedule(
 
   // Already a systemd OnCalendar expression
   if (looksLikeRawOnCalendar(trimmed)) {
+    const calendar = calendarFields(trimmed);
+    if (!calendar || !isValidIanaTimezone(calendar.tz)) {
+      throw new Error("Check the custom schedule and time zone. For example, use Mon..Fri *-*-* 09:00:00 UTC.");
+    }
     return {
       onCalendar: trimmed,
       humanSummary: `Custom schedule: ${trimmed}`,
@@ -158,50 +177,44 @@ export function parseHumanSchedule(
   }
 
   // Match preset ID directly if provided
-  const preset = SCHEDULE_PRESETS.find((p) => p.id === trimmed.toLowerCase());
-  if (preset && preset.expression !== trimmed.toLowerCase()) {
+  const preset = SCHEDULE_PRESETS.find((p) => p.id === lower);
+  if (preset && preset.expression !== lower) {
     return parseHumanSchedule(preset.expression, tz);
   }
 
-  // 1. Hourly
-  if (lower === "hourly" || lower === "every hour") {
+  const interval = /^(?:(?:business|work) hours,? )?every (?:(\d+)\s*(m|mins?|minutes?|h|hrs?|hours?)|(hour|minute))(?: during (?:business|work) hours)?$/.exec(lower);
+  if (interval) {
+    const amount = Number(interval[1] ?? 1);
+    const unit = interval[2] ?? interval[3];
+    const minutes = unit?.startsWith("m") ? amount : amount * 60;
+    const businessHours = /(?:business|work) hours/.test(lower);
+    // Calendar steps restart at each hour or day. Other intervals produce uneven gaps.
+    if (businessHours || minutes < 60) {
+      if (minutes < 5 || 60 % minutes !== 0) {
+        throw new Error("Choose an interval of 5, 6, 10, 12, 15, 20, 30 or 60 minutes so checks stay evenly spaced.");
+      }
+      const prefix = businessHours ? "Mon..Fri *-*-* 08..17" : "*-*-* *";
+      const step = minutes === 60 ? "00" : `00/${minutes}`;
+      const lastMinute = String(60 - minutes).padStart(2, "0");
+      const window = businessHours ? ` on weekdays from 8 AM to 5:${lastMinute} PM` : "";
+      return {
+        onCalendar: `${prefix}:${step}:00 ${tz}`,
+        humanSummary: `Every ${minutes} minutes${window} (${tz})`,
+      };
+    }
+    const hours = minutes / 60;
+    if (!Number.isInteger(hours) || 24 % hours !== 0) {
+      throw new Error("Choose 1, 2, 3, 4, 6, 8, 12 or 24 hours so checks stay evenly spaced.");
+    }
+    const hourSpec = hours === 1 ? "*" : hours === 24 ? "00" : `00/${hours}`;
+    const summary = hours === 1 ? "Every hour at :05" : hours === 24 ? "Every day at 12:05 AM" : `Every ${hours} hours`;
     return {
-      onCalendar: `*-*-* *:05:00 ${tz}`,
-      humanSummary: `Every hour at :05 (${tz})`,
+      onCalendar: `*-*-* ${hourSpec}:05:00 ${tz}`,
+      humanSummary: `${summary} (${tz})`,
     };
   }
 
-  // 2. Business hours interval: "business hours every 15 minutes" / "weekdays every 30m"
-  const bizMinMatch =
-    /(?:business hours|work hours).*?every\s+(\d{1,2})\s*(?:m|min|mins|minutes)/.exec(lower);
-  if (bizMinMatch) {
-    const mins = Math.max(5, Math.min(59, Number.parseInt(bizMinMatch[1]!, 10)));
-    return {
-      onCalendar: `Mon..Fri *-*-* 08..18:00/${mins}:00 ${tz}`,
-      humanSummary: `Every ${mins} minutes during business hours (Mon–Fri, 8 AM–6 PM ${tz})`,
-    };
-  }
-
-  // 3. Every N minutes / hours
-  const everyMinMatch = /^every\s+(\d{1,2})\s*(?:m|min|mins|minutes)$/.exec(lower);
-  if (everyMinMatch) {
-    const mins = Math.max(5, Math.min(59, Number.parseInt(everyMinMatch[1]!, 10)));
-    return {
-      onCalendar: `*-*-* *:00/${mins}:00 ${tz}`,
-      humanSummary: `Every ${mins} minutes (${tz})`,
-    };
-  }
-
-  const everyHourMatch = /^every\s+(\d{1,2})\s*(?:h|hr|hrs|hours)$/.exec(lower);
-  if (everyHourMatch) {
-    const hrs = Math.max(1, Math.min(12, Number.parseInt(everyHourMatch[1]!, 10)));
-    return {
-      onCalendar: `*-*-* 00/${hrs}:05:00 ${tz}`,
-      humanSummary: `Every ${hrs} hours (${tz})`,
-    };
-  }
-
-  // 4. Twice daily on weekdays: "weekdays at 9am and 5pm" / "daily at 8am and 6pm"
+  // Both clock times must share a minute for a single OnCalendar expression.
   const twoTimesMatch =
     /^(weekdays|every weekday|business days|daily|every day)\s+(?:at\s+)?([0-9:apm\s]+?)\s+(?:and|&|,)\s*([0-9:apm\s]+)$/i.exec(
       lower,
@@ -221,7 +234,6 @@ export function parseHumanSchedule(
     }
   }
 
-  // 5. Weekdays / Daily / Specific Day at <time>
   const weekdayMatch =
     /^(?:every\s+)?(?:weekdays?|business days?|mon-fri|monday through friday)(?:\s+at)?\s+(.+)$/i.exec(
       lower,
@@ -236,13 +248,20 @@ export function parseHumanSchedule(
     }
   }
 
-  const dailyMatch =
-    /^(?:every\s+day|daily|every\s+morning|every\s+evening|every\s+night)(?:\s+at)?\s+(.+)$/i.exec(
-      lower,
-    );
+  const dailyMatch = /^(?:every day|daily|every (morning|evening|night))(?: at)? (.+)$/.exec(lower);
   if (dailyMatch) {
-    const t = parseClockTime(dailyMatch[1]!);
+    const [, period, time = ""] = dailyMatch;
+    const bareHour = /^(\d{1,2})(?::\d{2})?$/.exec(time);
+    const hour = Number(bareHour?.[1]);
+    if (period && hour === 12) {
+      throw new Error("Specify midnight as daily at 12 AM or noon as daily at 12 PM.");
+    }
+    const inferPM = (period === "evening" || period === "night") && hour > 0 && hour < 12;
+    const t = parseClockTime(inferPM ? time + "pm" : time);
     if (t) {
+      if ((period === "morning" && Number(t.hh) >= 12) || (period === "evening" && Number(t.hh) < 12)) {
+        throw new Error("The time and part of day disagree. Use a time such as daily at 7 AM or daily at 7 PM.");
+      }
       return {
         onCalendar: `*-*-* ${t.hh}:${t.mm}:00 ${tz}`,
         humanSummary: `Every day at ${t.display} (${tz})`,
@@ -371,8 +390,7 @@ export function isValidIanaTimezone(tz: string): boolean {
   const trimmed = tz.trim();
   if (!trimmed) return false;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: trimmed });
-    return true;
+    return Boolean(new Intl.DateTimeFormat("en-US", { timeZone: trimmed }).resolvedOptions().timeZone);
   } catch {
     return false;
   }
@@ -396,16 +414,7 @@ function matchesDateClause(
   );
 }
 
-/**
- * Evaluates whether a systemd `OnCalendar` expression (as produced by `parseHumanSchedule`)
- * is due at `now`, returning a DST-safe minute-granular `slotKey` so `liftoff daemon` runs
- * at most once per slot even across repeated fall-back hours.
- */
-export function shouldRunScheduledTick(
-  onCalendar: string,
-  now = new Date(),
-  lastFiredSlotKey = "",
-): { due: boolean; slotKey: string } {
+function compileCalendar(onCalendar: string) {
   const cleanCal = onCalendar.trim().toLowerCase();
   if (
     !cleanCal ||
@@ -416,28 +425,11 @@ export function shouldRunScheduledTick(
     cleanCal === "always on" ||
     cleanCal === "off"
   ) {
-    return { due: false, slotKey: "disabled" };
+    return undefined;
   }
-  const tokens = onCalendar.trim().split(/\s+/).filter(Boolean);
-  // Possible forms:
-  // 1) "*-*-* 07:07:00 America/New_York"
-  // 2) "Mon..Fri *-*-* 08:00:00 America/New_York"
-  // 3) "*-*-01 09:00:00 UTC" or "2026-12-25 09:00:00 America/New_York"
-  let dayClause: string | undefined;
-  let dateClause = "*-*-*";
-  let timeClause = "07:07:00";
-  let tz = "UTC";
-
-  let dateIdx = tokens.findIndex((t) => /^[\d*,./]+-[\d*,./]+-[\d*,./]+$/.test(t));
-  if (dateIdx < 0) {
-    dateIdx = tokens.findIndex((t) => t.includes("-") && !t.includes("/"));
-  }
-  if (dateIdx >= 0) {
-    if (dateIdx > 0) dayClause = tokens[0];
-    dateClause = tokens[dateIdx] ?? "*-*-*";
-    timeClause = tokens[dateIdx + 1] ?? "07:07:00";
-    tz = tokens[dateIdx + 2] || "UTC";
-  }
+  const fields = calendarFields(onCalendar);
+  if (!fields) return undefined;
+  const { dayClause, dateClause, timeClause, tz } = fields;
 
   let effectiveTz = tz;
   if (!isValidIanaTimezone(tz)) {
@@ -450,67 +442,75 @@ export function shouldRunScheduledTick(
     effectiveTz = "UTC";
   }
 
-  const partsMap: Record<string, string> = {};
-  try {
-    const dtf = new Intl.DateTimeFormat("en-US", {
-      timeZone: effectiveTz,
-      weekday: "short",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      timeZoneName: "shortOffset",
-      hour12: false,
-    });
-    for (const p of dtf.formatToParts(now)) {
-      partsMap[p.type] = p.value;
+  const [hourSpec = "07", minSpec = "00"] = timeClause.split(":");
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: effectiveTz,
+    weekday: "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "shortOffset",
+    hourCycle: "h23",
+  });
+
+  function read(timestamp: number) {
+    const parts: Record<string, string> = {};
+    for (const part of formatter.formatToParts(timestamp)) parts[part.type] = part.value;
+    const { year, month, day, hour, minute, weekday, timeZoneName: offset } = parts;
+    return {
+      minute: Number(minute),
+      offset,
+      slotKey: `${year}-${month}-${day}T${hour}:${minute}[${offset}]`,
+      matchesHour: matchesDateClause(dateClause, Number(year), Number(month), Number(day)) &&
+        weekday !== undefined && matchesDayClause(dayClause, weekday) && matchesClockUnit(hourSpec, Number(hour)),
+    };
+  }
+  return {
+    timeZone: effectiveTz,
+    read,
+    matchesMinute: (minute: number) => matchesClockUnit(minSpec, minute),
+  };
+}
+
+/** The UTC offset distinguishes the repeated local hour when daylight saving time ends. */
+export function shouldRunScheduledTick(
+  onCalendar: string,
+  now = new Date(),
+  lastFiredSlotKey = "",
+): { due: boolean; slotKey: string } {
+  const calendar = compileCalendar(onCalendar);
+  if (!calendar) return { due: false, slotKey: "disabled" };
+  const { slotKey, matchesHour, minute } = calendar.read(now.getTime());
+  const due = slotKey !== lastFiredSlotKey && matchesHour && calendar.matchesMinute(minute);
+  return { due, slotKey };
+}
+
+/** Preview up to three future slots in the next 100 days, including monthly schedules. */
+export function nextScheduledRuns(
+  onCalendar: string,
+  after = new Date(),
+): { timeZone: string; runs: Date[] } {
+  const calendar = compileCalendar(onCalendar);
+  if (!calendar) return { timeZone: "UTC", runs: [] };
+  const runs: Date[] = [];
+  const minuteMs = 60_000;
+  let cursor = (Math.floor(after.getTime() / minuteMs) + 1) * minuteMs;
+  const end = cursor + 100 * 24 * 60 * minuteMs;
+  while (cursor < end && runs.length < 3) {
+    const local = calendar.read(cursor);
+    let span = Math.min(60 - local.minute, (end - cursor) / minuteMs);
+    // Recheck each minute across clock changes, including partial-hour shifts.
+    if (span > 1 && calendar.read(cursor + (span - 1) * minuteMs).offset !== local.offset) {
+      span = 1;
     }
-  } catch {
-    const dtfUtc = new Intl.DateTimeFormat("en-US", {
-      timeZone: "UTC",
-      weekday: "short",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      timeZoneName: "shortOffset",
-      hour12: false,
-    });
-    for (const p of dtfUtc.formatToParts(now)) {
-      partsMap[p.type] = p.value;
+    if (local.matchesHour) {
+      for (let i = 0; i < span && runs.length < 3; i++) {
+        if (calendar.matchesMinute(local.minute + i)) runs.push(new Date(cursor + i * minuteMs));
+      }
     }
+    cursor += span * minuteMs;
   }
-
-  const rawYear = Number.parseInt(partsMap.year ?? "1970", 10);
-  const rawMonth = Number.parseInt(partsMap.month ?? "1", 10);
-  const rawDay = Number.parseInt(partsMap.day ?? "1", 10);
-  const rawHour = Number.parseInt(partsMap.hour ?? "0", 10) % 24;
-  const rawMinute = Number.parseInt(partsMap.minute ?? "0", 10);
-  const weekday = partsMap.weekday ?? "Mon";
-  const shortOffset = partsMap.timeZoneName ?? "GMT";
-  const slotKey = `${partsMap.year}-${partsMap.month}-${partsMap.day}T${String(rawHour).padStart(2, "0")}:${String(rawMinute).padStart(2, "0")}[${shortOffset}]`;
-
-  if (slotKey === lastFiredSlotKey) {
-    return { due: false, slotKey };
-  }
-
-  if (!matchesDateClause(dateClause, rawYear, rawMonth, rawDay)) {
-    return { due: false, slotKey };
-  }
-
-  if (!matchesDayClause(dayClause, weekday)) {
-    return { due: false, slotKey };
-  }
-
-  const timeParts = timeClause.split(":");
-  const hourSpec = timeParts[0] ?? "07";
-  const minSpec = timeParts[1] ?? "00";
-
-  if (!matchesClockUnit(hourSpec, rawHour) || !matchesClockUnit(minSpec, rawMinute)) {
-    return { due: false, slotKey };
-  }
-
-  return { due: true, slotKey };
+  return { timeZone: calendar.timeZone, runs };
 }

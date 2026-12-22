@@ -159,8 +159,7 @@ export function scanForLeakedSecrets(text: string, label = "payload"): SecretFin
   }
 
   URL_QUERY_SECRET_REGEX.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = URL_QUERY_SECRET_REGEX.exec(text)) !== null) {
+  for (const match of text.matchAll(URL_QUERY_SECRET_REGEX)) {
     const paramVal = match[2] ?? "";
     if (paramVal && !paramVal.includes("[REDACTED]") && paramVal.length >= 8) {
       findings.push({

@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import {
   configureBotBridge,
   evaluateTeamActionRbac,
@@ -38,6 +39,23 @@ import {
   type StagedActionRecord,
 } from "../src/storage/db.ts";
 import { createStorageAdapter } from "../src/storage/index.ts";
+
+const operationResult = z.object({ ok: z.boolean() });
+const stagedAction = z.object({ id: z.string(), status: z.string() });
+const decidedAction = stagedAction.extend({ decidedBy: z.string() });
+const bridgeSnapshot = operationResult.extend({
+  bridge: z.string(),
+  latestRun: z.object({ runId: z.string() }),
+  actionRequiredItems: z.array(z.object({ itemId: z.string() })),
+  compactedMemory: z.string(),
+  activeLearnedRules: z.array(z.object({ id: z.string() })),
+  stagedActions: z.array(stagedAction),
+  failover: z.object({
+    activeTarget: z.string(),
+    fallbackChain: z.array(z.string()),
+    crossVendorReady: z.boolean(),
+  }),
+});
 
 const ENV_KEYS_TO_GUARD = [
   "AGENT_SLUG",
@@ -608,16 +626,7 @@ describe("Claude Duet & OpenAI Dots Bidirectional Signed Bridges, VPC/SQL Guard 
           headers: getHeaders,
         });
         assert.equal(snapRes.status, 200);
-        const snapJson = (await snapRes.json()) as {
-          ok: boolean;
-          bridge: string;
-          latestRun: { runId: string };
-          actionRequiredItems: Array<{ itemId: string }>;
-          compactedMemory: string;
-          activeLearnedRules: Array<{ id: string }>;
-          stagedActions: Array<{ id: string; status: string }>;
-          failover: { activeTarget: string; fallbackChain: string[]; crossVendorReady: boolean };
-        };
+        const snapJson = bridgeSnapshot.parse(await snapRes.json());
         assert.equal(snapJson.ok, true);
         assert.equal(snapJson.bridge, "claude-duet");
         assert.equal(snapJson.latestRun.runId, "run-bridge-001");
@@ -658,12 +667,11 @@ describe("Claude Duet & OpenAI Dots Bidirectional Signed Bridges, VPC/SQL Guard 
           sql: "SELECT item_id, priority FROM items ORDER BY item_id LIMIT 5",
         });
         assert.equal(sqlSelectRes.status, 200);
-        const sqlSelectJson = (await sqlSelectRes.json()) as {
-          ok: boolean;
-          engine: string;
-          rowCount: number;
-          rows: Array<{ item_id: string; priority: string }>;
-        };
+        const sqlSelectJson = operationResult.extend({
+          engine: z.string(),
+          rowCount: z.number(),
+          rows: z.array(z.object({ item_id: z.string() })),
+        }).parse(await sqlSelectRes.json());
         assert.equal(sqlSelectJson.ok, true);
         assert.equal(sqlSelectJson.engine, "sqlite");
         assert.equal(sqlSelectJson.rowCount, 2);
@@ -681,7 +689,7 @@ describe("Claude Duet & OpenAI Dots Bidirectional Signed Bridges, VPC/SQL Guard 
             badSqlRes.status === 400 || badSqlRes.status === 403,
             `Expected 400/403 for mutating SQL "${mutatingSql}", got ${badSqlRes.status}`,
           );
-          const badSqlJson = (await badSqlRes.json()) as { ok: boolean };
+          const badSqlJson = operationResult.parse(await badSqlRes.json());
           assert.equal(badSqlJson.ok, false);
         }
 
@@ -700,10 +708,7 @@ describe("Claude Duet & OpenAI Dots Bidirectional Signed Bridges, VPC/SQL Guard 
           actionId: "act-single-op",
         });
         assert.equal(singleOpApprove.status, 200);
-        const singleOpJson = (await singleOpApprove.json()) as {
-          ok: boolean;
-          action: { id: string; status: string };
-        };
+        const singleOpJson = operationResult.extend({ action: stagedAction }).parse(await singleOpApprove.json());
         assert.equal(singleOpJson.ok, true);
         assert.equal(singleOpJson.action.status, "executed");
 
@@ -733,7 +738,7 @@ describe("Claude Duet & OpenAI Dots Bidirectional Signed Bridges, VPC/SQL Guard 
           actorEmail: "viewer@acme.com",
         });
         assert.equal(viewerApproveRes.status, 403);
-        const viewerJson = (await viewerApproveRes.json()) as { ok: boolean; role: string };
+        const viewerJson = operationResult.extend({ role: z.string() }).parse(await viewerApproveRes.json());
         assert.equal(viewerJson.ok, false);
         assert.equal(viewerJson.role, "viewer");
 
@@ -743,11 +748,10 @@ describe("Claude Duet & OpenAI Dots Bidirectional Signed Bridges, VPC/SQL Guard 
           actorEmail: "editor@acme.com",
         });
         assert.equal(editorApproveRes.status, 200);
-        const editorJson = (await editorApproveRes.json()) as {
-          ok: boolean;
-          role: string;
-          action: { id: string; status: string; decidedBy?: string };
-        };
+        const editorJson = operationResult.extend({
+          role: z.string(),
+          action: decidedAction,
+        }).parse(await editorApproveRes.json());
         assert.equal(editorJson.ok, true);
         assert.equal(editorJson.role, "editor");
         assert.equal(editorJson.action.id, "act-team-rbac");
@@ -1149,11 +1153,10 @@ describe("Claude Duet & OpenAI Dots Bidirectional Signed Bridges, VPC/SQL Guard 
           body: replyBody,
         });
         assert.equal(okRes.status, 200);
-        const okJson = (await okRes.json()) as {
-          ok: boolean;
-          intent: string;
-          actionRecord?: { id: string; status: string; decidedBy?: string };
-        };
+        const okJson = operationResult.extend({
+          intent: z.string(),
+          actionRecord: decidedAction,
+        }).parse(await okRes.json());
         assert.equal(okJson.ok, true);
         assert.equal(okJson.intent, "approve_action");
         assert.equal(okJson.actionRecord?.id, "act-secrets-env-approve");

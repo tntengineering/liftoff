@@ -3,7 +3,8 @@ import path from "node:path";
 import { loadConnectorsConfig } from "../agent/connectors.ts";
 import { escapeHtml } from "../agent/report.ts";
 import { parseEnvFileContent } from "../config.ts";
-import type { PreflightReport } from "../onboarding/cloud-ops.ts";
+import { readBlueprintManifest } from "../onboarding/blueprints.ts";
+import { slugifyAgentName, type PreflightReport } from "../onboarding/cloud-ops.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { isSpreadsheetRecipe } from "../onboarding/guided-table.ts";
 import { inspectAllOAuthProviders } from "../onboarding/oauth-connect.ts";
@@ -13,7 +14,8 @@ import {
   type PracticePreviewCard,
   STARTER_RECIPES,
 } from "../onboarding/recipes.ts";
-import { parseHumanSchedule, SCHEDULE_PRESETS } from "../onboarding/schedule.ts";
+import { SCHEDULE_PRESETS } from "../onboarding/schedule.ts";
+import { previewSchedule, previewTimer, savedScheduleWarning, type RunAccess } from "../onboarding/run-review.ts";
 import { detectCustomArtifact } from "./artifact-host.ts";
 import type { LocalCheckStatus } from "../onboarding/local-checks.ts";
 import { renderCheckCenter, renderFindings, renderPendingDeliveries, type PendingDelivery } from "./check-center.ts";
@@ -36,6 +38,20 @@ function statusBadge(ok: boolean, yesLabel: string, noLabel: string): string {
   const cls = ok ? "badge badge-ok" : "badge badge-warn";
   const prefix = ok ? "Ready: " : "Check: ";
   return `<span class="${cls}">${escapeHtml(prefix + (ok ? yesLabel : noLabel))}</span>`;
+}
+
+function renderImportedPlan(repoDir: string, cfg: Record<string, string>): string {
+  if (!cfg.ACTIVE_BLUEPRINT_ID) return "";
+  try {
+    const { blueprintId, agents } = readBlueprintManifest(repoDir);
+    const [primary, ...planned] = agents;
+    if (blueprintId !== cfg.ACTIVE_BLUEPRINT_ID || !primary || slugifyAgentName(primary.slug) !== cfg.AGENT_SLUG) return "";
+    const remaining = planned.map(agent => typeof agent.title === "string" ? agent.title : agent.slug);
+    return `<p>One agent is set up on this computer. Hosting requires a separate step.</p>
+      ${remaining.length ? `<p><strong>Planned for later</strong> · ${escapeHtml(remaining.join(", "))}</p>` : ""}`;
+  } catch {
+    return "<p>Cannot read the saved team plan. Check the blueprint manifest in this folder.</p>";
+  }
 }
 
 function renderSourceChoices(repoDir: string, recipeId: string, replace: boolean, currentSheet: boolean): string {
@@ -82,13 +98,14 @@ function renderSourceChoices(repoDir: string, recipeId: string, replace: boolean
 export function renderSetupWizardPage(opts: {
   repoDir: string;
   preflight: PreflightReport;
+  access: RunAccess;
   previewCard?: PracticePreviewCard;
   checks?: LocalCheckStatus;
   pending?: PendingDelivery[] | null;
   flashMessage?: string;
   errorMessage?: string;
 }): string {
-  const { repoDir, preflight, previewCard, flashMessage, errorMessage } = opts;
+  const { repoDir, preflight, previewCard, flashMessage, errorMessage, access } = opts;
 
   const configPath = path.join(repoDir, "agent.config.env");
   const templatePath = path.join(repoDir, "agent.config.env.example");
@@ -108,8 +125,8 @@ export function renderSetupWizardPage(opts: {
   const customArtifact = detectCustomArtifact(repoDir);
   const costPreview = estimateAgentInfraCost(repoDir);
   const activeConnectorBadges = [
-    ...connCfg.sources.map((s) => `${s.type} (${s.id})`),
-    ...connCfg.notifications.map((n) => `notify:${n.type}`),
+    ...connCfg.sources.filter(s => s.enabled !== false).map((s) => `${s.type} (${s.id})`),
+    ...connCfg.notifications.filter(n => n.enabled !== false).map((n) => `notify:${n.type}`),
     ...(connCfg.mcpServers ?? []).map((m) => `mcp:${m}`),
   ];
 
@@ -128,7 +145,7 @@ export function renderSetupWizardPage(opts: {
   const currentFallbackChain = cfg.AGENT_FALLBACK_CLIS || "";
   const currentQuotaPolicy = cfg.AGENT_QUOTA_POLICY === "pause" ? "pause" : "automatic";
   const currentTimezone = cfg.AGENT_TIMEZONE || "America/New_York";
-  const currentSchedule = cfg.AGENT_SCHEDULE || "weekdays at 8:00am";
+  const currentSchedule = cfg.AGENT_SCHEDULE || cfg.AGENT_SCHEDULE_ONCALENDAR || "weekdays at 8:00am";
   const currentUiEnabled = (cfg.UI_ENABLED ?? "true").toLowerCase() !== "false";
   const currentEmails =
     cfg.UI_ADMIN_EMAILS && cfg.UI_ADMIN_EMAILS !== "you@example.com"
@@ -143,11 +160,15 @@ export function renderSetupWizardPage(opts: {
   const replace = recipeNeedsReplacement(repoDir);
   const demo = previewCard?.dataSource === "sample_preview";
 
+  const plan = renderImportedPlan(repoDir, cfg);
+  const timerWarning = savedScheduleWarning(cfg);
   let schedulePreview = "";
+  let scheduleError = false;
   try {
-    schedulePreview = parseHumanSchedule(currentSchedule, currentTimezone).humanSummary;
-  } catch {
-    schedulePreview = currentSchedule;
+    schedulePreview = previewSchedule(currentSchedule, currentTimezone).description;
+  } catch (err) {
+    schedulePreview = err instanceof Error ? err.message : "Check the schedule and time zone.";
+    scheduleError = true;
   }
 
   const projectOptions = preflight.gcpProjects
@@ -169,8 +190,8 @@ export function renderSetupWizardPage(opts: {
   <script>
     (function () {
       try {
-        var saved = sessionStorage.getItem("liftoff-session-theme");
-        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        const saved = sessionStorage.getItem("liftoff-session-theme");
+        const theme = saved === "light" || saved === "dark" ? saved : "dark";
         document.documentElement.setAttribute("data-theme", theme);
       } catch (e) {}
     })();
@@ -604,6 +625,24 @@ export function renderSetupWizardPage(opts: {
     }
     .check-grid dt { font-size: 0.85rem; color: var(--text-secondary); }
     .check-grid dd { margin: 4px 0 0; line-height: 1.45; }
+    .run-review {
+      border-top: 1px solid var(--outline);
+      padding: 16px 0;
+      overflow-wrap: anywhere;
+      font-size: .93rem;
+      line-height: 1.55;
+    }
+    .run-review p { color: var(--text-secondary); margin: 6px 0 0; }
+    .run-review .check-grid { grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); }
+    @media (min-width: 1180px) {
+      .run-review .check-grid { grid-template-columns: 1fr 1fr 1.55fr 1fr 1fr; }
+    }
+    .run-review dt { font-weight: 600; }
+    #schedule-preview { margin: 0 0 16px; line-height: 1.6; overflow-wrap: anywhere; }
+    #schedule-preview[data-error="true"] { color: var(--err-fg); }
+    .timer-warning { color: var(--warn-fg); background: var(--warn-bg); overflow-wrap: anywhere; }
+    #step-settings .timer-warning { margin-bottom: 16px; line-height: 1.55; }
+    #step-settings .timer-warning .checkbox-row { margin: 4px 0 0; }
     .check-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .check-controls select { width: auto; max-width: 100%; min-height: 44px; }
     #local-checks .quick-actions-row { align-items: end; }
@@ -1229,26 +1268,32 @@ export function renderSetupWizardPage(opts: {
 
         ${renderPendingDeliveries(opts.pending === undefined ? [] : opts.pending)}
         ${renderCheckCenter(opts.checks)}
+        ${timerWarning ? '<div class="status-banner timer-warning" role="alert">Your saved AI timer differs from the schedule text. <a href="#step-settings">Review the timer</a></div>' : ""}
         <section class="studio-panel guide" id="step-guided" aria-labelledby="guide-title">
-          <h2 id="guide-title">Choose a task</h2>
+          <h2 id="guide-title">${plan ? escapeHtml(currentName) : "Choose a task"}</h2>
+          ${plan ? '<details><summary>Explore other tasks</summary>' : ""}
           <div class="quick-actions-row">
             <a class="btn btn-primary" href="/setup?demo=ad-spend-guard#practice-preview-card">Review ad spend</a>
             <a class="btn btn-outline" href="/setup?demo=landing-page-qa#practice-preview-card">Check a landing page</a>
             <a class="btn btn-outline" href="/setup?demo=call-lead-scorer#practice-preview-card">Find leads to call back</a>
           </div>
           <p><a href="#step-recipes">Browse all templates</a> or <a href="#advanced-setup">open advanced setup</a> to choose your models, integrations and hosting.</p>
-          ${activeRecipe ? `<p><strong>Saved here</strong> · ${escapeHtml(currentName)}</p>
-          ${!opts.checks ? '<p>AI schedule preference · ' + escapeHtml(schedulePreview) + '. Check the runner dashboard to confirm it is active.</p>' : ""}
-          ${opts.checks ? '<p><a href="#local-checks">Check saved data and see history</a></p>' : `<form method="POST" action="/setup/practice-preview" data-busy-label="Checking saved data...">
-            <button type="submit" class="btn btn-outline">Check saved data</button>
-          </form>`}` : ""}
+          ${plan ? "</details>" : ""}
+          ${activeRecipe || plan ? `${plan || `<p><strong>Saved here</strong> · ${escapeHtml(currentName)}</p>`}
+          ${opts.checks ? '<p><a href="#local-checks">Check saved data and see history</a></p>' : `<div class="quick-actions-row">
+            ${activeRecipe && !demo ? `<a class="btn btn-primary" href="/setup?demo=${encodeURIComponent(activeRecipe.id)}#practice-preview-card">Try this agent’s example</a>` : ""}
+            <form method="POST" action="/setup/practice-preview" data-busy-label="Checking saved data...">
+              <button type="submit" class="btn btn-outline">Check saved data</button>
+            </form>
+            <a class="btn btn-outline" href="#step-settings">Review AI runs</a>
+          </div>`}` : ""}
           <div id="practice-preview-card"${previewCard ? ' class="preview-card"' : ""}>
             ${previewCard ? `
               <h2>${demo ? "Example" : previewCard.dataSource === "imported_file" ? "Spreadsheet snapshot" : "Source check"} · ${escapeHtml(previewCard.agentName)}</h2>
               <p role="status">${escapeHtml(previewCard.plainEnglishSummary)}</p>
               ${previewCard.findings.length ? `${renderFindings(previewCard.findings)}
               <details><summary>See the draft summary</summary><pre class="code-block">${escapeHtml(previewCard.digestPreviewText)}</pre></details>` : ""}
-              ${demo && previewCard.recipeId
+              ${demo && previewCard.recipeId && !(plan && previewCard.recipeId === activeRecipeId)
                 ? `<h3>Use your own data</h3>${renderSourceChoices(repoDir, previewCard.recipeId, replace, isSpreadsheetRecipe(cfg, previewCard.recipeId))}`
                 : `<p>${opts.checks ? "Run local checks from this screen or configure a separate AI agent." : "Review your connections and AI settings before starting your agent."}</p>
                   <div class="quick-actions-row">${opts.checks ? '<a class="btn btn-primary" href="#local-checks">Manage local checks</a>' : ""}
@@ -1421,7 +1466,7 @@ export function renderSetupWizardPage(opts: {
             <div class="grid-2">
               <div class="field">
                 <label for="schedule-preset-select">Schedule preset</label>
-                <select id="schedule-preset-select" onchange="if(this.value) document.getElementById('schedule-input').value = this.value;">
+                <select id="schedule-preset-select">
                   <option value="">Select preset (optional)</option>
                   ${SCHEDULE_PRESETS.map(
                     (p) => `<option value="${escapeHtml(p.expression)}">${escapeHtml(p.label)}</option>`,
@@ -1430,8 +1475,8 @@ export function renderSetupWizardPage(opts: {
               </div>
 
               <div class="field">
-                <label for="schedule-input">Run schedule <span class="field-meta">(${escapeHtml(schedulePreview)})</span></label>
-                <input id="schedule-input" type="text" name="schedule" value="${escapeHtml(currentSchedule)}" placeholder="Weekdays at 8:30am, Every hour" required />
+                <label for="schedule-input">AI run schedule</label>
+                <input id="schedule-input" type="text" name="schedule" aria-describedby="schedule-preview" value="${escapeHtml(currentSchedule)}" placeholder="Weekdays at 8:30am, Every hour" required />
               </div>
             </div>
 
@@ -1449,13 +1494,22 @@ export function renderSetupWizardPage(opts: {
               <div class="field">
                 <label for="timezone-select">Timezone</label>
                 <select id="timezone-select" name="timezone">
-                  ${COMMON_TIMEZONES.map(
-                    (tz) => `<option value="${tz}" ${tz === currentTimezone ? "selected" : ""}>${tz}</option>`,
+                  ${[...new Set([...COMMON_TIMEZONES, currentTimezone])].map(
+                    (tz) => `<option value="${escapeHtml(tz)}" ${tz === currentTimezone ? "selected" : ""}>${escapeHtml(tz)}</option>`,
                   ).join("")}
                 </select>
               </div>
             </div>
 
+            <p id="schedule-preview" role="status" data-error="${scheduleError}">${escapeHtml(schedulePreview)}</p>
+            ${timerWarning ? `<div class="status-banner timer-warning">
+              <strong>Current timer</strong><br />
+              ${escapeHtml(previewTimer(cfg.AGENT_SCHEDULE_ONCALENDAR ?? "").description)}
+              <label class="checkbox-row">
+                <input type="checkbox" required name="replace_timer" value="${escapeHtml(cfg.AGENT_SCHEDULE_ONCALENDAR ?? "")}" />
+                <span>Replace the saved timer with the schedule above.</span>
+              </label>
+            </div>` : ""}
             <div class="grid-2">
               <div class="field">
                 <label for="quota-policy-select">Quota exhaustion policy</label>
@@ -1506,6 +1560,18 @@ export function renderSetupWizardPage(opts: {
               <textarea id="rubric-textarea" name="rubric_content" rows="6">${escapeHtml(rubricText)}</textarea>
             </div>
 
+            <div class="run-review">
+              <h3>Before you run this agent</h3>
+              <p>AI runs from this folder can send input data to your model. Local checks run separately without AI.</p>
+              <dl class="check-grid">
+                <div><dt>Input</dt><dd>${escapeHtml(access.inputs)}</dd></div>
+                <div><dt>Workspace</dt><dd>${escapeHtml(access.workspace)}</dd></div>
+                <div><dt>Actions</dt><dd>${escapeHtml(access.actions)}</dd></div>
+                <div><dt>Digest destinations</dt><dd>${escapeHtml(access.digests)}</dd></div>
+                <div><dt>CLI billing</dt><dd>${escapeHtml(access.billing)}</dd></div>
+              </dl>
+              <p>Saving changes the settings in this folder. Start or restart the runner to use them. Check hosted settings on the server. Provider fees may apply.</p>
+            </div>
             <button type="submit" class="btn btn-accent">Save settings</button>
           </form>
         </section>
@@ -1730,9 +1796,9 @@ export function renderSetupWizardPage(opts: {
 
   <script>
     (function () {
-      var btn = document.getElementById("theme-toggle");
+      const btn = document.getElementById("theme-toggle");
       function syncThemeButton() {
-        var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
         if (btn) {
           btn.setAttribute("aria-pressed", isDark ? "true" : "false");
           btn.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
@@ -1741,7 +1807,7 @@ export function renderSetupWizardPage(opts: {
       syncThemeButton();
       if (btn) {
         btn.addEventListener("click", function () {
-          var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+          const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
           document.documentElement.setAttribute("data-theme", next);
           try {
             sessionStorage.setItem("liftoff-session-theme", next);
@@ -1752,11 +1818,11 @@ export function renderSetupWizardPage(opts: {
         });
       }
 
-      var sideBtn = document.getElementById("sidebar-toggle");
-      var sideEl = document.getElementById("console-sidebar");
+      const sideBtn = document.getElementById("sidebar-toggle");
+      const sideEl = document.getElementById("console-sidebar");
       if (sideBtn && sideEl) {
         sideBtn.addEventListener("click", function () {
-          var open = sideEl.classList.toggle("is-open");
+          const open = sideEl.classList.toggle("is-open");
           sideBtn.setAttribute("aria-expanded", open ? "true" : "false");
         });
         document.addEventListener("keydown", function (ev) {
@@ -1768,29 +1834,79 @@ export function renderSetupWizardPage(opts: {
         });
       }
 
-      var navLinks = document.querySelectorAll(".studio-nav-link");
-      var advanced = document.getElementById("advanced-setup");
-      var checks = document.getElementById("local-checks");
+      const navLinks = document.querySelectorAll(".studio-nav-link");
+      const advanced = document.getElementById("advanced-setup");
+      const schedule = document.getElementById("schedule-input");
+      const zone = document.getElementById("timezone-select");
+      const preset = document.getElementById("schedule-preset-select");
+      const preview = document.getElementById("schedule-preview");
+      const replaceTimer = schedule.form.elements.namedItem("replace_timer");
+      let previewTimer;
+      let revision = 0;
+      function refreshTimes() {
+        clearTimeout(previewTimer);
+        const request = ++revision;
+        if (replaceTimer) replaceTimer.checked = false;
+        preview.textContent = "Checking schedule…";
+        preview.dataset.error = "false";
+        schedule.setCustomValidity("Wait for the schedule preview.");
+        previewTimer = setTimeout(async function () {
+          try {
+            const response = await fetch("/setup/schedule-preview", {
+              method: "POST",
+              body: new URLSearchParams({schedule: schedule.value, timezone: zone.value})
+            });
+            const result = await response.json();
+            if (request !== revision) return;
+            if (!response.ok || !result.description) {
+              preview.textContent = result.error || "Check the schedule and time zone.";
+              preview.dataset.error = "true";
+              schedule.setCustomValidity(preview.textContent);
+              return;
+            }
+            preview.textContent = result.description;
+            schedule.setCustomValidity("");
+          } catch {
+            if (request !== revision) return;
+            preview.textContent = "Preview unavailable. Setup Studio will check the schedule when you save.";
+            preview.dataset.error = "true";
+            schedule.setCustomValidity("");
+          }
+        }, 250);
+      }
+      if (preview.dataset.error === "true") schedule.setCustomValidity(preview.textContent);
+      schedule.addEventListener("input", function () {
+        preset.value = "";
+        refreshTimes();
+      });
+      zone.addEventListener("change", refreshTimes);
+      preset.addEventListener("change", function () {
+        if (!preset.value) return;
+        schedule.value = preset.value;
+        refreshTimes();
+      });
+      let checks = document.getElementById("local-checks");
       if (checks && checks.dataset.active === "true") {
-        var normalTitle = document.title;
-        var polling = false;
-        var poll = setInterval(async function () {
+        const normalTitle = document.title;
+        let polling = false;
+        const poll = setInterval(async function () {
           if (polling) return;
           polling = true;
-          var status = document.getElementById("check-update");
+          const status = document.getElementById("check-update");
           try {
-            var response = await fetch("/setup/checks?since=" + encodeURIComponent(checks.dataset.last));
+            const response = await fetch("/setup/checks?since=" + encodeURIComponent(checks.dataset.last));
             if (!response.ok) throw new Error();
-            var result = await response.json();
+            const result = await response.json();
             if (result.panel && !checks.contains(document.activeElement) && !checks.querySelector("details[open]")) {
-              var panel = new DOMParser().parseFromString(result.panel, "text/html").getElementById("local-checks");
+              const panel = new DOMParser().parseFromString(result.panel, "text/html").getElementById("local-checks");
               checks.replaceWith(panel);
               checks = panel;
               document.title = (result.failed ? "Check failed | " : result.attention ? result.attention + " to review | " : "") + normalTitle;
-              document.getElementById("check-update").textContent = "New check finished.";
+              document.getElementById("check-update").textContent = result.failed
+                ? "Last check failed. Review the source and retry." : "New check finished.";
             } else if (!result.active || result.last !== checks.dataset.last) {
               clearInterval(poll);
-              var link = document.createElement("a");
+              const link = document.createElement("a");
               link.href = "/setup?updated=" + Date.now() + "#local-checks";
               link.textContent = "View updated check status and results";
               status.replaceChildren(link);
@@ -1803,7 +1919,7 @@ export function renderSetupWizardPage(opts: {
         }, 10000);
       }
       function revealSection() {
-        var target = document.getElementById(location.hash.slice(1));
+        const target = document.getElementById(location.hash.slice(1));
         if (target && target.tagName === "DETAILS") target.open = true;
         if (target && advanced && advanced.contains(target)) {
           advanced.open = true;
@@ -1812,9 +1928,9 @@ export function renderSetupWizardPage(opts: {
       }
       window.addEventListener("hashchange", revealSection);
       revealSection();
-      for (var n = 0; n < navLinks.length; n++) {
+      for (let n = 0; n < navLinks.length; n++) {
         navLinks[n].addEventListener("click", function (ev) {
-          for (var k = 0; k < navLinks.length; k++) navLinks[k].removeAttribute("aria-current");
+          for (let k = 0; k < navLinks.length; k++) navLinks[k].removeAttribute("aria-current");
           ev.currentTarget.setAttribute("aria-current", "true");
           if (sideEl && sideEl.classList.contains("is-open")) {
             sideEl.classList.remove("is-open");
@@ -1824,17 +1940,17 @@ export function renderSetupWizardPage(opts: {
       }
 
       // Live Studio Filter
-      var filterInput = document.getElementById("studio-filter-input");
-      var clearFilterBtn = document.getElementById("clear-studio-filter");
-      var emptyNote = document.getElementById("studio-filter-empty");
-      var filterable = document.querySelectorAll("[data-filter-text]");
+      const filterInput = document.getElementById("studio-filter-input");
+      const clearFilterBtn = document.getElementById("clear-studio-filter");
+      const emptyNote = document.getElementById("studio-filter-empty");
+      const filterable = document.querySelectorAll("[data-filter-text]");
       function applyStudioFilter() {
         if (filterInput.value.trim() && advanced) advanced.open = true;
-        var q = filterInput ? filterInput.value.trim().toLowerCase() : "";
-        var shown = 0;
-        for (var i = 0; i < filterable.length; i++) {
-          var hay = (filterable[i].getAttribute("data-filter-text") || "") + " " + (filterable[i].textContent || "").toLowerCase();
-          var match = !q || hay.indexOf(q) !== -1;
+        const q = filterInput ? filterInput.value.trim().toLowerCase() : "";
+        let shown = 0;
+        for (let i = 0; i < filterable.length; i++) {
+          const hay = (filterable[i].getAttribute("data-filter-text") || "") + " " + (filterable[i].textContent || "").toLowerCase();
+          const match = !q || hay.indexOf(q) !== -1;
           filterable[i].hidden = !match;
           if (match) shown++;
         }
@@ -1850,13 +1966,13 @@ export function renderSetupWizardPage(opts: {
       }
 
       // Cloud Deploy Tab Switcher
-      var cloudTabs = document.querySelectorAll(".cloud-tab");
-      var promptEl = document.getElementById("studio-prompt-code");
-      var cmdEl = document.getElementById("studio-cmd-code");
-      for (var c = 0; c < cloudTabs.length; c++) {
+      const cloudTabs = document.querySelectorAll(".cloud-tab");
+      const promptEl = document.getElementById("studio-prompt-code");
+      const cmdEl = document.getElementById("studio-cmd-code");
+      for (let c = 0; c < cloudTabs.length; c++) {
         cloudTabs[c].addEventListener("click", function (ev) {
-          var t = ev.currentTarget;
-          for (var j = 0; j < cloudTabs.length; j++) {
+          const t = ev.currentTarget;
+          for (let j = 0; j < cloudTabs.length; j++) {
             cloudTabs[j].setAttribute("aria-selected", cloudTabs[j] === t ? "true" : "false");
           }
           if (promptEl) promptEl.textContent = t.getAttribute("data-prompt") || "";
@@ -1865,10 +1981,10 @@ export function renderSetupWizardPage(opts: {
       }
 
       function bindCopyBtn(btnId, srcId) {
-        var b = document.getElementById(btnId);
-        var s = document.getElementById(srcId);
+        const b = document.getElementById(btnId);
+        const s = document.getElementById(srcId);
         if (!b || !s) return;
-        var orig = b.textContent;
+        const orig = b.textContent;
         b.addEventListener("click", function () {
           if (navigator.clipboard) {
             navigator.clipboard.writeText(s.textContent || "").then(function () {
@@ -1881,13 +1997,13 @@ export function renderSetupWizardPage(opts: {
       bindCopyBtn("copy-studio-prompt", "studio-prompt-code");
       bindCopyBtn("copy-studio-cmd", "studio-cmd-code");
 
-      var live = document.getElementById("form-live-status");
+      const live = document.getElementById("form-live-status");
       document.addEventListener("submit", function (ev) {
-          var form = ev.target;
+          const form = ev.target;
           if (!form.matches("form[data-busy-label]")) return;
-          var label = form.getAttribute("data-busy-label") || "Working...";
+          const label = form.getAttribute("data-busy-label") || "Working...";
           if (live) live.textContent = label;
-          var submitBtn = ev.submitter;
+          const submitBtn = ev.submitter;
           if (submitBtn && !submitBtn.name) {
             submitBtn.disabled = true;
             submitBtn.textContent = label;

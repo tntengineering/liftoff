@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
 import {
   MockSubscriptionCliExecutor,
@@ -68,10 +69,10 @@ describe("Autonomous pipeline, targeted retry, caching, and portable UI server",
         };
         const statusResp = await fetch(`${baseUrl}/api/status`, { headers: iapHeaders });
         assert.equal(statusResp.status, 200);
-        const statusBody = (await statusResp.json()) as {
-          viewer: { email: string; isAdmin: boolean };
-          latestRun: { runId: string };
-        };
+        const statusBody = z.object({
+          viewer: z.object({ email: z.string(), isAdmin: z.boolean() }),
+          latestRun: z.object({ runId: z.string() }),
+        }).parse(await statusResp.json());
         assert.equal(statusBody.viewer.email, "carlos@example.com");
         assert.equal(statusBody.viewer.isAdmin, true);
         assert.equal(statusBody.latestRun.runId, "20261217T080700Z");

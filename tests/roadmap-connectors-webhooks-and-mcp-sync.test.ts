@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import {
   assertReadOnlySqlQuery,
   enableMcpPreset,
@@ -146,11 +147,11 @@ describe("Roadmap: Signed Webhooks, Clay, Enterprise/SQL Connectors, and Local-t
           body: rawBody,
         });
         assert.equal(okResp.status, 202);
-        const ack = (await okResp.json()) as {
-          accepted: boolean;
-          verifiedScheme: string;
-          triggeredRun: boolean;
-        };
+        const ack = z.object({
+          accepted: z.boolean(),
+          verifiedScheme: z.string(),
+          triggeredRun: z.boolean(),
+        }).parse(await okResp.json());
         assert.equal(ack.accepted, true);
         assert.equal(ack.verifiedScheme, "hmac-sha256");
         assert.equal(ack.triggeredRun, true);

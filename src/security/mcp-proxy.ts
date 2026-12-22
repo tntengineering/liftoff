@@ -1255,7 +1255,7 @@ export async function startZeroKnowledgeMcpProxy(opts: {
       }
 
       // Single JSON-RPC object (standard MCP Streamable HTTP path)
-      let batchInterceptedResults: Array<Record<string, unknown>> = [];
+      const batchInterceptedResults: Array<Record<string, unknown>> = [];
       if (parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody)) {
         const rpcObj = parsedBody as Record<string, unknown>;
         const intercepted = evaluateSingleRpcPolicy({

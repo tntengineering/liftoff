@@ -566,48 +566,44 @@ function extractScheduleFromNaturalPrompt(prompt: string): {
   onCalendar: string;
   humanSummary: string;
 } {
-  const lower = prompt.toLowerCase();
+  const lower = prompt.toLowerCase().replace(/\s+/g, " ");
   let candidate = "weekdays at 8:00am";
 
-  const multiDayMatch = prompt.match(
-    /\b((?:mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)(?:\s*(?:,|and|&)\s*(?:mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))*\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?(?:\s*(?:et|est|edt|pt|pst|pdt|ct|ut|utc))?)/i,
+  const multiDay = lower.match(
+    /\b(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)(?:\s*(?:,|and|&)\s*(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))* at \d{1,2}(?::\d{2})?(?:\s*(?:am|pm))?\b/,
   );
-  if (multiDayMatch?.[1]) {
-    candidate = multiDayMatch[1].trim();
-  } else if (/\b(?:always[- ]on|no\s+schedule|on[- ]demand\s+only|webhook\s+only)\b/i.test(lower)) {
+  const interval = lower.match(
+    /\b(?:(?:business|work) hours,? )?every (?:\d+\s*(?:m|mins?|minutes?|h|hrs?|hours?)|hour|minute)\b(?: during (?:business|work) hours)?/,
+  );
+  const clock = lower.match(
+    /\b(?:weekdays?|daily|every (?:day|morning|evening|night)) (?:at )?\d{1,2}(?::\d{2})?(?:\s*(?:am|pm))?\b/,
+  );
+  if (!multiDay && /\b(?:always[- ]on|no schedule|on[- ]demand only|webhook only)\b/.test(lower)) {
     return {
       rawExpression: "always-on",
       onCalendar: "disabled",
       humanSummary: "Always-on VM (on-demand / webhook triggered, no recurring timer)",
     };
-  } else if (/\bevery\s+(\d+)\s*(?:m|min|mins|minutes)\b/i.test(lower)) {
-    const m = lower.match(/\bevery\s+(\d+)\s*(?:m|min|mins|minutes)\b/i);
-    candidate = `every ${m?.[1] ?? "15"}m`;
-  } else if (/\bhourly\b|\bevery\s+hour\b/i.test(lower)) {
+  }
+  const match = multiDay ?? interval ?? clock;
+  if (match?.index !== undefined) {
+    const rest = lower.slice(match.index + match[0].length);
+    const suffix = /^ (?:et|est|edt|eastern|ct|cst|cdt|central|mt|mst|mdt|mountain|pt|pst|pdt|pacific|utc|gmt)\b/.exec(rest);
+    candidate = match[0] + (suffix?.[0] ?? "");
+  } else if (/\bhourly\b/.test(lower)) {
     candidate = "every hour";
   } else if (/\bweekdays?\b/i.test(lower)) {
     const tMatch = prompt.match(/\bat\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i);
     candidate = `weekdays at ${tMatch?.[1]?.trim() || "8:00am"}`;
-  } else if (/\bevery\s+(?:day|morning|night)\b|\bdaily\b/i.test(lower)) {
+  } else if (/\bevery\s+(?:evening|night)\b/i.test(lower)) {
+    candidate = "daily at 7pm";
+  } else if (/\bevery\s+(?:day|morning)\b|\bdaily\b/i.test(lower)) {
     const tMatch = prompt.match(/\bat\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i);
     candidate = `every day at ${tMatch?.[1]?.trim() || "8:00am"}`;
   }
 
-  try {
-    const parsed = parseHumanSchedule(candidate, "America/New_York");
-    return {
-      rawExpression: candidate,
-      onCalendar: parsed.onCalendar,
-      humanSummary: parsed.humanSummary,
-    };
-  } catch {
-    const fallback = parseHumanSchedule("weekdays at 8:00am", "America/New_York");
-    return {
-      rawExpression: "weekdays at 8:00am",
-      onCalendar: fallback.onCalendar,
-      humanSummary: fallback.humanSummary,
-    };
-  }
+  const parsed = parseHumanSchedule(candidate, "America/New_York");
+  return { rawExpression: candidate, ...parsed };
 }
 
 export function recommendAgentArchitecture(rawGoal: string): StackRecommendationPlan {

@@ -3,12 +3,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { z } from "zod";
 import { assertReadOnlySqlQuery } from "../src/agent/connectors.ts";
 import { loadConfig } from "../src/config.ts";
 import { signOutboundWebhookHeaders } from "../src/security/webhook-verify.ts";
 import { startUiServer } from "../src/server/serve.ts";
 import { AgentDatabase, publishDatabaseToStorage } from "../src/storage/db.ts";
 import { createStorageAdapter } from "../src/storage/index.ts";
+
+const operationResult = z.object({ ok: z.boolean() });
+const itemResult = operationResult.extend({
+  rowCount: z.number(),
+  rows: z.array(z.object({ item_id: z.string() })),
+});
 
 const GUARDED_ENV_KEYS = [
   "AGENT_SLUG",
@@ -193,7 +200,7 @@ describe("Gen-2 Challenger Shard 2: Cross-Dialect SQL Quote/Comment Desynchroniz
             400,
             `POST /api/bridges/dots vpc_sql_query must return 400 for vector: ${vector}`,
           );
-          const body = (await res.json()) as { ok: boolean };
+          const body = operationResult.parse(await res.json());
           assert.equal(body.ok, false);
         }
 
@@ -210,11 +217,7 @@ describe("Gen-2 Challenger Shard 2: Cross-Dialect SQL Quote/Comment Desynchroniz
 
           const okRes = await postBridgeSql(validSql);
           assert.equal(okRes.status, 200);
-          const okJson = (await okRes.json()) as {
-            ok: boolean;
-            rowCount: number;
-            rows: Array<{ item_id: string }>;
-          };
+          const okJson = itemResult.parse(await okRes.json());
           assert.equal(okJson.ok, true);
           assert.equal(okJson.rowCount, 2);
           assert.equal(okJson.rows[0]?.item_id, "item-sql-1");
