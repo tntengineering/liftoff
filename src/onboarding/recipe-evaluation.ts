@@ -185,6 +185,70 @@ export function evaluateRecipeItem(recipeId: string | undefined, item: RecipeInp
     }
   }
 
+  if (recipeId === "creative-search-audit") {
+    const spend = /([$€£][\d,.]+) spend and (?:0|no) qualified leads\b/i.exec(details);
+    if (spend) return result("high", "Spend without leads",
+      "The search terms cost " + spend[1] + " and brought in no qualified leads.",
+      "Review the queries before adding any negative keywords.");
+    const drop = /\bCTR dropped (\d+(?:\.\d+)?%)/i.exec(text);
+    if (drop) return result("high", "Click rate fell",
+      "The ad’s click-through rate fell by " + drop[1] + ".",
+      "Compare the opening seconds with a fresh version of the ad.");
+    const steady = /\bsteady conversion rate (?:across|for) (\d+ days?)\b/i.exec(details);
+    if (steady) return result("low", "Steady conversions",
+      "The conversion rate held steady for " + steady[1] + ".", "Use this ad as a comparison for new tests.");
+  }
+
+  if (recipeId === "lead-router") {
+    if (/\bdisposable test email\b/i.test(details)) return result("low", "Test signup",
+      "The record identifies a disposable test address.", "Verify the signup before assigning a salesperson.");
+    if (/\brollout request\b|\brequested (?:a )?(?:multi-team )?rollout\b/i.test(text)) {
+      return result("high", "Rollout requested", "The lead asked about rolling out the product.",
+        "Assign an owner to confirm the teams involved and the target date.");
+    }
+    const enabled = /\benabled (\d+ seats?)\b/i.exec(details);
+    if (enabled) return result("medium", "Seats enabled",
+      "The lead enabled " + enabled[1] + ".", "Check whether the team needs help getting started.");
+  }
+
+  if (recipeId === "revenue-health") {
+    const usage = /\bactive seats (?:dropped|fell) from (\d+) to (\d+)\b/i.exec(details);
+    if (usage && Number(usage[1]) > Number(usage[2])) return result("high", "Usage fell",
+      "Active seats fell from " + usage[1] + " to " + usage[2] + ".",
+      "Ask the account owner what changed before the next renewal.");
+    const utilization = /\bseat utilization (?:at|is) (\d+(?:\.\d+)?%)/i.exec(text);
+    if (item.status === "healthy" && utilization) return result("low", "Seat usage",
+      "The account uses " + utilization[1] + " of its seats.", "Check capacity at the next account review.");
+  }
+
+  if (recipeId === "pr-incident-triage" && item.status === "open") {
+    const wait = /\bwaiting (\d+)(?:h| hours?) (?:on|for) review\b/i.exec(text);
+    const reviewers = /\bneeds (\d+) reviewers?\b/i.exec(details);
+    if (wait && reviewers && Number(reviewers[1]) > 0) return result("high", "Review pending",
+      "The pull request has waited " + wait[1] + (wait[1] === "1" ? " hour" : " hours") + " for review.",
+      "Request " + reviewers[1] + (reviewers[1] === "1" ? " reviewer" : " reviewers") + " before deployment.");
+    if (/\ball checks passing\b/i.test(details) && /\broutine\b/i.test(details)) return result("low", "Checks passing",
+      "The update is marked routine and all checks are passing.", "Keep it in the regular review queue.");
+  }
+
+  if (recipeId === "portal-browser-ops") {
+    const increase = /\binvoice\b.*?\bspike \+(\d+(?:\.\d+)?%)/i.exec(item.title);
+    if (increase) return result("high", "Invoice increased",
+      "The portal reports a " + increase[1] + " increase on this invoice.",
+      "Compare the charges with the contract before approving payment.");
+    if (/\bstatement matches (?:the )?baseline contract rate\b/i.test(details)) return result("low", "Rate unchanged",
+      "The statement matches the contract rate on file.", "Keep the statement for the next billing comparison.");
+  }
+
+  if (recipeId === "synter-cross-channel-ads") {
+    const gap = /\bCAC ([$€£][\d,.]+) \(\+(\d+(?:\.\d+)?%) vs target\)/i.exec(text);
+    if (gap) return result("high", "Acquisition cost above target",
+      "The cost per customer is " + gap[1] + ", " + gap[2] + " above target.",
+      "Compare acquisition costs across channels before moving any budget.");
+    if (/(?:^|\s)0% double-count drift\b/i.test(details) && item.status === "healthy") return result("low", "Tracking aligned",
+      "The tracking check reported no difference from double counting.", "Compare event counts again after tracking changes.");
+  }
+
   if (recipeId === "sla-watchdog") {
     if (/^(?:resolved|solved|closed)$/i.test(item.status)) return result("low", "Closed or resolved",
       "The ticket has a closing status.", "Check for a newer customer reply before reopening it.");
