@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import net from "node:net";
@@ -21,10 +20,19 @@ const { values } = parseArgs({ options: {
 const sourceOnly = values["source-only"];
 assert.ok(!(sourceOnly && values.output), "Source-only checks cannot produce a release archive");
 const checkLatest = values["check-latest"];
-assert.ok(!checkLatest || (!values.published && values.tag === "latest"), "Use one registry check at a time");
+if (checkLatest && (values.published || values.tag !== "latest")) {
+  throw new Error("Use one registry check at a time");
+}
 const registryCheck = Boolean(values.published || checkLatest);
-assert.ok(!registryCheck || !(sourceOnly || values.output), "Check the published archive separately");
+if (registryCheck && (sourceOnly || values.output)) {
+  throw new Error("Check the published archive separately");
+}
 const recipes = ["ad-spend-guard", "landing-page-qa", "call-lead-scorer"];
+
+async function archiveIntegrity(file) {
+  const digest = await crypto.subtle.digest("SHA-512", fs.readFileSync(file));
+  return "sha512-" + Buffer.from(digest).toString("base64");
+}
 
 function verifyBlueprints(run, tmp, options) {
   const { blueprints } = JSON.parse(run(options, "blueprint", "list", "--json"));
@@ -35,7 +43,9 @@ function verifyBlueprints(run, tmp, options) {
     const file = path.join(root, "website", "public", "blueprints", id + ".liftoff.json");
     assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), blueprint, id + " download differs from the CLI");
     const expected = run(options, "resolve-schedule", "--schedule", primary.schedule, "--timezone", primary.timezone ?? "America/New_York").trim();
-    if (id === "inbound-call-and-revops-desk") assert.equal(primary.schedule, "every 15 minutes");
+    if (id === "inbound-call-and-revops-desk" && primary.schedule !== "every 15 minutes") {
+      throw new Error("The inbound lead plan must run every 15 minutes.");
+    }
     for (const source of [id, file]) {
       const cwd = fs.mkdtempSync(path.join(tmp, "import-"));
       const result = JSON.parse(run(options, "blueprint", "import", source, "--dir", cwd, "--json"));
@@ -153,7 +163,9 @@ try {
   const report = JSON.parse(execFileSync("npm", packArgs, { ...npmOptions, cwd: root }));
   const [pack] = Object.values(report);
   assert.equal(pack.name, manifest.name);
-  if (!checkLatest) assert.equal(pack.version, manifest.version);
+  if (!checkLatest && pack.version !== manifest.version) {
+    throw new Error(`Expected ${manifest.version} but npm returned ${pack.version}`);
+  }
   const files = new Set(pack.files.map(file => file.path));
   for (const name of ["bin/liftoff.mjs", "agent.config.env.example", "agent/connectors.json", "agent/RUBRIC.md"]) {
     assert.ok(files.has(name), "Missing from archive: " + name);
@@ -163,8 +175,10 @@ try {
   }
   const archive = path.join(tmp, pack.filename);
   if (values.published) {
-    const digest = file => createHash("sha512").update(fs.readFileSync(file)).digest("base64");
-    assert.equal(digest(archive), digest(values.published), "Registry archive differs from the file sent to npm");
+    const expected = await archiveIntegrity(values.published);
+    if (pack.integrity !== expected || await archiveIntegrity(archive) !== expected) {
+      throw new Error("Registry archive differs from the file sent to npm");
+    }
   }
   let command;
   let args = [];
@@ -189,7 +203,9 @@ try {
   const run = (context, ...params) => execFileSync(command, [...args, ...params], {
     ...context, timeout: 15000, encoding: "utf8",
   });
-  assert.equal(run(options, "--version").trim(), "liftoff " + pack.version);
+  if (run(options, "--version").trim() !== "liftoff " + pack.version) {
+    throw new Error("The installed CLI version differs from " + pack.version);
+  }
   for (const recipe of recipes) {
     const preview = JSON.parse(run(options, "preview", recipe, "--sample", "--json"));
     assert.equal(preview.recipeId, recipe);

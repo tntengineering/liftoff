@@ -83,15 +83,21 @@ function looksLikeRawOnCalendar(input: string): boolean {
   return /\*-\*-(?:\*|\d{1,2})|\b\d{4}-\d{2}-\d{2}\b|\.\.\w{3}\s|\d{2}:\d{2}:\d{2}/.test(input);
 }
 
+const CALENDAR_UNIT = /^(\*|\d+)(?:\.\.(\d+))?(?:\/(\d+))?$/;
+
 function calendarUnit(spec: string, min: number, max: number) {
   const ranges: { start: number; end: number; step: number }[] = [];
   for (const token of spec.split(",")) {
-    const parts = /^(\*|\d+)(?:\.\.(\d+))?(?:\/(\d+))?$/.exec(token);
-    if (!parts || (parts[1] === "*" && parts[2])) return;
+    const parts = CALENDAR_UNIT.exec(token);
+    if (!parts || (parts[1] === "*" && parts[2])) {
+      return;
+    }
     const start = parts[1] === "*" ? min : Number(parts[1]);
     const end = Number(parts[2] ?? (parts[1] === "*" || parts[3] ? max : start));
     const step = Number(parts[3] ?? 1);
-    if (start < min || end > max || start > end || step < 1 || step > max - min + 1) return;
+    if (start < min || end > max || start > end || step < 1 || step > max - min + 1) {
+      return;
+    }
     ranges.push({ start, end, step });
   }
   return (value: number) => ranges.some(({ start, end, step }) =>
@@ -102,31 +108,47 @@ function calendarFields(onCalendar: string) {
   const fields = onCalendar.trim().split(/\s+/);
   const clock = fields.findIndex(field => field.includes(":"));
   const timeClause = fields[clock];
-  if (!timeClause || clock > 2 || fields.length > clock + 2) return;
+  if (!timeClause || clock > 2 || fields.length > clock + 2) {
+    return;
+  }
   const prefix = fields.slice(0, clock);
   const dateClause = prefix.at(-1)?.includes("-") ? prefix.pop() : undefined;
   const dayClause = prefix[0];
-  if (prefix.length > 1) return;
+  if (prefix.length > 1) {
+    return;
+  }
   if (dayClause && dayClause !== "*" && !dayClause.split(",").every(part => {
     const days = part.split("..");
-    return days.length <= 2 && days.every(day => Object.hasOwn(WEEKDAY_INDEX, day));
-  })) return;
+    return days.length <= 2 && days.every(name => Object.hasOwn(WEEKDAY_INDEX, name));
+  })) {
+    return;
+  }
   const clockParts = timeClause.split(":");
   const [hh = "", mm = "", ss = "00"] = clockParts;
-  if (clockParts.length > 3 || !/^0{1,2}$/.test(ss)) return;
+  if (clockParts.length > 3 || (ss !== "00" && ss !== "0")) {
+    return;
+  }
   const matchesHour = calendarUnit(hh, 0, 23);
   const matchesMinute = calendarUnit(mm, 0, 59);
-  if (!matchesHour || !matchesMinute) return;
+  if (!matchesHour || !matchesMinute) {
+    return;
+  }
   const date = (dateClause ?? "*-*-*").split("-");
-  if (date.length !== 3) return;
+  if (date.length !== 3) {
+    return;
+  }
   const [year = "", month = "", day = ""] = date;
   const matchesYear = calendarUnit(year, 1, 9999);
   const matchesMonth = calendarUnit(month, 1, 12);
   const matchesDay = calendarUnit(day, 1, 31);
-  if (!matchesYear || !matchesMonth || !matchesDay) return;
+  if (!matchesYear || !matchesMonth || !matchesDay) {
+    return;
+  }
   if (Number.isInteger(Number(month)) && Number.isInteger(Number(day))) {
     const lastDay = new Date(Date.UTC(Number(year) || 2000, Number(month), 0)).getUTCDate();
-    if (Number(day) > lastDay) return;
+    if (Number(day) > lastDay) {
+      return;
+    }
   }
   return { dayClause, matchesYear, matchesMonth, matchesDay, matchesHour, matchesMinute, tz: fields[clock + 1] ?? "UTC" };
 }

@@ -646,7 +646,9 @@ export function exportShareableBlueprint(
   const recipeId = (cfg.ACTIVE_RECIPE_ID?.trim() || "lead-router").trim();
   const schedule = cfg.AGENT_SCHEDULE?.trim() || cfg.AGENT_SCHEDULE_ONCALENDAR?.trim() || "weekdays at 8:00am";
   const timezone = cfg.AGENT_TIMEZONE?.trim() || "America/New_York";
-  if (!isValidIanaTimezone(timezone)) throw new Error("Choose a valid time zone before exporting the plan.");
+  if (!isValidIanaTimezone(timezone)) {
+    throw new Error("Choose a valid time zone before exporting the plan.");
+  }
   const judgeId = cfg.AGENT_JUDGE_MODEL?.trim() || undefined;
   const recommendedCloud = (cfg.DEPLOY_TARGET?.trim().toLowerCase() || "gcp").trim() || "gcp";
 

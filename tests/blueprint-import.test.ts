@@ -21,6 +21,12 @@ const manifestSchema = z.object({
   integritySha256: z.string().length(64),
 });
 
+const INVALID_ZONE = /time zone/;
+
+function readSettings(file: string) {
+  return parseEnvFileContent(fs.readFileSync(file, "utf8"));
+}
+
 for (const blueprint of CURATED_BLUEPRINTS) {
   it(`preserves ${blueprint.id} settings on unchanged and schedule-only saves`, async t => {
     const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-save-"));
@@ -30,25 +36,25 @@ for (const blueprint of CURATED_BLUEPRINTS) {
     const original = fs.readFileSync(configPath, "utf8");
     const before = parseEnvFileContent(original);
     const prior = exportShareableBlueprint({ repoDir }).blueprint;
-    const effective = () => loadConfig({
-      ...parseEnvFileContent(fs.readFileSync(configPath, "utf8")), AGENT_REPO_DIR: repoDir,
-    });
-    const config = effective();
-    const save = (scheduleInput: string) => saveWizardSettings(repoDir, {
-      agentName: config.name, agentSlug: config.slug, cli: config.cli, mode: config.mode,
-      scheduleInput, timezone: config.timezone, uiEnabled: before.UI_ENABLED === "true",
-      adminEmails: before.UI_ADMIN_EMAILS ?? "",
-    });
+    const config = loadConfig({ ...before, AGENT_REPO_DIR: repoDir });
+    function save(scheduleInput: string) {
+      return saveWizardSettings(repoDir, {
+        agentName: config.name, agentSlug: config.slug, cli: config.cli, mode: config.mode,
+        scheduleInput, timezone: config.timezone, uiEnabled: before.UI_ENABLED === "true",
+        adminEmails: before.UI_ADMIN_EMAILS ?? "",
+      });
+    }
     assert.ok(before.AGENT_SCHEDULE);
     assert.equal(config.judge.model, blueprint.agents[0]?.judgeId);
     save(before.AGENT_SCHEDULE);
     assert.equal(fs.readFileSync(configPath, "utf8"), original);
     const changed = "weekdays at 4:30pm";
     const { onCalendar } = save(changed);
-    assert.deepEqual(parseEnvFileContent(fs.readFileSync(configPath, "utf8")), {
+    const saved = readSettings(configPath);
+    assert.deepEqual(saved, {
       ...before, AGENT_SCHEDULE: changed, AGENT_SCHEDULE_ONCALENDAR: onCalendar,
     });
-    assert.equal(effective().judge.model, config.judge.model);
+    assert.equal(loadConfig({ ...saved, AGENT_REPO_DIR: repoDir }).judge.model, config.judge.model);
     const after = exportShareableBlueprint({ repoDir }).blueprint;
     assert.deepEqual(after.quietHours, prior.quietHours);
     assert.equal(after.recommendedCloud, prior.recommendedCloud);
@@ -70,7 +76,7 @@ for (const blueprint of CURATED_BLUEPRINTS) {
       assert.equal(result.hostingStarted, false);
       assert.equal(result.timezone, "America/New_York");
       assert.equal(result.usedDefaultTimezone, true);
-      assert.match(result.nextStepPrompt, /America\/New_York as the default/);
+      assert.ok(result.nextStepPrompt.includes("America/New_York as the default"));
       assert.match(result.nextStepPrompt, /1 agent configured locally/);
       assert.match(result.nextStepPrompt, /planned for later/);
       assert.match(result.nextStepPrompt, /liftoff preview --sample/);
@@ -117,9 +123,8 @@ it("keeps the next three winter and summer runs when transferring a Pacific sche
   const result = await importShareableBlueprint({ source: outPath, targetDir });
   assert.equal(result.usedDefaultTimezone, false);
   assert.equal(result.timezone, timezone);
-  const read = (file: string) => parseEnvFileContent(fs.readFileSync(file, "utf8"));
-  const before = read(configPath);
-  const after = read(path.join(targetDir, "agent.config.env"));
+  const before = readSettings(configPath);
+  const after = readSettings(path.join(targetDir, "agent.config.env"));
   assert.equal(after.AGENT_TIMEZONE, timezone);
   assert.ok(before.AGENT_SCHEDULE_ONCALENDAR && after.AGENT_SCHEDULE_ONCALENDAR);
   for (const start of ["2026-12-21", "2026-06-22"]) {
@@ -132,7 +137,7 @@ it("keeps the next three winter and summer runs when transferring a Pacific sche
   primary.timezone = "Invalid/Zone";
   fs.writeFileSync(outPath, JSON.stringify(blueprint));
   const invalidDir = path.join(repoDir, "invalid");
-  await assert.rejects(importShareableBlueprint({ source: outPath, targetDir: invalidDir }), /time zone/);
+  await assert.rejects(importShareableBlueprint({ source: outPath, targetDir: invalidDir }), INVALID_ZONE);
   assert.equal(fs.existsSync(invalidDir), false);
 });
 

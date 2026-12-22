@@ -571,28 +571,41 @@ const ZONE = "(?:et|est|edt|eastern|ct|cst|cdt|central|mt|mst|mdt|mountain|pt|ps
 const SCHEDULE_PHRASE = new RegExp(String.raw`\b(?:${TIMED}|${INTERVAL}|hourly|at ${CLOCK})(?: ${ZONE})?\b`);
 const OTHER_DAY = new RegExp(String.raw`\b(?:${DAY}|weekends?)\b(?!\.com)`);
 
+const MANUAL_REQUEST = /\b(?:always[- ]on|no[- ]schedule|on[- ]demand|webhooks? only|manually|manual(?! (?:review|approval|check)\b))\b/;
+const EXTRA_TIME = /\b(?:every (?:other|\d+|hour|minute)|(?:daily|weekdays?) at|at (?:noon|midnight)|(?:business|work) hours|hourly|(?:weekly|monthly)(?= on| at|[.!?]|$))\b/;
+const TIME_MODIFIER = /^(?:[:+-]\d| *(?:,|&|and\b) *(?:at )?\d| (?:except|until|during|(?:from|to) \d+|[a-z_]+\/[a-z_]+)\b)/;
+const WEEKDAY_REQUEST = /\b(?:weekdays?|business days?)\b/;
+const LEADING_AT = /^at /;
+const EVENING_REQUEST = /\bevery (?:evening|night)\b/;
+const MORNING_REQUEST = /\bevery (?:day|morning)\b|\bdaily\b/;
+
 function extractScheduleFromNaturalPrompt(prompt: string): {
   rawExpression: string;
   onCalendar: string;
   humanSummary: string;
 } {
   const lower = prompt.toLowerCase().replace(/\s+/g, " ");
-  const manual = /\b(?:always[- ]on|no[- ]schedule|on[- ]demand|webhooks? only|manually|manual(?! (?:review|approval|check)\b))\b/.test(lower);
+  const manual = MANUAL_REQUEST.test(lower);
   const match = SCHEDULE_PHRASE.exec(lower);
   const tail = match ? lower.slice(match.index + match[0].length) : "";
   const rest = match ? lower.slice(0, match.index) + " " + tail : lower;
-  const extraTime = /\b(?:every (?:other|\d+|hour|minute)|(?:daily|weekdays?) at|at (?:noon|midnight)|(?:business|work) hours|hourly|(?:weekly|monthly)(?= on| at|[.!?]|$))\b/.test(rest);
-  const modifier = /^(?:[:+-]\d| *(?:,|&|and\b) *(?:at )?\d| (?:except|until|during|(?:from|to) \d+|[a-z_]+\/[a-z_]+)\b)/.test(tail);
-  const conflict = match && (manual || SCHEDULE_PHRASE.test(rest) || /\b(?:weekdays?|business days?)\b/.test(rest));
+  const extraTime = EXTRA_TIME.test(rest);
+  const modifier = TIME_MODIFIER.test(tail);
+  const conflict = match && (manual || SCHEDULE_PHRASE.test(rest) || WEEKDAY_REQUEST.test(rest));
   if (extraTime || modifier || conflict || OTHER_DAY.test(rest)) {
     throw new Error("Please clarify the schedule. Use one supported schedule, such as weekdays at 9am and 5pm, or on demand.");
   }
 
   let candidate = "weekdays at 8:00am";
-  if (manual) candidate = "always-on";
-  else if (match) candidate = match[0].replace(/^hourly/, "every hour").replace(/^at /, "");
-  else if (/\bevery (?:evening|night)\b/.test(lower)) candidate = "daily at 7pm";
-  else if (/\bevery (?:day|morning)\b|\bdaily\b/.test(lower)) candidate = "daily at 8am";
+  if (manual) {
+    candidate = "always-on";
+  } else if (match) {
+    candidate = match[0].replace("hourly", "every hour").replace(LEADING_AT, "");
+  } else if (EVENING_REQUEST.test(lower)) {
+    candidate = "daily at 7pm";
+  } else if (MORNING_REQUEST.test(lower)) {
+    candidate = "daily at 8am";
+  }
   const parsed = parseHumanSchedule(candidate, "America/New_York");
   return { rawExpression: candidate, ...parsed };
 }

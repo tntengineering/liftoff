@@ -55,6 +55,23 @@ type RecipeInput = Pick<RawSignalItem, "id" | "title" | "status" | "ownerHint" |
   evidence: { text: string }[];
 };
 
+const UNQUALIFIED_SPEND = /([$€£][\d,.]+) spend and (?:0|no) qualified leads\b/i;
+const CTR_DROP = /\bCTR dropped (\d+(?:\.\d+)?%)/i;
+const STEADY_CONVERSION_RATE = /\bsteady conversion rate (?:across|for) (\d+ days?)\b/i;
+const TEST_SIGNUP = /\bdisposable test email\b/i;
+const ROLLOUT_REQUEST = /\brollout request\b|\brequested (?:a )?(?:multi-team )?rollout\b/i;
+const ENABLED_SEATS = /\benabled (\d+ seats?)\b/i;
+const ACTIVE_SEAT_DROP = /\bactive seats (?:dropped|fell) from (\d+) to (\d+)\b/i;
+const SEAT_UTILIZATION = /\bseat utilization (?:at|is) (\d+(?:\.\d+)?%)/i;
+const REVIEW_WAIT = /\bwaiting (\d+)(?:h| hours?) (?:on|for) review\b/i;
+const REVIEWER_COUNT = /\bneeds (\d+) reviewers?\b/i;
+const CHECKS_PASSING = /\ball checks passing\b/i;
+const ROUTINE_UPDATE = /\broutine\b/i;
+const INVOICE_INCREASE = /\binvoice\b.*?\bspike \+(\d+(?:\.\d+)?%)/i;
+const BASELINE_RATE = /\bstatement matches (?:the )?baseline contract rate\b/i;
+const ACQUISITION_COST_GAP = /\bCAC ([$€£][\d,.]+) \(\+(\d+(?:\.\d+)?%) vs target\)/i;
+const ZERO_DOUBLE_COUNT_DRIFT = /(?:^|\s)0% double-count drift\b/i;
+
 export function evaluateRecipeItem(recipeId: string | undefined, item: RecipeInput): PracticePreviewFinding {
   const details = item.evidence.map((ev) => ev.text).join(" ");
   const text = [item.title, String(item.status ?? "").replace(/[_-]/g, " "), details].join(" ");
@@ -186,67 +203,93 @@ export function evaluateRecipeItem(recipeId: string | undefined, item: RecipeInp
   }
 
   if (recipeId === "creative-search-audit") {
-    const spend = /([$€£][\d,.]+) spend and (?:0|no) qualified leads\b/i.exec(details);
-    if (spend) return result("high", "Spend without leads",
-      "The search terms cost " + spend[1] + " and brought in no qualified leads.",
-      "Review the queries before adding any negative keywords.");
-    const drop = /\bCTR dropped (\d+(?:\.\d+)?%)/i.exec(text);
-    if (drop) return result("high", "Click rate fell",
-      "The ad’s click-through rate fell by " + drop[1] + ".",
-      "Compare the opening seconds with a fresh version of the ad.");
-    const steady = /\bsteady conversion rate (?:across|for) (\d+ days?)\b/i.exec(details);
-    if (steady) return result("low", "Steady conversions",
-      "The conversion rate held steady for " + steady[1] + ".", "Use this ad as a comparison for new tests.");
+    const spend = UNQUALIFIED_SPEND.exec(details);
+    if (spend) {
+      return result("high", "Spend without leads",
+        "The search terms cost " + spend[1] + " and brought in no qualified leads.",
+        "Review the queries before adding any negative keywords.");
+    }
+    const drop = CTR_DROP.exec(text);
+    if (drop) {
+      return result("high", "Click rate fell",
+        "The ad’s click-through rate fell by " + drop[1] + ".",
+        "Compare the opening seconds with a fresh version of the ad.");
+    }
+    const steady = STEADY_CONVERSION_RATE.exec(details);
+    if (steady) {
+      return result("low", "Steady conversions",
+        "The conversion rate held steady for " + steady[1] + ".", "Use this ad as a comparison for new tests.");
+    }
   }
 
   if (recipeId === "lead-router") {
-    if (/\bdisposable test email\b/i.test(details)) return result("low", "Test signup",
-      "The record identifies a disposable test address.", "Verify the signup before assigning a salesperson.");
-    if (/\brollout request\b|\brequested (?:a )?(?:multi-team )?rollout\b/i.test(text)) {
+    if (TEST_SIGNUP.test(details)) {
+      return result("low", "Test signup",
+        "The record identifies a disposable test address.", "Verify the signup before assigning a salesperson.");
+    }
+    if (ROLLOUT_REQUEST.test(text)) {
       return result("high", "Rollout requested", "The lead asked about rolling out the product.",
         "Assign an owner to confirm the teams involved and the target date.");
     }
-    const enabled = /\benabled (\d+ seats?)\b/i.exec(details);
-    if (enabled) return result("medium", "Seats enabled",
-      "The lead enabled " + enabled[1] + ".", "Check whether the team needs help getting started.");
+    const enabled = ENABLED_SEATS.exec(details);
+    if (enabled) {
+      return result("medium", "Seats enabled",
+        "The lead enabled " + enabled[1] + ".", "Check whether the team needs help getting started.");
+    }
   }
 
   if (recipeId === "revenue-health") {
-    const usage = /\bactive seats (?:dropped|fell) from (\d+) to (\d+)\b/i.exec(details);
-    if (usage && Number(usage[1]) > Number(usage[2])) return result("high", "Usage fell",
-      "Active seats fell from " + usage[1] + " to " + usage[2] + ".",
-      "Ask the account owner what changed before the next renewal.");
-    const utilization = /\bseat utilization (?:at|is) (\d+(?:\.\d+)?%)/i.exec(text);
-    if (item.status === "healthy" && utilization) return result("low", "Seat usage",
-      "The account uses " + utilization[1] + " of its seats.", "Check capacity at the next account review.");
+    const usage = ACTIVE_SEAT_DROP.exec(details);
+    if (usage && Number(usage[1]) > Number(usage[2])) {
+      return result("high", "Usage fell",
+        "Active seats fell from " + usage[1] + " to " + usage[2] + ".",
+        "Ask the account owner what changed before the next renewal.");
+    }
+    const utilization = SEAT_UTILIZATION.exec(text);
+    if (item.status === "healthy" && utilization) {
+      return result("low", "Seat usage",
+        "The account uses " + utilization[1] + " of its seats.", "Check capacity at the next account review.");
+    }
   }
 
   if (recipeId === "pr-incident-triage" && item.status === "open") {
-    const wait = /\bwaiting (\d+)(?:h| hours?) (?:on|for) review\b/i.exec(text);
-    const reviewers = /\bneeds (\d+) reviewers?\b/i.exec(details);
-    if (wait && reviewers && Number(reviewers[1]) > 0) return result("high", "Review pending",
-      "The pull request has waited " + wait[1] + (wait[1] === "1" ? " hour" : " hours") + " for review.",
-      "Request " + reviewers[1] + (reviewers[1] === "1" ? " reviewer" : " reviewers") + " before deployment.");
-    if (/\ball checks passing\b/i.test(details) && /\broutine\b/i.test(details)) return result("low", "Checks passing",
-      "The update is marked routine and all checks are passing.", "Keep it in the regular review queue.");
+    const wait = REVIEW_WAIT.exec(text);
+    const reviewers = REVIEWER_COUNT.exec(details);
+    if (wait && reviewers && Number(reviewers[1]) > 0) {
+      return result("high", "Review pending",
+        "The pull request has waited " + wait[1] + (wait[1] === "1" ? " hour" : " hours") + " for review.",
+        "Request " + reviewers[1] + (reviewers[1] === "1" ? " reviewer" : " reviewers") + " before deployment.");
+    }
+    if (CHECKS_PASSING.test(details) && ROUTINE_UPDATE.test(details)) {
+      return result("low", "Checks passing",
+        "The update is marked routine and all checks are passing.", "Keep it in the regular review queue.");
+    }
   }
 
   if (recipeId === "portal-browser-ops") {
-    const increase = /\binvoice\b.*?\bspike \+(\d+(?:\.\d+)?%)/i.exec(item.title);
-    if (increase) return result("high", "Invoice increased",
-      "The portal reports a " + increase[1] + " increase on this invoice.",
-      "Compare the charges with the contract before approving payment.");
-    if (/\bstatement matches (?:the )?baseline contract rate\b/i.test(details)) return result("low", "Rate unchanged",
-      "The statement matches the contract rate on file.", "Keep the statement for the next billing comparison.");
+    const increase = INVOICE_INCREASE.exec(item.title);
+    if (increase) {
+      return result("high", "Invoice increased",
+        "The portal reports a " + increase[1] + " increase on this invoice.",
+        "Compare the charges with the contract before approving payment.");
+    }
+    if (BASELINE_RATE.test(details)) {
+      return result("low", "Rate unchanged",
+        "The statement matches the contract rate on file.", "Keep the statement for the next billing comparison.");
+    }
   }
 
   if (recipeId === "synter-cross-channel-ads") {
-    const gap = /\bCAC ([$€£][\d,.]+) \(\+(\d+(?:\.\d+)?%) vs target\)/i.exec(text);
-    if (gap) return result("high", "Acquisition cost above target",
-      "The cost per customer is " + gap[1] + ", " + gap[2] + " above target.",
-      "Compare acquisition costs across channels before moving any budget.");
-    if (/(?:^|\s)0% double-count drift\b/i.test(details) && item.status === "healthy") return result("low", "Tracking aligned",
-      "The tracking check reported no difference from double counting.", "Compare event counts again after tracking changes.");
+    const gap = ACQUISITION_COST_GAP.exec(text);
+    if (gap) {
+      return result("high", "Acquisition cost above target",
+        "The cost per customer is " + gap[1] + ", " + gap[2] + " above target.",
+        "Compare acquisition costs across channels before moving any budget.");
+    }
+    if (ZERO_DOUBLE_COUNT_DRIFT.test(details) && item.status === "healthy") {
+      return result("low", "Tracking aligned",
+        "The tracking check reported no difference from double counting.", "Compare event counts again after tracking changes.");
+    }
   }
 
   if (recipeId === "sla-watchdog") {
