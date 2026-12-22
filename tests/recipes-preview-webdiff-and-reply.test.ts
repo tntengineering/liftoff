@@ -49,6 +49,16 @@ import { parseMcpResult } from "./mcp-result.ts";
 
 const serverAddress = z.object({ port: z.int().positive() });
 
+const TEAM_FINDINGS: Record<string, RegExp[]> = {
+  "creative-search-audit": [/\$640.*no qualified leads/, /41%/, /14 days/],
+  "lead-router": [/rolling out/, /12 seats/, /test address/],
+  "revenue-health": [/from 38 to 22/, /96%/],
+  "pr-incident-triage": [/31 hours.*Request 1 reviewer/, /checks are passing/],
+  "portal-browser-ops": [/38%/, /contract rate/],
+  "synter-cross-channel-ads": [/\$412.*48% above target/, /double counting/],
+};
+const GENERIC_LABEL = /Keyword match|No match/;
+
 describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way Reply Router", () => {
   it("keeps legacy sample settings out of operational reads and distinguishes missing, empty and failed checks", async () => {
     const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-live-check-"));
@@ -180,6 +190,26 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
     }
   });
 
+  it("ties urgent and routine findings to the source records in each team example", () => {
+    for (const [id, patterns] of Object.entries(TEAM_FINDINGS)) {
+      const recipe = STARTER_RECIPES.find(entry => entry.id === id);
+      assert.ok(recipe);
+      const findings = recipe.sampleSignals.map(signal => evaluateRecipeItem(id, signal));
+      assert.equal(findings.length, patterns.length, id);
+      assert.equal(findings[0]?.actionRequired, true);
+      assert.equal(findings.at(-1)?.priority, "low");
+      for (const [index, pattern] of patterns.entries()) {
+        const finding = findings[index];
+        assert.ok(finding);
+        assert.match(finding.explanation + " " + finding.nextStep, pattern, id);
+      }
+    }
+    const request = STARTER_RECIPES.find(recipe => recipe.id === "pr-incident-triage")?.sampleSignals[0];
+    assert.ok(request);
+    const partial = evaluateRecipeItem("pr-incident-triage", { ...request, evidence: [] });
+    assert.ok(!partial.nextStep.includes("reviewer"));
+  });
+
   it("only compares matching prices in a single pair of page changes", () => {
     const check = (after: string) => {
       const diff = computeReadableTextDiff("Team: €59.50/seat", after);
@@ -222,6 +252,9 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
         assert.equal(preview.monthlyAiTokenUsd, null);
         assert.equal(preview.dataSource, "sample_preview");
         assert.ok(preview.itemsChecked >= 2);
+        for (const finding of preview.findings) {
+          assert.doesNotMatch(finding.label, GENERIC_LABEL);
+        }
         assert.ok(preview.urgentCount >= 1);
         assert.ok(preview.digestPreviewText.startsWith("Sample · "));
         assert.ok(!preview.plainEnglishSummary.includes("\u2014"));

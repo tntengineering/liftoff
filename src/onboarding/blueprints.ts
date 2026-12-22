@@ -24,6 +24,7 @@ import { registerAgentDirectory } from "./fleet.ts";
 import { evaluateFreeTierFailsafe } from "./free-tier-guard.ts";
 import { applyStarterRecipe, STARTER_RECIPES } from "./recipes.ts";
 import { scaffoldAgentProject } from "./scaffolder.ts";
+import { isValidIanaTimezone, parseHumanSchedule } from "./schedule.ts";
 
 export { BillingFailsafeBlockedError } from "./deployer.ts";
 
@@ -34,6 +35,7 @@ export interface LiftoffBlueprintAgentSpec {
   title: string;
   recipeId: string;
   schedule: string;
+  timezone?: string;
   channelSummary: string;
   rubricMarkdown: string;
   connectorPresets: string[];
@@ -105,6 +107,8 @@ export interface ImportShareableBlueprintResult {
   /** Legacy field containing every slug from the imported manifest. */
   installedAgents: string[];
   configuredAgent: string;
+  timezone: string;
+  usedDefaultTimezone: boolean;
   plannedAgents: string[];
   hostingStarted: false;
   nextStepPrompt: string;
@@ -640,7 +644,11 @@ export function exportShareableBlueprint(
   const blueprintId = slugifyAgentName(rawSlug);
   const title = (opts.title?.trim() || cfg.AGENT_NAME?.trim() || blueprintId).trim();
   const recipeId = (cfg.ACTIVE_RECIPE_ID?.trim() || "lead-router").trim();
-  const schedule = (cfg.AGENT_SCHEDULE?.trim() || "weekdays at 8:00am").trim();
+  const schedule = cfg.AGENT_SCHEDULE?.trim() || cfg.AGENT_SCHEDULE_ONCALENDAR?.trim() || "weekdays at 8:00am";
+  const timezone = cfg.AGENT_TIMEZONE?.trim() || "America/New_York";
+  if (!isValidIanaTimezone(timezone)) {
+    throw new Error("Choose a valid time zone before exporting the plan.");
+  }
   const judgeId = cfg.AGENT_JUDGE_MODEL?.trim() || undefined;
   const recommendedCloud = (cfg.DEPLOY_TARGET?.trim().toLowerCase() || "gcp").trim() || "gcp";
 
@@ -669,6 +677,7 @@ export function exportShareableBlueprint(
     title,
     recipeId,
     schedule,
+    timezone,
     channelSummary,
     rubricMarkdown,
     connectorPresets: presets,
@@ -690,6 +699,8 @@ export function exportShareableBlueprint(
               title: String(extra.title ?? extra.slug),
               recipeId: String(extra.recipeId ?? recipeId),
               schedule: String(extra.schedule ?? schedule),
+              ...(typeof extra.timezone === "string" && isValidIanaTimezone(extra.timezone)
+                ? { timezone: extra.timezone.trim() } : {}),
               channelSummary: String(extra.channelSummary ?? channelSummary),
               rubricMarkdown: String(extra.rubricMarkdown ?? rubricMarkdown),
               connectorPresets: Array.isArray(extra.connectorPresets)
@@ -815,6 +826,9 @@ function validateParsedBlueprintPayload(parsed: unknown): LiftoffShareableBluepr
     if (ag.schedule != null && typeof ag.schedule !== "string") {
       throw new Error(`Invalid blueprint agent "${ag.slug}": expected a text schedule.`);
     }
+    if (ag.timezone !== undefined && (typeof ag.timezone !== "string" || !isValidIanaTimezone(ag.timezone))) {
+      throw new Error(`Invalid time zone for blueprint agent "${ag.slug}".`);
+    }
     if (typeof ag.rubricMarkdown !== "string" || !ag.rubricMarkdown.trim()) {
       throw new Error(`Invalid blueprint agent "${ag.slug}": missing \`rubricMarkdown\`.`);
     }
@@ -887,13 +901,15 @@ export async function importShareableBlueprint(
   }
 
   const targetDir = path.resolve(opts.targetDir);
-  fs.mkdirSync(targetDir, { recursive: true });
-
   const primaryAgent = blueprint.agents[0];
   if (!primaryAgent) {
     throw new Error(`Blueprint "${blueprint.id}" has no primary agent specification.`);
   }
 
+  const scheduleInput = primaryAgent.schedule?.trim() || "weekdays at 8:00am";
+  const timezone = primaryAgent.timezone?.trim() ?? "America/New_York";
+  const { humanSummary } = parseHumanSchedule(scheduleInput, timezone);
+  fs.mkdirSync(targetDir, { recursive: true });
   if (!fs.existsSync(path.join(targetDir, "deploy", "provision-gcp.sh"))) {
     scaffoldAgentProject(targetDir, {
       initEnvFiles: false,
@@ -902,12 +918,12 @@ export async function importShareableBlueprint(
     });
   }
 
-  const scheduleInput = primaryAgent.schedule?.trim() || "weekdays at 8:00am";
   const matchingRecipe = STARTER_RECIPES.find((r) => r.id === primaryAgent.recipeId);
   if (matchingRecipe) {
     applyStarterRecipe(targetDir, matchingRecipe.id, {
       customAgentName: primaryAgent.title,
       scheduleInput,
+      timezone,
     });
   } else {
     saveWizardSettings(targetDir, {
@@ -916,7 +932,7 @@ export async function importShareableBlueprint(
       cli: "claude",
       mode: "hybrid",
       scheduleInput,
-      timezone: "America/New_York",
+      timezone,
       uiEnabled: true,
       adminEmails: "",
       rubricContent: primaryAgent.rubricMarkdown,
@@ -990,6 +1006,8 @@ export async function importShareableBlueprint(
   const nextStepPrompt = [
     `Imported "${blueprint.title}" into ${targetDir}.`,
     `1 agent configured locally (${configuredAgent}). Hosting has not started.`,
+    ...(!primaryAgent.timezone ? [`This plan omitted the time zone. LiftOff used ${timezone} as the default. Check it in Setup Studio before starting.`] : []),
+    humanSummary,
     ...(plannedAgents.length ? [`${plannedAgents.length} planned for later (${plannedAgents.join(", ")}).`] : []),
     "",
     "Open that folder to continue.",
@@ -1004,6 +1022,8 @@ export async function importShareableBlueprint(
     targetDir,
     installedAgents,
     configuredAgent,
+    timezone,
+    usedDefaultTimezone: !primaryAgent.timezone,
     plannedAgents,
     hostingStarted: false,
     nextStepPrompt,

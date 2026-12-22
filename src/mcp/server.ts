@@ -2993,6 +2993,7 @@ export async function executeLiftoffMcpTool(
 
       if (act === "save_settings") {
         const saved = saveWizardSettings(repoDir, {
+          agentSlug: rawMap.ACTIVE_BLUEPRINT_ID ? rawMap.AGENT_SLUG : undefined,
           agentName:
             typeof args.agent_name === "string" && args.agent_name.trim()
               ? args.agent_name.trim()

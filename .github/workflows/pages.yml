@@ -1,9 +1,7 @@
 name: Deploy GitHub Pages
 
 on:
-  push:
-    branches:
-      - main
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -2198,25 +2196,10 @@ jobs:
           }
           EOF
 
-      - name: Check that npm latest includes the setup flows linked from the site
+      - name: Verify public CLI compatibility for a manual deployment
+        if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 8
-        run: |
-          for attempt in {1..12}; do
-            if npm pack @tntgrowth/liftoff@latest --prefer-online --ignore-scripts --dry-run --json --fetch-retries=0 --fetch-timeout=10000 > "$RUNNER_TEMP/liftoff-latest.json" &&
-              node -e '
-                const [pkg] = Object.values(require(process.argv[1]));
-                const files = new Set(pkg.files.map(f => f.path));
-                for (const entry of ["cli", "onboarding/local-checks", "onboarding/recipe-evaluation", "agent/delivery", "agent/business-accounts", "server/sheets-setup"]) {
-                  if (!files.has("dist/" + entry + ".js")) process.exit(1);
-                }
-                console.log("Found guided setup in " + pkg.id);
-              ' "$RUNNER_TEMP/liftoff-latest.json"; then
-              exit 0
-            fi
-            sleep 25
-          done
-          echo "::error::The public package does not yet contain guided setup. Verify npm publication before retrying Pages."
-          exit 1
+        run: node scripts/verify-package.mjs --check-latest
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
