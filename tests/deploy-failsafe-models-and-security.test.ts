@@ -105,7 +105,7 @@ describe("Unified liftoff deploy -c <cloud>, Free-Tier Billing Failsafe, Open-We
         allowPaid: true,
         dryRun: true,
       });
-      assert.equal(gcpOpenCompact.openModelInstalled, "qwen3:0.6b");
+      assert.equal(gcpOpenCompact.openModelRequested, "qwen3:0.6b");
       assert.equal(gcpOpenCompact.failsafe.startsOnFreeInfra, false);
       assert.equal(gcpOpenCompact.failsafe.estimatedMonthlyUsd, 3.65);
 

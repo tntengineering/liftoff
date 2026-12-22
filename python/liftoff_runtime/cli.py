@@ -31,6 +31,8 @@ import urllib.request
 import webbrowser
 from typing import Any, Dict, List, Optional, Tuple
 
+RELEASE_VERSION = "0.9.0-beta.14"
+
 STRIPPED_API_KEYS = (
     "ANTHROPIC_API_KEY",
     "OPENAI_API_KEY",
@@ -1982,7 +1984,7 @@ def _cmd_sync_artifact_py(sub_args: List[str]) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] in {"-v", "-V", "--version", "version"}:
-        print("liftoff 0.9.0-beta.1")
+        print(f"liftoff {RELEASE_VERSION}")
         return 0
     if not args or args[0] in {"-h", "--help", "help"}:
         print(

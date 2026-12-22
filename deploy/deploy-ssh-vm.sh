@@ -142,12 +142,8 @@ tar -xzf "/tmp/${SLUG}-bundle.tar.gz" -C "${APP_DIR}.new"
 rm -f "/tmp/${SLUG}-bundle.tar.gz"
 rm -rf "${APP_DIR}" && mv "${APP_DIR}.new" "${APP_DIR}"
 
-AGENT_CONFIG_PATH="/etc/agent-starter/${SLUG}.config.env" bash "${APP_DIR}/deploy/setup-runner-vm.sh"
+AGENT_CONFIG_PATH="/etc/agent-starter/${SLUG}.config.env" bash "${APP_DIR}/deploy/setup-runner-vm.sh" --ssh-install
 
-# Build TypeScript dist on the server if dist/cli.js wasn't prebuilt
-if [[ ! -f "${APP_DIR}/dist/cli.js" ]]; then
-  (cd "${APP_DIR}" && if [ -f package-lock.json ]; then npm ci; else npm install --no-package-lock; fi && npm run build && rm -rf node_modules)
-fi
 chown -R root:root "${APP_DIR}"
 chmod -R a+rX,u+w,go-w "${APP_DIR}"
 install -o root -g root -m 0755 "${APP_DIR}/deploy/run-agent-vm.sh" "/usr/local/bin/${SLUG}-run"
@@ -178,11 +174,6 @@ UI_EOF
   systemctl enable --now "${SLUG}-ui.service"
 fi
 
-systemctl daemon-reload
-systemctl enable --now "${SLUG}-run.timer"
-if [[ -f "${APP_DIR}/dist/cli.js" ]]; then
-  systemctl enable --now "${SLUG}-trigger-watcher.service" || true
-fi
 REMOTE_EOF
 
 if [[ -f "agent/secrets.vault.enc" ]] && command -v node >/dev/null 2>&1 && [[ -f "src/cli.ts" ]]; then

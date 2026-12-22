@@ -6,6 +6,8 @@
 
 For a saved source or recurring checks, ask a local coding assistant to “Open LiftOff Setup Studio in a new folder.” With Node 22.13 or later, you can run `npx @tntgrowth/liftoff setup` in that folder yourself. From a checkout, use `npm run setup`.
 
+With a [full archive](RUNTIME_CERTIFICATION.md), run `liftoff setup`, `liftoff-python setup`, `liftoff-go setup` or `liftoff-rust setup` from your agent folder. Use the same command with `status` to check your progress. Keep the archive folder intact.
+
 1. Choose **Review ad spend**, **Find leads to call back** or **Check a landing page**. The example uses built-in records and leaves your settings alone.
 2. Pick one source below. Use a separate folder for each agent. Back up your work before confirming replacement of an existing agent's rules, schedule or connections.
 3. Save and check the source. The result appears under **Local checks**. Confirm the source name and time of the last successful read. An empty result means the source returned no records. If a read failed, check access and try again.
@@ -43,7 +45,7 @@ If you see **Last check failed**, the timer is still on. Fix the source and choo
 
 ## Check what is running
 
-In the agent folder, run `liftoff status` with the Node CLI. You can reopen saved results with `liftoff setup`. The report separates saved rows, repeat checks on this computer, AI runs and delivery. A missing next run means LiftOff cannot confirm a live local timer. For a hosted agent, check the timer on that host. Run `liftoff capabilities --json` if you are unsure which runtime you installed.
+In the agent folder, run `liftoff status` with the Node CLI or any full archive command. You can reopen saved results with `liftoff setup`. The report separates saved rows, repeat checks on this computer, AI runs and delivery. A missing next run means LiftOff cannot confirm a live local timer. For a hosted agent, check the timer on that host. Run `liftoff capabilities --json` if you are unsure which runtime you installed.
 
 ## Advanced setup
 
@@ -118,6 +120,6 @@ Run `liftoff code-task review` in the agent folder to see the latest report, cha
 
 For draft PRs, add `--require-check "JOB NAME"` for each required GitHub check. Run `liftoff code-task review RUN_ID --ci` to compare the current PR commit with the one LiftOff pushed. The command uses `gh` and leaves the PR in draft. Missing required jobs, incomplete runs and failures block a passing report. Skipped checks block it too, except for unnamed jobs when you explicitly select the required jobs. Review the diff before merging.
 
-For a held change, read the report, confirm the base commit and run `git apply --check PATH_TO_PATCH` in the original project. This checks whether the patch applies cleanly. It leaves your files alone.
+For a held change, read the report and use `liftoff code-task check RUN_ID`. LiftOff compares the saved project and base commit, then retries the checks on temporary copies of the approved files. To check a separate patch against the current commit, use `liftoff code-task check --patch PATH_TO_PATCH`. Both commands leave the original files and branches alone. Before applying a patch yourself, run `git apply --check PATH_TO_PATCH` in the original project. This checks whether the patch applies cleanly. It leaves your files alone.
 
 `liftoff code-task clear` restores normal workspace runs. Restore read-only mode when edits are no longer needed.

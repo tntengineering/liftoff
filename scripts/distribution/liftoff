@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+entry=$0
+while [ -L "$entry" ]; do
+  target=$(readlink "$entry")
+  case "$target" in
+    /*) entry=$target ;;
+    *) entry=$(dirname "$entry")/$target ;;
+  esac
+done
+engine=$(CDPATH='' cd -P "$(dirname "$entry")/../engine" && pwd)
+exec "$engine/bin/node" "$engine/launch.mjs" node "@LIFTOFF_VERSION@" "$@"

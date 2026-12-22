@@ -43,6 +43,8 @@ class Lifecycle(unittest.TestCase):
                 def invoke(*args, fail=False):
                     return self.cli(*args, command=command, cwd=work, fail=fail)
 
+                expected = json.loads((ROOT / "package.json").read_text())["version"]
+                self.assertEqual(invoke("--version").strip(), "liftoff " + expected)
                 report = json.loads(invoke("capabilities", "--json"))
                 self.assertEqual(report["runtime"], runtime)
                 native = "native" if runtime == "node" else "requires-node"

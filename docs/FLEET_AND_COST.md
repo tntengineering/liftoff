@@ -10,6 +10,14 @@ Open `liftoff setup` for a guided preview on your computer. You can try an examp
 
 For the Node CLI, `liftoff deploy -c gcp --dry-run` checks the estimated base price without provisioning. The default policy stops at a billing advisory for paid or metered resources. Check your provider's current quote, available credits and usage rates before authorizing a deployment. The `--allow-paid` flag accepts charges. The `--strict-free` flag blocks these resources even with approval. Direct provider links and standalone provider scripts operate outside this check.
 
+## Verify a deployment
+
+A deployment result of `provisioner_completed` means the provider command exited successfully. `deploymentVerified` stays false at this stage. A requested model still needs a real run.
+
+1. In the agent folder, use `liftoff cloud verify` to compare the dedicated server with the provider record. This uses the ownership checks from offboarding. A shared server or missing provider identity needs manual review. This step never deletes anything.
+2. On a Linux VM installed with the updated LiftOff systemd scripts, run `node /opt/SLUG/dist/cli.js cloud runner-status SLUG` with the actual agent slug in both places. The account needs read access to the runner data. The check compares the timer, watcher and queue poller states with the installed settings. It also looks for a successful service exit and a completed pipeline run since the runner configuration was written. A pause, missing data or a pending first run can leave this unconfirmed.
+3. Review the last run and its output before leaving the agent unattended. The two checks cover separate observations. A server ID alone cannot confirm the agent ran. A completed run cannot confirm delivery to a recipient.
+
 ## Fleet lifecycle commands
 
 ```bash
