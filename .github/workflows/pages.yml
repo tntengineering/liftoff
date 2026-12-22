@@ -159,6 +159,8 @@ jobs:
           });
 
           try {
+            const setupUrl = "http://127.0.0.1:8788/setup";
+            const demoUrl = `${setupUrl}?demo=ad-spend-guard`;
             const urls = [
               "http://127.0.0.1:4321/liftoff/",
               "http://127.0.0.1:4321/liftoff/deploy/",
@@ -169,8 +171,8 @@ jobs:
               "http://127.0.0.1:4321/liftoff/blueprints-and-day2-ops/",
               "http://127.0.0.1:4321/liftoff/computer-use/",
               "http://127.0.0.1:4321/liftoff/connectors-and-artifacts/",
-              "http://127.0.0.1:8788/setup",
-              "http://127.0.0.1:8788/setup?demo=ad-spend-guard",
+              setupUrl,
+              demoUrl,
               "http://127.0.0.1:8788/",
             ];
             for (const url of urls) {
@@ -185,6 +187,14 @@ jobs:
                 if (!chk.triggered) return false;
                 // Intentional dark-by-default theme (paired with verified light toggle & >=7:1 AAA contrast; dark-body-muted remains forbidden)
                 if (chk.id === "perma_dark_mode" && chk.evidence?.mode === "dark-template") {
+                  return false;
+                }
+                // The FAQ heuristic counts nested <details> even inside closed settings.
+                // Playwright checks the contents of every disclosure on these two screens below.
+                if (
+                  (url === setupUrl || url === demoUrl) &&
+                  chk.id === "faq_accordion" && chk.evidence?.mode === "details"
+                ) {
                   return false;
                 }
                 return true;
@@ -1812,8 +1822,20 @@ jobs:
               if (bpDocOverflow) throw new Error("Horizontal overflow detected at 375px on blueprints-and-day2-ops");
 
               // The setup server writes only to tmpRepo.
+              const checkSetupDisclosures = async () => {
+                const unexpected = await page.locator("details").evaluateAll((panels) =>
+                  panels.filter((panel) =>
+                    !panel.querySelector('form[action^="/setup/"], #artifact-code-textarea') &&
+                    !panel.matches("#practice-preview-card > details:has(> pre.code-block)")
+                  ).map((panel) => panel.querySelector("summary")?.textContent?.trim() || "(unlabelled)"),
+                );
+                if (unexpected.length) {
+                  throw new Error(`Unexpected setup disclosures on ${page.url()}: ${unexpected.join(", ")}`);
+                }
+              };
               await page.setViewportSize({ width: 1280, height: 860 });
-              await page.goto("http://127.0.0.1:8788/setup", { waitUntil: "networkidle" });
+              await page.goto(setupUrl, { waitUntil: "networkidle" });
+              await checkSetupDisclosures();
               if ((await page.getAttribute("html", "data-theme")) !== "dark") {
                 throw new Error("Expected /setup to default to dark theme on load");
               }
@@ -1838,7 +1860,8 @@ jobs:
               const rubricPath = path.join(tmpRepo, "agent", "RUBRIC.md");
               const initialRubric = fs.readFileSync(rubricPath, "utf8");
               await page.click('#step-guided a[href*="demo=ad-spend-guard"]');
-              await page.waitForURL("**/setup?demo=ad-spend-guard#practice-preview-card");
+              await page.waitForURL(`${demoUrl}#practice-preview-card`);
+              await checkSetupDisclosures();
               const preview = page.locator("#practice-preview-card");
               const exampleRow = await preview.locator(".preview-finding-row").first().locator("span").allTextContents();
               if (
