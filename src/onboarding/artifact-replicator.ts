@@ -431,7 +431,6 @@ export async function fetchArtifactFromUrl(
   rawUrl: string,
   opts?: { authEnvVar?: string; fetchImpl?: typeof fetch },
 ): Promise<FetchedArtifactSource> {
-  const fetchFn = opts?.fetchImpl ?? fetch;
   const { url, isGistApi } = normalizeSanctionedFetchUrl(rawUrl);
   const headers: Record<string, string> = {
     Accept: isGistApi

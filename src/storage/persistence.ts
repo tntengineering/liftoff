@@ -5,7 +5,7 @@ import path from "node:path";
 import { type AgentConfig, loadConfig, parseEnvFileContent } from "../config.ts";
 import { upsertSecretEnvEntries } from "../onboarding/oauth-connect.ts";
 import { assertSafeExternalUrl } from "../security/network-guard.ts";
-import { scanForLeakedSecrets, scrubJsonValue, scrubSecrets } from "../security/redact.ts";
+import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import { AgentDatabase } from "./db.ts";
 import { type ExternalDbSyncInput, type ExternalDbSyncResult, syncSnapshotToExternalDb } from "./external-db.ts";
 

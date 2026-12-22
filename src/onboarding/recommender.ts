@@ -611,7 +611,6 @@ function extractScheduleFromNaturalPrompt(prompt: string): {
 
 export function recommendAgentArchitecture(rawGoal: string): StackRecommendationPlan {
   const goal = scrubSecrets(rawGoal.trim() || "Monitor daily operations and summarize urgent items in Slack");
-  const lower = goal.toLowerCase();
 
   // 1. Match native connectors
   const matchedConnectors: MatchedConnectorRecommendation[] = [];

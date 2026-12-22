@@ -19,11 +19,13 @@ function unquoteYaml(raw: string): string {
   return trimmed;
 }
 
-function parseFrontmatter(source: string): {
+interface ParsedFrontmatter {
   title: string;
   description: string;
   body: string;
-} {
+}
+
+function parseFrontmatter(source: string): ParsedFrontmatter {
   const normalized = source.replace(/\r\n/g, "\n");
   const match = normalized.match(/^---\n([\s\S]*?)\n---\n?/);
   if (!match) {

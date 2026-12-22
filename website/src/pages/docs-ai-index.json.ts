@@ -37,11 +37,18 @@ function unquoteYaml(raw: string): string {
   return trimmed;
 }
 
-function parseFrontmatter(source: string): {
+interface ParsedFrontmatter {
   title: string;
   description: string;
   body: string;
-} {
+}
+
+interface RawDocSection {
+  rawHeading: string;
+  lines: string[];
+}
+
+function parseFrontmatter(source: string): ParsedFrontmatter {
   const normalized = source.replace(/\r\n/g, "\n");
   const match = normalized.match(/^---\n([\s\S]*?)\n---\n?/);
   if (!match) {
@@ -395,8 +402,8 @@ function parseDocPage(filePath: string): DocsAiPageEntry {
   const allLines = normalizedBody.split("\n");
 
   const introLines: string[] = [];
-  const rawSections: Array<{ rawHeading: string; lines: string[] }> = [];
-  let currentSection: { rawHeading: string; lines: string[] } | null = null;
+  const rawSections: RawDocSection[] = [];
+  let currentSection: RawDocSection | null = null;
   let inFence = false;
   let fenceMarker = "";
 
