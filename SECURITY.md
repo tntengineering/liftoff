@@ -21,9 +21,13 @@ Report vulnerabilities privately through GitHub Security Advisories:
 
 Include a minimal reproduction, affected command or HTTP route, and expected vs. actual security boundary behavior. We acknowledge reports within 48 hours and coordinate a fix and advisory credit before public disclosure.
 
-## Verified Security Boundaries (12 Defense Layers)
+## What security reports cover
 
-You can audit any workspace statically with `liftoff security-audit`, verify SQL/SaaS/MCP connector blast radius with `liftoff db-guard check`, or run live active probes against `/mcp`, CSRF, SSRF, and SQLite hash chains with `liftoff verify-live`:
+`liftoff security-audit` checks a local workspace. `liftoff verify-live` uses a temporary server for its HTTP checks. A passing result from either command leaves VM controls and cloud permissions unverified.
+
+Run `liftoff evidence` on each host to see the last controls LiftOff observed. A separate, signed review can document cloud permissions, key custody, rotation and revocation. The [deployment evidence guide](docs/CONTROL_EVIDENCE.md) explains what each record proves and when it needs updating.
+
+## Runtime controls
 
 1. **Per-Batch Cryptographic Prompt-Injection Quarantine (`src/security/defense-layers.ts`):** Wraps untrusted external signals in nonce-keyed `<untrusted_signal_<nonce>>` XML envelopes, defangs delimiter breakouts, and flags override or exfiltration payloads.
 2. **Two-Tier OS Kernel Sandbox, Subprocess Secret Stripping & Universal Connector/DB Firewall (`src/security/os-sandbox.ts`, `src/cli-runner/executor.ts`, `src/security/connector-guard.ts`):** Defaults `AGENT_SANDBOX` to `read-only` (`--tools ""` / `-s read-only --ephemeral` / Gemini read-only tool allowlist), wraps Linux child CLIs in a zero-RAM `bubblewrap` (`bwrap`) mount/PID/`tmpfs` namespace (`AGENT_SANDBOX_DRIVER="auto"`, masking `/run` secrets, `~/.ssh`, `~/.aws`, `~/.config/gcloud`, and `.secrets.env` while unlinking ephemeral `/run/<slug>/agent.env` immediately after startup) with an opt-in CNCF **OpenShell** (`ai-openshell/openshell`) Landlock ABI v3 + `seccomp_unotify` + L7 egress proxy tier (`liftoff sandbox set openshell`, gated behind `>= 4 GB` RAM & Linux `>= 6.2` or remote `OPENSHELL_GATEWAY_URL`), strips LLM billing keys and control-plane/OAuth/telemetry credentials from child agent processes, enforces single-statement read-only SQL (`assertReadOnlySqlQuery` blocking DDL/DML, `FOR UPDATE` row locks, and `pg_sleep`/`SLEEP` DoS) with zero-`argv` `PGPASSWORD`/`MYSQL_PWD` credential isolation and server-side `statement_timeout` + `LIMIT 500` caps, blocks second-order `{{cursor}}` SQL injection, and wraps third-party `stdio` MCP servers (`liftoff db-guard wrap-mcp`) to block destructive `delete_*`/`drop_*`/`refund_*` calls and stage mutating or high-delta spend calls in `/actions` with `Idempotency-Key` replay locks.

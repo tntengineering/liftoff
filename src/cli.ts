@@ -198,6 +198,8 @@ import {
   formatSecurityAuditText,
   runSecurityAudit,
 } from "./security/audit.ts";
+import { controlDataDir } from "./security/control-evidence.ts";
+import { deploymentEvidence, formatDeploymentEvidence } from "./security/provider-review.ts";
 import {
   auditConnectorAndDbSafety,
   explainReadOnlySqlSafety,
@@ -368,7 +370,8 @@ Easy Onboarding & Day-2 Commands:
   quiet-hours [subcmd]  Quiet-hours alert buffer with critical bypass & morning brief (status | set <start-end> | off | flush)
   roi                   Factual weekly ROI, cache savings & signal-acceptance ledger (--days 7, --send, --json)
   models <subcommand>   Manage open-weight VM models (list | install <model> [--ssh user@ip | --gcp] [--dry-run])
-  security-audit        Run 13-point defense-in-depth security, PQC, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
+  security-audit        Check local workspace controls (--fix, --json)
+  evidence              Show this host's last control observations [--dir DATA_DIR] [--review FILE --review-key PUBLIC_KEY] [--json]
   pqc [subcommand]      Post-Quantum & CNSA 2.0 cryptography (status | keygen [--out <dir>] [--classical] | digest <file>)
   trust [subcommand]    3-Stage Trust Graduation Dial (status | set <shadow|approval|autopilot> | review <item-id> --verdict match|mismatch)
   outbox [subcommand]   External Client Outbox Quarantine (check --to <emails> --text "..." [--subject "..."] [--stage])
@@ -381,7 +384,7 @@ Easy Onboarding & Day-2 Commands:
                         Tier 1: zero-RAM bubblewrap (bwrap) mount/tmpfs confinement on $0 1 GB VMs; Tier 2: CNCF OpenShell (>= 4 GB RAM & Linux >= 6.2)
   vault <subcommand>    Zero-.env AES-256-GCM & OS Keychain vault (status | set <KEY> [VAL] | remove <KEY> | migrate --shred | rotate-key | sync -c <cloud>)
                         Works $0 across Cloudflare KMS, AWS SSM SecureString, GCP Secret Manager, Fly, systemd-creds, Docker & macOS/Linux Keychain.
-  verify-live           Post-deploy live verification self-probe across SQLite WAL, secret redaction, /mcp auth & SSRF (--send-test-card, --json)
+  verify-live           Run local self-checks with a temporary server (--send-test-card sends a real message, --json)
   lockdown / unlock     Engage or clear the 1-command Emergency Kill-Switch (freezes runs & outbound staged actions)
   skills <subcommand>   Security-scan & install SKILL.md bundles (add <owner/repo|url|path> | scan <src> | list | remove <slug>)
                         Compatible with npx skills add (--skill/-s <name>, --harness both|agents|claude, --strict, --sync-vm)
@@ -1524,9 +1527,7 @@ async function handleVaultCli(argv: string[]): Promise<void> {
     } else {
       console.log(
         `[ok] Encrypted ${saved.savedKeys.join(", ")} into ${saved.vaultPath} (unlocked via ${saved.keySource}; zero .env files).` +
-          (syncResult
-            ? ` Synced ${syncResult.syncedCount} secret(s) to ${syncResult.cloud} (${syncResult.mechanism}).`
-            : ""),
+          (syncResult ? ` Cloud sync for ${syncResult.cloud} reported ${syncResult.evidence}. Provider access remains unverified.` : ""),
       );
     }
     return;
@@ -1538,7 +1539,7 @@ async function handleVaultCli(argv: string[]): Promise<void> {
       throw new Error("Usage: liftoff vault remove <KEY>");
     }
     const res = removeVaultSecret(repoDir, key);
-    console.log(JSON.stringify(res, null, 2));
+    console.log(JSON.stringify({ ...res, scope: "local-vault", providerRevocation: "unverified" }, null, 2));
     if (!res.removed) {
       process.exitCode = 1;
     }
@@ -1561,7 +1562,7 @@ async function handleVaultCli(argv: string[]): Promise<void> {
 
   if (sub === "rotate-key" || sub === "rotate") {
     const res = rotateVaultKey(repoDir);
-    console.log(JSON.stringify(res, null, 2));
+    console.log(JSON.stringify({ ...res, scope: "local-vault", providerRotation: "unverified" }, null, 2));
     return;
   }
 
@@ -3627,6 +3628,8 @@ async function main(): Promise<void> {
       webhook: { type: "string" },
       out: { type: "string" },
       dir: { type: "string" },
+      review: { type: "string" },
+      "review-key": { type: "string" },
       id: { type: "string" },
       title: { type: "string" },
       category: { type: "string" },
@@ -4536,6 +4539,15 @@ async function main(): Promise<void> {
         break;
       }
       throw new Error("Usage: liftoff models <list|install> [model:tag] [--ssh user@ip | --gcp] [--dry-run]");
+    }
+    case "evidence": {
+      const repoDir = path.resolve(process.env.AGENT_REPO_DIR || process.cwd());
+      const file = path.join(repoDir, "agent.config.env");
+      const settings = !values.dir && fs.existsSync(file) ? parseEnvFileContent(fs.readFileSync(file, "utf8")) : {};
+      const dataDir = values.dir ? path.resolve(values.dir) : controlDataDir(repoDir, settings.AGENT_DATA_DIR);
+      const report = deploymentEvidence(dataDir, values.review, values["review-key"]);
+      console.log(values.json ? JSON.stringify(report, null, 2) : formatDeploymentEvidence(report));
+      break;
     }
     case "security-audit":
     case "security": {

@@ -54,15 +54,9 @@ USER_GITHUB_REPO="${GITHUB_REPO:-}"
 set -a && source "${CONFIG_FILE}" && set +a
 
 AGENT_SLUG="${AGENT_SLUG:-my-agent}"
-PROJECT_ID="${GCP_PROJECT_ID:?GCP_PROJECT_ID must be set in ${CONFIG_FILE}}"
-if [[ "${PROJECT_ID}" == "your-gcp-project-id" ]]; then
-  DETECTED_GCLOUD_PROJ="$(gcloud config get-value project 2>/dev/null || true)"
-  if [[ -n "${DETECTED_GCLOUD_PROJ}" && "${DETECTED_GCLOUD_PROJ}" != "(unset)" ]]; then
-    echo "ERROR: GCP_PROJECT_ID in ${CONFIG_FILE} is still set to placeholder 'your-gcp-project-id'." >&2
-    echo "Active gcloud project detected: '${DETECTED_GCLOUD_PROJ}'. Run: npx @tntgrowth/liftoff deploy -c gcp --project ${DETECTED_GCLOUD_PROJ}" >&2
-  else
-    echo "ERROR: GCP_PROJECT_ID in ${CONFIG_FILE} is still set to placeholder 'your-gcp-project-id'. Pass --project <your-gcp-project-id> to 'liftoff deploy -c gcp'." >&2
-  fi
+PROJECT_ID="${GCP_PROJECT_ID:-}"
+if [[ -z "${PROJECT_ID}" || "${PROJECT_ID}" == "your-gcp-project-id" ]]; then
+  echo "Set GCP_PROJECT_ID in ${CONFIG_FILE} before deploying to Google Cloud." >&2
   exit 1
 fi
 REGION="${GCP_REGION:-us-east1}"

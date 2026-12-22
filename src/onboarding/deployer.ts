@@ -15,7 +15,7 @@ import {
   MissingPrerequisiteGuidedError,
   type SetupTargetId,
 } from "./auto-setup.ts";
-import { connectCloudSubscriptionCrossPlatform } from "./cloud-ops.ts";
+import { configuredGcpProject, connectCloudSubscriptionCrossPlatform } from "./cloud-ops.ts";
 import { registerAgentDirectory } from "./fleet.ts";
 import { resolveOpenModelSpec, upsertAgentOpenModelConfig } from "./open-models.ts";
 import { scaffoldAgentProject } from "./scaffolder.ts";
@@ -471,7 +471,7 @@ export function configureStandaloneAgentSettings(
       : opts.noUi === true || headlessStandaloneDefault
         ? false
         : (existing.UI_ENABLED ?? "true").trim().toLowerCase() !== "false";
-  const cleanProject = opts.project?.trim() || undefined;
+  const cleanProject = configuredGcpProject(opts.project) || undefined;
   const strictFree = Boolean(opts.strictFree);
 
   if (!opts.dryRun) {
@@ -821,8 +821,11 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       freeDefaults.AGENT_VM_TOOLPACKS = configuredAgent.toolpacks.join(",");
     }
   }
+  const requestedProject = configuredGcpProject(opts.project);
   if (cloud === "gcp") {
-    if (opts.project?.trim()) freeDefaults.GCP_PROJECT_ID = opts.project.trim();
+    if (requestedProject) {
+      freeDefaults.GCP_PROJECT_ID = requestedProject;
+    }
     if (!existing.GCP_REGION && !opts.region) freeDefaults.GCP_REGION = "us-east1";
     if (!existing.GCE_MACHINE_TYPE && !effectiveMachine) freeDefaults.GCE_MACHINE_TYPE = "e2-micro";
     if (!existing.GCE_DISK_SIZE_GB) freeDefaults.GCE_DISK_SIZE_GB = "20";
@@ -870,15 +873,19 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   });
 
   const openModelId = effectiveOpenModelSpec?.id;
-  const configuredProject = (opts.project ?? existing.GCP_PROJECT_ID ?? "").trim();
-  const hasPlaceholderProject =
-    cloud === "gcp" && (!configuredProject || configuredProject === "your-gcp-project-id");
-  const detectedGcpProject =
-    hasPlaceholderProject && !opts.dryRun ? detectActiveGcloudProject() : undefined;
+  const configuredProject = configuredGcpProject(opts.project ?? existing.GCP_PROJECT_ID);
+  if (cloud === "gcp" && !configuredProject && !opts.dryRun) {
+    const detected = detectActiveGcloudProject();
+    const hint = detected
+      ? `To use the active project, run liftoff deploy -c gcp --project ${detected}.`
+      : "Pass your Google Cloud project ID with --project.";
+    throw new Error(`Choose a Google Cloud project before deploying. ${hint}`);
+  }
 
   const handoffDraft = buildVmHandoffSummary({
     repoDir,
     cloudOverride: cloud,
+    projectIdOverride: configuredProject,
     tierSummaryOverride: failsafe.tierSummary,
     estimatedMonthlyUsdOverride: failsafe.estimatedMonthlyUsd,
     harnessOverride: configuredAgent?.cli,
@@ -887,9 +894,6 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     toolpacksOverride: configuredAgent?.toolpacks,
     skipLiveCloudLookup: Boolean(opts.dryRun),
   });
-  if (opts.project?.trim() && cloud === "gcp") {
-    handoffDraft.projectId = opts.project.trim();
-  }
 
   const effectiveSubCli = configuredAgent?.cli ?? existing.AGENT_CLI ?? "claude";
   const shouldChainSubAuth = Boolean(opts.connectSubscription && !openModelId);
@@ -905,7 +909,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       cliConfigured: configuredAgent?.cli,
       openModelInstalled: openModelId,
       toolpacksConfigured: configuredAgent?.toolpacks,
-      ...(opts.project?.trim() ? { projectConfigured: opts.project.trim() } : {}),
+      ...(requestedProject ? { projectConfigured: requestedProject } : {}),
       scheduleConfigured: configuredAgent?.schedule,
       noSources: configuredAgent?.noSources,
       noAlerts: Boolean(opts.noAlerts || opts.alerts?.trim().toLowerCase() === "none"),
@@ -913,16 +917,6 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       failsafe,
       handoff: handoffDraft,
     };
-  }
-
-  if (hasPlaceholderProject) {
-    const hintProj = detectedGcpProject ?? "<your-gcp-project-id>";
-    const detectedNote = detectedGcpProject
-      ? ` Active gcloud project detected: "${detectedGcpProject}".`
-      : "";
-    throw new Error(
-      `GCP_PROJECT_ID in agent.config.env is still set to the placeholder.${detectedNote} Confirm and deploy with: liftoff deploy -c gcp --project ${hintProj}`,
-    );
   }
 
   if (cloud !== "ssh") {

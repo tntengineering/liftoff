@@ -262,9 +262,12 @@ describe("Two-Tier OS Kernel Sandbox (liftoff sandbox: bwrap + CNCF OpenShell)",
       assert.equal(loaded.name, "Unlinked Runner");
       assert.equal(fs.existsSync(ephemeralEnvPath), false);
 
-      // Security audit runs 13 checks and passes cleanly in default auto mode
       const audit = runSecurityAudit({ repoDir: tmpRepo });
       assert.equal(audit.totalChecks, 13);
+      assert.equal(audit.configurationSource, "agent.config.env");
+      assert.equal(audit.skippedCount, 2);
+      assert.deepEqual(audit.checks.filter(item => item.status === "skipped").map(item => item.id),
+        ["sqlite_secret_scan", "tamper_evident_audit_chain"]);
       const confinementCheck = audit.checks.find((c) => c.id === "command_and_path_confinement");
       assert.equal(confinementCheck?.status, "pass");
       assert.ok(confinementCheck?.detail.includes("OS sandbox driver:"));

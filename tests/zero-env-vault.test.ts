@@ -9,8 +9,10 @@ import { buildSubscriptionSafeEnv } from "../src/cli-runner/executor.ts";
 import { loadConfig } from "../src/config.ts";
 import { assertWorkspacePathConfined } from "../src/security/defense-layers.ts";
 import { clearRegisteredSecretsForTests, scrubSecrets } from "../src/security/redact.ts";
+import { controlEvidence, withRunnerEvidence } from "../src/security/control-evidence.ts";
 import { storeCloudRuntimeSecret } from "../src/onboarding/cloud-ops.ts";
 import {
+  type CloudSecretSyncPlan,
   type CloudSyncExecRunner,
   detectConfiguredCloudVaultTarget,
   getVaultSecret,
@@ -64,7 +66,9 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
       }
 
       // Unlock and verify decrypted values + automatic redaction registration
-      const unlocked = loadUnlockedVaultSecrets(repoDir, { keyDir, preferKeychain: false });
+      const unlocked = withRunnerEvidence(path.join(repoDir, ".agent-data"), () =>
+        loadUnlockedVaultSecrets(repoDir, { keyDir, preferKeychain: false }),
+      );
       assert.equal(unlocked.SLACK_READ_TOKEN, "xoxb-vault-secret-token-99887766");
       assert.equal(
         getVaultSecret(repoDir, "HUBSPOT_ACCESS_TOKEN", { keyDir, preferKeychain: false }),
@@ -103,6 +107,13 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
       });
       assert.equal(removed.removed, true);
       assert.equal(removed.remainingKeys, 2);
+      const receipts = controlEvidence(path.join(repoDir, ".agent-data"));
+      const sources = new Map(receipts.observations.map(row => [row.control, row.value]));
+      assert.equal(sources.get("vaultUnlock"), "outside-repo-keyfile");
+      assert.equal(sources.get("vaultWrite"), "outside-repo-keyfile");
+      assert.equal(sources.get("vaultKeyRotation"), rotated.keySource);
+      assert.equal(sources.get("vaultRemoval"), rotated.keySource);
+      assert.ok(!JSON.stringify(receipts).includes("HUBSPOT_ACCESS_TOKEN"));
 
       // Tampering with AAD keyNames must fail GCM authentication (fail closed)
       const parsedEnv = JSON.parse(fs.readFileSync(vaultPath, "utf8")) as { keyNames: string[] };
@@ -181,6 +192,9 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
           dryRun: true,
         });
         assert.equal(plan.cloud, cloud);
+        assert.equal(plan.evidence, "preview");
+        assert.equal(plan.providerVerified, false);
+        assert.equal(plan.syncedCount, 0);
         assert.equal(plan.freeForever, true);
         assert.equal(plan.keyNames.length, 3);
         assert.ok(plan.commandsPreview.length >= 1);
@@ -221,7 +235,15 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
     }
   });
 
-  it("executes live secret sync across all 12 clouds over stdin with zero argv exposure and cloud-agnostic storeCloudRuntimeSecret", () => {
+  it("simulates cloud sync commands with an injected runner and writes Docker files locally", () => {
+    function assertSimulated(plan: CloudSecretSyncPlan) {
+      assert.equal(plan.evidence, "simulation");
+      assert.equal(plan.providerVerified, false);
+      assert.equal(plan.executed, false);
+      assert.equal(plan.syncedCount, 0);
+      assert.equal(plan.simulatedCount, plan.keyNames.length);
+    }
+
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-any-cloud-secrets-"));
     const repoDir = path.join(tmpRoot, "repo");
     const keyDir = path.join(tmpRoot, "keys");
@@ -274,8 +296,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         preferKeychain: false,
         execRunner: mockExec,
       });
-      assert.equal(cfSync.executed, true);
-      assert.equal(cfSync.syncedCount, 2);
+      assertSimulated(cfSync);
       assert.ok(recordedCalls.some((c) => c.cmd === "npx" && c.input.includes(secretA)));
 
       // 2. AWS SSM Parameter Store Standard SecureString over --cli-input-json stdin
@@ -285,8 +306,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         awsRegion: "us-east-1",
         execRunner: mockExec,
       });
-      assert.equal(awsSync.executed, true);
-      assert.equal(awsSync.syncedCount, 2);
+      assertSimulated(awsSync);
       assert.ok(
         recordedCalls.some(
           (c) =>
@@ -303,8 +323,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         gcpProjectId: "acme-cloud-123",
         execRunner: mockExec,
       });
-      assert.equal(gcpSync.executed, true);
-      assert.equal(gcpSync.syncedCount, 2);
+      assertSimulated(gcpSync);
       assert.match(
         fs.readFileSync(path.join(repoDir, "agent.config.env"), "utf8"),
         /GCP_RUNTIME_SECRETS=".*SLACK_READ_TOKEN:omni-agent-slack-read-token/,
@@ -317,7 +336,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         sshTarget: "azureuser@203.0.113.20",
         execRunner: mockExec,
       });
-      assert.equal(azSshSync.executed, true);
+      assertSimulated(azSshSync);
       assert.equal(azSshSync.freeForever, true);
 
       // 4b. Microsoft Azure Key Vault over stdin (--vault-name mode)
@@ -327,8 +346,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         vaultName: "omni-kv",
         execRunner: mockExec,
       });
-      assert.equal(azKvSync.executed, true);
-      assert.equal(azKvSync.syncedCount, 2);
+      assertSimulated(azKvSync);
       assert.match(
         fs.readFileSync(path.join(repoDir, "agent.config.env"), "utf8"),
         /AZURE_RUNTIME_SECRETS=".*SLACK_READ_TOKEN:omni-agent-slack-read-token/,
@@ -341,7 +359,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         sshTarget: "root@203.0.113.30",
         execRunner: mockExec,
       });
-      assert.equal(doSshSync.executed, true);
+      assertSimulated(doSshSync);
 
       // 5b. DigitalOcean App Platform KMS SECRET spec update over stdin
       const doAppSync = syncVaultToCloudProvider(repoDir, "digitalocean", {
@@ -350,7 +368,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         doAppId: "app-do-9988",
         execRunner: mockExec,
       });
-      assert.equal(doAppSync.executed, true);
+      assertSimulated(doAppSync);
       assert.ok(
         recordedCalls.some(
           (c) =>
@@ -369,8 +387,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
           sshTarget: "ubuntu@203.0.113.44",
           execRunner: mockExec,
         });
-        assert.equal(res.executed, true);
-        assert.equal(res.syncedCount, 2);
+        assertSimulated(res);
       }
 
       // 9. Fly.io Encrypted App Secrets over stdin
@@ -380,8 +397,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         flyApp: "omni-fly-app",
         execRunner: mockExec,
       });
-      assert.equal(flySync.executed, true);
-      assert.equal(flySync.syncedCount, 2);
+      assertSimulated(flySync);
 
       // 10. Docker Compose /run/secrets file mount + docker-compose.secrets.yml
       const dockerSync = syncVaultToCloudProvider(repoDir, "docker", {
@@ -389,6 +405,9 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         preferKeychain: false,
         execRunner: mockExec,
       });
+      assert.equal(dockerSync.evidence, "local-files");
+      assert.equal(dockerSync.providerVerified, false);
+      assert.equal(dockerSync.syncedCount, 0);
       assert.equal(dockerSync.executed, true);
       const composeSecrets = fs.readFileSync(path.join(repoDir, "docker-compose.secrets.yml"), "utf8");
       assert.ok(composeSecrets.includes("liftoff_vault_key"));
@@ -403,8 +422,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         renderServiceId: "srv-render123",
         execRunner: mockExec,
       });
-      assert.equal(renderSync.executed, true);
-      assert.equal(renderSync.syncedCount, 2);
+      assertSimulated(renderSync);
 
       // 12. Railway GraphQL v2 over curl -K - stdin
       const railwaySync = syncVaultToCloudProvider(repoDir, "railway", {
@@ -415,8 +433,7 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         railwayEnvironmentId: "env-rw-prod",
         execRunner: mockExec,
       });
-      assert.equal(railwaySync.executed, true);
-      assert.equal(railwaySync.syncedCount, 2);
+      assertSimulated(railwaySync);
 
       // Verify zero secrets ever leaked into any process argv across all 12 clouds!
       assertZeroSecretsInArgv();
@@ -435,7 +452,11 @@ describe("Zero-.env Cloud-Agnostic Encrypted Vault (src/security/vault.ts)", () 
         preferKeychain: false,
         execRunner: mockExec,
       });
-      assert.match(msg, /synced 1 secret\(s\) to cloudflare/i);
+      assert.ok(msg.includes("Simulated a sync to cloudflare"));
+      const evidence = controlEvidence(path.join(nonGcpRepo, ".agent-data"));
+      assert.equal(evidence.observations.find(row => row.control === "simulatedSync")?.value, "cloudflare");
+      assert.equal(evidence.observations.find(row => row.control === "simulatedSync")?.source, "simulation");
+      assert.equal(evidence.observations.find(row => row.control === "syncCommand")?.status, "unobserved");
       assert.equal(
         getVaultSecret(nonGcpRepo, "LINEAR_API_KEY", { keyDir, preferKeychain: false }),
         "lin_api_cf_secret_776655",

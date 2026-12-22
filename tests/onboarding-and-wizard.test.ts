@@ -215,6 +215,7 @@ describe("Browser Setup Wizard security boundary & settings persistence", () => 
         assert.equal(pageResp.status, 200);
         const html = await pageResp.text();
         assert.ok(html.includes("What should LiftOff check?"));
+        assert.ok(!html.includes("your-gcp-project-id"));
         assert.ok(html.includes('<details id="advanced-setup">'));
         assert.ok(html.includes("liftoff deploy -c gcp --dry-run"));
         assert.ok(!html.includes("--allow-paid"));
@@ -253,6 +254,8 @@ describe("Browser Setup Wizard security boundary & settings persistence", () => 
           "Mon..Fri *-*-* 09:15:00 America/New_York",
         );
         assert.equal(writtenEnv.GCP_PROJECT_ID, "demo-gcp-123");
+        const saved = await (await fetch(`${baseUrl}/setup`)).text();
+        assert.ok(saved.includes('value="demo-gcp-123"'));
       } finally {
         await setupUi.close();
       }
@@ -294,6 +297,9 @@ describe("Zero-GitHub offline skill installer and project scaffolder", () => {
       const scRes = scaffoldAgentProject(apiProject);
       assert.ok(scRes.filesCopied > 20);
       assert.ok(fs.existsSync(path.join(apiProject, "ONBOARDING.md")));
+      const defaults = parseEnvFileContent(fs.readFileSync(path.join(apiProject, "agent.config.env"), "utf8"));
+      assert.equal(defaults.GCP_PROJECT_ID, "");
+      assert.equal(defaults.DEPLOY_TARGET, undefined);
     } finally {
       fs.rmSync(tmpHome, { recursive: true, force: true });
     }

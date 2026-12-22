@@ -13,8 +13,10 @@ import {
   type SubscriptionCliExecutor,
 } from "../cli-runner/index.ts";
 import type { AgentConfig } from "../config.ts";
+import { observeRunnerControl, withRunnerEvidence } from "../security/control-evidence.ts";
 import {
   assertNotInEmergencyLockdown,
+  parseAllowedEgressHosts,
   quarantineUntrustedSignal,
 } from "../security/defense-layers.ts";
 import { scanForLeakedSecrets } from "../security/redact.ts";
@@ -165,9 +167,13 @@ export async function runAgentPipeline(opts: {
   const { config, dryRun = false, force = false } = opts;
   assertNotInEmergencyLockdown("autonomous pipeline run");
   if (opts.acquireProcessLock !== false) {
-    const locked = await withSingleWriterLock(config.dataDir, () =>
-      runAgentPipeline({ ...opts, acquireProcessLock: false }),
-    );
+    const locked = await withSingleWriterLock(config.dataDir, () => {
+      function execute() {
+        return runAgentPipeline({ ...opts, acquireProcessLock: false });
+      }
+      return dryRun || opts.executor || config.cli === "mock"
+        ? execute() : withRunnerEvidence(config.dataDir, execute);
+    });
     if (!locked.executed || !locked.result) {
       const holderPid = locked.holder?.pid ?? "unknown";
       throw new Error(
@@ -245,6 +251,8 @@ export async function runAgentPipeline(opts: {
     await updateStage("running", "Syncing state database and operator annotations");
     const syncInfo = await syncDatabaseFromStorage(dbPath, storage);
     shadowRun = await shouldHoldOutbound({ repoDir: config.repoDir, dbPath, storage, trustMode: config.trustMode });
+    const restricted = parseAllowedEgressHosts(process.env.AGENT_ALLOWED_EGRESS_HOSTS).length > 0;
+    observeRunnerControl("runnerEgress", restricted ? "host-list" : "no-host-list");
 
     if (loadArtifactAutoSyncConfig(config.repoDir)?.enabled) {
       try {

@@ -61,6 +61,9 @@ describe("Unified liftoff deploy -c <cloud>, Free-Tier Billing Failsafe, Open-We
         dryRun: true,
       });
       assert.equal(gcp.status, "dry_run");
+      assert.equal(gcp.handoff.projectId, undefined);
+      assert.equal(gcp.handoff.zeroPortAccessCommand, "");
+      assert.ok(!gcp.handoff.formattedCard.includes("<GCP_PROJECT"));
       assert.equal(gcp.failsafe.estimatedMonthlyUsd, 3.65);
       assert.match(gcp.failsafe.reasons.join(" "), /IPv4/);
       assert.equal(gcp.command, "./deploy/provision-gcp.sh");
@@ -300,6 +303,9 @@ describe("Unified liftoff deploy -c <cloud>, Free-Tier Billing Failsafe, Open-We
       // Run 13-point security-audit with --fix (tightens .env from 0644 -> 0600)
       const auditClean = runSecurityAudit({ repoDir: tmpRepo, fixPermissions: true });
       assert.equal(auditClean.overallStatus, "pass");
+      assert.equal(auditClean.scope, "workspace");
+      assert.equal(auditClean.deploymentVerified, false);
+      assert.equal(auditClean.skippedCount, 0);
       assert.equal(auditClean.passedCount, 13);
       if (process.platform !== "win32") {
         assert.equal(fs.statSync(envPath).mode & 0o077, 0);

@@ -14,16 +14,20 @@ import { inspectVaultStatus } from "./vault.ts";
 export interface SecurityCheckItem {
   id: string;
   title: string;
-  status: "pass" | "warn" | "fail";
+  status: "pass" | "warn" | "fail" | "skipped";
   detail: string;
   remediation?: string;
 }
 
 export interface SecurityAuditReport {
+  scope: "workspace";
+  configurationSource: "agent.config.env" | "agent.config.env.example" | "defaults";
+  deploymentVerified: false;
   checkedAt: string;
   repoDir: string;
   overallStatus: "pass" | "warn" | "fail";
   passedCount: number;
+  skippedCount: number;
   totalChecks: number;
   auditChain?: {
     valid: boolean;
@@ -41,11 +45,10 @@ export function runSecurityAudit(opts: {
   const repoDir = path.resolve(opts.repoDir);
   const cfgFile = path.join(repoDir, "agent.config.env");
   const exFile = path.join(repoDir, "agent.config.env.example");
-  const envMap = fs.existsSync(cfgFile)
-    ? parseEnvFileContent(fs.readFileSync(cfgFile, "utf8"))
-    : fs.existsSync(exFile)
-      ? parseEnvFileContent(fs.readFileSync(exFile, "utf8"))
-      : {};
+  const configurationSource = fs.existsSync(cfgFile)
+    ? "agent.config.env" : fs.existsSync(exFile) ? "agent.config.env.example" : "defaults";
+  const envMap = configurationSource === "defaults" ? {} :
+    parseEnvFileContent(fs.readFileSync(path.join(repoDir, configurationSource), "utf8"));
 
   const checks: SecurityCheckItem[] = [];
 
@@ -81,13 +84,13 @@ export function runSecurityAudit(opts: {
           id: "prompt_injection_sandbox",
           title: "Prompt-injection workspace sandbox",
           status: "pass",
-          detail: "AGENT_SANDBOX=read-only isolates untrusted inbound signal packets.",
+          detail: "The workspace requests read-only access. The runtime driver is reported separately.",
         }
       : {
           id: "prompt_injection_sandbox",
           title: "Prompt-injection workspace sandbox",
           status: "warn",
-          detail: `AGENT_SANDBOX="${sandbox}" grants workspace write access during runs.`,
+          detail: "The workspace setting differs from the read-only default. Review the requested access.",
           remediation:
             'Keep AGENT_SANDBOX="read-only" unless autonomous code/file edits are required.',
         },
@@ -132,7 +135,7 @@ export function runSecurityAudit(opts: {
           title: "Encrypted vault & local secret file hygiene",
           status: "pass",
           detail: vaultStatus.encryptedVaultExists
-            ? `AES-256-GCM vault active (${vaultStatus.keyCount} key(s), unlocked via ${vaultStatus.keySource}); cloud runs use systemd-creds, Cloudflare KMS, AWS SSM SecureString, or RAM tmpfs.`
+            ? `Local vault present (${vaultStatus.keyCount} keys, key source ${vaultStatus.keySource}). Cloud key custody is unverified.`
             : "Secret files excluded from git; run 'liftoff vault set <KEY>' or 'liftoff vault migrate --shred' for zero-.env AES-256-GCM storage.",
         },
   );
@@ -231,14 +234,14 @@ export function runSecurityAudit(opts: {
     checks.push({
       id: "sqlite_secret_scan",
       title: "Outbound SQLite secret publication gate",
-      status: "pass",
-      detail: "No local agent.db yet; publication gate enforces scanForSecrets() on every upload.",
+      status: "skipped",
+      detail: "No local agent.db was available to check.",
     });
     checks.push({
       id: "tamper_evident_audit_chain",
       title: "SHA-256 hash-chained security_audit_log",
-      status: "pass",
-      detail: "Ready (genesis SHA-256 chain initializes automatically on first database write).",
+      status: "skipped",
+      detail: "No local agent.db was available to verify the audit chain.",
     });
   }
 
@@ -251,14 +254,14 @@ export function runSecurityAudit(opts: {
           id: "open_model_loopback_binding",
           title: "Open-weight model network binding",
           status: "fail",
-          detail: `OLLAMA_HOST="${ollamaHost}" exposes unauthenticated model inference on all network interfaces.`,
+          detail: "The configured model address specifies all interfaces. Actual network exposure is unverified.",
           remediation: 'Bind Ollama strictly to loopback: OLLAMA_HOST="http://127.0.0.1:11434".',
         }
       : {
           id: "open_model_loopback_binding",
           title: "Open-weight model network binding",
           status: "pass",
-          detail: `Open-weight inference bound to ${ollamaHost} (0 public inference ports).`,
+          detail: "The configured model address has no wildcard binding. Actual network exposure is unverified.",
         },
   );
 
@@ -281,8 +284,8 @@ export function runSecurityAudit(opts: {
     status: "pass",
     detail:
       egressAllowlist.length > 0
-        ? `Strict outbound host allowlist active (${egressAllowlist.join(", ")}).`
-        : "Public HTTPS egress permitted with SSRF metadata & daemon firewall (optional AGENT_ALLOWED_EGRESS_HOSTS available).",
+        ? `The local outbound host list has ${egressAllowlist.length} entries. Enforcement on the VM is unverified.`
+        : "No outbound host list is configured here. The VM network policy is unverified.",
   });
 
   // 11. Destructive command, workspace path & OS kernel sandbox confinement
@@ -301,19 +304,19 @@ export function runSecurityAudit(opts: {
           id: "command_and_path_confinement",
           title: "Destructive command, workspace path & OS sandbox confinement",
           status: "pass",
-          detail: `OS sandbox driver: ${sbCap.resolvedDriver} (configured: ${sbCap.configuredDriver}); inspectCommandSafety() and assertWorkspacePathConfined() block rm -rf /, curl|sh, symlink escapes, .git/hooks, and control-plane edits.`,
+          detail: `OS sandbox driver: ${sbCap.resolvedDriver} (configured: ${sbCap.configuredDriver}). This is a local preflight result. A VM launch requires separate evidence.`,
         },
   );
 
-  // 12. HTTP anti-clickjacking headers, brute-force rate limiter & emergency kill-switch
+  // 12. Local lockdown setting
   const lockdownActive = isEmergencyLockdownActive(envMap);
   checks.push({
     id: "http_headers_and_kill_switch",
-    title: "Anti-clickjacking CSP, auth rate limiter & emergency kill-switch",
+    title: "Local lockdown setting",
     status: "pass",
     detail: lockdownActive
-      ? "Emergency Lockdown (AGENT_LOCKDOWN=true) is currently ENGAGED; runs and staged actions are frozen."
-      : "X-Frame-Options: DENY, CSP frame-ancestors 'none', 429 auth rate limiter, and 'liftoff lockdown' kill-switch armed.",
+      ? "Emergency lockdown is enabled here."
+      : "Emergency lockdown is disabled here.",
   });
 
   // 13. Post-quantum & CNSA 2.0 cryptographic readiness
@@ -334,9 +337,13 @@ export function runSecurityAudit(opts: {
 
   return {
     checkedAt: new Date().toISOString(),
+    scope: "workspace",
+    configurationSource,
+    deploymentVerified: false,
     repoDir,
     overallStatus,
     passedCount: checks.filter((c) => c.status === "pass").length,
+    skippedCount: checks.filter((c) => c.status === "skipped").length,
     totalChecks: checks.length,
     auditChain,
     checks,
@@ -345,12 +352,14 @@ export function runSecurityAudit(opts: {
 
 export function formatSecurityAuditText(report: SecurityAuditReport): string {
   const lines = [
-    `LiftOff Security & Secret Isolation Audit (${report.passedCount}/${report.totalChecks} passed, status: ${report.overallStatus.toUpperCase()})`,
+    `LiftOff workspace checks (${report.passedCount}/${report.totalChecks} passed, ${report.skippedCount} skipped, ${report.overallStatus.toUpperCase()})`,
     `Workspace: ${report.repoDir}`,
+    `These local checks used ${report.configurationSource}.`,
+    "Deployment controls remain unverified. Run liftoff evidence on each VM for its last observations.",
     "",
   ];
   for (const c of report.checks) {
-    const tag = c.status === "pass" ? "[PASS]" : c.status === "warn" ? "[WARN]" : "[FAIL]";
+    const tag = "[" + c.status.toUpperCase() + "]";
     lines.push(`${tag} ${c.title}`);
     lines.push(`       ${c.detail}`);
     if (c.remediation) {

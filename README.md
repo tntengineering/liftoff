@@ -621,11 +621,12 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | `liftoff skills <add\|scan\|list\|remove>` | `npx skills add`-compatible installer (`liftoff skills add <owner/repo> [--skill <name>] [--sync-vm]`) with a built-in **Skill Security Scanner** blocking prompt injection, Trojan Unicode, secret exfiltration, cloud metadata SSRF, and remote shell pipes before writing to `agent/workspace/`. |
 | `liftoff db-guard <subcmd>` | Universal Connector & Database Safety Firewall (`check`, `sql-role --engine postgres\|mysql\|snowflake\|bigquery\|clickhouse`, `explain`, `wrap-mcp`, `inspect-call`, `policy`, `reset-breaker`; aliased as `liftoff guard`). |
 | `liftoff pqc <status\|keygen\|digest>` | Probes OpenSSL **NIST FIPS 203 (`ML-KEM-768`)** & **FIPS 204 (`ML-DSA-65`)** hybrid post-quantum suites, computes CNSA 2.0 `SHA-256 + SHA-384 + SHA3-256` dual digests, and generates `0600` hybrid keypairs. |
-| `liftoff trust <status\|set\|review>` | Manages the **3-Stage Trust Graduation Dial** (`shadow -> approval -> autopilot`) and human `match`/`mismatch` comparison reviews. |
+| `liftoff trust <status\|set\|review>` | Approval mode holds actions for review and can still send internal digests. For a silent evaluation, run `liftoff trust set shadow` before the first run. |
 | `liftoff outbox check` | Tests outbound Gmail/Outlook/Slack Connect/Teams/CRM payloads against `ORG_INTERNAL_DOMAINS` and `OUTBOX_CONFIDENTIAL_TERMS` (`EXTERNAL CLIENT` / `CONFIDENTIAL TERM` quarantine). |
 | `liftoff share-link <list\|create\|revoke>` | Issues and revokes SHA-256 hashed, time-bounded read-only client briefing links (`GET /share/<token>`) stripped of internal notes and other clients' rows. |
-| `liftoff security-audit` | Runs 13-point security, Post-Quantum readiness, SSRF firewall, secret hygiene (`--fix`), outbound SQLite + Team Brain scan, and SHA-256 `security_audit_log` verification. |
-| `liftoff verify-live` | Runs an active post-deploy self-probe testing SQLite WAL, secret scrubbing, fail-closed `/mcp` (`401`), spoofed proxy headers (`401`), CSRF (`403`), and DNS-rebinding SSRF blocks (`--send-test-card`, `--json`). |
+| `liftoff security-audit` | Checks the local workspace and identifies the settings file used. Missing database checks appear as skipped. |
+| `liftoff verify-live` | Runs local self-checks using a temporary server. The optional `--send-test-card` flag sends a real message. |
+| `liftoff evidence` | Shows the latest runtime observations on this host. See [deployment evidence](docs/CONTROL_EVIDENCE.md) for independent reviews of cloud access and credential history. |
 | `liftoff daemon` | Runs the optional HTTP UI + `watch-trigger` + in-process `AGENT_SCHEDULE` scheduler in a single container for Docker Compose, Fly.io, Railway, Render, and Coolify. |
 | `liftoff install-mcp` | Registers LiftOff's stdio MCP server in Claude Desktop, Claude Code, Codex, and Gemini CLI. |
 | `liftoff import <dir>` | Imports an existing local agent folder into `agent/workspace/` (skipping `.env` and keys). |

@@ -6,6 +6,7 @@
 
 import dns from "node:dns";
 import net from "node:net";
+import { observeRunnerControl } from "./control-evidence.ts";
 import {
   isHostAllowedByEgressPolicy,
   parseAllowedEgressHosts,
@@ -179,6 +180,9 @@ export function assertSafeExternalUrl(rawUrl: string, options?: SafeUrlOptions):
 
   const egressAllowlist =
     options?.allowedEgressHosts ?? parseAllowedEgressHosts(process.env.AGENT_ALLOWED_EGRESS_HOSTS);
+  observeRunnerControl("outboundCheck", egressAllowlist.length ? "host-list" : "no-host-list");
+  observeRunnerControl("privateNetworks", allowPrivate ? "allowed" : "restricted");
+  observeRunnerControl("loopback", blockAllLoopback ? "blocked" : allowPrivate ? "allowed" : "port-check");
   if (
     egressAllowlist.length > 0 &&
     !isHostAllowedByEgressPolicy(host, egressAllowlist) &&

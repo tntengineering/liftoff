@@ -911,7 +911,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_security_audit",
       description:
-        "Runs LiftOff's 8-point security & secret isolation audit: verifies API-key billing strip, read-only prompt-injection sandbox, secret file permissions & tmpfs isolation, SSRF 169.254.169.254 cloud metadata firewall, Free-Tier Billing Failsafe, outbound SQLite secret scan, SHA-256 hash-chained `security_audit_log` integrity, and loopback-only open-weight model binding.",
+        "Checks the local workspace settings, billing controls, file permissions, sandbox readiness and stored data. Results cover this workspace only. VM controls and cloud permissions require separate evidence.",
       inputSchema: {
         type: "object",
         additionalProperties: false,

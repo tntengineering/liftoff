@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
+import { configuredGcpProject } from "./cloud-ops.ts";
 import { estimateAgentInfraCost } from "./cost.ts";
 import {
   parseVmToolpacks,
@@ -48,12 +49,15 @@ export interface BuildVmHandoffOptions {
   openModelOverride?: string;
   toolpacksOverride?: readonly string[] | string;
   targetRepoOverride?: string;
+  projectIdOverride?: string;
   projectNumberOverride?: string;
   skipLiveCloudLookup?: boolean;
 }
 
 function tryLookupGcpProjectNumber(projectId: string): string | undefined {
-  if (!projectId || projectId === "your-gcp-project-id") return undefined;
+  if (!projectId) {
+    return undefined;
+  }
   try {
     const out = execCrossPlatformSync(
       "gcloud",
@@ -192,18 +196,29 @@ export function buildVmHandoffSummary(opts: BuildVmHandoffOptions): VmHandoffSum
   let defaultTierSummary = "";
 
   if (cloud === "gcp") {
-    projectId = (cfg.GCP_PROJECT_ID ?? "").trim() || "<GCP_PROJECT_ID>";
+    projectId = configuredGcpProject(opts.projectIdOverride ?? cfg.GCP_PROJECT_ID);
     region = (cfg.GCP_REGION ?? "us-east1").trim() || "us-east1";
     zone = (cfg.GCP_ZONE ?? `${region}-b`).trim() || `${region}-b`;
     const machine = (cfg.GCE_MACHINE_TYPE ?? "e2-micro").trim() || "e2-micro";
     defaultTierSummary = `Google Cloud ${machine} in ${zone}`;
-    projectNumber =
-      opts.projectNumberOverride?.trim() ||
-      cfg.GCP_PROJECT_NUMBER?.trim() ||
-      (!opts.skipLiveCloudLookup && projectId !== "<GCP_PROJECT_ID>"
-        ? tryLookupGcpProjectNumber(projectId)
-        : undefined) ||
-      "<GCP_PROJECT_NUMBER>";
+    if (!projectId) {
+      const message = opts.cloudOverride || cfg.DEPLOY_TARGET === "gcp"
+        ? "Choose a Google Cloud project before creating a VM handoff."
+        : "Choose a host and deploy this agent before creating a VM handoff.";
+      return {
+        generatedAt: new Date().toISOString(), agentSlug: slug, agentName,
+        cloud: opts.cloudOverride || cfg.DEPLOY_TARGET ? cloud : "local",
+        tierSummary: opts.tierSummaryOverride ?? message,
+        estimatedMonthlyUsd: opts.estimatedMonthlyUsdOverride ?? 0,
+        region: "", vmName: "", osUser: "", harness, harnessBinary,
+        authMechanism: "", toolpacks: [], installedBinaries: [],
+        zeroPortAccessCommand: "", mcpEndpointHint: "", targetRepoHint,
+        copyPasteAgentPrompt: message, formattedCard: message,
+      };
+    }
+    const savedNumber = projectId === cfg.GCP_PROJECT_ID?.trim() ? cfg.GCP_PROJECT_NUMBER?.trim() : undefined;
+    projectNumber = opts.projectNumberOverride?.trim() || savedNumber ||
+      (opts.skipLiveCloudLookup ? undefined : tryLookupGcpProjectNumber(projectId));
     zeroPortAccessCommand = `gcloud compute ssh ${vmName} --project=${projectId} --zone=${zone} --tunnel-through-iap`;
   } else if (cloud === "aws") {
     region = (cfg.AWS_REGION ?? cfg.LIGHTSAIL_REGION ?? "us-east-1").trim() || "us-east-1";
@@ -250,13 +265,14 @@ export function buildVmHandoffSummary(opts: BuildVmHandoffOptions): VmHandoffSum
 
   let copyPasteAgentPrompt: string;
   if (cloud === "gcp") {
+    const numberText = projectNumber ? `, project number ${projectNumber}` : "";
     const authClause = openModel
       ? `paired with self-hosted ${openModel} on loopback Ollama (127.0.0.1:11434, $0 API tokens)`
       : authInfo.secretId
         ? `signed into my ${harness} subscription via GCP Secret Manager ${authInfo.secretId}`
         : `configured for ${harness}`;
     copyPasteAgentPrompt = [
-      `I have a standalone GCE VM (${vmName} in GCP project ${projectId}, project number ${projectNumber}, zone ${zone}) provisioned by LiftOff. It already has ${toolsNaturalList} installed under Linux user ${osUser} (${authClause}, with GITHUB_TOKEN automatically bridged to GH_TOKEN in RAM).`,
+      `I have a standalone GCE VM (${vmName} in GCP project ${projectId}${numberText}, zone ${zone}) provisioned by LiftOff. It already has ${toolsNaturalList} installed under Linux user ${osUser} (${authClause}, with GITHUB_TOKEN automatically bridged to GH_TOKEN in RAM).`,
       `Connect this repository (${targetRepoHint}) to that VM using keyless GCP Workload Identity Federation (google-github-actions/auth@v2 -> ${zeroPortAccessCommand}) with a dedicated least-privilege OIDC binding for pull_request runs (LiftOff's default deployer OIDC rule is locked to refs/heads/main), gating fork PRs safely, and using ${harnessBinary} + gh to run the workflow.`,
     ].join(" ");
   } else {
@@ -273,7 +289,7 @@ export function buildVmHandoffSummary(opts: BuildVmHandoffOptions): VmHandoffSum
     `Cloud & Tier      : ${tierSummary} ($${estimatedMonthlyUsd.toFixed(2)}/mo)`,
   ];
   if (cloud === "gcp") {
-    cardLines.push(`GCP Project       : ${projectId} (project number: ${projectNumber})`);
+    cardLines.push(`GCP Project       : ${projectId}${projectNumber ? " (project number " + projectNumber + ")" : ""}`);
     cardLines.push(`Zone / VM Name    : ${zone} / ${vmName} (OS user: ${osUser})`);
   } else {
     cardLines.push(`Region / Host     : ${region} / ${vmName} (OS user: ${osUser})`);

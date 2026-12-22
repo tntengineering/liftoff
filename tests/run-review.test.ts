@@ -71,6 +71,7 @@ it("shows the current local plan and requires confirmation before replacing an o
     STORAGE_BACKEND: "local", UI_ENABLED: "true", UI_AUTH_MODE: "auto" });
   const access = reviewRunAccess(config, "shadow");
   assert.match(access.actions, /hold/i);
+  assert.ok(reviewRunAccess(config, "approval").actions.includes("Internal digests can still go out automatically"));
   assert.equal(access.digests, "Slack");
   assert.equal(access.workspace, "Read only");
   assert.match(reviewRunAccess(config, undefined).actions, /unavailable/);
@@ -84,6 +85,9 @@ it("shows the current local plan and requires confirmation before replacing an o
   assert.match(html, /Try this agent’s example/);
   assert.match(html, /name="replace_timer"/);
   assert.match(html, /Digest destinations<\/dt><dd>Slack/);
+  assert.ok(html.includes("For a silent evaluation"));
+  assert.ok(html.includes("liftoff trust set shadow"));
+  assert.ok(html.includes("Shadow holds both actions and internal digests"));
   const example = await (await fetch(base + "/setup?demo=call-lead-scorer")).text();
   assert.match(example, /Sample preview only/);
   assert.ok(!example.includes('name="replace" value="yes"'));

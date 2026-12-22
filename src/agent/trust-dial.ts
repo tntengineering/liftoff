@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
+import { observeRunnerControl } from "../security/control-evidence.ts";
 import { scrubSecrets } from "../security/redact.ts";
 import { AgentDatabase, openReadOnlySqlite } from "../storage/db.ts";
 import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
@@ -531,6 +532,7 @@ export async function setSharedTrustDialStage(
 
 export async function shouldHoldOutbound(ctx: TrustContext): Promise<boolean> {
   const { stage } = await loadSharedTrustDialState(ctx);
+  observeRunnerControl("trust", stage);
   return !evaluateTrustModeExecutionGate({ stage }).allowOutboundDigest;
 }
 
