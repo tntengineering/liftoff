@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { recommendAgentArchitecture } from "../src/onboarding/recommender.ts";
-import { nextScheduledRuns, parseHumanSchedule, shouldRunScheduledTick } from "../src/onboarding/schedule.ts";
+import { nextScheduledRuns, parseHumanSchedule, SCHEDULE_PRESETS, shouldRunScheduledTick } from "../src/onboarding/schedule.ts";
 
 function slotsInUtcDay(phrase: string) {
   const { onCalendar } = parseHumanSchedule(phrase, "UTC");
@@ -48,16 +48,47 @@ describe("Schedule resolution", () => {
     assert.deepEqual(slotsInUtcDay("business-15m"), Array.from({ length: 40 }, (_, i) => 480 + i * 15));
   });
 
-  it("preserves requested intervals and evening hours in recommended plans", () => {
+  it("keeps the full schedule in recommendations and generated commands", () => {
     for (const phrase of [
+      ...SCHEDULE_PRESETS.map(preset => preset.expression), "on demand", "manual", "Monday through Friday at 5pm",
       "every 24 hours", "every 60 minutes", "every evening at 7 PT", "business hours every 15m",
-      "every 15 minutes during business hours", "Tue and Thu at 7am UTC",
+      "every 15 minutes during business hours", "Tue and Thu at 7am UTC", "daily at 8am and 2pm PT",
     ]) {
       const plan = recommendAgentArchitecture(`Check the inbox ${phrase} and prepare a summary.`);
-      assert.equal(plan.recommendedSchedule.onCalendar, parseHumanSchedule(phrase).onCalendar);
+      const expected = parseHumanSchedule(phrase).onCalendar;
+      assert.equal(plan.recommendedSchedule.onCalendar, expected, phrase);
+      if (expected === "disabled") {
+        assert.match(plan.cliStitchScript, /--always-on/);
+        assert.doesNotMatch(plan.cliStitchScript, /--schedule/);
+      } else {
+        assert.ok(plan.cliStitchScript.includes(`--schedule "${phrase.toLowerCase()}"`), phrase);
+      }
     }
     assert.throws(() => recommendAgentArchitecture("Check sales every 45 minutes."), /Choose/);
     assert.throws(() => recommendAgentArchitecture("Check sales every minute."), /Choose/);
+    assert.equal(recommendAgentArchitecture("Send alerts weekdays at 8am on Slack for manual review").recommendedSchedule.onCalendar,
+      parseHumanSchedule("weekdays at 8am").onCalendar);
+    for (const phrase of ["weekends at 10am", "daily at noon", "every 15 minutes on weekdays",
+      "Monday to Friday at 8am", "daily at 8am and every 2 hours", "every Monday", "weekdays at 7am GMT+3",
+      "weekdays at 9am and 5:30pm", "daily at 9am and 5pm and 7pm", "manual only, every hour"]) {
+      assert.throws(() => recommendAgentArchitecture("Check sales " + phrase), /schedule/i, phrase);
+    }
+  });
+
+  it("rejects invalid custom fields and sub-minute schedules before dispatch", () => {
+    const after = new Date("2026-12-22T09:15:00Z");
+    for (const spec of [
+      "*-*-* 25:00:00 UTC", "*-*-* 09:15:30 UTC", "*-*-* 09:60:00 UTC",
+      "*-*-* 09:15:00:00 UTC", "*-*-* 09,24:15:00 UTC", "*-*-* 09:00/0:00 UTC",
+      "*-*-* 09:00..60:00 UTC", "Tue,Bad *-*-* 09:15:00 UTC", "2026-02-29 09:15:00 UTC",
+      "*-13-01 09:15:00 UTC", "*-*-00 09:15:00 UTC",
+    ]) {
+      assert.throws(() => parseHumanSchedule(spec), /time zone|schedule/, spec);
+      assert.equal(shouldRunScheduledTick(spec, after).due, false, spec);
+    }
+    const leap = parseHumanSchedule("2028-02-29 09:15:00 UTC");
+    assert.deepEqual(nextScheduledRuns(leap.onCalendar, after).runs, []);
+    assert.equal(shouldRunScheduledTick(leap.onCalendar, new Date("2028-02-29T09:15:00Z")).due, true);
   });
 });
 

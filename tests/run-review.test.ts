@@ -103,6 +103,16 @@ it("shows the current local plan and requires confirmation before replacing an o
   const prior = parseEnvFileContent(stale);
   const timer = prior.AGENT_SCHEDULE_ONCALENDAR;
   assert.ok(timer);
+  for (const schedule of ["*-*-* 25:00:00 UTC", "*-*-* 09:15:30 UTC"]) {
+    const invalidFields = { ...fields, schedule, replace_timer: timer };
+    assert.equal((await post("/setup/schedule-preview", invalidFields)).status, 400);
+    const response = await post("/setup/save", invalidFields);
+    assert.match(response.headers.get("location") ?? "", /error=/);
+    assert.equal(fs.readFileSync(configPath, "utf8"), stale);
+  }
+  const future = await post("/setup/schedule-preview", { ...fields, schedule: "2096-02-29 08:00:00 UTC" });
+  assert.equal(future.status, 200);
+  assert.match(schedulePreviewSchema.parse(await future.json()).description, /100 days/);
   const saved = await post("/setup/save", { ...fields, agent_name: "Lead review", replace_timer: timer });
   assert.match(saved.headers.get("location") ?? "", /flash=/);
   const final = parseEnvFileContent(fs.readFileSync(configPath, "utf8"));

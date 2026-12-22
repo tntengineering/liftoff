@@ -2333,7 +2333,7 @@ export async function startUiServer(opts: {
               | "team";
             const saved = saveWizardSettings(config.repoDir, {
               agentName: params.get("agent_name") ?? "My Autonomous Agent",
-              agentSlug: current.ACTIVE_BLUEPRINT_ID ? current.AGENT_SLUG : undefined,
+              agentSlug: current.AGENT_SLUG,
               cli: cliRaw,
               fallbackChain: params.get("fallback_chain") ?? undefined,
               quotaPolicy: params.get("quota_policy") === "pause" ? "pause" : "automatic",
@@ -2345,7 +2345,7 @@ export async function startUiServer(opts: {
               timezone: params.get("timezone") ?? "America/New_York",
               uiEnabled: params.get("ui_enabled") === "true",
               adminEmails: params.get("admin_emails") ?? "",
-              gcpProjectId: params.get("gcp_project_id") ?? "",
+              gcpProjectId: params.get("gcp_project_id") ?? undefined,
               rubricContent: params.get("rubric_content") ?? undefined,
             });
             redirect(

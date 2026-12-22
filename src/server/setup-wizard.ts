@@ -109,7 +109,8 @@ export function renderSetupWizardPage(opts: {
 
   const configPath = path.join(repoDir, "agent.config.env");
   const templatePath = path.join(repoDir, "agent.config.env.example");
-  const rawConfig = fs.existsSync(configPath)
+  const configured = fs.existsSync(configPath);
+  const rawConfig = configured
     ? fs.readFileSync(configPath, "utf8")
     : fs.existsSync(templatePath)
       ? fs.readFileSync(templatePath, "utf8")
@@ -147,14 +148,10 @@ export function renderSetupWizardPage(opts: {
   const currentTimezone = cfg.AGENT_TIMEZONE || "America/New_York";
   const currentSchedule = cfg.AGENT_SCHEDULE || cfg.AGENT_SCHEDULE_ONCALENDAR || "weekdays at 8:00am";
   const currentUiEnabled = (cfg.UI_ENABLED ?? "true").toLowerCase() !== "false";
-  const currentEmails =
-    cfg.UI_ADMIN_EMAILS && cfg.UI_ADMIN_EMAILS !== "you@example.com"
-      ? cfg.UI_ADMIN_EMAILS
-      : preflight.gcloudAccount ?? "";
-  const currentProject =
-    cfg.GCP_PROJECT_ID && cfg.GCP_PROJECT_ID !== "your-gcp-project-id"
-      ? cfg.GCP_PROJECT_ID
-      : preflight.gcpProjects[0]?.projectId ?? "";
+  const currentEmails = configured ? cfg.UI_ADMIN_EMAILS ?? "" :
+    cfg.UI_ADMIN_EMAILS && cfg.UI_ADMIN_EMAILS !== "you@example.com" ? cfg.UI_ADMIN_EMAILS : preflight.gcloudAccount ?? "";
+  const currentProject = configured ? cfg.GCP_PROJECT_ID ?? "" :
+    cfg.GCP_PROJECT_ID && cfg.GCP_PROJECT_ID !== "your-gcp-project-id" ? cfg.GCP_PROJECT_ID : preflight.gcpProjects[0]?.projectId ?? "";
   const activeRecipeId = (cfg.ACTIVE_RECIPE_ID ?? "").trim();
   const activeRecipe = STARTER_RECIPES.find((r) => r.id === activeRecipeId);
   const replace = recipeNeedsReplacement(repoDir);
@@ -171,11 +168,15 @@ export function renderSetupWizardPage(opts: {
     scheduleError = true;
   }
 
-  const projectOptions = preflight.gcpProjects
+  const projects = [...preflight.gcpProjects];
+  if (!projects.some(project => project.projectId === currentProject)) {
+    projects.unshift({ projectId: currentProject, name: currentProject || "No project selected" });
+  }
+  const projectOptions = projects
     .map(
       (p) =>
         `<option value="${escapeHtml(p.projectId)}" ${p.projectId === currentProject ? "selected" : ""}>${escapeHtml(
-          `${p.name} (${p.projectId})`,
+          p.name === p.projectId || !p.projectId ? p.name : `${p.name} (${p.projectId})`,
         )}</option>`,
     )
     .join("");

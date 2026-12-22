@@ -561,47 +561,38 @@ function buildMissingFlagFromEntry(
   };
 }
 
+const DAY = "(?:mon(?:days?)?|tue(?:sdays?)?|wed(?:nesdays?)?|thu(?:rsdays?)?|fri(?:days?)?|sat(?:urdays?)?|sun(?:days?)?)";
+const DAY_LIST = `${DAY}(?: *(?:, *(?:and )?|and |& *)${DAY})*`;
+const SCOPE = `(?:weekly on |every )?(?:monday through friday|mon-fri|weekdays?|business days?|daily|day|morning|evening|night|${DAY_LIST})`;
+const CLOCK = String.raw`\d{1,2}(?::\d{2})?(?: *(?:am|pm))?`;
+const TIMED = `${SCOPE} (?:at )?${CLOCK}(?: *(?:and |& *|, *)${CLOCK})?`;
+const INTERVAL = String.raw`(?:(?:business|work) hours,? )?every (?:\d+ *(?:m|mins?|minutes?|h|hrs?|hours?)|hour|minute)(?: during (?:business|work) hours)?`;
+const ZONE = "(?:et|est|edt|eastern|ct|cst|cdt|central|mt|mst|mdt|mountain|pt|pst|pdt|pacific|utc|gmt)";
+const SCHEDULE_PHRASE = new RegExp(String.raw`\b(?:${TIMED}|${INTERVAL}|hourly|at ${CLOCK})(?: ${ZONE})?\b`);
+const OTHER_DAY = new RegExp(String.raw`\b(?:${DAY}|weekends?)\b(?!\.com)`);
+
 function extractScheduleFromNaturalPrompt(prompt: string): {
   rawExpression: string;
   onCalendar: string;
   humanSummary: string;
 } {
   const lower = prompt.toLowerCase().replace(/\s+/g, " ");
+  const manual = /\b(?:always[- ]on|no[- ]schedule|on[- ]demand|webhooks? only|manually|manual(?! (?:review|approval|check)\b))\b/.test(lower);
+  const match = SCHEDULE_PHRASE.exec(lower);
+  const tail = match ? lower.slice(match.index + match[0].length) : "";
+  const rest = match ? lower.slice(0, match.index) + " " + tail : lower;
+  const extraTime = /\b(?:every (?:other|\d+|hour|minute)|(?:daily|weekdays?) at|at (?:noon|midnight)|(?:business|work) hours|hourly|(?:weekly|monthly)(?= on| at|[.!?]|$))\b/.test(rest);
+  const modifier = /^(?:[:+-]\d| *(?:,|&|and\b) *(?:at )?\d| (?:except|until|during|(?:from|to) \d+|[a-z_]+\/[a-z_]+)\b)/.test(tail);
+  const conflict = match && (manual || SCHEDULE_PHRASE.test(rest) || /\b(?:weekdays?|business days?)\b/.test(rest));
+  if (extraTime || modifier || conflict || OTHER_DAY.test(rest)) {
+    throw new Error("Please clarify the schedule. Use one supported schedule, such as weekdays at 9am and 5pm, or on demand.");
+  }
+
   let candidate = "weekdays at 8:00am";
-
-  const multiDay = lower.match(
-    /\b(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)(?:\s*(?:,|and|&)\s*(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))* at \d{1,2}(?::\d{2})?(?:\s*(?:am|pm))?\b/,
-  );
-  const interval = lower.match(
-    /\b(?:(?:business|work) hours,? )?every (?:\d+\s*(?:m|mins?|minutes?|h|hrs?|hours?)|hour|minute)\b(?: during (?:business|work) hours)?/,
-  );
-  const clock = lower.match(
-    /\b(?:weekdays?|daily|every (?:day|morning|evening|night)) (?:at )?\d{1,2}(?::\d{2})?(?:\s*(?:am|pm))?\b/,
-  );
-  if (!multiDay && /\b(?:always[- ]on|no schedule|on[- ]demand only|webhook only)\b/.test(lower)) {
-    return {
-      rawExpression: "always-on",
-      onCalendar: "disabled",
-      humanSummary: "Always-on VM (on-demand / webhook triggered, no recurring timer)",
-    };
-  }
-  const match = multiDay ?? interval ?? clock;
-  if (match?.index !== undefined) {
-    const rest = lower.slice(match.index + match[0].length);
-    const suffix = /^ (?:et|est|edt|eastern|ct|cst|cdt|central|mt|mst|mdt|mountain|pt|pst|pdt|pacific|utc|gmt)\b/.exec(rest);
-    candidate = match[0] + (suffix?.[0] ?? "");
-  } else if (/\bhourly\b/.test(lower)) {
-    candidate = "every hour";
-  } else if (/\bweekdays?\b/i.test(lower)) {
-    const tMatch = prompt.match(/\bat\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i);
-    candidate = `weekdays at ${tMatch?.[1]?.trim() || "8:00am"}`;
-  } else if (/\bevery\s+(?:evening|night)\b/i.test(lower)) {
-    candidate = "daily at 7pm";
-  } else if (/\bevery\s+(?:day|morning)\b|\bdaily\b/i.test(lower)) {
-    const tMatch = prompt.match(/\bat\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i);
-    candidate = `every day at ${tMatch?.[1]?.trim() || "8:00am"}`;
-  }
-
+  if (manual) candidate = "always-on";
+  else if (match) candidate = match[0].replace(/^hourly/, "every hour").replace(/^at /, "");
+  else if (/\bevery (?:evening|night)\b/.test(lower)) candidate = "daily at 7pm";
+  else if (/\bevery (?:day|morning)\b|\bdaily\b/.test(lower)) candidate = "daily at 8am";
   const parsed = parseHumanSchedule(candidate, "America/New_York");
   return { rawExpression: candidate, ...parsed };
 }

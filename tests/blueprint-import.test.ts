@@ -4,14 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
 import { z } from "zod";
-import { parseEnvFileContent } from "../src/config.ts";
+import { loadConfig, parseEnvFileContent } from "../src/config.ts";
 import {
   CURATED_BLUEPRINTS,
   exportShareableBlueprint,
   importShareableBlueprint,
 } from "../src/onboarding/blueprints.ts";
+import { saveWizardSettings } from "../src/onboarding/cloud-ops.ts";
 import { applyStarterRecipe, runPracticePreview } from "../src/onboarding/recipes.ts";
-import { parseHumanSchedule, shouldRunScheduledTick } from "../src/onboarding/schedule.ts";
+import { nextScheduledRuns, parseHumanSchedule, shouldRunScheduledTick } from "../src/onboarding/schedule.ts";
 
 const manifestSchema = z.object({
   schemaVersion: z.literal("liftoff.blueprint.manifest.v1"),
@@ -21,6 +22,39 @@ const manifestSchema = z.object({
 });
 
 for (const blueprint of CURATED_BLUEPRINTS) {
+  it(`preserves ${blueprint.id} settings on unchanged and schedule-only saves`, async t => {
+    const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-save-"));
+    t.after(() => fs.rmSync(repoDir, { recursive: true, force: true }));
+    await importShareableBlueprint({ source: blueprint.id, targetDir: repoDir });
+    const configPath = path.join(repoDir, "agent.config.env");
+    const original = fs.readFileSync(configPath, "utf8");
+    const before = parseEnvFileContent(original);
+    const prior = exportShareableBlueprint({ repoDir }).blueprint;
+    const effective = () => loadConfig({
+      ...parseEnvFileContent(fs.readFileSync(configPath, "utf8")), AGENT_REPO_DIR: repoDir,
+    });
+    const config = effective();
+    const save = (scheduleInput: string) => saveWizardSettings(repoDir, {
+      agentName: config.name, agentSlug: config.slug, cli: config.cli, mode: config.mode,
+      scheduleInput, timezone: config.timezone, uiEnabled: before.UI_ENABLED === "true",
+      adminEmails: before.UI_ADMIN_EMAILS ?? "",
+    });
+    assert.ok(before.AGENT_SCHEDULE);
+    assert.equal(config.judge.model, blueprint.agents[0]?.judgeId);
+    save(before.AGENT_SCHEDULE);
+    assert.equal(fs.readFileSync(configPath, "utf8"), original);
+    const changed = "weekdays at 4:30pm";
+    const { onCalendar } = save(changed);
+    assert.deepEqual(parseEnvFileContent(fs.readFileSync(configPath, "utf8")), {
+      ...before, AGENT_SCHEDULE: changed, AGENT_SCHEDULE_ONCALENDAR: onCalendar,
+    });
+    assert.equal(effective().judge.model, config.judge.model);
+    const after = exportShareableBlueprint({ repoDir }).blueprint;
+    assert.deepEqual(after.quietHours, prior.quietHours);
+    assert.equal(after.recommendedCloud, prior.recommendedCloud);
+    assert.deepEqual(after.agents, prior.agents.map((agent, i) => i === 0 ? { ...agent, schedule: changed } : agent));
+  });
+
   const download = path.resolve("website/public/blueprints", blueprint.id + ".liftoff.json");
   for (const source of [blueprint.id, download]) {
     it(`imports ${path.basename(source)} with one local agent and the team's chosen schedule`, async (t) => {
@@ -34,6 +68,9 @@ for (const blueprint of CURATED_BLUEPRINTS) {
       assert.deepEqual(result.plannedAgents, planned.map(agent => agent.slug));
       assert.deepEqual(result.installedAgents, blueprint.agents.map(agent => agent.slug));
       assert.equal(result.hostingStarted, false);
+      assert.equal(result.timezone, "America/New_York");
+      assert.equal(result.usedDefaultTimezone, true);
+      assert.match(result.nextStepPrompt, /America\/New_York as the default/);
       assert.match(result.nextStepPrompt, /1 agent configured locally/);
       assert.match(result.nextStepPrompt, /planned for later/);
       assert.match(result.nextStepPrompt, /liftoff preview --sample/);
@@ -66,6 +103,38 @@ for (const blueprint of CURATED_BLUEPRINTS) {
     });
   }
 }
+
+it("keeps the next three winter and summer runs when transferring a Pacific schedule", async t => {
+  const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-transfer-"));
+  t.after(() => fs.rmSync(repoDir, { recursive: true, force: true }));
+  const timezone = "America/Los_Angeles";
+  const { configPath } = applyStarterRecipe(repoDir, "pr-incident-triage", { timezone, scheduleInput: "weekdays at 9am" });
+  const { blueprint, outPath } = exportShareableBlueprint({ repoDir });
+  const primary = blueprint.agents[0];
+  assert.ok(primary);
+  assert.equal(primary.timezone, timezone);
+  const targetDir = path.join(repoDir, "imported");
+  const result = await importShareableBlueprint({ source: outPath, targetDir });
+  assert.equal(result.usedDefaultTimezone, false);
+  assert.equal(result.timezone, timezone);
+  const read = (file: string) => parseEnvFileContent(fs.readFileSync(file, "utf8"));
+  const before = read(configPath);
+  const after = read(path.join(targetDir, "agent.config.env"));
+  assert.equal(after.AGENT_TIMEZONE, timezone);
+  assert.ok(before.AGENT_SCHEDULE_ONCALENDAR && after.AGENT_SCHEDULE_ONCALENDAR);
+  for (const start of ["2026-12-21", "2026-06-22"]) {
+    const date = new Date(start);
+    const expected = nextScheduledRuns(before.AGENT_SCHEDULE_ONCALENDAR, date);
+    assert.equal(expected.runs.length, 3);
+    assert.equal(expected.runs[0]?.getUTCHours(), date.getUTCMonth() === 11 ? 17 : 16);
+    assert.deepEqual(nextScheduledRuns(after.AGENT_SCHEDULE_ONCALENDAR, date), expected);
+  }
+  primary.timezone = "Invalid/Zone";
+  fs.writeFileSync(outPath, JSON.stringify(blueprint));
+  const invalidDir = path.join(repoDir, "invalid");
+  await assert.rejects(importShareableBlueprint({ source: outPath, targetDir: invalidDir }), /time zone/);
+  assert.equal(fs.existsSync(invalidDir), false);
+});
 
 it("keeps the imported plan until the user replaces it with a standalone recipe", async (t) => {
   const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-replace-plan-"));
