@@ -23,16 +23,16 @@ const DRAFT_PREVIEW_SUFFIX = "(Draft Preview)";
 const DRAFT_PREVIEW_SUFFIX_REGEX = /\(\s*draft preview\s*\)$/i;
 
 const SPREADSHEET_SURFACE_REGEX =
-  /(?:^|[_./:-])(?:sheets|googlesheets|google[-_]?sheets|spreadsheets(?:\.values)?|excel|excel365|workbook|worksheet|airtable|smartsheet)(?:$|[_./:-])/i;
+  /(?:^|[\s_./:-])(?:sheets|googlesheets|google[-_]?sheets|spreadsheets(?:\.values)?|excel|excel365|workbook|worksheet|airtable|smartsheet)(?:$|[\s_./:-])/i;
 
 const SPREADSHEET_TOOL_EXACT_OR_SUB_REGEX =
   /(?:spreadsheets\.values|update_cells|append_rows|batchupdate|write_cells|update_range|write_range|append_values|update_values)/i;
 
 const READ_ONLY_TOOL_REGEX =
-  /(?:^|[_.:-])(?:get|batchget|read|list|fetch|describe|search|query|inspect)(?:$|[_.:-])/i;
+  /(?:^|[\s_.:-])(?:get|batchget|read|list|fetch|describe|search|query|inspect)(?:$|[\s_.:-])/i;
 
 const WRITE_TOOL_VERB_REGEX =
-  /(?:^|[_.:-])(?:create|update|upsert|append|patch|put|post|write|edit|set|replace|sync|add|insert|batchupdate|clear)(?:$|[_.:-])/i;
+  /(?:^|[\s_.:-])(?:create|update|upsert|append|patch|put|post|write|edit|set|replace|sync|add|insert|batchupdate|clear)(?:$|[\s_.:-])/i;
 
 const PURE_A1_CELL_RANGE_REGEX =
   /^\$?[A-Za-z]{1,3}\$?\d+:\$?[A-Za-z]{1,3}(?:\$?\d+)?$/;

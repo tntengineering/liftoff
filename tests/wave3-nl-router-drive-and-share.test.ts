@@ -495,7 +495,7 @@ describe("Wave 3: Natural-Language Router, Watched Folder Connector, and Client-
         assert.equal(process.env.GOOGLE_DRIVE_ACCESS_TOKEN, undefined);
         assert.equal(drivePoll1.length, 2);
         assert.ok(
-          fetchedUrls[0]?.includes(
+          decodeURIComponent(fetchedUrls[0] ?? "").includes(
             "https://www.googleapis.com/drive/v3/files?q='1DriveFolderAlphaNumeric99'+in+parents+and+trashed=false&fields=files(id,name,mimeType,modifiedTime,md5Checksum)&pageSize=25",
           ),
         );

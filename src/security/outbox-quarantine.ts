@@ -89,25 +89,25 @@ const CONTENT_TEXT_KEYS = [
 ] as const;
 
 const READ_ONLY_OUTBOX_TOOL_REGEX =
-  /(?:^|[_.:-])(?:get|batchget|read|list|search|fetch|find|describe|inspect|history|poll|sync_inbound)(?:$|[_.:-])/i;
+  /(?:^|[\s_.:-])(?:get|batchget|read|list|search|fetch|find|describe|inspect|history|poll|sync_inbound)(?:$|[\s_.:-])/i;
 
 const OUTBOUND_SEND_VERB_REGEX =
-  /(?:^|[_.:-])(?:send|post|reply|forward|compose|draft|create_draft|enroll|invite|broadcast|dispatch|publish|message|email|mail)(?:$|[_.:-])/i;
+  /(?:^|[\s_.:-])(?:send|post|reply|forward|compose|draft|create_draft|enroll|invite|broadcast|dispatch|publish|message|email|mail)(?:$|[\s_.:-])/i;
 
 const EMAIL_CONNECTOR_OR_TOOL_REGEX =
-  /(?:^|[_./:-])(?:gmail|outlook|office365|o365|graph[-_]?mail|sendgrid|postmark|resend|mailgun|ses|smtp|imap|email|mail)(?:$|[_./:-])/i;
+  /(?:^|[\s_./:-])(?:gmail|outlook|office365|o365|graph[-_]?mail|sendgrid|postmark|resend|mailgun|ses|smtp|imap|email|mail)(?:$|[\s_./:-])/i;
 
 const CRM_CONNECTOR_REGEX =
-  /(?:^|[_./:-])(?:hubspot|salesforce|outreach|salesloft|apollo|pipedrive|klaviyo|customerio|marketo|pardot|crm)(?:$|[_./:-])/i;
+  /(?:^|[\s_./:-])(?:hubspot|salesforce|outreach|salesloft|apollo|pipedrive|klaviyo|customerio|marketo|pardot|crm)(?:$|[\s_./:-])/i;
 
 const CRM_OUTBOUND_TOOL_REGEX =
   /(?:email|mail|sequence|enroll|message|send|reply|forward|outreach|broadcast)/i;
 
 const SLACK_CONNECTOR_OR_TOOL_REGEX =
-  /(?:^|[_./:-])(?:slack|chat\.postmessage|post_slack|slack_post)(?:$|[_./:-])/i;
+  /(?:^|[\s_./:-])(?:slack|chat\.postmessage|post_slack|slack_post)(?:$|[\s_./:-])/i;
 
 const TEAMS_CONNECTOR_OR_TOOL_REGEX =
-  /(?:^|[_./:-])(?:teams|msteams|microsoft[-_]?teams|chatmessage)(?:$|[_./:-])/i;
+  /(?:^|[\s_./:-])(?:teams|msteams|microsoft[-_]?teams|chatmessage)(?:$|[\s_./:-])/i;
 
 function parseEnvFileSafe(envPath: string): Record<string, string> {
   if (!fs.existsSync(envPath)) {
