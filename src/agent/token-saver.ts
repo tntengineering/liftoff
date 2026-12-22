@@ -73,7 +73,7 @@ export function buildTokenSaverInstructionBlock(opts: {
 
   if (mode === "caveman") {
     return [
-      "## Token-Saver Policy (Caveman Mode — ~65% Output Token Reduction)",
+      "## Token-Saver Policy (Caveman Mode: ~65% Output Token Reduction)",
       "- Speak telegraphic caveman in internal reasoning, scratchpads, and multi-agent handoffs: drop articles (a, an, the), pleasantries, filler, and restatements.",
       "- Example: Instead of 'The campaign CPA increased by 42% because mobile landing page latency spiked', write 'CPA +42%; mobile LP latency spike.'",
       "- NEVER alter JSON schema keys, enum values, citation IDs, URLs, SQL/code syntax, or security gates.",
@@ -82,7 +82,7 @@ export function buildTokenSaverInstructionBlock(opts: {
   }
 
   return [
-    "## Token-Saver Policy (Ultra Caveman Mode — ~75% Output Token Reduction)",
+    "## Token-Saver Policy (Ultra Caveman Mode: ~75% Output Token Reduction)",
     "- Enforce <= 12 words per text field; use compact operators (->, +, -, vs, @) and zero prose padding.",
     "- Zero pleasantries, zero articles, zero recap sentences across Orchestrator, Specialist, and Reviewer turns.",
     "- NEVER alter JSON schema keys, enum values, citation IDs, URLs, SQL/code syntax, or security gates.",

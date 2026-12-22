@@ -5838,8 +5838,174 @@ try {
         cursor: pointer;
       }
       .cb-open-model-bar[hidden],
-      .cb-cap-harness-row[hidden] {
+      .cb-cap-harness-row[hidden],
+      .nl-stitch-output[hidden],
+      .nl-missing-box[hidden] {
         display: none !important;
+      }
+      .byo-nl-inline-form {
+        width: 100%;
+        max-width: 620px;
+        margin-top: 6px;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        text-align: left;
+      }
+      .byo-nl-inline-label {
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--ink-muted);
+        text-align: center;
+      }
+      .byo-nl-inline-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        width: 100%;
+        min-width: 0;
+      }
+      .byo-nl-inline-input {
+        flex: 1 1 240px;
+        min-width: 0;
+        min-height: 46px;
+        padding: 8px 13px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 0.9rem;
+      }
+      .byo-nl-inline-input::placeholder {
+        color: var(--ink-muted);
+      }
+      .byo-nl-inline-input:focus-visible {
+        outline: 1.5px solid var(--primary);
+        outline-offset: 1px;
+      }
+      .byo-nl-inline-btn {
+        min-height: 46px;
+        padding: 0 18px;
+        flex-shrink: 0;
+        cursor: pointer;
+      }
+      .nl-stack-advisor {
+        padding: 16px 18px;
+        border: 1px solid var(--outline-strong);
+        background: var(--surface-cell);
+        display: grid;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .nl-advisor-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 14px;
+      }
+      .nl-advisor-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: stretch;
+        gap: 8px;
+        min-width: 0;
+      }
+      .nl-goal-input {
+        flex: 1 1 260px;
+        min-width: 0;
+        min-height: 44px;
+        padding: 8px 12px;
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        background: var(--surface);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 0.9rem;
+      }
+      .nl-goal-input::placeholder {
+        color: var(--ink-muted);
+      }
+      .nl-goal-input:focus-visible {
+        outline: 1.5px solid var(--primary);
+        outline-offset: 1px;
+      }
+      .nl-stitch-output {
+        padding: 14px;
+        border: 1px solid var(--outline);
+        background: var(--surface);
+        display: grid;
+        gap: 12px;
+      }
+      .nl-pill-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .nl-pill {
+        padding: 4px 9px;
+        border: 1px solid var(--outline);
+        border-radius: 2px;
+        background: var(--surface-cell);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.73rem;
+        line-height: 1.35;
+      }
+      .nl-pill-guard {
+        border-color: var(--outline-strong);
+        background: var(--ok-bg);
+        color: var(--ok-fg);
+        font-weight: 600;
+      }
+      .nl-missing-box {
+        padding: 12px 14px;
+        border: 1px solid var(--primary);
+        border-radius: 2px;
+        background: var(--warn-bg);
+        color: var(--ink);
+        display: grid;
+        gap: 10px;
+      }
+      .nl-missing-head {
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: var(--warn-fg);
+      }
+      .nl-missing-item {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 14px;
+        padding-top: 8px;
+        border-top: 1px solid var(--outline);
+      }
+      .nl-missing-item:first-of-type {
+        padding-top: 0;
+        border-top: none;
+      }
+      .nl-missing-copy {
+        flex: 1 1 240px;
+        min-width: 0;
+        font-size: 0.84rem;
+        line-height: 1.45;
+        color: var(--ink);
+      }
+      .nl-missing-copy code {
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+      }
+      .nl-advisor-foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 14px;
       }
       .cb-open-model-bar,
       .cb-vm-capabilities-bar {
@@ -7883,6 +8049,16 @@ try {
                   type="button"
                   class="hb-view-tab"
                   role="tab"
+                  id="hb-tab-plugin"
+                  aria-selected="false"
+                  aria-controls="hb-panel-plugin"
+                >
+                  Claude &amp; Codex Plugin
+                </button>
+                <button
+                  type="button"
+                  class="hb-view-tab"
+                  role="tab"
                   id="hb-tab-launch"
                   aria-selected="false"
                   aria-controls="hb-panel-launch"
@@ -7950,6 +8126,29 @@ https://&lt;your-cloud-host&gt;/mcp
                   <button type="button" class="copy-btn" id="copy-webai-reuse-btn" data-copy-label="Copy prompt">Copy prompt</button>
                 </div>
                 <pre class="cmd-surface" id="webai-reuse-code">Install @tntgrowth/liftoff, preview my workflow in read-only mode, and enable /mcp for claude.ai, ChatGPT &amp; Grok.</pre>
+              </div>
+            </div>
+
+            <div class="launch-tracks" id="hb-panel-plugin" role="tabpanel" aria-labelledby="hb-tab-plugin" hidden>
+              <div class="install-box install-box-chat">
+                <div class="launch-track-head">
+                  <span class="launch-track-title">Claude Code plugin (slash commands + PreToolUse guardrails)</span>
+                  <button type="button" class="copy-btn copy-btn-primary" id="copy-hero-claude-plugin-btn">Copy</button>
+                </div>
+                <pre class="cmd-surface" id="hero-claude-plugin-code">/plugin marketplace add tntengineering/liftoff
+/plugin install cloud-agent@liftoff</pre>
+                <div class="copy-status" id="copy-hero-claude-plugin-status" aria-live="polite"></div>
+              </div>
+              <div class="install-box install-box-cli">
+                <div class="launch-track-head">
+                  <span class="launch-track-title">OpenAI Codex, Claude Desktop &amp; local AI harnesses</span>
+                  <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <a class="inline-doc-link" href={`${base}/claude-and-codex-plugins/`}>Plugin guide</a>
+                    <button type="button" class="copy-btn" id="copy-hero-codex-plugin-btn">Copy</button>
+                  </div>
+                </div>
+                <pre class="cmd-surface" id="hero-codex-plugin-code">npx --yes @tntgrowth/liftoff@latest plugin install</pre>
+                <div class="copy-status" id="copy-hero-codex-plugin-status" aria-live="polite"></div>
               </div>
             </div>
 
@@ -8454,6 +8653,24 @@ https://&lt;your-cloud-host&gt;/mcp
                 </svg>
               </button>
             </div>
+
+            <form class="byo-nl-inline-form" id="byo-nl-inline-form">
+              <label class="byo-nl-inline-label" for="byo-nl-inline-input">
+                Or describe what you want in plain English to stitch connectors, guardrails, or flag a missing tool:
+              </label>
+              <div class="byo-nl-inline-row">
+                <input
+                  type="text"
+                  class="byo-nl-inline-input"
+                  id="byo-nl-inline-input"
+                  autocomplete="off"
+                  placeholder="e.g. Pull Fathom calls, ClickUp tasks &amp; Finance Sheets Tue/Thu in Shadow Mode"
+                />
+                <button type="submit" class="copy-btn copy-btn-primary byo-nl-inline-btn" id="byo-nl-inline-btn">
+                  Stitch stack
+                </button>
+              </div>
+            </form>
           </div>
 
           <div class="byo-iso-wing" aria-hidden="true">
@@ -8480,12 +8697,69 @@ https://&lt;your-cloud-host&gt;/mcp
             <button type="button" class="copy-btn" id="close-byo-modal-btn">Close</button>
           </div>
           <div class="cost-modal-body">
+            <div class="nl-stack-advisor" id="nl-stack-advisor" role="region" aria-label="Natural-language stack recommender">
+              <div class="nl-advisor-top">
+                <label class="cb-label" for="nl-goal-input">
+                  Describe your workflow in plain English (stitches connectors, guardrails &amp; flags missing integrations)
+                </label>
+                <a
+                  class="inline-doc-link"
+                  id="nl-flag-custom-link"
+                  href="https://github.com/tntengineering/liftoff/issues/new?labels=connector-request&title=Connector+Request%3A+%5BTool+Name%5D&body=**Connector+%2F+Platform%3A**+%0A**Workflow+goal%3A**+%0A"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Missing a connector? Flag it to us
+                </a>
+              </div>
+              <div class="nl-advisor-row">
+                <input
+                  type="text"
+                  class="nl-goal-input"
+                  id="nl-goal-input"
+                  autocomplete="off"
+                  placeholder="Describe your data sources, schedule, approvals, or tools (e.g. WordPress + HubSpot + Fathom calls)..."
+                />
+                <button type="button" class="copy-btn copy-btn-primary" id="nl-stitch-btn">Stitch my stack</button>
+              </div>
+              <div class="nl-advisor-foot">
+                <div class="cb-open-model-chips" role="group" aria-label="Example natural-language goals">
+                  <button
+                    type="button"
+                    class="cb-model-chip nl-example-chip"
+                    data-nl-example="Every Tue and Thu at 12:15 AM ET, pull Fathom call transcripts, ClickUp tasks, Slack threads, and Finance Sheets, score churn with Claude, and post nothing at first in Shadow Mode."
+                  >
+                    Fathom + ClickUp + Sheets (Shadow)
+                  </button>
+                  <button
+                    type="button"
+                    class="cb-model-chip nl-example-chip"
+                    data-nl-example="Update WordPress landing pages and Shopify product copy with Claude every morning, stage visual Before/After draft previews, and draft client emails in Gmail."
+                  >
+                    WordPress + Shopify draft previews
+                  </button>
+                  <button
+                    type="button"
+                    class="cb-model-chip nl-example-chip"
+                    data-nl-example="Check BigQuery and Synter ad spend every 15 minutes and pause campaigns in Slack when CPA spikes."
+                  >
+                    BigQuery + Synter ROAS guard
+                  </button>
+                </div>
+              </div>
+              <div class="nl-stitch-output" id="nl-stitch-output" aria-live="polite" hidden>
+                <div class="nl-pill-list" id="nl-matched-summary"></div>
+                <div class="nl-missing-box" id="nl-missing-connectors-box" hidden></div>
+              </div>
+            </div>
+
             <div class="custom-recipe-builder" id="custom-recipe-builder" role="region" aria-label="Custom recipe builder">
               <div class="cb-field">
                 <label class="cb-label" id="cb-source-label" for="cb-source-select">Data source</label>
                 <select class="cb-select cb-select-native" id="cb-source-select" data-iso-select>
                   <option value="bigquery" data-title="Google BigQuery" data-sub="1 GiB scan cap" data-icon="bigquery">Google BigQuery (1 GiB scan cap)</option>
                   <option value="none" data-title="None yet (add later)" data-sub="standalone VM / on-demand" data-icon="source-none">None yet (add later / on-demand)</option>
+                  <option value="cms-draft" data-title="WordPress / Webflow / Shopify" data-sub="draft-first staging twin" data-icon="web-diff">WordPress / Webflow / Shopify (Draft Staging)</option>
                   <option value="snowflake" data-title="Snowflake SQL" data-sub="read-only" data-icon="snowflake">Snowflake SQL (read-only)</option>
                   <option value="databricks" data-title="Databricks SQL" data-sub="Unity Catalog 1 GiB cap" data-icon="databricks">Databricks SQL (Unity Catalog)</option>
                   <option value="clickhouse" data-title="ClickHouse" data-sub="readonly=1 + 1 GiB cap" data-icon="clickhouse">ClickHouse (real-time SQL)</option>
@@ -8625,6 +8899,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <div class="recipe-launch-head">
                   <div class="recipe-rt-tabs" id="byo-modal-rt-tabs" role="tablist" aria-label="Custom agent launch method">
                     <button type="button" class="recipe-rt-tab byo-modal-rt-tab" role="tab" data-byo-rt="chat" aria-selected="true">AI Prompt</button>
+                    <button type="button" class="recipe-rt-tab byo-modal-rt-tab" role="tab" data-byo-rt="plugin" aria-selected="false">Claude / Codex Plugin</button>
                     <button type="button" class="recipe-rt-tab byo-modal-rt-tab" role="tab" data-byo-rt="npx" aria-selected="false">npx</button>
                     <button type="button" class="recipe-rt-tab byo-modal-rt-tab" role="tab" data-byo-rt="python" aria-selected="false">Python</button>
                     <button type="button" class="recipe-rt-tab byo-modal-rt-tab" role="tab" data-byo-rt="go" aria-selected="false">Go</button>
@@ -10312,7 +10587,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="sec-head-copy">
             <h2 id="security-heading">Defense layers built to clear engineering security review</h2>
             <p class="section-lead">
-              Every boundary is enforced in runtime code rather than prompt instructions: fail-closed /mcp auth, <code>liftoff guard</code> SQL and SaaS blast-radius firewalls, null-origin Artifact sandboxes, DNS-pinned SSRF guards, and a zero-.env RAM vault.
+              Every boundary is enforced in runtime code rather than prompt instructions: fail-closed /mcp auth, <code>liftoff guard</code> SQL, spreadsheet formula-lock, and External Outbox Quarantine firewalls, NIST FIPS 203 &amp; 204 Post-Quantum hybrid cryptography, null-origin Artifact sandboxes, DNS-pinned SSRF guards, and a zero-.env RAM vault.
             </p>
           </div>
           <div class="sec-nav-controls" role="group" aria-label="Scroll security cards">
@@ -10564,33 +10839,33 @@ https://&lt;your-cloud-host&gt;/mcp
                     </figure>
                   </article>
 
-                  {/* Card 6: Layers 11-12 · Stateless UI, SHA-256 chain & liftoff lockdown */}
+                  {/* Card 6: Layers 11-13 · SHA-256/SHA-384 chain, NIST PQC & liftoff lockdown */}
                   <article class="sec-story-card" data-sec-clone={isClone ? "1" : "0"} aria-hidden={isClone ? "true" : undefined}>
                     <div class="sec-story-head">
-                      <span class="sec-layer-tag">LAYERS 11-12</span>
-                      <h3>Stateless UI, SHA-256 chain &amp; fleet lockdown</h3>
-                      <p>The web console holds zero LLM keys, chains audit events with SHA-256 hashes, and freezes runs in one command.</p>
+                      <span class="sec-layer-tag">LAYERS 11-13</span>
+                      <h3>SHA-256/384 chain, NIST PQC &amp; lockdown</h3>
+                      <p>Pairs SHA-256 + SHA-384 audit chains with NIST ML-KEM-768 &amp; ML-DSA-65 hybrid PQC and 1-command lockdown.</p>
                     </div>
                     <figure class="sec-scene">
                       <svg class="sec-scene-svg" viewBox="0 0 440 244" aria-hidden="true">
-                        {/* Top 3 Hash-Chained Audit Blocks with Link Icons */}
+                        {/* Top 3 Hash-Chained + Post-Quantum Audit Blocks with Link Icons */}
                         <rect class="sec-s6-b1" x="18" y="30" width="118" height="84" rx="3" fill="var(--surface-cell)" stroke="var(--outline-strong)" stroke-width="1.5" />
                         <path d="M32 50h8a4 4 0 0 1 0 8h-8a4 4 0 0 1 0-8Zm6 4h8" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linecap="round" />
-                        <text x="28" y="76" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">EVENT #104</text>
-                        <text x="28" y="96" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9.5">sha256: 8f3a..19</text>
+                        <text x="28" y="76" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">DUAL DIGEST</text>
+                        <text x="28" y="96" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9.5">sha256 + sha384</text>
 
                         <line x1="136" y1="72" x2="161" y2="72" stroke="var(--primary)" stroke-width="1.8" />
 
                         <rect class="sec-s6-b2" x="161" y="30" width="118" height="84" rx="3" fill="var(--surface-cell)" stroke="var(--outline-strong)" stroke-width="1.5" />
                         <path d="M175 50h8a4 4 0 0 1 0 8h-8a4 4 0 0 1 0-8Zm6 4h8" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linecap="round" />
-                        <text x="171" y="76" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">EVENT #105</text>
-                        <text x="171" y="96" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9.5">prev: 8f3a-&gt;c41e</text>
+                        <text x="171" y="76" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">FIPS 203/204</text>
+                        <text x="171" y="96" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="9.5">ML-KEM + ML-DSA</text>
 
                         <line x1="279" y1="72" x2="304" y2="72" stroke="var(--primary)" stroke-width="1.8" />
 
                         <rect class="sec-s6-b3" x="304" y="30" width="118" height="84" rx="3" fill="var(--surface-cell)" stroke="var(--outline-strong)" stroke-width="1.5" />
                         <path d="M318 50h8a4 4 0 0 1 0 8h-8a4 4 0 0 1 0-8Zm6 4h8" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linecap="round" />
-                        <text x="314" y="76" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">EVENT #106</text>
+                        <text x="314" y="76" fill="var(--ink)" font-family="var(--font-mono)" font-size="10" font-weight="700">CNSA 2.0 PQC</text>
                         <text x="314" y="96" fill="var(--ok-fg)" font-family="var(--font-mono)" font-size="9.5" font-weight="700">CHAIN VERIFIED</text>
 
                         {/* Bottom Emergency Kill-Switch Bar with Power/Shield Breaker */}
@@ -10697,6 +10972,17 @@ https://&lt;your-cloud-host&gt;/mcp
                   type="button"
                   class="tab-btn"
                   role="tab"
+                  id="sec-tab-pqc"
+                  aria-selected="false"
+                  aria-controls="sec-cmd-code"
+                  data-cmd="liftoff pqc status"
+                >
+                  Post-Quantum
+                </button>
+                <button
+                  type="button"
+                  class="tab-btn"
+                  role="tab"
                   id="sec-tab-lockdown"
                   aria-selected="false"
                   aria-controls="sec-cmd-code"
@@ -10713,9 +10999,9 @@ https://&lt;your-cloud-host&gt;/mcp
 
           <div class="security-audit-summary">
             <div>
-              <h3>Prove every boundary live before your first run</h3>
+              <h3>Prove every boundary live, including SHA-256 + NIST Post-Quantum</h3>
               <p>
-                Run <code>liftoff verify-live</code>, <code>liftoff guard</code>, and <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, read-only SQL and SaaS blast-radius firewalls, DNS-rebinding SSRF guards, and SHA-256 SQLite audit chains before going live.
+                Run <code>liftoff verify-live</code>, <code>liftoff pqc status</code>, <code>liftoff guard</code>, and <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, Grover-safe <code>AES-256-GCM</code> + <code>SHA-256/SHA-384/SHA3-256</code> dual digests, NIST FIPS 203 &amp; 204 (<code>ML-KEM-768</code> &amp; <code>ML-DSA-65</code>) hybrid PQC, External Client Outbox Quarantine, and Spreadsheet Formula-Lock staging for marketers, editors, and operators.
               </p>
             </div>
             <a class="inline-doc-link" href={`${base}/security/`}>Read security architecture docs</a>
@@ -10882,6 +11168,18 @@ https://&lt;your-cloud-host&gt;/mcp
                 >
                   npx CLI
                 </button>
+                <button
+                  type="button"
+                  class="closer-rt-tab"
+                  role="tab"
+                  id="closer-tab-plugin"
+                  aria-selected="false"
+                  aria-controls="closer-cmd-code"
+                  data-copy-label="Copy plugin install"
+                  data-cmd={`/plugin marketplace add tntengineering/liftoff\n/plugin install cloud-agent@liftoff\n# OpenAI Codex & Claude Desktop:\nnpx --yes @tntgrowth/liftoff@latest plugin install`}
+                >
+                  Claude &amp; Codex Plugin
+                </button>
               </div>
               <button type="button" class="copy-btn copy-btn-primary" id="copy-closer-btn" data-copy-label="Copy prompt">Copy prompt</button>
             </div>
@@ -10928,6 +11226,7 @@ https://&lt;your-cloud-host&gt;/mcp
         <span>LiftOff Public Beta (v0.9-beta). MIT License. Built by TNT Growth &amp; TNT Engineering.</span>
         <div class="footer-links">
           <a href={`${base}/overview/`}>Documentation</a>
+          <a href={`${base}/claude-and-codex-plugins/`}>Claude &amp; Codex plugins</a>
           <a href={`${base}/security/`}>Security</a>
           <a href={`${base}/design-system/`}>Design system</a>
           <a href="https://www.npmjs.com/package/@tntgrowth/liftoff" target="_blank" rel="noopener noreferrer">npm</a>
@@ -11958,6 +12257,8 @@ https://&lt;your-cloud-host&gt;/mcp
           });
         }
         bindCopy("copy-webai-reuse-btn", "webai-reuse-code", "");
+        bindCopy("copy-hero-claude-plugin-btn", "hero-claude-plugin-code", "copy-hero-claude-plugin-status");
+        bindCopy("copy-hero-codex-plugin-btn", "hero-codex-plugin-code", "copy-hero-codex-plugin-status");
         bindCopy("copy-prompt-btn", "hero-prompt-code", "copy-prompt-status");
         bindCopy("copy-install-btn", "install-code", "copy-install-status");
         bindCopy("copy-host-prompt-btn", "host-prompt-code", "copy-host-prompt-status");
@@ -12296,6 +12597,14 @@ https://&lt;your-cloud-host&gt;/mcp
               { label: "12 monitored URLs unchanged (zero LLM tokens used)", owner: "research", urgent: false },
             ],
           },
+          "cms-draft": {
+            label: "WordPress / Webflow / Shopify",
+            connect: "wordpress",
+            findings: [
+              { label: "Live publish blocked -> staged side-by-side Before/After preview in /actions", owner: "web-team", urgent: true },
+              { label: "Pre-Publish QA passed (0 broken links, 0 raw tokens, 1-click Undo snapshot saved)", owner: "guardrails", urgent: false },
+            ],
+          },
           "portal-cu": {
             label: "Browser Portal (Computer Use)",
             connect: "computer-use",
@@ -12519,6 +12828,12 @@ https://&lt;your-cloud-host&gt;/mcp
               : "on the $0 free tier";
             return `Install @tntgrowth/liftoff@latest, ${srcPhrase}, run ${modelMeta.label}${harnessPhrase} ${schedPhrase} with persistent database memory and ${alertPhrase}${toolsPhrase}, and deploy to ${cloudKey} ${tierPhrase}.`;
           }
+          if (rt === "plugin") {
+            const promptCmd =
+              lastStitchedPluginPrompt ||
+              `Use the LiftOff plugin to connect ${isNoSource ? "a standalone workspace" : srcMeta.label}, run ${modelMeta.label} (${sched}), enroll PreToolUse safety guardrails, and deploy to ${cloudKey}.`;
+            return `# 1. Install in Claude Code:\n/plugin marketplace add tntengineering/liftoff\n/plugin install cloud-agent@liftoff\n\n# Or install in OpenAI Codex & Claude Desktop:\nnpx --yes @tntgrowth/liftoff@latest plugin install\n\n# 2. Then ask in Claude or Codex:\n${promptCmd}`;
+          }
           if (rt === "python") {
             const pfx = "uvx --from git+https://github.com/tntengineering/liftoff liftoff";
             const connPart = isNoSource ? "" : `${pfx} connect ${srcMeta.connect} && `;
@@ -12581,6 +12896,285 @@ https://&lt;your-cloud-host&gt;/mcp
         const byoModalRtTabs = Array.from(document.querySelectorAll(".byo-modal-rt-tab"));
         const copyByoModalCmdBtn = document.getElementById("copy-byo-modal-cmd-btn");
         let activeByoRt = "chat";
+        let lastStitchedPluginPrompt = "";
+
+        const nlGoalInputEl = document.getElementById("nl-goal-input");
+        const nlStitchBtn = document.getElementById("nl-stitch-btn");
+        const nlStitchOutputEl = document.getElementById("nl-stitch-output");
+        const nlMatchedSummaryEl = document.getElementById("nl-matched-summary");
+        const nlMissingBoxEl = document.getElementById("nl-missing-connectors-box");
+        const nlExampleChips = Array.from(document.querySelectorAll(".nl-example-chip"));
+        const byoNlInlineForm = document.getElementById("byo-nl-inline-form");
+        const byoNlInlineInput = document.getElementById("byo-nl-inline-input");
+
+        const NL_NATIVE_MATCHERS = [
+          { id: "slack", label: "Slack", rx: /\bslack\b/i, sourceVal: "slack-clickup" },
+          { id: "teams", label: "Microsoft Teams", rx: /\b(?:microsoft\s+teams|ms\s+teams|\bteams\b)/i, sourceVal: "" },
+          { id: "clickup", label: "ClickUp", rx: /\bclickup\b/i, sourceVal: "slack-clickup" },
+          { id: "linear", label: "Linear", rx: /\blinear\b/i, sourceVal: "slack-clickup" },
+          { id: "jira", label: "Jira", rx: /\bjira\b/i, sourceVal: "slack-clickup" },
+          { id: "hubspot", label: "HubSpot CRM", rx: /\bhubspot(?!\s*cms)\b/i, sourceVal: "hubspot" },
+          { id: "salesforce", label: "Salesforce", rx: /\bsalesforce\b/i, sourceVal: "hubspot" },
+          { id: "wordpress", label: "WordPress CMS", rx: /\bwordpress\b|\bgutenberg\b/i, sourceVal: "cms-draft", isCms: true },
+          { id: "webflow", label: "Webflow CMS", rx: /\bwebflow\b/i, sourceVal: "cms-draft", isCms: true },
+          { id: "shopify", label: "Shopify Storefront", rx: /\bshopify\b/i, sourceVal: "cms-draft", isCms: true },
+          { id: "hubspot-cms", label: "HubSpot CMS", rx: /\bhubspot\s+cms\b/i, sourceVal: "cms-draft", isCms: true },
+          { id: "ghost", label: "Ghost CMS", rx: /\bghost\s+(?:cms|blog|pages?|posts?)\b/i, sourceVal: "cms-draft", isCms: true },
+          { id: "strapi", label: "Strapi CMS", rx: /\bstrapi\b/i, sourceVal: "cms-draft", isCms: true },
+          { id: "contentful", label: "Contentful", rx: /\bcontentful\b/i, sourceVal: "cms-draft", isCms: true },
+          { id: "sheets", label: "Google Sheets / Excel", rx: /\b(?:google\s+sheets?|spreadsheets?|finance\s+sheets?|excel)\b/i, sourceVal: "", isSheets: true },
+          { id: "gdrive", label: "Watched Folder / Drive", rx: /\b(?:google\s+drive|gdrive|watched\s+folder|shared\s+folder)\b/i, sourceVal: "" },
+          { id: "gmail", label: "Gmail", rx: /\bgmail\b/i, sourceVal: "inbox", isComms: true },
+          { id: "outlook", label: "Microsoft 365 / Outlook", rx: /\b(?:outlook|microsoft\s*365)\b/i, sourceVal: "inbox", isComms: true },
+          { id: "bigquery", label: "Google BigQuery", rx: /\bbig\s*query\b/i, sourceVal: "bigquery", isSql: true },
+          { id: "snowflake", label: "Snowflake", rx: /\bsnowflake\b/i, sourceVal: "snowflake", isSql: true },
+          { id: "databricks", label: "Databricks", rx: /\bdatabricks\b/i, sourceVal: "databricks", isSql: true },
+          { id: "clickhouse", label: "ClickHouse", rx: /\bclickhouse\b/i, sourceVal: "clickhouse", isSql: true },
+          { id: "dbt", label: "dbt Semantic Layer", rx: /\bdbt\b/i, sourceVal: "dbt", isSql: true },
+          { id: "posthog", label: "PostHog", rx: /\bposthog\b/i, sourceVal: "posthog", isSql: true },
+          { id: "postgres", label: "PostgreSQL / Supabase", rx: /\b(?:postgres(?:ql)?|supabase|neon)\b/i, sourceVal: "bigquery", isSql: true },
+          { id: "mysql", label: "MySQL / PlanetScale", rx: /\b(?:mysql|planetscale)\b/i, sourceVal: "bigquery", isSql: true },
+          { id: "synter", label: "Synter Ads (43+ Networks)", rx: /\b(?:synter|google\s+ads|meta\s+ads|linkedin\s+ads|tiktok\s+ads|roas|ad\s+spend)\b/i, sourceVal: "synter", isSql: true },
+          { id: "github", label: "GitHub PRs & Actions", rx: /\b(?:github|pull\s+requests?|code\s+reviews?)\b/i, sourceVal: "github" },
+          { id: "stripe", label: "Stripe", rx: /\bstripe\b/i, sourceVal: "" },
+          { id: "notion", label: "Notion", rx: /\bnotion\b/i, sourceVal: "cms-draft", isCms: true },
+          { id: "zendesk", label: "Zendesk", rx: /\bzendesk\b/i, sourceVal: "" },
+          { id: "portal", label: "Browser Portal (No API)", rx: /\b(?:no[- ]api|legacy\s+portal|browser\s+portal)\b/i, sourceVal: "portal-cu" },
+        ];
+
+        const NL_MISSING_CATALOG = [
+          { slug: "fathom", name: "Fathom Call Recorder", rx: /\bfathom\b/i, workaround: "Bridge today via inbound webhook or `liftoff connect http-json` with FATHOM_API_TOKEN in `liftoff vault`." },
+          { slug: "gong", name: "Gong Revenue Intelligence", rx: /\bgong\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://api.gong.io/v2/calls`." },
+          { slug: "fireflies", name: "Fireflies.ai", rx: /\bfireflies\b/i, workaround: "Bridge today via `liftoff connect http-json` against Fireflies GraphQL." },
+          { slug: "netsuite", name: "Oracle NetSuite ERP", rx: /\bnetsuite\b/i, workaround: "Bridge today via `liftoff connect http-json` or read-only `computer-use` portal capture." },
+          { slug: "quickbooks", name: "QuickBooks Online", rx: /\bquickbooks\b/i, workaround: "Bridge today via `liftoff connect http-json` with Vault OAuth token." },
+          { slug: "xero", name: "Xero Accounting", rx: /\bxero\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://api.xero.com`." },
+          { slug: "intercom", name: "Intercom Messenger", rx: /\bintercom\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://api.intercom.io/conversations`." },
+          { slug: "pipedrive", name: "Pipedrive CRM", rx: /\bpipedrive\b/i, workaround: "Bridge today via `liftoff connect http-json`." },
+          { slug: "airtable", name: "Airtable", rx: /\bairtable\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://api.airtable.com/v0/...`." },
+          { slug: "klaviyo", name: "Klaviyo Lifecycle", rx: /\bklaviyo\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://a.klaviyo.com/api/campaigns`." },
+          { slug: "braze", name: "Braze", rx: /\bbraze\b/i, workaround: "Bridge today via `liftoff connect http-json`." },
+          { slug: "asana", name: "Asana", rx: /\basana\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://app.asana.com/api/1.0/...`." },
+          { slug: "monday", name: "monday.com", rx: /\bmonday(?:\.com)?\b/i, workaround: "Bridge today via `liftoff connect http-json`." },
+          { slug: "amplitude", name: "Amplitude", rx: /\bamplitude\b/i, workaround: "Bridge today via `liftoff connect http-json`." },
+          { slug: "mixpanel", name: "Mixpanel", rx: /\bmixpanel\b/i, workaround: "Bridge today via `liftoff connect http-json`." },
+          { slug: "pagerduty", name: "PagerDuty", rx: /\bpagerduty\b/i, workaround: "Bridge today via signed `/api/webhooks/inbound/pagerduty`." },
+        ];
+
+        const NL_STOP_PROPER = new Set([
+          "Claude", "Codex", "ChatGPT", "OpenAI", "Gemini", "Google", "Cloudflare", "AWS", "Azure",
+          "Hetzner", "DigitalOcean", "Docker", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+          "Saturday", "Sunday", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Every", "Shadow",
+          "Mode", "Finance", "Client", "Team", "Brain", "LiftOff", "Daily", "Hourly", "Weekdays",
+        ]);
+
+        function buildFlagConnectorIssueHref(toolName, goalText) {
+          const title = `Connector Request: ${toolName}`;
+          const body = [
+            `**Connector / Platform:** ${toolName}`,
+            `**Workflow goal:** ${goalText}`,
+            "",
+            "Requested via the LiftOff Natural-Language Stack Recommender (`liftoff recommend` / `liftoff request-connector`).",
+          ].join("\n");
+          return `https://github.com/tntengineering/liftoff/issues/new?labels=connector-request&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+        }
+
+        function runNaturalLanguageStackStitcher(rawGoal) {
+          const goal = String(rawGoal || "").trim();
+          if (!goal) return;
+          if (nlGoalInputEl instanceof HTMLInputElement && nlGoalInputEl.value !== goal) {
+            nlGoalInputEl.value = goal;
+          }
+
+          const matched = NL_NATIVE_MATCHERS.filter((m) => m.rx.test(goal));
+          const matchedNamesLower = new Set(matched.map((m) => m.id));
+          const missing = NL_MISSING_CATALOG.filter((m) => m.rx.test(goal)).map((m) => ({
+            slug: m.slug,
+            name: m.name,
+            workaround: m.workaround,
+          }));
+          const missingSlugs = new Set(missing.map((m) => m.slug));
+
+          // Also spot unknown capitalized SaaS names following "from <Tool>", "with <Tool>", or "into <Tool>"
+          const dynRe = /\b(?:from|with|into|connect|sync)\s+([A-Z][A-Za-z0-9.+-]{2,20})\b/g;
+          let dynMatch;
+          while ((dynMatch = dynRe.exec(goal)) !== null) {
+            const candidate = dynMatch[1].replace(/[.,;:!?]+$/, "");
+            if (NL_STOP_PROPER.has(candidate)) continue;
+            const slug = candidate.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+            const alreadyNative = NL_NATIVE_MATCHERS.some((nm) => nm.rx.test(candidate));
+            if (!alreadyNative && !missingSlugs.has(slug)) {
+              missingSlugs.add(slug);
+              missing.push({
+                slug,
+                name: candidate,
+                workaround: `Bridge today via \`liftoff connect http-json\` or inbound webhook while native ${candidate} support is queued.`,
+              });
+            }
+          }
+
+          // Update dropdowns to best match
+          const primarySource = matched.find((m) => m.sourceVal)?.sourceVal || (matched.length === 0 ? "none" : "slack-clickup");
+          if (cbSourceEl instanceof HTMLSelectElement) {
+            cbSourceEl.value = primarySource;
+            cbSourceEl.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+          const pickedModel = /\bcodex\b|\bchatgpt\b|\bopenai\b/i.test(goal)
+            ? "codex"
+            : /\bgemini\b/i.test(goal)
+              ? "gemini"
+              : /\bqwen\b/i.test(goal)
+                ? "qwen-coder"
+                : /\bglm\b/i.test(goal)
+                  ? "glm-vm"
+                  : "claude";
+          if (cbModelEl instanceof HTMLSelectElement) {
+            cbModelEl.value = pickedModel;
+            cbModelEl.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+          const pickedSched = /\bevery\s*15\s*m/i.test(goal)
+            ? "every 15m"
+            : /\bhourly\b|\bevery\s+hour\b/i.test(goal)
+              ? "hourly"
+              : /\balways[- ]on\b|\bno\s+schedule\b/i.test(goal)
+                ? "always-on"
+                : /\bmorning\b|\b7\s*am\b|\bevery\s+day\b|\bdaily\b/i.test(goal)
+                  ? "daily 7am"
+                  : "weekdays 8am";
+          if (cbScheduleEl instanceof HTMLSelectElement) {
+            cbScheduleEl.value = pickedSched;
+            cbScheduleEl.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+          const wantsShadow = /\bshadow\b|\bpost(?:s)?\s+nothing\b|\bcompare\b|\bside\s+by\s+side\b/i.test(goal);
+          const pickedAlerts = wantsShadow
+            ? "none"
+            : matchedNamesLower.has("teams")
+              ? "Teams"
+              : matchedNamesLower.has("gmail") || matchedNamesLower.has("outlook")
+                ? "Email"
+                : "Slack";
+          if (cbAlertEl instanceof HTMLSelectElement) {
+            cbAlertEl.value = pickedAlerts;
+            cbAlertEl.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+
+          const guards = ["Zero-.env Vault"];
+          if (wantsShadow) guards.unshift("Shadow Mode (0 external posts)");
+          if (matched.some((m) => m.isCms)) guards.unshift("Draft-First CMS Staging Twin + 1-Click Undo");
+          if (matched.some((m) => m.isSheets)) guards.unshift("Spreadsheet Formula-Lock (=SUMIFS protected)");
+          if (matched.some((m) => m.isComms) || /\bclient\s+email/i.test(goal)) {
+            guards.unshift("External Client Outbox Quarantine");
+          }
+          if (matched.some((m) => m.isSql)) guards.push("DB & Spend Firewall (liftoff guard)");
+
+          const connNames = matched.length > 0 ? matched.map((m) => m.label).join(", ") : "custom HTTP / script inputs";
+          const missPart =
+            missing.length > 0
+              ? ` Bridge ${missing.map((m) => m.name).join(", ")} via http-json/webhook today and run liftoff request-connector ${missing[0].slug}.`
+              : "";
+          lastStitchedPluginPrompt =
+            `Use the LiftOff plugin to stitch and preview this workflow: "${goal}". ` +
+            `Connect ${connNames}, run in ${wantsShadow ? "silent Shadow Mode (post nothing externally until side-by-side comparison passes)" : "Approval Required mode"}, ` +
+            `keep credentials in liftoff vault (zero .env files), and deploy on the $0/mo tier.${missPart}`;
+
+          if (nlMatchedSummaryEl) {
+            nlMatchedSummaryEl.innerHTML = "";
+            matched.forEach((m) => {
+              const span = document.createElement("span");
+              span.className = "nl-pill";
+              span.textContent = `Connector: ${m.label}`;
+              nlMatchedSummaryEl.appendChild(span);
+            });
+            guards.forEach((g) => {
+              const span = document.createElement("span");
+              span.className = "nl-pill nl-pill-guard";
+              span.textContent = g;
+              nlMatchedSummaryEl.appendChild(span);
+            });
+          }
+
+          if (nlMissingBoxEl) {
+            nlMissingBoxEl.innerHTML = "";
+            if (missing.length > 0) {
+              nlMissingBoxEl.hidden = false;
+              const head = document.createElement("div");
+              head.className = "nl-missing-head";
+              head.textContent = `${missing.length} tool${missing.length === 1 ? "" : "s"} without a built-in 1-click preset yet (workaround + 1-click flag):`;
+              nlMissingBoxEl.appendChild(head);
+              missing.forEach((miss) => {
+                const row = document.createElement("div");
+                row.className = "nl-missing-item";
+                const copy = document.createElement("div");
+                copy.className = "nl-missing-copy";
+                const strong = document.createElement("strong");
+                strong.textContent = `${miss.name}: `;
+                copy.appendChild(strong);
+                copy.appendChild(document.createTextNode(`${miss.workaround} CLI: `));
+                const code = document.createElement("code");
+                code.textContent = `liftoff request-connector ${miss.slug}`;
+                copy.appendChild(code);
+
+                const flagLink = document.createElement("a");
+                flagLink.className = "copy-btn copy-btn-primary";
+                flagLink.href = buildFlagConnectorIssueHref(miss.name, goal);
+                flagLink.target = "_blank";
+                flagLink.rel = "noopener noreferrer";
+                flagLink.textContent = `Flag ${miss.name} connector`;
+                row.appendChild(copy);
+                row.appendChild(flagLink);
+                nlMissingBoxEl.appendChild(row);
+              });
+            } else {
+              nlMissingBoxEl.hidden = true;
+            }
+          }
+
+          if (nlStitchOutputEl) {
+            nlStitchOutputEl.hidden = false;
+          }
+
+          // Switch launch tab to Claude / Codex Plugin so user immediately gets plugin install + custom prompt
+          const pluginTab = byoModalRtTabs.find((t) => t.getAttribute("data-byo-rt") === "plugin");
+          if (pluginTab instanceof HTMLElement) {
+            pluginTab.click();
+          } else {
+            renderCustomRecipePreview();
+          }
+        }
+
+        if (nlStitchBtn) {
+          nlStitchBtn.addEventListener("click", () => {
+            if (nlGoalInputEl instanceof HTMLInputElement) {
+              runNaturalLanguageStackStitcher(nlGoalInputEl.value);
+            }
+          });
+        }
+        if (nlGoalInputEl instanceof HTMLInputElement) {
+          nlGoalInputEl.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              runNaturalLanguageStackStitcher(nlGoalInputEl.value);
+            }
+          });
+        }
+        nlExampleChips.forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const ex = chip.getAttribute("data-nl-example") || "";
+            nlExampleChips.forEach((c) => c.setAttribute("aria-pressed", c === chip ? "true" : "false"));
+            runNaturalLanguageStackStitcher(ex);
+          });
+        });
+        if (byoNlInlineForm) {
+          byoNlInlineForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const q =
+              byoNlInlineInput instanceof HTMLInputElement && byoNlInlineInput.value.trim()
+                ? byoNlInlineInput.value.trim()
+                : "Every Tue and Thu at 12:15 AM ET, pull Fathom call transcripts, ClickUp tasks, Slack threads, and Finance Sheets, score churn with Claude, and post nothing at first in Shadow Mode.";
+            openCustomBuilderModal(null, byoNlInlineInput || byoOpenBtn);
+            runNaturalLanguageStackStitcher(q);
+          });
+        }
 
         function syncOpenModelBarUi(syncInputFromSelect) {
           const modelKey = cbModelEl instanceof HTMLSelectElement ? cbModelEl.value : "claude";

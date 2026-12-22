@@ -11,6 +11,10 @@ export default defineConfig({
       head: [
         {
           tag: "link",
+          attrs: { rel: "llms-txt", href: "/liftoff/llms-full.txt" },
+        },
+        {
+          tag: "link",
           attrs: { rel: "icon", type: "image/png", sizes: "32x32", href: "/liftoff/favicon-32x32.png" },
         },
         {
@@ -64,6 +68,7 @@ export default defineConfig({
         ThemeProvider: "./src/components/ThemeProvider.astro",
         ThemeSelect: "./src/components/ThemeSelect.astro",
         SiteTitle: "./src/components/SiteTitle.astro",
+        PageTitle: "./src/components/PageTitle.astro",
       },
       expressiveCode: {
         styleOverrides: {
@@ -80,6 +85,7 @@ export default defineConfig({
           items: [
             { label: "Overview", slug: "overview" },
             { label: "Quickstart & onboarding", slug: "getting-started" },
+            { label: "Claude & Codex plugins", slug: "claude-and-codex-plugins" },
             { label: "Web AI (/mcp) & Team Brain", slug: "claude-web-and-team-brain" },
             { label: "Copilot, Antigravity, Devin & CLIs", slug: "coding-agents-and-ides" },
             { label: "Blueprints & daily controls", slug: "blueprints-and-day2-ops" },

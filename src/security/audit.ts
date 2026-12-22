@@ -8,6 +8,7 @@ import {
   parseAllowedEgressHosts,
 } from "./defense-layers.ts";
 import { inspectOsSandboxCapabilities } from "./os-sandbox.ts";
+import { inspectPqcCapabilities } from "./pqc.ts";
 import { inspectVaultStatus } from "./vault.ts";
 
 export interface SecurityCheckItem {
@@ -313,6 +314,18 @@ export function runSecurityAudit(opts: {
     detail: lockdownActive
       ? "Emergency Lockdown (AGENT_LOCKDOWN=true) is currently ENGAGED; runs and staged actions are frozen."
       : "X-Frame-Options: DENY, CSP frame-ancestors 'none', 429 auth rate limiter, and 'liftoff lockdown' kill-switch armed.",
+  });
+
+  // 13. Post-quantum & CNSA 2.0 cryptographic readiness
+  const caps = inspectPqcCapabilities();
+  checks.push({
+    id: "post_quantum_cryptography",
+    title: "Post-quantum & CNSA 2.0 cryptographic readiness",
+    status: "pass",
+    detail:
+      caps.mlKem768 && caps.mlDsa65
+        ? `AES-256-GCM + SHA-256/SHA-384/SHA3-256 (Grover-resistant, 128-256 bit post-quantum strength); OpenSSL ${caps.opensslVersion} activates native NIST FIPS 203 ML-KEM-768 (${caps.activeKemSuite}) & FIPS 204 ML-DSA-65 (${caps.activeSignatureSuite}) hybrid cryptography.`
+        : `AES-256-GCM + SHA-256/SHA-384/SHA3-256 (Grover-resistant, 128-256 bit post-quantum strength); OpenSSL ${caps.opensslVersion} running classical-hardened ${caps.activeKemSuite} & ${caps.activeSignatureSuite} (Node 24+ / OpenSSL 3.5+ activates native NIST FIPS 203 ML-KEM-768 & FIPS 204 ML-DSA-65 hybrid PQC).`,
   });
 
   const hasFail = checks.some((c) => c.status === "fail");

@@ -272,7 +272,7 @@ export function addFleetAgent(input: AddFleetAgentInput): {
         if (donor.INFRA_MONTHLY_COST_USD) {
           upsertEnvKeyInFile(cfgPath, "INFRA_MONTHLY_COST_USD", donor.INFRA_MONTHLY_COST_USD);
         }
-        sharedHostSummary = `Co-hosted on ${donor.DEPLOY_SSH_HOST} (port ${nextPort}) — $0.00/mo extra server cost`;
+        sharedHostSummary = `Co-hosted on ${donor.DEPLOY_SSH_HOST} (port ${nextPort}): $0.00/mo extra server cost`;
       } else if (donor.GCP_PROJECT_ID && donor.GCP_PROJECT_ID !== "your-gcp-project-id") {
         const donorSlug = (donor.AGENT_SLUG || "my-agent").trim();
         const donorVm = (donor.GCE_INSTANCE_NAME || `${donorSlug}-runner`).trim();
@@ -285,7 +285,7 @@ export function addFleetAgent(input: AddFleetAgentInput): {
         upsertEnvKeyInFile(cfgPath, "GCE_INSTANCE_NAME", donorVm);
         upsertEnvKeyInFile(cfgPath, "STORAGE_BACKEND", "gcs");
         upsertEnvKeyInFile(cfgPath, "GCS_BUCKET", `${donor.GCP_PROJECT_ID}-${slug}`);
-        sharedHostSummary = `Co-hosted on GCP VM ${donorVm} (${donor.GCP_PROJECT_ID}) — $0.00/mo extra VM cost`;
+        sharedHostSummary = `Co-hosted on GCP VM ${donorVm} (${donor.GCP_PROJECT_ID}): $0.00/mo extra VM cost`;
       }
     }
   }

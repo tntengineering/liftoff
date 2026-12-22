@@ -1,12 +1,14 @@
 # LiftOff (@tntgrowth/liftoff) - Complete Technical & Product Reference
 
-> Free, MIT-licensed runtime for your subscription or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend checks, call scoring, VIP inbox briefs, support SLA alerts, and no-API web portals with Shareable `.liftoff.json` Multi-Agent Blueprints, Day-2 Operations (`migrate-host`, `auth-link`, 1-reply `Undo`, `replay`, 15s `$0` `wakeup`, and `roi`), Two-Tier OS Kernel Sandbox (`liftoff sandbox`: `bwrap` + CNCF OpenShell), Universal Connector & Database Safety Firewall (`liftoff db-guard`), pluggable database memory, built-in token-saving mode, and a 36-tool Model Context Protocol (MCP) server across Node.js, Python, Go, and Rust (each with zero third-party runtime dependencies).
+> Free, MIT-licensed runtime for your subscription or open-weight agents on $0/mo cloud VMs while your laptop is closed. Automate ad spend checks, call scoring, VIP inbox briefs, support SLA alerts, and no-API web portals with Shareable `.liftoff.json` Multi-Agent Blueprints, Day-2 Operations (`migrate-host`, `auth-link`, 1-reply `Undo`, `replay`, 15s `$0` `wakeup`, and `roi`), Two-Tier OS Kernel Sandbox (`liftoff sandbox`: `bwrap` + CNCF OpenShell), Universal Connector & Database Safety Firewall (`liftoff db-guard`), Post-Quantum & CNSA 2.0 Cryptography (`liftoff pqc`: NIST FIPS 203 `ML-KEM-768` & FIPS 204 `ML-DSA-65` + `SHA-256/SHA-384/SHA3-256`), External Client Outbox Quarantine (`liftoff outbox`), 3-Stage Trust Graduation Dial (`liftoff trust`), Client-Safe Scoped Share Links (`liftoff share-link`), pluggable database memory, built-in token-saving mode, Natural-Language Stack Recommender & Missing-Connector Flagging (`liftoff recommend` & `liftoff request-connector`), Unified Claude + OpenAI Codex Plugin (`liftoff plugin install`), and a 42-tool Model Context Protocol (MCP) server across Node.js, Python, Go, and Rust (each with zero third-party runtime dependencies).
 
 - Website & Documentation: https://tntengineering.github.io/liftoff/
 - npm Package: https://www.npmjs.com/package/@tntgrowth/liftoff
 - GitHub Repository: https://github.com/tntengineering/liftoff
 - Concise Index (llms.txt): https://tntengineering.github.io/liftoff/llms.txt
 - Full Reference (llms-full.txt): https://tntengineering.github.io/liftoff/llms-full.txt
+- Machine-Readable Docs Index JSON: https://tntengineering.github.io/liftoff/docs-ai-index.json
+- Per-Page Clean Markdown Mirrors: https://tntengineering.github.io/liftoff/md/<slug>.md (e.g. https://tntengineering.github.io/liftoff/md/security.md)
 - License: MIT (inspired by production operations at TNT Growth)
 
 ## 1. What LiftOff Solves and Who It Is For
@@ -79,9 +81,9 @@ Evaluate 20 to 100+ ad landing URLs, creatives, or customer accounts in parallel
 - Caches each worker output (`swarm-map:<id>`) and each judge verdict (`swarm-judge:<id>`) by SHA-256 input digest in SQLite `step_cache`, skipping unchanged items on repeat runs with zero LLM calls.
 - Passes worker findings through `gemini-decision-2`, `jev`, or any configured specialty judge before recording prioritized items (`critical -> high -> medium -> low`) and passing `scanForSecrets()`.
 
-### E. 22-Tool MCP Server & Claude Duet / OpenAI Dots Bridges
+### E. 42-Tool MCP Server, Stack Recommender & Claude Duet / OpenAI Dots Bridges
 
-LiftOff ships a built-in 22-tool JSON-RPC MCP server (`liftoff mcp` / `npm run mcp`) plus signed HTTP bridges for proactive team bots:
+LiftOff ships a built-in 42-tool JSON-RPC MCP server (`liftoff mcp` / `npm run mcp` / `https://<desk>/mcp`), a Natural-Language Stack Recommender (`liftoff recommend "<goal>"` / `liftoff request-connector <Tool>` / MCP `liftoff_recommend_stack`), and signed HTTP bridges for proactive team bots:
 
 - Read shared cloud memory locally with zero API re-polling via `liftoff_get_briefing`, `liftoff_search_findings`, `liftoff_sql_query` (strictly read-only `SELECT` / `WITH`), `liftoff_get_watchdog_status`, `liftoff_list_pending_actions`, and `liftoff_get_fleet_cost`.
 - Reconfigure and run cloud workflows from chat via `liftoff_configure_agent`, `liftoff_configure_judge`, `liftoff_computer_use`, `liftoff_swarm`, `liftoff_trigger_run`, `liftoff_approve_action`, `liftoff_record_decision`, `liftoff_add_playbook_rule`, and `liftoff_deploy_cloud`.
@@ -140,7 +142,7 @@ Every starter recipe runs a read-only dry-run Practice Preview first (`0` extern
 10. `pr-incident-triage` (Engineering PR & Incident Desk): Coordinates planner, specialist, and QA sub-agents across GitHub PRs, CI failures, and Linear/Jira incidents.
 11. `portal-browser-ops` (Portal & No-API Browser Agent): Extracts invoice, spend, and lead tables from legacy web portals inside an isolated read-only `Xvfb` + Chromium sandbox with `/actions` Reply-to-Approve gates.
 
-## 5. 12-Layer Security Architecture (`liftoff security-audit`)
+## 5. 13-Layer Security & Post-Quantum Architecture (`liftoff security-audit` & `liftoff pqc`)
 
 1. Prompt-injection canary nonces wrap external emails, webhooks, tickets, and browser DOM text in randomized per-run `<untrusted_signal_<nonce>>` tags with explicit non-instruction guards.
 2. Read-only workspace sandbox (`AGENT_SANDBOX=read-only`) blocks file mutation by default across pipelines, swarms, and computer-use runs.
@@ -154,29 +156,33 @@ Every starter recipe runs a read-only dry-run Practice Preview first (`0` extern
 10. Bidirectional HMAC-SHA256 webhook, bot-bridge, and mesh signatures verify replay-protected timestamps (`X-Liftoff-Signature`) and `X-Hub-Signature-256` digests.
 11. Tamper-evident SHA-256 security event chain links audit events, staged computer-use actions, blocked SSRF attempts, and approvals into an append-only hash chain.
 12. Emergency kill-switch (`liftoff lockdown` & `HOLD.md`) freezes scheduled runs, swarms, computer-use sessions, outbound digests, and staged actions in one command.
+13. Post-Quantum & CNSA 2.0 Cryptographic Readiness (`src/security/pqc.ts`, `liftoff pqc`, `GET /api/pqc`, MCP `liftoff_pqc`): retains Grover-resistant `AES-256-GCM` (128-bit post-quantum security) and `SHA-256` while adding CNSA 2.0 `SHA-256 + SHA-384 + SHA3-256` dual digests (`computeQuantumSafeDualDigest`) and Shor-resistant Hybrid NIST FIPS 203 (`ML-KEM-768 + X25519 + HKDF-SHA-512`) key encapsulation + Hybrid NIST FIPS 204 (`ML-DSA-65 + Ed25519`) detached signatures on Node 24+ / OpenSSL 3.5+ with zero external npm dependencies.
 
 ## 6. Documentation Map
 
-- Overview: https://tntengineering.github.io/liftoff/overview/
-- Quickstart & Onboarding: https://tntengineering.github.io/liftoff/getting-started/
-- Blueprints & Day-2 Ops: https://tntengineering.github.io/liftoff/blueprints-and-day2-ops/
-- Zero-GitHub Org Rollout: https://tntengineering.github.io/liftoff/zero-github-rollout/
-- Subscriptions & Multi-Account Failover: https://tntengineering.github.io/liftoff/subscriptions-and-failover/
-- Team Multiplayer & Playbook: https://tntengineering.github.io/liftoff/multiplayer/
-- Local AI MCP Bridge: https://tntengineering.github.io/liftoff/local-mcp/
-- Computer-Use Browser Agents: https://tntengineering.github.io/liftoff/computer-use/
-- Connectors, SQL & Artifacts: https://tntengineering.github.io/liftoff/connectors-and-artifacts/
-- Multi-Agent Teams & Cross-CLI Teamwork: https://tntengineering.github.io/liftoff/multi-agent-teams/
-- Fleet, Capacity & Cost: https://tntengineering.github.io/liftoff/fleet-and-cost/
-- Multi-Cloud Deploy & Free-Tier Failsafe: https://tntengineering.github.io/liftoff/deploy/
-- Security & Secret Isolation: https://tntengineering.github.io/liftoff/security/
-- Migrating a Local Agent: https://tntengineering.github.io/liftoff/migrating/
-- Google Cloud Operations: https://tntengineering.github.io/liftoff/gcp-operations/
-- Portable UI & Multi-Cloud: https://tntengineering.github.io/liftoff/ui-deployment/
-- Runtimes, Security & 12-Backend Persistence: https://tntengineering.github.io/liftoff/architecture/
-- Design System: https://tntengineering.github.io/liftoff/design-system/
-- Web AI (/mcp), Zero-Knowledge Proxy & Team Brain: https://tntengineering.github.io/liftoff/claude-web-and-team-brain/
-- Copilot, Antigravity, Devin, Kiro, Droid, Hermes, Pi & Prime: https://tntengineering.github.io/liftoff/coding-agents-and-ides/
+- Machine-Readable Docs Index JSON (`liftoff.docs-ai-index.v1`): https://tntengineering.github.io/liftoff/docs-ai-index.json
+- Per-Page Clean Markdown Mirrors: https://tntengineering.github.io/liftoff/md/<slug>.md (e.g. https://tntengineering.github.io/liftoff/md/security.md)
+- Overview: https://tntengineering.github.io/liftoff/overview/ (Markdown: https://tntengineering.github.io/liftoff/md/overview.md)
+- Quickstart & Onboarding: https://tntengineering.github.io/liftoff/getting-started/ (Markdown: https://tntengineering.github.io/liftoff/md/getting-started.md)
+- Claude & Codex Plugins + Stack Recommender: https://tntengineering.github.io/liftoff/claude-and-codex-plugins/ (Markdown: https://tntengineering.github.io/liftoff/md/claude-and-codex-plugins.md)
+- Blueprints & Day-2 Ops: https://tntengineering.github.io/liftoff/blueprints-and-day2-ops/ (Markdown: https://tntengineering.github.io/liftoff/md/blueprints-and-day2-ops.md)
+- Zero-GitHub Org Rollout: https://tntengineering.github.io/liftoff/zero-github-rollout/ (Markdown: https://tntengineering.github.io/liftoff/md/zero-github-rollout.md)
+- Subscriptions & Multi-Account Failover: https://tntengineering.github.io/liftoff/subscriptions-and-failover/ (Markdown: https://tntengineering.github.io/liftoff/md/subscriptions-and-failover.md)
+- Team Multiplayer & Playbook: https://tntengineering.github.io/liftoff/multiplayer/ (Markdown: https://tntengineering.github.io/liftoff/md/multiplayer.md)
+- Local AI MCP Bridge: https://tntengineering.github.io/liftoff/local-mcp/ (Markdown: https://tntengineering.github.io/liftoff/md/local-mcp.md)
+- Computer-Use Browser Agents: https://tntengineering.github.io/liftoff/computer-use/ (Markdown: https://tntengineering.github.io/liftoff/md/computer-use.md)
+- Connectors, SQL & Artifacts: https://tntengineering.github.io/liftoff/connectors-and-artifacts/ (Markdown: https://tntengineering.github.io/liftoff/md/connectors-and-artifacts.md)
+- Multi-Agent Teams & Cross-CLI Teamwork: https://tntengineering.github.io/liftoff/multi-agent-teams/ (Markdown: https://tntengineering.github.io/liftoff/md/multi-agent-teams.md)
+- Fleet, Capacity & Cost: https://tntengineering.github.io/liftoff/fleet-and-cost/ (Markdown: https://tntengineering.github.io/liftoff/md/fleet-and-cost.md)
+- Multi-Cloud Deploy & Free-Tier Failsafe: https://tntengineering.github.io/liftoff/deploy/ (Markdown: https://tntengineering.github.io/liftoff/md/deploy.md)
+- Security & Secret Isolation: https://tntengineering.github.io/liftoff/security/ (Markdown: https://tntengineering.github.io/liftoff/md/security.md)
+- Migrating a Local Agent: https://tntengineering.github.io/liftoff/migrating/ (Markdown: https://tntengineering.github.io/liftoff/md/migrating.md)
+- Google Cloud Operations: https://tntengineering.github.io/liftoff/gcp-operations/ (Markdown: https://tntengineering.github.io/liftoff/md/gcp-operations.md)
+- Portable UI & Multi-Cloud: https://tntengineering.github.io/liftoff/ui-deployment/ (Markdown: https://tntengineering.github.io/liftoff/md/ui-deployment.md)
+- Runtimes, Security & 12-Backend Persistence: https://tntengineering.github.io/liftoff/architecture/ (Markdown: https://tntengineering.github.io/liftoff/md/architecture.md)
+- Design System: https://tntengineering.github.io/liftoff/design-system/ (Markdown: https://tntengineering.github.io/liftoff/md/design-system.md)
+- Web AI (/mcp), Zero-Knowledge Proxy & Team Brain: https://tntengineering.github.io/liftoff/claude-web-and-team-brain/ (Markdown: https://tntengineering.github.io/liftoff/md/claude-web-and-team-brain.md)
+- Copilot, Antigravity, Devin, Kiro, Droid, Hermes, Pi & Prime: https://tntengineering.github.io/liftoff/coding-agents-and-ides/ (Markdown: https://tntengineering.github.io/liftoff/md/coding-agents-and-ides.md)
 
 ## Online AI Connectors (Streamable HTTP `/mcp` & OpenAPI 3.1 `/openapi.json`), Zero-Knowledge Proxy & Team Brain
 
@@ -214,3 +220,8 @@ Every starter recipe runs a read-only dry-run Practice Preview first (`0` extern
 - **Platform-Agnostic Draft-First Staging Twins (`liftoff staging` / MCP `liftoff_staging_twin` / `src/security/draft-staging.ts`)**:
   - Gives non-GitHub surfaces (`wordpress`, `webflow`, `shopify`, `hubspot-cms`, `ghost`, `contentful`, `strapi`, `notion`, `sheets`, and custom REST/MCP endpoints via `liftoff connect <cms>`) an isolated draft preview before production writes.
   - Intercepts direct live-publish mutations (`status: "publish"`, `published: true`, `isDraft: false`, `state: "PUBLISHED"`, `/publish` endpoints, and existing `=` spreadsheet formula-cell overwrites) in `PreToolUse`, captures the live production baseline for 1-click/1-reply `Undo`, runs automated Pre-Publish QA (`auditStagedContentQa`), renders Plain-English Impact Receipts + side-by-side visual Before/After previews (`GET /actions/:id/preview`), and resolves scoped CMS auth headers at runtime from `liftoff vault` with zero raw secrets in SQLite.
+- **Spreadsheet Formula-Lock (`src/security/sheet-guard.ts`), External Client Outbox Quarantine (`liftoff outbox`), 3-Stage Trust Graduation Dial (`liftoff trust`), Watched Folders (`watched-folder` / `gdrive-folder`) & Scoped Share Links (`liftoff share-link`)**:
+  - `inspectSheetWriteFormulaSafety()` protects existing `=...` formulas (`=SUMIFS`, `=XLOOKUP`) across Google Sheets, Excel 365, Airtable, and Smartsheet cell maps and 2D grids and rewrites target ranges idempotently to `'<Tab Name> (Draft Preview)'`.
+  - `inspectExternalOutboxQuarantine()` (`src/security/outbox-quarantine.ts`, `liftoff outbox check`) classifies Gmail, Outlook, Slack / Slack Connect (`is_ext_shared`, `#ext-*`, `#client-*`), Microsoft Teams, and HubSpot sequence recipients against `ORG_INTERNAL_DOMAINS` (with `UI_ADMIN_EMAILS` fallback), scans outbound text against `OUTBOX_CONFIDENTIAL_TERMS`, rewrites deliveries to Draft mode, and stages pending approvals in `/actions` badged with `EXTERNAL CLIENT` and `CONFIDENTIAL TERM`.
+  - `src/agent/trust-dial.ts` (`liftoff trust`, `GET /api/trust-dial`, `POST /team/trust-dial`, MCP `liftoff_trust_dial`) graduates agents across `shadow` (Silent Shadow Mode), `approval` (Approval Required), and `autopilot` (Guardrailed Autopilot within caps, still staging external client, live CMS, and cap-exceeding actions) while tracking human `match`/`mismatch` review agreement (`90%+` across `>=10` items and `>=3` runs).
+  - `src/agent/watched-folder.ts` (`liftoff connect watched-folder|gdrive-folder`) ingests `.txt`, `.md`, `.csv`, `.tsv`, `.json`, and `.eml` files (plus Google Docs/Sheets/Slides export) with symlink blocking, SHA-256 / `modifiedTime` watermarks, and immediate secret scrubbing; `src/agent/reply-router.ts` routes natural-language chat/email intents (`Run now`, `Pause schedule`, `Resume schedule`, `Status?`, and `Fwd:` / `[intake]` briefs); and `src/server/client-share.ts` (`liftoff share-link`, `GET /share/<token>`) serves constant-time SHA-256 verified, zero-JS client briefings (`X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`) stripped of internal notes and other clients' rows.

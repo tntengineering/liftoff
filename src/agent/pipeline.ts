@@ -215,7 +215,7 @@ export async function runAgentPipeline(opts: {
   if (config.paused && !force && !dryRun) {
     await updateStage(
       "idle",
-      "Paused (AGENT_PAUSED=true) — scheduled execution skipped until resumed",
+      "Paused (AGENT_PAUSED=true): scheduled execution skipped until resumed",
       true,
     );
     return {
@@ -548,7 +548,7 @@ export async function runAgentPipeline(opts: {
           `Evaluated Items (${items.length}):`,
           ...items.map(
             (i) =>
-              `- [${i.priority.toUpperCase()}] ${i.itemId} (${i.title}) — actionRequired=${i.actionRequired}, owner=${i.owner}, nextStep=${i.nextStep}`,
+              `- [${i.priority.toUpperCase()}] ${i.itemId} (${i.title}): actionRequired=${i.actionRequired}, owner=${i.owner}, nextStep=${i.nextStep}`,
           ),
           "",
           "Produce a concise 3-6 bullet operational briefing for operators.",
@@ -978,7 +978,7 @@ export async function runAgentPipeline(opts: {
           : "Run 'liftoff switch-account <target> --resume' to switch accounts and continue.";
         await updateStage(
           "idle",
-          `Paused on quota limit (${formatAccountTarget({ cli: config.cli, accountProfile: config.accountProfile })}) — checkpoint saved. ${nextHint}`,
+          `Paused on quota limit (${formatAccountTarget({ cli: config.cli, accountProfile: config.accountProfile })}): checkpoint saved. ${nextHint}`,
           true,
         );
         return {

@@ -303,7 +303,7 @@ export function estimateAgentInfraCost(
     label: `AI Execution (${cli.toUpperCase()} subscription)`,
     monthlyUsd: 0,
     note: apiKeyBillingAllowed
-      ? "WARNING: ALLOW_API_KEY_BILLING=true — pay-per-token keys permitted"
+      ? "WARNING: ALLOW_API_KEY_BILLING=true: pay-per-token keys permitted"
       : "Included in flat-rate subscription ($0 per-token API bills; API keys stripped)",
   });
   if (apiKeyBillingAllowed) {
@@ -359,12 +359,12 @@ export function estimateAgentInfraCost(
 
     lineItems.push({
       category: "compute",
-      label: `GCE Runner VM (${machineType}${vmStopped ? " — PAUSED/STOPPED" : ""})`,
+      label: `GCE Runner VM (${machineType}${vmStopped ? ": PAUSED/STOPPED" : ""})`,
       monthlyUsd: roundUsd(computeMonthly),
       listMonthlyUsd: roundUsd(computeList),
       sharedResourceKey: sharedHostKey,
       note: vmStopped
-        ? "VM stopped while paused — $0.00/mo compute!"
+        ? "VM stopped while paused: $0.00/mo compute!"
         : isFreeTierEligible
           ? `GCP Always-Free Tier eligible in ${region} ($0.00/mo for 1st e2-micro; $${baseVmListUsd.toFixed(2)}/mo standard)`
           : `24/7 ${machineType} in ${region}`,
@@ -534,7 +534,7 @@ export function estimateAgentInfraCost(
       sharedResourceKey: sharedHostKey,
       note:
         platform === "local"
-          ? "Currently $0.00/mo local — deploy to GCP Always-Free Tier ($0/mo) or a $4.50–$6/mo VPS when ready for 24/7 runs"
+          ? "Currently $0.00/mo local: deploy to GCP Always-Free Tier ($0/mo) or a $4.50 to $6/mo VPS when ready for 24/7 runs"
           : "Runs on your existing Docker hardware ($0.00/mo cloud compute)",
     });
   }
@@ -616,7 +616,7 @@ export function estimateAgentInfraCost(
 }
 
 /**
- * Computes deduplicated infrastructure cost across an entire fleet of agents — properly sharing
+ * Computes deduplicated infrastructure cost across an entire fleet of agents, properly sharing
  * fixed VPS / VM / Spaces subscriptions when multiple agents run on the same server!
  */
 export function estimateFleetInfraCost(
@@ -773,7 +773,7 @@ export function formatFleetCostText(report: FleetInfraCostReport): string {
     const stateTag = ag.paused ? " [PAUSED]" : "";
     const coTag =
       ag.coHostedAgentsCount > 1
-        ? ` — shared across ${ag.coHostedAgentsCount} agents ($${ag.effectiveMonthlyUsd.toFixed(2)}/mo effective share)`
+        ? `, shared across ${ag.coHostedAgentsCount} agents ($${ag.effectiveMonthlyUsd.toFixed(2)}/mo effective share)`
         : "";
     lines.push(`• ${ag.name} (${ag.slug})${stateTag}`);
     lines.push(`  Platform: ${ag.hostSummary}${coTag}`);

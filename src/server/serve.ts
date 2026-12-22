@@ -60,6 +60,13 @@ import {
   setTeamRolePaused,
 } from "../agent/team.ts";
 import {
+  isValidTrustDialStage,
+  isValidTrustReviewVerdict,
+  loadTrustDialState,
+  recordTrustItemReview,
+  setTrustDialStage,
+} from "../agent/trust-dial.ts";
+import {
   formatAccountTarget,
   parseAccountCandidateTarget,
   rotateToNextFallbackAccount,
@@ -95,6 +102,11 @@ import {
   runPracticePreview,
 } from "../onboarding/recipes.ts";
 import {
+  listMissingConnectorRequests,
+  recommendAgentArchitecture,
+  recordMissingConnectorRequest,
+} from "../onboarding/recommender.ts";
+import {
   runOnboardingPreflight,
   saveWizardSettings,
   shareCloudUiAccess,
@@ -116,6 +128,7 @@ import {
   renderStagingTwinVisualPreviewHtml,
 } from "../security/draft-staging.ts";
 import { loadOrgGuardrailLedger } from "../security/team-guardrails.ts";
+import { inspectPqcCapabilities } from "../security/pqc.ts";
 import { loadUnlockedVaultSecrets } from "../security/vault.ts";
 import {
   appendInboundWebhookEvent,
@@ -124,6 +137,7 @@ import {
 } from "../security/webhook-verify.ts";
 import {
   AgentDatabase,
+  type AgentItemRecord,
   type AnnotationRecord,
   openReadOnlySqlite,
   type PipelineStatus,
@@ -141,6 +155,16 @@ import {
   isLoopbackRemoteAddress,
   type TeamMemberRole,
 } from "./auth.ts";
+import {
+  CLIENT_SHARE_LINKS_STATE_KEY,
+  type ClientShareLinkRecord,
+  filterItemsForClientScope,
+  issueClientShareLink,
+  listClientShareLinks,
+  renderClientScopedShareHtml,
+  revokeClientShareLink,
+  verifyClientShareToken,
+} from "./client-share.ts";
 import {
   deleteArtifactKvEntry,
   getArtifactKvEntry,
@@ -1434,6 +1458,98 @@ export async function startUiServer(opts: {
         return;
       }
 
+      if (req.method === "GET" && pathname.startsWith("/share/")) {
+        const sendShareHtml = (status: number, html: string): void => {
+          res.writeHead(status, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+            ...buildHardenedSecurityHeaders({ referrerPolicy: "no-referrer" }),
+          });
+          res.end(html);
+        };
+
+        const rawSeg = pathname.slice("/share/".length).replace(/\/+$/, "");
+        if (!rawSeg || rawSeg.includes("/")) {
+          sendShareHtml(404, "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" /><title>Share Link Not Found</title></head><body><h1>404 Share Link Not Found</h1></body></html>");
+          return;
+        }
+        const rawToken = decodeURIComponent(rawSeg).trim();
+        await ensureSyncedDb(false);
+
+        const candidateDbs = Array.from(new Set([serveDbPath, localAgentDbPath])).filter((p) =>
+          fs.existsSync(p),
+        );
+
+        let verifiedRecord: ClientShareLinkRecord | undefined;
+        let matchedDbPath: string | undefined;
+        let sawRevokedOrExpired = false;
+
+        for (const dbCand of candidateDbs) {
+          const check = verifyClientShareToken({ dbPath: dbCand, rawToken });
+          if (check.reason === "revoked" || check.reason === "expired") {
+            sawRevokedOrExpired = true;
+            verifiedRecord = undefined;
+            break;
+          }
+          if (check.valid && check.record && !verifiedRecord) {
+            verifiedRecord = check.record;
+            matchedDbPath = dbCand;
+          }
+        }
+
+        if (sawRevokedOrExpired) {
+          sendShareHtml(
+            410,
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" /><title>Share Link Expired or Revoked</title></head><body><h1>410 Client Share Link Expired or Revoked</h1><p>Request a fresh scoped link from your operator.</p></body></html>",
+          );
+          return;
+        }
+
+        if (!verifiedRecord) {
+          sendShareHtml(
+            404,
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" /><title>Share Link Not Found</title></head><body><h1>404 Client Share Link Not Found</h1></body></html>",
+          );
+          return;
+        }
+
+        let latestRunCompletedAt: string | undefined;
+        let rawItems: AgentItemRecord[] = [];
+        const orderedDbs = matchedDbPath
+          ? [matchedDbPath, ...candidateDbs.filter((p) => p !== matchedDbPath)]
+          : candidateDbs;
+        for (const dbCand of orderedDbs) {
+          try {
+            const rdb = new AgentDatabase(dbCand, { readOnly: true });
+            try {
+              const latestRun = rdb.getRun();
+              if (latestRun) {
+                latestRunCompletedAt = latestRun.finishedAt || latestRun.startedAt;
+                rawItems = rdb.queryItems({ runId: latestRun.runId }).slice(0, 250);
+                break;
+              }
+            } finally {
+              rdb.close();
+            }
+          } catch {
+            // Ignore unreadable candidate database
+          }
+        }
+
+        const scopedItems = filterItemsForClientScope(rawItems, verifiedRecord.clientScope);
+        sendShareHtml(
+          200,
+          renderClientScopedShareHtml({
+            agentName: config.name,
+            share: verifiedRecord,
+            items: scopedItems,
+            runCompletedAt: latestRunCompletedAt,
+          }),
+        );
+        return;
+      }
+
       if (pathname === "/mcp") {
         if (!config.ui.enabled && process.env.LIFTOFF_MCP_HTTP_ENABLED !== "true") {
           sendJson(
@@ -1958,6 +2074,13 @@ export async function startUiServer(opts: {
                 onlyWhenChanged: true,
                 emitOnFirstRun: true,
               });
+            } else if (kind === "watched-folder" || kind === "gdrive-folder") {
+              connCfg.sources.push({
+                id: `watched-folder-${connCfg.sources.length + 1}`,
+                type: "watched-folder",
+                folderPath: target || "./agent/workspace/inbox",
+                mode: kind === "gdrive-folder" ? "gdrive" : "auto",
+              });
             } else if (kind === "http-json") {
               connCfg.sources.push({ id, type: "http-json", url: target });
             } else if (normalizeBotBridgeProvider(kind)) {
@@ -2200,6 +2323,22 @@ export async function startUiServer(opts: {
 
       const forceRefresh = reqUrl.searchParams.get("refresh") === "1";
 
+      if (req.method === "GET" && pathname === "/api/pqc") {
+        sendJson(res, 200, inspectPqcCapabilities(), corsOrigin);
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/trust-dial") {
+        await ensureSyncedDb(forceRefresh);
+        const dbTarget = fs.existsSync(localAgentDbPath)
+          ? localAgentDbPath
+          : fs.existsSync(serveDbPath)
+            ? serveDbPath
+            : undefined;
+        sendJson(res, 200, loadTrustDialState(config.repoDir, dbTarget), corsOrigin);
+        return;
+      }
+
       // --- JSON API Routes (supports custom external UIs on Vercel / Cloudflare / etc.) ---
       if (req.method === "GET" && pathname === "/api/status") {
         const hasDb = await ensureSyncedDb(forceRefresh);
@@ -2421,6 +2560,49 @@ export async function startUiServer(opts: {
         const twins = [...twinsById.values()];
         sendJson(res, 200, { count: twins.length, twins }, corsOrigin);
         return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/recommend") {
+        const goal = (reqUrl.searchParams.get("q") ?? reqUrl.searchParams.get("goal") ?? "").trim();
+        if (!goal) {
+          sendJson(
+            res,
+            400,
+            { error: "Pass ?q=<plain-English workflow goal> to receive a stitched stack recommendation." },
+            corsOrigin,
+          );
+          return;
+        }
+        sendJson(res, 200, recommendAgentArchitecture(goal), corsOrigin);
+        return;
+      }
+
+      if (pathname === "/api/connector-requests") {
+        if (req.method === "GET") {
+          const requests = listMissingConnectorRequests(config.repoDir);
+          sendJson(res, 200, { count: requests.length, requests }, corsOrigin);
+          return;
+        }
+        if (req.method === "POST") {
+          if (!viewer.canEdit) {
+            sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
+            return;
+          }
+          const body = JSON.parse((await readRequestBody(req)) || "{}") as Record<string, unknown>;
+          const connectorName = String(body.connectorName ?? body.name ?? "").trim();
+          if (!connectorName) {
+            sendJson(res, 400, { error: "connectorName is required." }, corsOrigin);
+            return;
+          }
+          const saved = recordMissingConnectorRequest({
+            repoDir: config.repoDir,
+            connectorName,
+            useCase: typeof body.useCase === "string" ? body.useCase : undefined,
+            requestedBy: viewer.email,
+          });
+          sendJson(res, 200, { ok: true, request: saved }, corsOrigin);
+          return;
+        }
       }
 
       if (req.method === "GET" && pathname === "/api/actions") {
@@ -3060,6 +3242,191 @@ export async function startUiServer(opts: {
         return;
       }
 
+      if (req.method === "POST" && pathname === "/team/trust-dial") {
+        if (!viewer.canEdit) {
+          sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
+          return;
+        }
+        const rawBody = await readRequestBody(req);
+        const isJsonBody = (req.headers["content-type"] ?? "").toLowerCase().includes("application/json");
+        const jsonBody = isJsonBody && rawBody.trim() ? (JSON.parse(rawBody) as Record<string, unknown>) : {};
+        const params = isJsonBody ? new URLSearchParams() : new URLSearchParams(rawBody);
+
+        const action = String(params.get("action") ?? jsonBody.action ?? "set_stage").trim();
+        const writeDbPath =
+          fs.existsSync(localAgentDbPath) || !isEphemeralServeDb ? localAgentDbPath : serveDbPath;
+        fs.mkdirSync(path.dirname(writeDbPath), { recursive: true });
+
+        try {
+          if (action === "review_item") {
+            const runId = String(params.get("run_id") ?? jsonBody.runId ?? "").trim();
+            const itemId = String(params.get("item_id") ?? jsonBody.itemId ?? "").trim();
+            const verdictRaw = String(params.get("verdict") ?? jsonBody.verdict ?? "").trim();
+            const note = String(params.get("note") ?? jsonBody.note ?? "").trim() || undefined;
+            if (!isValidTrustReviewVerdict(verdictRaw)) {
+              throw new Error(`Invalid review verdict "${verdictRaw}". Expected "match" or "mismatch".`);
+            }
+            const updated = recordTrustItemReview({
+              repoDir: config.repoDir,
+              dbPath: writeDbPath,
+              runId,
+              itemId,
+              verdict: verdictRaw,
+              reviewerEmail: viewer.email,
+              note,
+            });
+            if (serveDbPath !== writeDbPath && fs.existsSync(serveDbPath)) {
+              recordTrustItemReview({
+                repoDir: config.repoDir,
+                dbPath: serveDbPath,
+                runId,
+                itemId,
+                verdict: verdictRaw,
+                reviewerEmail: viewer.email,
+                note,
+              });
+            }
+            await recordTeamActivity(storage, config, {
+              kind: "playbook_edit",
+              actorEmail: viewer.email,
+              summary: `Recorded Trust Dial ${verdictRaw} review on item ${itemId}`,
+            });
+            redirect(
+              res,
+              `/team?flash=${encodeURIComponent(
+                `Recorded "${verdictRaw}" review for ${itemId}. ${updated.plainEnglishStatus}`,
+              )}`,
+            );
+            return;
+          }
+
+          const stageRaw = String(params.get("stage") ?? jsonBody.stage ?? "").trim().toLowerCase();
+          if (!isValidTrustDialStage(stageRaw)) {
+            throw new Error(`Invalid trust stage "${stageRaw}". Expected "shadow", "approval", or "autopilot".`);
+          }
+          const updated = setTrustDialStage({
+            repoDir: config.repoDir,
+            dbPath: writeDbPath,
+            stage: stageRaw,
+            actorEmail: viewer.email,
+          });
+          if (serveDbPath !== writeDbPath && fs.existsSync(serveDbPath)) {
+            setTrustDialStage({
+              repoDir: config.repoDir,
+              dbPath: serveDbPath,
+              stage: stageRaw,
+              actorEmail: viewer.email,
+              persistConfigEnv: false,
+            });
+          }
+          await recordTeamActivity(storage, config, {
+            kind: "playbook_edit",
+            actorEmail: viewer.email,
+            summary: `Switched Trust Graduation Dial to ${updated.stageLabel}`,
+          });
+          redirect(
+            res,
+            `/team?flash=${encodeURIComponent(`Switched Trust Graduation Dial to ${updated.stageLabel}.`)}`,
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          redirect(res, `/team?flash=${encodeURIComponent(`Note: ${msg}`)}`);
+        }
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/team/share-link") {
+        if (!viewer.canEdit) {
+          sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
+          return;
+        }
+        const rawBody = await readRequestBody(req);
+        const isJsonBody = (req.headers["content-type"] ?? "").toLowerCase().includes("application/json");
+        const jsonBody = isJsonBody && rawBody.trim() ? (JSON.parse(rawBody) as Record<string, unknown>) : {};
+        const params = isJsonBody ? new URLSearchParams() : new URLSearchParams(rawBody);
+
+        const action = String(params.get("action") ?? jsonBody.action ?? "create").trim();
+        const writeDbPath =
+          fs.existsSync(localAgentDbPath) || !isEphemeralServeDb ? localAgentDbPath : serveDbPath;
+        fs.mkdirSync(path.dirname(writeDbPath), { recursive: true });
+
+        try {
+          if (action === "revoke") {
+            const shareId = String(params.get("share_id") ?? jsonBody.shareId ?? "").trim();
+            const revokedPrimary = revokeClientShareLink({
+              dbPath: writeDbPath,
+              shareId,
+              actorEmail: viewer.email,
+            });
+            const revokedServe =
+              serveDbPath !== writeDbPath && fs.existsSync(serveDbPath)
+                ? revokeClientShareLink({
+                    dbPath: serveDbPath,
+                    shareId,
+                    actorEmail: viewer.email,
+                  })
+                : false;
+            if (!revokedPrimary && !revokedServe) {
+              throw new Error(`Client share link "${shareId}" not found or already revoked.`);
+            }
+            await recordTeamActivity(storage, config, {
+              kind: "member_invite",
+              actorEmail: viewer.email,
+              summary: `Revoked client-safe share link (${shareId})`,
+            });
+            redirect(
+              res,
+              `/team?flash=${encodeURIComponent(`Revoked client share link ${shareId}.`)}`,
+            );
+            return;
+          }
+
+          const clientScope = String(params.get("client_scope") ?? jsonBody.clientScope ?? "").trim();
+          const clientDisplayName =
+            String(params.get("client_display_name") ?? jsonBody.clientDisplayName ?? "").trim() ||
+            undefined;
+          const ttlDaysRaw = Number.parseInt(
+            String(params.get("ttl_days") ?? jsonBody.ttlDays ?? "7"),
+            10,
+          );
+          const issued = issueClientShareLink({
+            dbPath: writeDbPath,
+            baseUrl: inferredBaseUrl,
+            clientScope,
+            clientDisplayName,
+            ttlDays: Number.isFinite(ttlDaysRaw) ? ttlDaysRaw : 7,
+            actorEmail: viewer.email,
+          });
+          if (serveDbPath !== writeDbPath && fs.existsSync(serveDbPath)) {
+            const mirrorDb = new AgentDatabase(serveDbPath);
+            try {
+              const cur = mirrorDb.getState<ClientShareLinkRecord[]>(CLIENT_SHARE_LINKS_STATE_KEY) ?? [];
+              mirrorDb.setState(CLIENT_SHARE_LINKS_STATE_KEY, [
+                issued.record,
+                ...(Array.isArray(cur) ? cur.filter((r) => r.shareId !== issued.record.shareId) : []),
+              ]);
+            } finally {
+              mirrorDb.close();
+            }
+          }
+          await recordTeamActivity(storage, config, {
+            kind: "member_invite",
+            actorEmail: viewer.email,
+            summary: `Issued scoped client share link for "${issued.record.clientDisplayName}" (${issued.record.shareId})`,
+          });
+          redirect(
+            res,
+            `/team?flash=${encodeURIComponent(
+              `Created scoped client link for ${issued.record.clientDisplayName}: ${issued.shareUrl}`,
+            )}`,
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          redirect(res, `/team?flash=${encodeURIComponent(`Note: ${msg}`)}`);
+        }
+        return;
+      }
+
       if (req.method === "POST" && pathname === "/team/members") {
         if (!viewer.isAdmin) {
           sendJson(res, 403, { error: "Forbidden: owner/admin role required to manage members" }, corsOrigin);
@@ -3406,8 +3773,27 @@ export async function startUiServer(opts: {
       }
 
       if (req.method === "GET" && pathname === "/team") {
+        await ensureSyncedDb(forceRefresh);
         const playbook = await loadSharedPlaybook(storage, config);
         const sharedArtifact = await loadSharedArtifactState(storage, config);
+        const dbTarget = fs.existsSync(localAgentDbPath)
+          ? localAgentDbPath
+          : fs.existsSync(serveDbPath)
+            ? serveDbPath
+            : undefined;
+        const trustDial = loadTrustDialState(config.repoDir, dbTarget);
+        const mergedLinksById = new Map<string, ClientShareLinkRecord>();
+        for (const cand of [serveDbPath, localAgentDbPath]) {
+          if (!fs.existsSync(cand)) continue;
+          for (const rec of listClientShareLinks(cand)) {
+            const prev = mergedLinksById.get(rec.shareId);
+            if (!prev) {
+              mergedLinksById.set(rec.shareId, rec);
+            } else if (rec.revokedAt && !prev.revokedAt) {
+              mergedLinksById.set(rec.shareId, rec);
+            }
+          }
+        }
         sendHtml(
           res,
           200,
@@ -3418,6 +3804,8 @@ export async function startUiServer(opts: {
             activity: teamState.activity,
             playbook,
             sharedArtifact,
+            trustDial,
+            clientShareLinks: [...mergedLinksById.values()],
             flashMessage,
           }),
         );

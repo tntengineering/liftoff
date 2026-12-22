@@ -37,6 +37,7 @@ import {
   SimulatedBrowserSandboxRunner,
 } from "./computer-use.ts";
 import { fetchPeerAgentState, resolveMeshSecret } from "./peer-mesh.ts";
+import { collectWatchedFolderSignals } from "./watched-folder.ts";
 import { collectWebDiffSignals, type WebDiffSourceSpec } from "./web-watcher.ts";
 
 export type ConnectorSourceSpec =
@@ -226,6 +227,16 @@ export type ConnectorSourceSpec =
       goal?: string;
       visionEngine?: ComputerUseVisionEngine;
       maxSteps?: number;
+    }
+  | {
+      id: string;
+      type: "watched-folder" | "gdrive-folder";
+      enabled?: boolean;
+      folderPath?: string;
+      mode?: "auto" | "local" | "gdrive";
+      authEnvVar?: string;
+      maxFilesPerPoll?: number;
+      maxBytesPerFile?: number;
     }
   | WebDiffSourceSpec;
 
@@ -2586,7 +2597,15 @@ export function addConnectorPreset(
 
   const connCfg = loadConnectorsConfig(repoDir);
   const nextIdx = connCfg.sources.length + 1;
-  if (clean === "web-diff" || clean === "web-watcher") {
+  if (clean === "watched-folder" || clean === "gdrive-folder") {
+    connCfg.sources.push({
+      id: `${clean}-${nextIdx}`,
+      type: "watched-folder",
+      folderPath: targetVal || "./agent/workspace/inbox",
+      mode: clean === "gdrive-folder" ? "gdrive" : "auto",
+      ...(opts?.secretEnvVar?.trim() ? { authEnvVar: opts.secretEnvVar.trim() } : {}),
+    });
+  } else if (clean === "web-diff" || clean === "web-watcher") {
     const urls = targetVal
       ? targetVal.split(",").map((u) => assertSafeExternalUrl(u.trim()).toString())
       : ["https://example.com"];
@@ -3767,6 +3786,26 @@ async function fetchFromSource(
 
     case "web-diff": {
       return collectWebDiffSignals(src, db);
+    }
+
+    case "watched-folder":
+    case "gdrive-folder": {
+      const folderPathOrDriveId = (src.folderPath ?? "").trim();
+      if (!folderPathOrDriveId) {
+        return [];
+      }
+      return collectWatchedFolderSignals({
+        repoDir: config.repoDir,
+        db,
+        source: {
+          id: src.id,
+          folderPathOrDriveId,
+          mode: src.type === "gdrive-folder" ? (src.mode ?? "gdrive") : (src.mode ?? "auto"),
+          authEnvVar: src.authEnvVar,
+          maxFilesPerPoll: src.maxFilesPerPoll,
+          maxBytesPerFile: src.maxBytesPerFile,
+        },
+      });
     }
 
     case "computer-use": {

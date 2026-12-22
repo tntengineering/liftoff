@@ -409,10 +409,10 @@ export function assessHostCapacityAndUpgrade(opts: {
 
   const summary =
     status === "healthy"
-      ? `Healthy headroom (~${estimatedPeakRamMb} MB est. peak / ${totalRamMb} MB RAM — ${utilizationPercent}% used across ${activeFootprints.length} active agent${activeFootprints.length === 1 ? "" : "s"}).`
+      ? `Healthy headroom (~${estimatedPeakRamMb} MB est. peak / ${totalRamMb} MB RAM, ${utilizationPercent}% used across ${activeFootprints.length} active agent${activeFootprints.length === 1 ? "" : "s"}).`
       : recommendedUpgrade
-        ? `Upgrade recommended (${utilizationPercent}% RAM est.): move from ${recommendedUpgrade.currentTierLabel} ($${recommendedUpgrade.currentMonthlyUsd.toFixed(2)}/mo) to ${recommendedUpgrade.nextTierLabel} ($${recommendedUpgrade.nextMonthlyUsd.toFixed(2)}/mo — +$${recommendedUpgrade.monthlyDeltaUsd.toFixed(2)}/mo difference).`
-        : `High memory utilization (${estimatedPeakRamMb} MB / ${totalRamMb} MB — ${utilizationPercent}%).`;
+        ? `Upgrade recommended (${utilizationPercent}% RAM est.): move from ${recommendedUpgrade.currentTierLabel} ($${recommendedUpgrade.currentMonthlyUsd.toFixed(2)}/mo) to ${recommendedUpgrade.nextTierLabel} ($${recommendedUpgrade.nextMonthlyUsd.toFixed(2)}/mo, +$${recommendedUpgrade.monthlyDeltaUsd.toFixed(2)}/mo difference).`
+        : `High memory utilization (${estimatedPeakRamMb} MB / ${totalRamMb} MB, ${utilizationPercent}%).`;
 
   return {
     hostKey: opts.hostKey,

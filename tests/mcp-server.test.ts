@@ -158,7 +158,10 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         ctx,
       );
       const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools;
-      assert.equal(tools.length, 39);
+      assert.equal(tools.length, 42);
+      assert.ok(tools.some((t) => t.name === "liftoff_recommend_stack"));
+      assert.ok(tools.some((t) => t.name === "liftoff_pqc"));
+      assert.ok(tools.some((t) => t.name === "liftoff_trust_dial"));
       assert.ok(tools.some((t) => t.name === "liftoff_staging_twin"));
       assert.ok(tools.some((t) => t.name === "liftoff_plugin_bundle"));
       assert.ok(tools.some((t) => t.name === "liftoff_vm_handoff"));
@@ -255,7 +258,7 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
               item_id: "sig-101",
               owner: "alex@company.com",
               action_required: false,
-              note: "Handled in local Claude session — merged PR #88",
+              note: "Handled in local Claude session: merged PR #88",
             },
           },
         },

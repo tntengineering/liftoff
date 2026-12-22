@@ -8,7 +8,7 @@
 <h1 align="center">LiftOff <code>v0.9-beta</code></h1>
 
 <p align="center">
-  <strong>Public Beta (<code>@tntgrowth/liftoff@0.9.0-beta.5</code>) · MIT License · <a href="SECURITY.md">Security Policy</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://tntgrowth.com/book-a-call">Done-For-You Rollout</a></strong>
+  <strong>Public Beta (<code>@tntgrowth/liftoff@0.9.0-beta.6</code>) · MIT License · <a href="SECURITY.md">Security Policy</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://tntgrowth.com/book-a-call">Done-For-You Rollout</a></strong>
 </p>
 
 <p align="center">
@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="https://tntengineering.github.io/liftoff/#deploy-section"><strong>1-Click Browser Deploy (Cloud Run, Cloudflare, AWS, Azure, Render, Railway, DO, Fly &amp; Codespaces)</strong></a> ·
+  <a href="https://tntengineering.github.io/liftoff/claude-and-codex-plugins/"><strong>Install Claude &amp; Codex Plugin</strong></a> ·
   <a href="https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff&amp;cloudshell_tutorial=CLOUD_SHELL_TUTORIAL.md&amp;cloudshell_workspace=."><strong>Open Free Cloud Shell</strong></a> ·
   <a href="https://tntengineering.github.io/liftoff/claude-web-and-team-brain/"><strong>Connect claude.ai, ChatGPT, Grok &amp; Meta Muse (/mcp &amp; /openapi.json)</strong></a>
 </p>
@@ -44,7 +45,7 @@
 
 ### Core Capabilities
 
-- [**Unified Claude & OpenAI Codex Plugins + Managed Team Guardrails (`liftoff plugin`, `liftoff guard enroll` & `liftoff staging`)**](https://tntengineering.github.io/liftoff/coding-agents-and-ides/): Install LiftOff's 14-skill + auto-wired MCP plugin across **Claude Code / Desktop / Cowork** (`.claude-plugin/marketplace.json`) and **OpenAI Codex Desktop / ChatGPT Workspace** (`.agents/plugins/marketplace.json` + `agent-plugins.org` `plugin.json`) via `liftoff plugin install`, export credential-free remote `/mcp` connector plugins for teammates (`liftoff plugin export --url https://<desk>`), and enroll marketers, editors, analysts, and operators into real-time `PreToolUse` blast-radius hooks + **Platform-Agnostic Draft-First Staging Twins (`liftoff staging`)** across **WordPress, Webflow, Shopify, HubSpot CMS, Ghost, Contentful, Strapi, Sheets (`=` formula lock), and custom REST/MCP surfaces** with automatic live-baseline backups, Pre-Publish QA, side-by-side visual Before/After previews (`/actions/:id/preview`), 1-click Vault-scoped promotion & Undo, and SHA-256 protected deliverable saves visible in `/agents`.
+- [**Unified Claude & OpenAI Codex Plugins + Natural-Language Stack Recommender (`liftoff plugin`, `liftoff recommend`, `liftoff request-connector`, `liftoff guard enroll`, `liftoff staging`, `liftoff outbox`, `liftoff trust` & `liftoff share-link`)**](https://tntengineering.github.io/liftoff/claude-and-codex-plugins/): Install LiftOff's 14-skill + auto-wired 42-tool MCP plugin across **Claude Code / Desktop / Cowork** (`/plugin marketplace add tntengineering/liftoff` + `/plugin install cloud-agent@liftoff`) and **OpenAI Codex Desktop / ChatGPT Workspace** (`npx --yes @tntgrowth/liftoff@latest plugin install`), describe any goal in plain English (`liftoff recommend "<goal>"`) to stitch connectors, schedules, `$0.00/mo` VM tiers, and guardrails while flagging missing SaaS integrations (`liftoff request-connector <Tool>`), export credential-free remote `/mcp` connector plugins for teammates (`liftoff plugin export --url https://<desk>`), and enroll marketers, editors, analysts, and operators into real-time `PreToolUse` blast-radius hooks + **Platform-Agnostic Draft-First Staging Twins (`liftoff staging`)** across **WordPress, Webflow, Shopify, HubSpot CMS, Ghost, Contentful, Strapi, Sheets/Excel/Airtable/Smartsheet (`=` formula-lock + `'<Tab Name> (Draft Preview)'` staging), and custom REST/MCP surfaces**, **External Client Outbox Quarantine (`liftoff outbox`)** with `EXTERNAL CLIENT` / `CONFIDENTIAL TERM` badges, a **3-Stage Trust Graduation Dial (`liftoff trust`: `Shadow Mode -> Approval Required -> Guardrailed Autopilot`)**, **Client-Safe Scoped Share Links (`liftoff share-link` / `GET /share/<token>`)**, and SHA-256 + SHA-384/SHA3-256 + NIST FIPS 203/204 Post-Quantum protected deliverable saves visible in `/agents`.
 - [**Web AI `/mcp`, Custom GPT Actions & Scoped OAuth Proxy**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Deploy onto any supported `$0/mo` cloud host (`liftoff deploy -c <cloud> --enable-mcp-http`), then paste `https://<your-cloud-host>/mcp` into **`claude.ai` Connectors, ChatGPT Web, xAI Grok (`grok.com/connectors`), Meta Muse (`Settings -> Connectors`), Cognition Devin, Gemini, or OpenBot** or `https://<your-cloud-host>/openapi.json` into **Custom GPT Actions / Microsoft Copilot Studio**. Includes **OAuth 2.1 Dynamic Client Registration** and a **Scoped MCP Proxy (`liftoff-mcp-proxy`)** so cloud agents share remote SaaS, CRM, and design MCPs 24/7 without exposing raw tokens to the LLM.
 - [**Two-Plane Hybrid Team Brain & Guided Git Migration (`liftoff brain migrate`)**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Scan any Markdown company-brain repository (`liftoff brain migrate ./my-brain [--apply]`) to keep slow-changing playbooks, policies, and skills in GitHub (`canon_chunks` FTS5) while moving high-churn `clients/`, `projects/`, and verdicts into shared SQLite/Postgres (`[CANON | LIVE | INFERENCE]` `atomic_facts` with per-client email ACLs) plus optional 2-model consensus verification before high-stakes writes.
 - [**Zero-GitHub Onboarding & Starter Recipes**](#zero-github-quickstart): Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** in plain English, pick from 11 ready-made **Starter Recipes** (marketing, revenue, support, engineering, and no-API web portals) with a safe read-only **Practice Preview Card** (`liftoff recipes` / `liftoff preview`), push org-wide across your Claude Team, or open the optional local Setup Studio (`npm run setup`) with no coding or `git` required.
@@ -278,8 +279,34 @@ Parallel threads in Codex Desktop or Claude Desktop require you at the keyboard.
 <a id="zero-github-quickstart"></a>
 ## Quickstart (No GitHub Account Required)
 
-### 1. Paste Into Claude, Codex, or Gemini (No Terminal Required)
-Every setup and management action works directly in chat. Paste into **Claude Desktop** (Cowork or regular MCP chat), **Codex** (Desktop or CLI), **Claude Code**, or **Gemini CLI**:
+### 1. Install as a Claude or OpenAI Codex Plugin (Recommended, 30 Seconds)
+Install LiftOff directly inside **Claude Code**, **Claude Desktop**, or **OpenAI Codex** ([full plugin guide](https://tntengineering.github.io/liftoff/claude-and-codex-plugins/)):
+
+```bash
+# Inside Claude Code (interactive chat):
+/plugin marketplace add tntengineering/liftoff
+/plugin install cloud-agent@liftoff
+
+# OpenAI Codex, Claude Desktop, Gemini CLI & all local AI harnesses (1 command):
+npx --yes @tntgrowth/liftoff@latest plugin install
+
+# Optional: enroll real-time PreToolUse safety & Draft-First CMS/Sheet staging hooks:
+npx --yes @tntgrowth/liftoff@latest guard enroll --role marketer --user you@company.com
+```
+
+### 2. Describe What You Want in Plain English (`liftoff recommend`)
+Not sure which connectors, VM tier, or guardrails to combine? Describe your goal in plain English in Claude/Codex or from the CLI. LiftOff stitches the stack together and gives you a **1-click request link** if a tool does not have a built-in preset yet:
+
+```bash
+# Stitch connectors, multi-day schedules, Shadow Mode & Formula-Lock from plain English:
+npx --yes @tntgrowth/liftoff@latest recommend "Every Tue and Thu at 12:15 AM ET, pull Fathom calls, ClickUp tasks, Slack threads, and Finance Sheets, score churn with Claude, and post nothing at first so we can compare runs side by side."
+
+# Flag a missing SaaS/API connector to the LiftOff team (+ get an immediate http-json/webhook bridge):
+npx --yes @tntgrowth/liftoff@latest request-connector Fathom --use-case "Client retention call transcripts"
+```
+
+### 3. Paste Into Any AI Chat or Bootstrap via CLI
+Every setup and management action also works directly in chat. Paste into **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini CLI**:
 > *"Install LiftOff (`github.com/tntengineering/liftoff`) and create a 24/7 cloud agent for me."*
 
 Or install from your terminal using **Node (`npx`)**, **Python (`uvx` / `pip`)**, **Go (`go install`)**, **Rust (`cargo install`)**, or **`curl`** (zero third-party runtime dependencies across all four runtimes):
@@ -300,12 +327,13 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 curl -fsSL https://tntengineering.github.io/liftoff/install.sh | bash -s -- "My Cloud Agent"
 ```
 
-### 2. Roll Out Across an Organization (Claude Team / Enterprise or MDM)
+### 4. Roll Out Across an Organization (Claude Team / Enterprise or MDM)
 - **Claude Code Marketplace:** `/plugin marketplace add tntengineering/liftoff` then `/plugin install cloud-agent@liftoff`
+- **Share Your Cloud `/mcp` Desk With Teammates:** `npx --yes @tntgrowth/liftoff@latest plugin export --url https://<your-cloud-desk>`
 - **Claude Org Admin (`claude.ai`):** Upload `cloud-agent-skill.zip` under **Organization settings -> Plugins & skills**.
 - **MDM Fleet Rollout:** Deploy [`deploy/admin/claude-managed-settings.json`](deploy/admin/claude-managed-settings.json) or [`deploy/admin/mdm-install-fleet.sh`](deploy/admin/mdm-install-fleet.sh) ([`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md)).
 
-### 3. Optional Local Setup Studio (`http://127.0.0.1:8080/setup`)
+### 5. Optional Local Setup Studio (`http://127.0.0.1:8080/setup`)
 Prefer configuring settings visually in Safari or Chrome? The local Setup Studio is **100% optional** (every control below maps 1:1 to prompting Claude Desktop or Codex directly):
 ```bash
 cd ~/CloudAgents/my-cloud-agent && npm run setup
@@ -490,11 +518,11 @@ Inspired by production operations at **TNT Growth**:
 - **Optional Human-in-the-Loop Action Queue (`ACTION_QUEUE_ENABLED=true`):** Keeps unattended runs read-only while staging outbound actions (`slack_message`, `teams_message`, `webhook_post`, `http_request`) in SQLite for 1-click **Approve & Execute** in `/actions` or `liftoff_approve_action` MCP.
 - **Heartbeat & Token-Expiry Watchdog (`liftoff watchdog` / `/api/watchdog`):** Detects expired subscription OAuth tokens, connector `401`/`403` errors, usage exhaustion, or missed schedule windows (`WATCHDOG_MAX_STALE_HOURS`), sending deduplicated Slack/Teams/Webhook alerts and optional dead-man's-switch pings (`HEARTBEAT_PING_URL`).
 - <a id="memory-and-self-improvement"></a>**Context Compaction & Override Learning (`src/agent/memory.ts`):** Maintains bounded cross-run memory synced to `agent/workspace/.memory/MEMORY.md` and learns from human overrides (`propose` or `autonomous` on `/memory`).
-- <a id="crash-proof-recovery"></a>**12-Layer Defense-in-Depth Security, Two-Tier OS Kernel Sandbox, Universal DB/Connector Firewall, Live Self-Probe & Emergency Kill-Switch (`liftoff sandbox`, `liftoff db-guard`, `liftoff verify-live`, `liftoff security-audit` & `liftoff lockdown`):**
-  1. **Prompt-Injection Canary, Two-Tier OS Kernel Sandbox (`bwrap` + CNCF `openshell`), Subprocess Secret Stripping & `liftoff db-guard`:** Wraps untrusted inbound packets across `pipeline`, `hybrid`, and `team` modes (plus shared `window.storage` Artifact inputs) in `<untrusted_signal_nonce>` tags with spoofed delimiters defanged (`quarantineUntrustedSignal()`), confines Linux child CLIs inside a zero-RAM `bubblewrap` (`bwrap`) mount/PID/`tmpfs` namespace by default (masking `/run` secrets, `~/.ssh`, `~/.aws`, and `.secrets.env`, plus unlinking `/run/<slug>/agent.env` immediately after startup) with an opt-in CNCF **OpenShell** (`liftoff sandbox set openshell`) Landlock v3 + `seccomp_unotify` + L7 egress proxy tier on `>= 4 GB` RAM / Linux `>= 6.2` or K8s gateways, strips LLM billing keys and control-plane/storage/webhook secrets from child CLI processes, enforces single-statement `SELECT` SQL guards (blocking `FOR UPDATE` row locks, `pg_sleep`/`SLEEP` DoS, and second-order `{{cursor}}` injection, with zero-`argv` `PGPASSWORD`/`MYSQL_PWD` credential isolation and `LIMIT 500` caps), and wraps third-party `stdio` MCP servers (`liftoff db-guard wrap-mcp`) to block destructive `delete_*`/`drop_*`/`refund_*` calls while staging writes and budget shifts (`>20%`) in `/actions` with `Idempotency-Key` replay protection.
+- <a id="crash-proof-recovery"></a>**13-Layer Defense-in-Depth Security, NIST FIPS 203 & 204 Post-Quantum Cryptography, Two-Tier OS Kernel Sandbox, Universal DB/Connector Firewall, Live Self-Probe & Emergency Kill-Switch (`liftoff pqc`, `liftoff sandbox`, `liftoff db-guard`, `liftoff verify-live`, `liftoff security-audit` & `liftoff lockdown`):**
+  1. **Prompt-Injection Canary, Two-Tier OS Kernel Sandbox (`bwrap` + CNCF `openshell`), Subprocess Secret Stripping & `liftoff db-guard`:** Wraps untrusted inbound packets across `pipeline`, `hybrid`, and `team` modes (plus shared `window.storage` Artifact inputs) in `<untrusted_signal_nonce>` tags with spoofed delimiters defanged (`quarantineUntrustedSignal()`), confines Linux child CLIs inside a zero-RAM `bubblewrap` (`bwrap`) mount/PID/`tmpfs` namespace by default (masking `/run` secrets, `~/.ssh`, `~/.aws`, and `.secrets.env`, plus unlinking `/run/<slug>/agent.env` immediately after startup) with an opt-in CNCF **OpenShell** (`liftoff sandbox set openshell`) Landlock v3 + `seccomp_unotify` + L7 egress proxy tier on `>= 4 GB` RAM / Linux `>= 6.2` or K8s gateways, strips LLM billing keys and control-plane/storage/webhook secrets from child CLI processes, enforces single-statement `SELECT` SQL guards (blocking `FOR UPDATE` row locks, `pg_sleep`/`SLEEP` DoS, and second-order `{{cursor}}` injection, with zero-`argv` `PGPASSWORD`/`MYSQL_PWD` credential isolation and `LIMIT 500` caps), and wraps third-party `stdio` MCP servers (`liftoff db-guard wrap-mcp`) to block destructive `delete_*`/`drop_*`/`refund_*` calls while staging writes, external client emails/Slack Connect messages (`liftoff outbox`), spreadsheet formula-locked `<Tab Name> (Draft Preview)` updates, and budget shifts (`>20%`) in `/actions` with `Idempotency-Key` replay protection.
   2. **Outbound Domain Egress Allowlist & DNS-Pinned SSRF Firewall:** Restricts outbound domains via `AGENT_ALLOWED_EGRESS_HOSTS` while `safeExternalFetch()` validates DNS `A`/`AAAA` records and manual `30x` redirect hops against `169.254.169.254` (backed by Linux `iptables --uid-owner agent` on VMs), DNS-rebinding loopback/RFC1918 IPs, and local daemon ports (`11434` Ollama).
-  3. **Fail-Closed `/mcp`, Null-Origin Artifact Sandbox, CSRF & Root-Owned VM Runners:** Streamable HTTP `/mcp` (`GET`/`POST`/`DELETE`) and console routes fail closed (`401`) and block spoofed proxy headers; custom Artifacts execute inside a `null`-origin `<iframe sandbox="allow-scripts">` over allowlisted `postMessage` RPCs; `/opt/<slug>` and `/usr/local/bin/<slug>-run` remain `root:root` (`0755`) on runner VMs.
-  4. **RAM `tmpfs` Vault, `HOLD.md` Gate, SHA-256 Audit Chain & `liftoff lockdown`:** Cloud runs materialize secrets exclusively into mode-`0600` `/run/<slug>` RAM `tmpfs` (wiped on exit), scan all SQLite + Team Brain tables for leaked keys/webhooks/JWTs before upload, chain security events with SHA-256 hashes, and provide a 1-command `liftoff lockdown` brake.
+  3. **Fail-Closed `/mcp`, Null-Origin Artifact Sandbox, CSRF & Root-Owned VM Runners:** Streamable HTTP `/mcp` (`GET`/`POST`/`DELETE`, 41 tools) and console routes fail closed (`401`) and block spoofed proxy headers; custom Artifacts execute inside a `null`-origin `<iframe sandbox="allow-scripts">` over allowlisted `postMessage` RPCs; `/opt/<slug>` and `/usr/local/bin/<slug>-run` remain `root:root` (`0755`) on runner VMs.
+  4. **RAM `tmpfs` Vault, `HOLD.md` Gate, SHA-256/SHA-384 Audit Chain, NIST Post-Quantum (`ML-KEM-768` & `ML-DSA-65`) & `liftoff lockdown`:** Cloud runs materialize secrets exclusively into mode-`0600` `/run/<slug>` RAM `tmpfs` (wiped on exit), scan all SQLite + Team Brain tables for leaked keys/webhooks/JWTs before upload, pair Grover-resistant `AES-256-GCM` + `SHA-256/SHA-384/SHA3-256` dual digests with Shor-resistant **Hybrid NIST FIPS 203 (`ML-KEM-768 + X25519`)** & **FIPS 204 (`ML-DSA-65 + Ed25519`)** post-quantum cryptography (`liftoff pqc`, zero npm dependencies), and provide a 1-command `liftoff lockdown` brake.
 
 <p align="center">
   <picture>
@@ -549,7 +577,7 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 |---|---|
 | `liftoff deploy -c <cloud>` | Unified multi-cloud provisioner (`gcp`, `cloudflare`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `ssh`, `docker`) with `$0` Free-Tier Failsafe and `--model <tag>` VM auto-install. |
 | `liftoff auth <provider>` | 1-click Browser OAuth 2.0 + PKCE sign-in for `slack`, `teams`, `gmail`, `outlook`, `hubspot`, `linear`, and `github` (or `--token` fallback for devs). |
-| `liftoff connect <source>` | Configures any REST/GraphQL API (`http-json`), web page watcher (`web-diff`), no-API browser portal (`computer-use`), signed webhook (`inbound-webhook`), SQL DB (`sql-postgres`), local MCP sync (`sync-local`), or MCP preset (`--mcp`). |
+| `liftoff connect <source>` | Configures any REST/GraphQL API (`http-json`), web page watcher (`web-diff`), local/Google Drive watched folder (`watched-folder` / `gdrive-folder`), no-API browser portal (`computer-use`), signed webhook (`inbound-webhook`), SQL DB (`sql-postgres`), local MCP sync (`sync-local`), or MCP preset (`--mcp`). |
 | `liftoff computer-use <cmd>` | Checks/installs the `Xvfb` + Chromium sandbox and runs read-only portal agents (`check`, `install`, `configure`, `run --url <https://...> --vision claude\|gemini\|qwen2.5-vl:3b`) with `/actions` approval gates. |
 | `liftoff blueprint <cmd>` | Lists, imports, or exports secret-scrubbed, SHA-256-verified `.liftoff.json` multi-agent desk blueprints (`list`, `import <id\|url\|file>`, `export --out <file>`). |
 | `liftoff migrate-host -c <cloud>` | Zero-downtime cloud host migration (`AES-256-GCM` encrypted `agent.db` + `RUBRIC.md` + `learned_rules`, `$0/mo` billing failsafe, old timer pause). |
@@ -561,7 +589,7 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | `liftoff wakeup` / `quiet-hours` | Configures `$0` zero-prompt 15s webhook wakeups (`configure --debounce 15`) and overnight quiet-hours buffering (`set 22-6 --bypass critical`). |
 | `liftoff roi --days 7` | Factual 7-day operational ROI, `step_cache` prompt savings, action Undo/acceptance rate, and live monthly infra cost ledger. |
 | `liftoff recipes` / `liftoff preview` | Applies 11 ready-made Starter Recipes (including `portal-browser-ops`) and runs a 100% read-only Practice Preview Card before scheduling. |
-| `liftoff reply "<message>"` | Two-way command & webhook router: `Approve [act-id]`, `Undo [act-id]`, `Assign <id> to @owner`, or `Learn: <rule>`. |
+| `liftoff reply "<message>"` | Two-way command & natural-language router: `Approve [act-id]`, `Undo [act-id]`, `Assign <id> to @owner`, `Run now`, `Pause schedule`, `Resume schedule`, `Status?`, `Fwd: <brief>`, or `Learn: <rule>`. |
 | `liftoff import-artifact <url/file>` | Replicates an Artifact URL or local `.html`/`.jsx` file into `agent/artifact/`. |
 | `liftoff agents <cmd>` | Fleet and role manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`). |
 | `liftoff cost` | Monthly and month-to-date infrastructure cost report (`--fleet`, `--live`, `--json`). |
@@ -572,7 +600,11 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | `liftoff models <list\|install>` | Lists open-weight VM models and installs loopback Ollama (`127.0.0.1:11434`) locally or on `--gcp` / `--ssh` VMs. |
 | `liftoff skills <add\|scan\|list\|remove>` | `npx skills add`-compatible installer (`liftoff skills add <owner/repo> [--skill <name>] [--sync-vm]`) with a built-in **Skill Security Scanner** blocking prompt injection, Trojan Unicode, secret exfiltration, cloud metadata SSRF, and remote shell pipes before writing to `agent/workspace/`. |
 | `liftoff db-guard <subcmd>` | Universal Connector & Database Safety Firewall (`check`, `sql-role --engine postgres\|mysql\|snowflake\|bigquery\|clickhouse`, `explain`, `wrap-mcp`, `inspect-call`, `policy`, `reset-breaker`; aliased as `liftoff guard`). |
-| `liftoff security-audit` | Runs 12-point security, SSRF firewall, secret hygiene (`--fix`), outbound SQLite + Team Brain scan, and SHA-256 `security_audit_log` verification. |
+| `liftoff pqc <status\|keygen\|digest>` | Probes OpenSSL **NIST FIPS 203 (`ML-KEM-768`)** & **FIPS 204 (`ML-DSA-65`)** hybrid post-quantum suites, computes CNSA 2.0 `SHA-256 + SHA-384 + SHA3-256` dual digests, and generates `0600` hybrid keypairs. |
+| `liftoff trust <status\|set\|review>` | Manages the **3-Stage Trust Graduation Dial** (`shadow -> approval -> autopilot`) and human `match`/`mismatch` comparison reviews. |
+| `liftoff outbox check` | Tests outbound Gmail/Outlook/Slack Connect/Teams/CRM payloads against `ORG_INTERNAL_DOMAINS` and `OUTBOX_CONFIDENTIAL_TERMS` (`EXTERNAL CLIENT` / `CONFIDENTIAL TERM` quarantine). |
+| `liftoff share-link <list\|create\|revoke>` | Issues and revokes SHA-256 hashed, time-bounded read-only client briefing links (`GET /share/<token>`) stripped of internal notes and other clients' rows. |
+| `liftoff security-audit` | Runs 13-point security, Post-Quantum readiness, SSRF firewall, secret hygiene (`--fix`), outbound SQLite + Team Brain scan, and SHA-256 `security_audit_log` verification. |
 | `liftoff verify-live` | Runs an active post-deploy self-probe testing SQLite WAL, secret scrubbing, fail-closed `/mcp` (`401`), spoofed proxy headers (`401`), CSRF (`403`), and DNS-rebinding SSRF blocks (`--send-test-card`, `--json`). |
 | `liftoff daemon` | Runs the optional HTTP UI + `watch-trigger` + in-process `AGENT_SCHEDULE` scheduler in a single container for Docker Compose, Fly.io, Railway, Render, and Coolify. |
 | `liftoff install-mcp` | Registers LiftOff's stdio MCP server in Claude Desktop, Claude Code, Codex, and Gemini CLI. |

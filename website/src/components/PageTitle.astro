@@ -1,0 +1,629 @@
+---
+const rawId = String(Astro.locals.starlightRoute?.id ?? "");
+const docSlug = rawId
+  .replace(/\.mdx?$/, "")
+  .replace(/\/index$/, "")
+  .replace(/^\/+|\/+$/g, "");
+const pageTitle = String(Astro.locals.starlightRoute?.entry?.data?.title ?? "LiftOff Documentation");
+const isNotFound = !docSlug || docSlug === "404";
+const mdHref = `/liftoff/md/${docSlug}.md`;
+const canonicalPageUrl = `https://tntengineering.github.io/liftoff/${docSlug}/`;
+const canonicalMdUrl = `https://tntengineering.github.io/liftoff/md/${docSlug}.md`;
+const llmsFullUrl = "https://tntengineering.github.io/liftoff/llms-full.txt";
+
+const starterQuestions = [
+  "How do liftoff security-audit, db-guard, and vault work?",
+  "Is SHA-256 safe and how does Post-Quantum work?",
+  "How do I stage website or spreadsheet changes safely?",
+  "How do I deploy an agent for $0/mo?",
+];
+
+const defaultPrompt = `Answer my question about "${pageTitle}" using these LiftOff docs: ${canonicalPageUrl} (Markdown: ${canonicalMdUrl}) and full docs map: ${llmsFullUrl}`;
+const encodedDefaultPrompt = encodeURIComponent(defaultPrompt);
+
+const aiProviders = [
+  {
+    id: "chatgpt",
+    name: "ChatGPT",
+    baseUrl: "https://chatgpt.com/?q=",
+    href: `https://chatgpt.com/?q=${encodedDefaultPrompt}`,
+  },
+  {
+    id: "claude",
+    name: "Claude",
+    baseUrl: "https://claude.ai/new?q=",
+    href: `https://claude.ai/new?q=${encodedDefaultPrompt}`,
+  },
+  {
+    id: "perplexity",
+    name: "Perplexity",
+    baseUrl: "https://www.perplexity.ai/search?q=",
+    href: `https://www.perplexity.ai/search?q=${encodedDefaultPrompt}`,
+  },
+  {
+    id: "google-ai",
+    name: "Google AI",
+    baseUrl: "https://www.google.com/search?udm=50&q=",
+    href: `https://www.google.com/search?udm=50&q=${encodedDefaultPrompt}`,
+  },
+  {
+    id: "grok",
+    name: "Grok",
+    baseUrl: "https://grok.com/?q=",
+    href: `https://grok.com/?q=${encodedDefaultPrompt}`,
+  },
+];
+---
+
+<h1 id="_top">{pageTitle}</h1>
+
+{
+  !isNotFound && (
+    <>
+      <div
+        class="docs-ai-bar"
+        id="docs-ask-ai-bar"
+        role="region"
+        aria-label="Ask AI and agent tools"
+        data-doc-slug={docSlug}
+        data-page-title={pageTitle}
+        data-canonical-url={canonicalPageUrl}
+        data-canonical-md-url={canonicalMdUrl}
+        data-llms-full-url={llmsFullUrl}
+      >
+        <button
+          type="button"
+          class="docs-ai-btn docs-ai-btn-primary"
+          id="docs-open-ask-ai-btn"
+          aria-haspopup="dialog"
+          aria-controls="docs-ask-ai-dialog"
+        >
+          Ask AI about this doc
+        </button>
+        <button
+          type="button"
+          class="docs-ai-btn"
+          id="docs-copy-md-btn"
+          data-md-url={mdHref}
+          data-page-title={pageTitle}
+          data-page-url={canonicalPageUrl}
+        >
+          Copy page for AI agent
+        </button>
+        <a class="docs-ai-btn" id="docs-raw-md-link" href={mdHref} target="_blank" rel="noopener noreferrer">
+          Raw .md
+        </a>
+        <a
+          class="docs-ai-btn"
+          id="docs-llms-full-link"
+          href="/liftoff/llms-full.txt"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          llms-full.txt
+        </a>
+        <span class="docs-ai-copy-status" id="docs-copy-md-status" aria-live="polite"></span>
+      </div>
+
+      <dialog class="docs-ai-dialog" id="docs-ask-ai-dialog" aria-labelledby="docs-ai-dialog-title">
+        <div class="docs-ai-dialog-header">
+          <h2 id="docs-ai-dialog-title">Ask AI across all LiftOff docs</h2>
+          <button type="button" class="docs-ai-btn" id="docs-close-ask-ai-btn" aria-label="Close Ask AI dialog">
+            Close
+          </button>
+        </div>
+
+        <div class="docs-ai-dialog-body">
+          <label for="docs-ai-query-input" class="docs-ai-label">
+            Ask a question in plain English (searches all 20 docs + prepares AI prompt)
+          </label>
+          <input
+            type="search"
+            id="docs-ai-query-input"
+            class="docs-ai-input"
+            placeholder="e.g. How do I encrypt .env secrets, stage WordPress edits, or run liftoff verify-live?"
+            autocomplete="off"
+          />
+
+          <div class="docs-ai-chips" role="group" aria-label="Starter questions">
+            {starterQuestions.map((question) => (
+              <button type="button" class="docs-ai-chip" data-query={question}>
+                {question}
+              </button>
+            ))}
+          </div>
+
+          <div id="docs-ai-instant-results" class="docs-ai-results" aria-live="polite">
+            <p class="docs-ai-state" data-state="empty">
+              Enter a question above or select one of the four starter prompts to search all 20 LiftOff guides and CLI commands.
+            </p>
+          </div>
+        </div>
+
+        <div class="docs-ai-dialog-footer">
+          <p class="docs-ai-footer-label" id="docs-ai-footer-label">
+            Or open your question with full LiftOff docs context in:
+          </p>
+          <div class="docs-ai-providers" role="group" aria-labelledby="docs-ai-footer-label">
+            {aiProviders.map((provider) => (
+              <a
+                class="docs-ai-btn docs-ai-provider-link"
+                id={`docs-ai-link-${provider.id}`}
+                data-ai-provider={provider.id}
+                data-base-url={provider.baseUrl}
+                href={provider.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Ask ${provider.name} with full LiftOff docs context (opens in a new tab)`}
+              >
+                {provider.name}
+              </a>
+            ))}
+          </div>
+        </div>
+      </dialog>
+
+      <script is:inline>
+        (() => {
+          const bar = document.getElementById("docs-ask-ai-bar");
+          if (!bar || bar.getAttribute("data-bound") === "1") return;
+          bar.setAttribute("data-bound", "1");
+
+          const openBtn = document.getElementById("docs-open-ask-ai-btn");
+          const closeBtn = document.getElementById("docs-close-ask-ai-btn");
+          const copyMdBtn = document.getElementById("docs-copy-md-btn");
+          const copyStatus = document.getElementById("docs-copy-md-status");
+          const dialog = document.getElementById("docs-ask-ai-dialog");
+          const queryInput = document.getElementById("docs-ai-query-input");
+          const resultsContainer = document.getElementById("docs-ai-instant-results");
+          const chipButtons = Array.from(document.querySelectorAll("#docs-ask-ai-dialog .docs-ai-chip"));
+          const providerLinks = Array.from(document.querySelectorAll("#docs-ask-ai-dialog .docs-ai-provider-link"));
+
+          const currentSlug = bar.getAttribute("data-doc-slug") || "";
+          const pageTitle = bar.getAttribute("data-page-title") || "LiftOff Documentation";
+          const canonicalPageUrl = bar.getAttribute("data-canonical-url") || "";
+          const canonicalMdUrl = bar.getAttribute("data-canonical-md-url") || "";
+          const llmsFullUrl =
+            bar.getAttribute("data-llms-full-url") || "https://tntengineering.github.io/liftoff/llms-full.txt";
+
+          let cachedIndex = null;
+          let indexPromise = null;
+
+          const STOP_WORDS = new Set([
+            "a",
+            "an",
+            "and",
+            "are",
+            "can",
+            "do",
+            "does",
+            "for",
+            "from",
+            "how",
+            "i",
+            "in",
+            "into",
+            "is",
+            "it",
+            "my",
+            "of",
+            "on",
+            "or",
+            "the",
+            "to",
+            "use",
+            "what",
+            "when",
+            "where",
+            "with",
+            "work",
+            "works",
+          ]);
+
+          async function copyToClipboard(text) {
+            try {
+              if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                await navigator.clipboard.writeText(text);
+                return true;
+              }
+            } catch {}
+            try {
+              const ta = document.createElement("textarea");
+              ta.value = text;
+              ta.setAttribute("readonly", "");
+              ta.style.position = "fixed";
+              ta.style.top = "-9999px";
+              ta.style.opacity = "0";
+              document.body.appendChild(ta);
+              ta.select();
+              const ok = document.execCommand("copy");
+              document.body.removeChild(ta);
+              return Boolean(ok);
+            } catch {
+              return false;
+            }
+          }
+
+          function buildContextPrompt(rawQuestion) {
+            const trimmed = String(rawQuestion || "").trim();
+            if (!trimmed) {
+              return (
+                'Answer my question about "' +
+                pageTitle +
+                '" using these LiftOff docs: ' +
+                canonicalPageUrl +
+                " (Markdown: " +
+                canonicalMdUrl +
+                ") and full docs map: " +
+                llmsFullUrl
+              );
+            }
+            return (
+              trimmed +
+              "\n\nUse these official LiftOff docs for exact CLI flags and plain-English prompts:\n- Current page: " +
+              canonicalPageUrl +
+              "\n- Raw Markdown: " +
+              canonicalMdUrl +
+              "\n- Full docs map: " +
+              llmsFullUrl
+            );
+          }
+
+          function syncProviderUrls(rawQuestion) {
+            const encoded = encodeURIComponent(buildContextPrompt(rawQuestion));
+            providerLinks.forEach((link) => {
+              const baseUrl = link.getAttribute("data-base-url") || "";
+              if (baseUrl) {
+                link.setAttribute("href", baseUrl + encoded);
+              }
+            });
+          }
+
+          function stemWord(token) {
+            if (token.length < 4) return token;
+            return token.replace(/(?:ing|ed|ly|es|s)$/, "").replace(/e$/, "");
+          }
+
+          function tokenizeQuery(raw) {
+            const lower = String(raw || "").toLowerCase();
+            const tokens = [];
+            if (lower.includes("$0")) {
+              tokens.push("$0", "free");
+            }
+            const rawMatches = lower.match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) || [];
+            rawMatches.forEach((word) => {
+              if (STOP_WORDS.has(word)) return;
+              if (word.length < 2 && !/\d/.test(word)) return;
+              tokens.push(word);
+              if (word.includes("-")) {
+                word.split("-").forEach((part) => {
+                  if (part.length >= 2 && !STOP_WORDS.has(part)) tokens.push(part);
+                });
+              }
+            });
+            return Array.from(new Set(tokens));
+          }
+
+          function renderStateMessage(state, message, withRetry) {
+            if (!resultsContainer) return;
+            const wrap = document.createElement("div");
+            wrap.className = "docs-ai-state-box";
+            const p = document.createElement("p");
+            p.className = state === "error" ? "docs-ai-state docs-ai-state-error" : "docs-ai-state";
+            p.setAttribute("data-state", state);
+            p.textContent = message;
+            wrap.appendChild(p);
+            if (withRetry) {
+              const retryBtn = document.createElement("button");
+              retryBtn.type = "button";
+              retryBtn.className = "docs-ai-btn";
+              retryBtn.textContent = "Retry loading index";
+              retryBtn.addEventListener("click", () => {
+                indexPromise = null;
+                ensureIndex().then((ok) => {
+                  if (ok && queryInput) renderResults(queryInput.value);
+                });
+              });
+              wrap.appendChild(retryBtn);
+            }
+            resultsContainer.replaceChildren(wrap);
+          }
+
+          function ensureIndex() {
+            if (cachedIndex) return Promise.resolve(true);
+            if (indexPromise) return indexPromise;
+
+            renderStateMessage("loading", "Loading the LiftOff documentation index...", false);
+            indexPromise = fetch("/liftoff/docs-ai-index.json")
+              .then((res) => {
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                return res.json();
+              })
+              .then((json) => {
+                if (!json || !Array.isArray(json.pages)) {
+                  throw new Error("Invalid index payload");
+                }
+                cachedIndex = json;
+                return true;
+              })
+              .catch(() => {
+                indexPromise = null;
+                renderStateMessage(
+                  "error",
+                  "Could not load the local documentation index. Open your question in one of the AI assistants below or view Raw .md.",
+                  true
+                );
+                return false;
+              });
+            return indexPromise;
+          }
+
+          function scoreSection(page, section, tokens) {
+            const headingLower = String(section.heading || "").toLowerCase();
+            const summaryLower = String(section.summary || "").toLowerCase();
+            const titleLower = String(page.title || "").toLowerCase();
+            const descLower = String(page.description || "").toLowerCase();
+            const cmdsLower = Array.isArray(section.commands) ? section.commands.join(" ").toLowerCase() : "";
+
+            let matchedCount = 0;
+            let score = 0;
+
+            tokens.forEach((tok) => {
+              const stem = stemWord(tok);
+              let hit = false;
+
+              if (headingLower.includes(tok)) {
+                score += 12;
+                hit = true;
+              } else if (stem.length >= 3 && headingLower.includes(stem)) {
+                score += 7;
+                hit = true;
+              }
+
+              if (cmdsLower.includes(tok)) {
+                score += 11;
+                hit = true;
+              } else if (stem.length >= 3 && cmdsLower.includes(stem)) {
+                score += 6;
+                hit = true;
+              }
+
+              if (titleLower.includes(tok) || (stem.length >= 3 && titleLower.includes(stem))) {
+                score += 6;
+                hit = true;
+              }
+
+              if (summaryLower.includes(tok)) {
+                score += 5;
+                hit = true;
+              } else if (stem.length >= 3 && summaryLower.includes(stem)) {
+                score += 3;
+                hit = true;
+              } else if (descLower.includes(tok)) {
+                score += 2;
+                hit = true;
+              }
+
+              if (hit) matchedCount += 1;
+            });
+
+            if (matchedCount === 0) return 0;
+            score += matchedCount * 16;
+            if (page.slug === currentSlug) score += 3;
+            return score;
+          }
+
+          function renderResults(rawQuery) {
+            if (!resultsContainer || !cachedIndex) return;
+            const trimmed = String(rawQuery || "").trim();
+            if (!trimmed) {
+              renderStateMessage(
+                "empty",
+                "Enter a question above or select one of the four starter prompts to search all 20 LiftOff guides and CLI commands.",
+                false
+              );
+              return;
+            }
+
+            const tokens = tokenizeQuery(trimmed);
+            if (tokens.length === 0) {
+              renderStateMessage(
+                "empty",
+                "Add a specific LiftOff command or topic keyword such as vault, db-guard, mcp, staging, or deploy.",
+                false
+              );
+              return;
+            }
+
+            const candidates = [];
+            cachedIndex.pages.forEach((page) => {
+              (page.sections || []).forEach((sec) => {
+                const sc = scoreSection(page, sec, tokens);
+                if (sc > 0) {
+                  candidates.push({
+                    score: sc,
+                    slug: page.slug,
+                    pageTitle: page.title,
+                    pageUrl: page.url,
+                    heading: sec.heading,
+                    anchor: sec.anchor,
+                    summary: sec.summary,
+                    commands: Array.isArray(sec.commands) ? sec.commands : [],
+                  });
+                }
+              });
+            });
+
+            candidates.sort((a, b) => b.score - a.score);
+            const topFour = candidates.slice(0, 4);
+
+            if (topFour.length === 0) {
+              renderStateMessage(
+                "empty",
+                'No matching documentation sections found for "' +
+                  trimmed +
+                  '". Try keywords like security-audit, vault, pqc, staging, or deploy, or ask an AI assistant below.',
+                false
+              );
+              return;
+            }
+
+            const list = document.createElement("div");
+            list.className = "docs-ai-result-list";
+
+            topFour.forEach((item) => {
+              const card = document.createElement("div");
+              card.className = "docs-ai-result-item";
+
+              const link = document.createElement("a");
+              link.className = "docs-ai-result-link";
+              link.href = item.anchor ? item.pageUrl + "#" + item.anchor : item.pageUrl;
+              link.textContent = item.pageTitle + ": " + item.heading;
+              link.addEventListener("click", () => {
+                if (item.slug === currentSlug && dialog && dialog.open) {
+                  dialog.close();
+                }
+              });
+              card.appendChild(link);
+
+              const summary = document.createElement("p");
+              summary.className = "docs-ai-result-summary";
+              summary.textContent = item.summary;
+              card.appendChild(summary);
+
+              if (item.commands.length > 0) {
+                const cmdBar = document.createElement("div");
+                cmdBar.className = "docs-ai-result-cmd-row";
+
+                const code = document.createElement("code");
+                code.className = "docs-ai-result-cmd";
+                code.textContent = item.commands[0];
+                cmdBar.appendChild(code);
+
+                const copyCmdBtn = document.createElement("button");
+                copyCmdBtn.type = "button";
+                copyCmdBtn.className = "docs-ai-btn docs-ai-copy-cmd-btn";
+                copyCmdBtn.textContent = "Copy command";
+                copyCmdBtn.setAttribute("aria-label", "Copy command " + item.commands[0]);
+                copyCmdBtn.addEventListener("click", async () => {
+                  const ok = await copyToClipboard(item.commands[0]);
+                  copyCmdBtn.textContent = ok ? "Copied" : "Copy failed";
+                  setTimeout(() => {
+                    copyCmdBtn.textContent = "Copy command";
+                  }, 2000);
+                });
+                cmdBar.appendChild(copyCmdBtn);
+
+                card.appendChild(cmdBar);
+              }
+
+              list.appendChild(card);
+            });
+
+            resultsContainer.replaceChildren(list);
+          }
+
+          if (copyMdBtn) {
+            copyMdBtn.addEventListener("click", async () => {
+              const mdUrl = copyMdBtn.getAttribute("data-md-url");
+              if (!mdUrl) return;
+              copyMdBtn.disabled = true;
+              if (copyStatus) copyStatus.textContent = "Loading Markdown...";
+              try {
+                const res = await fetch(mdUrl);
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                const mdText = await res.text();
+                const copied = await copyToClipboard(mdText);
+                bar.setAttribute("data-copied-bytes", String(mdText.length));
+                if (copyStatus) {
+                  copyStatus.textContent = copied
+                    ? "Copied pure Markdown for AI agent."
+                    : "Markdown loaded; open Raw .md to copy manually.";
+                }
+              } catch {
+                if (copyStatus) {
+                  copyStatus.textContent = "Could not fetch Markdown. Use Raw .md instead.";
+                }
+              } finally {
+                copyMdBtn.disabled = false;
+                setTimeout(() => {
+                  if (copyStatus && copyStatus.textContent === "Copied pure Markdown for AI agent.") {
+                    copyStatus.textContent = "";
+                  }
+                }, 4000);
+              }
+            });
+          }
+
+          if (openBtn && dialog) {
+            openBtn.addEventListener("click", () => {
+              if (typeof dialog.showModal === "function") {
+                if (!dialog.open) dialog.showModal();
+              } else {
+                dialog.setAttribute("open", "");
+              }
+              syncProviderUrls(queryInput ? queryInput.value : "");
+              if (queryInput) queryInput.focus();
+              ensureIndex().then((ok) => {
+                if (ok && queryInput) renderResults(queryInput.value);
+              });
+            });
+          }
+
+          if (closeBtn && dialog) {
+            closeBtn.addEventListener("click", () => {
+              dialog.close();
+            });
+          }
+
+          if (dialog) {
+            dialog.addEventListener("close", () => {
+              if (openBtn) openBtn.focus();
+            });
+            dialog.addEventListener("keydown", (ev) => {
+              if (ev.key === "Escape" && dialog.open) {
+                ev.preventDefault();
+                dialog.close();
+              }
+            });
+            dialog.addEventListener("click", (ev) => {
+              if (ev.target !== dialog) return;
+              const rect = dialog.getBoundingClientRect();
+              const inside =
+                rect.top <= ev.clientY &&
+                ev.clientY <= rect.bottom &&
+                rect.left <= ev.clientX &&
+                ev.clientX <= rect.right;
+              if (!inside) dialog.close();
+            });
+          }
+
+          if (queryInput) {
+            const handleQueryChange = () => {
+              const val = queryInput.value;
+              syncProviderUrls(val);
+              ensureIndex().then((ok) => {
+                if (ok) renderResults(val);
+              });
+            };
+            queryInput.addEventListener("input", handleQueryChange);
+            queryInput.addEventListener("search", handleQueryChange);
+          }
+
+          chipButtons.forEach((chip) => {
+            chip.addEventListener("click", () => {
+              const q = chip.getAttribute("data-query") || chip.textContent || "";
+              if (queryInput) {
+                queryInput.value = q.trim();
+                syncProviderUrls(queryInput.value);
+                ensureIndex().then((ok) => {
+                  if (ok) renderResults(queryInput.value);
+                });
+              }
+            });
+          });
+        })();
+      </script>
+    </>
+  )
+}

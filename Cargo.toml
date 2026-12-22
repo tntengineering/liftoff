@@ -1,6 +1,6 @@
 [package]
 name = "liftoff"
-version = "0.9.0-beta.1"
+version = "0.9.0-beta.6"
 edition = "2021"
 description = "LiftOff Rust native CLI & low-memory runner for 24/7 subscription and open-weight cloud AI agents."
 license = "MIT"

@@ -230,7 +230,7 @@ describe("True Team Multiplayer (Roles, Assignments, Shared Playbook, Shared Vie
           headers: { ...sarahHeaders, "Content-Type": "application/json" },
           body: JSON.stringify({
             key: "client:acme-corp",
-            value: "CFO transition underway — pause upsell outreach until Jan 15",
+            value: "CFO transition underway: pause upsell outreach until Jan 15",
             shared: true,
           }),
         });

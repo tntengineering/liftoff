@@ -409,7 +409,7 @@ export function synthesizeRubricFromArtifact(title: string, code: string, connec
       : "Evaluate inbound operational items from configured connectors.";
 
   return [
-    `# ${title} — Evaluation Rubric`,
+    `# ${title}: Evaluation Rubric`,
     "",
     sourcesLine,
     "",
@@ -476,7 +476,7 @@ export async function fetchArtifactFromUrl(
   const cfMitigated = resp.headers.get("cf-mitigated") ?? "";
   const bodyText = await resp.text();
 
-  // 1. Detect anti-bot / CAPTCHA / Cloudflare Turnstile challenge — STOP immediately per security guidelines
+  // 1. Detect anti-bot / CAPTCHA / Cloudflare Turnstile challenge: STOP immediately per security guidelines
   if (cfMitigated || ANTI_BOT_CHALLENGE_RE.test(bodyText)) {
     return {
       status: "challenge_gated",
@@ -485,11 +485,11 @@ export async function fetchArtifactFromUrl(
       gateReason:
         "This link is protected by an interactive browser verification / anti-bot challenge (e.g. Cloudflare Turnstile on claude.ai).",
       nextStepHint:
-        "Open the link in your own browser where you're already signed in, click the Copy (📋) or Download button on the Artifact (or publish it to a GitHub Gist), and paste/drop it here — LiftOff will replicate the UI, rubric, and connectors automatically.",
+        "Open the link in your own browser where you're already signed in, click the Copy or Download button on the Artifact (or publish it to a GitHub Gist), and paste/drop it here; LiftOff will replicate the UI, rubric, and connectors automatically.",
     };
   }
 
-  // 2. Detect HTTP 401/403 or SSO login redirect — STOP cleanly and guide user
+  // 2. Detect HTTP 401/403 or SSO login redirect: STOP cleanly and guide user
   if (
     resp.status === 401 ||
     resp.status === 403 ||

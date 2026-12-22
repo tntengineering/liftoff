@@ -266,10 +266,10 @@ describe("Unified liftoff deploy -c <cloud>, Free-Tier Billing Failsafe, Open-We
         db.close();
       }
 
-      // Run 12-point security-audit with --fix (tightens .env from 0644 -> 0600)
+      // Run 13-point security-audit with --fix (tightens .env from 0644 -> 0600)
       const auditClean = runSecurityAudit({ repoDir: tmpRepo, fixPermissions: true });
       assert.equal(auditClean.overallStatus, "pass");
-      assert.equal(auditClean.passedCount, 12);
+      assert.equal(auditClean.passedCount, 13);
       if (process.platform !== "win32") {
         assert.equal(fs.statSync(envPath).mode & 0o077, 0);
       }

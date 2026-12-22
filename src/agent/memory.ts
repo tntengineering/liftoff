@@ -231,9 +231,9 @@ export function rankScopedRulesAndMemory(opts: {
 
 /**
  * Builds:
- * 1. `effectiveRubric` — Base `RUBRIC.md` + active learned rules + recent human override calibration
+ * 1. `effectiveRubric`: Base `RUBRIC.md` + active learned rules + recent human override calibration
  *    examples (included in SHA-256 `step_cache` hash so newly learned rules re-evaluate items).
- * 2. `contextMarkdown` — Size-capped cross-run memory (compacted long-term summary + recent run notes)
+ * 2. `contextMarkdown`: Size-capped cross-run memory (compacted long-term summary + recent run notes)
  *    injected into workspace runs and persisted to `agent/workspace/.memory/MEMORY.md`.
  */
 export function buildEffectiveRubricAndContext(opts: {

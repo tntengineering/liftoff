@@ -71,7 +71,7 @@ function buildBatchPrompt<TInput>(
   if (retryReasons && retryReasons.size > 0) {
     lines.push(
       "",
-      "IMPORTANT RETRY FEEDBACK — Your previous output failed validation for these item(s). Fix every issue below:",
+      "IMPORTANT RETRY FEEDBACK: Your previous output failed validation for these item(s). Fix every issue below:",
     );
     for (const item of items) {
       const reason = retryReasons.get(item.id);

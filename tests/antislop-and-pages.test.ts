@@ -196,14 +196,46 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     const docSlugs = new Set(docFiles.map((f) => path.basename(f, ".md")));
     for (const docFile of docFiles) {
       const content = fs.readFileSync(path.join(docsDir, docFile), "utf8");
+      assert.ok(content.startsWith("---\ntitle:"), `${docFile} must start with ---\\ntitle: YAML frontmatter`);
       assert.ok(!content.includes("\u2014"), `${docFile} must not contain em-dashes (R-02)`);
       assert.ok(!content.includes("\u2013"), `${docFile} must not contain en-dashes (R-02)`);
     }
     assert.ok(docSlugs.has("blueprints-and-day2-ops"), "Starlight docs must include blueprints-and-day2-ops.md");
+    assert.ok(docSlugs.has("claude-and-codex-plugins"), "Starlight docs must include claude-and-codex-plugins.md");
     assert.ok(
       astroConfig.includes('slug: "blueprints-and-day2-ops"'),
       "website/astro.config.mjs sidebar must wire blueprints-and-day2-ops",
     );
+    assert.ok(
+      astroConfig.includes('slug: "claude-and-codex-plugins"'),
+      "website/astro.config.mjs sidebar must wire claude-and-codex-plugins",
+    );
+    assert.ok(landingAstro.includes('id="hb-tab-plugin"'), "Landing page hero console must expose #hb-tab-plugin");
+    assert.ok(landingAstro.includes('id="nl-goal-input"'), "Landing page Build-Your-Own modal must expose #nl-goal-input");
+    assert.ok(landingAstro.includes('id="nl-stitch-btn"'), "Landing page Build-Your-Own modal must expose #nl-stitch-btn");
+    assert.ok(landingAstro.includes("liftoff request-connector"), "Landing page must expose missing-connector CLI flagging");
+    assert.ok(
+      astroConfig.includes('PageTitle: "./src/components/PageTitle.astro"'),
+      "website/astro.config.mjs must wire PageTitle: \"./src/components/PageTitle.astro\"",
+    );
+
+    const pageTitleAstroPath = path.join(root, "website", "src", "components", "PageTitle.astro");
+    const docsAiIndexPath = path.join(root, "website", "src", "pages", "docs-ai-index.json.ts");
+    const cleanMdRoutePath = path.join(root, "website", "src", "pages", "md", "[slug].md.ts");
+    assert.ok(fs.existsSync(pageTitleAstroPath), "website/src/components/PageTitle.astro must exist");
+    assert.ok(fs.existsSync(docsAiIndexPath), "website/src/pages/docs-ai-index.json.ts must exist");
+    assert.ok(fs.existsSync(cleanMdRoutePath), "website/src/pages/md/[slug].md.ts must exist");
+
+    const pageTitleAstro = fs.readFileSync(pageTitleAstroPath, "utf8");
+    const docsAiIndexTs = fs.readFileSync(docsAiIndexPath, "utf8");
+    const cleanMdRouteTs = fs.readFileSync(cleanMdRoutePath, "utf8");
+    assert.ok(!pageTitleAstro.includes("\u2014"), "website/src/components/PageTitle.astro must not contain em-dashes (R-02)");
+    assert.ok(!docsAiIndexTs.includes("\u2014"), "website/src/pages/docs-ai-index.json.ts must not contain em-dashes (R-02)");
+    assert.ok(!cleanMdRouteTs.includes("\u2014"), "website/src/pages/md/[slug].md.ts must not contain em-dashes (R-02)");
+    assert.ok(pageTitleAstro.includes('id="docs-ask-ai-bar"'), "PageTitle.astro must render #docs-ask-ai-bar");
+    assert.ok(pageTitleAstro.includes('id="docs-open-ask-ai-btn"'), "PageTitle.astro must render #docs-open-ask-ai-btn");
+    assert.ok(pageTitleAstro.includes('id="docs-ask-ai-dialog"'), "PageTitle.astro must render <dialog id=\"docs-ask-ai-dialog\">");
+    assert.ok(docsAiIndexTs.includes("liftoff.docs-ai-index.v1"), "docs-ai-index.json.ts must emit liftoff.docs-ai-index.v1");
 
     assert.ok(
       !/https:\/\/github\.com\/[^\s"')]+?\.md/.test(landingAstro),
@@ -522,6 +554,20 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(llmsFullTxt.includes("liftoff swarm"), "llms-full.txt must document liftoff swarm");
     assert.ok(llmsTxt.includes("/liftoff/blueprints-and-day2-ops/"), "llms.txt must link to blueprints-and-day2-ops guide");
     assert.ok(llmsTxt.includes("paid-media-command-desk.liftoff.json"), "llms.txt must index hosted .liftoff.json blueprints");
+    assert.ok(
+      llmsTxt.includes("https://tntengineering.github.io/liftoff/docs-ai-index.json"),
+      "llms.txt must advertise Machine-Readable Docs Index JSON",
+    );
+    assert.ok(
+      llmsTxt.includes("https://tntengineering.github.io/liftoff/md/<slug>.md") &&
+        llmsTxt.includes("https://tntengineering.github.io/liftoff/md/security.md"),
+      "llms.txt must advertise Per-Page Clean Markdown Mirrors",
+    );
+    assert.ok(
+      llmsFullTxt.includes("https://tntengineering.github.io/liftoff/docs-ai-index.json") &&
+        llmsFullTxt.includes("https://tntengineering.github.io/liftoff/md/security.md"),
+      "llms-full.txt must advertise Machine-Readable Docs Index JSON and Clean Markdown Mirrors",
+    );
     assert.ok(llmsFullTxt.includes("liftoff blueprint"), "llms-full.txt must document liftoff blueprint");
     assert.ok(llmsFullTxt.includes("liftoff migrate-host"), "llms-full.txt must document liftoff migrate-host");
     assert.ok(llmsFullTxt.includes("liftoff replay"), "llms-full.txt must document liftoff replay");

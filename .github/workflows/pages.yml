@@ -100,6 +100,7 @@ jobs:
             ".woff2": "font/woff2",
             ".woff": "font/woff",
             ".json": "application/json; charset=utf-8",
+            ".md": "text/markdown; charset=utf-8",
             ".txt": "text/plain; charset=utf-8",
             ".xml": "application/xml; charset=utf-8",
             ".pf_meta": "application/octet-stream",
@@ -232,12 +233,41 @@ jobs:
                 throw new Error(`Expected 1200x630 og-preview.png, got ${ogDims.w}x${ogDims.h}`);
               }
 
-              // Verify llms.txt, llms-full.txt, hosted .liftoff.json blueprints, and "Ask AI about LiftOff" 5-assistant widget
+              // Verify llms.txt, llms-full.txt, docs-ai-index.json, clean .md mirrors, hosted .liftoff.json blueprints, and "Ask AI about LiftOff" 5-assistant widget
               const llmsRes = await fetch("http://127.0.0.1:4321/liftoff/llms.txt");
               const llmsFullRes = await fetch("http://127.0.0.1:4321/liftoff/llms-full.txt");
+              const llmsTxtBody = await llmsRes.text();
               const llmsFullBody = await llmsFullRes.text();
-              if (llmsRes.status !== 200 || llmsFullRes.status !== 200 || !llmsFullBody.includes("@tntgrowth/liftoff")) {
-                throw new Error(`Expected 200 for llms.txt and llms-full.txt, got llms=${llmsRes.status}, llmsFull=${llmsFullRes.status}`);
+              if (
+                llmsRes.status !== 200 ||
+                llmsFullRes.status !== 200 ||
+                !llmsTxtBody.includes("https://tntengineering.github.io/liftoff/docs-ai-index.json") ||
+                !llmsTxtBody.includes("https://tntengineering.github.io/liftoff/md/security.md") ||
+                !llmsFullBody.includes("@tntgrowth/liftoff")
+              ) {
+                throw new Error(`Expected 200 for llms.txt and llms-full.txt with docs-ai-index.json & /md/ mirrors, got llms=${llmsRes.status}, llmsFull=${llmsFullRes.status}`);
+              }
+              const docsAiIndexRes = await fetch("http://127.0.0.1:4321/liftoff/docs-ai-index.json");
+              const docsAiIndexJson = await docsAiIndexRes.json();
+              if (
+                docsAiIndexRes.status !== 200 ||
+                docsAiIndexJson?.schemaVersion !== "liftoff.docs-ai-index.v1" ||
+                !Array.isArray(docsAiIndexJson?.pages) ||
+                docsAiIndexJson.pages.length < 20 ||
+                !docsAiIndexJson.pages.some((p) => p.slug === "security" && p.markdownUrl === "/liftoff/md/security.md")
+              ) {
+                throw new Error(`Expected 200 valid liftoff.docs-ai-index.v1 JSON for docs-ai-index.json, got status=${docsAiIndexRes.status}`);
+              }
+              const cleanSecurityMdRes = await fetch("http://127.0.0.1:4321/liftoff/md/security.md");
+              const cleanSecurityMdBody = await cleanSecurityMdRes.text();
+              if (
+                cleanSecurityMdRes.status !== 200 ||
+                !cleanSecurityMdBody.startsWith("# ") ||
+                !cleanSecurityMdBody.includes("Canonical URL: https://tntengineering.github.io/liftoff/security/") ||
+                cleanSecurityMdBody.includes("liftoff-themed-diagram") ||
+                cleanSecurityMdBody.includes("\u2014")
+              ) {
+                throw new Error(`Expected 200 clean Markdown mirror at /liftoff/md/security.md, got status=${cleanSecurityMdRes.status}, len=${cleanSecurityMdBody.length}`);
               }
               const bpFetchRes = await fetch("http://127.0.0.1:4321/liftoff/blueprints/paid-media-command-desk.liftoff.json");
               const bpFetchJson = await bpFetchRes.json();
@@ -372,6 +402,16 @@ jobs:
               });
               if (!bgNonOverlap.ok) {
                 throw new Error(`Mathematical non-overlap check failed: ${JSON.stringify(bgNonOverlap)}`);
+              }
+              await page.click("#hb-tab-plugin");
+              const heroPluginClaudeTxt = await page.textContent("#hero-claude-plugin-code");
+              const heroPluginCodexTxt = await page.textContent("#hero-codex-plugin-code");
+              if (
+                (await page.isHidden("#hb-panel-plugin")) ||
+                !heroPluginClaudeTxt?.includes("/plugin marketplace add tntengineering/liftoff") ||
+                !heroPluginCodexTxt?.includes("plugin install")
+              ) {
+                throw new Error("Expected clicking #hb-tab-plugin in hero browser window to reveal #hb-panel-plugin with Claude & Codex plugin install commands");
               }
               await page.click("#hb-tab-live");
               if (await page.isHidden("#hb-panel-live")) {
@@ -770,6 +810,26 @@ jobs:
                 !composableChatPrompt?.includes("github VM CLI toolpacks")
               ) {
                 throw new Error(`Composable harness + toolpack chat prompt failed: ${composableChatPrompt}`);
+              }
+
+              // Verify Natural-Language Stack Recommender & Missing-Connector Flagging inside #custom-recipe-modal
+              await page.fill("#nl-goal-input", "Pull Fathom calls and WordPress pages every morning and post nothing in Shadow Mode");
+              await page.click("#nl-stitch-btn");
+              const nlStitchTxt = await page.textContent("#nl-matched-summary");
+              const nlMissingTxt = await page.textContent("#nl-missing-connectors-box");
+              const nlPluginCmdTxt = await page.textContent("#byo-modal-cmd-code");
+              if (
+                (await page.isHidden("#nl-stitch-output")) ||
+                (await page.isHidden("#nl-missing-connectors-box")) ||
+                !nlStitchTxt?.includes("WordPress CMS") ||
+                !nlStitchTxt?.includes("Draft-First CMS Staging Twin") ||
+                !nlMissingTxt?.includes("Fathom Call Recorder") ||
+                !nlMissingTxt?.includes("liftoff request-connector fathom") ||
+                !nlPluginCmdTxt?.includes("/plugin install cloud-agent@liftoff")
+              ) {
+                throw new Error(
+                  `Natural-language stack recommender & missing-connector flagger audit failed: summary=${nlStitchTxt}, missing=${nlMissingTxt}`,
+                );
               }
 
               await page.click("#close-byo-modal-btn");
@@ -1553,6 +1613,50 @@ jobs:
                 throw new Error(`Topbar Deploy link did not open /liftoff/deploy/, got ${page.url()}`);
               }
               await page.goto("http://127.0.0.1:4321/liftoff/security/", { waitUntil: "networkidle" });
+              if (
+                !(await page.isVisible("#docs-ask-ai-bar")) ||
+                !(await page.isVisible("#docs-open-ask-ai-btn")) ||
+                (await page.getAttribute("#docs-raw-md-link", "href")) !== "/liftoff/md/security.md"
+              ) {
+                throw new Error("Expected #docs-ask-ai-bar, #docs-open-ask-ai-btn, and /liftoff/md/security.md link on /liftoff/security/");
+              }
+              await page.click("#docs-open-ask-ai-btn");
+              const askAiDialogOpen = await page.$eval("#docs-ask-ai-dialog", (d) => Boolean(d.open));
+              if (!askAiDialogOpen) {
+                throw new Error("Clicking #docs-open-ask-ai-btn did not open <dialog id='docs-ask-ai-dialog'>");
+              }
+              await page.fill("#docs-ai-query-input", "vault migrate");
+              await page.waitForSelector("#docs-ai-instant-results .docs-ai-result-item", { timeout: 5000 });
+              const askAiResultsAudit = await page.evaluate(() => {
+                const items = Array.from(document.querySelectorAll("#docs-ai-instant-results .docs-ai-result-item"));
+                const chatgptHref = document.getElementById("docs-ai-link-chatgpt")?.getAttribute("href") || "";
+                return {
+                  count: items.length,
+                  firstText: items[0]?.textContent || "",
+                  chatgptHref,
+                };
+              });
+              if (
+                askAiResultsAudit.count < 1 ||
+                !/vault/i.test(askAiResultsAudit.firstText) ||
+                !askAiResultsAudit.chatgptHref.includes("vault%20migrate")
+              ) {
+                throw new Error(`Docs Ask AI instant search verification failed: ${JSON.stringify(askAiResultsAudit)}`);
+              }
+              await page.keyboard.press("Escape");
+              const askAiDialogClosed = await page.$eval("#docs-ask-ai-dialog", (d) => !d.open);
+              if (!askAiDialogClosed) {
+                throw new Error("Expected Escape to close <dialog id='docs-ask-ai-dialog'>");
+              }
+              await page.goto("http://127.0.0.1:4321/liftoff/claude-and-codex-plugins/", { waitUntil: "networkidle" });
+              const pluginsPageTxt = await page.textContent("main");
+              if (
+                !(await page.isVisible("#docs-ask-ai-bar")) ||
+                !pluginsPageTxt?.includes("/plugin install cloud-agent@liftoff") ||
+                !pluginsPageTxt?.includes("liftoff recommend")
+              ) {
+                throw new Error("Expected /liftoff/claude-and-codex-plugins/ to render #docs-ask-ai-bar, plugin install commands, and liftoff recommend");
+              }
               await page.goto("http://127.0.0.1:4321/liftoff/getting-started/", { waitUntil: "networkidle" });
               if (!(await page.$(".liftoff-theme-switch .theme-icon-sun")) || !(await page.$(".liftoff-theme-switch .theme-icon-moon"))) {
                 throw new Error("Expected sun and moon icons inside Starlight .liftoff-theme-switch");

@@ -29,7 +29,7 @@ const FAILOVER_ELIGIBLE_ERROR_RE =
 
 /**
  * Determines whether a CLI execution failure is caused by a subscription rate-limit window,
- * credit exhaustion, provider capacity outage, or expired auth session—making it safe to switch
+ * credit exhaustion, provider capacity outage, or expired auth session, making it safe to switch
  * to another account on the same model (`codex:seat2`) or another model (`claude`, `gemini`, `ollama`).
  */
 export function isFailoverEligibleError(err: unknown): boolean {

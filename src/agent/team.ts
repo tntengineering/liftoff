@@ -647,7 +647,7 @@ export async function runMultiAgentTeam(opts: {
             ...(revisionFixes.length > 0
               ? [
                   "",
-                  "IMPORTANT — QA REVIEWER REQUESTED REVISIONS ON YOUR PREVIOUS DRAFT:",
+                  "IMPORTANT: QA REVIEWER REQUESTED REVISIONS ON YOUR PREVIOUS DRAFT:",
                   ...revisionFixes.map((f) => `- ${f}`),
                 ]
               : []),

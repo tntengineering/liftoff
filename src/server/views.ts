@@ -3,6 +3,7 @@ import type { ContinuationCheckpoint } from "../agent/continuation.ts";
 import type { PeerAgentSpec } from "../agent/peer-mesh.ts";
 import { escapeHtml, renderPriorityBadge } from "../agent/report.ts";
 import type { TeamConfigSpec, TeamExecutionTrace } from "../agent/team.ts";
+import type { TrustGraduationReadiness } from "../agent/trust-dial.ts";
 import type { QuotaExhaustionPolicy } from "../config.ts";
 import type { AgentInfraCostReport, FleetInfraCostReport } from "../onboarding/cost.ts";
 import type { FleetAgentSummary } from "../onboarding/fleet.ts";
@@ -16,6 +17,7 @@ import type {
   StagedActionRecord,
 } from "../storage/db.ts";
 import type { ViewerContext } from "./auth.ts";
+import type { ClientShareLinkRecord } from "./client-share.ts";
 import {
   SHARED_VIEW_PRESETS,
   type SharedArtifactState,
@@ -479,8 +481,8 @@ export function renderOverviewPage(opts: {
 
   const statusHtml = pipelineStatus
     ? `<div class="status-bar">
-        <span><strong>Runner Status:</strong> <code>${escapeHtml(pipelineStatus.state)}</code> — ${escapeHtml(pipelineStatus.stage)}</span>
-        <span>Updated: ${escapeHtml(pipelineStatus.updatedAt || "—")}</span>
+        <span><strong>Runner Status:</strong> <code>${escapeHtml(pipelineStatus.state)}</code> (${escapeHtml(pipelineStatus.stage)})</span>
+        <span>Updated: ${escapeHtml(pipelineStatus.updatedAt || "-")}</span>
       </div>`
     : "";
 
@@ -531,8 +533,8 @@ export function renderOverviewPage(opts: {
             </td>
             <td>${renderPriorityBadge(item.priority)}</td>
             <td>${item.actionRequired ? '<strong style="color:#b91c1c;">Action Required</strong>' : '<span style="color:#64748b;">Monitor</span>'}</td>
-            <td>${escapeHtml(item.owner || "—")}</td>
-            <td>${escapeHtml(item.nextStep || "—")}</td>
+            <td>${escapeHtml(item.owner || "-")}</td>
+            <td>${escapeHtml(item.nextStep || "-")}</td>
           </tr>`,
           )
           .join("");
@@ -813,7 +815,7 @@ export function renderItemDetailPage(opts: {
           </div>
           <label style="font-size:13px;display:grid;gap:4px;">
             Context / Audit Note (Tomorrow's AI run reads this!)
-            <textarea name="note" rows="3" required placeholder="e.g. 'Assigned to Alex — pausing creative #4' or 'Ignore holiday promo spike'..."></textarea>
+            <textarea name="note" rows="3" required placeholder="e.g. 'Assigned to Alex: pausing creative #4' or 'Ignore holiday promo spike'..."></textarea>
           </label>
           <div><button type="submit" class="btn">Save for Whole Team</button></div>
         </form>
@@ -1127,7 +1129,7 @@ export function renderAgentsAndCostPage(opts: {
                 : ""
             }
           </div>`
-        : "—";
+        : "-";
 
       return `
         <tr>
@@ -1205,7 +1207,7 @@ export function renderAgentsAndCostPage(opts: {
                 : ""
             }
           </div>`
-        : "—";
+        : "-";
       return `<tr>
         <td><strong>${escapeHtml(role)}</strong></td>
         <td>${badge}</td>
@@ -1240,14 +1242,14 @@ export function renderAgentsAndCostPage(opts: {
       (ag) => `
       <div style="border-top:1px solid #f1f5f9;padding-top:12px;margin-top:12px;">
         <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;">
-          <strong>${escapeHtml(ag.name)} — ${escapeHtml(ag.platformLabel)}</strong>
+          <strong>${escapeHtml(ag.name)}: ${escapeHtml(ag.platformLabel)}</strong>
           <span style="font-weight:700;">$${ag.effectiveMonthlyUsd.toFixed(2)}/mo</span>
         </div>
         <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;color:#475569;">
           ${ag.lineItems
             .map(
               (li) =>
-                `<li><strong>${escapeHtml(li.label)}:</strong> $${li.monthlyUsd.toFixed(2)}/mo — ${escapeHtml(li.note)}</li>`,
+                `<li><strong>${escapeHtml(li.label)}:</strong> $${li.monthlyUsd.toFixed(2)}/mo (${escapeHtml(li.note)})</li>`,
             )
             .join("")}
         </ul>
@@ -1270,7 +1272,7 @@ export function renderAgentsAndCostPage(opts: {
       return `<div style="background:${bg};border:1px solid ${border};color:${fg};border-radius:10px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
         <div style="font-weight:700;font-size:14px;margin-bottom:4px;">${
           isCrit ? "VM Upgrade Recommended" : "Server Memory Headroom Warning"
-        } — ${escapeHtml(cap.hostLabel)}</div>
+        }: ${escapeHtml(cap.hostLabel)}</div>
         <div>${escapeHtml(cap.summary)}</div>
         ${
           cap.reasons.length > 0
@@ -1318,7 +1320,7 @@ export function renderAgentsAndCostPage(opts: {
                           <input type="hidden" name="peer_slug" value="${escapeHtml(p.slug)}" />
                           <button type="submit" class="btn btn-secondary" style="padding:4px 9px;font-size:12px;color:#b91c1c;">Unlink</button>
                         </form>`
-                      : "—"
+                      : "-"
                   }</td>
                 </tr>`,
               )
@@ -1352,7 +1354,7 @@ export function renderAgentsAndCostPage(opts: {
     : "";
   const quotaPausedBannerHtml = continuationCheckpoint
     ? `<div style="background:#fffbeb;border:1px solid #f59e0b;color:#78350f;border-radius:10px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
-        <div style="font-weight:700;font-size:14px;margin-bottom:4px;">Usage Limit Reached on <code>${escapeHtml(checkpointFromLabel)}</code> — Mid-Task Progress Saved</div>
+        <div style="font-weight:700;font-size:14px;margin-bottom:4px;">Usage Limit Reached on <code>${escapeHtml(checkpointFromLabel)}</code>: Mid-Task Progress Saved</div>
         <div>Interrupted run <code>${escapeHtml(continuationCheckpoint.interruptedRunId)}</code> preserved ${continuationCheckpoint.cachedStepsCount} cached step(s)${
           continuationCheckpoint.modifiedWorkspaceFiles.length > 0
             ? ` and ${continuationCheckpoint.modifiedWorkspaceFiles.length} workspace file(s)`
@@ -1552,9 +1554,21 @@ export function renderTeamMultiplayerPage(opts: {
   activity: TeamActivityEvent[];
   playbook: SharedPlaybookState;
   sharedArtifact: SharedArtifactState;
+  trustDial?: TrustGraduationReadiness;
+  clientShareLinks?: ClientShareLinkRecord[];
   flashMessage?: string;
 }): string {
-  const { agentName, viewer, members, activity, playbook, sharedArtifact, flashMessage } = opts;
+  const {
+    agentName,
+    viewer,
+    members,
+    activity,
+    playbook,
+    sharedArtifact,
+    trustDial,
+    clientShareLinks = [],
+    flashMessage,
+  } = opts;
 
   const memberRowsHtml = members
     .map((m) => {
@@ -1596,8 +1610,8 @@ export function renderTeamMultiplayerPage(opts: {
         <input type="email" name="email" placeholder="teammate@company.com" required style="min-width:220px;flex:1;" />
         <input type="text" name="display_name" placeholder="Name (optional, e.g. Sarah)" style="max-width:180px;" />
         <select name="role">
-          <option value="editor">Editor (Growth / Ops Teammate — can assign &amp; edit rules)</option>
-          <option value="viewer">Viewer (Exec / Client — clean read-only view)</option>
+          <option value="editor">Editor (Growth / Ops Teammate: can assign &amp; edit rules)</option>
+          <option value="viewer">Viewer (Exec / Client: clean read-only view)</option>
           <option value="admin">Owner / Admin</option>
         </select>
         <button type="submit" class="btn">+ Invite Teammate</button>
@@ -1685,6 +1699,111 @@ export function renderTeamMultiplayerPage(opts: {
             .join("")}
         </ul>`;
 
+  const activeStage = trustDial?.stage ?? "approval";
+  const agreementPct = trustDial ? Math.round(trustDial.agreementRate * 100) : 0;
+  const trustStageButtonsHtml = viewer.canEdit
+    ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;" role="group" aria-label="Switch Trust Graduation Dial stage">
+        ${(
+          [
+            { id: "shadow", label: "Stage 1: Shadow Mode (Silent)" },
+            { id: "approval", label: "Stage 2: Approval Required" },
+            { id: "autopilot", label: "Stage 3: Guardrailed Autopilot" },
+          ] as const
+        )
+          .map((st) => {
+            const isCurrent = activeStage === st.id;
+            return `<form method="POST" action="/team/trust-dial" style="margin:0;">
+              <input type="hidden" name="action" value="set_stage" />
+              <input type="hidden" name="stage" value="${st.id}" />
+              <button type="submit" class="btn ${isCurrent ? "" : "btn-secondary"}" aria-pressed="${isCurrent ? "true" : "false"}">${escapeHtml(st.label)}${isCurrent ? " (Active)" : ""}</button>
+            </form>`;
+          })
+          .join("")}
+      </div>`
+    : "";
+
+  const trustDialPanelHtml = trustDial
+    ? `<section class="panel" id="trust-graduation-dial">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+          <h2 style="margin:0;font-size:17px;">4. 3-Stage Trust Graduation Dial (Shadow Mode -&gt; Approval Required -&gt; Guardrailed Autopilot)</h2>
+          <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;padding:3px 9px;border-radius:2px;background:var(--bg-subtle);border:1px solid var(--outline-strong);color:var(--text-primary);">Agreement: ${agreementPct}% (${trustDial.matchedItems}/${trustDial.totalReviewedItems} items, ${trustDial.distinctRunsReviewed} run(s))</span>
+        </div>
+        <p style="margin:0 0 8px;font-size:13px;color:var(--text-secondary);">${escapeHtml(trustDial.plainEnglishStatus)}</p>
+        ${trustStageButtonsHtml}
+      </section>`
+    : "";
+
+  const nowMs = Date.now();
+  const shareLinksTableHtml =
+    clientShareLinks.length === 0
+      ? `<p style="margin:10px 0 0;font-size:13px;color:var(--text-secondary);">No scoped client share links issued yet. Create one above to share a zero-JS read-only client briefing at <code>/share/&lt;token&gt;</code>.</p>`
+      : `<table style="margin-top:12px;">
+          <thead>
+            <tr>
+              <th>Client</th>
+              <th>Scope Filter</th>
+              <th>Share ID</th>
+              <th>Status &amp; Expiry</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${clientShareLinks
+              .slice(0, 25)
+              .map((lnk) => {
+                const isExpired = Number.isFinite(Date.parse(lnk.expiresAt)) && nowMs >= Date.parse(lnk.expiresAt);
+                const statusBadge = lnk.revokedAt
+                  ? `<span style="padding:2px 8px;border-radius:2px;font-size:11px;font-weight:700;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;">Revoked</span>`
+                  : isExpired
+                    ? `<span style="padding:2px 8px;border-radius:2px;font-size:11px;font-weight:700;background:#fffbeb;color:#92400e;border:1px solid #fde68a;">Expired</span>`
+                    : `<span style="padding:2px 8px;border-radius:2px;font-size:11px;font-weight:700;background:#dcfce7;color:#14532d;border:1px solid #bbf7d0;">Active</span>`;
+                const revokeControl =
+                  viewer.canEdit && !lnk.revokedAt
+                    ? `<form method="POST" action="/team/share-link" style="margin:0;">
+                        <input type="hidden" name="action" value="revoke" />
+                        <input type="hidden" name="share_id" value="${escapeHtml(lnk.shareId)}" />
+                        <button type="submit" class="btn btn-secondary" style="padding:4px 10px;font-size:12px;color:#b91c1c;">Revoke</button>
+                      </form>`
+                    : "";
+                return `<tr>
+                  <td><strong>${escapeHtml(lnk.clientDisplayName)}</strong></td>
+                  <td><code>${escapeHtml(lnk.clientScope)}</code></td>
+                  <td><code>${escapeHtml(lnk.shareId)}</code></td>
+                  <td style="font-size:12px;">${statusBadge} <span style="color:var(--text-secondary);margin-left:6px;">Expires ${escapeHtml(lnk.expiresAt)}</span></td>
+                  <td>${revokeControl}</td>
+                </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>`;
+
+  const clientSharePanelHtml = `
+      <section class="panel" id="client-share-links">
+        <h2 style="margin:0 0 6px;font-size:17px;">5. Client-Safe Scoped Share Links (<code>/share/&lt;token&gt;</code>)</h2>
+        <p style="margin:0 0 12px;font-size:13px;color:var(--text-secondary);">Issue time-bounded, read-only client links that display only matching client rows while stripping internal team notes, rubrics, raw payloads, and other clients' items.</p>
+        ${
+          viewer.canEdit
+            ? `<form method="POST" action="/team/share-link" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+                <input type="hidden" name="action" value="create" />
+                <div style="display:grid;gap:4px;flex:1;min-width:180px;">
+                  <label for="share-client-scope" style="font-size:12px;font-weight:600;">Client scope</label>
+                  <input id="share-client-scope" type="text" name="client_scope" placeholder="e.g. acme-corp" required />
+                </div>
+                <div style="display:grid;gap:4px;flex:1;min-width:180px;">
+                  <label for="share-client-display" style="font-size:12px;font-weight:600;">Display name (optional)</label>
+                  <input id="share-client-display" type="text" name="client_display_name" placeholder="e.g. Acme Corp" />
+                </div>
+                <div style="display:grid;gap:4px;width:110px;">
+                  <label for="share-ttl-days" style="font-size:12px;font-weight:600;">Valid days</label>
+                  <input id="share-ttl-days" type="number" name="ttl_days" value="7" min="1" max="90" />
+                </div>
+                <button type="submit" class="btn">Create Scoped Link</button>
+              </form>`
+            : ""
+        }
+        ${shareLinksTableHtml}
+      </section>`;
+
   return pageShell({
     title: "Team & Shared Playbook",
     agentName,
@@ -1693,7 +1812,7 @@ export function renderTeamMultiplayerPage(opts: {
     flashMessage,
     bodyHtml: `
       <div class="status-bar" style="background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a;">
-        <span><strong>True Multiplayer Workspace:</strong> Unlike shared chat Artifacts that fork disconnected personal copies, every assignment, playbook update, and view customization here updates <strong>one shared live app</strong> for your whole team—and feeds tomorrow's AI run.</span>
+        <span><strong>True Multiplayer Workspace:</strong> Unlike shared chat Artifacts that fork disconnected personal copies, every assignment, playbook update, and view customization here updates <strong>one shared live app</strong> for your whole team, and feeds tomorrow's AI run.</span>
       </div>
 
       <section class="panel">
@@ -1715,7 +1834,7 @@ export function renderTeamMultiplayerPage(opts: {
 
       <section class="panel">
         <h2 style="margin:0 0 6px;font-size:17px;">2. Shared Team Playbook (Plain-English Instructions)</h2>
-        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Tell your agent what matters this week in plain English (e.g. <em>"Ignore Brand Search CPA spikes during our holiday promo; flag untouched enterprise leads &gt;2h as Critical"</em>). Takes effect automatically on the next run—no code or redeploy needed.</p>
+        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Tell your agent what matters this week in plain English (e.g. <em>"Ignore Brand Search CPA spikes during our holiday promo; flag untouched enterprise leads &gt;2h as Critical"</em>). Takes effect automatically on the next run, with no code or redeploy needed.</p>
         ${
           viewer.canEdit
             ? `<form method="POST" action="/team/playbook" style="display:grid;gap:10px;margin-bottom:14px;">
@@ -1736,7 +1855,7 @@ export function renderTeamMultiplayerPage(opts: {
 
       <section class="panel" id="view-studio">
         <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
-          <h2 style="margin:0;font-size:17px;">3. Shared Dashboard View Studio (Updates Everyone's View — Never Forked!)</h2>
+          <h2 style="margin:0;font-size:17px;">3. Shared Dashboard View Studio (Updates Everyone's View, Never Forked!)</h2>
           ${
             viewer.canEdit && sharedArtifact.active
               ? `<form method="POST" action="/team/view" style="margin:0;">
@@ -1746,7 +1865,7 @@ export function renderTeamMultiplayerPage(opts: {
               : ""
           }
         </div>
-        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Switch your team's live home view (<code>/</code>) to a Kanban board or Executive Scorecard in one click—or describe a custom layout in plain English.</p>
+        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Switch your team's live home view (<code>/</code>) to a Kanban board or Executive Scorecard in one click, or describe a custom layout in plain English.</p>
         ${presetCardsHtml}
         ${
           viewer.canEdit
@@ -1763,8 +1882,11 @@ export function renderTeamMultiplayerPage(opts: {
         </div>
       </section>
 
+      ${trustDialPanelHtml}
+      ${clientSharePanelHtml}
+
       <section class="panel">
-        <h2 style="margin:0 0 10px;font-size:17px;">4. Live Team Activity Feed</h2>
+        <h2 style="margin:0 0 10px;font-size:17px;">6. Live Team Activity Feed</h2>
         ${activityHtml}
       </section>
     `,
@@ -1876,6 +1998,72 @@ export function renderActionQueuePage(opts: {
       </div>`;
   };
 
+  const renderOutboxBadgeAndSummary = (act: StagedActionRecord): { badgeHtml: string; summaryHtml: string } => {
+    const rawBadge =
+      act.payload && typeof act.payload.externalClientBadge === "string"
+        ? act.payload.externalClientBadge.trim()
+        : "";
+    if (!rawBadge) {
+      return { badgeHtml: "", summaryHtml: "" };
+    }
+    const quarantine =
+      act.payload && typeof act.payload.outboxQuarantine === "object" && act.payload.outboxQuarantine !== null
+        ? (act.payload.outboxQuarantine as {
+            externalRecipients?: string[];
+            allRecipients?: string[];
+            isExternalSlackConnect?: boolean;
+            confidentialHits?: string[];
+          })
+        : undefined;
+    const isExternal = rawBadge === "EXTERNAL CLIENT";
+    const isConfidential =
+      rawBadge === "CONFIDENTIAL TERM" ||
+      (Array.isArray(quarantine?.confidentialHits) && quarantine!.confidentialHits.length > 0);
+
+    const badges: string[] = [];
+    if (isExternal) {
+      badges.push(
+        `<span style="margin-left:8px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:2px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;">EXTERNAL CLIENT</span>`,
+      );
+    }
+    if (isConfidential) {
+      badges.push(
+        `<span style="margin-left:8px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:2px;background:#fffbeb;color:#92400e;border:1px solid #fde68a;">CONFIDENTIAL TERM</span>`,
+      );
+    }
+    if (!isExternal && !isConfidential) {
+      badges.push(
+        `<span style="margin-left:8px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:2px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;">${escapeHtml(rawBadge)}</span>`,
+      );
+    }
+
+    const extRecipients = Array.isArray(quarantine?.externalRecipients)
+      ? quarantine!.externalRecipients
+      : [];
+    const allRecipients = Array.isArray(quarantine?.allRecipients) ? quarantine!.allRecipients : [];
+    const confHits = Array.isArray(quarantine?.confidentialHits) ? quarantine!.confidentialHits : [];
+    const summaryParts: string[] = [];
+    if (extRecipients.length > 0) {
+      summaryParts.push(`External recipient(s): ${extRecipients.join(", ")}`);
+    } else if (quarantine?.isExternalSlackConnect) {
+      summaryParts.push(`External Slack Connect channel: ${act.target}`);
+    } else if (allRecipients.length > 0) {
+      summaryParts.push(`Recipient(s): ${allRecipients.join(", ")}`);
+    } else if (act.target) {
+      summaryParts.push(`Recipient target: ${act.target}`);
+    }
+    if (confHits.length > 0) {
+      summaryParts.push(`Confidential term(s): ${confHits.join(", ")}`);
+    }
+
+    const summaryHtml =
+      summaryParts.length > 0
+        ? `<div style="font-size:12px;font-weight:600;color:#991b1b;margin-top:4px;">${escapeHtml(summaryParts.join(" | "))}</div>`
+        : "";
+
+    return { badgeHtml: badges.join(""), summaryHtml };
+  };
+
   const pendingHtml =
     pending.length === 0
       ? `<p style="margin:0;color:#64748b;font-size:14px;">${
@@ -1884,18 +2072,26 @@ export function renderActionQueuePage(opts: {
             : 'Action Queue is currently disabled (opt-in). Set ACTION_QUEUE_ENABLED="true" in agent.config.env to have scheduled runs stage proposed actions here.'
         }</p>`
       : pending
-          .map(
-            (act) => `
+          .map((act) => {
+            const outboxMeta = renderOutboxBadgeAndSummary(act);
+            return `
         <div style="border:1px solid #cbd5e1;border-radius:10px;padding:14px 16px;margin-bottom:12px;background:#f8fafc;">
           <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
             <div>
               <strong>${escapeHtml(act.title)}</strong>
               <span style="margin-left:8px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#dbeafe;color:#1e40af;">${escapeHtml(act.kind)}</span>
+              ${outboxMeta.badgeHtml}
               ${act.itemId ? `<a class="link" href="/items/${encodeURIComponent(act.itemId)}" style="margin-left:8px;font-size:12px;">Item: ${escapeHtml(act.itemId)}</a>` : ""}
             </div>
             <span style="font-size:12px;color:#64748b;">Run <code>${escapeHtml(act.runId)}</code></span>
           </div>
-          <div style="font-size:13px;color:#334155;margin:6px 0 8px;">${escapeHtml(act.rationale)}</div>
+          ${outboxMeta.summaryHtml}
+          <div style="font-size:13px;color:#334155;margin:6px 0 8px;">${escapeHtml(act.rationale)}</div>`;
+          })
+          .map(
+            (prefixHtml, idx) => {
+              const act = pending[idx]!;
+              return `${prefixHtml}
           ${renderImpactReceiptHtml(act)}
           ${
             viewer.canEdit
@@ -1922,7 +2118,8 @@ export function renderActionQueuePage(opts: {
                   JSON.stringify(act.payload, null, 2),
                 )}</pre></details>`
           }
-        </div>`,
+        </div>`;
+            },
           )
           .join("");
 

@@ -210,7 +210,7 @@ describe("Roadmap: Signed Webhooks, Clay, Enterprise/SQL Connectors, and Local-t
             internalDate: String(Date.now()),
             payload: {
               headers: [
-                { name: "Subject", value: "Contract Redlines — Urgent" },
+                { name: "Subject", value: "Contract Redlines: Urgent" },
                 { name: "From", value: "legal@client.example" },
               ],
             },

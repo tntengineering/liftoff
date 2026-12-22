@@ -101,7 +101,7 @@ export function injectContinuationIntoPrompt(
   return [
     "=== RESUME UNFINISHED WORK FROM PREVIOUS ACCOUNT / MODEL CHECKPOINT ===",
     renderContinuationMarkdown(checkpoint).trim(),
-    "=== END CHECKPOINT — CONTINUE AND COMPLETE THE TASK BELOW ===",
+    "=== END CHECKPOINT: CONTINUE AND COMPLETE THE TASK BELOW ===",
     "",
     currentPrompt,
   ].join("\n");

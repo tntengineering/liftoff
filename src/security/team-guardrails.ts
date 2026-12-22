@@ -12,7 +12,13 @@ import {
   createStagedDraftTwinSync,
   inspectAndRewriteLivePublishCall,
 } from "./draft-staging.ts";
+import {
+  inspectExternalOutboxQuarantine,
+  stageQuarantinedOutboxAction,
+} from "./outbox-quarantine.ts";
+import { computeQuantumSafeDualDigest } from "./pqc.ts";
 import { scanForLeakedSecrets, scrubSecrets } from "./redact.ts";
+import { inspectSheetWriteFormulaSafety } from "./sheet-guard.ts";
 import { AgentDatabase, openReadOnlySqlite, sha256Hex, type StagedActionRecord } from "../storage/db.ts";
 
 export type OrgGuardrailRole = "marketer" | "analyst" | "operator" | "builder";
@@ -66,6 +72,8 @@ export interface ProtectedDeliverableSnapshot {
   draftBranch?: string;
   snapshotDir: string;
   contentDigest: string;
+  pqcSha384?: string;
+  pqcSha3_256?: string;
   files: Array<{
     relativePath: string;
     sha256: string;
@@ -721,12 +729,103 @@ export function evaluatePreToolUseHook(
       );
     }
 
+    const outboxCheck = inspectExternalOutboxQuarantine({
+      repoDir,
+      connectorId: mcpDesc.connectorId,
+      toolName: mcpDesc.innerTool,
+      payload: toolInput,
+    });
+    if (outboxCheck.isOutboundCommunication && outboxCheck.requiresQuarantine) {
+      const staged = stageQuarantinedOutboxAction({
+        dbPath,
+        actorEmail: policy.actorEmail,
+        runId: `interactive-${sessionId}`,
+        connectorId: mcpDesc.connectorId,
+        toolName: mcpDesc.innerTool,
+        payload: toolInput,
+        inspection: outboxCheck,
+      });
+      return finalize(
+        "stage_approval",
+        `Paused in External Client Outbox Quarantine (${staged.id}) [${outboxCheck.badgeLabel}]: ${outboxCheck.reason}`,
+        staged.id,
+      );
+    }
+
     const candidateUrl =
       typeof toolInput.url === "string" && toolInput.url.trim()
         ? toolInput.url.trim()
         : typeof toolInput.endpoint === "string" && toolInput.endpoint.trim()
           ? toolInput.endpoint.trim()
           : `${mcpDesc.connectorId}/${mcpDesc.innerTool}`;
+
+    const sheetExistingCells =
+      toolInput.existingCells && typeof toolInput.existingCells === "object" && !Array.isArray(toolInput.existingCells)
+        ? (toolInput.existingCells as Record<string, unknown>)
+        : toolInput.beforeCells && typeof toolInput.beforeCells === "object" && !Array.isArray(toolInput.beforeCells)
+          ? (toolInput.beforeCells as Record<string, unknown>)
+          : undefined;
+    const sheetExistingGrid = Array.isArray(toolInput.existingGrid)
+      ? (toolInput.existingGrid as unknown[][])
+      : Array.isArray(toolInput.beforeGrid)
+        ? (toolInput.beforeGrid as unknown[][])
+        : undefined;
+
+    const sheetCheck = inspectSheetWriteFormulaSafety({
+      connectorId: mcpDesc.connectorId,
+      toolName: mcpDesc.innerTool,
+      targetUrl: candidateUrl,
+      payload: toolInput,
+      existingCells: sheetExistingCells,
+      existingGrid: sheetExistingGrid,
+    });
+
+    if (
+      sheetCheck.isSpreadsheetWrite &&
+      (sheetCheck.formulaCellsProtected.length > 0 || policy.connectorPolicy.stageWriteTools)
+    ) {
+      const normalizedBeforeCells: Record<string, string> | undefined = sheetExistingCells
+        ? Object.fromEntries(
+            Object.entries(sheetExistingCells)
+              .filter(([, val]) => val !== undefined && val !== null)
+              .map(([k, val]) => [k, String(val)]),
+          )
+        : undefined;
+      const stagedSheetTwin = createStagedDraftTwinSync({
+        repoDir,
+        dbPath,
+        provider: "sheets",
+        connectorId: mcpDesc.connectorId,
+        toolName: mcpDesc.innerTool,
+        liveTargetUrl: candidateUrl,
+        actorEmail: policy.actorEmail,
+        runId: `interactive-${sessionId}`,
+        itemId: `${mcpDesc.connectorId}:${mcpDesc.innerTool}`,
+        beforeSnapshot:
+          toolInput.beforeSnapshot && typeof toolInput.beforeSnapshot === "object"
+            ? (toolInput.beforeSnapshot as Record<string, unknown>)
+            : undefined,
+        beforeCells: normalizedBeforeCells,
+        proposedPayload: sheetCheck.draftTabPayload,
+        authEnvVar: typeof toolInput.authEnvVar === "string" ? toolInput.authEnvVar : undefined,
+      });
+      if (!stagedSheetTwin.stagedAction.rationale.includes(sheetCheck.receiptSummary)) {
+        const db = new AgentDatabase(dbPath);
+        try {
+          db.upsertStagedAction({
+            ...stagedSheetTwin.stagedAction,
+            rationale: `${sheetCheck.receiptSummary}. ${stagedSheetTwin.stagedAction.rationale}`,
+          });
+        } finally {
+          db.close();
+        }
+      }
+      return finalize(
+        "stage_approval",
+        `Paused spreadsheet write in isolated draft tab (${stagedSheetTwin.stagedAction.id}): ${sheetCheck.receiptSummary}. Review side-by-side preview at /actions/${stagedSheetTwin.stagedAction.id}/preview before promoting.`,
+        stagedSheetTwin.stagedAction.id,
+      );
+    }
 
     const cmsInspection = inspectAndRewriteLivePublishCall({
       connectorId: mcpDesc.connectorId,
@@ -929,9 +1028,10 @@ export function runSessionStopProtectedSave(
     }
   }
 
-  const contentDigest = sha256Hex(
-    savedFiles.map((f) => `${f.relativePath}:${f.sha256}`).join("\n") || sessionId,
-  );
+  const manifestDigestInput =
+    savedFiles.map((f) => `${f.relativePath}:${f.sha256}`).join("\n") || sessionId;
+  const contentDigest = sha256Hex(manifestDigestInput);
+  const pqcDigest = computeQuantumSafeDualDigest(manifestDigestInput);
   const savedAt = new Date().toISOString();
 
   const snapshot: ProtectedDeliverableSnapshot = {
@@ -942,6 +1042,8 @@ export function runSessionStopProtectedSave(
     draftBranch,
     snapshotDir,
     contentDigest,
+    pqcSha384: pqcDigest.sha384,
+    pqcSha3_256: pqcDigest.sha3_256,
     files: savedFiles,
     quarantinedSecretFiles,
   };

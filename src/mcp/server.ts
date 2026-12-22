@@ -114,6 +114,11 @@ import {
   STARTER_RECIPES,
 } from "../onboarding/recipes.ts";
 import {
+  listMissingConnectorRequests,
+  recommendAgentArchitecture,
+  recordMissingConnectorRequest,
+} from "../onboarding/recommender.ts";
+import {
   buildOAuthAuthorizationUrl,
   inspectAllOAuthProviders,
   inspectOAuthProviderStatus,
@@ -151,6 +156,24 @@ import {
   listDraftStagingTwins,
   type StagingProviderId,
 } from "../security/draft-staging.ts";
+import {
+  computeQuantumSafeDualDigest,
+  generateHybridPqcKemKeyPair,
+  generateHybridPqcSigningKeyPair,
+  inspectPqcCapabilities,
+} from "../security/pqc.ts";
+import {
+  isValidTrustDialStage,
+  isValidTrustReviewVerdict,
+  loadTrustDialState,
+  recordTrustItemReview,
+  setTrustDialStage,
+} from "../agent/trust-dial.ts";
+import {
+  issueClientShareLink,
+  listClientShareLinks,
+  revokeClientShareLink,
+} from "../server/client-share.ts";
 import {
   assertWorkspacePathConfined,
   inspectCommandSafety,
@@ -2027,6 +2050,140 @@ export const LIFTOFF_MCP_TOOLS = [
         },
       },
     },
+    {
+      name: "liftoff_pqc",
+      description:
+        "Post-Quantum Cryptography (NIST FIPS 203 ML-KEM-768 & FIPS 204 ML-DSA-65) & CNSA 2.0 capability probe, SHA-256/SHA-384/SHA3-256 dual-digest computation, and hybrid keypair generation.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: {
+            type: "string",
+            enum: ["status", "digest", "keygen"],
+            description: "Operation to perform (defaults to 'status').",
+          },
+          text: {
+            type: "string",
+            description: "String payload to hash when action is 'digest'.",
+          },
+          file_path: {
+            type: "string",
+            description: "Optional workspace-relative file path to hash when action is 'digest'.",
+          },
+          force_classical: {
+            type: "boolean",
+            description: "Force classical Ed25519 + X25519 fallback for 'keygen' (default false).",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_trust_dial",
+      description:
+        "3-Stage Trust Graduation Dial ('shadow' -> 'approval' -> 'autopilot') & Client-Safe Scoped Share Links: inspect readiness metrics, switch trust stage, record human match/mismatch reviews, or create/list/revoke scoped /share/<token> client links.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: {
+            type: "string",
+            enum: [
+              "status",
+              "set_stage",
+              "review_item",
+              "create_share_link",
+              "list_share_links",
+              "revoke_share_link",
+            ],
+            description: "Operation to perform (defaults to 'status').",
+          },
+          stage: {
+            type: "string",
+            enum: ["shadow", "approval", "autopilot"],
+            description: "Target Trust Dial stage for 'set_stage'.",
+          },
+          run_id: {
+            type: "string",
+            description: "Optional run ID for 'review_item' (defaults to latest run).",
+          },
+          item_id: {
+            type: "string",
+            description: "Target item ID for 'review_item'.",
+          },
+          verdict: {
+            type: "string",
+            enum: ["match", "mismatch"],
+            description: "Human comparison verdict for 'review_item'.",
+          },
+          note: {
+            type: "string",
+            description: "Optional note explaining a 'mismatch' verdict.",
+          },
+          client_scope: {
+            type: "string",
+            description: "Client scope filter for 'create_share_link' (e.g. 'acme-corp').",
+          },
+          client_display_name: {
+            type: "string",
+            description: "Optional client display title for 'create_share_link'.",
+          },
+          ttl_days: {
+            type: "number",
+            description: "Link validity in days (1-90, default 7) for 'create_share_link'.",
+          },
+          base_url: {
+            type: "string",
+            description: "Base console URL for 'create_share_link' (e.g. 'https://desk.example.com').",
+          },
+          share_id: {
+            type: "string",
+            description: "Share ID to revoke for 'revoke_share_link'.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_recommend_stack",
+      description:
+        "Natural-language stack recommender & missing-connector flagger (`liftoff recommend` / `liftoff request-connector`). Describe any workflow in plain English to stitch built-in connectors, schedules, $0.00/mo VM tiers, safety guardrails, and Claude/Codex plugin commands, or flag a missing SaaS/API connector with an immediate http-json/webhook workaround.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: {
+            type: "string",
+            enum: ["recommend", "flag_missing_connector", "list_flagged"],
+            description: "Defaults to 'recommend'.",
+          },
+          goal: {
+            type: "string",
+            description: "Plain-English workflow goal (for action='recommend').",
+          },
+          connector_name: {
+            type: "string",
+            description: "Missing connector name to flag (for action='flag_missing_connector').",
+          },
+          use_case: {
+            type: "string",
+            description: "Optional workflow description when flagging a missing connector.",
+          },
+          requested_by: {
+            type: "string",
+            description: "Optional requester email or handle.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
 ] as const;
 
 export const TOOLS = LIFTOFF_MCP_TOOLS;
@@ -2058,6 +2215,9 @@ export const READ_ONLY_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
   "liftoff_os_sandbox",
   "liftoff_plugin_bundle",
   "liftoff_staging_twin",
+  "liftoff_pqc",
+  "liftoff_trust_dial",
+  "liftoff_recommend_stack",
 ]);
 
 export const EDITOR_COLLAB_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
@@ -2069,6 +2229,8 @@ export const EDITOR_COLLAB_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
   "liftoff_trigger_run",
   "liftoff_run_now",
   "liftoff_backtest_rule",
+  "liftoff_trust_dial",
+  "liftoff_recommend_stack",
 ]);
 
 export const REMOTE_SUBPROCESS_MCP_TOOLS: ReadonlySet<string> = new Set([
@@ -2145,6 +2307,24 @@ function checkHttpMcpViewerRbac(
         return `Permission denied: read-only viewer role cannot invoke ${rawToolName} (${act}).`;
       }
     }
+    if (rawToolName === "liftoff_pqc") {
+      const act = String(args.action ?? "status").trim().toLowerCase();
+      if (act !== "status" && act !== "digest") {
+        return `Permission denied: read-only viewer role cannot invoke ${rawToolName} (${act}).`;
+      }
+    }
+    if (rawToolName === "liftoff_trust_dial") {
+      const act = String(args.action ?? "status").trim().toLowerCase();
+      if (act !== "status" && act !== "list_share_links") {
+        return `Permission denied: read-only viewer role cannot invoke ${rawToolName} (${act}).`;
+      }
+    }
+    if (rawToolName === "liftoff_recommend_stack") {
+      const act = String(args.action ?? "recommend").trim().toLowerCase();
+      if (act !== "recommend" && act !== "list_flagged") {
+        return `Permission denied: read-only viewer role cannot invoke ${rawToolName} (${act}).`;
+      }
+    }
     if (rawToolName === "liftoff_vm_handoff" && Boolean(args.save)) {
       return `Permission denied: read-only viewer role cannot invoke ${rawToolName} with save=true.`;
     }
@@ -2199,6 +2379,12 @@ function checkHttpMcpViewerRbac(
     if (rawToolName === "liftoff_sandbox" || rawToolName === "liftoff_os_sandbox") {
       const act = String(args.action ?? "status").trim().toLowerCase();
       if ((act !== "status" && act !== "policy") || Boolean(args.write_policy)) {
+        return `Permission denied: editor role cannot invoke admin sub-action ${rawToolName} (${act}).`;
+      }
+    }
+    if (rawToolName === "liftoff_pqc") {
+      const act = String(args.action ?? "status").trim().toLowerCase();
+      if (act !== "status" && act !== "digest") {
         return `Permission denied: editor role cannot invoke admin sub-action ${rawToolName} (${act}).`;
       }
     }
@@ -5035,6 +5221,189 @@ export async function executeLiftoffMcpTool(
       }
 
       return mcpTextResult(`Unsupported liftoff_staging_twin action "${action}"`, true);
+    }
+
+    if (toolName === "liftoff_pqc") {
+      const action = String(args.action ?? "status").trim().toLowerCase();
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+
+      if (action === "status") {
+        return mcpTextResult(inspectPqcCapabilities());
+      }
+
+      if (action === "digest") {
+        if (typeof args.file_path === "string" && args.file_path.trim()) {
+          const confined = assertWorkspacePathConfined(repoDir, args.file_path.trim());
+          const buf = fs.readFileSync(confined);
+          return mcpTextResult({
+            filePath: args.file_path.trim(),
+            ...computeQuantumSafeDualDigest(buf),
+          });
+        }
+        const textVal = typeof args.text === "string" ? args.text : "";
+        return mcpTextResult(computeQuantumSafeDualDigest(textVal));
+      }
+
+      if (action === "keygen") {
+        const forceClassicalFallback = Boolean(args.force_classical);
+        return mcpTextResult({
+          capabilities: inspectPqcCapabilities(),
+          signingKeyPair: generateHybridPqcSigningKeyPair({ forceClassicalFallback }),
+          kemKeyPair: generateHybridPqcKemKeyPair({ forceClassicalFallback }),
+        });
+      }
+
+      return mcpTextResult(`Unsupported liftoff_pqc action "${action}"`, true);
+    }
+
+    if (toolName === "liftoff_trust_dial") {
+      const action = String(args.action ?? "status").trim().toLowerCase();
+      const explicitAgent = typeof args.agent === "string" ? args.agent : undefined;
+      const repoDir = resolveTargetAgentRepo(explicitAgent, ctx);
+      const cfg = loadConfig({
+        AGENT_REPO_DIR: repoDir,
+        AGENT_DATA_DIR: path.join(repoDir, ".agent-data"),
+      });
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      const actorEmail =
+        ctx?.transport === "http" && ctx.viewer
+          ? ctx.viewer.email
+          : `${process.env.USER || "local-chat"}@local-mcp`;
+
+      if (action === "status") {
+        return mcpTextResult(loadTrustDialState(repoDir, dbPath));
+      }
+
+      if (action === "set_stage") {
+        const stageRaw = String(args.stage ?? "").trim().toLowerCase();
+        if (!isValidTrustDialStage(stageRaw)) {
+          return mcpTextResult(
+            `liftoff_trust_dial 'set_stage' requires stage ("shadow", "approval", or "autopilot").`,
+            true,
+          );
+        }
+        const updated = setTrustDialStage({
+          repoDir,
+          dbPath,
+          stage: stageRaw,
+          actorEmail,
+        });
+        return mcpTextResult(updated);
+      }
+
+      if (action === "review_item") {
+        const itemId = String(args.item_id ?? "").trim();
+        const verdictRaw = String(args.verdict ?? "").trim().toLowerCase();
+        if (!itemId || !isValidTrustReviewVerdict(verdictRaw)) {
+          return mcpTextResult(
+            `liftoff_trust_dial 'review_item' requires item_id and verdict ("match" or "mismatch").`,
+            true,
+          );
+        }
+        let runId = typeof args.run_id === "string" ? args.run_id.trim() : "";
+        if (!runId && fs.existsSync(dbPath)) {
+          const db = new AgentDatabase(dbPath, { readOnly: true });
+          try {
+            runId = db.getRun()?.runId ?? "";
+          } finally {
+            db.close();
+          }
+        }
+        if (!runId) {
+          runId = "mcp-review";
+        }
+        const updated = recordTrustItemReview({
+          repoDir,
+          dbPath,
+          runId,
+          itemId,
+          verdict: verdictRaw,
+          reviewerEmail: actorEmail,
+          note: typeof args.note === "string" ? args.note : undefined,
+        });
+        return mcpTextResult(updated);
+      }
+
+      if (action === "list_share_links") {
+        const links = listClientShareLinks(dbPath);
+        return mcpTextResult({ count: links.length, links });
+      }
+
+      if (action === "create_share_link") {
+        const clientScope = String(args.client_scope ?? "").trim();
+        if (!clientScope) {
+          return mcpTextResult("liftoff_trust_dial 'create_share_link' requires client_scope.", true);
+        }
+        const baseUrl =
+          typeof args.base_url === "string" && args.base_url.trim()
+            ? args.base_url.trim()
+            : `http://127.0.0.1:${cfg.ui.port}`;
+        const ttlDays = typeof args.ttl_days === "number" ? args.ttl_days : 7;
+        const issued = issueClientShareLink({
+          dbPath,
+          baseUrl,
+          clientScope,
+          clientDisplayName:
+            typeof args.client_display_name === "string" ? args.client_display_name : undefined,
+          ttlDays,
+          actorEmail,
+        });
+        return mcpTextResult(issued);
+      }
+
+      if (action === "revoke_share_link") {
+        const shareId = String(args.share_id ?? "").trim();
+        if (!shareId) {
+          return mcpTextResult("liftoff_trust_dial 'revoke_share_link' requires share_id.", true);
+        }
+        const revoked = revokeClientShareLink({ dbPath, shareId, actorEmail });
+        return mcpTextResult({ ok: revoked, shareId }, !revoked);
+      }
+
+      return mcpTextResult(`Unsupported liftoff_trust_dial action "${action}"`, true);
+    }
+
+    if (toolName === "liftoff_recommend_stack") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const action = String(args.action ?? "recommend").trim().toLowerCase();
+      if (action === "recommend") {
+        const goal = String(args.goal ?? "").trim();
+        if (!goal) {
+          return mcpTextResult("liftoff_recommend_stack 'recommend' requires goal.", true);
+        }
+        return mcpTextResult(recommendAgentArchitecture(goal));
+      }
+      if (action === "list_flagged") {
+        const requests = listMissingConnectorRequests(repoDir);
+        return mcpTextResult({ count: requests.length, requests });
+      }
+      if (action === "flag_missing_connector") {
+        const connectorName = String(args.connector_name ?? "").trim();
+        if (!connectorName) {
+          return mcpTextResult(
+            "liftoff_recommend_stack 'flag_missing_connector' requires connector_name.",
+            true,
+          );
+        }
+        const actorEmail =
+          ctx?.viewer?.email ||
+          (typeof args.requested_by === "string" && args.requested_by.trim()
+            ? args.requested_by.trim()
+            : `${process.env.USER || "operator"}@mcp`);
+        const saved = recordMissingConnectorRequest({
+          repoDir,
+          connectorName,
+          useCase: typeof args.use_case === "string" ? args.use_case : undefined,
+          requestedBy: actorEmail,
+        });
+        return mcpTextResult(saved);
+      }
+      return mcpTextResult(`Unsupported liftoff_recommend_stack action "${action}"`, true);
     }
 
     return mcpTextResult(`Unknown MCP tool "${toolName}"`, true);

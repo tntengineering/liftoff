@@ -46,8 +46,8 @@ export function renderStandaloneReportHtml(opts: {
           </td>
           <td>${renderPriorityBadge(item.priority)}</td>
           <td>${item.actionRequired ? '<strong style="color:#b91c1c;">Action Required</strong>' : '<span style="color:#475569;">Monitor</span>'}</td>
-          <td>${escapeHtml(item.owner || "—")}</td>
-          <td>${escapeHtml(item.nextStep || "—")}</td>
+          <td>${escapeHtml(item.owner || "-")}</td>
+          <td>${escapeHtml(item.nextStep || "-")}</td>
         </tr>`,
           )
           .join("\n");
@@ -73,7 +73,7 @@ export function renderStandaloneReportHtml(opts: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(agentName)} — Run ${escapeHtml(run.runId)}</title>
+  <title>${escapeHtml(agentName)}: Run ${escapeHtml(run.runId)}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; line-height: 1.5; }
     .container { max-width: 1120px; margin: 0 auto; }

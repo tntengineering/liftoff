@@ -99,6 +99,13 @@ import {
   setTeamRolePaused,
 } from "./agent/team.ts";
 import {
+  isValidTrustDialStage,
+  isValidTrustReviewVerdict,
+  loadTrustDialState,
+  recordTrustItemReview,
+  setTrustDialStage,
+} from "./agent/trust-dial.ts";
+import {
   killAllActiveChildProcesses,
   ProcessSubscriptionCliExecutor,
 } from "./cli-runner/executor.ts";
@@ -164,6 +171,12 @@ import {
   STARTER_RECIPES,
 } from "./onboarding/recipes.ts";
 import {
+  formatRecommendationCardText,
+  listMissingConnectorRequests,
+  recommendAgentArchitecture,
+  recordMissingConnectorRequest,
+} from "./onboarding/recommender.ts";
+import {
   inspectAllOAuthProviders,
   inspectOAuthProviderStatus,
   runLoopbackOAuthBrowserFlow,
@@ -208,6 +221,16 @@ import {
   listDraftStagingTwins,
   type StagingProviderId,
 } from "./security/draft-staging.ts";
+import {
+  inspectExternalOutboxQuarantine,
+  stageQuarantinedOutboxAction,
+} from "./security/outbox-quarantine.ts";
+import {
+  computeQuantumSafeDualDigest,
+  generateHybridPqcKemKeyPair,
+  generateHybridPqcSigningKeyPair,
+  inspectPqcCapabilities,
+} from "./security/pqc.ts";
 import {
   formatLiveVerificationText,
   runLiveVerification,
@@ -266,6 +289,11 @@ import {
   WizardCancelledError,
 } from "./onboarding/tty-wizard.ts";
 import { remixSharedViewWithAi, type ViewRemixRequest } from "./server/multiplayer.ts";
+import {
+  issueClientShareLink,
+  listClientShareLinks,
+  revokeClientShareLink,
+} from "./server/client-share.ts";
 import { startUiServer } from "./server/serve.ts";
 import {
   AgentDatabase,
@@ -310,6 +338,9 @@ Usage:
 
 Easy Onboarding & Day-2 Commands:
   wizard                Interactive arrow-key launcher (auto-runs when typing \`liftoff\` in a terminal; aliases: tui, interactive, launch)
+  plugin <subcommand>   Unified Claude & OpenAI Codex plugin manager (install | verify | export --url <https://desk> --out <dir>)
+  recommend "<goal>"    Natural-language stack recommender: stitches connectors, schedules, VM tiers & guardrails + flags missing integrations (--json, --copy)
+  request-connector <n> Flag a missing SaaS/data connector to the LiftOff team & get an immediate http-json/webhook bridge (list, --use-case "...", --open, --json)
   deploy -c <cloud>     Unified multi-cloud deploy (gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker)
                         Starts on $0.00/mo free infra; pauses & alerts before any paid host unless --allow-paid is passed.
                         Pass --model <tag> (e.g. glm4:9b, qwen2.5-coder:7b), --harness <cli>, --tools <packs>, --always-on, --no-sources, --no-alerts, --connect-subscription.
@@ -333,7 +364,11 @@ Easy Onboarding & Day-2 Commands:
   quiet-hours [subcmd]  Quiet-hours alert buffer with critical bypass & morning brief (status | set <start-end> | off | flush)
   roi                   Factual weekly ROI, cache savings & signal-acceptance ledger (--days 7, --send, --json)
   models <subcommand>   Manage open-weight VM models (list | install <model> [--ssh user@ip | --gcp] [--dry-run])
-  security-audit        Run 12-point defense-in-depth security, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
+  security-audit        Run 13-point defense-in-depth security, PQC, prompt-injection, egress, SSRF & audit-chain check (--fix, --json)
+  pqc [subcommand]      Post-Quantum & CNSA 2.0 cryptography (status | keygen [--out <dir>] [--classical] | digest <file>)
+  trust [subcommand]    3-Stage Trust Graduation Dial (status | set <shadow|approval|autopilot> | review <item-id> --verdict match|mismatch)
+  outbox [subcommand]   External Client Outbox Quarantine (check --to <emails> --text "..." [--subject "..."] [--stage])
+  share-link [subcmd]   Client-Safe Scoped Share Links (list | create --client <scope> [--name "..."] [--ttl 7] | revoke <id>)
   db-guard [subcmd]     Universal DB & connector safety firewall (check | sql-role --engine postgres|mysql | explain | wrap-mcp | policy | reset-breaker)
                         Aliases: \`liftoff guard\` / \`liftoff connector-guard\` (blocks DELETE/DROP, caps row scans & spend jumps, wraps stdio MCPs)
   staging [subcmd]      Platform-agnostic Draft-First Staging Twins for websites, CMSs, storefronts & spreadsheets
@@ -2886,10 +2921,509 @@ async function handleStagingCli(argv: string[]): Promise<void> {
   throw new Error(`Unknown staging subcommand "${sub}". Expected: list, stage, preview, promote, or undo.`);
 }
 
+async function handlePqcCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      out: { type: "string" },
+      text: { type: "string" },
+      classical: { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+  if (values.help) {
+    console.log(
+      "Usage: liftoff pqc [status | keygen [--out <dir>] [--classical] | digest <file> [--text \"...\"]] [--json]",
+    );
+    return;
+  }
+  const sub = (positionals[1] ?? "status").trim().toLowerCase();
+  if (sub === "status") {
+    const caps = inspectPqcCapabilities();
+    if (values.json) {
+      console.log(JSON.stringify(caps, null, 2));
+    } else {
+      console.log(
+        `LiftOff Post-Quantum & CNSA 2.0 Capability Status (Node ${caps.nodeVersion}, OpenSSL ${caps.opensslVersion})`,
+      );
+      console.log(`  CNSA 2.0 Hybrid PQC Ready: ${caps.cnsa2Ready ? "YES" : "CLASSICAL FALLBACK"}`);
+      console.log(`  Active KEM Suite:          ${caps.activeKemSuite} (ML-KEM-768: ${caps.mlKem768})`);
+      console.log(`  Active Signature Suite:    ${caps.activeSignatureSuite} (ML-DSA-65: ${caps.mlDsa65}, SLH-DSA-128s: ${caps.slhDsaSha2_128s})`);
+      console.log(`  Grover-Safe Symmetric/Hash: AES-256-GCM=${caps.aes256Gcm}, SHA-384=${caps.sha384}, SHA3-256=${caps.sha3_256}`);
+    }
+    return;
+  }
+
+  if (sub === "keygen") {
+    const signing = generateHybridPqcSigningKeyPair({
+      forceClassicalFallback: Boolean(values.classical),
+    });
+    const kem = generateHybridPqcKemKeyPair({
+      forceClassicalFallback: Boolean(values.classical),
+    });
+    if (values.out?.trim()) {
+      const outDir = path.resolve(process.cwd(), values.out.trim());
+      fs.mkdirSync(outDir, { recursive: true });
+      const sigPath = path.join(outDir, "pqc-signing-keys.json");
+      const kemPath = path.join(outDir, "pqc-kem-keys.json");
+      fs.writeFileSync(sigPath, `${JSON.stringify(signing, null, 2)}\n`, { mode: 0o600 });
+      fs.writeFileSync(kemPath, `${JSON.stringify(kem, null, 2)}\n`, { mode: 0o600 });
+      if (values.json) {
+        console.log(
+          JSON.stringify(
+            {
+              signingSuite: signing.suite,
+              kemSuite: kem.suite,
+              signingKeyPath: sigPath,
+              kemKeyPath: kemPath,
+            },
+            null,
+            2,
+          ),
+        );
+      } else {
+        console.log(`[PQC KEYGEN] Wrote ${signing.suite} (${sigPath}) and ${kem.suite} (${kemPath}) with mode 0600.`);
+      }
+      return;
+    }
+    console.log(
+      JSON.stringify(
+        {
+          signingKeyPair: signing,
+          kemKeyPair: kem,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (sub === "digest" || sub === "hash") {
+    const fileArg = positionals[2]?.trim();
+    let payload: Buffer | string;
+    let sourceLabel: string;
+    if (fileArg) {
+      const resolvedFile = path.resolve(process.cwd(), fileArg);
+      payload = fs.readFileSync(resolvedFile);
+      sourceLabel = resolvedFile;
+    } else if (typeof values.text === "string") {
+      payload = values.text;
+      sourceLabel = "--text";
+    } else {
+      throw new Error('Usage: liftoff pqc digest <file> (or pass --text "...")');
+    }
+    const digest = computeQuantumSafeDualDigest(payload);
+    if (values.json) {
+      console.log(JSON.stringify({ source: sourceLabel, ...digest }, null, 2));
+    } else {
+      console.log(`Source:   ${sourceLabel}`);
+      console.log(`Suite:    ${digest.suite}`);
+      console.log(`SHA-256:  ${digest.sha256}`);
+      console.log(`SHA-384:  ${digest.sha384}`);
+      console.log(`SHA3-256: ${digest.sha3_256}`);
+    }
+    return;
+  }
+
+  throw new Error(`Unknown pqc subcommand "${sub}". Expected: status, keygen, or digest.`);
+}
+
+async function handleTrustCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      verdict: { type: "string" },
+      run: { type: "string" },
+      note: { type: "string" },
+      from: { type: "string" },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+  if (values.help) {
+    console.log(
+      "Usage: liftoff trust [status | set <shadow|approval|autopilot> | review <item-id> --verdict match|mismatch [--run <run-id>] [--note \"...\"]] [--json]",
+    );
+    return;
+  }
+  const repoDir = process.cwd();
+  const rawSub = (positionals[1] ?? "status").trim().toLowerCase();
+
+  if (rawSub === "status") {
+    const state = loadTrustDialState(repoDir);
+    if (values.json) {
+      console.log(JSON.stringify(state, null, 2));
+    } else {
+      console.log(`Trust Graduation Dial: ${state.stageLabel} (${state.stage})`);
+      console.log(`  Status:    ${state.plainEnglishStatus}`);
+      console.log(
+        `  Agreement: ${Math.round(state.agreementRate * 100)}% (${state.matchedItems}/${state.totalReviewedItems} matched across ${state.distinctRunsReviewed} run(s))`,
+      );
+    }
+    return;
+  }
+
+  if (rawSub === "set" || isValidTrustDialStage(rawSub)) {
+    const stageCandidate = rawSub === "set" ? (positionals[2] ?? "").trim().toLowerCase() : rawSub;
+    if (!isValidTrustDialStage(stageCandidate)) {
+      throw new Error(
+        `Invalid trust stage "${stageCandidate}". Expected: shadow, approval, or autopilot.`,
+      );
+    }
+    const actorEmail = values.from?.trim() || `${process.env.USER || "operator"}@cli`;
+    const updated = setTrustDialStage({
+      repoDir,
+      stage: stageCandidate,
+      actorEmail,
+    });
+    if (values.json) {
+      console.log(JSON.stringify(updated, null, 2));
+    } else {
+      console.log(`[TRUST DIAL] Switched to ${updated.stageLabel} (${updated.stage}).`);
+      console.log(`  ${updated.plainEnglishStatus}`);
+    }
+    return;
+  }
+
+  if (rawSub === "review") {
+    const itemId = (positionals[2] ?? "").trim();
+    const verdictRaw = (values.verdict ?? positionals[3] ?? "").trim().toLowerCase();
+    if (!itemId || !isValidTrustReviewVerdict(verdictRaw)) {
+      throw new Error(
+        "Usage: liftoff trust review <item-id> --verdict match|mismatch [--run <run-id>] [--note \"...\"]",
+      );
+    }
+    let runId = (values.run ?? "").trim();
+    if (!runId) {
+      const cfg = loadConfig({ AGENT_REPO_DIR: repoDir });
+      const dbPath = path.join(cfg.dataDir, "agent.db");
+      if (fs.existsSync(dbPath)) {
+        const db = new AgentDatabase(dbPath, { readOnly: true });
+        try {
+          runId = db.getRun()?.runId ?? "";
+        } finally {
+          db.close();
+        }
+      }
+      if (!runId) {
+        runId = "manual-cli-review";
+      }
+    }
+    const reviewerEmail = values.from?.trim() || `${process.env.USER || "operator"}@cli`;
+    const updated = recordTrustItemReview({
+      repoDir,
+      runId,
+      itemId,
+      verdict: verdictRaw,
+      reviewerEmail,
+      note: values.note,
+    });
+    if (values.json) {
+      console.log(JSON.stringify(updated, null, 2));
+    } else {
+      console.log(`[TRUST REVIEW] Recorded "${verdictRaw}" on ${itemId} (run ${runId}).`);
+      console.log(`  ${updated.plainEnglishStatus}`);
+    }
+    return;
+  }
+
+  throw new Error(`Unknown trust subcommand "${rawSub}". Expected: status, set, or review.`);
+}
+
+async function handleOutboxCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      to: { type: "string" },
+      cc: { type: "string" },
+      bcc: { type: "string" },
+      subject: { type: "string" },
+      text: { type: "string" },
+      channel: { type: "string" },
+      connector: { type: "string" },
+      tool: { type: "string" },
+      stage: { type: "boolean", default: false },
+      from: { type: "string" },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+  if (values.help) {
+    console.log(
+      'Usage: liftoff outbox [check] --to <emails> --text "..." [--subject "..."] [--channel "#ext-client"] [--stage] [--json]',
+    );
+    return;
+  }
+  const sub = (positionals[1] ?? "check").trim().toLowerCase();
+  if (sub !== "check" && sub !== "inspect") {
+    throw new Error(`Unknown outbox subcommand "${sub}". Expected: check.`);
+  }
+  const repoDir = process.cwd();
+  const payload: Record<string, unknown> = {};
+  if (values.to?.trim()) payload.to = values.to.trim();
+  if (values.cc?.trim()) payload.cc = values.cc.trim();
+  if (values.bcc?.trim()) payload.bcc = values.bcc.trim();
+  if (values.subject?.trim()) payload.subject = values.subject.trim();
+  if (values.text !== undefined) payload.text = values.text;
+  if (values.channel?.trim()) payload.channel = values.channel.trim();
+
+  const connectorId = values.connector?.trim() || (values.channel ? "slack" : "gmail");
+  const toolName = values.tool?.trim() || (values.channel ? "post_message" : "send_email");
+  const inspection = inspectExternalOutboxQuarantine({
+    repoDir,
+    connectorId,
+    toolName,
+    payload,
+  });
+
+  let stagedActionId: string | undefined;
+  if (values.stage && inspection.isOutboundCommunication && inspection.requiresQuarantine) {
+    const cfg = loadConfig({ AGENT_REPO_DIR: repoDir });
+    const dbPath = path.join(cfg.dataDir, "agent.db");
+    const staged = stageQuarantinedOutboxAction({
+      dbPath,
+      actorEmail: values.from?.trim() || `${process.env.USER || "operator"}@cli`,
+      connectorId,
+      toolName,
+      payload,
+      inspection,
+    });
+    stagedActionId = staged.id;
+  }
+
+  if (values.json) {
+    console.log(
+      JSON.stringify(
+        {
+          ...inspection,
+          ...(stagedActionId ? { stagedActionId } : {}),
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    console.log(
+      `[${inspection.badgeLabel}] Quarantine required: ${inspection.requiresQuarantine ? "YES" : "NO"}`,
+    );
+    console.log(`  ${inspection.reason}`);
+    if (stagedActionId) {
+      console.log(`  Staged in /actions as: ${stagedActionId}`);
+    }
+  }
+}
+
+async function handleShareLinkCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      client: { type: "string" },
+      name: { type: "string" },
+      ttl: { type: "string" },
+      "base-url": { type: "string" },
+      from: { type: "string" },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+  if (values.help) {
+    console.log(
+      'Usage: liftoff share-link [list | create --client <scope> [--name "..."] [--ttl 7] [--base-url <url>] | revoke <id>] [--json]',
+    );
+    return;
+  }
+  const repoDir = process.cwd();
+  const cfg = loadConfig({ AGENT_REPO_DIR: repoDir });
+  fs.mkdirSync(cfg.dataDir, { recursive: true });
+  const dbPath = path.join(cfg.dataDir, "agent.db");
+  const sub = (positionals[1] ?? (values.client ? "create" : "list")).trim().toLowerCase();
+
+  if (sub === "list") {
+    const links = listClientShareLinks(dbPath);
+    if (values.json) {
+      console.log(JSON.stringify({ count: links.length, links }, null, 2));
+    } else if (links.length === 0) {
+      console.log("No client share links issued yet. Run `liftoff share-link create --client <scope>`.");
+    } else {
+      for (const lnk of links) {
+        const state = lnk.revokedAt ? `REVOKED (${lnk.revokedAt})` : `expires ${lnk.expiresAt}`;
+        console.log(`${lnk.shareId} | ${lnk.clientDisplayName} (scope=${lnk.clientScope}) | ${state}`);
+      }
+    }
+    return;
+  }
+
+  if (sub === "create" || sub === "issue") {
+    const clientScope = (values.client ?? positionals[2] ?? "").trim();
+    if (!clientScope) {
+      throw new Error("Usage: liftoff share-link create --client <scope> [--name \"...\"] [--ttl 7]");
+    }
+    const ttlDays = values.ttl ? Number.parseInt(values.ttl, 10) : 7;
+    const baseUrl = values["base-url"]?.trim() || `http://127.0.0.1:${cfg.ui.port}`;
+    const actorEmail = values.from?.trim() || `${process.env.USER || "operator"}@cli`;
+    const issued = issueClientShareLink({
+      dbPath,
+      baseUrl,
+      clientScope,
+      clientDisplayName: values.name,
+      ttlDays: Number.isFinite(ttlDays) ? ttlDays : 7,
+      actorEmail,
+    });
+    if (values.json) {
+      console.log(JSON.stringify(issued, null, 2));
+    } else {
+      console.log(`[SHARE LINK ISSUED] ${issued.record.clientDisplayName} (${issued.record.shareId})`);
+      console.log(`  URL:     ${issued.shareUrl}`);
+      console.log(`  Expires: ${issued.record.expiresAt}`);
+    }
+    return;
+  }
+
+  if (sub === "revoke" || sub === "delete") {
+    const shareId = (positionals[2] ?? "").trim();
+    if (!shareId) {
+      throw new Error("Usage: liftoff share-link revoke <share-id>");
+    }
+    const actorEmail = values.from?.trim() || `${process.env.USER || "operator"}@cli`;
+    const revoked = revokeClientShareLink({ dbPath, shareId, actorEmail });
+    if (values.json) {
+      console.log(JSON.stringify({ ok: revoked, shareId }, null, 2));
+    } else if (revoked) {
+      console.log(`[REVOKED] Client share link ${shareId} has been revoked.`);
+    } else {
+      console.error(`Client share link "${shareId}" not found or already revoked.`);
+      process.exitCode = 2;
+    }
+    return;
+  }
+
+  throw new Error(`Unknown share-link subcommand "${sub}". Expected: list, create, or revoke.`);
+}
+
+async function handleRecommendCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      goal: { type: "string", short: "g" },
+      copy: { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+  if (values.help) {
+    console.log(
+      [
+        'Usage: liftoff recommend "<plain-English workflow goal>" [--copy] [--json]',
+        "",
+        "Describes what you want in natural language and stitches together built-in connectors,",
+        "schedules, $0.00/mo VM tiers, safety guardrails, Claude/Codex plugin commands, and",
+        "1-click missing-connector flags when a tool does not have a native preset yet.",
+      ].join("\n"),
+    );
+    return;
+  }
+  const goalText = (values.goal ?? positionals.slice(1).join(" ")).trim();
+  if (!goalText) {
+    throw new Error('Usage: liftoff recommend "<plain-English workflow goal>" [--copy] [--json]');
+  }
+  const plan = recommendAgentArchitecture(goalText);
+  const clipRes = values.copy
+    ? copyTextToSystemClipboard(plan.copyPastePluginPrompt)
+    : { copied: false };
+
+  if (values.json) {
+    console.log(
+      JSON.stringify(
+        {
+          ...plan,
+          copiedToClipboard: clipRes.copied,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  console.log(formatRecommendationCardText(plan));
+  if (clipRes.copied) {
+    console.log(`\nCopied plugin prompt to clipboard (${clipRes.tool}).`);
+  }
+}
+
+async function handleRequestConnectorCli(argv: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      name: { type: "string" },
+      "use-case": { type: "string" },
+      from: { type: "string" },
+      list: { type: "boolean", default: false },
+      open: { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+  if (values.help) {
+    console.log(
+      [
+        'Usage: liftoff request-connector [<connector-name> | list] [--use-case "..."] [--from <email>] [--open] [--json]',
+        "",
+        "Flags a missing SaaS/database/API connector in .agent-data/connector-requests.json and prints",
+        "a pre-filled GitHub Issue link plus an immediate http-json / webhook workaround.",
+      ].join("\n"),
+    );
+    return;
+  }
+  const repoDir = process.cwd();
+  const subOrName = (values.name ?? positionals.slice(1).join(" ")).trim();
+  if (values.list || subOrName.toLowerCase() === "list") {
+    const items = listMissingConnectorRequests(repoDir);
+    if (values.json) {
+      console.log(JSON.stringify({ count: items.length, requests: items }, null, 2));
+    } else if (items.length === 0) {
+      console.log("No missing connector requests recorded yet. Run `liftoff request-connector <ToolName>` to flag one.");
+    } else {
+      for (const req of items) {
+        console.log(`${req.id} | ${req.displayName} (${req.connectorSlug}) | ${req.useCase} | ${req.flagIssueUrl}`);
+      }
+    }
+    return;
+  }
+  if (!subOrName) {
+    throw new Error('Usage: liftoff request-connector <connector-name> [--use-case "..."] [--open] [--json]');
+  }
+  const saved = recordMissingConnectorRequest({
+    repoDir,
+    connectorName: subOrName,
+    useCase: values["use-case"],
+    requestedBy: values.from ?? process.env.USER ?? "operator",
+  });
+  if (values.open) {
+    tryOpenBrowser(saved.flagIssueUrl);
+  }
+  if (values.json) {
+    console.log(JSON.stringify(saved, null, 2));
+  } else {
+    console.log(`[CONNECTOR FLAGGED] ${saved.displayName} (${saved.connectorSlug})`);
+    console.log(`  Saved locally: .agent-data/connector-requests.json (${saved.id})`);
+    console.log(`  1-click GitHub Issue: ${saved.flagIssueUrl}`);
+    console.log(`  Workaround today:     liftoff connect http-json --target https://api.example.com --auth-env ${saved.connectorSlug.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_TOKEN`);
+  }
+}
+
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
-    let ver = "0.9.0-beta.5";
+    let ver = "0.9.0-beta.6";
     try {
       const pkgFile = new URL("../package.json", import.meta.url);
       const parsedPkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as { version?: string };
@@ -2959,6 +3493,34 @@ async function main(): Promise<void> {
     firstArg === "draft"
   ) {
     await handleStagingCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "pqc" || firstArg === "post-quantum" || firstArg === "quantum") {
+    await handlePqcCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "trust" || firstArg === "trust-dial") {
+    await handleTrustCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "outbox" || firstArg === "outbox-quarantine") {
+    await handleOutboxCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "share-link" || firstArg === "share-links" || firstArg === "client-share") {
+    await handleShareLinkCli(process.argv.slice(2));
+    return;
+  }
+  if (firstArg === "recommend" || firstArg === "stitch" || firstArg === "advisor") {
+    await handleRecommendCli(process.argv.slice(2));
+    return;
+  }
+  if (
+    firstArg === "request-connector" ||
+    firstArg === "flag-connector" ||
+    firstArg === "request-integration"
+  ) {
+    await handleRequestConnectorCli(process.argv.slice(2));
     return;
   }
 

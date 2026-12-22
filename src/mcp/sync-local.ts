@@ -59,7 +59,7 @@ function checkPortability(entry: RawMcpServerEntry): { portable: boolean; note?:
     if (/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:|\/|$)/i.test(u)) {
       return {
         portable: false,
-        note: `Points to localhost (${u}) — will only work in the cloud if that service is also deployed or replaced with a public HTTPS MCP endpoint.`,
+        note: `Points to localhost (${u}); will only work in the cloud if that service is also deployed or replaced with a public HTTPS MCP endpoint.`,
       };
     }
     return { portable: true };
@@ -382,7 +382,7 @@ export function syncLocalMcpsToWorkspace(opts: {
       existingMap.set(k, JSON.stringify(v));
     }
     const serialized =
-      "# Auto-extracted local MCP secrets (gitignored — upload to cloud with /secrets)\n" +
+      "# Auto-extracted local MCP secrets (gitignored; upload to cloud with /secrets)\n" +
       [...existingMap.entries()].map(([k, v]) => `${k}=${v}`).join("\n") +
       "\n";
     fs.writeFileSync(secretsEnvPath, serialized, { encoding: "utf8", mode: 0o600 });

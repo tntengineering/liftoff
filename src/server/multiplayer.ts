@@ -719,7 +719,7 @@ export async function restoreSharedArtifactVersion(
 
 /**
  * Customizes the team's shared React Artifact from a plain-English request (e.g. "Group cards by
- * owner and highlight critical deals in red") using the subscription CLI — updating ONE shared
+ * owner and highlight critical deals in red") using the subscription CLI, updating ONE shared
  * app for the whole team with automatic version rollback!
  */
 export async function remixSharedViewWithAi(opts: {
@@ -757,7 +757,7 @@ export async function remixSharedViewWithAi(opts: {
       return {
         status: "queued",
         message:
-          "Queued your plain-English view customization for your cloud runner! Refresh in ~15–30 seconds (or pick an instant 1-click layout preset right now).",
+          "Queued your plain-English view customization for your cloud runner! Refresh in ~15 to 30 seconds (or pick an instant 1-click layout preset right now).",
       };
     }
     throw new Error(`Subscription CLI "${config.cli}" is not signed in (${auth.loginHint}).`);
@@ -771,7 +771,7 @@ export async function remixSharedViewWithAi(opts: {
     // Deterministic instant customization for mock/offline testing
     const customizedCode = starterCode.replace(
       "Shared Live Team Workspace",
-      `Shared Live Team Workspace — Custom: ${cleanPrompt.replace(/[<>"'`]/g, "").slice(0, 60)}`,
+      `Shared Live Team Workspace: Custom: ${cleanPrompt.replace(/[<>"'`]/g, "").slice(0, 60)}`,
     );
     const saved = await saveSharedArtifactVersion(storage, config, {
       kind: "react",
@@ -824,7 +824,7 @@ export async function remixSharedViewWithAi(opts: {
 
   return {
     status: "applied",
-    message: `Published Shared View v${saved.versionNumber} ("${saved.summary}") — live for everyone!`,
+    message: `Published Shared View v${saved.versionNumber} ("${saved.summary}"), live for everyone!`,
   };
 }
 

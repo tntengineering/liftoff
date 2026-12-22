@@ -1,13 +1,15 @@
 ---
 title: Multi-cloud deploy & free-tier failsafe
-description: Deploy to Cloudflare, Google Cloud, AWS, Azure, DigitalOcean, Linode, Fly.io, Hetzner, SSH Linux, or Docker from chat or liftoff deploy -c <cloud>, with free-tier defaults, paid-upgrade failsafe alerts, and automatic open-weight model installation.
+description: Deploy to Cloudflare, Google Cloud, AWS, Azure, DigitalOcean, Linode, Fly.io, Hetzner, SSH Linux, or Docker from chat or liftoff deploy -c <cloud>, with $0.00/mo free-tier defaults, paid-upgrade failsafe alerts, and open-weight VM models.
 ---
 
-LiftOff deploys to any cloud where you already have an account. You can trigger deployments either by typing a plain-English prompt in Claude, ChatGPT Codex, or Gemini, or by running `liftoff deploy -c <cloud>` in a terminal.
+Agents running on a laptop stop as soon as the lid closes, Wi-Fi drops, or a local terminal restarts, while manual cloud deployments normally demand Terraform scripts, Docker registries, IAM policies, and careful billing checks. LiftOff turns any local Claude, Codex, Gemini, Antigravity, or Cursor workflow into a 24/7 cloud runner starting on `$0.00/mo` infrastructure.
+
+Use this page when launching your first unattended cloud agent, deploying from a browser without a local terminal, installing open-weight models on a private VM, or syncing encrypted secrets without `.env` files.
 
 ## Deploy from chat or CLI
 
-Every target below runs the same underlying preflight, Free-Tier Billing Failsafe check, and VM bootstrap:
+Every cloud target below solves the same operational problem: provisioning a scheduled background runner, persistent state storage, and optional authenticated team UI in one step while running the same preflight and Free-Tier Billing Failsafe check. Choose a `$0.00/mo` provider (`gcp`, `cloudflare`, `aws`, `azure`, `docker`, or an existing `ssh` server) to start with zero incremental server spend, or pass `--allow-paid` when you explicitly want a dedicated paid VPS:
 
 | Cloud target | Plain-English prompt in Claude, Codex, or Gemini | Terminal CLI command | Default tier & monthly infra cost |
 |---|---|---|---|
@@ -22,16 +24,36 @@ Every target below runs the same underlying preflight, Free-Tier Billing Failsaf
 | **Fly.io** | `"Deploy my agent to Fly.io and confirm the monthly cost"` | `liftoff deploy -c fly --allow-paid` | `~$3.19/mo` Fly Machine (`512 MB` RAM) |
 | **Any SSH Linux VPS** | `"Deploy my agent over SSH to root@203.0.113.10"` | `liftoff deploy -c ssh --target root@203.0.113.10` | `$0.00/mo` incremental spend on a server you already run |
 
-Preview the exact resource plan and monthly cost without creating cloud resources:
+**Plain-English Chat Prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
+
+```text
+Preview a dry-run deployment of my agent to Google Cloud on the $0.00/mo free tier with Claude, GitHub, and Python toolpacks installed, then deploy it once the $0 cost check passes.
+```
+
+**CLI commands, flags, and sample output:**
 
 ```bash
+# Preview the exact resource plan and monthly cost without creating cloud resources:
 liftoff deploy -c cloudflare --dry-run
-liftoff deploy -c gcp --dry-run
+liftoff deploy -c gcp --project my-gcp-proj --dry-run
+
+# Provision a standalone or custom cloud VM with toolpacks and subscription login:
+liftoff deploy -c gcp \
+  --project my-gcp-proj \
+  --harness claude \
+  --tools github,devtools,python \
+  --connect-subscription
+```
+
+```text
+[Preflight] Billing failsafe: PASS ($0.00/mo Always-Free e2-micro in us-east1-b + 20 GB standard disk + 4 GB swap)
+[Preflight] Per-token API billing: BLOCKED (ALLOW_API_KEY_BILLING=false)
+[dry-run] Ready to provision runner "my-agent-runner" and scale-to-zero UI "my-agent-ui" ($0.00/mo estimated).
 ```
 
 ## Zero-terminal 1-click browser deploy across clouds
 
-If you use `claude.ai`, ChatGPT Web, Grok, or Meta Muse in a browser without a local terminal, LiftOff includes official 1-click browser deploy manifests across clouds so you are never locked into a single vendor:
+Not every operator works in a local terminal. If your team works inside `claude.ai`, ChatGPT Web, xAI Grok, or Meta Muse in a web browser, use LiftOff's 1-click browser launchers to deploy directly from your cloud provider's web console without installing `git`, `node`, or cloud CLIs locally:
 
 | Cloud provider | 1-click browser launcher | Repo manifest | Default browser tier |
 |---|---|---|---|
@@ -45,13 +67,31 @@ If you use `claude.ai`, ChatGPT Web, Grok, or Meta Muse in a browser without a l
 | **Fly.io** | [Launch on Fly.io](https://fly.io/launch?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff) | `Dockerfile` | `~$3.19/mo` `shared-cpu-1x` Fly Machine |
 | **GitHub Codespaces** | [Open in Codespaces](https://codespaces.new/tntengineering/liftoff?quickstart=1) | `Dockerfile` | `$0.00/mo` (`60` free core-hours/month on GitHub Free) |
 
-Run `liftoff autopilot` in Node, Python, Go, or Rust to print all 1-click browser deploy URLs alongside your `/mcp` and `/openapi.json` connector guides.
+**Plain-English Chat Prompt:**
+
+```text
+Print the 1-click browser deploy links across all supported clouds along with the /mcp and /openapi.json connection steps for claude.ai and ChatGPT Web.
+```
+
+**CLI commands and sample output:**
+
+```bash
+# Print all 1-click browser deploy URLs plus /mcp and /openapi.json setup instructions:
+liftoff autopilot
+```
+
+```text
+Zero-Terminal Browser Launchers:
+  - Google Cloud ($0/mo): https://deploy.cloud.run/?git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff
+  - Cloudflare ($0/mo):   https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff
+  - Web AI Connector:     Paste https://<your-cloud-host>/mcp into claude.ai, ChatGPT Web, Grok, or Meta Muse
+```
 
 ## Free-tier-first defaults & paid-upgrade failsafe
 
-LiftOff starts on `$0.00/mo` free infrastructure whenever a provider supports a free tier (`e2-micro` in `us-east1` on Google Cloud, `R2` + `Access` on Cloudflare, `Standard_B1s` on Azure, `micro_3_0` on AWS Lightsail, and existing Docker/SSH hosts).
+Cloud experiments often cause unexpected monthly bills when a script defaults to a paid instance size or auto-scales RAM without asking. LiftOff starts on `$0.00/mo` free infrastructure whenever a provider offers a free tier (`e2-micro` in `us-east1` on Google Cloud, `R2` + `Access` on Cloudflare, `Standard_B1s` on Azure, `micro_3_0` on AWS Lightsail, and existing Docker/SSH hosts). Use `AGENT_BILLING_FAILSAFE="confirm"` (the default) when you want explicit dollar approval before any paid host is created, or `AGENT_BILLING_FAILSAFE="strict-free"` (`--strict-free`) to forbid paid infrastructure completely.
 
-Controlled by `AGENT_BILLING_FAILSAFE="confirm"` (default), LiftOff blocks silent transitions into paid compute at two checkpoints:
+LiftOff blocks silent transitions into paid compute at two checkpoints:
 
 ### Provisioning failsafe (before creating cloud resources)
 
@@ -64,15 +104,44 @@ If you pick a paid-only VPS (`digitalocean`, `linode`, `hetzner`, `fly`), select
 
 When triggered from Claude, Codex, or Gemini via the `liftoff_deploy_cloud` MCP tool, your assistant presents the exact dollar difference in chat and waits for your approval before passing `allow_paid: true`.
 
-To forbid paid cloud creation under all circumstances, set `AGENT_BILLING_FAILSAFE="strict-free"` in `agent.config.env` (or pass `--strict-free`).
-
 ### Runtime workload failsafe (when a free container runs low on headroom)
 
-When an existing `$0.00/mo` free VM or container grows past `75%` estimated RAM (for example after co-hosting 4+ agents or enabling parallel `team` workers), LiftOff never auto-upgrades your cloud billing behind your back. Instead, `src/agent/watchdog.ts` dispatches a `free_tier_upgrade_needed` alert to Slack, Microsoft Teams, your webhook, and `/agents` with the exact next-tier machine ID and monthly dollar delta.
+When an existing `$0.00/mo` free VM or container grows past `75%` estimated RAM (for example after co-hosting 4+ agents or enabling parallel `team` workers), LiftOff never upgrades your cloud billing behind your back. Instead, `src/agent/watchdog.ts` dispatches a `free_tier_upgrade_needed` alert to Slack, Microsoft Teams, your webhook, and `/agents` with the exact next-tier machine ID and monthly dollar delta.
+
+**Plain-English Chat Prompt:**
+
+```text
+Lock my workspace to strict-free billing mode so no command or sub-agent can ever provision a paid cloud VM without changing policy first.
+```
+
+**CLI commands, flags, and sample failsafe output:**
+
+```bash
+# Enforce $0.00/mo free-tier-only provisioning:
+liftoff deploy -c gcp --strict-free
+
+# Attempting a paid host without --allow-paid halts safely before creating resources:
+liftoff deploy -c hetzner
+```
+
+```text
+[BLOCKED] Free-Tier Billing Failsafe (AGENT_BILLING_FAILSAFE="confirm"):
+  Target "hetzner" (CX22, 4 GB RAM) leaves the $0.00/mo free tier (+$4.50/mo).
+  $0.00/mo alternatives: liftoff deploy -c gcp  |  liftoff deploy -c cloudflare
+  To approve +$4.50/mo and proceed, re-run with: liftoff deploy -c hetzner --allow-paid
+```
 
 ## Automatic open-weight model installation on VMs
 
-When you use open-source models instead of a commercial subscription, LiftOff installs Ollama on the cloud VM, locks it to loopback `127.0.0.1:11434` (`0` public network ports via a `systemd` drop-in unit), pulls the quantized weights, and sets `AGENT_CLI="ollama"`:
+Use open-weight models when you want zero commercial AI subscription dependency or when strict compliance rules require prompts and screenshots to stay 100% inside your private VM. LiftOff installs Ollama on the cloud VM, binds it strictly to loopback `127.0.0.1:11434` (`0` public network ports via a `systemd` drop-in unit), verifies VM RAM headroom before pulling quantized weights, and sets `AGENT_CLI="ollama"`:
+
+**Plain-English Chat Prompt:**
+
+```text
+Deploy my agent to Google Cloud on the $0.00/mo free tier and install qwen3:0.6b on the VM, or show me the RAM requirements for gemma3:4b first.
+```
+
+**CLI commands, flags, and sample output:**
 
 ```bash
 # Fits a 1 GB $0.00/mo free-tier VM (with 4 GB swap):
@@ -89,15 +158,24 @@ liftoff models install qwen3:0.6b --gcp
 liftoff models install gemma3:4b --ssh root@203.0.113.10
 ```
 
-Or ask directly in chat:
-
 ```text
-Deploy my agent to Google Cloud on the free tier and install qwen3:0.6b on the VM.
+Model Catalog (loopback 127.0.0.1:11434):
+  - qwen3:0.6b       ~520 MB RAM   Fits $0.00/mo 1 GB free-tier VM (e2-micro + 4 GB swap)
+  - qwen2.5-vl:3b    ~2.4 GB RAM   Requires >= 4 GB RAM VM (e.g. Hetzner CX22 ~$4.50/mo or e2-medium)
+  - gemma3:4b        ~3.1 GB RAM   Requires >= 4 GB RAM VM (--allow-paid failsafe protected)
 ```
 
 ## Zero-.env secret provisioning across every cloud
 
-Store connector tokens and webhook secrets once in LiftOff's AES-256-GCM vault (`agent/secrets.vault.enc`, unlocked locally via macOS Keychain or Linux Secret Service) and sync them to whichever cloud platform you deploy to without creating plaintext `.env` files:
+Plaintext `.env` files left on developer laptops or copied onto servers are one of the most common causes of credential leaks. LiftOff encrypts connector tokens and webhook secrets once inside `agent/secrets.vault.enc` (`AES-256-GCM`, decrypted locally via macOS Keychain or Linux Secret Service) and syncs them over `stdin` (`0` secrets in process `argv`) to whichever cloud platform you deploy to:
+
+**Plain-English Chat Prompt:**
+
+```text
+Migrate and shred any plaintext .env files into LiftOff's encrypted vault, then sync my vault secrets to Google Cloud Secret Manager at $0 cost.
+```
+
+**CLI commands, flags, and sample output:**
 
 ```bash
 # Encrypt a secret locally and sync to your configured cloud in one step:
@@ -105,6 +183,7 @@ liftoff vault set SLACK_READ_TOKEN --sync
 
 # Migrate and shred legacy .env / .secrets.env files:
 liftoff vault migrate --shred
+liftoff vault status
 
 # Sync explicitly to any supported cloud (stdin-only, zero secrets in process argv):
 liftoff vault sync -c cloudflare                      # Cloudflare KMS Worker/Container Secrets ($0)
@@ -119,4 +198,9 @@ liftoff vault sync -c fly                             # flyctl secrets import ($
 liftoff vault sync -c docker                          # Generates /run/secrets/liftoff_vault_key mount ($0)
 liftoff vault sync -c render                          # Render REST API over curl -K - stdin ($0)
 liftoff vault sync -c railway                         # Railway GraphQL v2 upsert over curl -K - stdin ($0)
+```
+
+```text
+[OK] Migrated 4 secret(s) to agent/secrets.vault.enc (AES-256-GCM, key stored in macOS Keychain) and shredded .secrets.env.
+[OK] Synced 4 secret(s) to Google Secret Manager (mounted only at /run/my-agent tmpfs during active runs).
 ```
