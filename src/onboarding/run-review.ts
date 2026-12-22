@@ -49,8 +49,8 @@ export function reviewRunAccess(config: AgentConfig, stage: TrustDialStage | und
     }
   });
   const actions = {
-    shadow: "Shadow mode holds actions and digests",
-    approval: "Approve queued actions. Digests can send automatically.",
+    shadow: "Shadow mode holds actions and internal digests for a silent evaluation.",
+    approval: "Approval mode holds actions for review. Internal digests can still go out automatically.",
     autopilot: "Autopilot can run routine actions within limits",
   };
   return {

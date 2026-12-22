@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CliProvider, SandboxMode } from "../config.ts";
-import { wrapSpawnWithOsSandbox } from "../security/os-sandbox.ts";
+import { observeSandboxLaunch } from "../security/control-evidence.ts";
+import { type ResolvedOsSandboxDriver, wrapSpawnWithOsSandbox } from "../security/os-sandbox.ts";
 import { normalizeOpenModelPullInput } from "../onboarding/vm-capabilities.ts";
 import { resolveCrossPlatformSpawnSpec } from "../onboarding/windows-compat.ts";
 import { resolveAccountProfileDir } from "./accounts.ts";
@@ -371,6 +372,7 @@ export function runCommandWithStdin(
   let spawnCmd = command;
   let spawnArgs = args;
   let spawnEnv = effectiveEnv;
+  let driver: ResolvedOsSandboxDriver | undefined;
   if (sandboxCtx) {
     const repoDir = effectiveEnv.AGENT_REPO_DIR?.trim() || process.cwd();
     const wrapped = wrapSpawnWithOsSandbox({
@@ -383,6 +385,7 @@ export function runCommandWithStdin(
       env: effectiveEnv,
     });
     spawnCmd = wrapped.command;
+    driver = wrapped.driverUsed;
     spawnArgs = wrapped.args;
     spawnEnv = wrapped.env;
   }
@@ -400,6 +403,9 @@ export function runCommandWithStdin(
       windowsVerbatimArguments: winSpec.windowsVerbatimArguments,
     });
     const unregisterChild = registerActiveChildProcess(child);
+    if (driver && sandboxCtx) {
+      observeSandboxLaunch(child, driver, sandboxCtx.sandboxMode);
+    }
 
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];

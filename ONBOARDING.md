@@ -54,7 +54,8 @@ Use `liftoff_prepare_computer` with `action: "check_all"` or run `node --experim
 1. Explain which records may reach the model. Confirm the account and its usage limits. LiftOff defaults to subscription sign-in.
 2. Ask when the job should run and confirm the time zone. Use `node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<phrase>" --timezone "<timezone>"`. A saved preference alone does not start a runner.
 3. For a shared queue, confirm who may view results and who may edit them. Review authentication and `UI_ADMIN_EMAILS`. For a background job without a dashboard, set `UI_ENABLED="false"` and use `--no-ui` when deploying.
-4. Choose `liftoff trust set shadow` for a silent first evaluation. After confirming data access, run `npm run agent:run -- --dry-run`. Report the observed result, any skipped steps and any blocking checks. A dry run can still call the model. Confirm destinations before enabling notifications.
+4. Explain that Approval mode holds proposed actions for review and still allows automatic internal digests. For a silent first evaluation, choose `liftoff trust set shadow`. Shadow holds both actions and digests. Confirm the effective mode and destinations with `liftoff trust status` before starting the runner.
+5. After confirming data access, run `npm run agent:run -- --dry-run`. Report the observed result, any skipped steps and any blocking checks. A dry run can still call the model. Confirm destinations before enabling notifications.
 
 ### Choose where the runner lives
 

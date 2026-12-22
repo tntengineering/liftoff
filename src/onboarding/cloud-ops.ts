@@ -361,6 +361,11 @@ const LINE_BREAK = /[\r\n]/;
 const NEWLINE = /\r?\n/;
 const TEMPLATE_SETTINGS = /^(?:export\s+)?(?:AGENT_TRUST_MODE|AGENT_LOCKDOWN|EMERGENCY_LOCKDOWN|AGENT_SIGNALS_FILE|ACTIVE_RECIPE_ID|ACTIVE_BLUEPRINT_ID|ACTION_QUEUE_ENABLED|AGENT_BILLING_FAILSAFE|ALLOW_API_KEY_BILLING|WATCHDOG_ALERT_WEBHOOK_URL)\s*=/;
 
+export function configuredGcpProject(value?: string): string {
+  const project = value?.trim() ?? "";
+  return project === "your-gcp-project-id" ? "" : project;
+}
+
 function updateSettings(content: string, changes: Map<string, string>): string {
   const newline = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(newline);
@@ -407,7 +412,7 @@ export function saveWizardSettings(repoDir: string, input: WizardSettingsInput):
   const existingMap = parseEnvFileContent(existingContent);
   const slug = slugifyAgentName(input.agentSlug?.trim() || input.agentName);
 
-  const gcpProject = (input.gcpProjectId ?? existingMap.GCP_PROJECT_ID ?? "").trim();
+  const gcpProject = configuredGcpProject(input.gcpProjectId ?? existingMap.GCP_PROJECT_ID);
   const gcpRegion = (input.gcpRegion ?? existingMap.GCP_REGION ?? "us-east1").trim() || "us-east1";
   const githubRepo = (input.githubRepo ?? existingMap.GITHUB_REPO ?? "").trim();
   const editable = {
@@ -423,7 +428,7 @@ export function saveWizardSettings(repoDir: string, input: WizardSettingsInput):
     AGENT_SCHEDULE_ONCALENDAR: resolvedSchedule.onCalendar,
     UI_ENABLED: String(input.uiEnabled),
     UI_ADMIN_EMAILS: input.adminEmails.replace(/"/g, "").trim(),
-    GCP_PROJECT_ID: input.gcpProjectId?.trim(),
+    GCP_PROJECT_ID: input.gcpProjectId === undefined && !existingMap.GCP_PROJECT_ID ? undefined : gcpProject,
     GCP_REGION: input.gcpRegion === undefined ? undefined : gcpRegion,
     GITHUB_REPO: input.githubRepo?.trim(),
   };
@@ -457,7 +462,7 @@ export function saveWizardSettings(repoDir: string, input: WizardSettingsInput):
       AGENT_ENABLE_TRIGGER_WATCHER: "true",
       AGENT_ENABLE_QUEUE_POLLER: existingMap.AGENT_ENABLE_QUEUE_POLLER ?? "false",
       STORAGE_BACKEND: existingMap.STORAGE_BACKEND || "local",
-      GCS_BUCKET: gcpProject && gcpProject !== "your-gcp-project-id" ? `${gcpProject}-${slug}` : existingMap.GCS_BUCKET ?? "",
+      GCS_BUCKET: gcpProject ? `${gcpProject}-${slug}` : existingMap.GCS_BUCKET ?? "",
       PORT: existingMap.PORT ?? "8080",
       UI_AUTH_MODE: existingMap.UI_AUTH_MODE ?? "auto",
       UI_LOCAL_DEV_EMAIL: existingMap.UI_LOCAL_DEV_EMAIL ?? "dev@localhost",
@@ -513,8 +518,8 @@ export function loadDeploymentTarget(repoDir: string): {
     throw new Error("agent.config.env not found. Run setup first (`npm run setup` or `/launch`).");
   }
   const map = parseEnvFileContent(fs.readFileSync(configPath, "utf8"));
-  const projectId = (map.GCP_PROJECT_ID ?? "").trim();
-  if (!projectId || projectId === "your-gcp-project-id") {
+  const projectId = configuredGcpProject(map.GCP_PROJECT_ID);
+  if (!projectId) {
     throw new Error("GCP_PROJECT_ID is not configured in agent.config.env yet.");
   }
   const region = (map.GCP_REGION ?? "us-east1").trim() || "us-east1";
@@ -625,7 +630,16 @@ export function storeCloudRuntimeSecret(
     execRunner: opts?.execRunner,
   });
 
-  return `Encrypted ${cleanEnv} into LiftOff Vault and synced ${syncPlan.syncedCount} secret(s) to ${syncPlan.cloud} (${syncPlan.mechanism}).`;
+  if (syncPlan.evidence === "simulation") {
+    return `Encrypted ${cleanEnv} into LiftOff Vault. Simulated a sync to ${syncPlan.cloud}. Provider access remains unverified.`;
+  }
+  if (syncPlan.evidence === "local-files") {
+    return `Encrypted ${cleanEnv} into LiftOff Vault and prepared local Docker files. Deployment remains unverified.`;
+  }
+  if (syncPlan.evidence !== "command-completed") {
+    return `Encrypted ${cleanEnv} into LiftOff Vault. No sync command ran.`;
+  }
+  return `Encrypted ${cleanEnv} into LiftOff Vault. The sync command for ${syncPlan.cloud} completed for ${syncPlan.syncedCount} secret(s). Provider access remains unverified.`;
 }
 
 export function getCloudDeploymentSummary(repoDir: string): Record<string, unknown> {
@@ -852,8 +866,8 @@ export function connectCloudSubscriptionCrossPlatform(opts: {
 
   // If a token was explicitly provided (e.g. from Desktop App or CLI --token) on GCP, store directly via pure Node + gcloud stdin
   if (provider === "claude" && opts.oauthToken?.trim() && deployTarget === "gcp") {
-    const projectId = (cfg.GCP_PROJECT_ID ?? "").trim();
-    if (!projectId || projectId === "your-gcp-project-id") {
+    const projectId = configuredGcpProject(cfg.GCP_PROJECT_ID);
+    if (!projectId) {
       throw new Error("GCP_PROJECT_ID must be set in agent.config.env before uploading subscription credentials.");
     }
     const secName = `${slug}-claude-oauth-token`;

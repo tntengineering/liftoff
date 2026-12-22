@@ -483,7 +483,6 @@ export async function collectInteractiveWizardAnswers(opts: {
       const detected = (opts.detectGcpProject ?? detectDefaultGcpProject)();
       gcpProject = await opts.driver.text("Google Cloud Project ID:", {
         defaultValue: detected,
-        placeholder: "my-gcp-project-id",
       });
     }
     return buildWizardExecutionPlan({
@@ -575,7 +574,6 @@ export async function collectInteractiveWizardAnswers(opts: {
     const detected = (opts.detectGcpProject ?? detectDefaultGcpProject)();
     gcpProject = await opts.driver.text("Google Cloud Project ID:", {
       defaultValue: detected,
-      placeholder: "my-gcp-project-id",
     });
   }
 
@@ -694,6 +692,7 @@ export function buildWizardExecutionPlan(answers: WizardCollectedAnswers): Wizar
       `Harness: ${answers.harness ?? "claude"}${answers.model ? ` + open model ${answers.model}` : " (subscription)"}`,
       `VM toolpacks: ${answers.toolpacks?.length ? answers.toolpacks.join(", ") : "none"}`,
       `Cloud: ${answers.cloud ?? "local"}${answers.gcpProject ? ` (project: ${answers.gcpProject})` : ""}${answers.dryRun ? " [dry-run]" : ""}`,
+      "Approval mode can send internal digests. For a silent evaluation, run liftoff trust set shadow in the agent folder before the first run.",
     ],
     cliEquivalent: `npx --yes @tntgrowth/liftoff@latest ${flags.join(" ")}`,
   };
@@ -731,6 +730,7 @@ export const CANONICAL_CLI_COMMANDS: readonly string[] = [
   "roi",
   "models",
   "security-audit",
+  "evidence",
   "pqc",
   "trust",
   "outbox",

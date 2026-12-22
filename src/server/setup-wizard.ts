@@ -4,7 +4,7 @@ import { loadConnectorsConfig } from "../agent/connectors.ts";
 import { escapeHtml } from "../agent/report.ts";
 import { parseEnvFileContent } from "../config.ts";
 import { readBlueprintManifest } from "../onboarding/blueprints.ts";
-import { slugifyAgentName, type PreflightReport } from "../onboarding/cloud-ops.ts";
+import { configuredGcpProject, slugifyAgentName, type PreflightReport } from "../onboarding/cloud-ops.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { isSpreadsheetRecipe } from "../onboarding/guided-table.ts";
 import { inspectAllOAuthProviders } from "../onboarding/oauth-connect.ts";
@@ -150,8 +150,7 @@ export function renderSetupWizardPage(opts: {
   const currentUiEnabled = (cfg.UI_ENABLED ?? "true").toLowerCase() !== "false";
   const currentEmails = configured ? cfg.UI_ADMIN_EMAILS ?? "" :
     cfg.UI_ADMIN_EMAILS && cfg.UI_ADMIN_EMAILS !== "you@example.com" ? cfg.UI_ADMIN_EMAILS : preflight.gcloudAccount ?? "";
-  const currentProject = configured ? cfg.GCP_PROJECT_ID ?? "" :
-    cfg.GCP_PROJECT_ID && cfg.GCP_PROJECT_ID !== "your-gcp-project-id" ? cfg.GCP_PROJECT_ID : preflight.gcpProjects[0]?.projectId ?? "";
+  const currentProject = configuredGcpProject(cfg.GCP_PROJECT_ID);
   const activeRecipeId = (cfg.ACTIVE_RECIPE_ID ?? "").trim();
   const activeRecipe = STARTER_RECIPES.find((r) => r.id === activeRecipeId);
   const replace = recipeNeedsReplacement(repoDir);
@@ -168,10 +167,11 @@ export function renderSetupWizardPage(opts: {
     scheduleError = true;
   }
 
-  const projects = [...preflight.gcpProjects];
-  if (!projects.some(project => project.projectId === currentProject)) {
-    projects.unshift({ projectId: currentProject, name: currentProject || "No project selected" });
+  const projects = preflight.gcpProjects.filter(project => configuredGcpProject(project.projectId));
+  if (currentProject && !projects.some(project => project.projectId === currentProject)) {
+    projects.unshift({ projectId: currentProject, name: currentProject });
   }
+  projects.unshift({ projectId: "", name: "No project selected" });
   const projectOptions = projects
     .map(
       (p) =>
@@ -1528,11 +1528,11 @@ export function renderSetupWizardPage(opts: {
 
             <div class="grid-2">
               <div class="field">
-                <label for="gcp-project-field">GCP project ID (when deploying to Google Cloud)</label>
+                <label for="gcp-project-field">Google Cloud project ID (optional)</label>
                 ${
                   preflight.gcpProjects.length > 0
                     ? `<select id="gcp-project-field" name="gcp_project_id">${projectOptions}</select>`
-                    : `<input id="gcp-project-field" type="text" name="gcp_project_id" value="${escapeHtml(currentProject)}" placeholder="your-gcp-project-id" />`
+                    : `<input id="gcp-project-field" type="text" name="gcp_project_id" value="${escapeHtml(currentProject)}" />`
                 }
               </div>
 
@@ -1571,6 +1571,7 @@ export function renderSetupWizardPage(opts: {
                 <div><dt>Digest destinations</dt><dd>${escapeHtml(access.digests)}</dd></div>
                 <div><dt>CLI billing</dt><dd>${escapeHtml(access.billing)}</dd></div>
               </dl>
+              <p>For a silent evaluation, ask your assistant to switch this agent to Shadow mode or run <code>liftoff trust set shadow</code> in the agent folder. Shadow holds both actions and internal digests.</p>
               <p>Saving changes the settings in this folder. Start or restart the runner to use them. Check hosted settings on the server. Provider fees may apply.</p>
             </div>
             <button type="submit" class="btn btn-accent">Save settings</button>

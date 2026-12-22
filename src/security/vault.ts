@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { controlDataDir, observeRunnerControl, recordControl } from "./control-evidence.ts";
 import { registerRuntimeSecrets, scrubSecrets } from "./redact.ts";
 
 export interface EncryptedVaultEnvelope {
@@ -57,6 +58,9 @@ export type CloudVaultTarget =
   | "railway";
 
 export interface CloudSecretSyncPlan {
+  evidence: "preview" | "no-secrets" | "simulation" | "local-files" | "command-completed";
+  simulatedCount: number;
+  providerVerified: false;
   cloud: CloudVaultTarget;
   agentSlug: string;
   freeForever: boolean;
@@ -629,6 +633,7 @@ export function loadUnlockedVaultSecrets(
       const raw = JSON.parse(fs.readFileSync(vaultPath, "utf8")) as EncryptedVaultEnvelope;
       const unlocked = decryptVaultEnvelope(raw, repoDir, opts);
       Object.assign(merged, unlocked.secrets);
+      observeRunnerControl("vaultUnlock", unlocked.keySource);
     } catch {
       // Fail closed (leave locked secrets unavailable rather than crashing unrelated read-only CLI commands)
     }
@@ -680,6 +685,16 @@ export async function withScopedVaultSecrets<T>(
   }
 }
 
+function observeVault(repoDir: string, action: "vaultWrite" | "vaultRemoval" | "vaultKeyRotation", source: VaultKeySource) {
+  try {
+    const file = path.join(repoDir, "agent.config.env");
+    const config = fs.existsSync(file) ? parseSimpleEnvLines(fs.readFileSync(file, "utf8")) : {};
+    recordControl(controlDataDir(repoDir, config.AGENT_DATA_DIR), action, source);
+  } catch {
+    console.warn("LiftOff could not locate the vault observation directory.");
+  }
+}
+
 export function setVaultSecrets(
   repoDir: string,
   entries: Record<string, string>,
@@ -715,6 +730,7 @@ export function setVaultSecrets(
     // Windows fallback
   }
 
+  observeVault(repoDir, "vaultWrite", keySource);
   return {
     vaultPath,
     keySource,
@@ -739,11 +755,12 @@ export function removeVaultSecret(
     return { removed: false, key, remainingKeys: Object.keys(secrets).length };
   }
   delete secrets[key];
-  const { envelope } = encryptVaultPayload(secrets, repoDir, opts);
+  const { envelope, keySource } = encryptVaultPayload(secrets, repoDir, opts);
   fs.writeFileSync(vaultPath, `${JSON.stringify(envelope, null, 2)}\n`, {
     encoding: "utf8",
     mode: 0o600,
   });
+  observeVault(repoDir, "vaultRemoval", keySource);
   return { removed: true, key, remainingKeys: envelope.keyCount };
 }
 
@@ -792,6 +809,7 @@ export function rotateVaultKey(
     mode: 0o600,
   });
 
+  observeVault(repoDir, "vaultKeyRotation", keySource);
   return { vaultPath, keySource, rotatedKeys: envelope.keyCount };
 }
 
@@ -1344,6 +1362,9 @@ export function syncVaultToCloudProvider(
   const spec = mechanisms[cloud];
   if (dryRun || keyNames.length === 0) {
     return {
+      evidence: dryRun ? "preview" : "no-secrets",
+      simulatedCount: 0,
+      providerVerified: false,
       cloud,
       agentSlug: slug,
       freeForever: spec.free,
@@ -1765,14 +1786,21 @@ export function syncVaultToCloudProvider(
     syncedCount = keyNames.length;
   }
 
+  const localFiles = cloud === "docker";
+  const simulated = !localFiles && opts?.execRunner !== undefined;
+  const observation = localFiles ? "syncLocalFiles" : simulated ? "simulatedSync" : "syncCommand";
+  recordControl(controlDataDir(absRepo, cfgMap.AGENT_DATA_DIR), observation, cloud);
   return {
+    evidence: localFiles ? "local-files" : simulated ? "simulation" : "command-completed",
+    simulatedCount: simulated ? syncedCount : 0,
+    providerVerified: false,
     cloud,
     agentSlug: slug,
     freeForever: spec.free,
     mechanism: spec.label,
     keyNames,
     commandsPreview: spec.preview,
-    executed: true,
-    syncedCount,
+    executed: !simulated,
+    syncedCount: simulated || localFiles ? 0 : syncedCount,
   };
 }

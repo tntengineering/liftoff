@@ -452,8 +452,9 @@ describe("Security Hardening (S1-S6) and v1.0 Rollout Essentials (R1-R5)", () =>
       );
       assert.equal(duplicateTickSameMinute.due, false);
 
-      // R5: liftoff verify-live passes all 5 live checks cleanly
       const liveVerify = await runLiveVerification({ repoDir: tmpRepo });
+      assert.equal(liveVerify.scope, "local-self-check");
+      assert.equal(liveVerify.deploymentVerified, false);
       assert.equal(
         liveVerify.overallStatus,
         "pass",

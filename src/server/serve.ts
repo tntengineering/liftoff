@@ -152,6 +152,7 @@ import {
   buildHardenedSecurityHeaders,
 } from "../security/defense-layers.ts";
 import { createStorageAdapter, LocalStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
+import { recordControl } from "../security/control-evidence.ts";
 import { renderHostedArtifactPage } from "./artifact-host.ts";
 import {
   authenticateRequest,
@@ -512,6 +513,7 @@ export async function startUiServer(opts: {
   const storage = opts.storage ?? createStorageAdapter(config);
   const listenPort = opts.port ?? config.ui.port;
   const listenHost = opts.host ?? "0.0.0.0";
+  let lastSignIn: string | undefined;
   const corsOrigin = process.env.UI_CORS_ORIGIN?.trim();
 
   const localAgentDbPath = path.join(config.dataDir, "agent.db");
@@ -2407,6 +2409,12 @@ export async function startUiServer(opts: {
       authRateLimiter.clear(clientIp);
       const teamState = await loadTeamMultiplayerState(storage, config);
       const viewer = resolveViewerWithMultiplayerRole(baseViewer, teamState);
+      const signIn = viewer.via + "/" + viewer.role;
+      if (!enableLocalSetupWizard && config.ui.enabled && lastSignIn !== signIn &&
+          recordControl(config.dataDir, "dashboardSignIn", viewer.via) &&
+          recordControl(config.dataDir, "dashboardRole", viewer.role)) {
+        lastSignIn = signIn;
+      }
 
       if (
         (req.method === "POST" || req.method === "DELETE") &&
@@ -4257,6 +4265,11 @@ export async function startUiServer(opts: {
 
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : listenPort;
+  if (!enableLocalSetupWizard && config.ui.enabled && addr && typeof addr === "object") {
+    recordControl(config.dataDir, "dashboardListener", isLoopbackRemoteAddress(addr.address) ? "loopback" : "other");
+    recordControl(config.dataDir, "dashboardAuthMode", config.ui.authMode);
+    recordControl(config.dataDir, "dashboardAdminList", config.ui.adminEmails.size ? "configured" : "empty");
+  }
 
   return {
     server,

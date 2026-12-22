@@ -20,6 +20,8 @@ export interface LiveVerifyCheck {
 }
 
 export interface LiveVerifyReport {
+  scope: "local-self-check";
+  deploymentVerified: false;
   verifiedAt: string;
   repoDir: string;
   agentSlug: string;
@@ -261,7 +263,7 @@ export async function runLiveVerification(opts: {
       title: "12-layer defense-in-depth configuration & permissions audit",
       status: audit.overallStatus,
       durationMs: Date.now() - t0,
-      detail: `${audit.passedCount}/${audit.totalChecks} checks passed (overall: ${audit.overallStatus.toUpperCase()}).`,
+      detail: `${audit.passedCount}/${audit.totalChecks} workspace checks passed, ${audit.skippedCount} skipped (${audit.overallStatus.toUpperCase()}).`,
     });
   }
 
@@ -319,6 +321,8 @@ export async function runLiveVerification(opts: {
 
   return {
     verifiedAt: new Date().toISOString(),
+    scope: "local-self-check",
+    deploymentVerified: false,
     repoDir,
     agentSlug,
     overallStatus,
@@ -330,7 +334,8 @@ export async function runLiveVerification(opts: {
 
 export function formatLiveVerificationText(report: LiveVerifyReport): string {
   const lines = [
-    `LiftOff Live Verification (${report.passedCount}/${report.totalChecks} passed, status: ${report.overallStatus.toUpperCase()})`,
+    `LiftOff local self-check (${report.passedCount}/${report.totalChecks} passed, status: ${report.overallStatus.toUpperCase()})`,
+    "The HTTP checks use a temporary server. An optional test message only checks delivery. Deployment controls remain unverified.",
     `Agent: ${report.agentSlug} (${report.repoDir})`,
     "",
   ];

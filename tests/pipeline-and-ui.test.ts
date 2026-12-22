@@ -11,6 +11,7 @@ import {
   type SubscriptionCliExecutor,
 } from "../src/cli-runner/executor.ts";
 import { loadConfig } from "../src/config.ts";
+import { controlEvidence } from "../src/security/control-evidence.ts";
 import { startUiServer } from "../src/server/serve.ts";
 
 describe("Autonomous pipeline, targeted retry, caching, and portable UI server", () => {
@@ -50,6 +51,7 @@ describe("Autonomous pipeline, targeted retry, caching, and portable UI server",
       assert.equal(secondRun.status, "completed");
       assert.equal(secondRun.cacheHits, 3);
       assert.equal(secondRun.evaluatedCount, 0);
+      assert.ok(controlEvidence(config.dataDir).observations.every(row => row.status === "unobserved"));
 
       // 3. Start UI server in strict IAP mode and verify auth, JSON API, CSV export, and annotations
       const ui = await startUiServer({ config, port: 0, host: "127.0.0.1" });
@@ -75,6 +77,14 @@ describe("Autonomous pipeline, targeted retry, caching, and portable UI server",
         }).parse(await statusResp.json());
         assert.equal(statusBody.viewer.email, "carlos@example.com");
         assert.equal(statusBody.viewer.isAdmin, true);
+        const observed = controlEvidence(config.dataDir);
+        const values = new Map(observed.observations.map(row => [row.control, row.value]));
+        assert.equal(values.get("dashboardListener"), "loopback");
+        assert.equal(values.get("dashboardAuthMode"), "iap");
+        assert.equal(values.get("dashboardAdminList"), "configured");
+        assert.equal(values.get("dashboardSignIn"), "iap");
+        assert.equal(values.get("dashboardRole"), "admin");
+        assert.ok(!JSON.stringify(observed).includes(statusBody.viewer.email));
         assert.equal(statusBody.latestRun.runId, "20261217T080700Z");
 
         // CSV export
