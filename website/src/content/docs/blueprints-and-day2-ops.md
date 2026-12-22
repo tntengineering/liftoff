@@ -1,6 +1,6 @@
 ---
 title: Blueprints & daily controls
-description: Import, export, and verify secret-free .liftoff.json multi-agent desk blueprints, migrate cloud hosts with zero downtime, renew logins from Slack, undo approved actions, backtest playbook rules, gate 15-second event wakeups, and audit weekly ROI across Node, Python, Go, and Rust.
+description: Import and export agent blueprints, prepare a host move, restore a paused copy and review actions with the Node CLI.
 ---
 
 Launching your first cloud agent takes a few minutes. Running a multi-agent desk unattended for months requires safe sharing across teams or clients, host portability when free trials end, credential renewal without SSH, reversible approvals, rule backtesting before promotion, webhook noise filtering, and factual weekly ROI tracking.
@@ -71,43 +71,14 @@ Download, inspect, or import any of the five official blueprints directly over H
 | [`no-api-portal-and-finops-desk`](https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json) | `portal-browser-ops`, `web-competitor` | `qwen2.5-vl:3b` headless `Xvfb` + Chromium portal reader + daily SHA-256 diff |
 | [`engineering-release-and-security-desk`](https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json) | `pr-incident-triage`, `cross-cli-teamwork-qa`, `nightly-security-audit` | `jev`, `shieldgemma:2b`, `llama-guard3:1b`, weekday PR/release QA + 2:00am audit chain |
 
-## Zero-downtime cloud host migration (`liftoff migrate-host`)
+## Moving an agent to another host
 
-Use `liftoff migrate-host` when a cloud trial expires (such as AWS Lightsail's 90-day trial or Azure's 12-month tier) or when moving onto a larger VPS for local open-weight models. It transfers your compacted SQLite run history and learned rules in an encrypted bundle while pausing the old timer first so two hosts never double-fire alerts:
+Run `liftoff migrate-host -c docker --dry-run` from the agent folder. Substitute your target provider and review the cost estimate. This preview works in all four CLIs and leaves files and schedules unchanged. Use the Node CLI for the remaining steps.
 
-<div class="runtime-tabs" data-runtime-tabs>
-  <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
-    <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Chat prompt</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
-  </div>
-  <div class="rt-panel" data-rt="cli"><pre><code># Migrate state to another $0.00/mo free-tier cloud (dry-run cutover check first):
-liftoff migrate-host -c gcp --dry-run
-liftoff migrate-host -c cloudflare
-
-# Moving to a paid VPS pauses with exact monthly USD delta unless --allow-paid is passed:
-liftoff migrate-host -c hetzner --allow-paid</code></pre></div>
-  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Migrate my cloud agent from AWS Lightsail to Google Cloud on the $0.00/mo free tier without losing my SQLite history or learned rules."</code></pre></div>
-  <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff migrate-host -c gcp
-npx --yes @tntgrowth/liftoff migrate-host -c cloudflare</code></pre></div>
-  <div class="rt-panel" data-rt="python" hidden><pre><code>uvx --from git+https://github.com/tntengineering/liftoff liftoff migrate-host -c gcp</code></pre></div>
-  <div class="rt-panel" data-rt="go" hidden><pre><code>liftoff migrate-host -c gcp</code></pre></div>
-  <div class="rt-panel" data-rt="rust" hidden><pre><code>liftoff migrate-host -c gcp</code></pre></div>
-</div>
-
-```text
-[Migrate] Secret scan passed (0 leaks). Encrypted 184 KB state + 12 learned_rules with AES-256-GCM (LFMIGV01).
-[Migrate] Paused old host timer (OLD_HOST_TIMER_PAUSED="true") and cut over to gcp ($0.00/mo e2-micro).
-```
-
-How `migrateAgentCloudHost()` protects cutovers:
-
-- **`$0.00/mo` billing failsafe:** Evaluates target cloud pricing via `evaluateFreeTierFailsafe()`. Paid-only targets (`digitalocean`, `linode`, `hetzner`, `fly`) halt with `BillingFailsafeBlockedError` unless `--allow-paid` is explicitly approved.
-- **AES-256-GCM encrypted state bundle:** Runs `db.scanForSecrets()` and `scanForLeakedSecrets()` on `RUBRIC.md`, compacts `agent.db` alongside up to 500 `learned_rules`, and encrypts the bundle with `AES-256-GCM` (`scrypt` 32-byte key + 16-byte salt + 12-byte IV + 16-byte authentication tag, header `LFMIGV01`) into mode-`0600` `.agent-data/migration-<cloud>.enc`.
-- **Single-writer timer cutover:** Marks `OLD_HOST_TIMER_PAUSED="true"` before activating the destination target so two VMs never double-poll or send duplicate digests, and appends a hash-chained `cloud_host_migrated` event to `security_audit_log`.
+1. Set `LIFTOFF_MIGRATION_PASSPHRASE` privately and keep it for recovery. Run `liftoff migrate-host -c docker --prepare` with your target. Add `--allow-paid` only after reviewing charges. The encrypted snapshot includes the rubric and any saved SQLite history.
+2. Transfer the file privately. Set the same passphrase on the destination and run `liftoff migrate-host --verify FILE`.
+3. Run `liftoff migrate-host --restore FILE --dir NEW_FOLDER`. The restored agent starts paused with remote storage disabled. Configure its credentials, workspace and schedule separately.
+4. Review a silent trial. Stop and verify the original timer before enabling the new one. Reconcile changes since the snapshot, then confirm a new result on the destination. Keep the original host available for recovery. If you switch back, stop the replacement first.
 
 ## Tap-to-reauthenticate links (`liftoff auth-link`)
 

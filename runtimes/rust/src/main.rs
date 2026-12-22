@@ -370,6 +370,11 @@ fn parse_skill_frontmatter_rust(md: &str) -> (String, String) {
 
 mod offboard;
 
+fn requires_node(command: &str) -> ! {
+    eprintln!("Use the Node CLI for {command}. No action taken.");
+    process::exit(1)
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     if matches!(args.first().map(|s| s.as_str()), Some("-v" | "-V" | "--version" | "version")) {
@@ -379,6 +384,7 @@ fn main() {
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
         println!("LiftOff Rust Native Runtime (zero external crates, pure std)");
         println!("Commands:");
+        println!("  liftoff capabilities [--json]              Show native features and Node requirements");
         println!("  liftoff offboard [--json | --dry-run]       Review agents and choose what to remove");
         println!("  liftoff bootstrap [name] [--dir <path>]     Create a standalone cloud agent workspace");
         println!("  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)");
@@ -390,10 +396,7 @@ fn main() {
         println!("  liftoff computer-use [check | run]          Headless Xvfb + Chromium VM sandbox (--url ..., --vision ...)");
         println!("  liftoff swarm [--concurrency 10]            Bounded parallel read-only Map-Reduce Swarm + Judge");
         println!("  liftoff blueprint [list | export | import]  Shareable .liftoff.json multi-agent blueprints");
-        println!("  liftoff migrate-host -c <cloud>             Zero-downtime host migration with $0.00/mo failsafe");
-        println!("  liftoff auth-link [provider]                Issue single-use 15m browser renewal link");
-        println!("  liftoff undo [act-id]                       Roll back an executed /actions step");
-        println!("  liftoff replay [--rule <text>] [--days 7]   Backtest playbook rules against recent history");
+        println!("  liftoff migrate-host -c <cloud>             Preview a host migration with --dry-run");
         println!("  liftoff skills <add|scan|list|remove>       Security-scan & install SKILL.md bundles + skills-lock.json");
         println!("  liftoff vault <status|set|migrate|sync>     Zero-.env encrypted vault + Cloudflare/AWS/GCP/systemd-creds");
         println!("  liftoff join <mcp-url> / install-mcp        Connect local AI harnesses to a shared /mcp Team Brain");
@@ -401,14 +404,16 @@ fn main() {
         println!("  liftoff brain <query|fact|migrate>          Two-Plane Team Brain & guided Git Markdown migration");
         println!("  liftoff proxy [discover|grants]             Zero-knowledge 127.0.0.1 MCP proxy & OAuth vault");
         println!("  liftoff verify-live / security-audit        Post-deploy & local security verification");
-        println!("  liftoff sync-artifact / daemon / run        Artifact sync, container daemon & headless runner");
-        println!("  liftoff wakeup / quiet-hours / roi          Instant webhook pre-filter, quiet hours & ROI ledger");
-        println!("  liftoff deploy -c <cloud> [--dry-run]       Review estimated hosting charges before approval");
+        println!("  liftoff run --dry-run                       Preview only. Use the Node CLI for AI runs");
+        println!("  liftoff deploy -c <cloud> --dry-run         Review estimated hosting charges before approval");
         println!("  liftoff lockdown / unlock                   Engage or clear emergency kill-switch");
         return;
     }
 
     match args[0].as_str() {
+        "capabilities" => {
+            println!("{}", r#"{"runtime":"rust","capabilities":{"bootstrap":"native","offboard":"native","pipeline":"requires-node","deploy":"preview-only","setup":"requires-node","coding":"requires-node"}}"#);
+        }
         "offboard" => {
             if let Err(message) = offboard::run(&args[1..]) {
                 eprintln!("{message}");
@@ -887,7 +892,10 @@ fn main() {
                 eprintln!("[BILLING FAILSAFE] '{normalized}' {estimate} {hint}");
                 process::exit(4);
             }
-            let status = if dry_run { "dry_run" } else { "ready" };
+            if !dry_run {
+                requires_node("deploy or add --dry-run to preview");
+            }
+            let status = "dry_run";
             let always_flag = always_on || sched_flag.eq_ignore_ascii_case("always-on");
             let alerts_off = no_alerts || alerts_flag.eq_ignore_ascii_case("none");
             let connect_sub_planned = connect_sub && model_flag.is_empty();
@@ -1712,11 +1720,11 @@ fn main() {
                 }
             }
         }
-        "migrate-host" => {
+        "migrate-host" | "migrate" => {
             let mut cloud = String::from("gcp");
             let mut allow_paid = false;
             let mut strict_free = strict_free_enabled();
-            let mut dry_run = true;
+            let mut dry_run = false;
             let mut i = 1;
             while i < args.len() {
                 if (args[i] == "-c" || args[i] == "--cloud") && i + 1 < args.len() {
@@ -1731,8 +1739,8 @@ fn main() {
                 } else if args[i] == "--strict-free" {
                     strict_free = true;
                     i += 1;
-                } else if args[i] == "--execute" {
-                    dry_run = false;
+                } else if args[i] == "--dry-run" {
+                    dry_run = true;
                     i += 1;
                 } else {
                     i += 1;
@@ -1758,82 +1766,20 @@ fn main() {
                 process::exit(2);
             }
             if !dry_run {
-                upsert_config_entries_rust(Path::new("agent.config.env"), &[("DEPLOY_TARGET", normalized)]);
+                requires_node("migrate-host or add --dry-run to preview");
             }
             println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"ready\",\n  \"toCloud\": \"{normalized}\",\n  \"estimatedMonthlyUsd\": {usd:.2},\n  \"dryRun\": {dry_run}\n}}"
+                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"dry_run\",\n  \"oldHostTimerPaused\": false,\n  \"toCloud\": \"{normalized}\",\n  \"estimatedMonthlyUsd\": {usd:.2},\n  \"dryRun\": {dry_run}\n}}"
             );
         }
-        "auth-link" => {
-            let provider = args
-                .get(1)
-                .filter(|s| !s.starts_with('-'))
-                .map(|s| s.as_str())
-                .unwrap_or("claude");
-            let base = env::var("LIFTOFF_PUBLIC_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
-            let clean_base = base.trim_end_matches('/');
-            println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"provider\": \"{}\",\n  \"ttlMinutes\": 15,\n  \"url\": \"{}/reauth/reauth-rust-preview\"\n}}",
-                json_escape(provider),
-                json_escape(clean_base)
-            );
+        "auth-link" | "undo" | "replay" | "wakeup" | "quiet-hours" | "roi" | "daemon" => {
+            requires_node(&args[0])
         }
-        "undo" => {
-            let act_id = args
-                .get(1)
-                .filter(|s| !s.starts_with('-'))
-                .map(|s| s.as_str())
-                .unwrap_or("latest");
-            println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"undone\",\n  \"actionId\": \"{}\"\n}}",
-                json_escape(act_id)
-            );
-        }
-        "replay" => {
-            let mut rule = String::from("Evaluate candidate rule");
-            let mut days: u32 = 7;
-            let mut i = 1;
-            while i < args.len() {
-                if args[i] == "--rule" && i + 1 < args.len() {
-                    rule = scrub_secrets(&args[i + 1]);
-                    i += 2;
-                } else if let Some(v) = split_flag_eq(&args[i], "--rule") {
-                    rule = scrub_secrets(v);
-                    i += 1;
-                } else if args[i] == "--days" && i + 1 < args.len() {
-                    days = args[i + 1].parse::<u32>().unwrap_or(7);
-                    i += 2;
-                } else {
-                    i += 1;
-                }
+        "run" => {
+            if !args[1..].iter().any(|a| a == "--dry-run") {
+                requires_node("run");
             }
-            println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"candidateRule\": \"{}\",\n  \"daysLookback\": {days},\n  \"safeToPromote\": true\n}}",
-                json_escape(&rule)
-            );
-        }
-        "wakeup" | "quiet-hours" | "roi" => {
-            println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"command\": \"{}\",\n  \"estimatedPromptsUsed\": 0,\n  \"monthlyInfraUsd\": 0.0\n}}",
-                json_escape(&args[0])
-            );
-        }
-        "run" | "daemon" => {
-            if env::var("AGENT_LOCKDOWN")
-                .map(|v| v.trim().eq_ignore_ascii_case("true"))
-                .unwrap_or(false)
-            {
-                eprintln!("Emergency Lockdown is active (AGENT_LOCKDOWN=true).");
-                process::exit(3);
-            }
-            let dry_run = args[1..].iter().any(|a| a == "--dry-run" || a == "--once");
-            let rubric_bytes = fs::read(Path::new("agent").join("RUBRIC.md")).unwrap_or_default();
-            let digest = compute_sha256_bytes(&rubric_bytes);
-            let short_sha = &digest[..12.min(digest.len())];
-            println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"command\": \"{}\",\n  \"status\": \"completed\",\n  \"dryRun\": {dry_run},\n  \"rubricSha256\": \"{short_sha}\"\n}}",
-                json_escape(&args[0])
-            );
+            println!("{}", r#"{"runtime":"rust","status":"dry_run","dryRun":true,"executed":false}"#);
         }
         "skills" | "skill" => {
             let mut pos: Vec<String> = Vec::new();

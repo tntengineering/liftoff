@@ -356,46 +356,32 @@ class LiftOffRuntime:
             raise RuntimeError(
                 "Emergency Lockdown is active (AGENT_LOCKDOWN=true). Run 'liftoff unlock' to clear."
             )
-        now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
-        run_id = f"pyrun-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
-        rubric_path = self.repo_dir / "agent" / "RUBRIC.md"
-        rubric = rubric_path.read_text(encoding="utf-8") if rubric_path.exists() else "# Default Rubric"
-        digest = hashlib.sha256(rubric.encode("utf-8")).hexdigest()
-
-        summary = f"Completed Python runtime pass (rubric sha256={digest[:12]})."
-        if not dry_run and self.cli == "ollama":
-            host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
-            model = self.env_cfg.get("AGENT_MODEL") or "qwen3:0.6b"
-            req = urllib.request.Request(
-                f"{host}/api/generate",
-                data=json.dumps({"model": model, "prompt": rubric[:1500], "stream": False}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-                summary = scrub_secrets(str(body.get("response", summary)))[:1000]
-
-        conn = self.ensure_db()
-        try:
-            finished_iso = dt.datetime.now(dt.timezone.utc).isoformat()
-            conn.execute(
-                """INSERT OR REPLACE INTO runs
-                   (run_id, started_at, finished_at, status, cli, mode, items_total, items_action_required, summary_markdown)
-                   VALUES (?, ?, ?, 'completed', ?, 'python', 0, 0, ?)""",
-                (run_id, now_iso, finished_iso, self.cli, summary),
-            )
-            conn.commit()
-        finally:
-            conn.close()
-
-        return {
-            "runtime": "python",
-            "runId": run_id,
-            "status": "completed",
-            "dryRun": dry_run,
-            "dbPath": str(self.db_path),
-        }
+        if dry_run:
+            return {"runtime": "python", "status": "dry_run", "dryRun": True, "executed": False}
+        if self.cli != "ollama":
+            raise RuntimeError("Python can ask Ollama to read the rubric. Use the Node CLI for the full AI pipeline.")
+        if self.env_cfg.get("AGENT_PAUSED", "").lower() in {"true", "yes", "1", "on"}:
+            raise RuntimeError("Agent paused. Resume the agent before running it.")
+        rubric = (self.repo_dir / "agent" / "RUBRIC.md").read_text(encoding="utf-8")
+        if not rubric.strip():
+            raise RuntimeError("Add instructions in agent/RUBRIC.md.")
+        host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+        model = self.env_cfg.get("AGENT_MODEL") or "qwen3:0.6b"
+        req = urllib.request.Request(
+            f"{host}/api/generate",
+            data=json.dumps({"model": model, "prompt": rubric[:1500], "stream": False}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        if not isinstance(body, dict) or body.get("done") is not True or body.get("error"):
+            raise RuntimeError("Ollama did not finish the rubric. Check the model and retry.")
+        summary = body.get("response")
+        if not isinstance(summary, str) or not summary.strip():
+            raise RuntimeError("Ollama returned no text. Check the model and retry.")
+        return {"runtime": "python", "status": "rubric_only", "dryRun": False,
+                "executed": True, "summary": scrub_secrets(summary)[:1000]}
 
 
 def bootstrap_workspace(agent_name: str, target_dir: Optional[str] = None) -> Dict[str, str]:
@@ -2002,6 +1988,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(
             "LiftOff Python Runtime (zero PyPI deps, built-in sqlite3)\n"
             "Commands:\n"
+            "  liftoff capabilities [--json]              Show native features and Node requirements\n"
             "  liftoff offboard [--json | --dry-run]       Review agents and choose what to remove\n"
             "  liftoff bootstrap [name] [--dir <folder>]   Create a standalone cloud agent workspace\n"
             "  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)\n"
@@ -2010,7 +1997,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "  liftoff import-artifact <url-or-file>       Replicate an HTML or React (.jsx/.tsx) Artifact\n"
             "  liftoff recipes                             List ready-made plain-English Starter Recipes\n"
             "  liftoff blueprint [list|export|import <s >] List 5 curated desks, export or SSRF-safe import .liftoff.json\n"
-            "  liftoff migrate-host -c <cloud>             Migrate cloud host with $0.00/mo Free-Tier Billing Failsafe\n"
+            "  liftoff migrate-host -c <cloud>             Preview a host migration with --dry-run\n"
             "  liftoff doctor                              Verify Python sqlite3, subscription CLIs & safety\n"
             "  liftoff judge [list | set <model>]          Configure System-1 Specialty Judge (--threshold 0.8)\n"
             "  liftoff computer-use [check | run]          Headless Xvfb + Chromium VM sandbox (--url ..., --vision ...)\n"
@@ -2025,15 +2012,21 @@ def main(argv: Optional[List[str]] = None) -> int:
             "  liftoff brain <query|fact|migrate>          Two-Plane Team Brain & guided Git Markdown migration\n"
             "  liftoff proxy [discover|grants]             Zero-knowledge 127.0.0.1 MCP proxy & OAuth vault\n"
             "  liftoff verify-live / security-audit        Post-deploy & local 12-layer security verification\n"
-            "  liftoff sync-artifact / daemon              SHA-256 Artifact URL hot-sync & container daemon\n"
+            "  liftoff sync-artifact                       Update a remote artifact\n"
             "  liftoff roi [--days 7]                      Print weekly ROI & signal-acceptance summary from agent.db\n"
-            "  liftoff run [--dry-run]                     Execute autonomous run & persist to agent.db\n"
-            "  liftoff deploy -c <cloud> [--dry-run]       Review estimated hosting charges before approval\n"
+            "  liftoff run [--dry-run]                     Ask Ollama to read the rubric only\n"
+            "  liftoff deploy -c <cloud> --dry-run         Review estimated hosting charges before approval\n"
             "  liftoff lockdown / unlock                   Engage or clear emergency kill-switch"
         )
         return 0
 
     cmd = args[0]
+    if cmd == "capabilities":
+        capabilities = {"bootstrap": "native", "offboard": "native", "pipeline": "requires-node",
+                        "deploy": "preview-only", "setup": "requires-node", "coding": "requires-node"}
+        print(json.dumps({"runtime": "python", "capabilities": capabilities, "ollama": "rubric-only"}, indent=2))
+        return 0
+
     if cmd == "offboard":
         if __package__:
             from .offboard import run
@@ -2063,7 +2056,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if cmd == "run":
         dry = "--dry-run" in args[1:]
         rt = LiftOffRuntime()
-        res = rt.run_once(dry_run=dry)
+        try:
+            res = rt.run_once(dry_run=dry)
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(scrub_secrets(str(exc)), file=sys.stderr)
+            return 1
         print(json.dumps(res, indent=2))
         return 0
 
@@ -2333,10 +2330,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             hint = "Strict-free blocks this plan." if strict_free else "Review charges before using --allow-paid."
             print(f"[BILLING FAILSAFE] '{ns.cloud}' {estimate} {hint}", file=sys.stderr)
             return 4
+        if not ns.dry_run:
+            print("Python can preview deployment with --dry-run. Use the Node CLI to provision a host.", file=sys.stderr)
+            return 1
         print(
             json.dumps(
                 {
-                    "status": "dry_run" if ns.dry_run else "ready",
+                    "status": "dry_run",
                     "cloud": ns.cloud,
                     "monthlyUsd": None if custom else usd,
                     "tier": summary,
@@ -3060,84 +3060,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             return 4
 
-        rubric_path = rt.repo_dir / "agent" / "RUBRIC.md"
-        rubric_txt = rubric_path.read_text(encoding="utf-8") if rubric_path.exists() else ""
-        if scan_for_leaked_secrets(rubric_txt):
-            print("Migration blocked by secret scanner in RUBRIC.md.", file=sys.stderr)
-            return 2
-
-        from_cloud = (rt.env_cfg.get("DEPLOY_TARGET") or "local").strip().lower() or "local"
-        rt.data_dir.mkdir(parents=True, exist_ok=True)
-        db_bytes = rt.db_path.stat().st_size if rt.db_path.exists() else 0
-        sqlite_b64 = base64.b64encode(rt.db_path.read_bytes()).decode("ascii") if rt.db_path.exists() else None
-        bundle_doc = {
-            "format": "liftoff.migration.bundle.v1",
-            "exportedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "fromCloud": from_cloud,
-            "toCloud": to_cloud,
-            "rubricMarkdown": rubric_txt,
-            "dbBytes": db_bytes,
-            "sqliteBase64": sqlite_b64,
-        }
-        pass_secret = os.environ.get("LIFTOFF_MIGRATION_PASSPHRASE", "").strip() or secrets.token_hex(32)
-        salt = secrets.token_bytes(16)
-        raw_payload = json.dumps(bundle_doc).encode("utf-8")
-        mac = hmac.new(pass_secret.encode("utf-8"), salt + raw_payload, hashlib.sha256).digest()
-        bundle_path = rt.data_dir / f"migration-{to_cloud}.enc"
-        bundle_path.write_bytes(b"LFMIGPY1" + salt + mac + raw_payload)
-        try:
-            os.chmod(bundle_path, 0o600)
-        except OSError:
-            pass
-
-        updates: Dict[str, str] = {
-            "DEPLOY_TARGET": to_cloud,
-            "PREVIOUS_DEPLOY_TARGET": from_cloud,
-            "OLD_HOST_TIMER_PAUSED": "true",
-        }
-        if to_cloud == "gcp":
-            updates["GCE_MACHINE_TYPE"] = "e2-micro"
-        elif to_cloud == "aws":
-            updates["LIGHTSAIL_BUNDLE"] = "micro_3_0"
-        elif to_cloud == "azure":
-            updates["AZURE_VM_SIZE"] = "Standard_B1s"
-        upsert_config_env(rt.repo_dir, updates)
-
-        conn = rt.ensure_db()
-        try:
-            set_kv_state(
-                conn,
-                "cloud_host_migration_v1",
-                {
-                    "migratedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
-                    "fromCloud": from_cloud,
-                    "toCloud": to_cloud,
-                    "dryRun": ns.dry_run,
-                    "oldHostTimerPaused": True,
-                    "encryptedBundlePath": str(bundle_path),
-                    "dbBytes": db_bytes,
-                    "estimatedMonthlyUsd": usd,
-                },
-            )
-            conn.commit()
-        finally:
-            conn.close()
-        rt.append_audit_event("cloud_host_migrated", "python-cli", f"Migrated host from {from_cloud} to {to_cloud}")
-
-        print(json.dumps({
-            "runtime": "python",
-            "ok": True,
-            "status": "dry_run" if ns.dry_run else "migrated",
-            "fromCloud": from_cloud,
-            "toCloud": to_cloud,
-            "monthlyUsd": usd,
-            "estimatedMonthlyUsd": usd,
-            "tier": summary,
-            "oldHostTimerPaused": True,
-            "encryptedBundlePath": str(bundle_path),
-            "dbBytes": db_bytes,
-            "dryRun": ns.dry_run,
-        }, indent=2))
+        if not ns.dry_run:
+            print("Use --dry-run to preview a migration or the Node CLI to prepare a snapshot.", file=sys.stderr)
+            return 1
+        print(json.dumps({"runtime": "python", "status": "dry_run", "dryRun": True, "toCloud": to_cloud,
+                          "estimatedMonthlyUsd": usd, "oldHostTimerPaused": False}, indent=2))
         return 0
 
     if cmd in {"auth-link", "reauth-link", "reauth"}:
@@ -3984,14 +3911,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _cmd_sandbox_py(args[1:])
 
     if cmd == "daemon":
-        once = "--once" in args[1:] or "--dry-run" in args[1:]
-        rt = LiftOffRuntime()
-        res = rt.run_once(dry_run=True)
-        if once:
-            print(json.dumps({"runtime": "python", "mode": "daemon", "once": True, "lastRun": res}, indent=2))
-            return 0
-        print(json.dumps({"runtime": "python", "mode": "daemon", "status": "running", "lastRun": res}, indent=2))
-        return 0
+        print("Use the Node CLI to start the scheduler. No daemon started.", file=sys.stderr)
+        return 1
 
     # Delegate extended UI / MCP studio subcommands to Node CLI when located inside a LiftOff checkout
     node_bin = shutil.which("node")

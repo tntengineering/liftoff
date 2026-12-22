@@ -1,3 +1,4 @@
+import { loadRegistry, registerAgentDirectory } from "./registry.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -64,94 +65,6 @@ function expandHome(rawPath: string): string {
   return trimmed;
 }
 
-function readSimpleEnvMap(filePath: string): Record<string, string> {
-  if (!fs.existsSync(filePath)) return {};
-  const map: Record<string, string> = {};
-  for (const rawLine of fs.readFileSync(filePath, "utf8").split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith("#")) continue;
-    const eqIdx = line.indexOf("=");
-    if (eqIdx <= 0) continue;
-    const key = line.slice(0, eqIdx).trim();
-    let val = line.slice(eqIdx + 1).trim();
-    if (
-      (val.startsWith('"') && val.endsWith('"')) ||
-      (val.startsWith("'") && val.endsWith("'"))
-    ) {
-      val = val.slice(1, -1);
-    }
-    map[key] = val;
-  }
-  return map;
-}
-
-function registerScaffoldedAgentInFleetRegistry(destDir: string): void {
-  if (
-    process.env.NODE_TEST_CONTEXT &&
-    !process.env.LIFTOFF_REGISTRY_PATH?.trim() &&
-    !process.env.LIFTOFF_HOME_DIR?.trim()
-  ) {
-    return;
-  }
-  try {
-    const absDir = path.resolve(destDir);
-    const regPath = process.env.LIFTOFF_REGISTRY_PATH?.trim()
-      ? path.resolve(process.env.LIFTOFF_REGISTRY_PATH.trim())
-      : path.join(
-          process.env.LIFTOFF_HOME_DIR?.trim()
-            ? path.resolve(process.env.LIFTOFF_HOME_DIR.trim())
-            : path.resolve(os.homedir()),
-          ".liftoff",
-          "agents.json",
-        );
-
-    const cfgPath = path.join(absDir, "agent.config.env");
-    const exPath = path.join(absDir, "agent.config.env.example");
-    const map = fs.existsSync(cfgPath) ? readSimpleEnvMap(cfgPath) : readSimpleEnvMap(exPath);
-    const slug = (map.AGENT_SLUG || path.basename(absDir) || "my-agent").trim();
-    const name = (map.AGENT_NAME || slug).trim();
-    const nowIso = new Date().toISOString();
-
-    let agents: Array<{
-      slug: string;
-      name: string;
-      repoDir: string;
-      addedAt: string;
-      updatedAt: string;
-    }> = [];
-    if (fs.existsSync(regPath)) {
-      try {
-        const parsed = JSON.parse(fs.readFileSync(regPath, "utf8")) as { agents?: typeof agents };
-        if (Array.isArray(parsed.agents)) {
-          agents = parsed.agents;
-        }
-      } catch {
-        agents = [];
-      }
-    }
-
-    const existingIdx = agents.findIndex(
-      (a) => path.resolve(a.repoDir) === absDir || a.slug === slug,
-    );
-    const entry = {
-      slug,
-      name,
-      repoDir: absDir,
-      addedAt: existingIdx >= 0 ? agents[existingIdx]!.addedAt : nowIso,
-      updatedAt: nowIso,
-    };
-    if (existingIdx >= 0) {
-      agents[existingIdx] = entry;
-    } else {
-      agents.push(entry);
-    }
-    fs.mkdirSync(path.dirname(regPath), { recursive: true });
-    fs.writeFileSync(regPath, JSON.stringify({ agents }, null, 2) + "\n", "utf8");
-  } catch {
-    // Non-fatal if home directory is read-only
-  }
-}
-
 function copyTreeClean(srcDir: string, destDir: string, overwriteExisting = true): number {
   if (!fs.existsSync(srcDir)) return 0;
   let count = 0;
@@ -202,6 +115,7 @@ export interface ScaffoldAgentProjectOptions {
   initEnvFiles?: boolean;
   overwriteExisting?: boolean;
   registerFleet?: boolean;
+  agent?: { name: string; slug: string };
 }
 
 /**
@@ -221,6 +135,9 @@ export function scaffoldAgentProject(
     throw new Error("Destination directory cannot be the template source directory itself.");
   }
 
+  const register = (options?.registerFleet ?? initEnvFiles) &&
+    (!process.env.NODE_TEST_CONTEXT || Boolean(process.env.LIFTOFF_REGISTRY_PATH?.trim() || process.env.LIFTOFF_HOME_DIR?.trim()));
+  if (register) loadRegistry();
   fs.mkdirSync(destDir, { recursive: true });
   let filesCopied = 0;
 
@@ -253,13 +170,18 @@ export function scaffoldAgentProject(
     const configEx = path.join(destDir, "agent.config.env.example");
     const configOut = path.join(destDir, "agent.config.env");
     if (fs.existsSync(configEx) && !fs.existsSync(configOut)) {
-      fs.copyFileSync(configEx, configOut);
+      let data = fs.readFileSync(configEx, "utf8");
+      if (options?.agent) {
+        const { name, slug } = options.agent;
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(slug) || /[\r\n"]/.test(name)) throw new Error("Use a single line for the agent name without double quotes.");
+        data = data.replace(/^AGENT_NAME=.*$/m, () => `AGENT_NAME="${name}"`)
+          .replace(/^AGENT_SLUG=.*$/m, () => `AGENT_SLUG="${slug}"`);
+      }
+      fs.writeFileSync(configOut, data, { mode: 0o600, flag: "wx" });
     }
   }
 
-  if (options?.registerFleet ?? initEnvFiles) {
-    registerScaffoldedAgentInFleetRegistry(destDir);
-  }
+  if (register) registerAgentDirectory(destDir);
 
   return { destDir, filesCopied };
 }

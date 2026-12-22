@@ -40,6 +40,7 @@ import {
   computeBlueprintIntegritySha256,
   CURATED_BLUEPRINTS,
   decryptMigrationBundle,
+  inspectMigration,
   exportShareableBlueprint,
   importShareableBlueprint,
   migrateAgentCloudHost,
@@ -754,7 +755,7 @@ describe("Day-2 Operational Capabilities: Reauth, Action Undo/Verify, Rule Repla
     }
   });
 
-  it("5. verifies CURATED_BLUEPRINTS SHA-256 hashes, blocks leaked sk-ant secrets on export, imports blueprints, and migrates cloud hosts with AES-256-GCM", async () => {
+  it("5. verifies CURATED_BLUEPRINTS SHA-256 hashes, blocks leaked sk-ant secrets on export, imports blueprints, and restores encrypted snapshots", async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-day2-blueprints-"));
     try {
       // 1. Curated blueprints integrity & zero-dash check
@@ -828,7 +829,6 @@ describe("Day-2 Operational Capabilities: Reauth, Action Undo/Verify, Rule Repla
       assert.equal(importedCuratedRes.installedAgents.length, 3);
       assert.ok(fs.existsSync(path.join(importedCuratedDir, "agent", "blueprint.manifest.json")));
 
-      // 4. migrateAgentCloudHost: seed SQLite learned rule, block paid DigitalOcean without allowPaid, succeed on $0 GCP and with allowPaid: true
       const dataDir = path.join(sourceRepo, ".agent-data");
       fs.mkdirSync(dataDir, { recursive: true });
       const seedDb = new AgentDatabase(path.join(dataDir, "agent.db"));
@@ -858,35 +858,56 @@ describe("Day-2 Operational Capabilities: Reauth, Action Undo/Verify, Rule Repla
       );
 
       const passphrase = "test-migration-passphrase-2026";
+      const configPath = path.join(sourceRepo, "agent.config.env");
+      const before = fs.readFileSync(configPath);
+      const preview = migrateAgentCloudHost({ repoDir: sourceRepo, targetCloud: "gcp", dryRun: true, allowPaid: true });
+      assert.equal(preview.stage, "planned");
+      assert.equal(preview.encryptedBundlePath, undefined);
+      assert.deepEqual(fs.readFileSync(configPath), before);
       const gcpMigration = migrateAgentCloudHost({
         repoDir: sourceRepo,
         targetCloud: "gcp",
         allowPaid: true,
-        dryRun: true,
+        dryRun: false,
         encryptionPassphrase: passphrase,
       });
       assert.equal(gcpMigration.ok, true);
       assert.equal(gcpMigration.toCloud, "gcp");
       assert.equal(gcpMigration.estimatedMonthlyUsd, 3.65);
       assert.equal(gcpMigration.learnedRulesMigrated, 1);
-      assert.ok(fs.existsSync(gcpMigration.encryptedBundlePath));
+      assert.ok(gcpMigration.encryptedBundlePath && fs.existsSync(gcpMigration.encryptedBundlePath));
 
       const decrypted = decryptMigrationBundle(gcpMigration.encryptedBundlePath, passphrase);
       assert.equal(decrypted.format, "liftoff.migration.bundle.v1");
       assert.equal(decrypted.learnedRules.length, 1);
       assert.ok(decrypted.rubricMarkdown.includes("Clean Paid Media Rubric"));
 
+      const snapshot = gcpMigration.encryptedBundlePath;
+      const restored = path.join(tmpRoot, "restored");
+      assert.equal(inspectMigration(snapshot, passphrase).stage, "verified");
+      assert.throws(() => inspectMigration(snapshot, passphrase + "x", restored));
+      assert.equal(fs.existsSync(restored), false);
+      assert.equal(inspectMigration(snapshot, passphrase, restored).stage, "restored");
+      assert.match(fs.readFileSync(path.join(restored, "agent.config.env"), "utf8"), /AGENT_PAUSED="true"/);
+      assert.throws(() => inspectMigration(snapshot, passphrase, restored));
+      assert.deepEqual(fs.readFileSync(configPath), before);
+      const recovered = new AgentDatabase(path.join(restored, ".agent-data/agent.db"), { readOnly: true });
+      try {
+        assert.equal(recovered.listLearnedRules()[0]?.id, "rule-mig-1");
+      } finally {
+        recovered.close();
+      }
       const paidMigration = migrateAgentCloudHost({
         repoDir: sourceRepo,
         targetCloud: "digitalocean",
         allowPaid: true,
-        dryRun: true,
+        dryRun: false,
         encryptionPassphrase: passphrase,
       });
       assert.equal(paidMigration.ok, true);
       assert.equal(paidMigration.toCloud, "digitalocean");
       assert.ok(paidMigration.estimatedMonthlyUsd > 0);
-      assert.ok(fs.existsSync(paidMigration.encryptedBundlePath));
+      assert.ok(paidMigration.encryptedBundlePath && fs.existsSync(paidMigration.encryptedBundlePath));
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

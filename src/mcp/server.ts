@@ -1531,7 +1531,7 @@ export const LIFTOFF_MCP_TOOLS = [
           },
           dry_run: {
             type: "boolean",
-            description: "For `migrate_host`: prepare encrypted state bundle and config cutover in dry-run mode (default true).",
+            description: "For `migrate_host`: preview only by default. Set false to save an encrypted snapshot with LIFTOFF_MIGRATION_PASSPHRASE. Both hosts remain unchanged.",
           },
           agent: {
             type: "string",
@@ -4237,7 +4237,7 @@ export async function executeLiftoffMcpTool(
             repoDir,
             targetCloud,
             allowPaid: args.allow_paid === true,
-            dryRun: args.dry_run === undefined ? true : Boolean(args.dry_run),
+            dryRun: args.dry_run !== false,
           });
           return mcpTextResult(migrated);
         } catch (err) {

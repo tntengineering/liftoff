@@ -41,6 +41,10 @@ Review the last successful read, next check and recent results on this screen. S
 
 If you see **Last check failed**, the timer is still on. Fix the source and choose **Retry check**, or wait for the next retry. The last successful read stays visible until the next success.
 
+## Check what is running
+
+In the agent folder, run `liftoff status` with the Node CLI. You can reopen saved results with `liftoff setup`. The report separates saved rows, repeat checks on this computer, AI runs and delivery. A missing next run means LiftOff cannot confirm a live local timer. For a hosted agent, check the timer on that host. Run `liftoff capabilities --json` if you are unsure which runtime you installed.
+
 ## Advanced setup
 
 After importing a team blueprint, open the imported folder and run `liftoff preview --sample` to see the first agent’s example. Import configures one agent on this computer. The other agents remain in the saved plan. Open **Connectors & MCP** in Setup Studio to add a source, then use **Check saved data**. Each hosted agent needs its own setup.
@@ -110,4 +114,10 @@ For edits, enable `AGENT_SANDBOX=workspace-write` on this dedicated agent, then 
 | `--output branch` | Commit a passing patch to a new local `liftoff/<run-id>` branch. Configure Git author details first. |
 | `--output draft --allow-push --repo OWNER/NAME` | With Autopilot, push that branch to the matching GitHub origin and use `gh` to open a draft PR. Approval mode keeps the branch local. |
 
-Run `liftoff code-task review` in the agent folder to see the latest report, changed files, checks, output and diff. Add a run ID to review an earlier task. Reports live under `.agent-data/runs/<run-id>/code-review/` by default. LiftOff checks whitespace and JavaScript syntax where applicable. Project tests stay marked skipped. Review CI results before merging. `liftoff code-task clear` restores normal workspace runs. Restore read-only mode when edits are no longer needed.
+Run `liftoff code-task review` in the agent folder to see the latest report, changed files, checks, output and diff. Add a run ID to review an earlier task. Reports live under `.agent-data/runs/<run-id>/code-review/` by default. LiftOff checks whitespace and JavaScript syntax where applicable. Add `--check json`, `--check python` or `--check shell` to `set` for syntax checks on approved files. Repeat the flag to combine checks. A failure or a requested check with no matching files holds the patch for review. Project test scripts stay in CI.
+
+For draft PRs, add `--require-check "JOB NAME"` for each required GitHub check. Run `liftoff code-task review RUN_ID --ci` to compare the current PR commit with the one LiftOff pushed. The command uses `gh` and leaves the PR in draft. Missing required jobs, incomplete runs and failures block a passing report. Skipped checks block it too, except for unnamed jobs when you explicitly select the required jobs. Review the diff before merging.
+
+For a held change, read the report, confirm the base commit and run `git apply --check PATH_TO_PATCH` in the original project. This checks whether the patch applies cleanly. It leaves your files alone.
+
+`liftoff code-task clear` restores normal workspace runs. Restore read-only mode when edits are no longer needed.

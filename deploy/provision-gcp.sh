@@ -101,6 +101,10 @@ RUNNER_SA="${RUNNER_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 UI_SA="${UI_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 DEPLOYER_SA="${DEPLOYER_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 VM_NAME="${AGENT_SLUG}-runner"
+if [[ -n "${GCE_INSTANCE_NAME:-}" && "${GCE_INSTANCE_NAME}" != "${VM_NAME}" ]]; then
+  echo "Shared or custom VM configured. Provisioning would create a different VM. Check the existing host first." >&2
+  exit 1
+fi
 UI_SERVICE="${AGENT_SLUG}-ui"
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AGENT_SLUG}/agent:latest"
 

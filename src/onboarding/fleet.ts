@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
+import { discoverFleetDirectories, identity, loadRegistry, registerAgentDirectory, resolveHomeDir, saveRegistry } from "./registry.ts";
+import { offboardInventory } from "./inventory.ts";
 import path from "node:path";
 import {
   type AgentExecutionMode,
@@ -17,18 +18,7 @@ import { resolvePackageRoot, scaffoldAgentProject } from "./scaffolder.ts";
 import { readRunStatus, type RunStatus } from "./run-status.ts";
 import { parseHumanSchedule } from "./schedule.ts";
 
-export interface RegisteredAgentEntry {
-  slug: string;
-  name: string;
-  repoDir: string;
-  addedAt: string;
-  updatedAt: string;
-}
-
-interface FleetRegistryFile {
-  agents: RegisteredAgentEntry[];
-  removed?: string[];
-}
+export { discoverFleetDirectories, registerAgentDirectory, type RegisteredAgentEntry } from "./registry.ts";
 
 export interface FleetAgentSummary {
   runtime: RunStatus;
@@ -44,149 +34,6 @@ export interface FleetAgentSummary {
   monthlyInfraUsd: number;
   effectiveMonthlyUsd: number;
   coHostedAgentsCount: number;
-}
-
-function resolveHomeDir(homeDir?: string): string {
-  if (homeDir?.trim()) return path.resolve(homeDir.trim());
-  if (process.env.LIFTOFF_HOME_DIR?.trim()) return path.resolve(process.env.LIFTOFF_HOME_DIR.trim());
-  return path.resolve(os.homedir());
-}
-
-function registryFilePath(homeDir?: string): string {
-  if (process.env.LIFTOFF_REGISTRY_PATH?.trim()) {
-    return path.resolve(process.env.LIFTOFF_REGISTRY_PATH.trim());
-  }
-  const baseHome = resolveHomeDir(homeDir);
-  return path.join(baseHome, ".liftoff", "agents.json");
-}
-
-function identity(dir: string) {
-  return fs.existsSync(dir) ? fs.realpathSync(dir) : path.resolve(dir);
-}
-
-function isEntry(entry: unknown): entry is RegisteredAgentEntry {
-  return !!entry && typeof entry === "object" &&
-    "repoDir" in entry && typeof entry.repoDir === "string" && path.isAbsolute(entry.repoDir) &&
-    "slug" in entry && typeof entry.slug === "string" && "name" in entry && typeof entry.name === "string" &&
-    "addedAt" in entry && typeof entry.addedAt === "string" && "updatedAt" in entry && typeof entry.updatedAt === "string";
-}
-
-function loadRegistry(homeDir?: string): FleetRegistryFile {
-  const p = registryFilePath(homeDir);
-  if (!fs.existsSync(p)) return { agents: [] };
-  const error = "Cannot read the fleet registry. Restore agents.json before making changes.";
-  try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(p, "utf8"));
-    if (!parsed || typeof parsed !== "object" || !("agents" in parsed) || !Array.isArray(parsed.agents) ||
-        !parsed.agents.every(isEntry)) throw new Error(error);
-    const removed = "removed" in parsed ? parsed.removed : [];
-    if (!Array.isArray(removed) || !removed.every(dir => typeof dir === "string" && path.isAbsolute(dir))) throw new Error(error);
-    return { agents: parsed.agents, removed };
-  } catch {
-    throw new Error(error);
-  }
-}
-
-function saveRegistry(reg: FleetRegistryFile, homeDir?: string): void {
-  const p = registryFilePath(homeDir);
-  fs.mkdirSync(path.dirname(p), { recursive: true });
-  const temp = p + "." + process.pid + ".tmp";
-  fs.writeFileSync(temp, JSON.stringify(reg, null, 2) + "\n", { mode: 0o600 });
-  fs.renameSync(temp, p);
-}
-
-export function registerAgentDirectory(repoDir: string, homeDir?: string): RegisteredAgentEntry {
-  const absDir = path.resolve(repoDir);
-  const cfgPath = path.join(absDir, "agent.config.env");
-  const exPath = path.join(absDir, "agent.config.env.example");
-  const raw = fs.existsSync(cfgPath)
-    ? fs.readFileSync(cfgPath, "utf8")
-    : fs.existsSync(exPath)
-      ? fs.readFileSync(exPath, "utf8")
-      : "";
-  const map = parseEnvFileContent(raw);
-  const slug = (map.AGENT_SLUG || path.basename(absDir) || "my-agent").trim();
-  const name = (map.AGENT_NAME || slug).trim();
-  const nowIso = new Date().toISOString();
-
-  const reg = loadRegistry(homeDir);
-  reg.removed = reg.removed?.filter(dir => identity(dir) !== identity(absDir));
-  const existingIdx = reg.agents.findIndex(
-    (a) => identity(a.repoDir) === identity(absDir),
-  );
-  const entry: RegisteredAgentEntry = {
-    slug,
-    name,
-    repoDir: absDir,
-    addedAt: existingIdx >= 0 ? reg.agents[existingIdx]!.addedAt : nowIso,
-    updatedAt: nowIso,
-  };
-  if (existingIdx >= 0) {
-    reg.agents[existingIdx] = entry;
-  } else {
-    reg.agents.push(entry);
-  }
-  saveRegistry(reg, homeDir);
-  return entry;
-}
-
-/**
- * Discovers all local & cloud-configured LiftOff agents across:
- *   1. Explicit registry (`~/.liftoff/agents.json`)
- *   2. `~/CloudAgents/*`
- *   3. Current working directory (if it contains `agent.config.env` or `agent.config.env.example`)
- */
-export function discoverFleetDirectories(options?: {
-  cwd?: string;
-  homeDir?: string;
-  includeCwd?: boolean;
-  includeRemoved?: boolean;
-}): string[] {
-  const homeDir = resolveHomeDir(options?.homeDir);
-  const found = new Set<string>();
-
-  const reg = loadRegistry(homeDir);
-  for (const item of reg.agents) {
-    if (fs.existsSync(item.repoDir)) {
-      found.add(path.resolve(item.repoDir));
-    }
-  }
-
-  const cloudAgentsRoot = path.join(homeDir, "CloudAgents");
-  if (fs.existsSync(cloudAgentsRoot)) {
-    for (const entry of fs.readdirSync(cloudAgentsRoot, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const candidate = path.join(cloudAgentsRoot, entry.name);
-      if (
-        fs.existsSync(path.join(candidate, "agent.config.env")) ||
-        fs.existsSync(path.join(candidate, "agent.config.env.example"))
-      ) {
-        found.add(path.resolve(candidate));
-      }
-    }
-  }
-
-  if (options?.includeCwd !== false) {
-    const cwd = path.resolve(options?.cwd ?? process.cwd());
-    if (
-      fs.existsSync(path.join(cwd, "agent.config.env")) ||
-      (fs.existsSync(path.join(cwd, "agent.config.env.example")) &&
-        fs.existsSync(path.join(cwd, "src", "cli.ts")))
-    ) {
-      found.add(cwd);
-    }
-  }
-
-  if (options?.includeRemoved) {
-    for (const dir of reg.removed ?? []) if (fs.existsSync(dir)) found.add(dir);
-  }
-  const hidden = new Set(options?.includeRemoved ? [] : reg.removed?.map(identity));
-  const distinct = new Map<string, string>();
-  for (const dir of found) {
-    const id = identity(dir);
-    if (!hidden.has(id) && !distinct.has(id)) distinct.set(id, dir);
-  }
-  return [...distinct.values()];
 }
 
 export function listFleetAgents(options?: {
@@ -232,10 +79,11 @@ export function listFleetAgents(options?: {
 
 function upsertEnvKeyInFile(filePath: string, key: string, value: string): void {
   let content = fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8") : "";
+  if (/[\r\n]/.test(value)) throw new Error("Use one line per setting.");
   const safeVal = value.replace(/"/g, "'");
   const regex = new RegExp(`^${key}=.*$`, "m");
   if (regex.test(content)) {
-    content = content.replace(regex, `${key}="${safeVal}"`);
+    content = content.replace(regex, () => `${key}="${safeVal}"`);
   } else {
     content = content.trimEnd() + `\n${key}="${safeVal}"\n`;
   }
@@ -254,10 +102,6 @@ export interface AddFleetAgentInput {
   templateRoot?: string;
 }
 
-/**
- * Scaffolds and registers a brand-new autonomous agent (`~/CloudAgents/<slug>`), optionally
- * inheriting an existing agent's VPS / GCP host so multiple agents run at $0 extra infra cost!
- */
 export function addFleetAgent(input: AddFleetAgentInput): {
   slug: string;
   name: string;
@@ -273,15 +117,24 @@ export function addFleetAgent(input: AddFleetAgentInput): {
     throw new Error(`Agent project already exists at ${targetDir}. Choose another name or folder.`);
   }
 
-  scaffoldAgentProject(targetDir, { templateRoot: input.templateRoot, initEnvFiles: true });
+  loadRegistry(homeDir);
+  const donorPath = input.shareHostFromDir && path.resolve(input.shareHostFromDir, "agent.config.env");
+  const donor = donorPath && fs.existsSync(donorPath) ? parseEnvFileContent(fs.readFileSync(donorPath, "utf8")) : undefined;
+  if (input.shareHostFromDir && !donor?.DEPLOY_SSH_HOST &&
+      (!donor?.GCP_PROJECT_ID || donor.GCP_PROJECT_ID === "your-gcp-project-id")) {
+    throw new Error("Choose an agent folder with an SSH or Google Cloud host before using --share-host.");
+  }
+  if (donor && (!donor.AGENT_SLUG || donor.AGENT_SLUG === slug)) {
+    throw new Error("Set the original agent slug and choose a different name for the new agent before sharing a host.");
+  }
 
   const cfgPath = path.join(targetDir, "agent.config.env");
   const tz = input.timezone ?? "America/New_York";
   const schedulePhrase = input.schedule ?? "weekdays at 8:00am";
   const parsedSchedule = parseHumanSchedule(schedulePhrase, tz);
 
-  upsertEnvKeyInFile(cfgPath, "AGENT_SLUG", slug);
-  upsertEnvKeyInFile(cfgPath, "AGENT_NAME", input.name.trim());
+  scaffoldAgentProject(targetDir, { templateRoot: input.templateRoot, initEnvFiles: true,
+    registerFleet: false, agent: { name: input.name.trim(), slug } });
   upsertEnvKeyInFile(cfgPath, "AGENT_PAUSED", "false");
   upsertEnvKeyInFile(cfgPath, "AGENT_TIMEZONE", tz);
   if (input.cli) upsertEnvKeyInFile(cfgPath, "AGENT_CLI", input.cli);
@@ -290,36 +143,32 @@ export function addFleetAgent(input: AddFleetAgentInput): {
   upsertEnvKeyInFile(cfgPath, "AGENT_SCHEDULE_ONCALENDAR", parsedSchedule.onCalendar);
 
   let sharedHostSummary: string | undefined;
-  if (input.shareHostFromDir) {
-    const donorCfgPath = path.join(path.resolve(input.shareHostFromDir), "agent.config.env");
-    if (fs.existsSync(donorCfgPath)) {
-      const donor = parseEnvFileContent(fs.readFileSync(donorCfgPath, "utf8"));
-      const existingFleet = discoverFleetDirectories({ homeDir, includeCwd: true });
-      const nextPort = String(8080 + existingFleet.length);
-      upsertEnvKeyInFile(cfgPath, "PORT", nextPort);
+  if (donor) {
+    const existingFleet = discoverFleetDirectories({ homeDir, includeCwd: true });
+    const nextPort = String(8080 + existingFleet.length);
+    upsertEnvKeyInFile(cfgPath, "PORT", nextPort);
 
-      if (donor.DEPLOY_TARGET) upsertEnvKeyInFile(cfgPath, "DEPLOY_TARGET", donor.DEPLOY_TARGET);
-      if (donor.DEPLOY_SSH_HOST) {
-        upsertEnvKeyInFile(cfgPath, "DEPLOY_SSH_HOST", donor.DEPLOY_SSH_HOST);
-        if (donor.VPS_PROVIDER) upsertEnvKeyInFile(cfgPath, "VPS_PROVIDER", donor.VPS_PROVIDER);
-        if (donor.INFRA_MONTHLY_COST_USD) {
-          upsertEnvKeyInFile(cfgPath, "INFRA_MONTHLY_COST_USD", donor.INFRA_MONTHLY_COST_USD);
-        }
-        sharedHostSummary = `Co-hosted on ${donor.DEPLOY_SSH_HOST} (port ${nextPort}): $0.00/mo extra server cost`;
-      } else if (donor.GCP_PROJECT_ID && donor.GCP_PROJECT_ID !== "your-gcp-project-id") {
-        const donorSlug = (donor.AGENT_SLUG || "my-agent").trim();
-        const donorVm = (donor.GCE_INSTANCE_NAME || `${donorSlug}-runner`).trim();
-        upsertEnvKeyInFile(cfgPath, "GCP_PROJECT_ID", donor.GCP_PROJECT_ID);
-        if (donor.GCP_REGION) upsertEnvKeyInFile(cfgPath, "GCP_REGION", donor.GCP_REGION);
-        if (donor.GCP_ZONE) upsertEnvKeyInFile(cfgPath, "GCP_ZONE", donor.GCP_ZONE);
-        if (donor.GCE_MACHINE_TYPE) {
-          upsertEnvKeyInFile(cfgPath, "GCE_MACHINE_TYPE", donor.GCE_MACHINE_TYPE);
-        }
-        upsertEnvKeyInFile(cfgPath, "GCE_INSTANCE_NAME", donorVm);
-        upsertEnvKeyInFile(cfgPath, "STORAGE_BACKEND", "gcs");
-        upsertEnvKeyInFile(cfgPath, "GCS_BUCKET", `${donor.GCP_PROJECT_ID}-${slug}`);
-        sharedHostSummary = `Co-hosted on GCP VM ${donorVm} (${donor.GCP_PROJECT_ID}): $0.00/mo extra VM cost`;
+    if (donor.DEPLOY_TARGET) upsertEnvKeyInFile(cfgPath, "DEPLOY_TARGET", donor.DEPLOY_TARGET);
+    if (donor.DEPLOY_SSH_HOST) {
+      upsertEnvKeyInFile(cfgPath, "DEPLOY_SSH_HOST", donor.DEPLOY_SSH_HOST);
+      if (donor.VPS_PROVIDER) upsertEnvKeyInFile(cfgPath, "VPS_PROVIDER", donor.VPS_PROVIDER);
+      if (donor.INFRA_MONTHLY_COST_USD) {
+        upsertEnvKeyInFile(cfgPath, "INFRA_MONTHLY_COST_USD", donor.INFRA_MONTHLY_COST_USD);
       }
+      sharedHostSummary = `Configured to share ${donor.DEPLOY_SSH_HOST} (port ${nextPort}). Estimated $0.00/mo extra server cost. Verify installation.`;
+    } else if (donor.GCP_PROJECT_ID && donor.GCP_PROJECT_ID !== "your-gcp-project-id") {
+      const donorSlug = (donor.AGENT_SLUG || "my-agent").trim();
+      const donorVm = (donor.GCE_INSTANCE_NAME || `${donorSlug}-runner`).trim();
+      upsertEnvKeyInFile(cfgPath, "GCP_PROJECT_ID", donor.GCP_PROJECT_ID);
+      if (donor.GCP_REGION) upsertEnvKeyInFile(cfgPath, "GCP_REGION", donor.GCP_REGION);
+      if (donor.GCP_ZONE) upsertEnvKeyInFile(cfgPath, "GCP_ZONE", donor.GCP_ZONE);
+      if (donor.GCE_MACHINE_TYPE) {
+        upsertEnvKeyInFile(cfgPath, "GCE_MACHINE_TYPE", donor.GCE_MACHINE_TYPE);
+      }
+      upsertEnvKeyInFile(cfgPath, "GCE_INSTANCE_NAME", donorVm);
+      upsertEnvKeyInFile(cfgPath, "STORAGE_BACKEND", "gcs");
+      upsertEnvKeyInFile(cfgPath, "GCS_BUCKET", `${donor.GCP_PROJECT_ID}-${slug}`);
+      sharedHostSummary = `Configured to share ${donorVm} (${donor.GCP_PROJECT_ID}). Verify the agent is installed before scheduling work.`;
     }
   }
 
@@ -347,12 +196,15 @@ export function resolveFleetAgentDir(
   }
   const clean = slugOrPath.trim();
   const allowArbitrary = options?.allowArbitraryDirectory !== false;
-  if (allowArbitrary && fs.existsSync(clean) && fs.statSync(clean).isDirectory()) {
-    return path.resolve(clean);
+  const explicit = path.isAbsolute(clean) || clean.includes("/") || clean.includes("\\") || clean === ".";
+  const target = path.resolve(cwd, clean);
+  if (allowArbitrary && explicit && fs.existsSync(target) && fs.statSync(target).isDirectory()) {
+    return target;
   }
 
   const dirs = discoverFleetDirectories({ cwd, homeDir: options?.homeDir, includeCwd: true });
-  const resolvedCandidate = allowArbitrary ? undefined : path.resolve(cwd, clean);
+  const resolvedCandidate = explicit ? target : undefined;
+  const matches: string[] = [];
   for (const dir of dirs) {
     const resolvedDir = path.resolve(dir);
     if (resolvedCandidate && resolvedCandidate === resolvedDir) {
@@ -362,10 +214,10 @@ export function resolveFleetAgentDir(
     const map = fs.existsSync(cfgPath)
       ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
       : {};
-    if (map.AGENT_SLUG === clean || path.basename(dir) === clean) {
-      return dir;
-    }
+    if (map.AGENT_SLUG === clean || path.basename(dir) === clean) matches.push(dir);
   }
+  if (matches.length > 1) throw new Error("Several agents match. Use the full folder path from liftoff agents list.");
+  if (matches[0]) return matches[0];
   if (!allowArbitrary && (clean.includes("/") || clean.includes("\\") || clean.includes(".."))) {
     throw new Error(
       `Blocked unregistered agent directory path "${clean}" over remote MCP transport.`,
@@ -385,10 +237,29 @@ function tryRemoteExec(cmd: string, args: string[], timeoutMs = 25_000): boolean
   }
 }
 
-/**
- * Pauses or resumes an agent locally (`AGENT_PAUSED="true"|"false"`) AND in the cloud
- * (disabling systemd timers on SSH VPS, or stopping an unshared GCE VM so compute drops to $0/mo!).
- */
+function verifyGcpRunner(vm: string, project: string, zone: string) {
+  try {
+    const account = execFileSync("gcloud", ["compute", "instances", "describe", vm,
+      "--project=" + project, "--zone=" + zone, "--format=value(serviceAccounts[0].email)"],
+    { encoding: "utf8", stdio: "pipe", timeout: 25_000 }).trim();
+    return account === vm + "@" + project + ".iam.gserviceaccount.com";
+  } catch {
+    return false;
+  }
+}
+
+function timerCommand(slug: string, map: Record<string, string>, paused: boolean) {
+  const units = [];
+  if (!["disabled", "none", "manual", "always-on", "off"].includes(map.AGENT_SCHEDULE_ONCALENDAR ?? "")) {
+    units.push(slug + "-run.timer");
+  }
+  if (map.AGENT_ENABLE_TRIGGER_WATCHER !== "false") units.push(slug + "-trigger-watcher.service");
+  if (map.AGENT_ENABLE_QUEUE_POLLER === "true") units.push(slug + "-poll.timer");
+  if (!units.length) throw new Error("No remote timers configured. Check the host before relying on this change.");
+  const checks = units.map(unit => `test "$(sudo systemctl show -p ActiveState --value ${unit})" = ${paused ? "inactive" : "active"}`);
+  return [`sudo systemctl ${paused ? "disable" : "enable"} --now ${units.join(" ")}`, ...checks].join(" && ");
+}
+
 export function setAgentPausedState(
   slugOrPath: string | undefined,
   paused: boolean,
@@ -408,9 +279,11 @@ export function setAgentPausedState(
   const cfgPath = path.join(repoDir, "agent.config.env");
   if (!fs.existsSync(cfgPath)) {
     const exPath = path.join(repoDir, "agent.config.env.example");
-    if (fs.existsSync(exPath)) fs.copyFileSync(exPath, cfgPath);
+    if (!fs.existsSync(exPath)) throw new Error("Choose an agent folder from liftoff agents list.");
+    fs.copyFileSync(exPath, cfgPath);
   }
 
+  loadRegistry(options?.homeDir);
   upsertEnvKeyInFile(cfgPath, "AGENT_PAUSED", paused ? "true" : "false");
   const entry = registerAgentDirectory(repoDir, options?.homeDir);
 
@@ -419,46 +292,39 @@ export function setAgentPausedState(
   let cloudActionTaken = "Updated local AGENT_PAUSED flag";
 
   if (options?.applyCloud !== false) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(slug)) throw new Error("Review the agent slug before managing a remote timer.");
     const sshHost = (map.DEPLOY_SSH_HOST || "").trim();
     const gcpProject = (map.GCP_PROJECT_ID || "").trim();
     const hasRealGcp = Boolean(gcpProject && gcpProject !== "your-gcp-project-id");
 
     if (sshHost) {
-      const systemctlCmd = paused
-        ? `sudo systemctl disable --now ${slug}-run.timer ${slug}-trigger-watcher.service 2>/dev/null || true`
-        : `sudo systemctl enable --now ${slug}-run.timer ${slug}-trigger-watcher.service 2>/dev/null || true`;
+      if (sshHost.startsWith("-")) throw new Error("Review the SSH host before managing timers.");
+      const systemctlCmd = timerCommand(slug, map, paused);
       const ok = tryRemoteExec("ssh", ["-o", "BatchMode=yes", sshHost, systemctlCmd]);
       cloudActionTaken = ok
         ? `${paused ? "Paused" : "Resumed"} systemd timer on ${sshHost}`
-        : `Updated local config (SSH host ${sshHost} not reachable right now)`;
+        : `Saved locally. Could not verify remote timers on ${sshHost}. Check the host.`;
     } else if (hasRealGcp) {
       const region = (map.GCP_REGION || "us-east1").trim();
       const zone = (map.GCP_ZONE || `${region}-b`).trim();
       const vmName = (map.GCE_INSTANCE_NAME || `${slug}-runner`).trim();
 
-      // Check if any OTHER active (unpaused) agent in the fleet shares this GCP VM
-      const allFleet = listFleetAgents({
-        cwd: options?.cwd,
-        homeDir: options?.homeDir,
-        includeCwd: true,
-      }).agents;
-      const otherActiveOnSameVm = allFleet.some(
-        (other) =>
-          other.slug !== slug &&
-          !other.paused &&
-          other.hostSummary.includes(`(${vmName},`),
-      );
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(vmName)) throw new Error("Check the VM name before managing timers.");
+      const canStop = offboardInventory({ cwd: repoDir, homeDir: options?.homeDir })
+        .some(a => identity(a.dir) === identity(repoDir) && a.provider === "gcp" && a.scopes.includes("vm"));
 
-      if (paused) {
-        if (options?.stopGcpVm !== false && !otherActiveOnSameVm) {
+      if (!verifyGcpRunner(vmName, gcpProject, zone)) {
+        cloudActionTaken = `Saved locally. Could not verify the runner account on ${vmName}. Check Google Cloud.`;
+      } else if (paused) {
+        if (options?.stopGcpVm !== false && canStop) {
           const stopped = tryRemoteExec(
             "gcloud",
             ["compute", "instances", "stop", vmName, `--project=${gcpProject}`, `--zone=${zone}`, "--quiet"],
             60_000,
           );
           cloudActionTaken = stopped
-            ? `Stopped GCE VM ${vmName} ($0.00/mo compute while paused; SQLite & secrets preserved)`
-            : `Updated local config (GCP VM ${vmName} not provisioned or unreachable)`;
+            ? `Stopped GCE VM ${vmName}. Storage charges may continue.`
+            : `Saved locally. Could not verify the stop on ${vmName}. Check Google Cloud.`;
         } else {
           const timerPaused = tryRemoteExec("gcloud", [
             "compute",
@@ -466,14 +332,14 @@ export function setAgentPausedState(
             vmName,
             `--project=${gcpProject}`,
             `--zone=${zone}`,
-            `--command=sudo systemctl disable --now ${slug}-run.timer ${slug}-trigger-watcher.service || true`,
+            "--command=" + timerCommand(slug, map, true),
           ]);
           cloudActionTaken = timerPaused
-            ? `Paused ${slug}-run.timer on shared VM ${vmName} (kept VM running for co-hosted agents)`
-            : `Updated local config for ${slug}`;
+            ? `Paused timers for ${slug} on ${vmName}. Kept the VM running.`
+            : `Saved locally. Verify timers for ${slug} on ${vmName}.`;
         }
       } else {
-        tryRemoteExec(
+        if (canStop) tryRemoteExec(
           "gcloud",
           ["compute", "instances", "start", vmName, `--project=${gcpProject}`, `--zone=${zone}`, "--quiet"],
           60_000,
@@ -484,11 +350,11 @@ export function setAgentPausedState(
           vmName,
           `--project=${gcpProject}`,
           `--zone=${zone}`,
-          `--command=sudo systemctl enable --now ${slug}-run.timer ${slug}-trigger-watcher.service || true`,
+          "--command=" + timerCommand(slug, map, false),
         ]);
         cloudActionTaken = resumed
-          ? `Started ${vmName} and resumed ${slug}-run.timer on GCP`
-          : `Marked ${slug} active locally`;
+          ? `Verified active timers for ${slug} on ${vmName}.`
+          : `Saved locally. Verify timers for ${slug} on ${vmName}.`;
       }
     }
   }

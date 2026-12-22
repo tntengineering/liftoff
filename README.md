@@ -65,7 +65,7 @@ Choose a task and save a source to see the first result. For live sources, choos
 - [**Shared AI tools**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/) connect a hosted workspace to compatible assistants using the authenticated `/mcp` endpoint or `/openapi.json`. Review hosting costs before enabling remote access.
 - [**Two-Plane Hybrid Team Brain & Guided Git Migration (`liftoff brain migrate`)**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Scan any Markdown company-brain repository (`liftoff brain migrate ./my-brain [--apply]`) to keep slow-changing playbooks, policies, and skills in GitHub (`canon_chunks` FTS5) while moving high-churn `clients/`, `projects/`, and verdicts into shared SQLite/Postgres (`[CANON | LIVE | INFERENCE]` `atomic_facts` with per-client email ACLs) plus optional 2-model consensus verification before high-stakes writes.
 - [**Zero-GitHub Onboarding & Starter Recipes**](#zero-github-quickstart): Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** directly in chat, pick from 11 ready-made **Starter Recipes** (marketing, revenue, support, engineering, and no-API web portals) with a safe read-only **Practice Preview Card** (`liftoff recipes` / `liftoff preview`), push org-wide across your Claude Team, or open the optional local Setup Studio (`npm run setup`) with no coding or `git` required.
-- [**Shareable `.liftoff.json` Blueprints & Rollback Safeguards**](#shareable-blueprints): Import or export secret-scrubbed, SHA-256-verified multi-agent desks (`liftoff blueprint`), migrate cloud hosts with AES-256-GCM state encryption (`liftoff migrate-host`), renew logins via single-use 15m HMAC links (`liftoff auth-link`), undo actions in one Slack reply (`Undo act-204`), backtest rules across 7 days of SQLite history (`liftoff replay`), gate 15s event wakeups at `$0` prompt cost (`liftoff wakeup` & `liftoff quiet-hours`), and audit weekly ROI (`liftoff roi --days 7`).
+- [**Shareable `.liftoff.json` Blueprints & Rollback Safeguards**](#shareable-blueprints): Import or export secret-scrubbed, SHA-256-verified multi-agent desks (`liftoff blueprint`), prepare encrypted snapshots for a host move (`liftoff migrate-host`), renew logins via single-use 15m HMAC links (`liftoff auth-link`), undo actions in one Slack reply (`Undo act-204`), backtest rules across 7 days of SQLite history (`liftoff replay`), gate 15s event wakeups at `$0` prompt cost (`liftoff wakeup` & `liftoff quiet-hours`), and audit weekly ROI (`liftoff roi --days 7`).
 - [**Computer-Use Browser Agents (`Xvfb + Chromium`)**](#computer-use-agents): Inspect legacy ad networks, call-tracking portals, and vendor billing dashboards that have no API inside an isolated read-only headless browser (`claude`, `gemini`, or `$0` local `qwen2.5-vl:3b`), while intercepting any spend or form click into `/actions` **Reply-to-Approve**.
 - [**True Team Multiplayer & Two-Way Chat Replies**](#multiplayer): Invite **Editors** and read-only **Viewers** in the browser (`/team`), or reply `"Approve"`, `"Assign <id> to @name"`, or `"Learn: <rule>"` directly inside Slack, Microsoft Teams, or Email (`POST /api/webhooks/reply`) without opening a browser.
 - [**Local AI SQLite Bridge (`liftoff mcp`)**](#local-mcp-brain): Local Claude Desktop, Claude Code, Codex, and Gemini sessions query your cloud agent's pre-analyzed SQLite database and team notes in milliseconds instead of re-polling external APIs.
@@ -259,7 +259,7 @@ Blueprints include connector presets and an integrity check (`integritySha256`).
 
 ### 2. Six Built-In Safeguards: Pause, Replay, Undo & Reconnect
 
-| Safeguard & Control | Chat prompt (Claude, Codex, or Gemini) | Terminal CLI (`npx`, `uvx`, Go, or Rust) |
+| Safeguard & Control | Chat prompt (Claude, Codex, or Gemini) | Node CLI |
 |---|---|---|
 | **Shareable blueprints** | *"Export my current desk to my-desk.liftoff.json."* | `liftoff blueprint list` / `liftoff blueprint export --out my-desk.liftoff.json` |
 | **Host migration** | *"Review the cost and requirements of moving this agent to Google Cloud."* | `liftoff deploy -c gcp --dry-run` estimates hosting. Review the migration plan separately before moving data. |
@@ -576,6 +576,17 @@ flowchart LR
 <a id="developer-cli"></a>
 ## Developer CLI Quickstart (Node, Python, Go, or Rust)
 
+Run `liftoff capabilities --json` to check which features your CLI provides. Run `liftoff status` from an agent folder with Node to see saved results, active timers and the next step.
+
+| Capability | Node | Python | Go | Rust |
+|---|---|---|---|---|
+| Bootstrap and interactive offboarding | Native | Native | Native | Native |
+| Full AI pipeline and scheduler | Native | Requires Node | Requires Node | Requires Node |
+| Cloud provisioning | Native | Preview only | Preview only | Preview only |
+| Setup Studio and scoped coding | Native | Requires Node | Requires Node | Requires Node |
+
+Python and Go can ask Ollama to read a rubric. These responses stay separate from AI pipeline history. For full execution use the Node package, for example `npx @tntgrowth/liftoff setup`.
+
 For contributions from a repository checkout, `npm ci` installs the development tools. Run `npm run lint` for Biome and the existing Oxlint checks. Biome uses the full stable rule set. Use `const` by default and `let` for reassignment. The lint step also checks embedded browser scripts for legacy declarations.
 
 In tests, validate JSON responses with Zod, for example `schema.parse(await response.json())`. Biome rejects direct type assertions on those responses. Zod is a development dependency.
@@ -596,6 +607,8 @@ go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff boots
 cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"
 ```
 
+The following commands describe the Node CLI.
+
 | Command | Description |
 |---|---|
 | `liftoff deploy -c <cloud>` | Unified multi-cloud provisioner (`gcp`, `cloudflare`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `ssh`, `docker`) with `$0` Free-Tier Failsafe and `--model <tag>` VM auto-install. |
@@ -603,7 +616,7 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | `liftoff connect <source>` | Configures any REST/GraphQL API (`http-json`), web page watcher (`web-diff`), local/Google Drive watched folder (`watched-folder` / `gdrive-folder`), no-API browser portal (`computer-use`), signed webhook (`inbound-webhook`), SQL DB (`sql-postgres`), local MCP sync (`sync-local`), or MCP preset (`--mcp`). |
 | `liftoff computer-use <cmd>` | Checks/installs the `Xvfb` + Chromium sandbox and runs read-only portal agents (`check`, `install`, `configure`, `run --url <https://...> --vision claude\|gemini\|qwen2.5-vl:3b`) with `/actions` approval gates. |
 | `liftoff blueprint <cmd>` | Lists, imports, or exports secret-scrubbed, SHA-256-verified `.liftoff.json` multi-agent desk blueprints (`list`, `import <id\|url\|file>`, `export --out <file>`). |
-| `liftoff migrate-host -c <cloud>` | Zero-downtime cloud host migration (`AES-256-GCM` encrypted `agent.db` + `RUBRIC.md` + `learned_rules`, `$0/mo` billing failsafe, old timer pause). |
+| `liftoff migrate-host -c <cloud> --dry-run` | Preview a move. Node can also [save, verify and restore a paused copy](docs/VERIFIED_LIFECYCLE.md#moving-an-agent). Both hosts keep their schedules. |
 | `liftoff auth-link <provider>` | Issues a single-use 15-minute `HMAC-SHA256` browser renewal link for Slack, Teams, or Email that writes straight into `/run` RAM `tmpfs`. |
 | `liftoff replay --rule "..."` | Backtests candidate Playbook rules across `--days 7` of historical SQLite items and flags polarity/owner conflicts before live promotion. |
 | `liftoff eval <list\|capture\|add\|run>` | Auto-captures real operator `Dismiss`, `Undo`, and `item_override` corrections into SQLite `eval_cases` and regression-tests `RUBRIC.md` edits or model switches (`--cli`, `--model`, `--min-pass-rate 0.85`). |
@@ -651,7 +664,7 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md) | API-key stripping, multi-account bounce-back chains, usage alerts, and mid-task continuation. |
 | [`docs/FLEET_AND_COST.md`](docs/FLEET_AND_COST.md) | Co-hosting at $0 extra, VM capacity checks, cross-cloud peer mesh, and `/cost` calculation. |
 | [`docs/CONNECTORS_AND_ARTIFACTS.md`](docs/CONNECTORS_AND_ARTIFACTS.md) | Connectors, signed webhooks, read-only SQL, local MCP sync, and Artifact replication. |
-| [`website/src/content/docs/blueprints-and-day2-ops.md`](website/src/content/docs/blueprints-and-day2-ops.md) | Shareable `.liftoff.json` blueprints, zero-downtime cloud migration, 15m HMAC re-auth links, 1-reply Undo, 7-day Playbook replay, 15s wakeups, and weekly ROI ledger. |
+| [`website/src/content/docs/blueprints-and-day2-ops.md`](website/src/content/docs/blueprints-and-day2-ops.md) | Shareable `.liftoff.json` blueprints, host migration and recovery, 15m HMAC re-auth links, 1-reply Undo, 7-day Playbook replay, 15s wakeups, and weekly ROI ledger. |
 | [`website/src/content/docs/computer-use.md`](website/src/content/docs/computer-use.md) | Headless `Xvfb` + Chromium computer-use agents for portals with no API and `/actions` approval gates. |
 | [`docs/MULTI_AGENT_TEAMS.md`](docs/MULTI_AGENT_TEAMS.md) | Configuring `Orchestrator -> Implementers -> QA Reviewer` teams across mixed models. |
 | [`docs/MIGRATING.md`](docs/MIGRATING.md) | Migrating existing local skill folders and data-pipeline scripts. |

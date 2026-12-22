@@ -126,7 +126,8 @@ export interface MigrateAgentCloudHostResult {
   ok: boolean;
   fromCloud: string;
   toCloud: string;
-  encryptedBundlePath: string;
+  stage: "planned" | "prepared";
+  encryptedBundlePath?: string;
   dbBytes: number;
   learnedRulesMigrated: number;
   estimatedMonthlyUsd: number;
@@ -1054,15 +1055,66 @@ export function decryptMigrationBundle(
   const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
   decipher.setAuthTag(authTag);
   const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-  return JSON.parse(plaintext.toString("utf8")) as DecryptedMigrationBundle;
+  const data: unknown = JSON.parse(plaintext.toString("utf8"));
+  if (!isBundle(data)) throw new Error("Invalid migration data. Keep the original host running.");
+  return data;
 }
 
-/**
- * Zero-downtime cloud host migration helper (`liftoff migrate --to <cloud>`):
- * 1. Enforces free-tier billing failsafe (`BillingFailsafeBlockedError` on paid hosts unless `allowPaid: true`).
- * 2. Encrypts `agent.db` (if present) + `RUBRIC.md` + `learned_rules` with AES-256-GCM (`scrypt` + 12B IV + 16B tag).
- * 3. Updates `DEPLOY_TARGET` and records pausing the previous host timer so two VMs never double-fire.
- */
+function isRule(value: unknown): value is LearnedRuleRecord {
+  if (!value || typeof value !== "object") return false;
+  return "id" in value && typeof value.id === "string" &&
+    "createdAt" in value && typeof value.createdAt === "string" &&
+    "updatedAt" in value && typeof value.updatedAt === "string" &&
+    "status" in value && ["proposed", "active", "dismissed"].some(v => v === value.status) &&
+    "source" in value && ["human-override", "agent-reflection", "operator"].some(v => v === value.source) &&
+    "ruleText" in value && typeof value.ruleText === "string" &&
+    "rationale" in value && typeof value.rationale === "string" &&
+    (!("approvedBy" in value) || typeof value.approvedBy === "string");
+}
+
+function isBundle(value: unknown): value is DecryptedMigrationBundle {
+  return !!value && typeof value === "object" && "format" in value && value.format === "liftoff.migration.bundle.v1" &&
+    "exportedAt" in value && typeof value.exportedAt === "string" &&
+    "fromCloud" in value && typeof value.fromCloud === "string" &&
+    "toCloud" in value && typeof value.toCloud === "string" &&
+    "rubricMarkdown" in value && typeof value.rubricMarkdown === "string" &&
+    "learnedRules" in value && Array.isArray(value.learnedRules) && value.learnedRules.every(isRule) &&
+    "dbBytes" in value && typeof value.dbBytes === "number" && "sqliteBase64" in value &&
+    (value.sqliteBase64 === null ? value.dbBytes === 0 :
+      typeof value.sqliteBase64 === "string" && Buffer.from(value.sqliteBase64, "base64").length === value.dbBytes);
+}
+
+export function inspectMigration(file: string, passphrase: string, restoreDir?: string) {
+  if (!passphrase.trim()) throw new Error("Set LIFTOFF_MIGRATION_PASSPHRASE to unlock this snapshot.");
+  const bundle = decryptMigrationBundle(file, passphrase.trim());
+  const result = { fromCloud: bundle.fromCloud, toCloud: bundle.toCloud, exportedAt: bundle.exportedAt, dbBytes: bundle.dbBytes };
+  if (!restoreDir) return { ...result, stage: "verified", message: "Snapshot verified. Both hosts are unchanged." };
+  const dest = path.resolve(restoreDir);
+  fs.mkdirSync(dest, { mode: 0o700 });
+  try {
+    fs.mkdirSync(path.join(dest, "agent"), { mode: 0o700 });
+    fs.writeFileSync(path.join(dest, "agent/RUBRIC.md"), bundle.rubricMarkdown, { mode: 0o600, flag: "wx" });
+    if (bundle.sqliteBase64 !== null) {
+      const dbPath = path.join(dest, ".agent-data/agent.db");
+      fs.mkdirSync(path.dirname(dbPath), { mode: 0o700 });
+      fs.writeFileSync(dbPath, Buffer.from(bundle.sqliteBase64, "base64"), { mode: 0o600, flag: "wx" });
+      const db = new AgentDatabase(dbPath, { readOnly: true });
+      try {
+        db.listRuns(1);
+        if (db.scanForSecrets().length) throw new Error("Review sensitive data before restoring this snapshot.");
+      } finally {
+        db.close();
+      }
+    }
+    fs.writeFileSync(path.join(dest, "agent.config.env"), 'AGENT_PAUSED="true"\nSTORAGE_BACKEND="none"\n', { mode: 0o600, flag: "wx" });
+    return { ...result, stage: "restored", directory: dest,
+      message: "Restored a paused copy. Configure the new host and verify a trial before switching. The original host is unchanged." };
+  } catch (error) {
+    fs.rmSync(dest, { recursive: true, force: true });
+    throw error;
+  }
+}
+
 export function migrateAgentCloudHost(
   opts: MigrateAgentCloudHostOptions,
 ): MigrateAgentCloudHostResult {
@@ -1109,7 +1161,17 @@ export function migrateAgentCloudHost(
     throw new BillingFailsafeBlockedError(failsafe);
   }
 
-  const dataDir = path.resolve(cfgMap.AGENT_DATA_DIR?.trim() || path.join(repoDir, ".agent-data"));
+  const estimatedMonthlyUsd = failsafe.estimatedMonthlyUsd;
+  if (opts.dryRun !== false) {
+    return {
+      ok: true, stage: "planned", fromCloud, toCloud, estimatedMonthlyUsd, dbBytes: 0, learnedRulesMigrated: 0,
+      steps: ["Preview only. No files, schedules or cloud resources changed.",
+        "To save a snapshot, set LIFTOFF_MIGRATION_PASSPHRASE and repeat with --prepare instead of --dry-run."],
+    };
+  }
+  const passphrase = opts.encryptionPassphrase?.trim() || process.env.LIFTOFF_MIGRATION_PASSPHRASE?.trim();
+  if (!passphrase) throw new Error("Set LIFTOFF_MIGRATION_PASSPHRASE and keep it for recovery before preparing a snapshot.");
+  const dataDir = path.resolve(repoDir, cfgMap.AGENT_DATA_DIR?.trim() || ".agent-data");
   fs.mkdirSync(dataDir, { recursive: true });
 
   const dbPath = path.join(dataDir, "agent.db");
@@ -1160,10 +1222,6 @@ export function migrateAgentCloudHost(
     sqliteBase64: sqliteBuffer ? sqliteBuffer.toString("base64") : null,
   };
 
-  const passphrase =
-    opts.encryptionPassphrase?.trim() ||
-    process.env.LIFTOFF_MIGRATION_PASSPHRASE?.trim() ||
-    crypto.randomBytes(32).toString("hex");
   const salt = crypto.randomBytes(16);
   const iv = crypto.randomBytes(12);
   const key = crypto.scryptSync(passphrase, salt, 32);
@@ -1173,78 +1231,14 @@ export function migrateAgentCloudHost(
   const authTag = cipher.getAuthTag();
 
   const envelope = Buffer.concat([MIGRATION_MAGIC, salt, iv, authTag, ciphertext]);
-  const encryptedBundlePath = path.join(dataDir, `migration-${toCloud}.enc`);
-  fs.writeFileSync(encryptedBundlePath, envelope, { mode: 0o600 });
-  try {
-    fs.chmodSync(encryptedBundlePath, 0o600);
-  } catch {
-    // Windows filesystems ignore POSIX mode bits
-  }
-
-  const isDryRun = opts.dryRun ?? true;
-  const migratedAt = new Date().toISOString();
-
-  upsertAgentConfigEntries(repoDir, {
-    ...targetFreeDefaults,
-    DEPLOY_TARGET: toCloud,
-    PREVIOUS_DEPLOY_TARGET: fromCloud,
-    OLD_HOST_TIMER_PAUSED: "true",
-  });
-
-  if (fs.existsSync(dbPath)) {
-    try {
-      const db = new AgentDatabase(dbPath);
-      try {
-        db.setState("cloud_host_migration_v1", {
-          migratedAt,
-          fromCloud,
-          toCloud,
-          dryRun: isDryRun,
-          oldHostTimerPaused: true,
-          encryptedBundlePath,
-          dbBytes,
-          learnedRulesMigrated: learnedRules.length,
-          estimatedMonthlyUsd: failsafe.estimatedMonthlyUsd,
-        });
-        db.appendSecurityAuditEvent({
-          eventType: "cloud_host_migrated",
-          actor: process.env.USER ?? "liftoff-cli",
-          summary: `Prepared zero-downtime migration from ${fromCloud} to ${toCloud} (old timer paused, AES-256-GCM bundle sealed)`,
-          metadata: {
-            fromCloud,
-            toCloud,
-            dryRun: isDryRun,
-            dbBytes,
-            learnedRulesMigrated: learnedRules.length,
-            estimatedMonthlyUsd: failsafe.estimatedMonthlyUsd,
-          },
-        });
-      } finally {
-        db.close();
-      }
-    } catch {
-      // Non-fatal if SQLite database is read-only
-    }
-  }
-
-  const slug = slugifyAgentName(cfgMap.AGENT_SLUG || "my-agent");
-  const steps: string[] = [
-    `Verified free-tier billing failsafe for target "${toCloud}" ($${failsafe.estimatedMonthlyUsd.toFixed(2)}/mo; ${failsafe.tierSummary}).`,
-    `Paused old "${fromCloud}" schedule timer (${slug}.timer) before activating "${toCloud}" so two VMs never double-fire.`,
-    `Encrypted SQLite snapshot (${dbBytes} bytes), RUBRIC.md, and ${learnedRules.length} learned rule(s) using AES-256-GCM into ${encryptedBundlePath} (mode 0600).`,
-    isDryRun
-      ? `Updated DEPLOY_TARGET="${toCloud}" in agent.config.env (dry-run cutover ready; run 'liftoff deploy -c ${toCloud}' when live credentials are connected).`
-      : `Updated DEPLOY_TARGET="${toCloud}" in agent.config.env and recorded atomic cutover from "${fromCloud}".`,
-  ];
-
+  const encryptedBundlePath = path.join(dataDir, `migration-${toCloud}-${crypto.randomUUID()}.enc`);
+  fs.writeFileSync(encryptedBundlePath, envelope, { mode: 0o600, flag: "wx" });
+  inspectMigration(encryptedBundlePath, passphrase);
   return {
-    ok: true,
-    fromCloud,
-    toCloud,
-    encryptedBundlePath,
-    dbBytes,
-    learnedRulesMigrated: learnedRules.length,
-    estimatedMonthlyUsd: failsafe.estimatedMonthlyUsd,
-    steps,
+    ok: true, stage: "prepared", fromCloud, toCloud, estimatedMonthlyUsd,
+    encryptedBundlePath, dbBytes, learnedRulesMigrated: learnedRules.length,
+    steps: [`Saved and verified the snapshot in ${encryptedBundlePath}.`,
+      "The original host and schedule are unchanged. Restore into a new folder with --restore FILE --dir NEW_FOLDER.",
+      "Verify the new host before switching. Stop the old timer and confirm it stopped before enabling the new timer."],
   };
 }

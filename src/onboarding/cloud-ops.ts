@@ -506,6 +506,7 @@ export function saveWizardSettings(repoDir: string, input: WizardSettingsInput):
  * Day-2 Zero-Console Cloud Operations (share dashboard access, trigger cloud run, tail logs, store secret).
  */
 export function loadDeploymentTarget(repoDir: string): {
+  vmName: string;
   slug: string;
   projectId: string;
   region: string;
@@ -526,7 +527,11 @@ export function loadDeploymentTarget(repoDir: string): {
   const zone = (map.GCP_ZONE ?? `${region}-b`).trim() || `${region}-b`;
   const slug = (map.AGENT_SLUG ?? "my-agent").trim() || "my-agent";
   const uiEnabled = (map.UI_ENABLED ?? "true").toLowerCase() !== "false";
-  return { slug, projectId, region, zone, uiEnabled, configMap: map };
+  const vmName = map.GCE_INSTANCE_NAME?.trim() || slug + "-runner";
+  if (![slug, vmName].every(value => /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(value))) {
+    throw new Error("Check AGENT_SLUG and GCE_INSTANCE_NAME before managing this VM.");
+  }
+  return { slug, vmName, projectId, region, zone, uiEnabled, configMap: map };
 }
 
 export function shareCloudUiAccess(repoDir: string, email: string, revoke = false): string {
@@ -642,8 +647,15 @@ export function storeCloudRuntimeSecret(
   return `Encrypted ${cleanEnv} into LiftOff Vault. The sync command for ${syncPlan.cloud} completed for ${syncPlan.syncedCount} secret(s). Provider access remains unverified.`;
 }
 
+export function assertDedicatedGcpTarget(map: Record<string, string>) {
+  const vm = map.GCE_INSTANCE_NAME?.trim();
+  if (vm && vm !== (map.AGENT_SLUG || "my-agent") + "-runner") {
+    throw new Error("This agent uses " + vm + ". Automatic provisioning would create a different VM. Keep the shared server and verify its per-agent installation.");
+  }
+}
+
 export function getCloudDeploymentSummary(repoDir: string): Record<string, unknown> {
-  const { slug, projectId, region, zone, uiEnabled } = loadDeploymentTarget(repoDir);
+  const { slug, vmName, projectId, region, zone, uiEnabled } = loadDeploymentTarget(repoDir);
   let uiUrl: string | null = null;
   if (uiEnabled) {
     const urlRes = tryExec("gcloud", [
@@ -664,7 +676,7 @@ export function getCloudDeploymentSummary(repoDir: string): Record<string, unkno
     "compute",
     "instances",
     "describe",
-    `${slug}-runner`,
+    vmName,
     `--project=${projectId}`,
     `--zone=${zone}`,
     "--format=value(status)",
@@ -675,8 +687,8 @@ export function getCloudDeploymentSummary(repoDir: string): Record<string, unkno
     projectId,
     region,
     zone,
-    vmName: `${slug}-runner`,
-    vmStatus: vmRes.ok ? vmRes.stdout : "NOT_PROVISIONED",
+    vmName,
+    vmStatus: vmRes.ok ? vmRes.stdout : "UNKNOWN",
     uiService: uiEnabled ? `${slug}-ui` : null,
     uiUrl,
   };
@@ -688,6 +700,7 @@ export function getCloudDeploymentSummary(repoDir: string): Record<string, unkno
  */
 export function deployDirectToGcp(repoDir: string): string {
   const { slug, projectId, region, zone, uiEnabled, configMap } = loadDeploymentTarget(repoDir);
+  assertDedicatedGcpTarget(configMap);
   const configPath = path.join(repoDir, "agent.config.env");
 
   // Re-resolve plain-English AGENT_SCHEDULE if present so schedule changes take effect
