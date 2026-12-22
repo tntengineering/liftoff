@@ -116,11 +116,40 @@ function reviewPath(config: AgentConfig, id: string) {
 export function handleCodeTask(config: AgentConfig, args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     check: { type: "string", multiple: true }, "require-check": { type: "string", multiple: true }, ci: { type: "boolean" },
-    project: { type: "string" }, file: { type: "string", multiple: true }, task: { type: "string" },
+    patch: { type: "string" }, project: { type: "string" }, file: { type: "string", multiple: true }, task: { type: "string" },
     output: { type: "string" }, repo: { type: "string" }, "allow-edits": { type: "boolean" }, "allow-push": { type: "boolean" },
   } });
   const [action, id] = positionals;
   if (values.ci && action !== "review") throw new Error("Use --ci with liftoff code-task review.");
+  if (values.patch && action !== "check") throw new Error("Use --patch with liftoff code-task check.");
+  if (action === "check") {
+    const task = loadCodeTask(config);
+    if (!task) throw new Error("Set the project and approved files with liftoff code-task set first.");
+    if (positionals.length > 2 || Boolean(id) === Boolean(values.patch)) throw new Error("Choose a saved run ID or --patch FILE.");
+    const file = id ? path.join(reviewPath(config, id), "change.patch") : path.resolve(values.patch ?? "");
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || !stat.size || stat.size > limit * 2) throw new Error("Choose a regular patch of up to 1 MiB.");
+    const base = projectHead(task);
+    if (id) {
+      const review = fs.readFileSync(path.join(path.dirname(file), "review.txt"), "utf8");
+      if (!review.startsWith([id, task.project, base, ""].join("\n"))) {
+        throw new Error("The saved project or base commit differs. Review the original patch before checking it against another revision.");
+      }
+    }
+    const original = sources(task, base);
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-recheck-"));
+    try {
+      for (const row of original) save(path.join(work, row.file), row.text);
+      const patch = fs.readFileSync(file, "utf8");
+      run(work, "git", ["apply", "--no-index", "--whitespace=nowarn", "-"], patch);
+      const result = measureEdits(work, original, task.checks);
+      if (!result.patch) throw new Error("No approved text changes were found.");
+      if (!result.passed) throw new Error(["Patch held. Your project is unchanged.", ...result.checks].join("\n"));
+      return JSON.stringify({ base, files: result.files, checks: result.checks, applied: false }, null, 2);
+    } finally {
+      fs.rmSync(work, { force: true, recursive: true });
+    }
+  }
   if (action === "set") {
     if (!values.project) throw new Error("Choose a project with --project PATH.");
     const input = {
@@ -151,7 +180,7 @@ export function handleCodeTask(config: AgentConfig, args: string[]) {
     return ["review.txt", "output.txt", "change.patch"].map(name => path.join(dir, name))
       .filter(file => fs.existsSync(file)).map(file => fs.readFileSync(file, "utf8")).join("\n") || "No coding report for this run.";
   }
-  return "liftoff code-task set --project PATH --task TEXT --file PATH [--file PATH] [--allow-edits] [--output local|branch|draft] [--check json|python|shell] [--repo OWNER/NAME --allow-push --require-check NAME]\nliftoff code-task review [run-id] [--ci]\nliftoff code-task clear";
+  return "liftoff code-task set --project PATH --task TEXT --file PATH [--file PATH] [--allow-edits] [--output local|branch|draft] [--check json|python|shell] [--repo OWNER/NAME --allow-push --require-check NAME]\nliftoff code-task review [run-id] [--ci]\nliftoff code-task check RUN_ID | --patch FILE\nliftoff code-task clear";
 }
 
 function checkTree(dir: string, files: string[], prefix = "") {
@@ -299,7 +328,7 @@ export async function runCodeTask(config: AgentConfig, task: Task, id: string, r
       (result.passed ? "Patch ready for review." : "Checks failed. Review the patch before continuing.");
     const note = scrubSecrets(response.summaryText.trim()).slice(0, 4000) || "No explanation returned. Review the task and retry.";
     const recovery = result.patch
-      ? ["Patch saved in " + path.join(dir, "change.patch"), "Check the base commit and run git apply --check with the patch path before applying it manually."]
+      ? ["Patch saved in " + path.join(dir, "change.patch"), "Run liftoff code-task check " + id + " to recheck the saved patch on copies of approved files."]
       : [];
     save(review, [id, task.project, base, task.task, summary, "Changed files", ...result.files, ...result.checks,
       ...recovery, note].join("\n"));

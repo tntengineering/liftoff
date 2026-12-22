@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { parseEnvFileContent } from "../config.ts";
 import path from "node:path";
 import { LocalChecks } from "./local-checks.ts";
 import { STORAGE_KEYS } from "../storage/adapter.ts";
@@ -109,6 +111,47 @@ export function readRunStatus(dir: string, env: Record<string, string>, paused: 
     result.next = undefined;
   }
   return result;
+}
+
+export function observeHostRunner(slug: string | undefined) {
+  if (!slug || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(slug)) {
+    throw new Error("Use liftoff cloud runner-status AGENT_SLUG on the runner.");
+  }
+  const config = "/etc/default/" + slug;
+  if (process.platform !== "linux" || !fs.existsSync(config)) {
+    throw new Error("Run this check on the Linux server where LiftOff installed the agent.");
+  }
+  const installed = fs.statSync(config).mtimeMs;
+  const env = parseEnvFileContent(fs.readFileSync(config, "utf8"));
+  const app = "/opt/" + slug;
+  const data = "/var/lib/" + slug + "/data";
+  if (env.AGENT_SLUG !== slug || env.AGENT_REPO_DIR !== app || env.AGENT_DATA_DIR !== data ||
+      !env.AGENT_SCHEDULE_ONCALENDAR || !env.AGENT_ENABLE_TRIGGER_WATCHER || !env.AGENT_ENABLE_QUEUE_POLLER) {
+    throw new Error("This runner configuration lacks the installation details needed for verification.");
+  }
+  function property(unit: string, name: string) {
+    return execFileSync("systemctl", ["show", "--value", "-p", name, slug + "-" + unit],
+      { encoding: "utf8", stdio: "pipe", timeout: 5000 }).trim();
+  }
+  const recurring = !["disabled", "manual", "none", "always-on", "off"].includes(env.AGENT_SCHEDULE_ONCALENDAR);
+  const units = [
+    { unit: "run.timer", enabled: recurring },
+    { unit: "trigger-watcher.service", enabled: env.AGENT_ENABLE_TRIGGER_WATCHER === "true" },
+    { unit: "poll.timer", enabled: env.AGENT_ENABLE_QUEUE_POLLER === "true" },
+  ].map(({ unit, enabled }) => ({
+    unit, expected: enabled ? "active" : "inactive", observed: property(unit, "ActiveState"),
+  }));
+  const service = property("run.service", "Result");
+  const status = readRunStatus(app, env, false, true);
+  const completed = Date.parse(status.lastSuccess ?? "");
+  const runnerVerified = service === "success" && Number(property("run.service", "ExecMainExitTimestampMonotonic")) > 0 &&
+    units.every(row => row.expected === row.observed) && completed >= installed && completed <= Date.now() &&
+    !["Failed", "Held", "Stale", "Overdue"].includes(status.state) && fs.statSync(config).mtimeMs === installed;
+  return {
+    slug, observedAt: new Date().toISOString(), installedAt: new Date(installed).toISOString(), units, service,
+    lastCompletedRun: status.lastSuccess, runnerVerified,
+    next: runnerVerified ? undefined : "Review the service states and confirm a completed run since installation. Paused agents may have inactive timers.",
+  };
 }
 
 export function nextAction(status: RunStatus) {

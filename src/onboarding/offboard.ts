@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { identity } from "./registry.ts";
 import { removeFleetAgent } from "./fleet.ts";
 import { type Context, hash, offboardInventory, type Scope } from "./inventory.ts";
 
@@ -135,6 +136,23 @@ async function prepare(ctx: Context, key: string, choice: string) {
     scope === "storage" ? "This removes the bucket and its contents, including backups. Stop writes first. The VM and local files stay." :
     "Server data and attached disks may be lost. Backups and local files stay. Other services, disks and addresses may still cost money.";
   return { agent, scope, resources, token, phrase, warning };
+}
+
+export async function verifyCloudResource(repoDir: string) {
+  const dir = identity(repoDir);
+  const ctx = { cwd: dir };
+  const target = offboardInventory(ctx).find(item => identity(item.dir) === dir);
+  if (!target?.scopes.includes("vm")) {
+    throw new Error("Cannot verify a dedicated VM for this folder. Review the host assignment and shared workloads with your provider.");
+  }
+  const { resources } = await prepare(ctx, target.key, "vm");
+  const [server] = resources;
+  if (!server || resources.length !== 1) throw new Error("Could not identify a unique server.");
+  return {
+    provider: target.provider, agent: target.slug, resource: server.label, id: server.id,
+    verifiedAt: new Date().toISOString(), identityVerified: true, runnerVerified: false,
+    next: "On a LiftOff Linux runner, run liftoff cloud runner-status " + target.slug + " to check timers and completed runs.",
+  };
 }
 
 export async function previewOffboard(ctx: Context, key: string, scope: string) {

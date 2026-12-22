@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { handleCodeTask } from "./agent/code-task.ts";
-import { offboardInventory, previewOffboard, confirmOffboard, scopeLabels } from "./onboarding/offboard.ts";
-import { describeRunStatus, nextAction, readRunStatus, recordScheduler } from "./onboarding/run-status.ts";
+import { offboardInventory, verifyCloudResource, previewOffboard, confirmOffboard, scopeLabels } from "./onboarding/offboard.ts";
+import { describeRunStatus, nextAction, observeHostRunner, readRunStatus, recordScheduler } from "./onboarding/run-status.ts";
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -442,7 +442,9 @@ Easy Onboarding & Day-2 Commands:
                           preflight              Check laptop logins & list GCP projects (JSON)
                           deploy                 Push code/rubric/schedule updates directly to GCP (no GitHub needed!)
                           switch-account         Switch subscription account (e.g. personal -> work) or switch AI provider
-                          status                 Check cloud VM & dashboard URL status
+                          status                 Check Google Cloud VM and dashboard status
+                          verify                 Confirm a dedicated VM identity with its provider
+                          runner-status <slug>   Check timers and completed runs on the Linux server
                           run-now                Trigger an immediate cloud run & stream live logs
                           logs                   Show recent cloud runner logs
                           share <email>          Grant a colleague Google Sign-In dashboard access
@@ -850,6 +852,16 @@ async function cmdCloud(
       console.log(out.message);
       return;
     }
+    case "runner-status": {
+      const result = observeHostRunner(args[1]);
+      console.log(JSON.stringify(result, null, 2));
+      if (!result.runnerVerified) process.exitCode = 1;
+      return;
+    }
+    case "verify": {
+      console.log(JSON.stringify(await verifyCloudResource(repoDir), null, 2));
+      return;
+    }
     case "status": {
       const summary = getCloudDeploymentSummary(repoDir);
       console.log(JSON.stringify(summary, null, 2));
@@ -927,7 +939,7 @@ async function cmdCloud(
     }
     default:
       throw new Error(
-        `Unknown cloud subcommand "${sub ?? ""}". Expected: preflight | deploy | switch-account | status | run-now | logs | share | revoke | add-secret`,
+        `Unknown cloud subcommand "${sub ?? ""}". Expected: preflight | deploy | switch-account | status | verify | runner-status | run-now | logs | share | revoke | add-secret`,
       );
   }
 }
@@ -1297,11 +1309,11 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
       console.log(JSON.stringify(res, null, 2));
     } else {
       console.log(
-        `[${res.status === "dry_run" ? "DRY RUN" : "DEPLOYED"}] ${res.failsafe.tierSummary} ($${res.failsafe.estimatedMonthlyUsd.toFixed(2)}/mo)`,
+        `[${res.status === "dry_run" ? "DRY RUN" : "PROVISIONER FINISHED · VERIFY HOST"}] ${res.failsafe.tierSummary} ($${res.failsafe.estimatedMonthlyUsd.toFixed(2)}/mo)`,
       );
-      if (res.openModelInstalled) {
+      if (res.openModelRequested) {
         console.log(
-          `Open-weight VM model: ${res.openModelInstalled} (loopback 127.0.0.1:11434, 0 public ports)`,
+          `Requested VM model · ${res.openModelRequested}`,
         );
       }
       if (res.toolpacksConfigured && res.toolpacksConfigured.length > 0) {
@@ -2643,7 +2655,7 @@ async function runInteractiveCliLauncher(): Promise<void> {
       dryRun: answers.dryRun,
     });
     console.log(
-      `[${deployRes.status === "dry_run" ? "DRY RUN" : "DEPLOYED"}] ${deployRes.failsafe.tierSummary} ($${deployRes.failsafe.estimatedMonthlyUsd.toFixed(2)}/mo)`,
+      `[${deployRes.status === "dry_run" ? "DRY RUN" : "PROVISIONER FINISHED · VERIFY HOST"}] ${deployRes.failsafe.tierSummary} ($${deployRes.failsafe.estimatedMonthlyUsd.toFixed(2)}/mo)`,
     );
     if (deployRes.subscriptionAuth) {
       console.log(deployRes.subscriptionAuth.message);
@@ -3469,24 +3481,22 @@ async function handleRequestConnectorCli(argv: string[]): Promise<void> {
   }
 }
 
-async function main(): Promise<void> {
+async function main(distribution?: { runtime: "node" | "python" | "go" | "rust"; version: string }): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
-    let ver = "0.9.0-beta.7";
-    try {
-      const pkgFile = new URL("../package.json", import.meta.url);
-      const parsedPkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as { version?: string };
-      if (parsedPkg.version) ver = parsedPkg.version;
-    } catch {
-      // Keep default version when running outside package layout
+    const pkg: unknown = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    if (!pkg || typeof pkg !== "object" || !("version" in pkg) || typeof pkg.version !== "string") {
+      throw new Error("Unable to read the LiftOff version. Reinstall the release.");
     }
-    console.log(`liftoff ${ver}`);
+    console.log("liftoff " + pkg.version);
     return;
   }
   if (firstArg === "capabilities") {
-    const capabilities = { bootstrap: "native", offboard: "native", pipeline: "native",
-      deploy: "native", setup: "native", coding: "native" };
-    console.log(JSON.stringify({ runtime: "node", capabilities }, null, 2));
+    const runtime = distribution?.runtime ?? "node";
+    const mode = runtime === "node" ? "native" : "bundled";
+    const capabilities = { bootstrap: mode, offboard: mode, pipeline: mode, deploy: mode, setup: mode, coding: mode };
+    const details = distribution && { version: distribution.version, engine: "node", engineVersion: process.version };
+    console.log(JSON.stringify({ runtime, ...details, capabilities }, null, 2));
     return;
   }
   if (firstArg === "status") {
@@ -6254,7 +6264,8 @@ async function main(): Promise<void> {
         JSON.stringify(
           {
             runId: res.runId,
-            status: res.status,
+            status: values["dry-run"] && res.status === "completed" ? "dry_run" : res.status,
+            dryRun: values["dry-run"] ?? false,
             itemsTotal: res.itemsTotal,
             itemsActionRequired: res.itemsActionRequired,
             cacheHits: res.cacheHits,

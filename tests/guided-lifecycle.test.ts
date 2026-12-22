@@ -197,6 +197,12 @@ it("builds a real scoped Git diff, checks JavaScript, rejects out-of-scope chang
   const task = loadCodeTask(writable);
   assert.ok(task);
   const head = git("rev-parse", "HEAD").trim();
+  const patchFile = path.join(repoDir, "edit.patch");
+  fs.writeFileSync(patchFile, result.patch);
+  assert.match(handleCodeTask(config, ["check", "--patch", patchFile]), /JavaScript syntax index.js passed/);
+  assert.throws(() => handleCodeTask(config, ["check", "morning", "--patch", patchFile]), /Choose a saved run ID/);
+  assert.throws(() => handleCodeTask(config, ["check", "../other"]), /Invalid run ID/);
+  assert.equal(git("status", "--porcelain"), "");
   await assert.rejects(publishCodeReview(config, task, head, result.patch, "blocked"), /approved/);
   await assert.rejects(publishCodeReview({ ...writable, trustMode: "shadow" }, task, head, result.patch, "silent"), /Shadow/);
   assert.match(await publishCodeReview(writable, task, head, result.patch, "morning"), /Local branch/);

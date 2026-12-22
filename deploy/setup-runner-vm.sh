@@ -236,6 +236,15 @@ if command -v ip6tables >/dev/null 2>&1; then
     || ip6tables -A OUTPUT -d fd00:ec2::254/128 -m owner --uid-owner agent -j REJECT || true
 fi
 
+if [[ "${1:-}" == "--ssh-install" && ! -f "${APP_DIR}/dist/cli.js" ]]; then
+  (
+    cd "${APP_DIR}"
+    if [[ -f package-lock.json ]]; then npm ci; else npm install --no-package-lock; fi
+    npm run build
+    rm -rf node_modules
+  )
+fi
+
 # Install root-owned runner wrapper script (never from agent-writable repo checkout)
 for candidate in "${APP_DIR}/deploy/run-agent-vm.sh" "/var/lib/google/startup-scripts/run-agent-vm.sh"; do
   if [[ -f "${candidate}" ]]; then
@@ -288,6 +297,9 @@ GCP_GITHUB_SSH_SECRET=${GCP_GITHUB_SSH_SECRET:-}
 GCP_RUNTIME_SECRETS="${GCP_RUNTIME_SECRETS:-}"
 AZURE_KEYVAULT_NAME=${AZURE_KEYVAULT_NAME:-}
 AZURE_RUNTIME_SECRETS="${AZURE_RUNTIME_SECRETS:-}"
+AGENT_SCHEDULE_ONCALENDAR="${SCHEDULE}"
+AGENT_ENABLE_TRIGGER_WATCHER=${ENABLE_WATCHER}
+AGENT_ENABLE_QUEUE_POLLER=${ENABLE_POLLER}
 AGENT_DATA_DIR=${BASE_DIR}/data
 AGENT_REPO_DIR=${APP_DIR}
 PORT=${PORT:-8080}
@@ -313,11 +325,15 @@ StandardOutput=journal
 StandardError=journal
 EOF
 
+enable_schedule=true
 if [[ "${SCHEDULE}" == "disabled" || "${SCHEDULE}" == "none" || "${SCHEDULE}" == "manual" || "${SCHEDULE}" == "always-on" || "${SCHEDULE}" == "off" ]]; then
-  systemctl disable --now "${AGENT_SLUG}-run.timer" 2>/dev/null || true
+  enable_schedule=false
+  if [[ -f "/etc/systemd/system/${AGENT_SLUG}-run.timer" ]]; then
+    systemctl disable --now "${AGENT_SLUG}-run.timer"
+  fi
   rm -f "/etc/systemd/system/${AGENT_SLUG}-run.timer"
   systemctl daemon-reload
-  echo "[info] Always-on mode: recurring cron timer disabled; VM, model daemon, and trigger watcher remain online 24/7."
+  echo "Recurring runs are disabled."
 else
   cat >"/etc/systemd/system/${AGENT_SLUG}-run.timer" <<EOF
 [Unit]
@@ -331,8 +347,6 @@ RandomizedDelaySec=90
 [Install]
 WantedBy=timers.target
 EOF
-  systemctl daemon-reload
-  systemctl enable --now "${AGENT_SLUG}-run.timer"
 fi
 
 cat >"/etc/systemd/system/${AGENT_SLUG}-trigger-watcher.service" <<EOF
@@ -387,10 +401,28 @@ EOF
 
 systemctl daemon-reload
 
-if [[ "${ENABLE_WATCHER}" == "true" && -f "${APP_DIR}/dist/cli.js" ]]; then
-  systemctl enable --now "${AGENT_SLUG}-trigger-watcher.service"
-fi
+configure_runner_unit() {
+  local unit="$1" requested="$2" expected
+  if [[ "${requested}" == "true" && "${AGENT_PAUSED:-false}" != "true" ]]; then
+    systemctl enable --now "${unit}"
+    expected=active
+  else
+    systemctl disable --now "${unit}"
+    expected=inactive
+  fi
+  if [[ "$(systemctl show -p ActiveState --value "${unit}")" != "${expected}" ]]; then
+    echo "Could not confirm ${unit} is ${expected}. Check the service log." >&2
+    return 1
+  fi
+  printf '%s is %s.\n' "${unit}" "${expected}"
+}
 
-if [[ "${ENABLE_POLLER}" == "true" ]]; then
-  systemctl enable --now "${AGENT_SLUG}-poll.timer"
+if [[ ! -f "${APP_DIR}/dist/cli.js" || ! -x "/usr/local/bin/${AGENT_SLUG}-run" ]]; then
+  echo "The runner installation is incomplete. Check the image or uploaded project before enabling schedules." >&2
+  exit 1
 fi
+if [[ "${enable_schedule}" == "true" ]]; then
+  configure_runner_unit "${AGENT_SLUG}-run.timer" true
+fi
+configure_runner_unit "${AGENT_SLUG}-trigger-watcher.service" "${ENABLE_WATCHER}"
+configure_runner_unit "${AGENT_SLUG}-poll.timer" "${ENABLE_POLLER}"

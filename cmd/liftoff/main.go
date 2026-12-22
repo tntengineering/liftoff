@@ -34,6 +34,8 @@ import (
 	"github.com/tntengineering/liftoff/cmd/liftoff/offboard"
 )
 
+const releaseVersion = "0.9.0-beta.14"
+
 var strippedAPIKeys = []string{
 	"ANTHROPIC_API_KEY",
 	"OPENAI_API_KEY",
@@ -1407,7 +1409,7 @@ func main() {
 		return
 
 	case "-v", "-V", "--version", "version":
-		fmt.Println("liftoff 0.9.0-beta.1")
+		fmt.Println("liftoff", releaseVersion)
 		return
 
 	case "init", "bootstrap", "create":

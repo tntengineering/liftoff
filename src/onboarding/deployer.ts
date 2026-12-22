@@ -610,11 +610,12 @@ export interface UnifiedDeployOptions {
 }
 
 export interface UnifiedDeployResult {
-  status: "deployed" | "dry_run";
+  status: "provisioner_completed" | "dry_run";
+  deploymentVerified: false;
   cloud: CloudDeployTarget;
   command: string;
   cliConfigured?: string;
-  openModelInstalled?: string;
+  openModelRequested?: string;
   toolpacksConfigured?: VmToolpackId[];
   projectConfigured?: string;
   detectedGcpProject?: string;
@@ -905,10 +906,11 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   if (opts.dryRun) {
     return {
       status: "dry_run",
+      deploymentVerified: false,
       cloud,
       command: displayCommand,
       cliConfigured: configuredAgent?.cli,
-      openModelInstalled: openModelId,
+      openModelRequested: openModelId,
       toolpacksConfigured: configuredAgent?.toolpacks,
       ...(requestedProject ? { projectConfigured: requestedProject } : {}),
       scheduleConfigured: configuredAgent?.schedule,
@@ -1010,11 +1012,12 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
   const savedHandoffPaths = persistVmHandoffArtifacts(repoDir, finalHandoff);
 
   return {
-    status: "deployed",
+    status: "provisioner_completed",
+    deploymentVerified: false,
     cloud,
     command: displayCommand,
     cliConfigured: configuredAgent?.cli,
-    openModelInstalled: openModelId,
+    openModelRequested: openModelId,
     toolpacksConfigured: configuredAgent?.toolpacks,
     scheduleConfigured: configuredAgent?.schedule,
     noSources: configuredAgent?.noSources,

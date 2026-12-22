@@ -576,7 +576,11 @@ flowchart LR
 <a id="developer-cli"></a>
 ## Developer CLI Quickstart (Node, Python, Go, or Rust)
 
-Run `liftoff capabilities --json` to check which features your CLI provides. Run `liftoff status` from an agent folder with Node to see saved results, active timers and the next step.
+Run `liftoff capabilities --json` to check which features your installation provides.
+
+**Full archive** · The [distribution workflow](docs/RUNTIME_CERTIFICATION.md) packages four commands for Linux and macOS. Each opens Setup Studio and runs the same scheduler, AI pipeline, cloud operations and coding tasks. The archive includes Node. The Python command also requires Python 3.10 or later. Look for a matching archive on a verified release before choosing this route.
+
+**Individual packages** · The table covers npm, Python, Go and Rust installed separately.
 
 | Capability | Node | Python | Go | Rust |
 |---|---|---|---|---|

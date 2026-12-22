@@ -144,7 +144,7 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
         dryRun: true,
       });
       assert.equal(gcpOpenVm.status, "dry_run");
-      assert.equal(gcpOpenVm.openModelInstalled, "glm4:9b");
+      assert.equal(gcpOpenVm.openModelRequested, "glm4:9b");
       assert.equal(gcpOpenVm.failsafe.configuredRamMb, 8192);
       assert.match(gcpOpenVm.failsafe.tierSummary, /e2-standard-2/);
       assert.equal(gcpOpenVm.scheduleConfigured, "always-on");
@@ -266,7 +266,7 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
         dryRun: true,
       });
       assert.equal(gcpPlan.cliConfigured, "opencode");
-      assert.equal(gcpPlan.openModelInstalled, "qwen2.5-coder:7b");
+      assert.equal(gcpPlan.openModelRequested, "qwen2.5-coder:7b");
       assert.deepEqual(gcpPlan.toolpacksConfigured, ["github", "devtools"]);
       assert.equal(gcpPlan.failsafe.configuredRamMb, 8192);
       assert.match(gcpPlan.failsafe.tierSummary, /e2-standard-2/);
@@ -284,7 +284,7 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
         dryRun: true,
       });
       assert.equal(hostedClaudePlan.cliConfigured, "claude");
-      assert.equal(hostedClaudePlan.openModelInstalled, undefined);
+      assert.equal(hostedClaudePlan.openModelRequested, undefined);
       assert.deepEqual(hostedClaudePlan.toolpacksConfigured, ["github"]);
       assert.equal(hostedClaudePlan.failsafe.startsOnFreeInfra, false);
       assert.equal(hostedClaudePlan.failsafe.estimatedMonthlyUsd, 3.65);

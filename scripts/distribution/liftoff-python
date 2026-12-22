@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+import os
+from pathlib import Path
+import sys
+
+engine = Path(__file__).resolve().parents[1] / "engine"
+sys.path.insert(0, str(engine / "package" / "python"))
+from liftoff_runtime.cli import RELEASE_VERSION
+
+node = engine / "bin" / "node"
+try:
+    os.execv(node, [str(node), str(engine / "launch.mjs"), "python", RELEASE_VERSION, *sys.argv[1:]])
+except OSError as exc:
+    sys.exit(f"Cannot start the bundled engine. Reinstall the full LiftOff archive. {exc}")

@@ -375,10 +375,33 @@ fn requires_node(command: &str) -> ! {
     process::exit(1)
 }
 
+#[cfg(unix)]
+fn launch_engine() -> ! {
+    use std::os::unix::process::CommandExt;
+    let error = env::current_exe().and_then(|exe| {
+        let root = exe.canonicalize()?.parent().and_then(Path::parent)
+            .ok_or_else(|| std::io::Error::other("Incomplete installation"))?.join("engine");
+        Err::<(), _>(Command::new(root.join("bin/node"))
+            .arg(root.join("launch.mjs"))
+            .args(["rust", env!("CARGO_PKG_VERSION")])
+            .args(env::args_os().skip(1))
+            .exec())
+    }).unwrap_err();
+    eprintln!("Cannot start the bundled engine. Reinstall the full LiftOff archive. {error}");
+    process::exit(1)
+}
+
+#[cfg(all(feature = "bundled", not(unix)))]
+compile_error!("Full installations currently support Unix targets.");
+
 fn main() {
+    #[cfg(unix)]
+    if cfg!(feature = "bundled") {
+        launch_engine();
+    }
     let args: Vec<String> = env::args().skip(1).collect();
     if matches!(args.first().map(|s| s.as_str()), Some("-v" | "-V" | "--version" | "version")) {
-        println!("liftoff 0.9.0-beta.1");
+        println!("liftoff {}", env!("CARGO_PKG_VERSION"));
         return;
     }
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
