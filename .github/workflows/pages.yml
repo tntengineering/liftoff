@@ -473,9 +473,12 @@ jobs:
                 const zeroVisible = Boolean(
                   zeroCallout &&
                     zeroCallout.getBoundingClientRect().width > 80 &&
-                    zeroCallout.querySelector("svg.chisel-marker-svg")
+                    zeroCallout.querySelectorAll("svg.chisel-marker-svg").length === 1
                 );
-                const totalMarkerSvgs = document.querySelectorAll("svg.chisel-marker-svg").length;
+                const highlightedWords = Array.from(
+                  document.querySelectorAll("#closer-heading .hw-mask-marker:has(svg.chisel-marker-svg) .hw-word"),
+                  (word) => word.textContent,
+                ).join(" ");
                 const heroLeftEl = document.querySelector("#hero-section .hero-left");
                 const heroJustify = heroLeftEl ? getComputedStyle(heroLeftEl).justifyContent : "";
                 const engRect = document.querySelector("#hero-section .engine-inline-row")?.getBoundingClientRect();
@@ -490,7 +493,7 @@ jobs:
                   h1Fw,
                   h1Tt,
                   zeroVisible,
-                  totalMarkerSvgs,
+                  highlightedWords,
                   heroJustify,
                   ctaGapPx,
                 };
@@ -503,7 +506,7 @@ jobs:
                 !heroCloudAndDocsAudit.shiftPhrase ||
                 heroCloudAndDocsAudit.h1Fs < 52 ||
                 heroCloudAndDocsAudit.h1Fw < 700 ||
-                heroCloudAndDocsAudit.totalMarkerSvgs !== 1 ||
+                heroCloudAndDocsAudit.highlightedWords !== "on your computer" ||
                 heroCloudAndDocsAudit.h1Tt !== "uppercase" ||
                 !heroCloudAndDocsAudit.zeroVisible ||
                 heroCloudAndDocsAudit.heroJustify !== "center" ||
