@@ -1,20 +1,36 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://tntengineering.github.io/liftoff/assets/banner-dark.svg" />
-    <img src="https://tntengineering.github.io/liftoff/assets/banner.svg" alt="LiftOff: Run AI Agents 24/7 on Any Cloud With Zero Token Bills" width="1200" height="420" fetchpriority="high" />
+    <img src="https://tntengineering.github.io/liftoff/assets/banner.svg" alt="LiftOff scheduled AI agents" width="1200" height="420" fetchpriority="high" />
   </picture>
 </p>
 
 <h1 align="center">LiftOff <code>v0.9-beta</code></h1>
 
 <p align="center">
-  <strong>Public Beta (<code>@tntgrowth/liftoff@0.9.0-beta.6</code>) · MIT License · <a href="SECURITY.md">Security Policy</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://tntgrowth.com/book-a-call">Done-For-You Rollout</a></strong>
+  <strong>Public beta · MIT License · <a href="SECURITY.md">Security Policy</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://tntgrowth.com/book-a-call">Get setup help</a></strong>
 </p>
 
 <p align="center">
-  <strong>Your AI works the night shift, the weekend, and the holidays.</strong><br/>
-  Scheduled prompts in Claude and ChatGPT trap context in one person's tab, burn usage caps re-reading unchanged data, and stall on rate limits. LiftOff runs on your own $0/mo cloud VM, wakes AI only when data changes, shares one live database memory across <strong>claude.ai</strong>, <strong>ChatGPT / Custom GPTs</strong>, <strong>xAI Grok</strong>, <strong>Meta Muse</strong>, <strong>GitHub Copilot</strong>, <strong>Google Antigravity</strong>, <strong>Devin</strong>, <strong>AWS Kiro</strong>, <strong>Factory Droid</strong>, <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>Gemini</strong>, <strong>GLM</strong>, <strong>Kimi</strong>, <strong>Nous Hermes</strong>, <strong>Pi</strong>, <strong>Prime Agent</strong>, <strong>Qwen / QM</strong>, <strong>OpenBot</strong>, and <strong>Slack</strong>, and stages risky writes for 1-click team approval.
+  <strong>Which campaigns hit their limit? Which calls need a reply? Did a form disappear?</strong><br/>
+  LiftOff checks your data on a computer you control. You can review the findings locally or set up an AI agent for your team.
 </p>
+
+## Try a check
+
+[Try a check in your browser](https://tntengineering.github.io/liftoff/#recipes-section) without installing anything. Enter a spend amount and budget, or a short call note without personal details. These two checks run in the page. LiftOff does not save or send your entries. You can also explore sample results.
+
+| Task | Use your own data in Setup Studio |
+|---|---|
+| Review ad spend | Paste campaign, spend and budget columns or connect a Google Sheet. For one Meta Ads campaign, compare today's spend with a daily limit you choose. |
+| Find leads to call back | Paste a lead reference and short notes, connect a Google Sheet or check up to 100 recent inbound HubSpot calls for missed calls and voicemail. |
+| Check a landing page | Enter a public HTTPS address. Compare form counts and tracking markers in the HTML. Test actual submissions and conversions separately. |
+
+Ask Claude Code or Codex on your computer to “Open LiftOff Setup Studio in a new folder and show me an example before saving anything.” Or use Node 22.13 or later to run `npx @tntgrowth/liftoff setup` in a new folder. From this checkout, run `npm run setup`.
+
+Choose a task, save a source and select **Check once**. To repeat it, choose a frequency and select **Start local checks**. Keep the computer awake and Setup Studio running. Pasted rows stay the same until you replace them. Local checks use rules and show results in Setup Studio. They do not call an AI model or send alerts.
+
+[Connect a source and review your results](docs/GUIDED_SETUP.md) · [Set up an AI agent](#zero-github-quickstart) · [Compare hosting costs](#deploy-anywhere) · [Recover an interrupted notification](docs/GUIDED_SETUP.md#review-notification-delivery)
 
 <p align="center">
   <a href="https://tntengineering.github.io/liftoff/#deploy-section"><strong>1-Click Browser Deploy (Cloud Run, Cloudflare, AWS, Azure, Render, Railway, DO, Fly &amp; Codespaces)</strong></a> ·
@@ -45,20 +61,20 @@
 
 ### Core Capabilities
 
-- [**Unified Claude & OpenAI Codex Plugins + Setup Recommender (`liftoff plugin`, `liftoff recommend`, `liftoff request-connector`, `liftoff guard enroll`, `liftoff staging`, `liftoff outbox`, `liftoff trust` & `liftoff share-link`)**](https://tntengineering.github.io/liftoff/claude-and-codex-plugins/): Install LiftOff's 14-skill + auto-wired 42-tool MCP plugin across **Claude Code / Desktop / Cowork** (`/plugin marketplace add tntengineering/liftoff` + `/plugin install cloud-agent@liftoff`) and **OpenAI Codex Desktop / ChatGPT Workspace** (`npx --yes @tntgrowth/liftoff@latest plugin install`), describe any goal (`liftoff recommend "<goal>"`) to recommend connectors, schedules, `$0.00/mo` VM tiers, and guardrails while flagging missing SaaS integrations (`liftoff request-connector <Tool>`), export credential-free remote `/mcp` connector plugins for teammates (`liftoff plugin export --url https://<desk>`), and enroll marketers, editors, analysts, and operators into real-time `PreToolUse` blast-radius hooks + **Platform-Agnostic Draft-First Staging Twins (`liftoff staging`)** across **WordPress, Webflow, Shopify, HubSpot CMS, Ghost, Contentful, Strapi, Sheets/Excel/Airtable/Smartsheet (`=` formula-lock + `'<Tab Name> (Draft Preview)'` staging), and custom REST/MCP surfaces**, **External Client Outbox Quarantine (`liftoff outbox`)** with `EXTERNAL CLIENT` / `CONFIDENTIAL TERM` badges, a **3-Stage Trust Graduation Dial (`liftoff trust`: `Shadow Mode -> Approval Required -> Guardrailed Autopilot`)**, **Client-Safe Scoped Share Links (`liftoff share-link` / `GET /share/<token>`)**, and SHA-256 + SHA-384/SHA3-256 + NIST FIPS 203/204 Post-Quantum protected deliverable saves visible in `/agents`.
-- [**Web AI `/mcp`, Custom GPT Actions & Scoped OAuth Proxy**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Deploy onto any supported `$0/mo` cloud host (`liftoff deploy -c <cloud> --enable-mcp-http`), then paste `https://<your-cloud-host>/mcp` into **`claude.ai` Connectors, ChatGPT Web, xAI Grok (`grok.com/connectors`), Meta Muse (`Settings -> Connectors`), Cognition Devin, Gemini, or OpenBot** or `https://<your-cloud-host>/openapi.json` into **Custom GPT Actions / Microsoft Copilot Studio**. Includes **OAuth 2.1 Dynamic Client Registration** and a **Scoped MCP Proxy (`liftoff-mcp-proxy`)** so cloud agents share remote SaaS, CRM, and design MCPs 24/7 without exposing raw tokens to the LLM.
+- [**Claude and Codex plugins**](https://tntengineering.github.io/liftoff/claude-and-codex-plugins/) let teammates choose connections and schedules with `liftoff recommend`. Review proposed changes with `liftoff staging`, hold client messages in `liftoff outbox` and set approval rules with `liftoff trust`.
+- [**Shared AI tools**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/) connect a hosted workspace to compatible assistants using the authenticated `/mcp` endpoint or `/openapi.json`. Review hosting costs before enabling remote access.
 - [**Two-Plane Hybrid Team Brain & Guided Git Migration (`liftoff brain migrate`)**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Scan any Markdown company-brain repository (`liftoff brain migrate ./my-brain [--apply]`) to keep slow-changing playbooks, policies, and skills in GitHub (`canon_chunks` FTS5) while moving high-churn `clients/`, `projects/`, and verdicts into shared SQLite/Postgres (`[CANON | LIVE | INFERENCE]` `atomic_facts` with per-client email ACLs) plus optional 2-model consensus verification before high-stakes writes.
 - [**Zero-GitHub Onboarding & Starter Recipes**](#zero-github-quickstart): Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** directly in chat, pick from 11 ready-made **Starter Recipes** (marketing, revenue, support, engineering, and no-API web portals) with a safe read-only **Practice Preview Card** (`liftoff recipes` / `liftoff preview`), push org-wide across your Claude Team, or open the optional local Setup Studio (`npm run setup`) with no coding or `git` required.
 - [**Shareable `.liftoff.json` Blueprints & Rollback Safeguards**](#shareable-blueprints): Import or export secret-scrubbed, SHA-256-verified multi-agent desks (`liftoff blueprint`), migrate cloud hosts with AES-256-GCM state encryption (`liftoff migrate-host`), renew logins via single-use 15m HMAC links (`liftoff auth-link`), undo actions in one Slack reply (`Undo act-204`), backtest rules across 7 days of SQLite history (`liftoff replay`), gate 15s event wakeups at `$0` prompt cost (`liftoff wakeup` & `liftoff quiet-hours`), and audit weekly ROI (`liftoff roi --days 7`).
 - [**Computer-Use Browser Agents (`Xvfb + Chromium`)**](#computer-use-agents): Inspect legacy ad networks, call-tracking portals, and vendor billing dashboards that have no API inside an isolated read-only headless browser (`claude`, `gemini`, or `$0` local `qwen2.5-vl:3b`), while intercepting any spend or form click into `/actions` **Reply-to-Approve**.
 - [**True Team Multiplayer & Two-Way Chat Replies**](#multiplayer): Invite **Editors** and read-only **Viewers** in the browser (`/team`), or reply `"Approve"`, `"Assign <id> to @name"`, or `"Learn: <rule>"` directly inside Slack, Microsoft Teams, or Email (`POST /api/webhooks/reply`) without opening a browser.
 - [**Local AI SQLite Bridge (`liftoff mcp`)**](#local-mcp-brain): Local Claude Desktop, Claude Code, Codex, and Gemini sessions query your cloud agent's pre-analyzed SQLite database and team notes in milliseconds instead of re-polling external APIs.
-- [**Subscriptions or Open-Source Models ($0 Token Bills)**](#subscription-only-billing): Run on flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** browser sign-ins (with per-token API keys stripped at runtime), or run self-hosted models via **Ollama**, **vLLM**, **LM Studio**, **llama.cpp**, or **OpenCode**.
+- [**Model access**](#subscription-only-billing) supports Claude, ChatGPT Codex and Gemini sign-ins. You can also run a model on hardware you control. Plan limits and hosting costs apply.
 - [**Multi-Account Bounce-Back, Usage Alerts & Mid-Task Resume**](#multi-account-failover): Chain 2, 3, or 4+ backup accounts across the same model (`codex:seat1 -> codex:seat2 -> codex:seat3`) or across models (`-> claude -> gemini -> ollama`) with rescued mid-task checkpoints, Slack/Teams alerts, and selectable **Automatic Cascade** or **Pause & Advise** policies.
 - [**Universal Connectors, Browser OAuth & Local MCP Sync**](#zero-code-connectors): Connect any **MCP server**, **REST or GraphQL API**, **signed webhook**, **read-only Postgres/MySQL/SQLite database**, **public web URL** (`web-diff` zero-API watcher), or **Browser OAuth** workspace (**Slack**, **Microsoft Teams**, **Gmail**, **Outlook**, **GitHub**, **Linear**, **HubSpot**, **Jira**, **Zendesk**, **ServiceNow**), with API tokens available as a developer fallback.
 - [**URL-First Artifact Replication**](#claude-artifacts): Paste a link to a `.html` or React `.jsx`/`.tsx` Artifact, Gist, or web prototype to host it behind Google Sign-In or Cloudflare Access with live SQLite state and saved snapshot history.
 - [**Deploy Anywhere**](#deploy-anywhere): 1-command provisioning for **Google Cloud**, **AWS Lightsail (+ S3)**, **Microsoft Azure**, **DigitalOcean**, **Cloudflare (R2 + Containers)**, **Linode (Akamai)**, **Fly.io**, **Hetzner / any SSH Linux VPS**, or **Docker Compose**.
-- [**Fleet Control & Live Infra Cost (`/cost`)**](#fleet-and-cost): Co-host additional agents on an existing server for **$0.00/mo extra compute**, check VM RAM headroom and exact next-tier price deltas, link cross-cloud peers over HTTPS, and stop idle GCP VMs to **$0.00/mo**.
+- [**Fleet costs**](#fleet-and-cost) shows estimated hosting costs and available memory. Check whether your existing server has room for another agent before adding capacity.
 - [**Multi-Agent Teams (`Orchestrator -> Implementers -> QA`)**](#multi-agent-teams): Mix subscription and open-source models across isolated role sandboxes with an independent QA Reviewer and 1-pass targeted revisions.
 - [**Cross-Run Memory & Override Learning**](#memory-and-self-improvement): Bounded SQLite memory with auto-compaction plus rule learning from human dashboard overrides (`propose` approval or `autonomous` mode).
 - [**Crash-Safe Checkpoints & Any-Cloud Zero-`.env` Vault (`liftoff vault`)**](#crash-proof-recovery): Mid-run SQLite `step_cache` checkpoints resume where interrupted runs stopped, and `liftoff vault` replaces plaintext `.env` files with an AES-256-GCM + OS Keychain vault locally and `$0.00/mo` live `stdin`-only secret provisioning across all 12 supported clouds (**Cloudflare KMS `wrangler secret bulk`**, **AWS SSM `SecureString`**, **Google Secret Manager**, **Azure `systemd-creds` / Key Vault**, **DigitalOcean Droplets / App Platform `SECRET`**, **Linode**, **Hetzner**, **Oracle / SSH Linux `systemd-creds`**, **Fly Secrets**, **Docker `/run/secrets`**, **Render**, and **Railway**), while stripping all connector secrets from child AI CLI `process.env`.
@@ -74,11 +90,11 @@ Cloud coding sessions (Codex Cloud, Claude Code on the web) and scheduled chat p
 1. **Persistent Memory (Built-in SQLite or Postgres/Turso) vs. Temporary Chat Sandboxes:** Cloud chat sessions spin up a temporary sandbox that disappears when a task ends. LiftOff wakes up on schedule while your laptop is closed, polls live APIs, skips unchanged items via SHA-256 caching, and saves searchable run history to **built-in SQLite (`agent.db`)** with no forced expiration, plus optional sync to **PostgreSQL (`Supabase`, `Neon`, `RDS`, `Cloud SQL`)**, **Turso (`libSQL`)**, or **MySQL** (`liftoff db-sync`).
 2. **Decisions Today Change Tomorrow's Run:** Corrections buried in a chat thread disappear tomorrow. Updating the **Shared Playbook** or overriding an item in LiftOff writes directly to persistent memory and learned rules.
 3. **No Single-Account Bottleneck:** Scheduled chat prompts live inside one employee's login. LiftOff serves one permanent URL where teammates view results, claim items, pause schedules, or rotate accounts in one click.
-4. **Subscriptions or Open Weights ($0 Per-Token API Bills):** Use the flat-rate **Claude**, **ChatGPT**, or **Gemini** plan you already pay for, or run open-weight models (**Llama**, **Qwen**, **DeepSeek**, **Gemma**, **Mistral**) via **Ollama**, **vLLM**, **LM Studio**, or **OpenCode**.
+4. **Model choice**. Use an existing eligible subscription or run an open-weight model on a machine with enough memory.
 
 | Capability | Chat Scheduled Tasks & Artifacts | Local Desktop Cron / Cowork | **LiftOff** |
 |---|---|---|---|
-| **Runs when your laptop is closed** | Inside a consumer chat sandbox | **No**: stops when your laptop sleeps or drops Wi-Fi | **Yes**: runs 24/7 on a $0 to $7/mo cloud runner |
+| **Runs when your laptop is closed** | Inside a consumer chat sandbox | Stops when your laptop sleeps or drops Wi-Fi | A scheduled job can run on an always-on host. Costs depend on the host. |
 | **Connects private APIs, SQL & MCPs** | Consumer connectors only; unsafe to paste tokens in prompts | `.env` files on one person's laptop | **Scripts, SQL pollers & MCPs** with keys mounted in RAM `tmpfs` |
 | **Persistent memory & DB choice** | Artifact `window.storage` stays trapped in browser UI (wiped if unpublished) | Local files on one hard drive | **Persistent SQLite + Postgres/Turso/MySQL sync** + SHA-256 cache + `window.storage` bridge |
 | **Learns from human corrections** | Forgets overrides in tomorrow's scheduled thread | Static prompts unless hand-edited | **Override learning** (`propose` 1-click approval or `autonomous` mode) |
@@ -228,12 +244,12 @@ When a legacy ad network, call-tracking dashboard, or vendor billing portal has 
 <a id="shareable-blueprints"></a>
 ## Shareable Multi-Agent Blueprints & Ongoing Safeguards
 
-Package an entire co-hosted multi-agent desk into a single secret-free `.liftoff.json` file (`schemaVersion: "liftoff.blueprint.v1"`), import community or agency desks onto one `$0.00/mo` free-tier VM, and manage rollbacks, rule testing, and login renewals from chat or any terminal runtime ([hosted guide](https://tntengineering.github.io/liftoff/blueprints-and-day2-ops/)).
+Package a team workspace into a `.liftoff.json` file and import it on another host. Check capacity before sharing a server. The [operations guide](https://tntengineering.github.io/liftoff/blueprints-and-day2-ops/) covers rollbacks, rule testing and login renewals.
 
 ### 1. Import or Export `.liftoff.json` Multi-Agent Blueprints
-Every blueprint strips credentials down to safe connector presets, rejects prompt-injection or API-key billing escalation, verifies canonical SHA-256 integrity (`integritySha256`), and co-hosts all included agents on one `$0.00/mo` VM (`agent/blueprint.manifest.json`):
+Blueprints include connector presets and an integrity check (`integritySha256`). Review the imported settings in `agent/blueprint.manifest.json` and connect the accounts that the team will use.
 
-| Hosted Blueprint (`.liftoff.json`) | Co-Hosted Agents (`$0.00/mo` Shared VM) | 1-Command Terminal Install (`npx`, `uvx`, Go, or Rust) |
+| Hosted blueprint (`.liftoff.json`) | Agents sharing a host | Terminal install (npx, uvx, Go or Rust) |
 |---|---|---|
 | [**Paid Media & ROAS Command Desk**](https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json) | `ad-spend-guard`, `creative-search-audit`, `landing-page-qa` | `npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json` |
 | [**Inbound Call & Speed-to-Lead Desk**](https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json) | `call-lead-scorer`, `lead-router` (15s webhook wakeups) | `npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json` |
@@ -245,8 +261,8 @@ Every blueprint strips credentials down to safe connector presets, rejects promp
 
 | Safeguard & Control | Chat prompt (Claude, Codex, or Gemini) | Terminal CLI (`npx`, `uvx`, Go, or Rust) |
 |---|---|---|
-| **Shareable Blueprints (`blueprint`)** | *"Import the Paid Media Command Desk blueprint onto a $0 VM, or export my current desk to `my-desk.liftoff.json`."* | `liftoff blueprint list` / `liftoff blueprint export --out my-desk.liftoff.json` |
-| **Zero-Downtime Host Migration (`migrate-host`)** | *"Migrate my agent from AWS Lightsail to Google Cloud Free Tier with encrypted SQLite state and pause the old timer."* | `liftoff migrate-host -c gcp` (`AES-256-GCM` `.enc` bundle + `$0/mo` failsafe) |
+| **Shareable blueprints** | *"Export my current desk to my-desk.liftoff.json."* | `liftoff blueprint list` / `liftoff blueprint export --out my-desk.liftoff.json` |
+| **Host migration** | *"Review the cost and requirements of moving this agent to Google Cloud."* | `liftoff deploy -c gcp --dry-run` estimates hosting. Review the migration plan separately before moving data. |
 | **Tap-to-Reauthenticate Links (`auth-link`)** | *"Send a 15-minute tap-to-reauthenticate link to Slack so I can renew my Claude or Slack login from my browser."* | `liftoff auth-link claude` (single-use 15m `HMAC-SHA256` -> `/run` RAM `tmpfs`) |
 | **1-Reply Action Undo & `+4h` Verify** | *"Undo act-204"* (directly in Slack, Microsoft Teams, or Email) | `liftoff reply "Undo act-204"` / `liftoff undo act-204` / `liftoff verify-actions --now` |
 | **Playbook 7-Day Replay & Conflict Guard** | *"Replay 'Ignore weekend brand CPA variance under $40' on the past 7 days before promoting it live."* | `liftoff replay --rule "Ignore weekend brand CPA variance under $40" --days 7` |
@@ -350,22 +366,22 @@ Opens **`http://127.0.0.1:8080/setup`** (with Light and Dark themes) for readine
 ---
 
 <a id="deploy-anywhere"></a>
-## Deploy Anywhere: Free-Tier-First & Zero Vendor Lock-In
+## Estimate hosting costs before deployment
 
-LiftOff uses **zero cloud SDKs** and **zero runtime npm dependencies**. Deploy from chat in Claude, Codex, or Gemini, or run `liftoff deploy -c <cloud>`. LiftOff starts on `$0.00/mo` free tiers wherever supported and enforces a **Billing Failsafe** (`AGENT_BILLING_FAILSAFE="confirm"`) that pauses and alerts you with the exact `+$X.XX/mo` price difference before creating or resizing into paid compute. Pass `--model <tag>` (for example `liftoff deploy -c gcp --model qwen3:0.6b`) to install Ollama bound strictly to loopback `127.0.0.1:11434` and pull open-weight models onto the VM automatically.
+Use the local preview first. The commands below check deployment plans. The CLI may block a paid plan and display its estimate. Check your provider's region, account credits, network, storage and usage rates. AI subscriptions and model usage are separate. `--strict-free` blocks paid or unverified plans. Only use `--allow-paid` after reviewing the charges. Provider launch links use their own billing process.
 
-| Platform / Host | Chat prompt | Terminal CLI |
+| Host | What to check | Terminal preview |
 |---|---|---|
-| **Google Cloud (`$0/mo` free tier)** | `"Deploy my agent to Google Cloud on the $0 free tier"` | `liftoff deploy -c gcp` |
-| **Cloudflare (`$0/mo` R2 + Access)** | `"Deploy my agent state and Zero-Trust UI to Cloudflare"` | `liftoff deploy -c cloudflare` |
-| **AWS Lightsail (`$0/mo` 90d free)** | `"Deploy my agent to AWS Lightsail on the free micro tier"` | `liftoff deploy -c aws` |
-| **Microsoft Azure (`$0/mo` 12m free)** | `"Deploy my agent to Azure on the free Standard_B1s tier"` | `liftoff deploy -c azure` |
-| **DigitalOcean (`$6/mo` Droplet)** | `"Deploy my agent to DigitalOcean and confirm the monthly cost"` | `liftoff deploy -c digitalocean --allow-paid` |
-| **Linode / Akamai (`$5/mo` Nanode)** | `"Deploy my agent to Linode and confirm the monthly cost"` | `liftoff deploy -c linode --allow-paid` |
-| **Hetzner (`~$4.50/mo` 4 GB CX22)** | `"Deploy my agent to Hetzner with gemma3:4b on the VM"` | `liftoff deploy -c hetzner --model gemma3:4b --allow-paid` |
-| **Fly.io (`~$3.19/mo` Machine)** | `"Deploy my agent to Fly.io and confirm the monthly cost"` | `liftoff deploy -c fly --allow-paid` |
-| **Any SSH Linux VPS** | `"Deploy my agent over SSH to root@YOUR_SERVER_IP"` | `liftoff deploy -c ssh --target root@YOUR_SERVER_IP` |
-| **Docker / Coolify / Railway** | `"Start my agent in Docker Compose on this host"` | `liftoff deploy -c docker` |
+| Google Cloud | Eligible compute credits can exclude [external IPv4](https://cloud.google.com/vpc/network-pricing#ipaddress). At $0.005/hour, 730 hours cost $3.65 before credits. | `liftoff deploy -c gcp --dry-run` |
+| Cloudflare | [Containers require Workers Paid](https://developers.cloudflare.com/containers/platform/pricing/) at $5/month plus possible usage charges. Storage alone does not run an agent. | `liftoff deploy -c cloudflare --dry-run` |
+| AWS Lightsail | Check the [bundle and IP address type](https://aws.amazon.com/lightsail/pricing/). | `liftoff deploy -c aws --dry-run` |
+| Azure | Verify regional pricing and any remaining credits. | `liftoff deploy -c azure --dry-run` |
+| DigitalOcean | Review Droplet size and storage. | `liftoff deploy -c digitalocean --dry-run` |
+| Linode | Check the plan and region. | `liftoff deploy -c linode --dry-run` |
+| Hetzner | Include enough memory for the chosen model. | `liftoff deploy -c hetzner --model gemma3:4b --dry-run` |
+| Fly.io | Check machine size and storage. | `liftoff deploy -c fly --dry-run` |
+| SSH Linux VPS | Check the existing hosting bill. | `liftoff deploy -c ssh --target user@YOUR_SERVER_IP --dry-run` |
+| Docker | Check existing host capacity and costs. | `liftoff deploy -c docker --dry-run` |
 
 ### Standalone Always-On Open-Source Model VMs (Any Model, Zero Initial Sources, Zero Alerts)
 
@@ -376,7 +392,7 @@ Spin up an always-on VM running **any open-source model** (any Ollama tag or `hf
 npx --yes @tntgrowth/liftoff set-agent <any-ollama-or-gguf-tag> --always-on --no-sources --no-alerts
 npx --yes @tntgrowth/liftoff deploy -c gcp --model <any-ollama-or-gguf-tag> --allow-paid --always-on --no-sources --no-alerts
 
-# Examples (LiftOff auto-selects the matching VM RAM tier: 1 GB $0 free, 4 GB, 8 GB, 16 GB, or 32 GB):
+# Review estimated hosting and available memory for each model.
 npx --yes @tntgrowth/liftoff deploy -c gcp --model qwen3:0.6b --always-on --no-sources --no-alerts
 npx --yes @tntgrowth/liftoff deploy -c gcp --model glm4:9b --allow-paid --always-on --no-sources --no-alerts
 npx --yes @tntgrowth/liftoff deploy -c gcp --model hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M --allow-paid --always-on --no-sources --no-alerts
@@ -392,7 +408,7 @@ npx --yes @tntgrowth/liftoff deploy -c gcp \
 # Inspect all composable VM workstation toolpacks (github, gitlab, devtools, python, database, kubernetes, browser):
 npx --yes @tntgrowth/liftoff toolpacks
 
-# Option C: Flat-rate coding plan CLI (e.g. glm, kimi, claude, codex, gemini) on Google Cloud's $0.00/mo 1 GB e2-micro VM
+# Option C: Subscription CLI on a 1 GB e2-micro VM. Check network and usage charges.
 npx --yes @tntgrowth/liftoff deploy -c gcp --cli glm --always-on --no-sources --no-alerts
 
 # Later, attach GitHub PR code reviews or webhooks without reprovisioning the VM:

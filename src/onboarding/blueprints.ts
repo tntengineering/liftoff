@@ -957,7 +957,7 @@ export async function importShareableBlueprint(
   );
 
   const installedAgents = blueprint.agents.map((a) => a.slug);
-  const nextStepPrompt = `Imported "${blueprint.title}" (${installedAgents.length} co-hosted agent(s): ${installedAgents.join(", ")}) into ${targetDir}. Run 'liftoff preview' for a read-only practice check or 'liftoff deploy -c ${blueprint.recommendedCloud || "gcp"}' to launch at $0.00/mo.`;
+  const nextStepPrompt = `Imported "${blueprint.title}" (${installedAgents.length} co-hosted agent(s): ${installedAgents.join(", ")}) into ${targetDir}. Run 'liftoff preview' on this computer first. Use 'liftoff deploy -c ${blueprint.recommendedCloud || "gcp"} --dry-run' to check hosting costs.`;
 
   return {
     blueprint,
@@ -1026,8 +1026,6 @@ export function migrateAgentCloudHost(
         : "us-east1";
     targetFreeDefaults.GCE_MACHINE_TYPE = "e2-micro";
     targetFreeDefaults.GCE_DISK_SIZE_GB = "20";
-  } else if (toCloud === "cloudflare") {
-    targetFreeDefaults.CLOUDFLARE_WORKERS_PAID = "false";
   } else if (toCloud === "aws") {
     targetFreeDefaults.LIGHTSAIL_BUNDLE = "micro_3_0";
   } else if (toCloud === "azure") {

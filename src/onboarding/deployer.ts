@@ -73,7 +73,7 @@ const CLOUD_ALIASES: Record<string, CloudDeployTarget> = {
 export function normalizeCloudDeployTarget(raw?: string): CloudDeployTarget {
   const clean = (raw ?? "gcp").trim().toLowerCase();
   const mapped = CLOUD_ALIASES[clean];
-  if (!mapped) {
+  if (!Object.hasOwn(CLOUD_ALIASES, clean) || !mapped) {
     throw new Error(
       `Unknown cloud target "${raw}". Supported (-c / --cloud): gcp, cloudflare, aws, azure, digitalocean, linode, fly, hetzner, ssh, docker.`,
     );
@@ -390,11 +390,6 @@ export function resolveSafeAgentWorkspaceDir(
     return { repoDir: resolvedDir, redirectedFromHome: false };
   }
 
-  const tmpRoot = path.resolve(os.tmpdir());
-  if (resolvedDir.startsWith(tmpRoot + path.sep)) {
-    return { repoDir: resolvedDir, redirectedFromHome: false };
-  }
-
   const homeDir = path.resolve(os.homedir());
   const isFsRoot =
     path.parse(resolvedDir).root === resolvedDir ||
@@ -519,6 +514,7 @@ export function configureStandaloneAgentSettings(
     if (strictFree) {
       envUpdates.AGENT_BILLING_FAILSAFE = "strict-free";
     }
+    if (opts.noSources) envUpdates.AGENT_SIGNALS_FILE = "";
     upsertEnvKeys(cfgPath, envUpdates);
 
     if (opts.noSources || opts.noAlerts || alertChannel === "none") {
@@ -530,7 +526,7 @@ export function configureStandaloneAgentSettings(
         mcpServers?: unknown[];
         [k: string]: unknown;
       } = {
-        useSampleSignalsWhenEmpty: true,
+        useSampleSignalsWhenEmpty: false,
         sources: [],
         notifications: [],
         mcpServers: [],
@@ -784,24 +780,24 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       opts.ui !== undefined ||
       opts.strictFree,
   );
+  const standaloneSettings: ConfigureStandaloneAgentOptions = {
+    repoDir,
+    cli: effectiveCliArg,
+    model: opts.model,
+    toolpacks: opts.toolpacks,
+    project: opts.project,
+    schedule: opts.schedule,
+    alwaysOn: opts.alwaysOn,
+    noSchedule: opts.noSchedule,
+    noSources: opts.noSources,
+    noAlerts: opts.noAlerts,
+    alerts: opts.alerts,
+    ui: opts.ui,
+    noUi: opts.noUi,
+    strictFree: opts.strictFree,
+  };
   const configuredAgent = hasStandaloneOverrides
-    ? configureStandaloneAgentSettings({
-        repoDir,
-        cli: effectiveCliArg,
-        model: opts.model,
-        toolpacks: opts.toolpacks,
-        project: opts.project,
-        schedule: opts.schedule,
-        alwaysOn: opts.alwaysOn,
-        noSchedule: opts.noSchedule,
-        noSources: opts.noSources,
-        noAlerts: opts.noAlerts,
-        alerts: opts.alerts,
-        ui: opts.ui,
-        noUi: opts.noUi,
-        strictFree: opts.strictFree,
-        dryRun: opts.dryRun,
-      })
+    ? configureStandaloneAgentSettings({ ...standaloneSettings, dryRun: true })
     : undefined;
 
   const effectiveOpenModelSpec = configuredAgent?.openModelId
@@ -812,11 +808,10 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
 
   const effectiveMachine =
     opts.machine ??
-    (effectiveOpenModelSpec && opts.allowPaid
+    (effectiveOpenModelSpec
       ? selectRecommendedMachineForRam(cloud, effectiveOpenModelSpec.recommendedHostRamMb)
       : undefined);
 
-  // Pin free-tier defaults when unset so deployments always start on $0.00/mo infra where supported.
   const freeDefaults: Record<string, string> = {};
   if (configuredAgent) {
     freeDefaults.AGENT_CLI = configuredAgent.cli;
@@ -845,20 +840,23 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     requestedRegion: opts.region,
     allowPaidFlag: opts.allowPaid,
     strictFreeFlag: opts.strictFree,
+    storageOnly: opts.storageOnly,
     envOverrides: freeDefaults,
   });
 
   if (!failsafe.allowedToProceed) {
-    recordDeploySecurityEvent(
-      repoDir,
-      "billing_failsafe_blocked",
-      `Blocked unapproved paid deploy to ${cloud} ($${failsafe.estimatedMonthlyUsd.toFixed(2)}/mo)`,
-      {
-        cloud,
-        estimatedMonthlyUsd: failsafe.estimatedMonthlyUsd,
-        reasons: failsafe.reasons,
-      },
-    );
+    if (!opts.dryRun) {
+      recordDeploySecurityEvent(
+        repoDir,
+        "billing_failsafe_blocked",
+        `Blocked unapproved paid deploy to ${cloud} ($${failsafe.estimatedMonthlyUsd.toFixed(2)}/mo)`,
+        {
+          cloud,
+          estimatedMonthlyUsd: failsafe.estimatedMonthlyUsd,
+          reasons: failsafe.reasons,
+        },
+      );
+    }
     throw new BillingFailsafeBlockedError(failsafe);
   }
 
@@ -945,6 +943,9 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     fs.copyFileSync(templatePath, cfgPath);
   }
 
+  if (hasStandaloneOverrides) {
+    configureStandaloneAgentSettings(standaloneSettings);
+  }
   if (Object.keys(freeDefaults).length > 0 && fs.existsSync(cfgPath)) {
     upsertEnvKeys(cfgPath, freeDefaults);
   }

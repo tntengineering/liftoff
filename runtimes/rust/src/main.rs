@@ -22,6 +22,12 @@ const STRIPPED_KEYS: &[&str] = &[
 
 const STRIPPED_CONTROL_KEYS: &[&str] = &[
     "LANGFUSE_SECRET_KEY",
+    "GOOGLE_SHEETS_CLIENT_SECRET",
+    "GOOGLE_SHEETS_ACCESS_TOKEN",
+    "GOOGLE_SHEETS_REFRESH_TOKEN",
+    "LIFTOFF_META_READ_TOKEN",
+    "LIFTOFF_HUBSPOT_READ_TOKEN",
+    "LIFTOFF_FEED_TOKEN",
     "PHOENIX_API_KEY",
     "OTEL_EXPORTER_OTLP_HEADERS",
     "HELICONE_API_KEY",
@@ -207,18 +213,26 @@ fn slugify(name: &str) -> String {
     }
 }
 
+fn strict_free_enabled() -> bool {
+    let cfg = read_env_map(Path::new("agent.config.env"));
+    let policy = env::var("AGENT_BILLING_FAILSAFE").unwrap_or_default();
+    [cfg.get("AGENT_BILLING_FAILSAFE").map(String::as_str).unwrap_or(""), policy.as_str()]
+        .iter()
+        .any(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "strict-free" | "strict"))
+}
+
 fn cloud_catalog() -> HashMap<&'static str, (f64, &'static str)> {
     HashMap::from([
-        ("gcp", (0.0, "Google Cloud e2-micro Always-Free (us-east1)")),
-        ("cloudflare", (0.0, "Cloudflare R2 (<10 GB) + Zero Trust Access (<=50 seats)")),
-        ("aws", (0.0, "AWS Lightsail micro_3_0 ($0.00/mo first 90 days)")),
-        ("azure", (0.0, "Microsoft Azure Standard_B1s ($0.00/mo 12-month free tier)")),
+        ("gcp", (3.65, "Google Cloud external IPv4 for 730 hours, assuming e2-micro and disk allowances")),
+        ("cloudflare", (5.0, "Cloudflare Containers require Workers Paid per account, plus usage")),
+        ("aws", (7.0, "AWS Lightsail micro_3_0 with IPv4 before credits")),
+        ("azure", (7.59, "Azure Standard_B1s compute estimate before credits")),
         ("docker", (0.0, "Docker Compose on existing host ($0.00/mo extra)")),
         ("ssh", (0.0, "Existing SSH Linux VPS ($0.00/mo extra)")),
         ("digitalocean", (6.0, "DigitalOcean Basic Droplet ($6.00/mo)")),
         ("linode", (5.0, "Linode / Akamai Nanode 1 GB ($5.00/mo)")),
         ("hetzner", (4.5, "Hetzner CX22 4 GB ($4.50/mo)")),
-        ("fly", (3.19, "Fly.io shared-cpu-1x Machine ($3.19/mo)")),
+        ("fly", (5.70, "Fly.io 1 GB Machine estimate")),
     ])
 }
 
@@ -386,7 +400,7 @@ fn main() {
         println!("  liftoff verify-live / security-audit        Post-deploy & local security verification");
         println!("  liftoff sync-artifact / daemon / run        Artifact sync, container daemon & headless runner");
         println!("  liftoff wakeup / quiet-hours / roi          Instant webhook pre-filter, quiet hours & ROI ledger");
-        println!("  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe");
+        println!("  liftoff deploy -c <cloud> [--dry-run]       Review estimated hosting charges before approval");
         println!("  liftoff lockdown / unlock                   Engage or clear emergency kill-switch");
         return;
     }
@@ -723,6 +737,9 @@ fn main() {
                         entries.push(("WATCHDOG_ENABLED", "false"));
                     }
                 }
+                if no_sources {
+                    entries.push(("AGENT_SIGNALS_FILE", ""));
+                }
                 if no_sources && alert_ch == "none" {
                     entries.push(("UI_ENABLED", "false"));
                 }
@@ -735,10 +752,7 @@ fn main() {
                     if let Some(parent) = conn_path.parent() {
                         let _ = fs::create_dir_all(parent);
                     }
-                    let sample_flag = if no_sources { "false" } else { "true" };
-                    let doc = format!(
-                        "{{\n  \"useSampleSignalsWhenEmpty\": {sample_flag},\n  \"sources\": [],\n  \"notifications\": [],\n  \"mcpServers\": []\n}}\n"
-                    );
+                    let doc = "{\n  \"useSampleSignalsWhenEmpty\": false,\n  \"sources\": [],\n  \"notifications\": [],\n  \"mcpServers\": []\n}\n";
                     let _ = fs::write(conn_path, doc);
                 }
             }
@@ -759,6 +773,8 @@ fn main() {
             let mut model_flag = String::new();
             let mut tools_flag = String::new();
             let mut machine_flag = String::new();
+            let mut custom_region = false;
+            let mut strict_free = strict_free_enabled();
             let mut sched_flag = String::new();
             let mut alerts_flag = String::new();
             let mut always_on = false;
@@ -793,6 +809,10 @@ fn main() {
                         machine_flag = args[i + 1].trim().to_string();
                         i += 2;
                     }
+                    "--region" if i + 1 < args.len() => {
+                        custom_region = true;
+                        i += 2;
+                    }
                     "--schedule" if i + 1 < args.len() => {
                         sched_flag = args[i + 1].trim().to_string();
                         i += 2;
@@ -818,6 +838,7 @@ fn main() {
                         i += 1;
                     }
                     "--strict-free" => {
+                        strict_free = true;
                         i += 1;
                     }
                     "--connect-subscription" => {
@@ -848,17 +869,13 @@ fn main() {
             let mod_lower = model_flag.to_ascii_lowercase();
             let heavy_model = !mod_lower.is_empty()
                 && !matches!(mod_lower.as_str(), "qwen3:0.6b" | "bge-m3" | "llama-guard3:1b");
-            if (heavy_model || !machine_flag.is_empty()) && normalized != "docker" && !allow_paid {
-                eprintln!(
-                    "[BILLING FAILSAFE] Model/machine override ('{}{}') exceeds $0.00/mo 1 GB free tier. Pass --allow-paid to confirm.",
-                    model_flag, machine_flag
-                );
-                process::exit(4);
-            }
-            if *usd > 0.0 && !allow_paid {
-                eprintln!(
-                    "[BILLING FAILSAFE] '{normalized}' costs ~${usd:.2}/mo ({summary}). Start on $0.00/mo (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid."
-                );
+            let custom = (heavy_model || !machine_flag.is_empty() || custom_region) && normalized != "docker";
+            let summary = if custom { "Custom sizing or region. Check the provider price." } else { *summary };
+            let monthly_usd = if custom { "null".to_string() } else { format!("{usd:.2}") };
+            if (*usd > 0.0 || custom) && (!allow_paid || strict_free) {
+                let hint = if strict_free { "Strict-free blocks this plan." } else { "Review charges before using --allow-paid." };
+                let estimate = if custom { summary.to_string() } else { format!("~${usd:.2}/mo ({summary})") };
+                eprintln!("[BILLING FAILSAFE] '{normalized}' {estimate} {hint}");
                 process::exit(4);
             }
             let status = if dry_run { "dry_run" } else { "ready" };
@@ -866,7 +883,7 @@ fn main() {
             let alerts_off = no_alerts || alerts_flag.eq_ignore_ascii_case("none");
             let connect_sub_planned = connect_sub && model_flag.is_empty();
             println!(
-                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"{status}\",\n  \"cloud\": \"{normalized}\",\n  \"monthlyUsd\": {usd:.2},\n  \"tier\": \"{summary}\",\n  \"cli\": \"{}\",\n  \"model\": \"{}\",\n  \"tools\": \"{}\",\n  \"alwaysOn\": {always_flag},\n  \"noSources\": {no_sources},\n  \"noAlerts\": {alerts_off},\n  \"connectSubscriptionPlanned\": {connect_sub_planned}\n}}",
+                "{{\n  \"runtime\": \"rust\",\n  \"status\": \"{status}\",\n  \"cloud\": \"{normalized}\",\n  \"monthlyUsd\": {monthly_usd},\n  \"tier\": \"{summary}\",\n  \"cli\": \"{}\",\n  \"model\": \"{}\",\n  \"tools\": \"{}\",\n  \"alwaysOn\": {always_flag},\n  \"noSources\": {no_sources},\n  \"noAlerts\": {alerts_off},\n  \"connectSubscriptionPlanned\": {connect_sub_planned}\n}}",
                 json_escape(&cli_flag),
                 json_escape(&model_flag),
                 json_escape(&tools_flag)
@@ -968,7 +985,7 @@ fn main() {
                     )
                 };
                 let doc = format!(
-                    "{{\n  \"useSampleSignalsWhenEmpty\": true,\n  \"sources\": [\n    {{\"id\":\"{norm_bridge}\",\"type\":\"inbound-webhook\",\"enabled\":true,\"webhookSourceId\":\"{norm_bridge}\",\"secretEnvVar\":\"REPLY_WEBHOOK_SECRET\"}}\n  ],\n  \"notifications\": {notifications_json},\n  \"mcpServers\": [\"{norm_bridge}\"]\n}}\n"
+                    "{{\n  \"useSampleSignalsWhenEmpty\": false,\n  \"sources\": [\n    {{\"id\":\"{norm_bridge}\",\"type\":\"inbound-webhook\",\"enabled\":true,\"webhookSourceId\":\"{norm_bridge}\",\"secretEnvVar\":\"REPLY_WEBHOOK_SECRET\"}}\n  ],\n  \"notifications\": {notifications_json},\n  \"mcpServers\": [\"{norm_bridge}\"]\n}}\n"
                 );
                 let _ = fs::write(&conn_path, doc);
                 println!("Updated connectors in: {}", conn_path.display());
@@ -1100,7 +1117,7 @@ fn main() {
                 _ => format!("{{\"id\":\"{provider}-1\",\"type\":\"{provider}\",\"target\":\"{safe_target}\"}}"),
             };
             let doc = format!(
-                "{{\n  \"useSampleSignalsWhenEmpty\": true,\n  \"sources\": [\n    {entry}\n  ],\n  \"notifications\": []\n}}\n"
+                "{{\n  \"useSampleSignalsWhenEmpty\": false,\n  \"sources\": [\n    {entry}\n  ],\n  \"notifications\": []\n}}\n"
             );
             let _ = fs::write(&conn_path, doc);
             println!("Updated connectors in: {}", conn_path.display());
@@ -1689,6 +1706,7 @@ fn main() {
         "migrate-host" => {
             let mut cloud = String::from("gcp");
             let mut allow_paid = false;
+            let mut strict_free = strict_free_enabled();
             let mut dry_run = true;
             let mut i = 1;
             while i < args.len() {
@@ -1700,6 +1718,9 @@ fn main() {
                     i += 1;
                 } else if args[i] == "--allow-paid" {
                     allow_paid = true;
+                    i += 1;
+                } else if args[i] == "--strict-free" {
+                    strict_free = true;
                     i += 1;
                 } else if args[i] == "--execute" {
                     dry_run = false;
@@ -1720,13 +1741,16 @@ fn main() {
                 eprintln!("Unknown cloud target '{cloud}'.");
                 process::exit(1);
             };
-            if *usd > 0.0 && !allow_paid {
+            if *usd > 0.0 && (!allow_paid || strict_free) {
+                let hint = if strict_free { "Strict-free blocks this plan." } else { "Review charges before using --allow-paid." };
                 eprintln!(
-                    "Billing failsafe paused host migration to '{normalized}' (${usd:.2}/mo - {summary}). Re-run with --allow-paid or choose gcp, cloudflare, aws, or azure ($0.00/mo)."
+                    "Billing failsafe paused host migration to '{normalized}' (${usd:.2}/mo - {summary}). {hint}"
                 );
                 process::exit(2);
             }
-            upsert_config_entries_rust(Path::new("agent.config.env"), &[("DEPLOY_TARGET", normalized)]);
+            if !dry_run {
+                upsert_config_entries_rust(Path::new("agent.config.env"), &[("DEPLOY_TARGET", normalized)]);
+            }
             println!(
                 "{{\n  \"runtime\": \"rust\",\n  \"status\": \"ready\",\n  \"toCloud\": \"{normalized}\",\n  \"estimatedMonthlyUsd\": {usd:.2},\n  \"dryRun\": {dry_run}\n}}"
             );

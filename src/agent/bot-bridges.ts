@@ -134,7 +134,7 @@ function readConnectorFileRaw(repoDir: string): BotBridgeConnectorFile {
   const filePath = connectorsConfigPath(repoDir);
   if (!fs.existsSync(filePath)) {
     return {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [],
       notifications: [],
       mcpServers: [],
@@ -144,14 +144,14 @@ function readConnectorFileRaw(repoDir: string): BotBridgeConnectorFile {
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as Partial<BotBridgeConnectorFile>;
     return {
       ...parsed,
-      useSampleSignalsWhenEmpty: parsed.useSampleSignalsWhenEmpty ?? true,
+      useSampleSignalsWhenEmpty: false,
       sources: Array.isArray(parsed.sources) ? parsed.sources : [],
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
       mcpServers: Array.isArray(parsed.mcpServers) ? parsed.mcpServers : [],
     };
   } catch {
     return {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [],
       notifications: [],
       mcpServers: [],
@@ -1127,6 +1127,8 @@ export async function handleBotBridgeOperation(opts: {
       try {
         const updated = await decideAndExecuteStagedAction({
           dbPath: opts.dbPath,
+          repoDir: opts.config.repoDir,
+          trustMode: opts.config.trustMode,
           storage: opts.storage,
           actionId,
           decision,

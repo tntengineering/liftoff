@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { collectConfiguredConnectorSignals, enableMcpPreset, saveConnectorsConfig } from "../src/agent/connectors.ts";
+import { collectSignals } from "../src/agent/collector.ts";
 import { buildEffectiveRubricAndContext } from "../src/agent/memory.ts";
 import { parseCrossCliTeamworkSpec, runCrossCliTeamwork } from "../src/agent/teamwork.ts";
 import {
@@ -17,10 +18,14 @@ import { setAgentTokenSaverMode } from "../src/agent/token-saver.ts";
 import { parseAccountCandidateTarget } from "../src/cli-runner/accounts.ts";
 import { buildSubscriptionSafeEnv } from "../src/cli-runner/executor.ts";
 import { collectWebDiffSignals } from "../src/agent/web-watcher.ts";
-import { loadConfig } from "../src/config.ts";
+import { loadConfig, parseEnvFileContent } from "../src/config.ts";
 import { handleMcpJsonRpcMessage } from "../src/mcp/server.ts";
+import { saveWizardSettings } from "../src/onboarding/cloud-ops.ts";
+import { appendInboundWebhookEvent } from "../src/security/webhook-verify.ts";
 import {
   applyStarterRecipe,
+  evaluateRecipeItem,
+  recipeNeedsReplacement,
   runPracticePreview,
   STARTER_RECIPES,
 } from "../src/onboarding/recipes.ts";
@@ -41,6 +46,110 @@ import {
 import { createStorageAdapter } from "../src/storage/index.ts";
 
 describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way Reply Router", () => {
+  it("keeps legacy sample settings out of operational reads and distinguishes missing, empty and failed checks", async () => {
+    const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-live-check-"));
+    const db = new AgentDatabase(path.join(repoDir, "test.db"));
+    try {
+      const unconfigured = await runPracticePreview({ repoDir, recipeId: "ad-spend-guard" });
+      assert.equal(unconfigured.dataSource, "not_configured");
+      assert.equal(unconfigured.itemsChecked, 0);
+      const saved = applyStarterRecipe(repoDir, "revenue-health");
+      const config = loadConfig({ AGENT_REPO_DIR: repoDir });
+      fs.writeFileSync(saved.connectorsPath, JSON.stringify({
+        ...saved.recipe.connectors,
+        useSampleSignalsWhenEmpty: true,
+      }));
+      assert.deepEqual(await collectSignals(config, db), []);
+      const check = await runPracticePreview({ repoDir });
+      assert.equal(check.dataSource, "not_configured");
+      assert.equal(check.itemsChecked, 0);
+      const sample = await runPracticePreview({ repoDir, skipLiveFetch: true });
+      assert.equal(sample.dataSource, "sample_preview");
+      assert.ok(sample.itemsChecked > 0);
+
+      applyStarterRecipe(repoDir, "ad-spend-guard", { replace: true });
+      const empty = await runPracticePreview({ repoDir });
+      assert.equal(empty.dataSource, "live_empty");
+      assert.equal(empty.itemsChecked, 0);
+      assert.doesNotMatch(empty.digestPreviewText, /ads-101|quiet|urgent/i);
+      await appendInboundWebhookEvent({
+        dataDir: path.join(repoDir, ".agent-data"),
+        sourceId: "ad-metrics",
+        scheme: "hmac-sha256",
+        payload: { id: "test-campaign", title: "Test campaign", summary: "Spend spike" },
+      });
+      const received = await runPracticePreview({ repoDir });
+      assert.equal(received.dataSource, "live_connectors");
+      assert.equal(received.findings[0]?.title, "Test campaign");
+      assert.equal(received.urgentCount, 1);
+      await appendInboundWebhookEvent({
+        dataDir: path.join(repoDir, ".agent-data"),
+        sourceId: "ad-metrics",
+        scheme: "hmac-sha256",
+        payload: { id: "budget", title: "Campaign", summary: "spent $110 budget $100" },
+      });
+      const compared = await runPracticePreview({ repoDir });
+      assert.match(compared.digestPreviewText, /Over by \$10 \(10%\)/);
+      const imported = applyStarterRecipe(repoDir, "call-lead-scorer", {
+        replace: true,
+        sourceFile: ".agent-data/imported-signals.json",
+      });
+      assert.deepEqual(imported.recipe.connectors.sources, []);
+      const failed = await runPracticePreview({ repoDir });
+      assert.equal(failed.dataSource, "live_error");
+      assert.equal(failed.itemsChecked, 0);
+      assert.doesNotMatch(failed.plainEnglishSummary, /sample|ctm-201/i);
+    } finally {
+      db.close();
+      fs.rmSync(repoDir, { recursive: true, force: true });
+    }
+  });
+
+  it("validates guided sources before writing, protects customized agents and keeps inputs across settings edits", () => {
+    const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-guides-"));
+    try {
+      assert.equal(recipeNeedsReplacement(repoDir), false);
+      for (const sourceUrl of ["http://example.org/", "https://example.org/?token=abc", "https://user@example.org/"]) {
+        assert.throws(() => applyStarterRecipe(repoDir, "ad-spend-guard", { sourceUrl }), /public HTTPS/);
+      }
+      assert.deepEqual(fs.readdirSync(repoDir), []);
+      const sourceUrl = "https://example.org/metrics";
+      const applied = applyStarterRecipe(repoDir, "ad-spend-guard", { sourceUrl, sourceAuth: true });
+      const feed = applied.recipe.connectors.sources[0];
+      assert.ok(feed?.type === "http-json");
+      assert.equal(feed.url, sourceUrl);
+      assert.equal(feed.authEnvVar, "LIFTOFF_FEED_TOKEN");
+      const before = fs.readFileSync(applied.connectorsPath);
+      assert.equal(recipeNeedsReplacement(repoDir), true);
+      assert.throws(() => applyStarterRecipe(repoDir, "call-lead-scorer"), /confirm replacement/);
+      assert.deepEqual(fs.readFileSync(applied.connectorsPath), before);
+      const imported = applyStarterRecipe(repoDir, "call-lead-scorer", {
+        replace: true,
+        sourceFile: ".agent-data/imported-signals.json",
+      });
+      fs.appendFileSync(imported.configPath, 'AGENT_TRUST_MODE="shadow"\nAGENT_BILLING_FAILSAFE="strict-free"\n');
+      saveWizardSettings(repoDir, {
+        agentName: imported.recipe.title, scheduleInput: "every 4 hours", timezone: "UTC",
+        cli: "claude", mode: "hybrid", uiEnabled: true, adminEmails: "",
+      });
+      const raw = fs.readFileSync(imported.configPath, "utf8");
+      const env = parseEnvFileContent(raw);
+      assert.equal(env.AGENT_TRUST_MODE, "shadow");
+      assert.equal(env.AGENT_BILLING_FAILSAFE, "strict-free");
+      assert.equal(env.AGENT_SIGNALS_FILE, ".agent-data/imported-signals.json");
+      assert.equal(env.ACTIVE_RECIPE_ID, "call-lead-scorer");
+      assert.equal(env.ACTION_QUEUE_ENABLED, "true");
+      assert.equal(raw.match(/^AGENT_SIGNALS_FILE=/gm)?.length, 1);
+      const page = applyStarterRecipe(repoDir, "landing-page-qa", { sourceUrl, replace: true });
+      const watch = page.recipe.connectors.sources[0];
+      assert.ok(watch?.type === "web-diff" && watch.monitorLandingPage && watch.enabled);
+      assert.deepEqual(watch.urls, [sourceUrl]);
+      assert.equal(loadConfig({ AGENT_REPO_DIR: repoDir }).signalsFile, undefined);
+    } finally {
+      fs.rmSync(repoDir, { recursive: true, force: true });
+    }
+  });
+
   it("applies all 12 Starter Recipes (including 5 marketing recipes, synter-cross-channel-ads, and portal-browser-ops) cleanly and builds Practice Preview Cards", async () => {
     assert.equal(STARTER_RECIPES.length, 12);
     assert.ok(STARTER_RECIPES.some((r) => r.id === "portal-browser-ops"));
@@ -51,6 +160,7 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
         assert.ok(!recipe.title.includes("\u2014"));
         assert.ok(!recipe.plainEnglishWhatItDoes.includes("\u2014"));
         const applied = applyStarterRecipe(tmpRepo, recipe.id, {
+          replace: true,
           timezone: "America/New_York",
         });
         assert.equal(applied.recipe.id, recipe.id);
@@ -64,10 +174,11 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
           skipLiveFetch: true,
         });
         assert.equal(preview.recipeId, recipe.id);
-        assert.equal(preview.monthlyAiTokenUsd, 0);
+        assert.equal(preview.monthlyAiTokenUsd, null);
+        assert.equal(preview.dataSource, "sample_preview");
         assert.ok(preview.itemsChecked >= 2);
         assert.ok(preview.urgentCount >= 1);
-        assert.ok(preview.digestPreviewText.includes("Reply 'Approve'"));
+        assert.ok(preview.digestPreviewText.startsWith("Sample · "));
         assert.ok(!preview.plainEnglishSummary.includes("\u2014"));
       }
     } finally {
@@ -133,6 +244,31 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
         const livePreview = await runPracticePreview({ repoDir: tmpRepo });
         assert.equal(livePreview.dataSource, "live_connectors");
         assert.equal(livePreview.itemsChecked, 1);
+
+        const landing = { id: "landing", type: "web-diff" as const, urls: [pageUrl], monitorLandingPage: true };
+        const originalHtml = currentHtml;
+        currentHtml += '<form></form><script>dataLayer.push("GTM-ABCDE", "G-ABCDEF"); fbq("track")</script>';
+        const baseline = await collectWebDiffSignals(landing, db);
+        assert.match(baseline[0]!.title, /GTM marker found/);
+        assert.match(baseline[0]!.evidence[0]!.text, /HTML forms: 1/);
+        const initial = evaluateRecipeItem("landing-page-qa", baseline[0]!);
+        assert.equal(initial.label, "First reading");
+        assert.match(initial.explanation, /1 form and GTM, GA4, Meta Pixel/);
+        assert.equal(initial.actionRequired, false);
+        currentHtml = originalHtml;
+        const change = await collectWebDiffSignals(landing, db);
+        assert.equal(change[0]?.status, "changed");
+        const finding = evaluateRecipeItem("landing-page-qa", change[0]!);
+        assert.equal(finding.actionRequired, true);
+        assert.match(finding.explanation, /form count fell from 1 to 0/);
+        assert.match(finding.explanation, /GTM, GA4, Meta Pixel/);
+        const evidence = change[0]!.evidence[0]!.text;
+        for (const marker of ["GTM", "GA4", "Meta Pixel"]) {
+          assert.ok(evidence.includes(`+ ${marker} marker: false`));
+          assert.ok(evidence.includes(`- ${marker} marker: true`));
+        }
+        assert.ok(evidence.includes("+ HTML forms: 0"));
+        assert.doesNotMatch(evidence, /dataLayer|fbq\(/);
 
         // SSRF blocks cloud metadata and protected loopback daemon ports
         await assert.rejects(
@@ -398,9 +534,9 @@ describe("Starter Recipes, Practice Preview Card, Web Page Watcher, and Two-Way 
         );
         const previewOut = JSON.parse(
           ((mcpRecipes?.result as { content: Array<{ text: string }> }).content[0]?.text) ?? "{}",
-        ) as { recipeId: string; monthlyAiTokenUsd: number };
+        ) as { recipeId: string; monthlyAiTokenUsd: number | null };
         assert.equal(previewOut.recipeId, "lead-router");
-        assert.equal(previewOut.monthlyAiTokenUsd, 0);
+        assert.equal(previewOut.monthlyAiTokenUsd, null);
 
         const mcpReply = await handleMcpJsonRpcMessage(
           {

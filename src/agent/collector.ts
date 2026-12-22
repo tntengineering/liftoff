@@ -4,6 +4,7 @@ import type { AgentConfig } from "../config.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import type { AgentDatabase } from "../storage/db.ts";
 import { collectConfiguredConnectorSignals } from "./connectors.ts";
+import type { LandingPageInspection } from "./web-watcher.ts";
 
 export interface EvidenceEntry {
   id: string;
@@ -20,6 +21,7 @@ export interface RawSignalItem {
   updatedAt: string;
   ownerHint?: string;
   url?: string;
+  landingPage?: LandingPageInspection;
   evidence: EvidenceEntry[];
 }
 
@@ -35,23 +37,19 @@ export async function collectSignals(
   config: AgentConfig,
   db: AgentDatabase,
 ): Promise<RawSignalItem[]> {
-  if (!process.env.AGENT_SIGNALS_FILE) {
-    const fromConnectors = await collectConfiguredConnectorSignals(config, db);
-    if (fromConnectors.activeSourcesCount > 0 || !fromConnectors.useSampleFallback) {
-      return fromConnectors.items;
-    }
+  if (!config.signalsFile) {
+    return (await collectConfiguredConnectorSignals(config, db)).items;
   }
 
-  const customFile = process.env.AGENT_SIGNALS_FILE
-    ? path.resolve(process.env.AGENT_SIGNALS_FILE)
-    : path.join(config.repoDir, "agent", "sample-signals.json");
-
-  if (!fs.existsSync(customFile)) {
-    return [];
-  }
-
+  const customFile = path.resolve(config.repoDir, config.signalsFile);
   const rawText = fs.readFileSync(customFile, "utf8");
   const parsed = JSON.parse(rawText) as RawSignalItem[];
+  if (!Array.isArray(parsed) || parsed.some((item) =>
+    !item || typeof item.id !== "string" || typeof item.title !== "string" ||
+    !Array.isArray(item.evidence) || item.evidence.some((ev) => !ev || typeof ev.text !== "string")
+  )) {
+    throw new Error("Expected a JSON array of records with an id, title and evidence.");
+  }
 
   return parsed.map((item) =>
     scrubJsonValue({

@@ -33,7 +33,7 @@ import { AgentDatabase } from "../src/storage/db.ts";
 import { createStorageAdapter } from "../src/storage/index.ts";
 
 describe("Unified liftoff deploy -c <cloud>, Free-Tier Billing Failsafe, Open-Weight VM Models, and Security Engine", () => {
-  it("starts on $0.00/mo free infra, blocks unapproved paid hosts or oversized models, and allows --allow-paid", async () => {
+  it("blocks paid and metered hosting before provisioning and allows explicit approval", async () => {
     const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-deploy-failsafe-"));
     try {
       fs.copyFileSync(
@@ -41,44 +41,70 @@ describe("Unified liftoff deploy -c <cloud>, Free-Tier Billing Failsafe, Open-We
         path.join(tmpRepo, "agent.config.env.example"),
       );
 
-      // 1. Free-tier targets pass immediately at $0.00/mo
-      const gcpFree = runUnifiedCloudDeploy({
+      for (const cloud of ["gcp", "cloudflare", "aws", "azure"] as const) {
+        const estimate = evaluateFreeTierFailsafe({ repoDir: tmpRepo, cloud });
+        assert.equal(estimate.allowedToProceed, false);
+        assert.equal(estimate.requiresPaidApproval, true);
+        assert.equal(estimate.startsOnFreeInfra, false);
+        assert.equal(evaluateFreeTierFailsafe({
+          repoDir: tmpRepo, cloud, allowPaidFlag: true, strictFreeFlag: true,
+        }).allowedToProceed, false);
+        assert.throws(
+          () => runUnifiedCloudDeploy({ repoDir: tmpRepo, cloudRaw: cloud, dryRun: true }),
+          BillingFailsafeBlockedError,
+        );
+      }
+      const gcp = runUnifiedCloudDeploy({
         repoDir: tmpRepo,
         cloudRaw: "gcp",
+        allowPaid: true,
         dryRun: true,
       });
-      assert.equal(gcpFree.status, "dry_run");
-      assert.equal(gcpFree.failsafe.startsOnFreeInfra, true);
-      assert.equal(gcpFree.failsafe.estimatedMonthlyUsd, 0);
-      assert.equal(gcpFree.command, "./deploy/provision-gcp.sh");
+      assert.equal(gcp.status, "dry_run");
+      assert.equal(gcp.failsafe.estimatedMonthlyUsd, 3.65);
+      assert.match(gcp.failsafe.reasons.join(" "), /IPv4/);
+      assert.equal(gcp.command, "./deploy/provision-gcp.sh");
 
-      const cfFree = runUnifiedCloudDeploy({
+      const cf = runUnifiedCloudDeploy({
         repoDir: tmpRepo,
         cloudRaw: "cf",
+        allowPaid: true,
         dryRun: true,
       });
-      assert.equal(cfFree.cloud, "cloudflare");
-      assert.equal(cfFree.failsafe.estimatedMonthlyUsd, 0);
-      assert.equal(cfFree.command, "./deploy/provision-cloudflare.sh");
+      assert.equal(cf.cloud, "cloudflare");
+      assert.equal(cf.failsafe.estimatedMonthlyUsd, 5);
+      assert.equal(cf.command, "./deploy/provision-cloudflare.sh");
+      assert.equal(evaluateFreeTierFailsafe({
+        repoDir: tmpRepo, cloud: "cloudflare", storageOnly: true, strictFreeFlag: true, allowPaidFlag: true,
+      }).allowedToProceed, false);
+      const r2 = runUnifiedCloudDeploy({
+        repoDir: tmpRepo, cloudRaw: "cf", storageOnly: true, allowPaid: true, dryRun: true,
+      });
+      assert.equal(r2.failsafe.estimatedMonthlyUsd, 0);
+      assert.equal(r2.failsafe.requiresPaidApproval, true);
+      assert.match(r2.command, /--storage-only/);
+      assert.equal(evaluateFreeTierFailsafe({
+        repoDir: tmpRepo, cloud: "docker", strictFreeFlag: true,
+      }).allowedToProceed, true);
 
-      const azureFree = runUnifiedCloudDeploy({
+      const azure = runUnifiedCloudDeploy({
         repoDir: tmpRepo,
         cloudRaw: "azure",
+        allowPaid: true,
         dryRun: true,
       });
-      assert.equal(azureFree.failsafe.startsOnFreeInfra, true);
-      assert.equal(azureFree.failsafe.estimatedMonthlyUsd, 0);
+      assert.equal(azure.failsafe.estimatedMonthlyUsd, 7.59);
 
-      // 2. Compact open-weight model (qwen3:0.6b) fits on $0.00/mo 1 GB GCP free VM with swap
       const gcpOpenCompact = runUnifiedCloudDeploy({
         repoDir: tmpRepo,
         cloudRaw: "gcp",
         model: "qwen3:0.6b",
+        allowPaid: true,
         dryRun: true,
       });
       assert.equal(gcpOpenCompact.openModelInstalled, "qwen3:0.6b");
-      assert.equal(gcpOpenCompact.failsafe.startsOnFreeInfra, true);
-      assert.equal(gcpOpenCompact.failsafe.estimatedMonthlyUsd, 0);
+      assert.equal(gcpOpenCompact.failsafe.startsOnFreeInfra, false);
+      assert.equal(gcpOpenCompact.failsafe.estimatedMonthlyUsd, 3.65);
 
       // 3. Oversized 8B open-weight model on 1 GB free VM triggers Billing Failsafe before provisioning
       assert.throws(
@@ -117,6 +143,11 @@ describe("Unified liftoff deploy -c <cloud>, Free-Tier Billing Failsafe, Open-We
       });
       assert.equal(doApproved.status, "dry_run");
       assert.equal(doApproved.failsafe.estimatedMonthlyUsd, 6);
+      assert.throws(
+        () => runUnifiedCloudDeploy({ repoDir: tmpRepo, cloudRaw: "constructor", dryRun: true }),
+        /Unknown cloud target/,
+      );
+      assert.deepEqual(fs.readdirSync(tmpRepo), ["agent.config.env.example"]);
 
       // 5. strict-free policy blocks paid hosts even when --allow-paid is passed
       const strictEval = evaluateFreeTierFailsafe({

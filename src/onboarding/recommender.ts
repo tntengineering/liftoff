@@ -4,6 +4,7 @@ import path from "node:path";
 import { scrubSecrets } from "../security/redact.ts";
 import { AgentDatabase, openReadOnlySqlite } from "../storage/db.ts";
 import { parseHumanSchedule } from "./schedule.ts";
+import { CLOUDFLARE_WORKERS_MONTHLY_USD, GCP_IPV4_MONTHLY_USD, LIGHTSAIL_BUNDLES } from "./hosting-estimates.ts";
 
 /**
  * Natural-Language Stack Recommender & Missing-Connector Flagging Engine (`src/onboarding/recommender.ts`)
@@ -12,7 +13,7 @@ import { parseHumanSchedule } from "./schedule.ts";
  * `/setup`, or the landing page) and returns a stitched LiftOff stack:
  *   1. Matched built-in connectors, MCP servers, and safety guardrails (`Shadow Mode`, `Draft-First Staging`,
  *      `Formula-Lock`, `External Outbox Quarantine`, `DB & Spend Guard`).
- *   2. Recommended AI harness/model, schedule, and `$0.00/mo` (or right-sized) cloud VM tier.
+ *   2. Recommended AI harness/model, schedule, and hosting estimate.
  *   3. Ready-to-run Claude/Codex Plugin prompt + exact `liftoff` CLI stitch script.
  *   4. Missing-connector detection with an immediate `http-json` / `webhook` / `computer-use` bridge workaround
  *      AND a 1-click GitHub Issue / local ledger request so users can flag missing integrations to the team.
@@ -698,7 +699,7 @@ export function recommendAgentArchitecture(rawGoal: string): StackRecommendation
     const fitsFree = /\b0\.6b\b|\bfree\s+tier\b|\$0\b/i.test(goal);
     recommendedModel = {
       cli: "ollama",
-      label: fitsFree ? "Open-Weight Qwen 3 0.6B ($0 1 GB VM)" : "Open-Weight Qwen 2.5 Coder 7B",
+      label: fitsFree ? "Open-Weight Qwen 3 0.6B (1 GB VM)" : "Open-Weight Qwen 2.5 Coder 7B",
       openModelTag: fitsFree ? "qwen3:0.6b" : "qwen2.5-coder:7b",
       billingNote: "$0.00 token bills (100% self-hosted weights on loopback 127.0.0.1:11434)",
     };
@@ -715,35 +716,39 @@ export function recommendAgentArchitecture(rawGoal: string): StackRecommendation
     parallelWorkers >= 4;
 
   let recommendedCloud: StackRecommendationPlan["recommendedCloud"] = {
-    cloud: /\bcloudflare\b/i.test(goal)
-      ? "cloudflare"
-      : /\baws\b|\blightsail\b/i.test(goal)
-        ? "aws"
-        : /\bazure\b/i.test(goal)
-          ? "azure"
-          : "gcp",
-    label: /\bcloudflare\b/i.test(goal)
-      ? "Cloudflare ($0/mo R2 + Zero Trust)"
-      : /\baws\b|\blightsail\b/i.test(goal)
-        ? "AWS Lightsail ($0/mo 90-day micro_3_0)"
-        : /\bazure\b/i.test(goal)
-          ? "Microsoft Azure ($0/mo 12-mo Standard_B1s)"
-          : "Google Cloud ($0.00/mo Always-Free e2-micro + 4 GB swap)",
-    estimatedMonthlyUsd: 0,
-    reason:
-      parallelWorkers >= 2
-        ? `Runs ${Math.min(parallelWorkers, 2)} workers at a time safely on 1 GB RAM + 4 GB swapfile for $0.00/mo.`
-        : "Fits 100% inside Always-Free tier ($0.00/mo compute + $0.00 AI tokens).",
+    cloud: "gcp",
+    label: "Google Cloud e2-micro",
+    estimatedMonthlyUsd: GCP_IPV4_MONTHLY_USD,
+    reason: "Includes a public IPv4 address for 730 hours. Assumes your free compute and disk allowances are available. Other usage can cost extra.",
   };
+  if (/\bcloudflare\b/i.test(goal)) {
+    recommendedCloud = {
+      cloud: "cloudflare",
+      label: "Cloudflare Containers + R2",
+      estimatedMonthlyUsd: CLOUDFLARE_WORKERS_MONTHLY_USD,
+      reason: "Workers Paid base price per account. Additional usage can cost extra.",
+    };
+  } else if (/\baws\b|\blightsail\b/i.test(goal)) {
+    recommendedCloud = {
+      cloud: "aws", label: "AWS Lightsail micro_3_0",
+      estimatedMonthlyUsd: LIGHTSAIL_BUNDLES.micro_3_0!.usd,
+      reason: "Linux with public IPv4 before credits or extra storage and traffic.",
+    };
+  } else if (/\bazure\b/i.test(goal)) {
+    recommendedCloud = {
+      cloud: "azure", label: "Microsoft Azure Standard_B1s", estimatedMonthlyUsd: 7.59,
+      reason: "Compute estimate before credits. Check your region, storage and network charges.",
+    };
+  }
 
   if (needsLargerRam) {
     recommendedCloud = {
       cloud: "hetzner",
-      label: "Hetzner CX22 (4 GB RAM) or GCP e2-medium",
-      estimatedMonthlyUsd: 4.5,
+      label: "Hetzner CX32 (8 GB RAM)",
+      estimatedMonthlyUsd: 8.5,
       reason: recommendedModel.openModelTag
         ? `Open-weight model ${recommendedModel.openModelTag} needs >=4-8 GB RAM (Free-Tier Failsafe asks before provisioning).`
-        : `Fanning out ${parallelWorkers}+ concurrent workers runs fastest on 4 GB RAM (or set --concurrency 2 to stay $0.00/mo on e2-micro).`,
+        : `Check available memory before running ${parallelWorkers} workers in parallel.`,
     };
   }
 
@@ -845,9 +850,9 @@ export function recommendAgentArchitecture(rawGoal: string): StackRecommendation
   const modelPart = recommendedModel.openModelTag
     ? `--model ${recommendedModel.openModelTag}`
     : `--harness ${recommendedModel.cli}`;
-  const paidPart = recommendedCloud.estimatedMonthlyUsd > 0 ? " --allow-paid" : "";
   cliLines.push(`liftoff preview`);
-  cliLines.push(`liftoff deploy -c ${recommendedCloud.cloud} ${modelPart} ${deploySchedulePart}${paidPart}`);
+  const machinePart = recommendedCloud.cloud === "hetzner" ? " --machine cx32" : "";
+  cliLines.push(`liftoff deploy -c ${recommendedCloud.cloud} ${modelPart} ${deploySchedulePart}${machinePart} --dry-run`);
 
   const matchedNames =
     matchedConnectors.length > 0
@@ -862,7 +867,7 @@ export function recommendAgentArchitecture(rawGoal: string): StackRecommendation
     `Set up and preview this workflow with LiftOff: "${goal}". ` +
     `Connect ${matchedNames}, set schedule to "${recommendedSchedule.rawExpression}", ` +
     `use ${recommendedModel.label} in ${recommendedTrustStage === "shadow" ? "Shadow Mode (post nothing externally until side-by-side comparison passes)" : "Approval Required mode"}, ` +
-    `store credentials in liftoff vault (zero .env files), and deploy to ${recommendedCloud.cloud}.${missingNote}`;
+    `store credentials in liftoff vault, and preview on my computer first. Show me the cost of ${recommendedCloud.cloud} and wait for my approval before deployment.${missingNote}`;
 
   return {
     goal,
@@ -965,7 +970,8 @@ export function formatRecommendationCardText(plan: StackRecommendationPlan): str
     `Goal:          ${plan.goal}`,
     `AI Engine:     ${plan.recommendedModel.label} (${plan.recommendedModel.billingNote})`,
     `Schedule:      ${plan.recommendedSchedule.rawExpression} -> ${plan.recommendedSchedule.onCalendar}`,
-    `Cloud Host:    ${plan.recommendedCloud.label} ($${plan.recommendedCloud.estimatedMonthlyUsd.toFixed(2)}/mo)`,
+    "First step:    Preview on this computer with liftoff setup. Keep it awake for local runs.",
+    `Cloud option:  ${plan.recommendedCloud.label} (estimated $${plan.recommendedCloud.estimatedMonthlyUsd.toFixed(2)}/mo plus usage)`,
     `               ${plan.recommendedCloud.reason}`,
     `Trust Stage:   ${plan.recommendedTrustStage.toUpperCase()}`,
   ];

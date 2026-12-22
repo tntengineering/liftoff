@@ -5,10 +5,20 @@ import { escapeHtml } from "../agent/report.ts";
 import { parseEnvFileContent } from "../config.ts";
 import type { PreflightReport } from "../onboarding/cloud-ops.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
+import { isSpreadsheetRecipe } from "../onboarding/guided-table.ts";
 import { inspectAllOAuthProviders } from "../onboarding/oauth-connect.ts";
-import { type PracticePreviewCard, STARTER_RECIPES } from "../onboarding/recipes.ts";
+import {
+  getRecipeSourceGuide,
+  recipeNeedsReplacement,
+  type PracticePreviewCard,
+  STARTER_RECIPES,
+} from "../onboarding/recipes.ts";
 import { parseHumanSchedule, SCHEDULE_PRESETS } from "../onboarding/schedule.ts";
 import { detectCustomArtifact } from "./artifact-host.ts";
+import type { LocalCheckStatus } from "../onboarding/local-checks.ts";
+import { renderCheckCenter, renderFindings, renderPendingDeliveries, type PendingDelivery } from "./check-center.ts";
+import { renderSheetsSetup } from "./sheets-setup.ts";
+import { renderAccountChoice } from "./business-setup.ts";
 
 const COMMON_TIMEZONES = [
   "America/New_York",
@@ -28,10 +38,53 @@ function statusBadge(ok: boolean, yesLabel: string, noLabel: string): string {
   return `<span class="${cls}">${escapeHtml(prefix + (ok ? yesLabel : noLabel))}</span>`;
 }
 
+function renderSourceChoices(repoDir: string, recipeId: string, replace: boolean, currentSheet: boolean): string {
+  const guide = getRecipeSourceGuide(recipeId);
+  const form = (body: string, label: string, refresh = false) => `
+    <form method="POST" action="/setup/apply-recipe" data-busy-label="Checking source...">
+      <input type="hidden" name="recipe_id" value="${escapeHtml(recipeId)}" />
+      ${body}
+      ${refresh ? '<input type="hidden" name="refresh" value="yes" />' : ""}
+      ${replace ? `<label class="consent"><input type="checkbox" name="replace" value="yes" required />
+        ${refresh ? "Replace only the saved rows. Keep my schedule, rules and connections." :
+          "Replace this agent's schedule, rules, connections and any spreadsheet used by this recipe. Save a copy of your work first."}</label>` : ""}
+      <button type="submit" class="btn btn-primary">${label}</button>
+    </form>`;
+  if (!guide) return form("<p>After saving, connect your own data in Advanced setup.</p>", "Save template");
+  const page = recipeId === "landing-page-qa";
+  const url = form(`
+    <div class="field">
+      <label for="source-url">${page ? "Public landing page address" : "HTTPS address of your data feed"}</label>
+      <input id="source-url" type="url" name="source_url" required pattern="https://.+" aria-describedby="source-guide" />
+      <p id="source-guide">${escapeHtml(guide)}</p>
+      ${page ? "" : `<label class="consent"><input type="checkbox" name="source_auth" value="yes" /> Use the feed token saved in the vault</label>`}
+    </div>`, page ? "Save and check this page" : "Save and check feed");
+  if (page) return url;
+  const spend = recipeId === "ad-spend-guard";
+  const columns = spend
+    ? "campaign name, spend and budget for the same period and currency"
+    : "lead reference and a brief call summary";
+  return `
+    ${form(`<div class="field">
+      <label for="sheet-rows">Paste ${spend ? "three" : "two"} spreadsheet columns</label>
+      <p id="sheet-help">Copy up to 100 rows of ${columns}. Skip headings and personal details. Keep each entry on one line. LiftOff saves a snapshot on this computer. Paste again to refresh it.</p>
+      <textarea id="sheet-rows" name="rows" maxlength="20000" aria-describedby="sheet-help" required></textarea>
+      <p>Local checks use rules. A separate AI run can send these rows to your chosen model.</p>
+    </div>`, "Save and check rows", currentSheet)}
+    ${renderAccountChoice(recipeId, replace)}
+    ${renderSheetsSetup(repoDir, recipeId, replace)}
+    <details><summary>Connect an automatic feed instead</summary>
+      ${url}
+      ${form("<p>If your team already sends signed events, choose the webhook option and connect the sender after saving.</p>", "Use a signed webhook")}
+    </details>`;
+}
+
 export function renderSetupWizardPage(opts: {
   repoDir: string;
   preflight: PreflightReport;
   previewCard?: PracticePreviewCard;
+  checks?: LocalCheckStatus;
+  pending?: PendingDelivery[] | null;
   flashMessage?: string;
   errorMessage?: string;
 }): string {
@@ -86,6 +139,9 @@ export function renderSetupWizardPage(opts: {
       ? cfg.GCP_PROJECT_ID
       : preflight.gcpProjects[0]?.projectId ?? "";
   const activeRecipeId = (cfg.ACTIVE_RECIPE_ID ?? "").trim();
+  const activeRecipe = STARTER_RECIPES.find((r) => r.id === activeRecipeId);
+  const replace = recipeNeedsReplacement(repoDir);
+  const demo = previewCard?.dataSource === "sample_preview";
 
   let schedulePreview = "";
   try {
@@ -508,6 +564,55 @@ export function renderSetupWizardPage(opts: {
       font-size: 0.96rem;
       color: var(--text-secondary);
       max-width: 66ch;
+    }
+    .guide p {
+      color: var(--text-secondary);
+      line-height: 1.5;
+      margin: 0 0 12px;
+      max-width: 72ch;
+    }
+    .guide, .preview-card, .preview-finding-row { overflow-wrap: anywhere; }
+    .guide .btn { white-space: normal; text-align: center; }
+    .guide form + details, .guide details form + form, .guide .field { margin-top: 16px; }
+    .guide summary, #advanced-setup > summary {
+      cursor: pointer;
+      padding: 12px 0;
+      font-weight: 500;
+      min-height: 44px;
+    }
+    .guide summary:hover, #advanced-setup > summary:hover { color: var(--accent-text); }
+    #advanced-setup > * + * { margin-top: 22px; }
+    .guide .consent { display: flex; gap: 10px; align-items: center; min-height: 44px; margin-bottom: 10px; }
+    .guide .consent input { flex-shrink: 0; width: 18px; height: 18px; }
+    .guide .quick-actions-row { margin: 16px 0; }
+    .guide .preview-card { margin-top: 18px; }
+    .guide .code-block { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .console-main a:not(.btn) { color: var(--accent-text); text-underline-offset: 3px; }
+    .console-main a:not(.btn):hover { color: var(--text-primary); }
+    @media (max-width: 700px) {
+      .topbar-right .env-chip { display: none; }
+      header.console-topbar .topbar-left { flex: 1 1 116px; }
+      .guide .preview-card { padding: 14px; }
+      .guide .quick-actions-row .btn { width: 100%; }
+    }
+    [id^="step-"], #practice-preview-card, #advanced-setup, #local-checks, [id^="google-sheets-"] { scroll-margin-top: 86px; }
+    .check-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit,minmax(min(185px,100%),1fr));
+      gap: 16px;
+      margin: 18px 0;
+    }
+    .check-grid dt { font-size: 0.85rem; color: var(--text-secondary); }
+    .check-grid dd { margin: 4px 0 0; line-height: 1.45; }
+    .check-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .check-controls select { width: auto; max-width: 100%; min-height: 44px; }
+    #local-checks .quick-actions-row { align-items: end; }
+    #local-checks form { min-width: 0; }
+    .finding-detail { flex-basis: 100%; line-height: 1.5; color: var(--text-secondary); }
+    .guide .badge { white-space: normal; }
+    .guide details > form { margin: 12px 0 18px; }
+    @media (max-width: 600px) {
+      #local-checks form, .check-controls select { width: 100%; }
     }
 
     /* Featured Isometric Readiness & Cost Banner */
@@ -1029,12 +1134,15 @@ export function renderSetupWizardPage(opts: {
         <div class="nav-group">
           <div class="nav-group-label">Setup Studio</div>
           <ul class="nav-list">
-            <li><a class="nav-link studio-nav-link" href="#step-readiness" aria-current="true">Readiness &amp; cost</a></li>
+            <li><a class="nav-link studio-nav-link" href="#step-guided" aria-current="true">Guided setup</a></li>
+            ${opts.checks ? '<li><a class="nav-link studio-nav-link" href="#local-checks">Local checks</a></li>' : ""}
+            ${opts.pending?.length ? '<li><a class="nav-link studio-nav-link" href="#delivery-review">Review notifications</a></li>' : ""}
+            <li><a class="nav-link studio-nav-link" href="#step-readiness">Readiness &amp; cost</a></li>
             <li><a class="nav-link studio-nav-link" href="#step-recipes">Starter recipes &amp; preview</a></li>
             <li><a class="nav-link studio-nav-link" href="#step-settings">Model &amp; failover</a></li>
             <li><a class="nav-link studio-nav-link" href="#step-import">Import &amp; Artifacts</a></li>
             <li><a class="nav-link studio-nav-link" href="#step-connectors">Connectors &amp; MCP</a></li>
-            <li><a class="nav-link studio-nav-link" href="#step-launch">Deploy &amp; security</a></li>
+            <li><a class="nav-link studio-nav-link" href="#step-launch">Hosting estimates</a></li>
           </ul>
         </div>
 
@@ -1068,14 +1176,11 @@ export function renderSetupWizardPage(opts: {
             id="studio-filter-input"
             class="topbar-search"
             type="search"
-            placeholder="Filter studio sections, connectors, or cloud commands..."
+            placeholder="Search settings"
           />
         </div>
 
         <div class="topbar-right">
-          <form method="POST" action="/setup/test-run" style="margin:0;" data-busy-label="Running practice test...">
-            <button type="submit" class="btn btn-accent">Run practice test</button>
-          </form>
           <button type="button" class="theme-btn" id="theme-toggle" aria-label="Switch to dark theme" aria-pressed="false" title="Switch light and dark theme">
             <span class="theme-icon-slot theme-slot-sun" aria-hidden="true">
               <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -1105,9 +1210,9 @@ export function renderSetupWizardPage(opts: {
 
       <main id="main-content" class="console-main">
         <div class="studio-intro">
-          <h1>Move Your Agent to the Cloud</h1>
+          <h1>What should LiftOff check?</h1>
           <p>
-            Configure schedules, account failover, connectors, and free-tier cloud deployment locally, or run the same actions directly from Claude, Codex, or Gemini.
+            Try an example first. You can review the results here without signing in, sending a message or renting a server.
           </p>
         </div>
 
@@ -1122,10 +1227,46 @@ export function renderSetupWizardPage(opts: {
             : ""
         }
 
+        ${renderPendingDeliveries(opts.pending === undefined ? [] : opts.pending)}
+        ${renderCheckCenter(opts.checks)}
+        <section class="studio-panel guide" id="step-guided" aria-labelledby="guide-title">
+          <h2 id="guide-title">Choose a task</h2>
+          <div class="quick-actions-row">
+            <a class="btn btn-primary" href="/setup?demo=ad-spend-guard#practice-preview-card">Review ad spend</a>
+            <a class="btn btn-outline" href="/setup?demo=landing-page-qa#practice-preview-card">Check a landing page</a>
+            <a class="btn btn-outline" href="/setup?demo=call-lead-scorer#practice-preview-card">Find leads to call back</a>
+          </div>
+          <p><a href="#step-recipes">Browse all templates</a> or <a href="#advanced-setup">open advanced setup</a> to choose your models, integrations and hosting.</p>
+          ${activeRecipe ? `<p><strong>Saved here</strong> · ${escapeHtml(currentName)}</p>
+          ${!opts.checks ? '<p>AI schedule preference · ' + escapeHtml(schedulePreview) + '. Check the runner dashboard to confirm it is active.</p>' : ""}
+          ${opts.checks ? '<p><a href="#local-checks">Check saved data and see history</a></p>' : `<form method="POST" action="/setup/practice-preview" data-busy-label="Checking saved data...">
+            <button type="submit" class="btn btn-outline">Check saved data</button>
+          </form>`}` : ""}
+          <div id="practice-preview-card"${previewCard ? ' class="preview-card"' : ""}>
+            ${previewCard ? `
+              <h2>${demo ? "Example" : previewCard.dataSource === "imported_file" ? "Spreadsheet snapshot" : "Source check"} · ${escapeHtml(previewCard.agentName)}</h2>
+              <p role="status">${escapeHtml(previewCard.plainEnglishSummary)}</p>
+              ${previewCard.findings.length ? `${renderFindings(previewCard.findings)}
+              <details><summary>See the draft summary</summary><pre class="code-block">${escapeHtml(previewCard.digestPreviewText)}</pre></details>` : ""}
+              ${demo && previewCard.recipeId
+                ? `<h3>Use your own data</h3>${renderSourceChoices(repoDir, previewCard.recipeId, replace, isSpreadsheetRecipe(cfg, previewCard.recipeId))}`
+                : `<p>${opts.checks ? "Run local checks from this screen or configure a separate AI agent." : "Review your connections and AI settings before starting your agent."}</p>
+                  <div class="quick-actions-row">${opts.checks ? '<a class="btn btn-primary" href="#local-checks">Manage local checks</a>' : ""}
+                  <a class="btn btn-outline" href="#step-settings">Review AI and schedule</a>
+                  <a class="btn btn-outline" href="#step-connectors">Manage connections</a></div>`}
+            ` : ""}
+          </div>
+        </section>
+        <div class="studio-intro"${opts.checks ? " hidden" : ""}>
+          <h2>Start on this computer</h2>
+          <p>Save a spreadsheet, public page or connected account above to start local checks without AI. To run while this computer sleeps, <a href="#step-launch">compare hosting options</a>. Hosting and AI plan fees may apply.</p>
+        </div>
+        <details id="advanced-setup">
+        <summary>Advanced setup · models, connections and deployment</summary>
         <section class="readiness-hero" id="step-readiness" data-filter-text="readiness auth claude codex gemini gcloud github cost free tier tmpfs secrets" aria-labelledby="heading-readiness">
           <div class="readiness-left">
             <div>
-              <h2 id="heading-readiness" style="margin-bottom:14px;">Environment readiness &amp; free-tier failsafe</h2>
+              <h2 id="heading-readiness" style="margin-bottom:14px;">Accounts and estimated costs</h2>
               <ul class="check-list">
                 <li class="check-row">
                   <span><strong>Claude</strong> (<code>claude</code>)</span>
@@ -1152,7 +1293,7 @@ export function renderSetupWizardPage(opts: {
                   }
                 </li>
                 <li class="check-row">
-                  <span><strong>Google Cloud</strong> ($0 VM)</span>
+                  <span><strong>Google Cloud</strong></span>
                   ${
                     preflight.gcloudAuthenticated
                       ? statusBadge(true, preflight.gcloudAccount ?? "Connected", "")
@@ -1160,7 +1301,7 @@ export function renderSetupWizardPage(opts: {
                   }
                 </li>
                 <li class="check-row">
-                  <span><strong>Cloudflare</strong> ($0, zero install)</span>
+                  <span><strong>Cloudflare</strong></span>
                   <form method="POST" action="/setup/prepare-tool" style="margin:0;" data-busy-label="Opening Cloudflare sign-in..."><input type="hidden" name="target" value="cloudflare" /><button type="submit" class="btn btn-outline" style="min-height:44px;padding:4px 12px;font-size:0.75rem;">Connect in browser</button></form>
                 </li>
                 <li class="check-row">
@@ -1171,9 +1312,8 @@ export function renderSetupWizardPage(opts: {
             </div>
 
             <div class="cost-strip">
-              <div><strong>Host (${escapeHtml(costPreview.platformLabel)}):</strong> $${costPreview.standaloneMonthlyUsd.toFixed(2)}/mo</div>
-              <div><strong>AI token billing:</strong> $0.00/mo</div>
-              <div><strong>Billing failsafe:</strong> Alerts before paid resize</div>
+              <div><strong>Estimated hosting (${escapeHtml(costPreview.platformLabel)})</strong> · $${costPreview.standaloneMonthlyUsd.toFixed(2)}/mo before additional usage</div>
+              <div>Check your provider's current pricing, credits and AI subscription separately.</div>
             </div>
           </div>
 
@@ -1228,7 +1368,7 @@ export function renderSetupWizardPage(opts: {
         </div>
 
         <section class="studio-panel" id="step-recipes" data-filter-text="starter recipes template inbox vip webhook crm router sla zendesk website competitor pricing watcher revenue postgres pr triage practice preview card" aria-labelledby="heading-recipes">
-          <h2 id="heading-recipes">1-click starter recipes &amp; safe practice preview</h2>
+          <h2 id="heading-recipes">Preview a template before saving</h2>
 
           <div class="recipe-grid">
             ${STARTER_RECIPES.map(
@@ -1245,51 +1385,11 @@ export function renderSetupWizardPage(opts: {
                 <h3 class="recipe-title">${escapeHtml(r.title)}</h3>
                 <p class="recipe-desc">${escapeHtml(r.plainEnglishWhatItDoes)}</p>
               </div>
-              <form method="POST" action="/setup/apply-recipe" style="margin:0;" data-busy-label="Applying ${escapeHtml(r.title)}...">
-                <input type="hidden" name="recipe_id" value="${escapeHtml(r.id)}" />
-                <button type="submit" class="btn ${activeRecipeId === r.id ? "btn-primary" : "btn-outline"}" style="width:100%;">Use recipe &amp; preview</button>
-              </form>
+              <a class="btn btn-outline" href="/setup?demo=${encodeURIComponent(r.id)}#practice-preview-card">Preview example</a>
             </div>`,
             ).join("")}
           </div>
 
-          <div class="preview-card" id="practice-preview-card">
-            ${
-              previewCard
-                ? `<div class="preview-card-head">
-                <div>
-                  <strong>Practice Preview Card: ${escapeHtml(previewCard.agentName)}</strong>
-                  <div class="field-meta">${escapeHtml(previewCard.plainEnglishSummary)}</div>
-                </div>
-                <form method="POST" action="/setup/practice-preview" style="margin:0;" data-busy-label="Refreshing preview...">
-                  <button type="submit" class="btn btn-outline">Refresh preview</button>
-                </form>
-              </div>
-              <ul class="preview-findings">
-                ${previewCard.findings
-                  .map(
-                    (f) => `<li class="preview-finding-row">
-                  <span><strong>${escapeHtml(f.title)}</strong> <span class="field-meta">(${escapeHtml(f.owner)})</span></span>
-                  <span class="badge ${f.actionRequired ? "badge-warn" : "badge-ok"}">${f.actionRequired ? "Needs reply" : "Routine"}</span>
-                </li>`,
-                  )
-                  .join("")}
-              </ul>
-              <div>
-                <div class="field-meta" style="margin-bottom:6px;">Sample digest sent to Slack, Microsoft Teams, or Email (reply 'Approve' or 'Learn: ...' inline):</div>
-                <pre class="code-block">${escapeHtml(previewCard.digestPreviewText)}</pre>
-              </div>`
-                : `<div class="preview-card-head" style="border-bottom:none;padding-bottom:0;">
-                <div>
-                  <strong>Safe read-only practice preview</strong>
-                  <div class="field-meta">Checks up to 3 items in a temporary sandbox without sending messages or changing live data, showing tomorrow's digest and your $0.00/mo cost.</div>
-                </div>
-                <form method="POST" action="/setup/practice-preview" style="margin:0;" data-busy-label="Running safe practice preview...">
-                  <button type="submit" class="btn btn-accent" id="run-practice-preview-btn">Run safe practice preview</button>
-                </form>
-              </div>`
-            }
-          </div>
         </section>
 
         <section class="studio-panel" id="step-settings" data-filter-text="schedule model engine claude codex gemini ollama failover chain quota timezone rubric playbook admin email" aria-labelledby="heading-settings">
@@ -1594,18 +1694,16 @@ export function renderSetupWizardPage(opts: {
         </div>
 
         <section class="studio-panel" id="step-launch" data-filter-text="deploy cloudflare gcp aws azure digitalocean linode hetzner fly docker ollama security audit failsafe" aria-labelledby="heading-launch">
-          <h2 id="heading-launch">Multi-cloud deploy &amp; security audit</h2>
+          <h2 id="heading-launch">Estimate cloud hosting</h2>
+          <p>Review a deployment plan before starting a server. Check storage, network and account fees with your provider. A blocked estimate means you need to review the cost first.</p>
 
           <div class="cloud-tabs" role="tablist" aria-label="Target cloud provider">
-            <button type="button" class="cloud-tab" role="tab" aria-selected="true" data-prompt="Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade." data-cmd="liftoff deploy -c gcp">Google Cloud ($0)</button>
-            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent state and Zero-Trust UI to Cloudflare on the $0 free tier." data-cmd="liftoff deploy -c cloudflare">Cloudflare ($0)</button>
-            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to AWS Lightsail on the free micro tier." data-cmd="liftoff deploy -c aws">AWS ($0 90d)</button>
-            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to Microsoft Azure on the free Standard_B1s tier." data-cmd="liftoff deploy -c azure">Azure ($0 12m)</button>
-            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to DigitalOcean and confirm the monthly cost first." data-cmd="liftoff deploy -c digitalocean --allow-paid">DigitalOcean</button>
-            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to Linode and confirm the monthly cost first." data-cmd="liftoff deploy -c linode --allow-paid">Linode</button>
-            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to Hetzner with gemma3:4b installed on the VM." data-cmd="liftoff deploy -c hetzner --model gemma3:4b --allow-paid">Hetzner + Open Model</button>
-            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Deploy my agent to Fly.io and confirm the monthly cost first." data-cmd="liftoff deploy -c fly --allow-paid">Fly.io</button>
-            <button type="button" class="cloud-tab" role="tab" aria-selected="false" data-prompt="Start my agent in Docker Compose on this host." data-cmd="liftoff deploy -c docker">Docker</button>
+            ${Object.entries({
+              gcp: "Google Cloud", cloudflare: "Cloudflare Containers", aws: "AWS Lightsail", azure: "Azure",
+              digitalocean: "DigitalOcean", linode: "Linode", hetzner: "Hetzner", fly: "Fly.io", docker: "Docker",
+            }).map(([id, name]) => `<button type="button" class="cloud-tab" role="tab" aria-selected="${id === "gcp"}"
+              data-prompt="Estimate hosting on ${name} with a dry run. Show potential charges and stop before deployment."
+              data-cmd="liftoff deploy -c ${id} --dry-run">${name}</button>`).join("")}
           </div>
 
           <div class="deploy-split">
@@ -1614,17 +1712,18 @@ export function renderSetupWizardPage(opts: {
                 <span>Ask in Claude, Codex, or Gemini</span>
                 <button type="button" class="btn btn-outline" id="copy-studio-prompt" style="min-height:44px;padding:6px 12px;">Copy prompt</button>
               </div>
-              <pre class="code-block" id="studio-prompt-code">Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade.</pre>
+              <pre class="code-block" id="studio-prompt-code">Estimate hosting on Google Cloud with a dry run. Show potential charges and stop before deployment.</pre>
             </div>
             <div class="deploy-box">
               <div class="deploy-box-head">
-                <span>Terminal CLI (+ Security Audit)</span>
+                <span>Terminal preview</span>
                 <button type="button" class="btn btn-outline" id="copy-studio-cmd" style="min-height:44px;padding:6px 12px;">Copy command</button>
               </div>
-              <pre class="code-block" id="studio-cmd-code">liftoff deploy -c gcp &amp;&amp; liftoff security-audit</pre>
+              <pre class="code-block" id="studio-cmd-code">liftoff deploy -c gcp --dry-run</pre>
             </div>
           </div>
         </section>
+        </details>
       </main>
     </div>
   </div>
@@ -1670,6 +1769,49 @@ export function renderSetupWizardPage(opts: {
       }
 
       var navLinks = document.querySelectorAll(".studio-nav-link");
+      var advanced = document.getElementById("advanced-setup");
+      var checks = document.getElementById("local-checks");
+      if (checks && checks.dataset.active === "true") {
+        var normalTitle = document.title;
+        var polling = false;
+        var poll = setInterval(async function () {
+          if (polling) return;
+          polling = true;
+          var status = document.getElementById("check-update");
+          try {
+            var response = await fetch("/setup/checks?since=" + encodeURIComponent(checks.dataset.last));
+            if (!response.ok) throw new Error();
+            var result = await response.json();
+            if (result.panel && !checks.contains(document.activeElement) && !checks.querySelector("details[open]")) {
+              var panel = new DOMParser().parseFromString(result.panel, "text/html").getElementById("local-checks");
+              checks.replaceWith(panel);
+              checks = panel;
+              document.title = (result.failed ? "Check failed | " : result.attention ? result.attention + " to review | " : "") + normalTitle;
+              document.getElementById("check-update").textContent = "New check finished.";
+            } else if (!result.active || result.last !== checks.dataset.last) {
+              clearInterval(poll);
+              var link = document.createElement("a");
+              link.href = "/setup?updated=" + Date.now() + "#local-checks";
+              link.textContent = "View updated check status and results";
+              status.replaceChildren(link);
+            } else status.textContent = "";
+          } catch {
+            status.textContent = "Cannot reach Setup Studio. Check that it is still running.";
+          } finally {
+            polling = false;
+          }
+        }, 10000);
+      }
+      function revealSection() {
+        var target = document.getElementById(location.hash.slice(1));
+        if (target && target.tagName === "DETAILS") target.open = true;
+        if (target && advanced && advanced.contains(target)) {
+          advanced.open = true;
+          target.scrollIntoView();
+        }
+      }
+      window.addEventListener("hashchange", revealSection);
+      revealSection();
       for (var n = 0; n < navLinks.length; n++) {
         navLinks[n].addEventListener("click", function (ev) {
           for (var k = 0; k < navLinks.length; k++) navLinks[k].removeAttribute("aria-current");
@@ -1687,6 +1829,7 @@ export function renderSetupWizardPage(opts: {
       var emptyNote = document.getElementById("studio-filter-empty");
       var filterable = document.querySelectorAll("[data-filter-text]");
       function applyStudioFilter() {
+        if (filterInput.value.trim() && advanced) advanced.open = true;
         var q = filterInput ? filterInput.value.trim().toLowerCase() : "";
         var shown = 0;
         for (var i = 0; i < filterable.length; i++) {
@@ -1717,7 +1860,7 @@ export function renderSetupWizardPage(opts: {
             cloudTabs[j].setAttribute("aria-selected", cloudTabs[j] === t ? "true" : "false");
           }
           if (promptEl) promptEl.textContent = t.getAttribute("data-prompt") || "";
-          if (cmdEl) cmdEl.textContent = (t.getAttribute("data-cmd") || "") + " && liftoff security-audit";
+          if (cmdEl) cmdEl.textContent = t.getAttribute("data-cmd") || "";
         });
       }
 
@@ -1739,19 +1882,17 @@ export function renderSetupWizardPage(opts: {
       bindCopyBtn("copy-studio-cmd", "studio-cmd-code");
 
       var live = document.getElementById("form-live-status");
-      var forms = document.querySelectorAll("form[data-busy-label]");
-      for (var i = 0; i < forms.length; i++) {
-        forms[i].addEventListener("submit", function (ev) {
-          var form = ev.currentTarget;
+      document.addEventListener("submit", function (ev) {
+          var form = ev.target;
+          if (!form.matches("form[data-busy-label]")) return;
           var label = form.getAttribute("data-busy-label") || "Working...";
           if (live) live.textContent = label;
-          var submitBtn = form.querySelector('button[type="submit"]');
-          if (submitBtn) {
+          var submitBtn = ev.submitter;
+          if (submitBtn && !submitBtn.name) {
             submitBtn.disabled = true;
             submitBtn.textContent = label;
           }
-        });
-      }
+      });
     })();
   </script>
 </body>

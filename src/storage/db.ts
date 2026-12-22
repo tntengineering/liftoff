@@ -105,7 +105,25 @@ export interface SecurityAuditRecord {
   entryHash: string;
 }
 
+export interface NotificationDestination {
+  id: string;
+  type: string;
+  status: "accepted" | "failed" | "unknown" | "suppressed" | "skipped";
+  attempt?: number;
+  reason: string;
+}
+
+export interface NotificationDeliveryReport {
+  status: NotificationDestination["status"] | "partial" | "not_configured";
+  accepted: number;
+  failed: number;
+  unknown: number;
+  destinations: NotificationDestination[];
+  summary: string;
+}
+
 export interface PipelineStatus {
+  delivery?: NotificationDeliveryReport;
   state: "idle" | "running" | "completed" | "held" | "failed";
   stage: string;
   runId: string;

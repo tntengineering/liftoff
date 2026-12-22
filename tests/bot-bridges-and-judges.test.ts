@@ -255,6 +255,7 @@ describe("Specialty Judges, Open-Model VM RAM Failsafe, and Gemini Team Prefligh
           AGENT_JUDGE_MODEL: "gemini-decision-2",
           AGENT_JUDGE_THRESHOLD: "0.8",
           AGENT_REPO_DIR: tmpRepo,
+          AGENT_SIGNALS_FILE: "agent/sample-signals.json",
           AGENT_DATA_DIR: path.join(tmpRepo, ".agent-data"),
           STORAGE_BACKEND: "none",
         });
@@ -290,6 +291,7 @@ describe("Specialty Judges, Open-Model VM RAM Failsafe, and Gemini Team Prefligh
           AGENT_JUDGE_MODEL: "gemini-decision-2",
           AGENT_JUDGE_THRESHOLD: "0.8",
           AGENT_REPO_DIR: tmpRepo,
+          AGENT_SIGNALS_FILE: "agent/sample-signals.json",
           AGENT_DATA_DIR: path.join(tmpRepo, ".agent-data"),
           STORAGE_BACKEND: "none",
         });
@@ -979,9 +981,9 @@ describe("Claude Duet & OpenAI Dots Bidirectional Signed Bridges, VPC/SQL Guard 
         ];
         const sentExplicit = await dispatchConfiguredNotifications({
           config,
-          run: sampleRun,
-          items: [sampleItem],
-          stagedActions: explicitUnredacted,
+          run: { ...sampleRun, runId: "run-outbound-002" },
+          items: [{ ...sampleItem, runId: "run-outbound-002" }],
+          stagedActions: explicitUnredacted.map((action) => ({ ...action, runId: "run-outbound-002" })),
         });
         assert.equal(sentExplicit, 2);
         assert.equal(received.length, 2);

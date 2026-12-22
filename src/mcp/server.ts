@@ -165,9 +165,9 @@ import {
 import {
   isValidTrustDialStage,
   isValidTrustReviewVerdict,
-  loadTrustDialState,
+  loadSharedTrustDialState,
   recordTrustItemReview,
-  setTrustDialStage,
+  setSharedTrustDialStage,
 } from "../agent/trust-dial.ts";
 import {
   issueClientShareLink,
@@ -806,7 +806,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_deploy_cloud",
       description:
-        "Deploys a LiftOff agent to any cloud provider (`gcp`, `cloudflare`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `ssh`, `docker`) using Free-Tier-First defaults ($0.00/mo). Automatically installs open-weight Ollama models on the VM when `model` is set, and pauses with an exact +$X.XX/mo Billing Failsafe advisory before creating any paid container/VM unless `allow_paid: true` is explicitly approved by the user.",
+        "Deploy a LiftOff agent to a cloud provider or existing host. Recommend a local preview first. Use dry_run to review estimated hosting charges, separate from AI fees. Set allow_paid only with explicit user approval. Strict-free blocks paid or metered provisioning even with approval.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -873,10 +873,11 @@ export const LIFTOFF_MCP_TOOLS = [
             description: "SSH user@ip when `cloud` is 'ssh'.",
           },
           no_ui: { type: "boolean", description: "Deploy headless runner only without web UI." },
+          storage_only: { type: "boolean", description: "Cloudflare R2 storage only, without Containers. Usage can incur charges." },
           allow_paid: {
             type: "boolean",
             description:
-              "Set true ONLY after the user explicitly approves leaving the $0.00/mo free tier.",
+              "Set true only after the user explicitly approves hosting charges.",
           },
           dry_run: {
             type: "boolean",
@@ -959,7 +960,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_starter_recipes",
       description:
-        "Browse or apply 1-click plain-English Starter Recipes (`ad-spend-guard`, `synter-cross-channel-ads`, `call-lead-scorer`, `landing-page-qa`, `creative-search-audit`, `inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, `pr-incident-triage`, `portal-browser-ops`) and run a 100% read-only Practice Preview Card (`preview`) so users see what their agent found, what tomorrow's digest looks like, and the exact $0.00/mo cost before turning on the 24/7 schedule.",
+        "Browse starter recipes. Preview a sample before saving, then check the connected source. Preview uses keyword checks and sends no digests. Use liftoff setup to paste spreadsheet rows.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -978,6 +979,10 @@ export const LIFTOFF_MCP_TOOLS = [
             type: "string",
             description: "Optional custom agent display name when applying a recipe.",
           },
+          source_url: { type: "string", description: "Public HTTPS page or JSON feed URL, without credentials or query parameters." },
+          source_auth: { type: "boolean", description: "Read the private feed using the saved LIFTOFF_FEED_TOKEN." },
+          sample: { type: "boolean", description: "Use bundled examples for preview only. Never read a live source." },
+          replace: { type: "boolean", description: "Only after the user confirms replacing existing rules, connections and schedule." },
           timezone: {
             type: "string",
             description: "Optional IANA timezone (default America/New_York).",
@@ -1468,7 +1473,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_manage_blueprint",
       description:
-        "Lists curated $0.00/mo multi-agent Shareable Blueprints (`list`), exports the current desk as a zero-secret SHA-256 verified `.liftoff.json` file (`export`), imports a blueprint by curated ID, URL, or file (`import`), or migrates an agent across cloud hosts with an AES-256-GCM state bundle and free-tier billing failsafe (`migrate_host`).",
+        "List multi-agent blueprints (`list`), export the current desk as a .liftoff.json file (`export`), import a blueprint by ID, URL or file (`import`), or prepare a host migration (`migrate_host`). Review hosting charges before approving migration.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -2152,7 +2157,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_recommend_stack",
       description:
-        "Setup recommender & missing-connector requester (`liftoff recommend` / `liftoff request-connector`). Maps a workflow description into matched connectors, schedules, $0.00/mo VM tiers, safety guardrails, and Claude/Codex plugin commands, or requests a missing SaaS/API connector with an http-json/webhook setup for today.",
+        "Recommend a local preview, connectors, schedules, hosting estimates, safety settings and plugin commands for a workflow. Request missing connectors with liftoff request-connector.",
       inputSchema: {
         type: "object",
         properties: {
@@ -2801,6 +2806,7 @@ export async function executeLiftoffMcpTool(
           : `${process.env.USER || "local-chat"}@local-mcp`;
       const updated = await decideAndExecuteStagedAction({
         dbPath: synced.dbPath,
+        trustMode: config.trustMode,
         repoDir,
         storage,
         actionId,
@@ -3279,7 +3285,8 @@ export async function executeLiftoffMcpTool(
           region: typeof args.region === "string" ? args.region : undefined,
           sshTarget: typeof args.ssh_target === "string" ? args.ssh_target : undefined,
           noUi: Boolean(args.no_ui),
-          allowPaid: Boolean(args.allow_paid),
+          storageOnly: args.storage_only === true,
+          allowPaid: args.allow_paid === true,
           dryRun: Boolean(args.dry_run),
         });
         const detectedGcpProject =
@@ -3299,8 +3306,9 @@ export async function executeLiftoffMcpTool(
             status: "billing_failsafe_confirmation_required",
             failsafe: err.evaluation,
             advisoryMessage: err.message,
-            instructionForAssistant:
-              "Explain the monthly cost difference and the $0.00/mo free-tier options to the user in plain English, and ask for explicit approval before calling liftoff_deploy_cloud with allow_paid: true.",
+            instructionForAssistant: err.evaluation.policy === "strict-free"
+              ? "Explain why strict-free blocked this target and offer a local preview."
+              : "Explain the estimated charges and offer a local preview. Ask for explicit approval before calling liftoff_deploy_cloud with allow_paid: true.",
           });
         }
         if (err instanceof MissingPrerequisiteGuidedError) {
@@ -3309,7 +3317,7 @@ export async function executeLiftoffMcpTool(
             readiness: err.readiness,
             advisoryMessage: err.message,
             instructionForAssistant:
-              "Do NOT show terminal commands or error text! Explain in one warm, everyday sentence what is needed, mention that no GitHub account or terminal commands are required, ask 'Would you like me to set that up and open the sign-in window in your browser right now?' (or offer Cloudflare for $0 with zero install), and then call liftoff_prepare_computer with action: 'install_and_sign_in'.",
+              "Offer a local preview first. For cloud setup, explain the missing prerequisite and ask permission to open browser sign-in before calling liftoff_prepare_computer with action install_and_sign_in.",
           });
         }
         throw err;
@@ -3381,6 +3389,9 @@ export async function executeLiftoffMcpTool(
         });
       }
       if (act === "apply") {
+        if (args.sample === true) {
+          throw new Error("Use action 'preview' with sample enabled to try an example without saving settings.");
+        }
         const recipeId = String(args.recipe_id ?? "").trim();
         if (!recipeId) {
           throw new Error("Provide `recipe_id` when calling liftoff_starter_recipes with action: 'apply'.");
@@ -3388,6 +3399,9 @@ export async function executeLiftoffMcpTool(
         const applied = applyStarterRecipe(repoDir, recipeId, {
           customAgentName: typeof args.agent_name === "string" ? args.agent_name : undefined,
           timezone: typeof args.timezone === "string" ? args.timezone : undefined,
+          sourceUrl: typeof args.source_url === "string" ? args.source_url : undefined,
+          sourceAuth: args.source_auth === true,
+          replace: args.replace === true,
         });
         const preview = await runPracticePreview({
           repoDir,
@@ -3407,6 +3421,7 @@ export async function executeLiftoffMcpTool(
       const preview = await runPracticePreview({
         repoDir,
         recipeId: typeof args.recipe_id === "string" ? args.recipe_id : undefined,
+        skipLiveFetch: args.sample === true,
       });
       return mcpTextResult(preview);
     }
@@ -4220,7 +4235,7 @@ export async function executeLiftoffMcpTool(
           const migrated = migrateAgentCloudHost({
             repoDir,
             targetCloud,
-            allowPaid: Boolean(args.allow_paid),
+            allowPaid: args.allow_paid === true,
             dryRun: args.dry_run === undefined ? true : Boolean(args.dry_run),
           });
           return mcpTextResult(migrated);
@@ -4232,7 +4247,7 @@ export async function executeLiftoffMcpTool(
               failsafe: err.evaluation,
               advisoryMessage: err.message,
               instructionForAssistant:
-                "Explain the monthly cost difference and the $0.00/mo free-tier options to the user in plain English, and ask for explicit approval before calling liftoff_manage_blueprint with allow_paid: true.",
+                "Explain estimated hosting charges. Respect strict-free and ask for explicit approval before calling liftoff_manage_blueprint with allow_paid: true.",
             });
           }
           throw err;
@@ -5194,6 +5209,7 @@ export async function executeLiftoffMcpTool(
             : `${process.env.USER || "local-chat"}@local-mcp`;
         const updated = await decideAndExecuteStagedAction({
           dbPath,
+          trustMode: cfg.trustMode,
           repoDir,
           storage,
           actionId,
@@ -5273,7 +5289,9 @@ export async function executeLiftoffMcpTool(
           : `${process.env.USER || "local-chat"}@local-mcp`;
 
       if (action === "status") {
-        return mcpTextResult(loadTrustDialState(repoDir, dbPath));
+        return mcpTextResult(await loadSharedTrustDialState({
+          repoDir, dbPath, storage: createStorageAdapter(cfg), trustMode: cfg.trustMode,
+        }));
       }
 
       if (action === "set_stage") {
@@ -5284,7 +5302,7 @@ export async function executeLiftoffMcpTool(
             true,
           );
         }
-        const updated = setTrustDialStage({
+        const updated = await setSharedTrustDialStage(createStorageAdapter(cfg), {
           repoDir,
           dbPath,
           stage: stageRaw,

@@ -313,9 +313,6 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
   it("serves Streamable HTTP /mcp (for claude.ai Web), OpenAPI 3.1 /openapi.json (for Custom GPTs), /api/brain, and Browser Autopilot", async () => {
     const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-http-mcp-openapi-"));
     try {
-      fs.mkdirSync(path.join(tmpRepo, "agent"), { recursive: true });
-      fs.writeFileSync(path.join(tmpRepo, "agent", "RUBRIC.md"), "# Rubric\n", "utf8");
-
       const autopilot = configureAutopilotMode({
         repoDir: tmpRepo,
         recipeId: "ad-spend-guard",
@@ -323,6 +320,13 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
       });
       assert.equal(autopilot.enabledDefaults.deltaCursorSkips, true);
       assert.equal(autopilot.enabledDefaults.twoModelConsensus, true);
+      const rubricPath = path.join(tmpRepo, "agent", "RUBRIC.md");
+      fs.writeFileSync(rubricPath, "# Rubric\n", "utf8");
+      configureAutopilotMode({ repoDir: tmpRepo, enableTwoModelConsensus: true });
+      assert.equal(fs.readFileSync(rubricPath, "utf8"), "# Rubric\n");
+      assert.throws(() => configureAutopilotMode({
+        repoDir: tmpRepo, recipeId: "call-lead-scorer",
+      }), /confirm replacement/);
 
       const dcrStart = buildDelegatedOAuthStart({
         provider: "canva",

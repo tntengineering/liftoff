@@ -30,7 +30,6 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
     try {
       fs.writeFileSync(path.join(tmpDir, "agent.config.env"), 'AGENT_SLUG="demo"\n', "utf8");
 
-      // 1. GCP us-east1 e2-micro -> $0.00/mo Always-Free Tier (with ~$6.93/mo list price tracked)
       const gcpFree = estimateAgentInfraCost(tmpDir, {
         now: fixedDate,
         envOverrides: {
@@ -42,11 +41,10 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
         },
       });
       assert.equal(gcpFree.platform, "gcp");
-      assert.equal(gcpFree.standaloneMonthlyUsd, 0);
+      assert.equal(gcpFree.standaloneMonthlyUsd, 3.65);
       assert.ok(gcpFree.listPriceMonthlyUsd > 6.5);
       assert.equal(gcpFree.apiKeyBillingAllowed, false);
 
-      // 2. GCP europe-west1 e2-medium -> $24.46 compute + $0.80 disk = $25.26/mo; drops to $0.80/mo when PAUSED
       const gcpPaid = estimateAgentInfraCost(tmpDir, {
         now: fixedDate,
         envOverrides: {
@@ -57,7 +55,7 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
           GCE_DISK_SIZE_GB: "20",
         },
       });
-      assert.equal(gcpPaid.standaloneMonthlyUsd, 25.26);
+      assert.equal(gcpPaid.standaloneMonthlyUsd, 28.91);
 
       const gcpPaused = estimateAgentInfraCost(tmpDir, {
         now: fixedDate,
@@ -70,7 +68,7 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
           AGENT_PAUSED: "true",
         },
       });
-      assert.equal(gcpPaused.standaloneMonthlyUsd, 0.8);
+      assert.equal(gcpPaused.standaloneMonthlyUsd, gcpPaid.standaloneMonthlyUsd);
 
       // 3. DigitalOcean 1 GB Droplet & Hetzner Cloud & Cloudflare Free Tier & Custom Invoice Override
       const doCost = estimateAgentInfraCost(tmpDir, {
@@ -103,7 +101,11 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
         },
       });
       assert.equal(cfCost.platform, "cloudflare");
-      assert.equal(cfCost.standaloneMonthlyUsd, 0);
+      assert.equal(cfCost.standaloneMonthlyUsd, 5);
+      const storageOnly = estimateAgentInfraCost(tmpDir, {
+        envOverrides: { STORAGE_BACKEND: "s3", S3_ENDPOINT: "https://example.r2.cloudflarestorage.com" },
+      });
+      assert.equal(storageOnly.standaloneMonthlyUsd, 0);
 
       const customOverride = estimateAgentInfraCost(tmpDir, {
         now: fixedDate,
@@ -255,8 +257,8 @@ describe("Cross-platform infra cost engine & multi-agent fleet lifecycle", () =>
         assert.equal(costPayload.agent.standaloneMonthlyUsd, 6.0);
 
         const overviewHtml = await (await fetch(`${baseUrl}/`)).text();
-        assert.ok(overviewHtml.includes("$6.00/mo infra"));
-        assert.ok(overviewHtml.includes("$0.00 AI token billing"));
+        assert.ok(overviewHtml.includes("Estimated hosting $6.00/mo"));
+        assert.ok(overviewHtml.includes("Model fees and additional usage excluded"));
         assert.ok(overviewHtml.includes("Agents &amp; Cost"));
 
         // Non-technical visual Agents & Cost page (GET /agents + POST /agents/action)

@@ -1,0 +1,80 @@
+# From an example to your own data
+
+[Try a check on the website](https://tntengineering.github.io/liftoff/#recipes-section) without installing anything. Enter spend and budget for the same period, or describe a call outcome in English without names or contact details. These two checks run in your browser. LiftOff does not send or save the entries. You can also explore sample results.
+
+## Try the workflow
+
+For a saved source or recurring checks, ask a local coding assistant to “Open LiftOff Setup Studio in a new folder.” With Node 22.13 or later, you can run `npx @tntgrowth/liftoff setup` in that folder yourself. From a checkout, use `npm run setup`.
+
+1. Choose **Review ad spend**, **Find leads to call back** or **Check a landing page**. The example uses built-in records and leaves your settings alone.
+2. Pick one source below. Use a separate folder for each agent. Back up your work before confirming replacement of an existing agent's rules, schedule or connections.
+3. Save and check the source. Look for **Spreadsheet snapshot** or **Source check**. An empty result means the source returned no records. If a read failed, check access and try again.
+4. Under **Local checks**, select **Check once**. Compare the finding with your source before acting. LiftOff uses rules for these checks. A person still decides whether to adjust spend, call a lead or investigate a page.
+
+## Choose your source
+
+| Task | What to enter | What LiftOff checks |
+|---|---|---|
+| Campaign spreadsheet | Campaign in column A, spend in B and budget in C for the same period and currency. Use a decimal point and up to two decimal places. | How much remains or how far over budget the campaign went. Reaching the limit also flags it for review. |
+| Lead spreadsheet | Lead reference in A and a short English call summary in B. Omit names, phone numbers and other personal details. | Mentions of missed calls, pricing requests or follow-up. Verify any earlier reply and permission to contact the lead. |
+| Landing page | Public HTTPS address with no credentials, query parameters or fragment. | The first local check records a baseline. Later checks flag fewer forms or missing tracking markers in the HTML. Test submissions and conversion events separately in a browser. |
+
+**Pasted rows** are a snapshot. Copy adjacent columns without headings, with one entry per line. The limit is 100 rows and 20,000 characters. LiftOff stores the rows in `.agent-data/imported-signals.json` on this computer. Use **Refresh rows or connect an account** to replace the snapshot. Check again to see updated findings.
+
+## Connect an ongoing source
+
+**Google Sheets** works for both spreadsheet layouts above. Open **Read updates from Google Sheets** and sign in. Your administrator may need to enable the Sheets API and register a web OAuth client with the callback shown in Setup Studio. Google grants read access to all spreadsheets the account can open. Use an account with limited access. Copy the selected tab's full address, including `gid=`, and check whether the first row contains headings. Each check reads up to 100 data rows from that tab with the same character limit as pasted rows.
+
+**Meta Ads** checks one campaign. Under **Connect Meta Ads**, enter the numeric campaign ID, your daily limit in the ad account currency and a read-only token with `ads_read` access. LiftOff compares [Meta's reported spend](https://developers.facebook.com/docs/marketing-api/insights/) for today in the account time zone with your limit. It leaves campaign settings unchanged. An empty report does not establish zero spend.
+
+**HubSpot calls** requires an app token with permission to read calls. Under **Connect HubSpot calls**, enter the token in the password field. LiftOff [searches HubSpot](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm) for up to 100 recent inbound calls, newest first. It uses call IDs, timestamps, outcomes and voicemail indicators. It skips phone numbers, recordings and transcripts. Calls outside that window can go unseen.
+
+Keep tokens out of chat, screenshots, URLs and spreadsheet cells. Enter them in the local form. Pause checks before changing accounts. **Disconnect this source** removes the connection and keeps prior results. For Google Sheets, Meta and HubSpot, it also removes the saved account token from the local vault. Revoke provider permissions separately and remove any credentials supplied through the environment.
+
+## Repeat a check
+
+Select a frequency, then **Start local checks**. The first check runs immediately. The next interval starts when the previous check finishes. **Keep the computer awake and Setup Studio running.** Stopping the setup process ends the timer. Open the same folder again and choose **Resume checks** to restart it.
+
+Review the last successful read, next check and recent results on this screen. Setup Studio keeps ten checks for each source and displays up to 100 findings per check. **Pause checks** stops future reads. A read already in progress can finish. Local checks use no AI, send no alerts and require no cloud hosting. Connected services may charge for reads.
+
+## Advanced setup
+
+Advanced AI runs have their own schedule and may send records to the selected model. Confirm the account, data, time zone and destinations before starting a runner. For a silent first run, select Shadow Mode under Team or run `liftoff trust set shadow`. The model still evaluates records and LiftOff saves findings. Review them before switching to Approval Required.
+
+For work that must continue while your computer sleeps, [review hosting costs](FLEET_AND_COST.md) and choose a source the host can access. Local snapshots and Setup Studio timers stay on this computer.
+
+### Feeds and webhooks
+
+Choose **Connect an automatic feed instead** for an HTTPS endpoint returning a JSON array. Each record needs a unique `id`, a `title` and a `description`. For spend checks, format the description like `spent 1250 budget 1000`. For calls, include a redacted outcome. Store a private feed's bearer token in the vault as `LIFTOFF_FEED_TOKEN` and enable feed authentication.
+
+For **Use a signed webhook**, configure `INBOUND_WEBHOOK_SECRET` on the receiver. Have your sender sign records containing `id`, `title` and `summary`. Send campaigns to `/api/webhooks/inbound/ad-metrics` and calls to `/api/webhooks/inbound/ctm-calls`. The sender controls when events arrive.
+
+### Terminal and automation
+
+Use these commands separately in the intended workspace. Replace the placeholder with your own feed address. Back up settings before using `--replace`.
+
+```sh
+liftoff preview ad-spend-guard --sample
+liftoff recipes apply ad-spend-guard --source-url '<HTTPS feed URL>' --source-auth
+liftoff preview --json
+```
+
+Use `call-lead-scorer` for calls. Use `landing-page-qa` with `--source-url` and no authentication flag for a public page. The `liftoff_starter_recipes` MCP tool accepts `action`, `recipe_id`, `sample`, `source_url`, `source_auth` and `replace`.
+
+## Review notification delivery
+
+An AI run can finish even if a notification fails. **Accepted** means the service acknowledged the request. It cannot tell you whether a person saw the message.
+
+In **Review agent notifications** in Setup Studio, check each affected destination and run. For a hosted agent, use `liftoff delivery list` in its configured workspace, then `liftoff delivery show <run>` for the destination ID and attempt number.
+
+- **Unconfirmed** means the service may already have received the message. Look for the run ID at the destination. If the sender may still be active, wait at least two minutes and check again. Choose **Mark received** if it arrived or **Mark missing** only after confirming it did not. Leave the request unresolved if you cannot tell.
+- **Failed** means you can review the cause. After correcting the problem, choose **Send to this destination** for an eligible request or **Close without sending**. A changed destination, a missing original run or a bridge carrying live actions can prevent retry.
+
+In the CLI, replace the placeholders with values from the latest report. Choose one action at a time. Resolving a request never sends it. A retry sends only to the selected destination and creates a new attempt.
+
+```text
+liftoff delivery resolve <run> <destination> <attempt> received
+liftoff delivery resolve <run> <destination> <attempt> missing
+liftoff delivery retry <run> <destination> <attempt>
+liftoff delivery resolve <run> <destination> <attempt> dismiss
+```

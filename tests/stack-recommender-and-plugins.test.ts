@@ -37,7 +37,11 @@ describe("Natural-Language Stack Recommender & Missing-Connector Flagging", () =
     // Trust stage & guardrails
     assert.equal(plan.recommendedTrustStage, "shadow");
     assert.equal(plan.recommendedModel.cli, "claude");
-    assert.equal(plan.recommendedCloud.estimatedMonthlyUsd, 0);
+    assert.equal(plan.recommendedCloud.estimatedMonthlyUsd, 3.65);
+    assert.match(plan.cliStitchScript, /--dry-run/);
+    assert.doesNotMatch(plan.cliStitchScript, /--allow-paid/);
+    assert.match(plan.copyPastePluginPrompt, /preview on my computer first/);
+    assert.equal(recommendAgentArchitecture("Deploy to Cloudflare").recommendedCloud.estimatedMonthlyUsd, 5);
     assert.ok(plan.guardrails.some((g) => g.includes("Shadow Mode")));
     assert.ok(plan.guardrails.some((g) => g.includes("Formula-Lock")));
     assert.ok(plan.pluginInstallCommands.claudeCode.includes("/plugin marketplace add tntengineering/liftoff"));

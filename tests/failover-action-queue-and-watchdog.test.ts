@@ -133,6 +133,7 @@ describe("Automatic Subscription Quota Failover, Optional Action Queue, and Sile
         HEARTBEAT_PING_URL: `${hookBase}/heartbeat`,
         WATCHDOG_ALERT_WEBHOOK_URL: `${hookBase}/watchdog-alert`,
         AGENT_REPO_DIR: tmpRepo,
+        AGENT_SIGNALS_FILE: "agent/sample-signals.json",
         AGENT_DATA_DIR: path.join(tmpRepo, ".agent-data"),
         STORAGE_BACKEND: "local",
         UI_ENABLED: "true",
@@ -141,6 +142,14 @@ describe("Automatic Subscription Quota Failover, Optional Action Queue, and Sile
         UI_ADMIN_EMAILS: "admin@localhost",
       });
 
+      const shadow = await runAgentPipeline({
+        config: { ...config, trustMode: "shadow" },
+        executor: quotaSimExecutor,
+        runId: "20261217T230000Z",
+      });
+      assert.equal(shadow.stagedActionsCount, 0);
+      assert.equal(heartbeatPings, 0);
+      assert.equal(watchdogAlerts.length, 0);
       const runRes = await runAgentPipeline({
         config,
         executor: quotaSimExecutor,
@@ -175,6 +184,27 @@ describe("Automatic Subscription Quota Failover, Optional Action Queue, and Sile
         assert.equal(listJson.actions[0]?.status, "pending");
         const actId = listJson.actions[0]!.id;
 
+        const switchTrust = async (stage: "shadow" | "approval") => {
+          const change = await fetch(`${uiBase}/team/trust-dial`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "set_stage", stage }),
+            redirect: "manual",
+          });
+          assert.ok(change.status === 302 || change.status === 303);
+          const state = await fetch(`${uiBase}/api/trust-dial`);
+          assert.equal(((await state.json()) as { stage: string }).stage, stage);
+        };
+        await switchTrust("shadow");
+        const blocked = await fetch(`${uiBase}/actions/decide`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action_id: actId, decision: "approve", target: `${hookBase}/execute-action` }),
+        });
+        assert.equal(blocked.status, 400);
+        assert.match(await blocked.text(), /Shadow Mode/);
+        assert.equal(executedActionPayloads.length, 0);
+        await switchTrust("approval");
         const approveResp = await fetch(`${uiBase}/actions/decide`, {
           method: "POST",
           headers: {

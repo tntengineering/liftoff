@@ -349,10 +349,11 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes("the night shift."));
     assert.ok(landingAstro.includes("while you sleep."));
     assert.ok(landingAstro.includes("the weekend."));
-    assert.ok(landingAstro.includes("past rate limits."));
+    assert.ok(landingAstro.includes("on your schedule."));
     assert.ok(landingAstro.includes("the 3 AM alerts."));
     assert.ok(landingAstro.includes("for your team."));
-    assert.ok(landingAstro.includes("on $0 free tiers."));
+    assert.ok(landingAstro.includes("on your server."));
+    assert.ok(!landingAstro.includes("on $0 free tiers."));
     assert.ok(landingAstro.includes("the holidays."));
     assert.ok(landingAstro.includes("off your laptop."));
     assert.ok(landingAstro.includes("your PTO days."));
@@ -361,7 +362,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(!landingAstro.includes("shell.cloud.google.com"), "Hero console must stay cloud-agnostic rather than linking directly to GCP Cloud Shell");
     assert.ok(!/Zero-terminal browser launch|Zero-leakage OAuth/i.test(landingAstro), "Hero Web AI console must avoid stacked AI-slop headings");
     assert.ok(landingAstro.includes('id="choose-cloud-btn"'), "Hero Web AI console must render cloud-agnostic #choose-cloud-btn");
-    assert.ok(landingAstro.includes('id="hero-zero-token-callout"'), "Hero summary must highlight zero API token bills");
+    assert.ok(landingAstro.includes('id="hero-zero-token-callout"'), "Hero summary must highlight local preview");
     assert.ok(landingAstro.includes('id="custom-recipe-builder"'), "Recipes section must include interactive Custom Recipe Builder");
     const recipesIdx = landingAstro.indexOf('id="recipes-section"');
     const byoCtaIdx = landingAstro.indexOf('id="build-your-own-cta-section"');
@@ -443,6 +444,16 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="stack-filter-same-btn"'), "Integration dock must provide functional category filter action");
     assert.ok(landingAstro.includes("Persistent node:sqlite + Postgres/Turso sync"));
     assert.ok(landingAstro.includes('id="recipes-section"'), "Landing page must highlight Starter Recipes");
+    const quickChecks = landingAstro.slice(landingAstro.indexOf('id="quick-preview"'), landingAstro.indexOf('class="recipe-filter-bar"'));
+    assert.equal(quickChecks.match(/<form [^>]*autocomplete="off"/g)?.length, 2);
+    for (const id of ["quick-used", "quick-limit", "quick-note"]) {
+      assert.ok(quickChecks.includes(`<label for="${id}"`));
+    }
+    assert.doesNotMatch(quickChecks, /\b(?:name|action|formaction)=/);
+    const quickScript = landingAstro.match(/<script>\s*import \{ evaluateRecipeItem, parseBudgetPair \}[\s\S]*?<\/script>/)?.[0] ?? "";
+    assert.match(quickScript, /event\.preventDefault\(\)/);
+    assert.match(quickScript, /output\.replaceChildren\(label/);
+    assert.doesNotMatch(quickScript, /fetch\(|sendBeacon|XMLHttpRequest|localStorage|sessionStorage|\.innerHTML|\.cookie|console\./);
     assert.ok(landingAstro.includes('id="recipe-tile-grid"'), "Landing page must use balanced 11-tile recipe grid");
     assert.ok(landingAstro.includes('id: "portal-browser-ops"'), "Landing page starterRecipes must include portal-browser-ops");
     assert.ok(landingAstro.includes('id: "synter-cross-channel-ads"'), "Landing page starterRecipes must include synter-cross-channel-ads");
@@ -461,7 +472,7 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     );
     assert.ok(landingAstro.includes('id="blueprints-section"'), "Landing page must render Shareable Multi-Agent Blueprints section");
     assert.ok(
-      landingAstro.includes('<h2 id="blueprints-heading">Import a multi-agent department desk onto one $0/mo VM</h2>'),
+      landingAstro.includes('<h2 id="blueprints-heading">Run several agents on one shared server</h2>'),
       "Landing page must render #blueprints-heading",
     );
     assert.ok(landingAstro.includes('id="blueprint-inspector"'), "Landing page must render live #blueprint-inspector");
@@ -517,7 +528,9 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       assert.equal(parsedBp.integritySha256, computeBlueprintIntegritySha256(parsedBp));
     }
     assert.ok(landingAstro.includes('id="lp-practice-preview"'), "Landing page must show live Practice Preview Card");
-    assert.ok(landingAstro.includes("npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard"));
+    assert.ok(landingAstro.includes("npx --yes @tntgrowth/liftoff preview ad-spend-guard --sample"));
+    assert.ok(landingAstro.includes('id="hb-panel-launch" role="tabpanel" aria-labelledby="hb-tab-launch">'));
+    assert.ok(landingAstro.includes('href="#build-your-own-cta-section">Advanced setup'));
     assert.ok(!landingAstro.includes("buildout-selfserve-note"), "Redundant bottom self-serve note must be removed");
     assert.ok(!landingAstro.includes('id="work-with-us"'), "Custom buildout section must be removed");
     assert.ok(!landingAstro.includes('id="lead-inquiry-form"'), "Lead inquiry form must be removed");
@@ -599,8 +612,8 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       "Band 2 segmented progress fill must use brand accent var(--primary)",
     );
     assert.ok(
-      landingAstro.includes('<h2 id="recipes-heading">Ready-to-run agents for marketing, revenue, and engineering</h2>'),
-      "#recipes-heading must say 'Ready-to-run agents for marketing, revenue, and engineering' without hardcoded Ten/Eleven",
+      landingAstro.includes('<h2 id="recipes-heading">What should LiftOff check?</h2>'),
+      "The task picker should start with an everyday question",
     );
     assert.ok(landingAstro.includes("Dedicated VM isolation with persistent memory"), "Band 2 heading must be persistence-agnostic");
     assert.ok(landingAstro.includes("Follow one agent run through the stack."), "Band 2 subtitle must match concise editorial lead");
@@ -673,16 +686,16 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(heroSummaryMatch, "Landing page must render .hero-summary");
     const heroSummaryText = heroSummaryMatch[1]!.replace(/\s+/g, " ").trim();
     assert.ok(
-      heroSummaryText.includes("$0/mo cloud VM"),
-      ".hero-summary must highlight $0/mo cloud VM value prop",
+      heroSummaryText.includes("local preview") && !heroSummaryText.includes("$0"),
+      ".hero-summary must offer a local preview without promising free infrastructure",
     );
     assert.ok(
       landingAstro.includes('class="chisel-marker-svg"'),
-      "Hero zero-token callout and #deploy-heading must use realistic chisel-marker SVG highlight",
+      "Hero preview callout must use the chisel-marker SVG highlight",
     );
     assert.ok(
-      heroSummaryText.includes("persistent memory") && heroSummaryText.includes("automatic rate-limit failover"),
-      ".hero-summary must highlight persistent memory and automatic rate-limit failover",
+      ["ad spend", "landing pages", "leads"].every((term) => heroSummaryText.includes(term)),
+      ".hero-summary must explain all three guided workflows",
     );
     assert.ok(
       !/caveman|cosmos\s*db|qdrant/i.test(heroSummaryText),
@@ -691,8 +704,8 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
 
     const metaDescMatch = landingAstro.match(/<meta\s+name="description"\s+content="([^"]+)"\s*\/>/);
     assert.ok(metaDescMatch, "Landing page must include <meta name=\"description\">");
-    assert.ok(metaDescMatch[1]!.includes("pluggable database memory"));
-    assert.ok(metaDescMatch[1]!.includes("built-in token-saving mode"));
+    assert.ok(metaDescMatch[1]!.includes("local example"));
+    assert.ok(metaDescMatch[1]!.includes("your own infrastructure"));
     assert.ok(!/caveman/i.test(metaDescMatch[1]!));
 
     assert.ok(ogCardAstro.includes("Pluggable database memory"));

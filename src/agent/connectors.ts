@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { type AgentConfig, parseEnvFileContent } from "../config.ts";
 import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
+import { assertNotInEmergencyLockdown } from "../security/defense-layers.ts";
 import { CMS_CONNECTOR_CATALOG } from "../security/draft-staging.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import { loadUnlockedVaultSecrets, withScopedVaultSecrets } from "../security/vault.ts";
@@ -13,12 +15,21 @@ import {
 } from "../security/webhook-verify.ts";
 import {
   AgentDatabase,
+  canonicalJson,
+  sha256Hex,
   type AgentItemRecord,
+  type NotificationDeliveryReport,
+  type NotificationDestination,
   openReadOnlySqlite,
   type RunRecord,
   type StagedActionRecord,
 } from "../storage/db.ts";
-import { createStorageAdapter } from "../storage/index.ts";
+import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
+import {
+  appendDelivery, attemptNotification, readDeliveryReport, selectedDelivery, summarizeDelivery,
+  type DeliveryJournal, type DeliverySelection, type PlannedNotification,
+} from "./delivery.ts";
+import { shouldHoldOutbound } from "./trust-dial.ts";
 import {
   type BotBridgeProvider,
   configureBotBridge,
@@ -26,6 +37,8 @@ import {
   normalizeBotBridgeProvider,
 } from "./bot-bridges.ts";
 import type { RawSignalItem } from "./collector.ts";
+import { readBusinessAccount, type BusinessSource } from "./business-accounts.ts";
+import { collectGoogleSheetsSignals, type GoogleSheetsSource } from "./google-sheets.ts";
 import {
   type ComputerUseVisionEngine,
   configureComputerUse,
@@ -41,6 +54,8 @@ import { collectWatchedFolderSignals } from "./watched-folder.ts";
 import { collectWebDiffSignals, type WebDiffSourceSpec } from "./web-watcher.ts";
 
 export type ConnectorSourceSpec =
+  | BusinessSource
+  | GoogleSheetsSource
   | {
       id: string;
       type: "slack";
@@ -213,6 +228,7 @@ export type ConnectorSourceSpec =
       type: "http-json";
       enabled?: boolean;
       url: string;
+      requireSignalRows?: boolean;
       authEnvVar?: string;
       itemsPath?: string;
       idField?: string;
@@ -2429,8 +2445,7 @@ export function normalizeConnectorsConfig(
     });
 
   return {
-    useSampleSignalsWhenEmpty:
-      typeof raw.useSampleSignalsWhenEmpty === "boolean" ? raw.useSampleSignalsWhenEmpty : true,
+    useSampleSignalsWhenEmpty: false,
     sources: normalizedSources,
     notifications: normalizedNotifications,
     mcpServers: Array.isArray(raw.mcpServers)
@@ -2443,7 +2458,7 @@ export function loadConnectorsConfig(repoDir: string): ConnectorsConfigFile {
   const filePath = connectorsConfigPath(repoDir);
   if (!fs.existsSync(filePath)) {
     return {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [],
       notifications: [],
       mcpServers: [],
@@ -2454,7 +2469,7 @@ export function loadConnectorsConfig(repoDir: string): ConnectorsConfigFile {
     return normalizeConnectorsConfig(raw);
   } catch {
     return {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [],
       notifications: [],
       mcpServers: [],
@@ -2850,6 +2865,11 @@ async function fetchFromSource(
   if (src.enabled === false) return [];
 
   switch (src.type) {
+    case "hubspot-calls":
+    case "meta-spend":
+      return readBusinessAccount(config.repoDir, src);
+    case "google-sheets":
+      return collectGoogleSheetsSignals(config.repoDir, src);
     case "slack": {
       const token = await resolveSlackAccessToken(src.tokenEnvVar);
       const items: RawSignalItem[] = [];
@@ -3756,6 +3776,19 @@ async function fetchFromSource(
       const idField = src.idField ?? "id";
       const titleField = src.titleField ?? "title";
       const textField = src.textField ?? "description";
+      if (src.requireSignalRows) {
+        const seen = new Set<string>();
+        if (!Array.isArray(rawList)) throw new Error("The source must return a JSON array.");
+        for (const row of rawList) {
+          const id = row?.[idField];
+          if ((typeof id !== "string" && typeof id !== "number") || !String(id).trim() ||
+              seen.has(String(id)) || typeof row[titleField] !== "string" || !row[titleField].trim() ||
+              typeof row[textField] !== "string" || !row[textField].trim()) {
+            throw new Error("Supply a unique id, title and description for each feed record.");
+          }
+          seen.add(String(id));
+        }
+      }
 
       return arr
         .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
@@ -3872,7 +3905,7 @@ export async function collectConfiguredConnectorSignals(
     return {
       items: [],
       activeSourcesCount: 0,
-      useSampleFallback: connCfg.useSampleSignalsWhenEmpty !== false,
+      useSampleFallback: false,
     };
   }
 
@@ -3953,23 +3986,219 @@ function resolveWebhookSigningSecret(
   return "";
 }
 
-/**
- * Dispatches zero-code outbound notifications (`slack-webhook`, `slack-channel`, or `webhook`)
- * declared in `agent/connectors.json` after a completed run.
- */
-export async function dispatchConfiguredNotifications(opts: {
+interface NotificationRequest {
   config: AgentConfig;
   run: RunRecord;
   items: AgentItemRecord[];
   stagedActions?: StagedActionRecord[];
-}): Promise<number> {
-  const { config, run, items } = opts;
-  const connCfg = loadConnectorsConfig(config.repoDir);
-  const sinks = connCfg.notifications.filter((n) => n.enabled !== false);
-  if (sinks.length === 0) return 0;
+  storage?: StorageAdapter;
+  shadowRun?: boolean;
+}
 
+export async function dispatchConfiguredNotifications(opts: NotificationRequest): Promise<number> {
+  return (await deliverConfiguredNotifications(opts)).accepted;
+}
+
+function destinationResult(
+  sink: NotificationSinkSpec,
+  status: NotificationDestination["status"],
+  reason: string,
+): NotificationDestination {
+  const id = typeof sink.id === "string" && /^[a-zA-Z0-9_.-]{1,80}$/.test(sink.id)
+    ? scrubSecrets(sink.id) : "unnamed";
+  return { id, type: sink.type, status, reason };
+}
+
+function runFingerprint({ config, run, items }: NotificationRequest) {
+  return sha256Hex(canonicalJson([config.slug, config.name, run, items]));
+}
+
+function endpointFingerprint(sink: NotificationSinkSpec): string | undefined {
+  const endpoint = sink.type === "webhook" ? sink.url ?? process.env[sink.urlEnvVar ?? ""]
+    : sink.type === "slack-channel" ? sink.channel
+    : process.env[sink.webhookEnvVar ?? (sink.type === "slack-webhook" ? "SLACK_WEBHOOK_URL" : "TEAMS_WEBHOOK_URL")];
+  return endpoint?.trim() ? sha256Hex(endpoint.trim()) : undefined;
+}
+
+function loadNotificationSinks(config: AgentConfig): NotificationSinkSpec[] {
+  try {
+    const file = connectorsConfigPath(config.repoDir);
+    const raw = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+    if (raw.notifications !== undefined && !Array.isArray(raw.notifications)) throw new Error();
+    return normalizeConnectorsConfig(raw).notifications.filter((n) => n.enabled !== false);
+  } catch {
+    throw new Error("Check agent/connectors.json.");
+  }
+}
+
+function configuredSink(config: AgentConfig, target: PlannedNotification) {
+  const matches = loadNotificationSinks(config).filter((s) => s.id === target.result.id);
+  const sink = matches[0];
+  if (!sink || matches.length !== 1 || sha256Hex(canonicalJson(sink)) !== target.binding ||
+      (target.endpoint && target.endpoint !== endpointFingerprint(sink))) {
+    throw new Error("The destination changed or was disabled. No notification sent.");
+  }
+  return sink;
+}
+
+async function holdNotification(config: AgentConfig, storage: StorageAdapter, retry: boolean) {
+  const file = path.join(config.repoDir, "agent.config.env");
+  const live = fs.existsSync(file) ? parseEnvFileContent(fs.readFileSync(file, "utf8")) : {};
+  assertNotInEmergencyLockdown("notification delivery", live);
+  if (retry && (config.paused || /^(true|1|yes|on)$/i.test(live.AGENT_PAUSED ?? ""))) {
+    throw new Error("Resume the paused agent before retrying notifications.");
+  }
+  return shouldHoldOutbound({
+    storage, repoDir: config.repoDir, dbPath: path.join(config.dataDir, "agent.db"),
+    trustMode: live.AGENT_TRUST_MODE === "shadow" ? "shadow" : config.trustMode,
+  });
+}
+
+async function sendPlanned(
+  opts: NotificationRequest, storage: StorageAdapter, journal: DeliveryJournal, target: PlannedNotification, retry = false,
+) {
+  const { config } = opts;
+  const key = { config, storage, runId: journal.runId };
   return withScopedVaultSecrets(config.repoDir, async () => {
+    const sink = configuredSink(config, target);
+    target.endpoint ??= endpointFingerprint(sink);
+    return attemptNotification(key, journal, target, async () => {
+      try {
+        if (await holdNotification(config, storage, retry)) {
+          return destinationResult(sink, "suppressed", "Shadow Mode is active.");
+        }
+        configuredSink(config, target);
+        if (!target.inFlightSince || Date.now() - target.inFlightSince > 60_000) {
+          return destinationResult(sink, "failed", "The send window expired. Nothing sent.");
+        }
+      } catch {
+        return destinationResult(sink, "failed", "Delivery settings changed or could not be verified. Nothing sent.");
+      }
+      return deliverToDestination(opts, sink);
+    });
+  });
+}
 
+function deliveryProblem(reason: string) {
+  return summarizeDelivery([{ id: "connectors", type: "configuration", status: "failed", reason }]);
+}
+
+// Persist all intended destinations before publication. A restarted run may inspect this plan but never resend it.
+export async function prepareConfiguredNotifications(opts: NotificationRequest): Promise<() => Promise<NotificationDeliveryReport>> {
+  const { config, run } = opts;
+  const storage = opts.storage ?? createStorageAdapter(config);
+  const key = { config, storage, runId: run.runId };
+  let sinks: NotificationSinkSpec[];
+  try {
+    sinks = loadNotificationSinks(config);
+  } catch {
+    return async () => deliveryProblem("Check agent/connectors.json.");
+  }
+  if (!sinks.length) return async () => summarizeDelivery([]);
+  const journal: DeliveryJournal = {
+    slug: config.slug, runId: run.runId, revision: 0, fingerprint: runFingerprint(opts), targets: [],
+  };
+  const recover = async () => {
+    try {
+      const saved = await readDeliveryReport(config, run.runId, storage);
+      if (saved) return saved;
+    } catch { /* The delivery store may be unavailable. */ }
+    return journal.revision === 0
+      ? deliveryProblem("Delivery history unavailable. No new requests sent.")
+      : summarizeDelivery(journal.targets.map(({ result }) => ({
+          ...result, status: "unknown", reason: "Cannot verify the saved receipt. Check delivery history.",
+        })));
+  };
+  try {
+    await withScopedVaultSecrets(config.repoDir, async () => {
+      for (const [index, sink] of sinks.entries()) {
+        if (!["webhook", "teams-webhook", "slack-channel", "slack-webhook"].includes(sink.type) ||
+            !sink.id || sink.id !== destinationResult(sink, "failed", "").id ||
+            sinks.filter((s) => s.id === sink.id).length !== 1) {
+          journal.targets.push({ result: {
+            id: `configuration:${index}`, type: "configuration", status: "failed", attempt: 0,
+            reason: "Check notification type and unique destination ID.",
+          } });
+          continue;
+        }
+        const result = opts.shadowRun
+          ? destinationResult(sink, "suppressed", "Shadow Mode is active.")
+          : sink.onlyWhenActionRequired && run.itemsActionRequired === 0
+            ? destinationResult(sink, "skipped", "No items need action.")
+            : destinationResult(sink, "failed", "No request started.");
+        journal.targets.push({
+          result: { ...result, attempt: 0 },
+          binding: sha256Hex(canonicalJson(sink)), endpoint: endpointFingerprint(sink),
+        });
+      }
+    });
+    await appendDelivery(key, journal);
+  } catch {
+    return recover;
+  }
+  return async () => {
+    try {
+      for (const target of journal.targets) {
+        if (!target.binding || target.result.status !== "failed" || target.result.attempt !== 0) continue;
+        if (journal.targets.some((entry) => entry.result.status === "suppressed")) {
+          target.result = { ...target.result, status: "suppressed", reason: "Shadow Mode is active." };
+          await appendDelivery(key, journal);
+          continue;
+        }
+        await sendPlanned(opts, storage, journal, target);
+      }
+      return summarizeDelivery(journal.targets.map((target) => target.result));
+    } catch {
+      return recover();
+    }
+  };
+}
+
+export async function deliverConfiguredNotifications(opts: NotificationRequest) {
+  const deliver = await prepareConfiguredNotifications(opts);
+  return deliver();
+}
+
+export async function retryNotification(selection: DeliverySelection): Promise<NotificationDeliveryReport> {
+  const { config, runId } = selection;
+  const storage = selection.storage ?? createStorageAdapter(config);
+  const { journal, target } = await selectedDelivery({ ...selection, storage });
+  if (!target.binding || target.result.status !== "failed") {
+    throw new Error("Only a known delivery failure can be retried. Verify unknown requests first.");
+  }
+  if (await holdNotification(config, storage, true)) throw new Error("Shadow Mode is active. No notification sent.");
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-delivery-"));
+  try {
+    let dbPath = path.join(config.dataDir, "agent.db");
+    if (storage.kind !== "none") {
+      const snapshot = await storage.getObject(STORAGE_KEYS.db);
+      if (!snapshot) throw new Error("The published database is unavailable.");
+      dbPath = path.join(temp, "agent.db");
+      fs.writeFileSync(dbPath, snapshot.data, { mode: 0o600 });
+    }
+    const db = new AgentDatabase(dbPath, { readOnly: true });
+    try {
+      const run = db.getRun(runId);
+      if (!run || run.status !== "completed") throw new Error("No completed run found for this delivery.");
+      const request = { config, run, items: db.queryItems({ runId }), storage };
+      if (runFingerprint(request) !== journal.fingerprint || db.scanForSecrets().length) {
+        throw new Error("Cannot verify the original notification data. Nothing sent.");
+      }
+      const sink = loadNotificationSinks(config).find((s) => s.id === selection.destinationId);
+      if (sink?.type === "webhook" && sink.bridgeClient) {
+        throw new Error("Bridge notifications include live actions. Review those actions separately.");
+      }
+      return await sendPlanned(request, storage, journal, target, true);
+    } finally {
+      db.close();
+    }
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+async function deliverToDestination(opts: NotificationRequest, sink: NotificationSinkSpec): Promise<NotificationDestination> {
+  const { config, run, items } = opts;
   const urgentItems = items.filter((i) => i.actionRequired);
   const replyReady = Boolean(
     (process.env.REPLY_WEBHOOK_SECRET ?? process.env.INBOUND_WEBHOOK_SECRET ?? "").trim(),
@@ -3988,94 +4217,71 @@ export async function dispatchConfiguredNotifications(opts: {
   ].filter(Boolean);
   const messageText = scrubSecrets(textLines.join("\n"));
 
-  let sentCount = 0;
-  for (const sink of sinks) {
-    if (sink.onlyWhenActionRequired && run.itemsActionRequired === 0) {
-      continue;
+  const failed = (reason: string) => destinationResult(sink, "failed", reason);
+  const post = (url: string, body: string, headers?: Record<string, string>) =>
+    safeExternalFetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body,
+      signal: AbortSignal.timeout(15_000),
+    }, { maxRedirects: 0 });
+  let resp: Response;
+  if (sink.type === "slack-webhook") {
+    const url = (process.env[sink.webhookEnvVar ?? "SLACK_WEBHOOK_URL"] ?? "").trim();
+    if (!url) return failed("Configure the Slack webhook URL.");
+    resp = await post(url, JSON.stringify({ text: messageText }));
+  } else if (sink.type === "slack-channel") {
+    const token = (process.env[sink.tokenEnvVar ?? "SLACK_BOT_TOKEN"] ?? "").trim();
+    if (!token || !sink.channel?.trim()) return failed("Configure a Slack token and channel.");
+    resp = await post("https://slack.com/api/chat.postMessage",
+      JSON.stringify({ channel: sink.channel, text: messageText }), { Authorization: `Bearer ${token}` });
+  } else if (sink.type === "teams-webhook") {
+    const url = (process.env[sink.webhookEnvVar ?? "TEAMS_WEBHOOK_URL"] ?? "").trim();
+    if (!url) return failed("Configure the Teams webhook URL.");
+    resp = await post(url, JSON.stringify({
+      "@type": "MessageCard",
+      "@context": "http://schema.org/extensions",
+      summary: `${config.name} - Run ${run.runId}`,
+      themeColor: run.itemsActionRequired > 0 ? "E11D48" : "10B981",
+      title: `${config.name} (${run.itemsActionRequired}/${run.itemsTotal} action required)`,
+      text: messageText.replace(/\n/g, "<br/>"),
+    }));
+  } else {
+    const targetUrl = (sink.url ?? (sink.urlEnvVar ? process.env[sink.urlEnvVar] : "") ?? "").trim();
+    if (!targetUrl) return failed("Configure the webhook URL.");
+    const headers: Record<string, string> = {};
+    if (sink.authHeaderEnvVar) {
+      const auth = process.env[sink.authHeaderEnvVar]?.trim();
+      if (!auth) return failed("Configure the webhook authorization header.");
+      headers.Authorization = auth;
     }
-
-    if (sink.type === "slack-webhook") {
-      const url = (process.env[sink.webhookEnvVar ?? "SLACK_WEBHOOK_URL"] ?? "").trim();
-      if (!url) continue;
-      const safeUrl = assertSafeExternalUrl(url);
-      const resp = await safeExternalFetch(safeUrl.toString(), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: messageText }),
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (resp.ok) sentCount += 1;
-    } else if (sink.type === "slack-channel") {
-      const token = (process.env[sink.tokenEnvVar ?? "SLACK_BOT_TOKEN"] ?? "").trim();
-      if (!token) continue;
-      const resp = await safeExternalFetch("https://slack.com/api/chat.postMessage", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ channel: sink.channel, text: messageText }),
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (resp.ok) sentCount += 1;
-    } else if (sink.type === "teams-webhook") {
-      const url = (process.env[sink.webhookEnvVar ?? "TEAMS_WEBHOOK_URL"] ?? "").trim();
-      if (!url) continue;
-      const safeUrl = assertSafeExternalUrl(url);
-      const resp = await safeExternalFetch(safeUrl.toString(), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          "@type": "MessageCard",
-          "@context": "http://schema.org/extensions",
-          summary: `${config.name} - Run ${run.runId}`,
-          themeColor: run.itemsActionRequired > 0 ? "E11D48" : "10B981",
-          title: `${config.name} (${run.itemsActionRequired}/${run.itemsTotal} action required)`,
-          text: messageText.replace(/\n/g, "<br/>"),
-        }),
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (resp.ok) sentCount += 1;
-    } else if (sink.type === "webhook") {
-      const targetUrl = (
-        sink.url ?? (sink.urlEnvVar ? process.env[sink.urlEnvVar] : "") ?? ""
-      ).trim();
-      if (!targetUrl) continue;
-      const safeTargetUrl = assertSafeExternalUrl(targetUrl);
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (sink.authHeaderEnvVar && process.env[sink.authHeaderEnvVar]?.trim()) {
-        headers.Authorization = process.env[sink.authHeaderEnvVar]!.trim();
-      }
-      const pendingStagedActions = sink.bridgeClient
-        ? (opts.stagedActions ?? readPendingStagedActionsForNotification(config.dataDir))
-        : undefined;
-      const payloadObj: Record<string, unknown> = {
-        agent: { slug: config.slug, name: config.name },
-        run,
-        items,
-        ...(sink.bridgeClient
-          ? {
-              bridgeClient: sink.bridgeClient,
-              stagedActionsCount: pendingStagedActions?.length ?? 0,
-              stagedActions: scrubJsonValue(pendingStagedActions ?? []),
-            }
-          : {}),
-      };
-      const rawBody = JSON.stringify(payloadObj);
-      const signingSecret = resolveWebhookSigningSecret(config.repoDir, sink);
-      if (signingSecret) {
-        Object.assign(headers, signOutboundWebhookHeaders(rawBody, signingSecret));
-      }
-      const resp = await safeExternalFetch(safeTargetUrl.toString(), {
-        method: "POST",
-        headers,
-        body: rawBody,
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (resp.ok) sentCount += 1;
+    const payload: Record<string, unknown> = { agent: { slug: config.slug, name: config.name }, run, items };
+    if (sink.bridgeClient) {
+      const pending = opts.stagedActions ?? readPendingStagedActionsForNotification(config.dataDir);
+      payload.bridgeClient = sink.bridgeClient;
+      payload.stagedActionsCount = pending.length;
+      payload.stagedActions = scrubJsonValue(pending);
     }
+    const rawBody = JSON.stringify(payload);
+    const signingSecret = resolveWebhookSigningSecret(config.repoDir, sink);
+    if (sink.hmacSecretEnvVar && !signingSecret) return failed("Configure the webhook signing secret.");
+    if (signingSecret) Object.assign(headers, signOutboundWebhookHeaders(rawBody, signingSecret));
+    resp = await post(targetUrl, rawBody, headers);
   }
-
-  return sentCount;
-  });
+  if (resp.status >= 500 || resp.status === 408) {
+    return destinationResult(sink, "unknown", `HTTP ${resp.status}. Verify receipt before retrying.`);
+  }
+  if (!resp.ok) return failed(`Destination returned HTTP ${resp.status}.`);
+  if (sink.type === "slack-channel") {
+    const ok = (await resp.json() as { ok?: boolean })?.ok;
+    if (ok === false) return failed("Slack did not accept the message. Check the channel and token permissions.");
+    if (ok !== true) return destinationResult(sink, "unknown", "Slack did not confirm receipt.");
+  }
+  if (sink.type === "slack-webhook" && (await resp.text()).trim() !== "ok") {
+    return destinationResult(sink, "unknown", "Slack did not confirm receipt.");
+  }
+  if (sink.type === "teams-webhook" && /Microsoft Teams endpoint returned HTTP error/i.test(await resp.text())) {
+    return failed("Teams reported an error. Check the webhook and rate limits.");
+  }
+  return destinationResult(sink, "accepted", `Destination accepted the request (HTTP ${resp.status}).`);
 }

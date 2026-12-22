@@ -201,7 +201,7 @@ export function resolveInstallPlan(
       displayCommand: "npx --yes wrangler@latest --version",
       downloadUrl: "https://dash.cloudflare.com/sign-up",
       plainEnglishStep:
-        "Nothing to install on your computer. Cloudflare works right away and opens a browser button to connect your free account.",
+        "Run the Cloudflare helper through npx. Containers require the Workers Paid plan.",
     };
   }
 
@@ -364,7 +364,7 @@ export function resolveInstallPlan(
     supported: false,
     manager: "browser-download",
     downloadUrl: spec.downloadUrl,
-    plainEnglishStep: `I can open the 1-click ${spec.friendlyName} installer in your web browser (${spec.downloadUrl}), or we can use Cloudflare for $0/mo with zero software to install.`,
+    plainEnglishStep: `I can open the ${spec.friendlyName} installer in your web browser (${spec.downloadUrl}), or we can preview on this computer first.`,
   };
 }
 
@@ -377,7 +377,7 @@ export function resolveSignInPlan(target: SetupTargetId): BrowserSignInPlan {
         args: ["--yes", "wrangler@latest", "login"],
         url: "https://dash.cloudflare.com/",
         plainEnglishStep:
-          "Your web browser will open to Cloudflare. Click 'Allow' once and your free cloud storage and dashboard are connected.",
+          "Sign in to Cloudflare in your browser. Check hosting and storage charges before deployment.",
       };
     case "gcp":
       return {
@@ -386,7 +386,7 @@ export function resolveSignInPlan(target: SetupTargetId): BrowserSignInPlan {
         args: ["auth", "login", "--brief"],
         url: "https://console.cloud.google.com/",
         plainEnglishStep:
-          "Your web browser will open to Google. Pick your Google account and click 'Allow' so LiftOff can set up your $0 free-tier cloud computer.",
+          "Choose your Google account in the browser and click 'Allow' to connect it.",
       };
     case "azure":
       return {
@@ -395,7 +395,7 @@ export function resolveSignInPlan(target: SetupTargetId): BrowserSignInPlan {
         args: ["login"],
         url: "https://portal.azure.com/",
         plainEnglishStep:
-          "Your web browser will open to Microsoft. Sign in once to connect your free 12-month Azure server.",
+          "Sign in to Microsoft in your browser to connect your Azure account.",
       };
     case "fly":
       return {
@@ -502,23 +502,23 @@ export function inspectTargetReadiness(
     }
   > = {
     cloudflare: {
-      label: "Cloudflare ($0 Free Tier, Zero Install)",
+      label: "Cloudflare Containers",
       category: "cloud",
       bin: "wrangler",
-      freeTierSummary: "$0.00/mo Free Tier (R2 storage + Zero-Trust login for up to 50 teammates)",
+      freeTierSummary: "Workers Paid costs $5/month per account plus usage.",
       kidFriendlyExplanation:
-        "Cloudflare gives your agent a free $0 home on the internet with zero software to install on your computer.",
+        "Cloudflare can host the dashboard. R2 storage alone has a separate usage allowance.",
       checkAuth: () =>
         Boolean(envVars.CLOUDFLARE_API_TOKEN) ||
         (isBinaryAvailable("wrangler", platform) && tryExecQuiet("wrangler", ["whoami"]).ok),
     },
     gcp: {
-      label: "Google Cloud ($0 Always-Free VM)",
+      label: "Google Cloud",
       category: "cloud",
       bin: "gcloud",
-      freeTierSummary: "$0.00/mo Always-Free e2-micro computer in us-east1",
+      freeTierSummary: "About $3.65/month for public IPv4 if your free compute and disk allowances cover the VM.",
       kidFriendlyExplanation:
-        "Google Cloud gives your agent a tiny $0 computer that stays awake 24/7 even when your laptop is closed.",
+        "Google Cloud can keep the agent running when your laptop is closed. Check allowances and usage charges first.",
       checkAuth: () => {
         if (!isBinaryAvailable("gcloud", platform)) return false;
         const r = tryExecQuiet("gcloud", ["auth", "list", "--filter=status:ACTIVE", "--format=value(account)"]);
@@ -526,21 +526,21 @@ export function inspectTargetReadiness(
       },
     },
     aws: {
-      label: "AWS Lightsail ($0 First 90 Days)",
+      label: "AWS Lightsail",
       category: "cloud",
       bin: "aws",
-      freeTierSummary: "$0.00/mo for 90 days on micro_3_0 ($5.00/mo after)",
+      freeTierSummary: "$7/month for 1 GB Linux with public IPv4 before credits.",
       kidFriendlyExplanation:
-        "AWS Lightsail runs your agent on an Amazon cloud computer that is free for the first 3 months.",
+        "Lightsail runs your agent on a server billed monthly.",
       checkAuth: () =>
         Boolean(envVars.AWS_ACCESS_KEY_ID && envVars.AWS_SECRET_ACCESS_KEY) ||
         (isBinaryAvailable("aws", platform) && tryExecQuiet("aws", ["sts", "get-caller-identity"]).ok),
     },
     azure: {
-      label: "Microsoft Azure ($0 12-Month Free VM)",
+      label: "Microsoft Azure",
       category: "cloud",
       bin: "az",
-      freeTierSummary: "$0.00/mo for 12 months on Standard_B1s",
+      freeTierSummary: "Estimated Standard_B1s compute $7.59/month before credits, disk and network charges.",
       kidFriendlyExplanation:
         "Microsoft Azure runs your agent on a Microsoft cloud computer using your Microsoft sign-in.",
       checkAuth: () => isBinaryAvailable("az", platform) && tryExecQuiet("az", ["account", "show"]).ok,
@@ -549,7 +549,7 @@ export function inspectTargetReadiness(
       label: "DigitalOcean ($6/mo Droplet)",
       category: "cloud",
       bin: "doctl",
-      freeTierSummary: "$6.00/mo server (can hold 3 to 5 agents at $0 extra each)",
+      freeTierSummary: "About $6/month for a 1 GB server.",
       kidFriendlyExplanation:
         "DigitalOcean gives you a simple $6/month cloud computer that can run several agents together.",
       checkAuth: () =>
@@ -560,16 +560,16 @@ export function inspectTargetReadiness(
       label: "Linode / Akamai ($5/mo Nanode)",
       category: "cloud",
       bin: "linode-cli",
-      freeTierSummary: "$5.00/mo server ($0 extra for additional co-hosted agents)",
+      freeTierSummary: "About $5/month for a 1 GB server.",
       kidFriendlyExplanation: "Linode runs your agent 24/7 on a simple $5/month cloud server.",
       checkAuth: () => Boolean(envVars.LINODE_CLI_TOKEN || envVars.LINODE_TOKEN),
     },
     fly: {
-      label: "Fly.io (~$3.19/mo Machine)",
+      label: "Fly.io",
       category: "cloud",
       bin: "flyctl",
-      freeTierSummary: "~$3.19/mo lightweight cloud container",
-      kidFriendlyExplanation: "Fly.io runs your agent inside a tiny ~$3/month cloud box.",
+      freeTierSummary: "About $5.70/month for a 1 GB Machine.",
+      kidFriendlyExplanation: "Fly.io charges for the time your agent runs.",
       checkAuth: () =>
         Boolean(envVars.FLY_API_TOKEN) ||
         (isBinaryAvailable("flyctl", platform) && tryExecQuiet("flyctl", ["auth", "whoami"]).ok),
@@ -587,8 +587,8 @@ export function inspectTargetReadiness(
       label: "Docker (Run on Any Existing Computer)",
       category: "cloud",
       bin: "docker",
-      freeTierSummary: "$0.00/mo on your own computer, home server, Railway, or Coolify",
-      kidFriendlyExplanation: "Docker runs your agent inside a neat isolated box on any computer you already own.",
+      freeTierSummary: "No new hosting fee when you use your own computer.",
+      kidFriendlyExplanation: "Keep your computer awake and Docker running for local jobs.",
       checkAuth: () => isBinaryAvailable("docker", platform) && tryExecQuiet("docker", ["info"], 4_000).ok,
     },
     ollama: {
@@ -687,7 +687,7 @@ export function inspectComputerReadiness(opts?: {
   const cloudPart =
     readyClouds.length > 0
       ? `Your cloud account (${readyClouds.join(", ")}) is ready.`
-      : "You don't need GitHub or any developer tools: I can connect Cloudflare ($0, nothing to install) or install Google Cloud / Azure / AWS for you and open a browser sign-in button.";
+      : "Start with a preview on this computer. You can estimate cloud costs before you sign in.";
 
   return {
     platform: opts?.platform ?? process.platform,
@@ -793,7 +793,7 @@ export function runGuidedSetupAction(opts: {
             installed: false,
             authenticated: false,
             browserUrlOpened: current.installPlan.downloadUrl,
-            plainEnglishMessage: `Automatic install hit a permission prompt (${scrubSecrets(msg).slice(0, 120)}), so I opened the official 1-click installer in your browser: ${current.installPlan.downloadUrl} (or pick Cloudflare for $0 with zero install).`,
+            plainEnglishMessage: `The installer needs permission (${scrubSecrets(msg).slice(0, 120)}). I opened ${current.installPlan.downloadUrl} in your browser.`,
           };
         }
       } else {

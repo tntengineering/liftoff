@@ -28,6 +28,7 @@ describe("True Team Multiplayer (Roles, Assignments, Shared Playbook, Shared Vie
         AGENT_CLI: "mock",
         AGENT_MODE: "hybrid",
         AGENT_REPO_DIR: tmpRepo,
+        AGENT_SIGNALS_FILE: "agent/sample-signals.json",
         AGENT_DATA_DIR: path.join(tmpRepo, ".agent-data"),
         STORAGE_BACKEND: "local",
         UI_ENABLED: "true",

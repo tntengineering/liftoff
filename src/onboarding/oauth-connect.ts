@@ -4,6 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { loadConnectorsConfig, saveConnectorsConfig } from "../agent/connectors.ts";
+import { GOOGLE_TOKEN_URL, SHEETS_READ_SCOPE, sheetsCredentials, type SheetsRecipeId } from "../agent/google-sheets.ts";
 import { parseEnvFileContent } from "../config.ts";
 import { scrubSecrets } from "../security/redact.ts";
 import {
@@ -16,6 +17,7 @@ export type OAuthProviderId =
   | "slack"
   | "teams"
   | "gmail"
+  | "google-sheets"
   | "outlook"
   | "hubspot"
   | "linear"
@@ -74,6 +76,18 @@ export const OAUTH_PROVIDERS: Record<OAuthProviderId, OAuthProviderDescriptor> =
     refreshTokenEnvVar: "GMAIL_REFRESH_TOKEN",
     createAppDocsUrl: "https://console.cloud.google.com/apis/credentials",
   },
+  "google-sheets": {
+    id: "google-sheets",
+    label: "Google Sheets",
+    authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: GOOGLE_TOKEN_URL,
+    scopes: [SHEETS_READ_SCOPE],
+    clientIdEnvVars: ["GOOGLE_SHEETS_CLIENT_ID"],
+    clientSecretEnvVar: "GOOGLE_SHEETS_CLIENT_SECRET",
+    accessTokenEnvVar: "GOOGLE_SHEETS_ACCESS_TOKEN",
+    refreshTokenEnvVar: "GOOGLE_SHEETS_REFRESH_TOKEN",
+    createAppDocsUrl: "https://console.cloud.google.com/apis/credentials",
+  },
   outlook: {
     id: "outlook",
     label: "Microsoft 365 Outlook (Browser OAuth)",
@@ -130,6 +144,9 @@ export interface PkceSession {
   codeChallenge: string;
   redirectUri: string;
   createdAtMs: number;
+  sheetsRecipeId?: SheetsRecipeId;
+  sheetsRepoDir?: string;
+  sheetsClientId?: string;
 }
 
 export interface OAuthProviderStatus {
@@ -145,6 +162,8 @@ export interface OAuthProviderStatus {
 }
 
 const activeWebOAuthSessions = new Map<string, PkceSession>();
+type SheetsClient = { clientId: string; clientSecret: string };
+const pendingSheetsClients = new WeakMap<PkceSession, SheetsClient>();
 
 export function normalizeOAuthProvider(raw: string): OAuthProviderId {
   const clean = raw.trim().toLowerCase();
@@ -157,7 +176,7 @@ export function normalizeOAuthProvider(raw: string): OAuthProviderId {
     google: "gmail",
   };
   const resolved = (aliases[clean] ?? clean) as OAuthProviderId;
-  if (!(resolved in OAUTH_PROVIDERS)) {
+  if (!Object.hasOwn(OAUTH_PROVIDERS, resolved)) {
     throw new Error(
       `Unsupported OAuth provider "${raw}". Supported: ${Object.keys(OAUTH_PROVIDERS).join(", ")}.`,
     );
@@ -249,6 +268,18 @@ export function inspectOAuthProviderStatus(
 ): OAuthProviderStatus {
   const id = normalizeOAuthProvider(providerRaw);
   const spec = OAUTH_PROVIDERS[id];
+  if (id === "google-sheets") {
+    const { clientId, clientSecret, refreshToken } = sheetsCredentials(repoDir);
+    const hasClientId = Boolean(clientId && clientSecret);
+    const connected = hasClientId && Boolean(refreshToken);
+    return {
+      provider: id, label: spec.label, connected, hasClientId,
+      authMode: connected ? "oauth_refresh" : "not_connected",
+      clientIdEnvVar: spec.clientIdEnvVars[0]!,
+      accessTokenEnvVar: spec.accessTokenEnvVar,
+      plainEnglishPrompt: connected ? "Choose a Google Sheets tab in setup." : "Sign in from the Google Sheets section of setup.",
+    };
+  }
   const envMap = readMergedSecretsMap(repoDir);
 
   const hasRefresh = Boolean(spec.refreshTokenEnvVar && envMap[spec.refreshTokenEnvVar]?.trim());
@@ -297,10 +328,17 @@ export function buildOAuthAuthorizationUrl(opts: {
   provider: OAuthProviderId;
   redirectUri: string;
   clientIdOverride?: string;
+  sheetsRecipeId?: SheetsRecipeId;
+  sheetsClient?: SheetsClient;
 }): { authorizeUrl: string; session: PkceSession } {
   const spec = OAUTH_PROVIDERS[opts.provider];
+  const sheets = opts.provider === "google-sheets" ? opts.sheetsClient ?? sheetsCredentials(opts.repoDir) : undefined;
+  if (sheets && (opts.clientIdOverride || !sheets.clientId || !sheets.clientSecret)) {
+    throw new Error("Register the Google Sheets app in local setup first.");
+  }
   const envMap = readMergedSecretsMap(opts.repoDir);
   const clientId =
+    sheets?.clientId ||
     opts.clientIdOverride?.trim() ||
     spec.clientIdEnvVars.map((k) => envMap[k]?.trim()).find(Boolean) ||
     "";
@@ -325,8 +363,17 @@ export function buildOAuthAuthorizationUrl(opts: {
     codeChallenge: pkce.codeChallenge,
     redirectUri: opts.redirectUri,
     createdAtMs: Date.now(),
+    ...(sheets ? {
+      sheetsRecipeId: opts.sheetsRecipeId,
+      sheetsRepoDir: path.resolve(opts.repoDir),
+      sheetsClientId: sheets.clientId,
+    } : {}),
   };
   activeWebOAuthSessions.set(session.state, session);
+  if (sheets) {
+    if (opts.sheetsClient) pendingSheetsClients.set(session, opts.sheetsClient);
+    setTimeout(() => activeWebOAuthSessions.delete(pkce.state), 10 * 60_000).unref();
+  }
 
   const url = new URL(spec.authorizeUrl);
   url.searchParams.set("client_id", clientId);
@@ -340,7 +387,7 @@ export function buildOAuthAuthorizationUrl(opts: {
     url.searchParams.set("scope", spec.scopes.join(" "));
   }
 
-  if (opts.provider === "gmail") {
+  if (opts.provider === "gmail" || opts.provider === "google-sheets") {
     url.searchParams.set("access_type", "offline");
     url.searchParams.set("prompt", "consent");
     url.searchParams.set("code_challenge", session.codeChallenge);
@@ -407,6 +454,7 @@ export async function completeOAuthCallbackExchange(opts: {
   secretsPath: string;
   savedEnvKeys: string[];
   plainEnglishMessage: string;
+  sheetsRecipeId?: SheetsRecipeId;
 }> {
   const session = opts.explicitSession ?? activeWebOAuthSessions.get(opts.state);
   if (!session || session.state !== opts.state) {
@@ -415,9 +463,17 @@ export async function completeOAuthCallbackExchange(opts: {
   activeWebOAuthSessions.delete(opts.state);
 
   const spec = OAUTH_PROVIDERS[session.provider];
+  const registration = pendingSheetsClients.get(session);
+  pendingSheetsClients.delete(session);
+  const sheets = session.provider === "google-sheets" ? registration ?? sheetsCredentials(opts.repoDir) : undefined;
+  if (sheets && (session.sheetsRepoDir !== path.resolve(opts.repoDir) ||
+      session.sheetsClientId !== sheets.clientId || !sheets.clientSecret ||
+      Date.now() - session.createdAtMs > 10 * 60_000 || !opts.code.trim())) {
+    throw new Error("Google Sheets sign-in expired or changed. Start sign-in again.");
+  }
   const envMap = readMergedSecretsMap(opts.repoDir);
-  const clientId = spec.clientIdEnvVars.map((k) => envMap[k]?.trim()).find(Boolean) ?? "";
-  const clientSecret = spec.clientSecretEnvVar ? envMap[spec.clientSecretEnvVar]?.trim() : undefined;
+  const clientId = sheets?.clientId ?? spec.clientIdEnvVars.map((k) => envMap[k]?.trim()).find(Boolean) ?? "";
+  const clientSecret = sheets?.clientSecret ?? (spec.clientSecretEnvVar ? envMap[spec.clientSecretEnvVar]?.trim() : undefined);
 
   const form = new URLSearchParams({
     client_id: clientId,
@@ -436,6 +492,7 @@ export async function completeOAuthCallbackExchange(opts: {
   } else {
     const resp = await fetch(spec.tokenUrl, {
       method: "POST",
+      redirect: "error",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
         Accept: "application/json",
@@ -462,6 +519,24 @@ export async function completeOAuthCallbackExchange(opts: {
   ).trim();
   if (!accessToken) {
     throw new Error(`OAuth response from ${spec.label} did not include an access_token.`);
+  }
+  if (sheets) {
+    if (tokenJson.scope !== SHEETS_READ_SCOPE || typeof tokenJson.refresh_token !== "string" ||
+        !tokenJson.refresh_token.trim()) {
+      throw new Error("Google did not grant read-only Sheets access for future checks. Sign in again.");
+    }
+    const { vaultPath, savedKeys } = setVaultSecrets(opts.repoDir, {
+      ...(registration ? {
+        GOOGLE_SHEETS_CLIENT_ID: registration.clientId,
+        GOOGLE_SHEETS_CLIENT_SECRET: registration.clientSecret,
+      } : {}),
+      GOOGLE_SHEETS_REFRESH_TOKEN: tokenJson.refresh_token.trim(),
+    });
+    return {
+      provider: session.provider, secretsPath: vaultPath, savedEnvKeys: savedKeys,
+      sheetsRecipeId: session.sheetsRecipeId,
+      plainEnglishMessage: "Google Sheets connected. Paste the address of the tab you want to check.",
+    };
   }
 
   const toSave: Record<string, string> = {
@@ -509,6 +584,9 @@ export function saveDeveloperTokenFallback(opts: {
   plainEnglishMessage: string;
 } {
   const provider = normalizeOAuthProvider(opts.providerRaw);
+  if (provider === "google-sheets") {
+    throw new Error("Sign in to Google Sheets from setup so LiftOff can refresh read-only access.");
+  }
   const spec = OAUTH_PROVIDERS[provider];
   const val = opts.tokenOrWebhook.trim();
   if (!val) {

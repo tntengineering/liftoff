@@ -26,6 +26,7 @@ import {
 import { captureActionUndoSnapshot } from "./action-undo-verify.ts";
 import { captureGoldenEvalCaseFromDbPath } from "./golden-eval.ts";
 import { emitBestEffortFeedbackFromDbPath } from "./observability.ts";
+import { shouldHoldOutbound } from "./trust-dial.ts";
 
 export const STAGED_ACTIONS_PROPOSAL_SCHEMA: JsonSchema = {
   type: "object",
@@ -159,6 +160,7 @@ function resolveDefaultActionUrl(action: StagedActionRecord): string {
 export async function decideAndExecuteStagedAction(opts: {
   dbPath: string;
   repoDir?: string;
+  trustMode?: AgentConfig["trustMode"];
   storage: StorageAdapter;
   actionId: string;
   decision: "approve" | "dismiss";
@@ -181,6 +183,14 @@ export async function decideAndExecuteStagedAction(opts: {
   // Idempotent replay protection: never execute an already-executed action a second time
   if (opts.decision === "approve" && action.status === "executed") {
     return action;
+  }
+  if (opts.decision === "approve" && await shouldHoldOutbound({
+    repoDir: opts.repoDir ?? path.dirname(path.dirname(opts.dbPath)),
+    dbPath: opts.dbPath,
+    storage: opts.storage,
+    trustMode: opts.trustMode,
+  })) {
+    throw new Error("Shadow Mode holds actions. Switch to Approval Required before approving.");
   }
 
   const nowIso = new Date().toISOString();

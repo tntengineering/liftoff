@@ -3,6 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { CURATED_BLUEPRINTS } from "./blueprints.ts";
+import { selectRecommendedMachineForRam } from "./deployer.ts";
+import { evaluateFreeTierFailsafe } from "./free-tier-guard.ts";
+import { resolveOpenModelSpec } from "./open-models.ts";
 import { STARTER_RECIPES } from "./recipes.ts";
 import {
   parseVmToolpacks,
@@ -11,6 +14,13 @@ import {
   type VmToolpackId,
 } from "./vm-capabilities.ts";
 import { execCrossPlatformSync } from "./windows-compat.ts";
+
+const HOST_OPTIONS = [
+  { value: "gcp", label: "Google Cloud", hint: "Public IPv4 plus compute and usage" },
+  { value: "cloudflare", label: "Cloudflare", hint: "Containers require Workers Paid plus usage" },
+  { value: "aws", label: "AWS Lightsail", hint: "Monthly server bundle plus usage" },
+  { value: "azure", label: "Microsoft Azure", hint: "Compute, disk and network charges" },
+] as const;
 
 export type WizardGoalId =
   | "standalone-vm"
@@ -34,6 +44,15 @@ export interface WizardPromptDriver {
   ): Promise<T[]>;
   text(message: string, opts?: { defaultValue?: string; placeholder?: string }): Promise<string>;
   confirm(message: string, initialValue?: boolean): Promise<boolean>;
+}
+
+function hostingEstimate(repoDir: string, cloud: typeof HOST_OPTIONS[number]["value"] | "hetzner", model?: string): string {
+  const ram = model ? resolveOpenModelSpec(model)?.recommendedHostRamMb : undefined;
+  const estimate = evaluateFreeTierFailsafe({
+    repoDir, cloud, requestedModel: model,
+    requestedMachine: ram ? selectRecommendedMachineForRam(cloud, ram) : undefined,
+  });
+  return `${estimate.tierSummary} costs about $${estimate.estimatedMonthlyUsd.toFixed(2)}/month plus usage. ${estimate.freeTierWindowNote}`;
 }
 
 export interface WizardCollectedAnswers {
@@ -379,29 +398,29 @@ export async function collectInteractiveWizardAnswers(opts: {
 
   const goal = await opts.driver.select<WizardGoalId>("What would you like to launch?", [
     {
+      value: "browser-studio",
+      label: "Try a guided example on this computer (recommended)",
+      hint: "Open Setup Studio in your browser without a cloud account",
+    },
+    {
       value: "standalone-vm",
       label: "Standalone Always-On Cloud VM",
       hint: "PR code reviewer, Claude/Codex subscription, or self-hosted open-weight model",
     },
     {
       value: "starter-recipe",
-      label: "1-Click Starter Recipe",
+      label: "Choose a starter recipe",
       hint: "Ad-Spend Guard, Lead Scorer, BigQuery + ClickUp Ops, VIP Inbox, Portal Browser",
     },
     {
       value: "blueprint",
       label: "Multi-Agent Department Desk (.liftoff.json)",
-      hint: "Paid Media, RevOps, Retention, FinOps, or Engineering Release Desk on one $0/mo VM",
-    },
-    {
-      value: "browser-studio",
-      label: "Visual Browser Setup Studio (/setup)",
-      hint: "Opens http://127.0.0.1:8080/setup in your browser",
+      hint: "Paid Media, RevOps, Retention, FinOps, or Engineering Release Desk on a shared server",
     },
     {
       value: "fleet-status",
       label: "Inspect Existing Fleet, Status & Monthly Cost",
-      hint: "Check running agents and $0 free-tier headroom",
+      hint: "Check running agents and estimated hosting costs",
     },
   ]);
 
@@ -428,7 +447,7 @@ export async function collectInteractiveWizardAnswers(opts: {
       CURATED_BLUEPRINTS.map((bp) => ({
         value: bp.id,
         label: bp.title,
-        hint: `${bp.agents.length} agents on $0/mo shared VM`,
+        hint: `${bp.agents.length} agents on a shared VM`,
       })),
     );
     const chosenBp = CURATED_BLUEPRINTS.find((b) => b.id === blueprintId);
@@ -454,14 +473,13 @@ export async function collectInteractiveWizardAnswers(opts: {
     const slug = slugifyWizardName(recipeId);
     const projectDir = hasExistingProject ? cwd : path.join(homeDir, "CloudAgents", slug);
     const cloud = await opts.driver.select("Where should this recipe run?", [
-      { value: "local", label: "Practice locally first (read-only preview)", hint: "recommended first step" },
-      { value: "gcp", label: "Google Cloud ($0.00/mo Always-Free e2-micro)", hint: "24/7 cloud VM" },
-      { value: "cloudflare", label: "Cloudflare ($0.00/mo R2 + Zero Trust)", hint: "edge state & UI" },
-      { value: "aws", label: "AWS Lightsail ($0.00/mo first 90 days)", hint: "micro_3_0 Ubuntu 24.04" },
-      { value: "azure", label: "Microsoft Azure ($0.00/mo 12-mo free tier)", hint: "Standard_B1s" },
+      { value: "local", label: "Preview on this computer (recommended)", hint: "No cloud account needed. Keep the computer awake for local jobs." },
+      ...HOST_OPTIONS,
     ]);
+    const allowPaid = cloud !== "local" &&
+      await opts.driver.confirm(`${hostingEstimate(projectDir, cloud)} Approve and deploy now? Choose No for a local preview.`, false);
     let gcpProject: string | undefined;
-    if (cloud === "gcp") {
+    if (allowPaid && cloud === "gcp") {
       const detected = (opts.detectGcpProject ?? detectDefaultGcpProject)();
       gcpProject = await opts.driver.text("Google Cloud Project ID:", {
         defaultValue: detected,
@@ -473,7 +491,8 @@ export async function collectInteractiveWizardAnswers(opts: {
       agentName: chosenRecipe?.title ?? recipeId,
       projectDir,
       recipeId,
-      cloud,
+      cloud: allowPaid ? cloud : "local",
+      allowPaid,
       gcpProject,
     });
   }
@@ -499,12 +518,12 @@ export async function collectInteractiveWizardAnswers(opts: {
     [
       {
         value: "subscription",
-        label: "Existing flat-rate subscription / plan login ($0.00/mo 1 GB VM)",
+        label: "Existing subscription login",
         hint: "Claude Pro/Max/Team, ChatGPT Plus/Pro, Gemini, GLM, or Kimi",
       },
       {
         value: "qwen3:0.6b",
-        label: "Qwen 3 0.6B open-weight on VM ($0.00/mo 1 GB free-tier VM)",
+        label: "Qwen 3 0.6B open-weight on VM",
         hint: "fits inside 1 GB RAM",
       },
       {
@@ -545,10 +564,7 @@ export async function collectInteractiveWizardAnswers(opts: {
   );
 
   const cloud = await opts.driver.select("Choose cloud target:", [
-    { value: "gcp", label: "Google Cloud ($0.00/mo e2-micro free tier by default)", hint: "GCP Secret Manager + OS Login" },
-    { value: "cloudflare", label: "Cloudflare ($0.00/mo R2 + Containers)", hint: "Zero Trust Access" },
-    { value: "aws", label: "AWS Lightsail ($0.00/mo first 90 days)", hint: "SSM SecureString" },
-    { value: "azure", label: "Microsoft Azure ($0.00/mo 12-mo Standard_B1s)", hint: "systemd-creds" },
+    ...HOST_OPTIONS,
     { value: "hetzner", label: "Hetzner Cloud (~$4.50/mo 4 GB CX22)", hint: "great value for open models" },
     { value: "docker", label: "Local / Self-Hosted Docker Compose", hint: "runs on current machine" },
     { value: "local", label: "Configure project files only (deploy later)", hint: "writes agent.config.env" },
@@ -563,10 +579,9 @@ export async function collectInteractiveWizardAnswers(opts: {
     });
   }
 
-  const needsPaidApproval =
-    Boolean(model && model !== "qwen3:0.6b") || cloud === "hetzner";
+  const needsPaidApproval = cloud !== "local" && cloud !== "docker";
   const allowPaid = needsPaidApproval
-    ? await opts.driver.confirm("Approve paid VM tier required for this model/cloud?", true)
+    ? await opts.driver.confirm(`${hostingEstimate(projectDir, cloud, model)} Approve hosting charges? Choose No to check costs only.`, false)
     : false;
 
   const canConnectSub =
@@ -577,7 +592,7 @@ export async function collectInteractiveWizardAnswers(opts: {
 
   const dryRun =
     cloud !== "local"
-      ? !(await opts.driver.confirm(`Execute live cloud deployment to ${cloud} now? (Select No for a safe dry-run)`, true))
+      ? (needsPaidApproval && !allowPaid) || !(await opts.driver.confirm(`Deploy to ${cloud} now? Choose No for a preview.`, false))
       : false;
 
   return buildWizardExecutionPlan({
@@ -637,7 +652,7 @@ export function buildWizardExecutionPlan(answers: WizardCollectedAnswers): Wizar
     const recId = answers.recipeId ?? "ad-spend-guard";
     const deployPart =
       answers.cloud && answers.cloud !== "local"
-        ? ` && npx --yes @tntgrowth/liftoff@latest deploy -c ${answers.cloud}${answers.gcpProject ? ` --project ${answers.gcpProject}` : ""}`
+        ? ` && npx --yes @tntgrowth/liftoff@latest deploy -c ${answers.cloud}${answers.gcpProject ? ` --project ${answers.gcpProject}` : ""}${answers.allowPaid ? " --allow-paid" : " --dry-run"}`
         : " && npx --yes @tntgrowth/liftoff@latest preview";
     return {
       goal: answers.goal,

@@ -179,12 +179,12 @@ export function buildZeroTerminalLaunchBundle(opts?: {
   const cloudBrowserLaunchers: CloudBrowserLauncher[] = [
     {
       cloud: "gcp",
-      label: "Google Cloud (Cloud Run / Always-Free e2-micro)",
+      label: "Google Cloud (Cloud Run / e2-micro)",
       buttonLabel: "1-click browser deploy",
       launchUrl: cloudRunDeployUrl,
       secondaryBrowserShellUrl: cloudShell.toString(),
-      freeTierDefault: true,
-      monthlyUsdSummary: "$0.00/mo scale-to-zero Cloud Run or Always-Free e2-micro",
+      freeTierDefault: false,
+      monthlyUsdSummary: "Cloud Run bills by usage. The default VM public IPv4 adds about $3.65/month before credits.",
       manifestPath: "app.json",
     },
     {
@@ -192,8 +192,8 @@ export function buildZeroTerminalLaunchBundle(opts?: {
       label: "Cloudflare (Workers / Containers + R2)",
       buttonLabel: "1-click browser deploy",
       launchUrl: cloudflareDeployUrl,
-      freeTierDefault: true,
-      monthlyUsdSummary: "$0.00/mo R2 (<10 GB) + Cloudflare Zero Trust Access",
+      freeTierDefault: false,
+      monthlyUsdSummary: "Containers require Workers Paid at $5/month per account plus usage.",
       manifestPath: "deploy/provision-cloudflare.sh",
     },
     {
@@ -202,8 +202,8 @@ export function buildZeroTerminalLaunchBundle(opts?: {
       buttonLabel: "1-click browser deploy",
       launchUrl: awsCfnUrl,
       secondaryBrowserShellUrl: "https://console.aws.amazon.com/cloudshell/home",
-      freeTierDefault: true,
-      monthlyUsdSummary: "$0.00/mo first 90 days (micro_3_0 1 GB Ubuntu 24.04)",
+      freeTierDefault: false,
+      monthlyUsdSummary: "1 GB Linux with public IPv4 costs $7/month before credits and extra usage.",
       manifestPath: "deploy/aws-lightsail.cfn.yaml",
     },
     {
@@ -212,8 +212,8 @@ export function buildZeroTerminalLaunchBundle(opts?: {
       buttonLabel: "1-click browser deploy",
       launchUrl: azureArmUrl,
       secondaryBrowserShellUrl: "https://shell.azure.com",
-      freeTierDefault: true,
-      monthlyUsdSummary: "$0.00/mo 12-month free tier (Standard_B1s Ubuntu 24.04)",
+      freeTierDefault: false,
+      monthlyUsdSummary: "Check regional compute, disk and network pricing before deploying.",
       manifestPath: "deploy/azuredeploy.json",
     },
     {
@@ -703,7 +703,10 @@ export function configureAutopilotMode(opts: {
     "ad-spend-guard"
   ).replace(/[\r\n"]/g, "");
 
-  if (STARTER_RECIPES.some((r) => r.id === recipeId)) {
+  if (!STARTER_RECIPES.some((r) => r.id === recipeId)) {
+    throw new Error("Choose an available starter recipe.");
+  }
+  if (initialMap.ACTIVE_RECIPE_ID !== recipeId) {
     applyStarterRecipe(repoDir, recipeId);
   }
 
@@ -746,7 +749,7 @@ export function configureAutopilotMode(opts: {
     },
     visibleSteps: [
       "1. Pick what your agent watches (recipe, quiet hours, and human approval queue turned on).",
-      "2. Sign in to Slack, Google Ads, or Canva with 1-click Browser OAuth (tokens stay encrypted on your VM).",
+      "2. Connect your data source and check the first records before enabling notifications.",
       "3. Paste your https://<your-agent-host>/mcp link into claude.ai -> Settings -> Connectors.",
     ],
   };

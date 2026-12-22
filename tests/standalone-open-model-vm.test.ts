@@ -151,11 +151,11 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
       assert.equal(gcpOpenVm.noSources, true);
       assert.equal(gcpOpenVm.noAlerts, true);
 
-      // 3. Z.ai GLM Coding Plan CLI (AGENT_CLI=glm) fits on the $0.00/mo 1 GB GCP Always-Free e2-micro VM
       const gcpGlmCli = runUnifiedCloudDeploy({
         repoDir: tmpRepo,
         cloudRaw: "gcp",
         cli: "glm",
+        allowPaid: true,
         alwaysOn: true,
         noSources: true,
         noAlerts: true,
@@ -163,8 +163,8 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
       });
       assert.equal(gcpGlmCli.status, "dry_run");
       assert.equal(gcpGlmCli.cliConfigured, "glm");
-      assert.equal(gcpGlmCli.failsafe.startsOnFreeInfra, true);
-      assert.equal(gcpGlmCli.failsafe.estimatedMonthlyUsd, 0);
+      assert.equal(gcpGlmCli.failsafe.startsOnFreeInfra, false);
+      assert.equal(gcpGlmCli.failsafe.estimatedMonthlyUsd, 3.65);
 
       // 4. Arbitrary HuggingFace GGUF or custom Ollama tag works on a standalone VM and right-sizes to 16 GB (e2-standard-4)
       const hfCfg = configureStandaloneAgentSettings({
@@ -271,12 +271,12 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
       assert.equal(gcpPlan.failsafe.configuredRamMb, 8192);
       assert.match(gcpPlan.failsafe.tierSummary, /e2-standard-2/);
 
-      // Hosted subscription model IDs on Claude stay on the $0.00/mo 1 GB GCP VM even with --tools github
       const hostedClaudePlan = runUnifiedCloudDeploy({
         repoDir: tmpRepo2,
         cloudRaw: "gcp",
         harness: "claude",
         model: "claude-sonnet-4-6",
+        allowPaid: true,
         toolpacks: "github",
         alwaysOn: true,
         noSources: true,
@@ -286,8 +286,8 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
       assert.equal(hostedClaudePlan.cliConfigured, "claude");
       assert.equal(hostedClaudePlan.openModelInstalled, undefined);
       assert.deepEqual(hostedClaudePlan.toolpacksConfigured, ["github"]);
-      assert.equal(hostedClaudePlan.failsafe.startsOnFreeInfra, true);
-      assert.equal(hostedClaudePlan.failsafe.estimatedMonthlyUsd, 0);
+      assert.equal(hostedClaudePlan.failsafe.startsOnFreeInfra, false);
+      assert.equal(hostedClaudePlan.failsafe.estimatedMonthlyUsd, 3.65);
     } finally {
       fs.rmSync(tmpRepo2, { recursive: true, force: true });
     }
@@ -425,17 +425,16 @@ describe("Standalone Open-Source Model VM & Decoupled Agent Setup", () => {
           always_on: true,
           no_sources: true,
           no_alerts: true,
+          allow_paid: true,
           dry_run: true,
         },
         { cwd: tmpRepo },
       );
       const parsedDeployDry = JSON.parse(mcpDeployDry.content[0]!.text) as {
-        handoff: { vmName: string; formattedCard: string };
-        instructionForAssistant: string;
+        failsafe: { allowedToProceed: boolean; policy: string };
       };
-      assert.equal(parsedDeployDry.handoff.vmName, "pr-guard-runner");
-      assert.match(parsedDeployDry.handoff.formattedCard, /LIFTOFF VM HANDOFF SUMMARY/);
-      assert.match(parsedDeployDry.instructionForAssistant, /DESKTOP & CLI AGENTS/);
+      assert.equal(parsedDeployDry.failsafe.allowedToProceed, false);
+      assert.equal(parsedDeployDry.failsafe.policy, "strict-free");
 
       // Verify Windows (.cmd wrapper & Git Bash resolution)
       const winCmdSpec = resolveCrossPlatformSpawnSpec("claude.cmd", ["-p", "review diff"], {

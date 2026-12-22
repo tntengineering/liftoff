@@ -8,10 +8,13 @@ import { scrubSecrets } from "../security/redact.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { issueSignedReauthLink } from "../onboarding/reauth-links.ts";
 import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
-import { AgentDatabase } from "../storage/db.ts";
+import { AgentDatabase, type NotificationDeliveryReport } from "../storage/db.ts";
 import { loadConnectorsConfig } from "./connectors.ts";
+import { listUnresolvedDeliveries } from "./delivery.ts";
+import { shouldHoldOutbound } from "./trust-dial.ts";
 
 export type WatchdogIssueKind =
+  | "notification_failed"
   | "subscription_auth_expired"
   | "connector_auth_failed"
   | "quota_exhausted"
@@ -249,10 +252,13 @@ async function dispatchWatchdogAlert(opts: {
   prevAlertMap?: Record<string, string>;
 }): Promise<Record<string, string>> {
   const { config, issues } = opts;
-  const alertMap: Record<string, string> = { ...(opts.prevAlertMap ?? {}) };
+  const alertMap: Record<string, string> = { ...opts.prevAlertMap };
   if (!config.watchdog.enabled || issues.length === 0) {
     return alertMap;
   }
+  if (await shouldHoldOutbound({
+    repoDir: config.repoDir, dbPath: path.join(config.dataDir, "agent.db"), storage: opts.storage, trustMode: config.trustMode,
+  })) return alertMap;
 
   const nowMs = Date.now();
   const cooldownMs = config.watchdog.alertCooldownMinutes * 60_000;
@@ -345,6 +351,8 @@ async function dispatchWatchdogAlert(opts: {
  * configured external dead-man's-switch URL (`HEARTBEAT_PING_URL`).
  */
 export async function recordWatchdogRunSuccess(opts: {
+  delivery?: NotificationDeliveryReport;
+  shadowRun?: boolean;
   config: AgentConfig;
   storage: StorageAdapter;
   runId: string;
@@ -380,7 +388,7 @@ export async function recordWatchdogRunSuccess(opts: {
   }
 
   const lastAlertSentAt =
-    issues.length > 0
+    issues.length > 0 && !opts.shadowRun
       ? await dispatchWatchdogAlert({
           config,
           storage,
@@ -389,6 +397,14 @@ export async function recordWatchdogRunSuccess(opts: {
         })
       : prev?.lastAlertSentAt;
 
+  if (opts.delivery?.failed || opts.delivery?.unknown) {
+    issues.push({
+      kind: "notification_failed",
+      severity: "warning",
+      summary: opts.delivery.summary,
+      remediation: "Run liftoff delivery list. Verify unconfirmed requests with the destination before retrying.",
+    });
+  }
   const status: WatchdogStatusReport = {
     agentSlug: config.slug,
     agentName: config.name,
@@ -408,7 +424,9 @@ export async function recordWatchdogRunSuccess(opts: {
     });
   }
 
-  if (config.watchdog.heartbeatPingUrl) {
+  if (config.watchdog.heartbeatPingUrl && !opts.shadowRun && !await shouldHoldOutbound({
+    repoDir: config.repoDir, dbPath: path.join(config.dataDir, "agent.db"), storage, trustMode: config.trustMode,
+  })) {
     try {
       await fetch(config.watchdog.heartbeatPingUrl, {
         method: "GET",
@@ -424,6 +442,7 @@ export async function recordWatchdogRunSuccess(opts: {
  * Records an immediate pipeline failure in Watchdog telemetry and dispatches alerts.
  */
 export async function recordWatchdogRunFailure(opts: {
+  shadowRun?: boolean;
   config: AgentConfig;
   storage: StorageAdapter;
   err: unknown;
@@ -436,7 +455,7 @@ export async function recordWatchdogRunFailure(opts: {
     path.join(config.dataDir, "agent.db"),
     config,
   );
-  const lastAlertSentAt = await dispatchWatchdogAlert({
+  const lastAlertSentAt = opts.shadowRun ? prev?.lastAlertSentAt : await dispatchWatchdogAlert({
     config,
     storage,
     issues: [issue],
@@ -573,7 +592,7 @@ export async function runWatchdogHealthCheck(opts: {
       issues.push({
         kind: "free_tier_upgrade_needed",
         severity: costRep.capacity.status === "upgrade_recommended" ? "critical" : "warning",
-        summary: `Free-tier host (${costRep.hostSummary}, $0.00/mo) reached ${costRep.capacity.utilizationPercent}% estimated RAM (${costRep.capacity.estimatedPeakRamMb} MB / ${costRep.capacity.totalRamMb} MB). Paid auto-resize is blocked until you approve.`,
+        summary: `Host (${costRep.hostSummary}) reached ${costRep.capacity.utilizationPercent}% estimated RAM (${costRep.capacity.estimatedPeakRamMb} MB / ${costRep.capacity.totalRamMb} MB). Paid auto-resize is blocked until you approve.`,
         remediation: `Approve resize to ${up.nextTierLabel} (+$${up.monthlyDeltaUsd.toFixed(2)}/mo): liftoff deploy -c ${costRep.platform === "lightsail" ? "aws" : costRep.platform} --machine ${up.nextTierId} --allow-paid`,
       });
     }
@@ -588,6 +607,24 @@ export async function runWatchdogHealthCheck(opts: {
     prevAlertMap: prev?.lastAlertSentAt,
   });
 
+  try {
+    const unresolved = await listUnresolvedDeliveries(config, storage);
+    if (unresolved.length) {
+      issues.push({
+        kind: "notification_failed",
+        severity: "warning",
+        summary: `Notification delivery needs review for ${unresolved.length} run(s).`,
+        remediation: "Run liftoff delivery list. Verify unconfirmed requests with the destination before retrying.",
+      });
+    }
+  } catch {
+    issues.push({
+      kind: "notification_failed",
+      severity: "warning",
+      summary: "Cannot read the notification history.",
+      remediation: "Verify access to the agent storage before retrying.",
+    });
+  }
   const hasCritical = issues.some((i) => i.severity === "critical");
   const state: WatchdogStatusReport["state"] = hasCritical
     ? "critical"

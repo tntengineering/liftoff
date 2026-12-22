@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
+import { estimateAgentInfraCost } from "./cost.ts";
 import {
   parseVmToolpacks,
   resolveVmToolpackSpecs,
@@ -218,7 +219,7 @@ export function buildVmHandoffSummary(opts: BuildVmHandoffOptions): VmHandoffSum
   } else if (cloud === "cloudflare") {
     region = "global-edge";
     vmName = `${slug}-worker`;
-    defaultTierSummary = "Cloudflare Workers + D1/R2 ($0 free tier)";
+    defaultTierSummary = "Cloudflare Containers, Workers Paid and R2";
     zeroPortAccessCommand = `npx wrangler tail ${vmName}`;
   } else if (cloud === "docker") {
     region = "local-docker";
@@ -233,7 +234,9 @@ export function buildVmHandoffSummary(opts: BuildVmHandoffOptions): VmHandoffSum
   }
 
   const tierSummary = opts.tierSummaryOverride ?? defaultTierSummary;
-  const estimatedMonthlyUsd = opts.estimatedMonthlyUsdOverride ?? 0;
+  const estimatedMonthlyUsd = opts.estimatedMonthlyUsdOverride ?? estimateAgentInfraCost(opts.repoDir, {
+    envOverrides: { HOST_PROVIDER: cloud },
+  }).standaloneMonthlyUsd;
   const authInfo = resolveAuthDetails({ cloud, slug, harness, openModel: openModel || undefined });
   const mcpEndpointHint = `https://<your-${slug}-host>/mcp`;
 

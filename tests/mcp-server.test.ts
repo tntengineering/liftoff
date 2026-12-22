@@ -125,6 +125,7 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
 
       const config = loadConfig({
         AGENT_REPO_DIR: tmpRepo,
+        AGENT_SIGNALS_FILE: "agent/sample-signals.json",
         AGENT_DATA_DIR: path.join(tmpRepo, ".agent-data"),
         AGENT_CLI: "mock",
         STORAGE_BACKEND: "local",
