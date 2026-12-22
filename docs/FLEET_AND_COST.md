@@ -29,10 +29,14 @@ liftoff offboard
 
 ## Remove an agent or server
 
-1. Pause the task and check that required files and backups are safe. Open **Remove an agent** in Setup Studio on the computer where you registered the agents, or run `liftoff offboard` in a terminal. The list comes from this computer. `--json` and `--dry-run` only list choices.
+`liftoff offboard` runs directly in the Node, Python, Go and Rust CLIs. They share the fleet list in `~/.liftoff/agents.json` and check `~/CloudAgents` and the current folder. For an unregistered project elsewhere, open a terminal in its folder. LiftOff only knows about agents this computer can see.
+
+Use `liftoff offboard --dry-run` or `liftoff offboard --json` to review options without contacting a provider. Piping input or redirecting output also gives you a read-only list. To make a change, run `liftoff offboard` in an interactive terminal.
+
+1. Pause the task and check that required files and backups are safe. Open **Remove an agent** in Setup Studio on the computer where you registered the agents, or run `liftoff offboard` in a terminal.
 2. Choose the agent by folder and host. **Remove from this list only** hides it on this computer. Files, timers, cloud services and charges remain. To stop hosting, review the server first.
-3. For a dedicated server, choose **Delete the server only**. For Google Cloud you can include the dedicated Cloud Run dashboard. Check the exact resource IDs and confirm that nobody else uses the machine. Deleting a VM may also destroy its disks. Known shared servers stay protected, including those with paused agents. Unregistered workloads on the provider may be invisible here.
-4. Enter the requested phrase to confirm. LiftOff checks the IDs again. If a request fails or times out, inspect the provider before retrying. Check for remaining disks, addresses, dashboards, snapshots, access grants and costs. Revoke credentials separately.
+3. For a dedicated server, choose **Delete the server only**. For Google Cloud you can include the dedicated Cloud Run dashboard. Check the exact resource IDs and confirm that nobody else uses the machine. Deleting a VM may also destroy its disks. Known shared servers stay protected, including those with paused or hidden agents whose configuration files are still present. Unregistered workloads on the provider may be invisible here.
+4. Type the exact phrase shown. `REMOVE` hides the listing. `DELETE` requests deletion of the named resource. LiftOff checks the configuration and provider IDs again and leaves the agent listed after a cloud request. If a request fails or times out, inspect the provider before retrying. Check for remaining disks, addresses, dashboards, snapshots, access grants and costs. Revoke credentials separately.
 5. Keep backups unless you intend to delete them. The separate bucket action requires the default dedicated bucket name, a matching `liftoff-agent` label on GCS or tag on S3, and the bucket name in the confirmation. Check retention rules and versioned objects first. After verifying the provider result, remove the local listing.
 
 | Provider | Local command and identifying information |

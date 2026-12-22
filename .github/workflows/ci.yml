@@ -161,6 +161,13 @@ jobs:
           if ./target/release/liftoff deploy -c gcp --model glm4:9b --dry-run; then exit 1; fi
           if ./target/release/liftoff deploy -c linode --dry-run; then exit 1; fi
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Check standalone offboarding against Node
+        run: python3 scripts/verify-offboard.py --go /tmp/liftoff-go --rust ./target/release/liftoff
+
   publish-npm:
     name: Publish @tntgrowth/liftoff to npm (Trusted Publishing OIDC)
     needs:

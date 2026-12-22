@@ -30,6 +30,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tntengineering/liftoff/cmd/liftoff/offboard"
 )
 
 var strippedAPIKeys = []string{
@@ -1362,6 +1364,7 @@ func main() {
 	if len(os.Args) < 2 || os.Args[1] == "-h" || os.Args[1] == "--help" || os.Args[1] == "help" {
 		fmt.Println("LiftOff Go Runtime (~4 MB static binary, zero external Go deps)")
 		fmt.Println("Commands:")
+		fmt.Println("  liftoff offboard [--json | --dry-run]       Review agents and choose what to remove")
 		fmt.Println("  liftoff bootstrap [name] [--dir <path>]     Create a standalone cloud agent workspace")
 		fmt.Println("  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)")
 		fmt.Println("  liftoff auth-link [provider]                Generate HMAC-SHA256 signed 15m session renewal link")
@@ -1395,6 +1398,13 @@ func main() {
 
 	cmd := os.Args[1]
 	switch cmd {
+	case "offboard":
+		if err := offboard.Run(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+
 	case "-v", "-V", "--version", "version":
 		fmt.Println("liftoff 0.9.0-beta.1")
 		return

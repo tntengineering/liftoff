@@ -488,6 +488,8 @@ Run multiple agents on a single server without multiplying compute bills, and in
 - **Cross-VM & Cross-Cloud Peer Mesh:** Link agents across **DigitalOcean**, **Render**, **Railway**, **Fly.io**, and **GCP** via HMAC-authenticated HTTPS (`liftoff agents link-peer` or `/agents`) to pull peer state (`/api/mesh/state`) and dispatch handoffs (`/api/mesh/dispatch`).
 - **Zero Compute Cost When Paused on GCP:** Pausing an unshared Google Cloud agent stops the VM (`TERMINATED`), dropping compute spend to **$0.00/mo** while keeping full SQLite history and saved logins.
 
+**Removing an agent?** Run `liftoff offboard --dry-run` to see the agents on this computer. In Node, Python, Go or Rust, run `liftoff offboard` in a terminal to choose a folder and review the server before confirming. Removing a listing keeps the server running and charges can continue. [Review server and backup deletion](docs/FLEET_AND_COST.md#remove-an-agent-or-server).
+
 <details>
 <summary><strong>CLI &amp; JSON API reference</strong></summary>
 
