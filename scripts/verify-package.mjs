@@ -69,7 +69,7 @@ function verifyBlueprints(run, tmp, options) {
   }
 }
 
-async function verifySetup(command, args, options) {
+async function verifySetup(command, args, options, legacySetup) {
   const probe = net.createServer();
   probe.listen(0, "127.0.0.1");
   await once(probe, "listening");
@@ -82,7 +82,7 @@ async function verifySetup(command, args, options) {
   });
   const stopped = once(server, "close");
   const timeout = setTimeout(() => server.kill("SIGKILL"), 45000);
-  async function request(route, form) {
+  async function request(route, form, location = /^\/setup(?!.*error=)/) {
     const response = await fetch(base + route, {
       method: form ? "POST" : "GET",
       headers: { Origin: base },
@@ -93,7 +93,7 @@ async function verifySetup(command, args, options) {
     const body = await response.text();
     if (form) {
       assert.ok([302, 303].includes(response.status), route + " expected a redirect");
-      assert.match(response.headers.get("location") ?? "", /^\/setup(?!.*error=)/);
+      assert.match(response.headers.get("location") ?? "", location);
     } else {
       assert.equal(response.status, 200, route);
     }
@@ -121,18 +121,31 @@ async function verifySetup(command, args, options) {
     const state = async () => JSON.parse(await request("/setup/checks"));
     assert.equal((await state()).active, false);
     await request("/setup/apply-recipe", { recipe_id: recipes[0], rows: "Budget check\t120\t100" });
-    const saved = await request("/setup?preview=1");
+    const saved = await request(legacySetup ? "/setup?preview=1" : "/setup");
     assert.ok(saved.includes("Budget check") && saved.includes("Over budget"), "Missing spend finding");
     const source = saved.match(/name="source" value="([a-f0-9]{64})"/)?.[1];
     assert.ok(source, "Missing local check controls");
-    await request("/setup/checks", { action: "start", source, interval: "60" });
-    const started = await state();
-    assert.equal(started.active, true);
-    assert.ok(started.last, "No initial local check");
-    await request("/setup/checks", { action: "pause", source });
+    if (legacySetup) {
+      await request("/setup/checks", { action: "start", source, interval: "60" });
+      const started = await state();
+      assert.ok(started.active && started.last);
+      await request("/setup/checks", { action: "pause", source });
+      assert.equal((await state()).active, false);
+      assert.match(await request("/setup"), /Over budget/);
+      console.log("Previous public CLI preview and timer compatibility passed.");
+      return;
+    }
+    const first = await state();
+    assert.ok(first.last, "No initial local check");
+    assert.equal(first.attention, 1);
+    assert.ok(!saved.includes('id="frequency"'));
+    await request("/setup?preview=1");
+    await request("/setup?demo=" + recipes[0]);
+    assert.equal((await state()).last, first.last);
+    await request("/setup/checks", { action: "start", source, interval: "60" }, /^\/setup\?error=Paste/);
     assert.equal((await state()).active, false);
     assert.match(await request("/setup"), /Over budget/);
-    console.log("Loopback setup, saved data, local check and pause passed.");
+    console.log("Loopback setup, saved data, local history and schedule guard passed.");
   } finally {
     server.kill("SIGTERM");
     await stopped;
@@ -215,7 +228,7 @@ try {
     console.log("Sample preview passed for " + recipe);
   }
   verifyBlueprints(run, tmp, options);
-  await verifySetup(command, args, options);
+  await verifySetup(command, args, options, checkLatest && !files.has("dist/onboarding/offboard.js"));
   if (values.output) fs.copyFileSync(archive, values.output, fs.constants.COPYFILE_EXCL);
   if (!sourceOnly) console.log("Verified installed npm package " + pack.id + " " + pack.integrity);
 } finally {

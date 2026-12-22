@@ -25,7 +25,6 @@ release/
 # Secrets & local environment overrides
 .env
 .env.*
-!.env.example
 .secrets.env
 agent/secrets.vault.enc
 *.vault.key

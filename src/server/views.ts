@@ -1,3 +1,4 @@
+import { describeRunStatus } from "../onboarding/run-status.ts";
 import type { OrgGuardrailLedgerSummary } from "../security/team-guardrails.ts";
 import type { ContinuationCheckpoint } from "../agent/continuation.ts";
 import type { PeerAgentSpec } from "../agent/peer-mesh.ts";
@@ -1107,14 +1108,13 @@ export function renderAgentsAndCostPage(opts: {
     flashMessage,
   } = opts;
 
-  const activeCount = fleetAgents.filter((a) => !a.paused).length;
+  const activeCount = fleetAgents.filter((a) => a.runtime.state === "Running").length;
   const pausedCount = fleetAgents.filter((a) => a.paused).length;
 
   const fleetRowsHtml = fleetAgents
     .map((ag) => {
-      const stateBadge = ag.paused
-        ? '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;">Paused</span>'
-        : '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#dcfce7;color:#166534;">Active</span>';
+      const stateBadge = `<strong>${escapeHtml(ag.runtime.state)}</strong>
+        <div>${escapeHtml(describeRunStatus(ag.runtime))}</div>`;
       const shareNote =
         ag.coHostedAgentsCount > 1
           ? `<div style="font-size:12px;color:#15803d;margin-top:2px;">Shared server (${ag.coHostedAgentsCount} agents) &bull; $${ag.effectiveMonthlyUsd.toFixed(2)}/mo share</div>`
@@ -1489,7 +1489,7 @@ export function renderAgentsAndCostPage(opts: {
         </div>
         <div class="card">
           <div class="card-label">Your Agent Fleet</div>
-          <div class="card-val" style="font-size:20px;">${activeCount} Active${pausedCount > 0 ? ` • ${pausedCount} Paused` : ""}</div>
+          <div class="card-val" style="font-size:20px;">${activeCount} Running${pausedCount > 0 ? ` • ${pausedCount} Paused` : ""}</div>
           <div style="font-size:12px;color:#64748b;margin-top:4px;">${
             costReport.totalEstimatedApiSavingsUsd > 0
               ? `~$${costReport.totalEstimatedApiSavingsUsd.toFixed(2)} API bills saved this month`

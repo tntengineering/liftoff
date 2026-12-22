@@ -2145,15 +2145,18 @@ jobs:
               }
               await sheetForm.locator('input[name="replace"]').check();
               await sheetForm.locator('button[type="submit"]').click();
-              await page.waitForURL("**/setup?preview=1&flash=*#practice-preview-card");
-              if (
-                !(await preview.locator("h2").textContent())?.startsWith("Spreadsheet snapshot") ||
-                (await preview.locator(".preview-finding-row").count()) !== 1 ||
-                (await preview.locator(".preview-finding-row span").first().textContent()) !== exampleRow[0]
-              ) {
-                throw new Error("The saved spreadsheet should show the one imported row.");
+              await page.waitForURL("**/setup#local-checks");
+              const checks = page.locator("#local-checks");
+              const savedRead = await checks.getAttribute("data-last");
+              if (!savedRead || (await checks.locator(".preview-finding-row").count()) !== 1 ||
+                  !(await checks.innerText()).includes(exampleRow[0]) ||
+                  !(await checks.innerText()).includes("Over budget") ||
+                  (await checks.locator("#frequency").count()) !== 0) {
+                throw new Error("Saving a spreadsheet must record one result without offering a timer.");
               }
-              await preview.locator('a[href="#step-settings"]').click();
+              await page.reload();
+              if ((await checks.getAttribute("data-last")) !== savedRead) throw new Error("Reload changed the saved read.");
+              await checks.locator('a[href="#step-settings"]').click();
               await page.waitForSelector("#step-settings", { state: "visible" });
               await checkSetupWidth();
               await page.fill("#studio-filter-input", "zzzz-no-match-xyz");
@@ -2175,16 +2178,20 @@ jobs:
                 throw new Error("The advanced recipe list should open an example.");
               }
               await page.click('#step-guided a[href="#local-checks"]');
-              const checks = page.locator("#local-checks");
-              await checks.getByRole("button", {name:"Start local checks"}).click();
-              await page.waitForSelector('#local-checks[data-active="true"]');
-              if (!(await checks.innerText()).includes("Over budget") || !(await checks.innerText()).includes(exampleRow[0])) {
-                throw new Error("Viewing a second example must preserve the saved spreadsheet.");
+              if ((await checks.getAttribute("data-last")) !== savedRead ||
+                  !(await checks.innerText()).includes("Over budget") || !(await checks.innerText()).includes(exampleRow[0]) ||
+                  !(await checks.innerText()).includes("Not scheduled")) {
+                throw new Error("Viewing a second example must preserve the saved spreadsheet and timestamp.");
               }
               await checkSetupWidth();
-              await checks.getByRole("button", {name:"Pause checks"}).click();
-              await page.waitForSelector('#local-checks[data-active="false"]');
-              if (!(await checks.innerText()).includes("Not scheduled")) throw new Error("Local pause failed");
+              await checks.getByRole("button", {name:"Check once"}).click();
+              await page.waitForSelector('#local-checks[data-active="false"] .preview-finding-row strong:text-is("Recurring")');
+              await page.locator('#trial button[value="shadow"]').click();
+              await page.waitForSelector('#trial button[value="approval"]');
+              await page.reload();
+              if (!(await page.locator("#trial").innerText()).includes("Shadow mode holds actions")) {
+                throw new Error("Silent mode must survive reopening Setup Studio.");
+              }
               console.log("Interactive Playwright click-through & responsive audit PASSED.");
             } finally {
               await browser.close();

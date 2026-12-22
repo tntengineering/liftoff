@@ -300,6 +300,15 @@ describe("Zero-GitHub offline skill installer and project scaffolder", () => {
       const defaults = parseEnvFileContent(fs.readFileSync(path.join(apiProject, "agent.config.env"), "utf8"));
       assert.equal(defaults.GCP_PROJECT_ID, "");
       assert.equal(defaults.DEPLOY_TARGET, undefined);
+
+      const pluginProject = path.join(tmpHome, "CloudAgents", "plugin-created");
+      execFileSync(path.resolve("plugins/cloud-agent/scripts/scaffold.sh"), [pluginProject], { stdio: "pipe" });
+      for (const project of [targetProject, apiProject, pluginProject]) {
+        assert.ok(fs.existsSync(path.join(project, "agent.config.env")));
+        assert.ok(fs.existsSync(path.join(project, "agent.config.env.example")));
+        assert.ok(!fs.existsSync(path.join(project, ".env.example")));
+        assert.ok(!fs.existsSync(path.join(project, ".env")));
+      }
     } finally {
       fs.rmSync(tmpHome, { recursive: true, force: true });
     }

@@ -29,7 +29,7 @@ description: >-
   - Add another agent (default to `--share-host` when they already have a server so it costs `$0.00/mo` extra!):
     `npm run --silent agent:fleet -- add "<Name>" --cli <claude|codex|gemini> --schedule "<plain English>" --share-host`
   - Pause / resume an agent: `npm run --silent agent:fleet -- pause [slug]` or `resume [slug]`
-  - Remove an agent (ask simple confirmation first!): `npm run --silent agent:fleet -- remove <slug> --cloud`
+  - For removal, use `liftoff offboard --json` to list agents. Open **Remove an agent** in local Setup Studio. Explain what stays and have the owner confirm the selected resource. Shared servers must remain.
   - Manage specialist sub-agents in Team mode: `npm run --silent agent:fleet -- add-role | pause-role | resume-role | remove-role <role>`
 - **"Connect Slack / Teams / Gmail / Outlook / Any API, Webhook, SQL DB, or MCP" or "Move my Claude Artifact" (`/connect`):**
   - **Always offer Browser OAuth first** for Slack, Microsoft Teams, Google Gmail, Microsoft 365 Outlook, HubSpot, Linear, and GitHub via `liftoff_oauth_connect` (`liftoff auth <provider>`), or reuse existing local MCP sign-ins via `liftoff connect sync-local`. Offer `--token` / webhook URLs only as an optional fallback for developers!

@@ -30,7 +30,7 @@ fi
 
 mkdir -p "${DEST_DIR}"
 
-for f in package.json package-lock.json tsconfig.json tsconfig.build.json Dockerfile docker-compose.yml .dockerignore .gitignore .editorconfig agent.config.env.example .env.example LICENSE README.md ONBOARDING.md CLAUDE.md AGENTS.md; do
+for f in package.json package-lock.json tsconfig.json tsconfig.build.json Dockerfile docker-compose.yml .dockerignore .gitignore .editorconfig agent.config.env.example LICENSE README.md ONBOARDING.md CLAUDE.md AGENTS.md; do
   if [[ -f "${SRC_ROOT}/${f}" ]]; then
     cp "${SRC_ROOT}/${f}" "${DEST_DIR}/${f}"
   fi
@@ -45,6 +45,5 @@ done
 
 chmod +x "${DEST_DIR}"/deploy/*.sh 2>/dev/null || true
 [[ -f "${DEST_DIR}/agent.config.env" ]] || cp "${DEST_DIR}/agent.config.env.example" "${DEST_DIR}/agent.config.env"
-[[ -f "${DEST_DIR}/.env" ]] || cp "${DEST_DIR}/.env.example" "${DEST_DIR}/.env"
 
 echo "${DEST_DIR}"

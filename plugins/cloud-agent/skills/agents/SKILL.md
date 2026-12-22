@@ -35,9 +35,9 @@ Help the user manage their fleet of autonomous agents **or** specialist sub-agen
   npm run agent:fleet -- resume [agent-slug]
   ```
 - **Remove / decommission an agent:**
-  - Always confirm with the user before deleting cloud resources (`--cloud`) or local files (`--purge-local`)! Note that GCP teardown preserves GCS SQLite backups by default for safety.
+  - Review the list, then open **Remove an agent** in local Setup Studio. Ask the owner to confirm the exact server. Local files and backups stay by default.
   ```bash
-  npm run agent:fleet -- remove <agent-slug> --cloud
+  liftoff offboard --json
   ```
 
 ---

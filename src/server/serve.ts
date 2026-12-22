@@ -1,3 +1,6 @@
+import { confirmOffboard, previewOffboard } from "../onboarding/offboard.ts";
+import { explainLatest } from "./silent-trial.ts";
+import type { Review } from "./offboard.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -509,6 +512,9 @@ export async function startUiServer(opts: {
   enableLocalSetupWizard?: boolean;
 }): Promise<RunningServer> {
   const { config, enableLocalSetupWizard = false } = opts;
+  let review: Review | undefined;
+  let trialResult: { key: string; text: string } | undefined;
+  let explaining = false;
   const localChecks = enableLocalSetupWizard ? new LocalChecks(config.repoDir) : undefined;
   const storage = opts.storage ?? createStorageAdapter(config);
   const listenPort = opts.port ?? config.ui.port;
@@ -1724,6 +1730,108 @@ export async function startUiServer(opts: {
             STORAGE_BACKEND: "local", AGENT_REPO_DIR: config.repoDir, AGENT_DATA_DIR: config.dataDir,
           });
         };
+        const operator = authenticateRequest(req, config.ui);
+        if (req.method === "POST" && ["/setup/trust", "/setup/explain", "/setup/offboard"].includes(pathname) && !operator?.isAdmin) {
+          sendJson(res, 403, { error: "Open Setup Studio as the local administrator." });
+          return;
+        }
+        if (req.method === "POST" && pathname === "/setup/offboard") {
+          const params = new URLSearchParams(await readRequestBody(req, 4096));
+          const ctx = { cwd: config.repoDir };
+          try {
+            if (params.has("nonce")) {
+              const current = review;
+              review = undefined;
+              if (!current || current.expires < Date.now() || params.get("nonce") !== current.nonce) {
+                throw new Error("This review expired. Select your agent again.");
+              }
+              if (fs.realpathSync(current.agent.dir) === fs.realpathSync(config.repoDir) && (localChecks.status()?.active || localChecks.status()?.busy)) {
+                throw new Error("Pause local checks and wait for the current check to finish.");
+              }
+              const message = await confirmOffboard(ctx, current.agent.key, current.scope, current.token, params.get("phrase") ?? "");
+              redirect(res, "/setup?flash=" + encodeURIComponent(message));
+            } else {
+              const plan = await previewOffboard(ctx, params.get("key") ?? "", params.get("scope") ?? "");
+              review = { ...plan, expires: Date.now() + 300_000, nonce: crypto.randomUUID() };
+              redirect(res, "/setup?review=" + review.nonce + "#offboard");
+            }
+          } catch (err) {
+            redirect(res, "/setup?error=" + encodeURIComponent(scrubSecrets(err instanceof Error ? err.message : "Review your selection again.")));
+          }
+          return;
+        }
+        const trialSettings = async (local: AgentConfig) => {
+          const file = path.join(local.repoDir, "agent.config.env");
+          const env = fs.existsSync(file) ? parseEnvFileContent(fs.readFileSync(file, "utf8")) : {};
+          const shared = [config.storage.backend, env.STORAGE_BACKEND, process.env.STORAGE_BACKEND].some(kind => kind && kind !== "local");
+          const ctx = {
+            repoDir: local.repoDir, dbPath: path.join(local.dataDir, "agent.db"),
+            storage: createStorageAdapter(local), trustMode: local.trustMode,
+          };
+          const trust = shared ? undefined : await loadSharedTrustDialState(ctx).catch(() => undefined);
+          const access = reviewRunAccess(local, trust?.stage);
+          const saved = localChecks.status();
+          const key = crypto.createHash("sha256").update(JSON.stringify([
+            local.slug, local.name, local.cli, local.model, local.accountProfile, trust?.stage, access,
+            saved?.key, saved?.results[0]?.at, loadConnectorsConfig(local.repoDir).notifications,
+          ])).digest("hex");
+          const trial = trust && operator?.isAdmin ? {
+            name: local.name, stage: trust.stage, key, provider: [local.cli, local.model].filter(Boolean).join(" · "),
+            explanation: trialResult?.key === key ? trialResult.text : undefined,
+          } : undefined;
+          return { access, trial, ctx };
+        };
+        if (req.method === "POST" && pathname === "/setup/explain") {
+          try {
+            const params = new URLSearchParams(await readRequestBody(req, 4096));
+            const local = localConfig();
+            const { trial } = await trialSettings(local);
+            if (explaining || !trial || trial.stage !== "shadow" || trial.key !== params.get("key") || params.get("agree") !== "yes") {
+              throw new Error("Review the latest results, confirm Shadow mode and allow one explanation.");
+            }
+            explaining = true;
+            try {
+              trialResult = { key: trial.key, text: await explainLatest(local, localChecks.status()) };
+            } finally {
+              explaining = false;
+            }
+            redirect(res, "/setup#trial");
+          } catch (err) {
+            redirect(res, "/setup?error=" + encodeURIComponent(scrubSecrets(err instanceof Error ? err.message : "Check the AI settings.")));
+          }
+          return;
+        }
+        if (req.method === "POST" && pathname === "/setup/trust") {
+          try {
+            const params = new URLSearchParams(await readRequestBody(req, 4096));
+            const stage = params.get("stage");
+            const { trial, ctx } = await trialSettings(localConfig());
+            if (!trial || params.get("key") !== trial.key) throw new Error("Review the current agent and its destinations before changing modes.");
+            if (stage !== "shadow" && !(stage === "approval" && trial.stage === "shadow" && params.get("agree") === "yes")) {
+              throw new Error("Confirm how internal summaries will be sent.");
+            }
+            await setSharedTrustDialStage(ctx.storage, {
+              repoDir: ctx.repoDir, dbPath: ctx.dbPath, stage, actorEmail: operator?.email ?? "local-setup",
+            });
+            const confirmed = await trialSettings(localConfig());
+            if (confirmed.trial?.stage !== stage) throw new Error("Could not verify this mode. Check the dashboard before running.");
+            redirect(res, "/setup?flash=AI+mode+saved.+No+run+started.#trial");
+          } catch (err) {
+            redirect(res, "/setup?error=" + encodeURIComponent(scrubSecrets(err instanceof Error ? err.message : "Check your AI settings.")));
+          }
+          return;
+        }
+        const saveCheck = async (records?: import("../agent/collector.ts").RawSignalItem[]) => {
+          const current = localChecks.status();
+          if (!current) return "/setup?flash=Settings+saved.+Review+your+connections.#step-guided";
+          try {
+            await localChecks.control("check", current.key, undefined, records);
+            return "/setup#local-checks";
+          } catch (err) {
+            const message = err instanceof Error ? err.message : "Retry the check below.";
+            return "/setup?error=" + encodeURIComponent("Source saved. " + message);
+          }
+        };
         if (req.method === "POST" && pathname === "/setup/schedule-preview") {
           try {
             const params = new URLSearchParams(await readRequestBody(req, 4096));
@@ -1738,7 +1846,7 @@ export async function startUiServer(opts: {
           const last = state?.results[0];
           sendJson(res, 200, {
             active: Boolean(state?.active), last: last?.at ?? "",
-            attention: last?.attention, failed: Boolean(last?.error),
+            attention: last?.attention, comparedTo: last?.comparedTo, failed: Boolean(last?.error),
             panel: state?.active && reqUrl.searchParams.has("since") && reqUrl.searchParams.get("since") !== last?.at
               ? renderCheckCenter(state) : undefined,
           });
@@ -1752,6 +1860,9 @@ export async function startUiServer(opts: {
               localChecks.disconnect(params.get("source") ?? "");
               redirect(res, "/setup?flash=Source+disconnected.+Review+access+with+the+provider+to+revoke+it.");
               return;
+            }
+            if (params.get("action") === "start" && localChecks.status()?.snapshot) {
+              throw new Error("Paste updated rows or connect a live source to repeat checks.");
             }
             await localChecks.control(params.get("action") ?? "", params.get("source") ?? "", Number(params.get("interval")));
             redirect(res, "/setup#local-checks");
@@ -1785,8 +1896,8 @@ export async function startUiServer(opts: {
           try {
             if (localChecks.status()?.active || localChecks.status()?.busy) throw new Error("Pause local checks before changing accounts.");
             const result = pathname === "/setup/sheets"
-              ? await handleSheetsSetup(config.repoDir, params, req.headers.host!)
-              : await connectAccount(config.repoDir, params);
+              ? await handleSheetsSetup(config.repoDir, params, req.headers.host ?? "", saveCheck)
+              : await connectAccount(config.repoDir, params, saveCheck);
             redirect(res, result);
           } catch (err) {
             const message = scrubSecrets(err instanceof Error ? err.message : "Check the account connection.");
@@ -1799,12 +1910,9 @@ export async function startUiServer(opts: {
           const demoRecipe = STARTER_RECIPES.find((r) => r.id === demo);
           const preflight = await runOnboardingPreflight();
           const local = localConfig();
-          const trust = await loadSharedTrustDialState({
-            repoDir: local.repoDir, dbPath: path.join(local.dataDir, "agent.db"),
-            storage: createStorageAdapter(local), trustMode: local.trustMode,
-          }).catch(() => undefined);
+          const { access, trial } = await trialSettings(local);
           const previewCard =
-            demoRecipe || reqUrl.searchParams.get("preview") === "1"
+            demoRecipe || (!localChecks.status() && reqUrl.searchParams.get("preview") === "1")
               ? await runPracticePreview({
                   repoDir: config.repoDir,
                   recipeId: demoRecipe?.id,
@@ -1817,7 +1925,8 @@ export async function startUiServer(opts: {
             renderSetupWizardPage({
               repoDir: config.repoDir,
               preflight,
-              access: reviewRunAccess(local, trust?.stage),
+              access, trial, canOffboard: operator?.isAdmin === true,
+              offboard: review && review.expires >= Date.now() && reqUrl.searchParams.get("review") === review.nonce ? review : undefined,
               previewCard,
               checks: localChecks.status(),
               pending: await listUnresolvedDeliveries(local).catch(() => null),
@@ -1834,6 +1943,7 @@ export async function startUiServer(opts: {
           try {
             const replace = params.get("replace") === "yes";
             const sourceUrl = params.get("source_url")?.trim() || undefined;
+            if (localChecks.status()?.active || localChecks.status()?.busy) throw new Error("Pause local checks before changing sources.");
             const table = params.get("rows");
             const applied = table !== null
               ? applySpreadsheetRecipe(config.repoDir, recipeId, table, replace, params.get("refresh") === "yes")
@@ -1844,7 +1954,7 @@ export async function startUiServer(opts: {
                 });
             redirect(
               res,
-              `/setup?preview=1&flash=${encodeURIComponent(
+              localChecks.status() ? await saveCheck() : `/setup?preview=1&flash=${encodeURIComponent(
                 `Saved "${applied.recipe.title}" on this computer. Setup did not start a schedule.`,
               )}#practice-preview-card`,
             );
@@ -1856,6 +1966,10 @@ export async function startUiServer(opts: {
         }
 
         if (req.method === "POST" && (pathname === "/setup/practice-preview" || pathname === "/setup/test-run")) {
+          if (localChecks.status()) {
+            redirect(res, await saveCheck());
+            return;
+          }
           redirect(
             res,
             `/setup?preview=1&flash=${encodeURIComponent(
@@ -3934,6 +4048,24 @@ export async function startUiServer(opts: {
 
       if (req.method === "GET" && pathname === "/agents") {
         const fleet = listFleetAgents({ cwd: config.repoDir, includeCwd: true });
+        const current = fleet.agents.find(a => fs.realpathSync(a.repoDir) === fs.realpathSync(config.repoDir));
+        const status = await readPipelineStatus();
+        if (current && status && !status.preview) {
+          const { runtime } = current;
+          runtime.delivery = status.delivery?.status;
+          if (storage.kind === "gcs" || storage.kind === "s3") {
+            runtime.location = "Hosted";
+            const last = Date.parse(status.finishedAt || status.updatedAt);
+            if (status.state === "completed") runtime.lastSuccess = status.finishedAt;
+            if (!current.paused) {
+              const stale = !Number.isFinite(last) || Date.now() - last >
+                (status.state === "running" ? 900_000 : config.watchdog.maxStaleHours * 3_600_000);
+              runtime.state = stale ? "Stale" : status.state === "running" ? "Running" :
+                status.state === "completed" ? "Last run completed" : status.state === "failed" ? "Failed" :
+                status.state === "held" ? "Held" : "Status unknown";
+            }
+          }
+        }
         const teamSpec = loadTeamSpec(config.repoDir);
         const peers = loadPeersConfig(config.repoDir).peers;
         const continuationCheckpoint = await loadContinuationCheckpoint({ storage });

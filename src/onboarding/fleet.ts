@@ -14,6 +14,7 @@ import {
   type FleetInfraCostReport,
 } from "./cost.ts";
 import { resolvePackageRoot, scaffoldAgentProject } from "./scaffolder.ts";
+import { readRunStatus, type RunStatus } from "./run-status.ts";
 import { parseHumanSchedule } from "./schedule.ts";
 
 export interface RegisteredAgentEntry {
@@ -26,9 +27,11 @@ export interface RegisteredAgentEntry {
 
 interface FleetRegistryFile {
   agents: RegisteredAgentEntry[];
+  removed?: string[];
 }
 
 export interface FleetAgentSummary {
+  runtime: RunStatus;
   slug: string;
   name: string;
   repoDir: string;
@@ -57,21 +60,39 @@ function registryFilePath(homeDir?: string): string {
   return path.join(baseHome, ".liftoff", "agents.json");
 }
 
+function identity(dir: string) {
+  return fs.existsSync(dir) ? fs.realpathSync(dir) : path.resolve(dir);
+}
+
+function isEntry(entry: unknown): entry is RegisteredAgentEntry {
+  return !!entry && typeof entry === "object" &&
+    "repoDir" in entry && typeof entry.repoDir === "string" && path.isAbsolute(entry.repoDir) &&
+    "slug" in entry && typeof entry.slug === "string" && "name" in entry && typeof entry.name === "string" &&
+    "addedAt" in entry && typeof entry.addedAt === "string" && "updatedAt" in entry && typeof entry.updatedAt === "string";
+}
+
 function loadRegistry(homeDir?: string): FleetRegistryFile {
   const p = registryFilePath(homeDir);
   if (!fs.existsSync(p)) return { agents: [] };
+  const error = "Cannot read the fleet registry. Restore agents.json before making changes.";
   try {
-    const parsed = JSON.parse(fs.readFileSync(p, "utf8")) as Partial<FleetRegistryFile>;
-    return { agents: Array.isArray(parsed.agents) ? parsed.agents : [] };
+    const parsed: unknown = JSON.parse(fs.readFileSync(p, "utf8"));
+    if (!parsed || typeof parsed !== "object" || !("agents" in parsed) || !Array.isArray(parsed.agents) ||
+        !parsed.agents.every(isEntry)) throw new Error(error);
+    const removed = "removed" in parsed ? parsed.removed : [];
+    if (!Array.isArray(removed) || !removed.every(dir => typeof dir === "string" && path.isAbsolute(dir))) throw new Error(error);
+    return { agents: parsed.agents, removed };
   } catch {
-    return { agents: [] };
+    throw new Error(error);
   }
 }
 
 function saveRegistry(reg: FleetRegistryFile, homeDir?: string): void {
   const p = registryFilePath(homeDir);
   fs.mkdirSync(path.dirname(p), { recursive: true });
-  fs.writeFileSync(p, JSON.stringify(reg, null, 2) + "\n", "utf8");
+  const temp = p + "." + process.pid + ".tmp";
+  fs.writeFileSync(temp, JSON.stringify(reg, null, 2) + "\n", { mode: 0o600 });
+  fs.renameSync(temp, p);
 }
 
 export function registerAgentDirectory(repoDir: string, homeDir?: string): RegisteredAgentEntry {
@@ -89,8 +110,9 @@ export function registerAgentDirectory(repoDir: string, homeDir?: string): Regis
   const nowIso = new Date().toISOString();
 
   const reg = loadRegistry(homeDir);
+  reg.removed = reg.removed?.filter(dir => identity(dir) !== identity(absDir));
   const existingIdx = reg.agents.findIndex(
-    (a) => path.resolve(a.repoDir) === absDir || a.slug === slug,
+    (a) => identity(a.repoDir) === identity(absDir),
   );
   const entry: RegisteredAgentEntry = {
     slug,
@@ -118,6 +140,7 @@ export function discoverFleetDirectories(options?: {
   cwd?: string;
   homeDir?: string;
   includeCwd?: boolean;
+  includeRemoved?: boolean;
 }): string[] {
   const homeDir = resolveHomeDir(options?.homeDir);
   const found = new Set<string>();
@@ -154,7 +177,16 @@ export function discoverFleetDirectories(options?: {
     }
   }
 
-  return [...found];
+  if (options?.includeRemoved) {
+    for (const dir of reg.removed ?? []) if (fs.existsSync(dir)) found.add(dir);
+  }
+  const hidden = new Set(options?.includeRemoved ? [] : reg.removed?.map(identity));
+  const distinct = new Map<string, string>();
+  for (const dir of found) {
+    const id = identity(dir);
+    if (!hidden.has(id) && !distinct.has(id)) distinct.set(id, dir);
+  }
+  return [...distinct.values()];
 }
 
 export function listFleetAgents(options?: {
@@ -183,6 +215,7 @@ export function listFleetAgents(options?: {
       name: ag.name,
       repoDir: ag.repoDir,
       paused: ag.paused,
+      runtime: readRunStatus(ag.repoDir, map, ag.paused, !["local", "docker"].includes(ag.platform)),
       cli: map.AGENT_CLI || "claude",
       mode: map.AGENT_MODE || "hybrid",
       schedule: map.AGENT_SCHEDULE || map.AGENT_SCHEDULE_ONCALENDAR || "daily",
@@ -468,10 +501,6 @@ export function setAgentPausedState(
   };
 }
 
-/**
- * Cleanly decommissions/removes an agent from the fleet, optionally tearing down its cloud
- * timers/VM (`decommissionCloud`) and deleting its local project directory (`purgeLocal`).
- */
 export function removeFleetAgent(
   slugOrPath: string,
   options?: {
@@ -486,9 +515,18 @@ export function removeFleetAgent(
   cloudDecommissioned: string;
   localDeleted: boolean;
 } {
-  const repoDir = resolveFleetAgentDir(slugOrPath, options);
+  if (options?.decommissionCloud) throw new Error("Use liftoff offboard to review the exact server before deleting it.");
+  const dirs = discoverFleetDirectories(options);
+  const matches = dirs.filter(dir => {
+    if (path.isAbsolute(slugOrPath)) return identity(dir) === identity(slugOrPath);
+    const file = path.join(dir, "agent.config.env");
+    return path.basename(dir) === slugOrPath ||
+      (fs.existsSync(file) && parseEnvFileContent(fs.readFileSync(file, "utf8")).AGENT_SLUG === slugOrPath);
+  });
+  if (!slugOrPath.trim() || matches.length !== 1 || !matches[0]) throw new Error("Select one registered agent by its full folder path in liftoff offboard.");
+  const repoDir = matches[0];
   const templateRoot = path.resolve(resolvePackageRoot());
-  if (options?.purgeLocal && repoDir === templateRoot) {
+  if (options?.purgeLocal && identity(repoDir) === identity(templateRoot)) {
     throw new Error("Refusing to delete the LiftOff starter template directory itself.");
   }
 
@@ -498,58 +536,10 @@ export function removeFleetAgent(
     : {};
   const slug = (map.AGENT_SLUG || path.basename(repoDir)).trim();
 
-  let cloudDecommissioned = "Skipped cloud teardown";
-  if (options?.decommissionCloud) {
-    const sshHost = (map.DEPLOY_SSH_HOST || "").trim();
-    const gcpProject = (map.GCP_PROJECT_ID || "").trim();
-    const hasRealGcp = Boolean(gcpProject && gcpProject !== "your-gcp-project-id");
-
-    if (sshHost) {
-      const cleanupCmd = [
-        `sudo systemctl disable --now ${slug}-run.timer ${slug}-run.service ${slug}-trigger-watcher.service ${slug}-ui.service 2>/dev/null || true`,
-        `sudo rm -f /etc/systemd/system/${slug}-*.service /etc/systemd/system/${slug}-*.timer /usr/local/bin/${slug}-run`,
-        "sudo systemctl daemon-reload || true",
-        `sudo rm -rf /opt/${slug}`,
-      ].join(" && ");
-      const ok = tryRemoteExec("ssh", ["-o", "BatchMode=yes", sshHost, cleanupCmd]);
-      cloudDecommissioned = ok
-        ? `Removed ${slug} systemd units and /opt/${slug} from ${sshHost}`
-        : `Could not reach ${sshHost}; removed from local fleet registry`;
-    } else if (hasRealGcp) {
-      const region = (map.GCP_REGION || "us-east1").trim();
-      const zone = (map.GCP_ZONE || `${region}-b`).trim();
-      const vmName = (map.GCE_INSTANCE_NAME || `${slug}-runner`).trim();
-
-      const allFleet = listFleetAgents({
-        cwd: options?.cwd,
-        homeDir: options?.homeDir,
-        includeCwd: true,
-      }).agents;
-      const sharedVm = allFleet.some(
-        (other) => other.slug !== slug && other.hostSummary.includes(`(${vmName},`),
-      );
-
-      if (!sharedVm) {
-        tryRemoteExec(
-          "gcloud",
-          ["compute", "instances", "delete", vmName, `--project=${gcpProject}`, `--zone=${zone}`, "--quiet"],
-          90_000,
-        );
-      }
-      tryRemoteExec(
-        "gcloud",
-        ["run", "services", "delete", `${slug}-ui`, `--project=${gcpProject}`, `--region=${region}`, "--quiet"],
-        60_000,
-      );
-      cloudDecommissioned = `Deleted GCP compute resources for ${slug} (preserved GCS SQLite backups for safety)`;
-    }
-  }
-
-  // Unregister from ~/.liftoff/agents.json
+  const cloudDecommissioned = "Skipped cloud teardown";
   const reg = loadRegistry(options?.homeDir);
-  reg.agents = reg.agents.filter(
-    (a) => a.slug !== slug && path.resolve(a.repoDir) !== repoDir,
-  );
+  reg.agents = reg.agents.filter(a => identity(a.repoDir) !== identity(repoDir));
+  if (!options?.purgeLocal) reg.removed = [...new Set([...(reg.removed ?? []), repoDir])];
   saveRegistry(reg, options?.homeDir);
 
   let localDeleted = false;

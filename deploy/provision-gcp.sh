@@ -161,6 +161,11 @@ if ! gcloud storage buckets describe "gs://${GCS_BUCKET}" --project="${PROJECT_I
     --location="${REGION}" \
     --uniform-bucket-level-access \
     --public-access-prevention
+  if [[ "${GCS_BUCKET}" == "${PROJECT_ID}-${AGENT_SLUG}" ]]; then
+    run_cmd gcloud storage buckets update "gs://${GCS_BUCKET}" \
+      --project="${PROJECT_ID}" --update-labels="liftoff-agent=${AGENT_SLUG}" || \
+      echo "Bucket label unavailable. Verify ownership before manual cleanup." >&2
+  fi
 fi
 
 if [[ "${BACKUP_RETENTION_DAYS}" =~ ^[1-9][0-9]*$ ]]; then
