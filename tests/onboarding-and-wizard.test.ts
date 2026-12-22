@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { loadConfig, parseEnvFileContent } from "../src/config.ts";
+import { applySpreadsheetRecipe, parseSpreadsheetRows } from "../src/onboarding/guided-table.ts";
+import { evaluateRecipeItem, getStarterRecipe, runPracticePreview } from "../src/onboarding/recipes.ts";
 import { importLocalAgentFolder } from "../src/onboarding/importer.ts";
 import { installGlobalSkills, scaffoldAgentProject } from "../src/onboarding/scaffolder.ts";
 import { parseHumanSchedule } from "../src/onboarding/schedule.ts";
@@ -70,6 +72,110 @@ describe("Local agent folder importer", () => {
 });
 
 describe("Browser Setup Wizard security boundary & settings persistence", () => {
+  it("restores the active recipe if the spreadsheet cannot replace the destination", () => {
+    const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-import-rollback-"));
+    try {
+      const { configPath } = applySpreadsheetRecipe(repoDir, "ad-spend-guard", "Campaign\t10\t20", false);
+      const saved = fs.readFileSync(configPath);
+      const rules = path.join(repoDir, "agent", "RUBRIC.md");
+      const originalRules = fs.readFileSync(rules);
+      const target = path.join(repoDir, ".agent-data", "imported-signals.json");
+      fs.unlinkSync(target);
+      fs.mkdirSync(target);
+      assert.throws(() => applySpreadsheetRecipe(repoDir, "call-lead-scorer", "Caller\tNo answer", true));
+      assert.deepEqual(fs.readFileSync(configPath), saved);
+      assert.deepEqual(fs.readFileSync(rules), originalRules);
+      assert.deepEqual(fs.readdirSync(path.dirname(target)), ["imported-signals.json"]);
+    } finally {
+      fs.rmSync(repoDir, { recursive: true, force: true });
+    }
+  });
+
+  it("compares spend in cents, ranks all pasted rows and avoids guessing missing budgets", async () => {
+    const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-budgets-"));
+    const recipeId = "ad-spend-guard";
+    try {
+      for (const bad of ["1.001\t5", "10%\t20", "€20\t£50", "10\t-1", "10\t", "100\t5,00"]) {
+        assert.throws(() => parseSpreadsheetRows(recipeId, "Name\t" + bad), /Row 1/);
+      }
+      applySpreadsheetRecipe(repoDir, recipeId, [
+        "Search\t£0.29\t£0.30",
+        "Display\tspent 1250 budget 1000",
+        "Video\tUSD 1000",
+        "Social\t$1,100.02\t$1,100.01",
+        "Brand\t0.30 / 0.30",
+        "Paused\t1\t0",
+      ].join("\n"), false);
+      const preview = await runPracticePreview({ repoDir });
+      assert.equal(preview.itemsChecked, 6);
+      assert.equal(preview.urgentCount, 4);
+      assert.deepEqual(preview.findings.map(f => f.label), [
+        "Over budget", "Over budget", "At budget", "Over budget", "Need amounts", "Within budget",
+      ]);
+      assert.match(preview.findings[0]!.explanation, /Over by 250 \(25%\)/);
+      const [connected] = parseSpreadsheetRows(recipeId, "Search\tSpend: $1,250, budget: $1,000");
+      assert.match(evaluateRecipeItem(recipeId, connected!).explanation, /Over by \$250 \(25%\)/);
+      assert.match(preview.findings[1]!.explanation, /Over by \$0\.01/);
+      assert.doesNotMatch(preview.findings[3]!.explanation, /%|Infinity|NaN/);
+      assert.match(preview.findings[5]!.explanation, /£0\.01 remaining/);
+    } finally {
+      fs.rmSync(repoDir, { recursive: true, force: true });
+    }
+  });
+
+  it("prioritizes call outcomes and checks for completed or unwanted callbacks first", () => {
+    const recipeId = "call-lead-scorer";
+    const calls = parseSpreadsheetRows(recipeId, [
+      "A\tVoicemail asking for a quote",
+      "B\tNo answer. Do not call",
+      "C\tMissed call. Appointment booked",
+      "D\tNo callback needed",
+      "E\tNo-answer",
+    ].join("\n")).map(row => evaluateRecipeItem(recipeId, row));
+    assert.deepEqual(calls.map(f => f.label), [
+      "Check callback", "Skip outreach", "Handled", "Skip outreach", "Check callback",
+    ]);
+    assert.match(calls[0]!.nextStep, /contact is permitted/);
+    assert.match(calls[0]!.explanation, /price or booking/);
+  });
+
+  it("keeps an imported snapshot separate from demos and rejects accidental replacement", async () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-sheet-"));
+    try {
+      const recipe = getStarterRecipe("call-lead-scorer");
+      const rows = recipe.sampleSignals.map((s) => `${s.title}\t${s.evidence[0]!.text}`).join("\r\n");
+      assert.throws(() => parseSpreadsheetRows(recipe.id, "one cell"), /two cells/);
+      assert.throws(() => parseSpreadsheetRows(recipe.id, rows + "\n" + rows), /duplicate/);
+      assert.throws(() => parseSpreadsheetRows("landing-page-qa", rows));
+      const applied = applySpreadsheetRecipe(repo, recipe.id, rows, false);
+      const file = path.join(repo, ".agent-data", "imported-signals.json");
+      if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+      const before = fs.readFileSync(file, "utf8");
+      assert.match(JSON.parse(before)[0].evidence[0].id, /^ev-row-[a-f0-9]+$/);
+      const saved = fs.readFileSync(applied.configPath, "utf8");
+      const result = await runPracticePreview({ repoDir: repo });
+      assert.equal(result.dataSource, "imported_file");
+      assert.equal(result.itemsChecked, recipe.sampleSignals.length);
+      assert.equal(result.findings[0]?.title, recipe.sampleSignals[0]?.title);
+      assert.equal(result.findings[0]?.actionRequired, true);
+      const demo = await runPracticePreview({ repoDir: repo, recipeId: "ad-spend-guard", skipLiveFetch: true });
+      assert.equal(demo.dataSource, "sample_preview");
+      assert.throws(() => applySpreadsheetRecipe(repo, "ad-spend-guard", rows, false), /replacement/);
+      assert.throws(() => applySpreadsheetRecipe(repo, "ad-spend-guard", rows, true, true), /source has changed/);
+      assert.equal(fs.readFileSync(file, "utf8"), before);
+      assert.equal(fs.readFileSync(applied.configPath, "utf8"), saved);
+      const rubric = path.join(repo, "agent", "RUBRIC.md");
+      fs.appendFileSync(rubric, "\nReview follow-up dates.\n");
+      const edited = fs.readFileSync(rubric, "utf8");
+      applySpreadsheetRecipe(repo, recipe.id, rows.split("\r\n")[0]!, true, true);
+      assert.equal(fs.readFileSync(rubric, "utf8"), edited);
+      assert.equal(fs.readFileSync(applied.configPath, "utf8"), saved);
+      assert.equal((await runPracticePreview({ repoDir: repo })).itemsChecked, 1);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
   it("blocks /setup in normal production mode and enables saving settings in setup mode", async () => {
     const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "agent-wizard-test-"));
     try {
@@ -108,7 +214,15 @@ describe("Browser Setup Wizard security boundary & settings persistence", () => 
         const pageResp = await fetch(`${baseUrl}/setup`);
         assert.equal(pageResp.status, 200);
         const html = await pageResp.text();
-        assert.ok(html.includes("Move Your Agent to the Cloud"));
+        assert.ok(html.includes("What should LiftOff check?"));
+        assert.ok(html.includes('<details id="advanced-setup">'));
+        assert.ok(html.includes("liftoff deploy -c gcp --dry-run"));
+        assert.ok(!html.includes("--allow-paid"));
+        assert.ok(!html.includes("Run practice test"));
+        const testRun = await fetch(`${baseUrl}/setup/test-run`, { method: "POST", redirect: "manual" });
+        assert.equal(testRun.status, 303);
+        assert.match(testRun.headers.get("location") ?? "", /^\/setup\?preview=1/);
+        assert.equal(fs.existsSync(config.runsDir), false);
 
         const saveBody = new URLSearchParams({
           agent_name: "Customer Ops Helper",

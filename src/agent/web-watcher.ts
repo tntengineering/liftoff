@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { assertSafeExternalUrl } from "../security/network-guard.ts";
+import { assertSafeExternalUrl, safeExternalFetch } from "../security/network-guard.ts";
 import { scrubJsonValue, scrubSecrets } from "../security/redact.ts";
 import type { AgentDatabase } from "../storage/db.ts";
 import type { RawSignalItem } from "./collector.ts";
@@ -12,6 +12,17 @@ export interface WebDiffSourceSpec {
   onlyWhenChanged?: boolean;
   emitOnFirstRun?: boolean;
   maxChars?: number;
+  monitorLandingPage?: boolean;
+}
+
+interface LandingPageMarkers {
+  forms: number;
+  tags: string[];
+}
+
+export interface LandingPageInspection {
+  previous?: LandingPageMarkers;
+  current: LandingPageMarkers;
 }
 
 export interface WebPageSnapshotState {
@@ -20,6 +31,7 @@ export interface WebPageSnapshotState {
   sha256: string;
   normalizedText: string;
   checkedAt: string;
+  markers?: LandingPageMarkers;
 }
 
 const ENTITY_MAP: Record<string, string> = {
@@ -101,6 +113,19 @@ function stateKeyForUrl(sourceId: string, url: string): string {
   return `web_diff:${sourceId}:${urlHash}`;
 }
 
+const TAG_NAMES = ["GTM", "GA4", "Meta Pixel"] as const;
+
+function landingPageMarkers(html: string): LandingPageMarkers {
+  const markup = html.replace(/<!--[\s\S]*?-->/g, "");
+  const scripts = markup.match(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi)?.join("\n") ?? "";
+  const forms = markup.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "").match(/<form\b/gi);
+  const tags: string[] = [];
+  if (/googletagmanager\.com\/gtm\.js|\bGTM-[A-Z0-9]+\b/i.test(scripts)) tags.push("GTM");
+  if (/\bG-[A-Z0-9]{5,}\b/.test(scripts)) tags.push("GA4");
+  if (/connect\.facebook\.net\/[^"']{0,50}fbevents\.js|\bfbq\s*\(/i.test(scripts)) tags.push("Meta Pixel");
+  return { forms: forms?.length ?? 0, tags };
+}
+
 export async function collectWebDiffSignals(
   src: WebDiffSourceSpec,
   db: AgentDatabase,
@@ -125,41 +150,32 @@ export async function collectWebDiffSignals(
       }
       htmlBody = res.body;
     } else {
-      const resp = await fetch(canonicalUrl, {
+      const resp = await safeExternalFetch(canonicalUrl, {
         headers: {
           Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
           "User-Agent": "LiftOff-WebWatcher/0.3 (+https://github.com/tntengineering/liftoff)",
         },
-        redirect: "manual",
         signal: AbortSignal.timeout(20_000),
       });
-      if (resp.status >= 300 && resp.status < 400) {
-        const loc = resp.headers.get("location");
-        if (loc) {
-          const redirected = assertSafeExternalUrl(new URL(loc, canonicalUrl).toString());
-          const resp2 = await fetch(redirected.toString(), {
-            headers: {
-              Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
-              "User-Agent": "LiftOff-WebWatcher/0.3 (+https://github.com/tntengineering/liftoff)",
-            },
-            redirect: "error",
-            signal: AbortSignal.timeout(20_000),
-          });
-          if (!resp2.ok) {
-            throw new Error(`Web page watcher "${src.id}" received HTTP ${resp2.status} after redirect`);
-          }
-          htmlBody = await resp2.text();
-        }
-      } else if (!resp.ok) {
+      if (!resp.ok) {
         throw new Error(`Web page watcher "${src.id}" received HTTP ${resp.status} for ${canonicalUrl}`);
-      } else {
-        htmlBody = await resp.text();
       }
+      htmlBody = await resp.text();
     }
 
     const extracted = extractReadablePageContent(htmlBody, maxChars);
+    const current = src.monitorLandingPage ? landingPageMarkers(htmlBody) : undefined;
+    const markers = current && [
+      `HTML forms: ${current.forms}`,
+      ...TAG_NAMES.map((name) => `${name} marker: ${current.tags.includes(name)}`),
+    ].join("\n");
+    if (markers) {
+      extracted.text = `${markers}\n${extracted.text}`;
+      extracted.sha256 = crypto.createHash("sha256").update(extracted.text, "utf8").digest("hex");
+    }
     const stateKey = stateKeyForUrl(src.id, canonicalUrl);
     const prev = db.getState<WebPageSnapshotState>(stateKey);
+    const landingPage = current && { current, previous: prev?.markers };
     const nowIso = new Date().toISOString();
     const urlSlug = `${safeUrl.hostname}${safeUrl.pathname}`
       .replace(/[^A-Za-z0-9_-]+/g, "-")
@@ -174,15 +190,19 @@ export async function collectWebDiffSignals(
         sha256: extracted.sha256,
         normalizedText: extracted.text,
         checkedAt: nowIso,
+        markers: current,
       } satisfies WebPageSnapshotState);
 
       if (emitOnFirstRun) {
         items.push(
           scrubJsonValue({
             id: `web-${urlSlug || "page"}-baseline`,
-            title: `[Baseline] Watching ${pageTitle}`,
+            title: markers
+              ? `[Baseline] ${pageTitle} · ${markers.replaceAll("\n", " · ").replaceAll(": true", " found").replaceAll(": false", " absent")}`
+              : `[Baseline] Watching ${pageTitle}`,
             source: `web-diff:${src.id}`,
             status: "baseline",
+            landingPage,
             updatedAt: nowIso,
             url: canonicalUrl,
             evidence: [
@@ -207,6 +227,7 @@ export async function collectWebDiffSignals(
             title: `[Unchanged] ${pageTitle}`,
             source: `web-diff:${src.id}`,
             status: "unchanged",
+            landingPage,
             updatedAt: nowIso,
             url: canonicalUrl,
             evidence: [
@@ -230,6 +251,7 @@ export async function collectWebDiffSignals(
       sha256: extracted.sha256,
       normalizedText: extracted.text,
       checkedAt: nowIso,
+      markers: current,
     } satisfies WebPageSnapshotState);
 
     items.push(
@@ -238,6 +260,7 @@ export async function collectWebDiffSignals(
         title: `Page changed: ${pageTitle}`,
         source: `web-diff:${src.id}`,
         status: "changed",
+        landingPage,
         updatedAt: nowIso,
         url: canonicalUrl,
         evidence: [

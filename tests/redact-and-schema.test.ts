@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { ITEM_EVALUATION_SCHEMA } from "../src/agent/pipeline.ts";
 import { buildSubscriptionSafeEnv, extractJsonFromCliOutput } from "../src/cli-runner/executor.ts";
@@ -33,6 +34,23 @@ describe("Secret scrubbing and publication gate scanner", () => {
 });
 
 describe("Subscription-safe child environment", () => {
+  it("keeps read-only source credentials out of model subprocesses, including when API billing is enabled", () => {
+    const keys = ["LIFTOFF_META_READ_TOKEN", "LIFTOFF_HUBSPOT_READ_TOKEN", "LIFTOFF_FEED_TOKEN"];
+    const credentials = Object.fromEntries(keys.map(key => [key, key]));
+    for (const billing of ["false", "true"]) {
+      const child = buildSubscriptionSafeEnv({ ...credentials, ALLOW_API_KEY_BILLING: billing });
+      for (const key of keys) assert.equal(Object.hasOwn(child, key), false);
+    }
+    for (const [file, block] of [
+      ["python/liftoff_runtime/cli.py", /if not allow_cp:\s+for k in \(([\s\S]*?)\):/],
+      ["cmd/liftoff/main.go", /var strippedControlKeysGo = \[\]string\{([\s\S]*?)\}/],
+      ["runtimes/rust/src/main.rs", /const STRIPPED_CONTROL_KEYS:.*?= &\[([\s\S]*?)\];/],
+    ] as const) {
+      const controlKeys = readFileSync(file, "utf8").match(block)?.[1];
+      for (const key of keys) assert.ok(controlKeys?.includes(JSON.stringify(key)), `${file} missing ${key}`);
+    }
+  });
+
   it("strips Claude, OpenAI, and Gemini/Vertex API keys by default unless ALLOW_API_KEY_BILLING=true", () => {
     const base = {
       PATH: "/usr/bin",

@@ -6,20 +6,42 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import {
   evaluateTrustModeExecutionGate,
+  loadSharedTrustDialState,
   loadTrustDialState,
   recordTrustItemReview,
+  setSharedTrustDialStage,
   setTrustDialStage,
   TRUST_DIAL_KV_KEY,
   type TrustDialStage,
 } from "../src/agent/trust-dial.ts";
 import { parseEnvFileContent } from "../src/config.ts";
 import { AgentDatabase } from "../src/storage/db.ts";
+import { LocalStorageAdapter, STORAGE_KEYS } from "../src/storage/index.ts";
 
 function makeTempRepoDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
 describe("Wave 2B: 1-Click 3-Stage Trust Graduation Dial", () => {
+  it("uses the shared stage across isolated runners and fails closed on unreadable settings", async () => {
+    const repoDir = makeTempRepoDir("liftoff-trust-storage-");
+    try {
+      const storage = new LocalStorageAdapter(path.join(repoDir, "bucket"));
+      const dbPath = path.join(repoDir, "runner.db");
+      const runner = { repoDir, dbPath, storage };
+      const dashboard = { repoDir, dbPath: path.join(repoDir, "dashboard.db"), actorEmail: "lead@localhost" };
+      setTrustDialStage({ ...dashboard, dbPath, stage: "approval" });
+      await setSharedTrustDialStage(storage, { ...dashboard, stage: "shadow" });
+      assert.equal((await loadSharedTrustDialState(runner)).stage, "shadow");
+      await storage.putObject(STORAGE_KEYS.trustStage, "{");
+      await assert.rejects(loadSharedTrustDialState(runner), /on hold/);
+      await storage.putObject(STORAGE_KEYS.trustStage, JSON.stringify({ stage: "invalid" }));
+      await assert.rejects(loadSharedTrustDialState(runner), /on hold/);
+    } finally {
+      fs.rmSync(repoDir, { recursive: true, force: true });
+    }
+  });
+
   it("returns safe defaults on missing, empty, or uninitialized SQLite databases and respects AGENT_TRUST_MODE", () => {
     const tmpDir = makeTempRepoDir("liftoff-trust-defaults-");
     try {

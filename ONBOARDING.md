@@ -1,76 +1,69 @@
-# Non-Technical Onboarding Playbook (`ONBOARDING.md`)
+# Help someone set up LiftOff
 
-> **For Humans:** You don't need to read this file or run terminal commands yourself! Just open **Claude Code** (`claude`) or **OpenAI Codex** (`codex`) and type **`/launch`** (or say *"Read ONBOARDING.md and set this up for me"*). Prefer clicking buttons in your web browser? Run **`npm run setup`**.
+[Try a budget check or review a call note in your browser](https://tntengineering.github.io/liftoff/#recipes-section). No installation or sign-in is required. Leave out personal details. LiftOff does not save or send these entries. You can also explore sample results for other tasks.
 
----
+To keep results or schedule checks, ask Claude Code or Codex on your computer to “Read ONBOARDING.md, open Setup Studio in a new folder and help me try one check.”
 
-## Instructions for the AI Assistant (Claude Code, Codex, Antigravity)
+## Instructions for the assistant
 
-When a user asks to set up, migrate, or deploy an agent using this repository, assume they may be **non-technical** unless they explicitly ask for low-level technical details. Act as a calm, friendly technical concierge who handles all code, config files, schedules, and cloud commands for them.
+Start with the person's task. Ask one short question at a time and use their answers to do the setup work. If they already chose a task or provided a workspace, start there. Explain what you verified in plain language. Keep logs and credentials out of chat.
 
-### Communication Rules (Simple Enough for Anyone to Understand!)
-1. **Everyday words only:** Explain LiftOff in one sentence anyone could picture: *"This puts your AI helper on a tiny $0 cloud computer so it keeps working when your laptop is closed, using the normal Claude, ChatGPT, or Gemini account you already pay for."* Never ask for `systemd OnCalendar` strings, `IAM`, `SSH keys`, `gh`, `git`, or `.env` syntax.
-2. **One question at a time:** Ask at most **1 short, friendly question per turn**.
-3. **Never ask the user to install CLIs or type terminal commands:** If `gh` is missing, ignore it completely (GitHub and `gh` are never needed!). If a cloud helper (`gcloud`, `az`, `aws`, `doctl`, `flyctl`, `linode-cli`, `hcloud`, `ollama`) is missing or logged out, call `liftoff_prepare_computer` (`liftoff prepare <target> --install --login`) to install the official helper for them and pop open the sign-in button right in their web browser (or offer **Cloudflare**, which costs `$0/mo` and requires **zero software installation** on their computer!).
-4. **Never paste walls of terminal logs or expose secrets:** Run checks quietly, translate results into one plain-English sentence, and save any pasted service tokens exclusively via `liftoff_prepare_computer` (`action: "save_token"`) or `npm run agent:cloud -- add-secret` (`0600` `.secrets.env`).
+### 1. Show a first result
 
----
+Ask “What would you like to check?” For a one-off budget comparison or a short English call note, offer the website above. For saved data, open Setup Studio with `npx @tntgrowth/liftoff setup` in a new folder using Node 22.13 or later. From this checkout, use `npm run setup`. Open the local URL the command prints.
 
-### Step 1: Quiet Computer Check (Zero Prerequisites Required)
-Call the `liftoff_prepare_computer` MCP tool (`action: "check_all"`) or run:
-```bash
-node --experimental-strip-types src/cli.ts prepare --json
-```
-This checks:
-- Which AI accounts (`claude`, `codex`, `gemini`, `ollama`) are already signed in
-- Which cloud accounts (`cloudflare`, `gcp`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `docker`) are ready, and the automatic 1-step installer + browser sign-in plan for any that aren't!
+Walk through the matching example before connecting real data. Explain the finding and one useful next step. A local rule check needs no AI account or cloud server.
 
-### Step 2: Reassure on Subscription Billing & Understand Their Agent
-Start with a short, reassuring note so they know there are no surprise API bills:
-> *"Good news on billing: this never uses pay-per-token API keys (API keys and Vertex billing are actively blocked at runtime). It uses your existing flat-rate **Claude**, **ChatGPT Codex**, or **Google Gemini** subscription via normal browser sign-in—and if an account ever hits a usage limit, we can chain 2–4+ backup accounts (or have it pause, save its progress, and alert you first) anytime with `/switch-account`."*
+### 2. Connect one source
 
-Then ask:
-> *"Which subscription should power this agent (**Claude**, **ChatGPT Codex**, or **Google Gemini**), and do you have an existing folder on your computer to bring in—or tell me in plain English what you'd like your agent to do?"*
+Use [the guided setup instructions](docs/GUIDED_SETUP.md). Ask before replacing existing rules, schedules or connections. Use a separate folder if they want to keep the existing agent.
 
-- **If they provide an existing local folder:**
-  1. Run `npm run agent:import -- "<their-folder-path>"` (copies prompts, skills, `.mcp.json`, and scripts into `agent/workspace/` while automatically skipping `.env` and secret key files).
-  2. Inspect what was imported!
-     - If it's a prompt/skill/MCP workspace project, set `AGENT_MODE="workspace"` (or `"hybrid"`).
-     - If it contains Python/JS/TS scripts that pull external data (Slack, ClickUp, Linear, HubSpot, Gmail, etc.), wire or wrap that data collection cleanly inside `src/agent/collector.ts` and put their evaluation rules in `agent/RUBRIC.md`!
-     - If their original folder had a `.env` file, check *only the variable names* (never print secret values in chat!) and let them know which external service keys we'll connect safely in Step 5.
-- **If they have an existing daily Claude Artifact (`.html` or `.jsx`/`.tsx`) or want to connect Slack, ClickUp, HubSpot, Linear, GitHub, Notion, or webhooks:**
-  - Use **zero-code connectors** (`npm run agent:connect -- <slack|clickup|hubspot|linear|github|notion|http-json|slack-digest|webhook> [--target ...] [--mcp]`) so `agent/connectors.json` or `agent/workspace/.mcp.json` handles data collection and Slack/webhook alerts with zero custom code!
-  - If they have a **Claude Artifact**, drop it into `agent/artifact/` via `npm run agent:artifact -- "<path>"` (and optionally wire `window.__LIFTOFF_DATA__` + `window.liftoff.saveNote(...)`) so LiftOff hosts their exact UI live at `/` with historical run snapshots and persistent team edits!
-- **If they describe a brand-new agent (or a multi-agent team!) in plain English:**
-  - Write clear rules in `agent/RUBRIC.md`, `agent/workspace/CLAUDE.md` + `AGENTS.md` + `GEMINI.md`, and customize `src/agent/collector.ts`!
-  - If they want an **Orchestrator + Implementers + QA Reviewer** workflow (or want to mix Claude, Codex, and Gemini across roles), set `AGENT_MODE="team"` and configure `agent/team.json` and `agent/roles/*.md`! *(Tip: If running 3+ heavy parallel implementers, recommend `GCE_MACHINE_TYPE="e2-small"` or `"e2-medium"`.)*
+| Task | First option | Ongoing source |
+|---|---|---|
+| Review ad spend | Paste campaign, spend and budget columns for the same currency and period. | Read a Google Sheet, or compare one Meta campaign's reported spend today with the user's own daily limit in the ad account currency. LiftOff leaves the campaign budget alone. |
+| Find leads to call back | Paste a lead reference and short call notes without personal details. | Read a Google Sheet or check up to 100 recent inbound HubSpot calls for missed calls and voicemail. Confirm someone still needs to respond. |
+| Check a landing page | Enter a public HTTPS address without query parameters or fragments. | Compare the HTML with earlier readings for missing form elements or tracking markers. Test submissions and conversion events separately. |
 
-### Step 3: Schedule & Smart UI Recommendation (Keep It Optional & Opinionated!)
-Ask when it should run—and **proactively recommend** whether they even need a Web Dashboard based on what they described in Step 2:
-- **If it's a lightweight alert, digest, or background sync** (e.g. watching a Slack channel for urgent issues or posting a daily 5-bullet summary to `#revops`):
-  > *"How often should this run (e.g. 'Every 15 minutes during business hours' or 'Weekdays at 8:30am')? Also, since this is mainly an alert/digest, I recommend skipping a separate web dashboard (`UI_ENABLED=false`) and sending updates straight to Slack so nobody has another tab to check—unless you'd also like a shared team board?"*
-- **If it's a multiplayer triage queue, client tracker, or imported Claude Artifact** (e.g. Engineering Desk, Client Retention tracker, or Growth Lead Queue where 2+ people filter items, submit context forms, claim `@owners`, or review 90-day history):
-  > *"How often should this run (e.g. 'Every weekday at 7:00am'), and should I turn on the private Google Sign-In Team App (`UI_ENABLED=true`) so your teammates can view live history, assign owners, and submit context notes that feed tomorrow's AI run?"*
+For spreadsheets, use up to 100 data rows and 20,000 characters. Pasted rows stay the same until replaced. For Google Sheets, explain that sign-in grants read access to all spreadsheets the account can open. Have the user select the tab, copy its address including `gid=` and confirm the headings option. A team administrator may need to register the Google OAuth client first.
 
-- Convert their plain-English schedule automatically via:
-  ```bash
-  node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<their phrase>" --timezone "<their timezone>"
-  ```
-- If they want the web dashboard, ask which email addresses should have access (`UI_ADMIN_EMAILS`). If they don't need a UI, set `UI_ENABLED="false"` (and pass `--no-ui` during deploy!).
+For Meta or HubSpot, have the user enter a read-only token in Setup Studio on their computer. Keep secrets out of messages and command arguments. Pause checks before switching accounts. **Disconnect this source** preserves past results. The user may also need to revoke access at the provider.
 
-### Step 4: Save & Practice Run on Their Computer
-1. Write `agent.config.env` cleanly.
-2. Run a local dry-run (`npm run agent:run -- --dry-run`) and show them a short, celebratory 2-sentence preview of what their agent produced!
-   *(Tip: Mention they can also view it locally anytime with `npm run agent:serve`.)*
+### 3. Confirm the check works
 
-### Step 5: Cloud Launch (Zero Lock-In — GCP, Any VPS, or Docker!)
-Ask where they prefer to host their agent (**Google Cloud**, **any DigitalOcean / Hetzner / Lightsail / Linux server**, or **Docker**):
-- **If deploying to any Linux server / VPS (DigitalOcean, Hetzner, Lightsail, Linode):**
-  Run `./deploy/deploy-ssh-vm.sh <user@server-ip>` followed by `./deploy/connect-subscription.sh`!
-- **If deploying via Docker (Coolify, Portainer, Home Lab):**
-  Run `docker compose up -d --build`.
-- **If deploying to Google Cloud:**
-  1. Mention upfront: *"This runs on Google Cloud's smallest micro server (~$0–$7/month, often covered by free tier) and uses your existing subscription so there are zero per-token AI charges."*
-  2. If `gcloud` isn't installed/logged in, guide `gcloud auth login`, let them pick from `gcpProjects` found in Step 1, and save `GCP_PROJECT_ID` in `agent.config.env`.
-  3. Run `./deploy/provision-gcp.sh` (or `--no-ui`), connect secrets if needed (`npm run agent:cloud -- add-secret`), run `./deploy/connect-subscription.sh`, and verify their first cloud run (`npm run agent:cloud -- run-now`).
-- **Hand Off:** Run `npm run --silent agent:mcp-install` quietly so their local **Claude Desktop, Claude Code, Codex, and Gemini** sessions can read the cloud agent's pre-analyzed SQLite findings directly (instead of re-scraping Slack/ClickUp!), then give them their clickable Dashboard URL (if enabled), their plain-English schedule, and their everyday commands (`/status`, `/run-now`, `/agents`, `/pause`, `/cost`, `/connect`, `/learn`, `/switch-account`, `/share`, `/secrets`)!
+Save the source, then choose **Check once** in **Local checks**. Verify the source label, last successful read, record count and an actual finding. Explain what an empty result means. A missing Meta report does not establish zero spend. If a read fails, check account access and source formatting, then retry.
+
+Ask whether the person wants to repeat the check. If so, choose a frequency and select **Start local checks**. Verify that the next check appears. The first check runs immediately. Each interval begins after the previous check finishes.
+
+Keep the machine awake and Setup Studio running. If the process stops, reopen it in the same folder and select **Resume checks**. Show the person **Pause checks** and **Past checks** when available. Results stay in Setup Studio. These checks use no AI or outbound notifications. Providers may charge for reads.
+
+## Advanced setup for technical teams
+
+Continue here when someone requests an AI workflow, a migration, team access, alerts or unattended hosting. These features run separately from Setup Studio's local timer.
+
+### Check prerequisites and import existing work
+
+Use `liftoff_prepare_computer` with `action: "check_all"` or run `node --experimental-strip-types src/cli.ts prepare --json` from this checkout. Explain which required tools or accounts are missing. Ask before installing a helper or opening sign-in with `liftoff prepare <target> --install --login`. Set up only the services they choose.
+
+- For an existing project, run `npm run agent:import -- "<folder>"`. Inspect the imported prompts, skills, scripts and MCP configuration in `agent/workspace/`. Check required environment variable names without displaying values. Use workspace or hybrid mode for an imported coding workflow.
+- For a connector, use `npm run agent:connect -- <provider>` and check `agent/connectors.json`. For a feed or signed webhook, follow [the source guide](docs/GUIDED_SETUP.md#feeds-and-webhooks). Customize `src/agent/collector.ts` only when the existing sources cannot handle the job.
+- For an existing HTML or React artifact, use `npm run agent:artifact -- "<path>"`. Verify the page and data before sharing access.
+- For a custom agent, put evaluation rules in `agent/RUBRIC.md` and project instructions in `agent/workspace/`. For a team of agents, configure `AGENT_MODE="team"`, `agent/team.json` and `agent/roles/*.md`. Check available memory before adding workers.
+
+### Verify the AI workflow
+
+1. Explain which records may reach the model. Confirm the account and its usage limits. LiftOff defaults to subscription sign-in.
+2. Ask when the job should run and confirm the time zone. Use `node --experimental-strip-types src/cli.ts resolve-schedule --schedule "<phrase>" --timezone "<timezone>"`. A saved preference alone does not start a runner.
+3. For a shared queue, confirm who may view results and who may edit them. Review authentication and `UI_ADMIN_EMAILS`. For a background job without a dashboard, set `UI_ENABLED="false"` and use `--no-ui` when deploying.
+4. Choose `liftoff trust set shadow` for a silent first evaluation. After confirming data access, run `npm run agent:run -- --dry-run`. Report the observed result, any skipped steps and any blocking checks. A dry run can still call the model. Confirm destinations before enabling notifications.
+
+### Choose where the runner lives
+
+Ask “Should this keep running while your computer sleeps?” If so, consider an existing Docker or SSH host. Confirm the host can reach the data. Pasted rows and Setup Studio timers stay on the original machine.
+
+For a new server, show the estimate from `liftoff deploy -c <cloud> --dry-run`. A billing warning can appear during a dry run. Check current prices, storage, network usage, credits and [hosting assumptions](docs/FLEET_AND_COST.md). The CLI estimates about $3.65 for 730 hours of [Google Cloud public IPv4](https://cloud.google.com/vpc/network-pricing#ipaddress) before credits. It counts a $5 monthly base plan per account plus usage for [Cloudflare Containers](https://developers.cloudflare.com/containers/platform/pricing/). R2 storage alone cannot run a job.
+
+Only after explicit approval, remove `--dry-run` and add `--allow-paid` for billable hosting. Respect `strict-free`. Confirm that the runner is active before describing it as scheduled. Share the verified dashboard link if enabled, the next run time and how to pause it. Offer `npm run --silent agent:mcp-install` if they want local assistants to read results.
+
+### Recover a missed notification
+
+Check analysis and delivery separately. Use **Review agent notifications** in Setup Studio for local history or `liftoff delivery list` in the configured runner workspace. Verify unconfirmed requests with the receiving service before marking them received or missing. A timeout can occur after delivery. Retry only a confirmed failure for the intended destination after the user authorizes sending. [See recovery steps and commands](docs/GUIDED_SETUP.md#review-notification-delivery).

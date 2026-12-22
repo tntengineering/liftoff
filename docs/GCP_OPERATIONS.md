@@ -1,6 +1,8 @@
 # Google Cloud operations
 
-`./deploy/provision-gcp.sh` provisions an isolated, idempotent Google Cloud stack with least-privilege service accounts.
+Run `liftoff deploy -c gcp --dry-run` to check hosting costs before provisioning. Directly invoking `./deploy/provision-gcp.sh` skips the Node CLI billing check.
+
+The default VM gets an [ephemeral external IP](https://cloud.google.com/sdk/gcloud/reference/compute/instances/create). At [$0.005 per hour](https://cloud.google.com/vpc/network-pricing#ipaddress), 730 hours cost about $3.65 before credits. The [free compute and disk allowances](https://cloud.google.com/free/docs/free-cloud-features) depend on region, machine and other usage on the billing account. Check network, dashboard, storage and build charges separately.
 
 ## Provisioned GCP resources
 

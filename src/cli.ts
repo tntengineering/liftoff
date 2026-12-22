@@ -74,8 +74,10 @@ import {
   DEFAULT_BIGQUERY_MAX_BYTES_BILLED,
   enableMcpPreset,
   loadConnectorsConfig,
+  retryNotification,
   saveConnectorsConfig,
 } from "./agent/connectors.ts";
+import { listUnresolvedDeliveries, readDeliveryReport, resolveDelivery } from "./agent/delivery.ts";
 import { runBoundedMapReduceSwarm } from "./agent/swarm.ts";
 import { runWatchdogHealthCheck } from "./agent/watchdog.ts";
 import {
@@ -101,9 +103,9 @@ import {
 import {
   isValidTrustDialStage,
   isValidTrustReviewVerdict,
-  loadTrustDialState,
+  loadSharedTrustDialState,
   recordTrustItemReview,
-  setTrustDialStage,
+  setSharedTrustDialStage,
 } from "./agent/trust-dial.ts";
 import {
   killAllActiveChildProcesses,
@@ -167,6 +169,7 @@ import {
 import { issueSignedReauthLink, listReauthLinks } from "./onboarding/reauth-links.ts";
 import {
   applyStarterRecipe,
+  getRecipeSourceGuide,
   runPracticePreview,
   STARTER_RECIPES,
 } from "./onboarding/recipes.ts";
@@ -339,10 +342,10 @@ Usage:
 Easy Onboarding & Day-2 Commands:
   wizard                Interactive arrow-key launcher (auto-runs when typing \`liftoff\` in a terminal; aliases: tui, interactive, launch)
   plugin <subcommand>   Unified Claude & OpenAI Codex plugin manager (install | verify | export --url <https://desk> --out <dir>)
-  recommend "<goal>"    Recommend connectors, schedule, $0.00/mo VM size & guardrails for a workflow (--json, --copy)
+  recommend "<goal>"    Recommend connections, a schedule, hosting and safeguards (--json, --copy)
   request-connector <n> Request a missing SaaS/API connector & print an http-json/webhook setup for today (list, --use-case "...", --open, --json)
   deploy -c <cloud>     Unified multi-cloud deploy (gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker)
-                        Starts on $0.00/mo free infra; pauses & alerts before any paid host unless --allow-paid is passed.
+                        Review the estimate first with --dry-run. Hosting and usage can cost extra.
                         Pass --model <tag> (e.g. glm4:9b, qwen2.5-coder:7b), --harness <cli>, --tools <packs>, --always-on, --no-sources, --no-alerts, --connect-subscription.
   set-agent <cli|model> Configure primary AI harness/CLI, open-weight VM model, --tools <packs>, schedule (--always-on), --no-sources, --no-alerts
   toolpacks             List modular VM workstation toolpacks (github, gitlab, devtools, python, database, kubernetes, browser) & harnesses
@@ -384,8 +387,13 @@ Easy Onboarding & Day-2 Commands:
   install-skills        Install self-contained Claude & Codex skills (~/.claude/skills & ~/.agents/skills)
   prepare [target]      Zero-jargon computer readiness check, helper installer & browser sign-in (--install, --login)
   auth [provider]       1-click Browser OAuth sign-in for slack, teams, gmail, outlook, hubspot, linear, github (--token dev fallback)
-  recipes [apply <id>]  Browse or apply 1-click plain-English Starter Recipes (ad-spend-guard, call-lead-scorer, inbox-vip, ...)
-  preview               Run a 100% read-only Practice Preview Card on 3 sample or live items before turning on 24/7 schedule
+  recipes [apply <id>]  Save a template [--source-url https://...] [--source-auth] [--replace]
+  preview [id]          Check saved data or use --sample with a recipe ID for an offline example
+  delivery list         List unresolved notifications. Use delivery show <run> for one run.
+  delivery resolve <run> <destination> <attempt> <received|missing|dismiss>
+                        Verify an unknown request with the recipient, or dismiss a known failure.
+  delivery retry <run> <destination> <attempt>
+                        Send one known failure again after checking its destination.
   persistence <subcmd>  Choose or add persistence (sqlite | r2 | gcs | postgres | turso | mysql | cosmosdb | mongodb | dynamodb | redis | qdrant | mem0)
                         Works upfront (--persistence <id> on init/create) or after the fact (list | add <id> | provision <id> | backfill)
   token-saver [mode]    Toggle Caveman token-saving compression (off | lite | caveman | ultra) to stretch subscription limits 3-4x
@@ -1227,8 +1235,8 @@ async function handleUnifiedDeployCli(rawArgv: string[]): Promise<void> {
         "      --target <host>   SSH target user@ip when deploying with -c ssh",
         "      --no-ui           Deploy headless runner only without web UI",
         "      --storage-only    Configure R2/bucket state only (for -c cloudflare)",
-        "      --allow-paid      Confirm and approve leaving the $0.00/mo free tier",
-        "      --strict-free     Hard-block any deployment above $0.00/mo",
+        "      --allow-paid      Approve a paid deployment after reviewing its estimate",
+        "      --strict-free     Block paid or unverified hosting charges",
         "      --connect-subscription  Chain cross-platform browser/token subscription sign-in immediately after deploy",
         "      --token <oauth>   Optional OAuth token to upload during --connect-subscription",
         "      --dry-run         Validate Free-Tier Failsafe & print commands without provisioning",
@@ -2547,16 +2555,20 @@ async function runInteractiveCliLauncher(): Promise<void> {
         const preview = await runPracticePreview({
           repoDir: answers.projectDir,
           recipeId: applied.recipe.id,
+          skipLiveFetch: true,
         });
         console.log(`Applied Starter Recipe "${applied.recipe.title}" (${applied.scheduleSummary})\n`);
         console.log("=== Practice Preview Card ===");
         console.log(preview.plainEnglishSummary);
-        console.log(`\nSample Tomorrow Digest:\n${preview.digestPreviewText}`);
+        console.log(preview.digestPreviewText);
+        console.log("Open liftoff setup to connect your own data.");
       } else {
         const res = runUnifiedCloudDeploy({
           repoDir: answers.projectDir,
           cloudRaw: answers.cloud,
           project: answers.gcpProject,
+          allowPaid: answers.allowPaid,
+          dryRun: answers.dryRun,
         });
         console.log(res.handoff.formattedCard);
       }
@@ -2579,7 +2591,6 @@ async function runInteractiveCliLauncher(): Promise<void> {
         alwaysOn: answers.alwaysOn,
         noSources: answers.noSources,
         noAlerts: answers.noAlerts,
-        strictFree: !answers.allowPaid,
       });
       console.log(`Configured standalone agent in ${cfgRes.configPath}`);
       return;
@@ -2880,6 +2891,7 @@ async function handleStagingCli(argv: string[]): Promise<void> {
     const updated = await decideAndExecuteStagedAction({
       dbPath,
       repoDir,
+      trustMode: cfg.trustMode,
       storage,
       actionId,
       decision: "approve",
@@ -3054,7 +3066,10 @@ async function handleTrustCli(argv: string[]): Promise<void> {
   const rawSub = (positionals[1] ?? "status").trim().toLowerCase();
 
   if (rawSub === "status") {
-    const state = loadTrustDialState(repoDir);
+    const cfg = loadConfig({ AGENT_REPO_DIR: repoDir });
+    const state = await loadSharedTrustDialState({
+      repoDir, dbPath: path.join(cfg.dataDir, "agent.db"), storage: createStorageAdapter(cfg), trustMode: cfg.trustMode,
+    });
     if (values.json) {
       console.log(JSON.stringify(state, null, 2));
     } else {
@@ -3075,8 +3090,10 @@ async function handleTrustCli(argv: string[]): Promise<void> {
       );
     }
     const actorEmail = values.from?.trim() || `${process.env.USER || "operator"}@cli`;
-    const updated = setTrustDialStage({
+    const cfg = loadConfig({ AGENT_REPO_DIR: repoDir });
+    const updated = await setSharedTrustDialStage(createStorageAdapter(cfg), {
       repoDir,
+      dbPath: path.join(cfg.dataDir, "agent.db"),
       stage: stageCandidate,
       actorEmail,
     });
@@ -3322,7 +3339,7 @@ async function handleRecommendCli(argv: string[]): Promise<void> {
       [
         'Usage: liftoff recommend "<workflow description>" [--copy] [--json]',
         "",
-        "Maps what you want to automate into built-in connectors, schedules, $0.00/mo VM tiers,",
+        "Maps what you want to automate into built-in connectors, schedules, hosting estimates,",
         "guardrails, Claude/Codex plugin commands, and connector request links when a tool is not built in yet.",
       ].join("\n"),
     );
@@ -3563,6 +3580,10 @@ async function main(): Promise<void> {
       install: { type: "boolean", default: false },
       login: { type: "boolean", default: false },
       recipe: { type: "string" },
+      sample: { type: "boolean" },
+      replace: { type: "boolean" },
+      "source-url": { type: "string" },
+      "source-auth": { type: "boolean" },
       from: { type: "string" },
       name: { type: "string" },
       token: { type: "string" },
@@ -3758,13 +3779,16 @@ async function main(): Promise<void> {
             console.log(`  - ${r.id.padEnd(20)} ${r.title}`);
             console.log(`    ${"".padEnd(20)} ${r.plainEnglishWhatItDoes}\n`);
           }
-          console.log("Apply a recipe & see a Practice Preview Card: liftoff recipes apply <recipe-id>");
+          console.log("Try an example first with liftoff preview ad-spend-guard --sample. Open liftoff setup for guided setup.");
         }
         break;
       }
       const recipeId = arg1 === "apply" ? (positionals[2] ?? "").trim() : arg1;
       if (!recipeId) {
-        throw new Error("Usage: liftoff recipes [list | apply <recipe-id>] [--name <agent-name>] [--json]");
+        throw new Error("Usage: liftoff recipes [list | apply <recipe-id>] [--source-url <https-url>] [--source-auth] [--replace] [--name <agent-name>] [--json]");
+      }
+      if (values.sample) {
+        throw new Error("Use liftoff preview <recipe-id> --sample to try an example without saving settings.");
       }
       const safeRecipeWs = resolveSafeAgentWorkspaceDir(process.cwd(), slugifyAgentName(recipeId));
       if (safeRecipeWs.redirectedFromHome && !fs.existsSync(path.join(safeRecipeWs.repoDir, "agent.config.env"))) {
@@ -3773,6 +3797,9 @@ async function main(): Promise<void> {
       const applied = applyStarterRecipe(safeRecipeWs.repoDir, recipeId, {
         customAgentName: values.name,
         timezone: values.timezone,
+        sourceUrl: values["source-url"],
+        sourceAuth: values["source-auth"],
+        replace: values.replace,
       });
       const preview = await runPracticePreview({
         repoDir: safeRecipeWs.repoDir,
@@ -3784,21 +3811,27 @@ async function main(): Promise<void> {
         console.log(`Applied Starter Recipe "${applied.recipe.title}" (${applied.scheduleSummary})\n`);
         console.log("=== Practice Preview Card ===");
         console.log(preview.plainEnglishSummary);
-        console.log(`\nSample Tomorrow Digest:\n${preview.digestPreviewText}`);
+        if (preview.itemsChecked) console.log(preview.digestPreviewText);
+        const guide = getRecipeSourceGuide(applied.recipe.id);
+        if (guide && !preview.itemsChecked) console.log(guide);
       }
       break;
     }
     case "preview": {
+      const recipeId = values.recipe ?? positionals[1];
       const preview = await runPracticePreview({
-        repoDir: process.cwd(),
-        recipeId: values.recipe ?? positionals[1],
+        repoDir: recipeId
+          ? resolveSafeAgentWorkspaceDir(process.cwd(), slugifyAgentName(recipeId)).repoDir
+          : process.cwd(),
+        recipeId,
+        skipLiveFetch: values.sample,
       });
       if (values.json) {
         console.log(JSON.stringify(preview, null, 2));
       } else {
         console.log("=== Practice Preview Card (100% Read-Only) ===");
         console.log(preview.plainEnglishSummary);
-        console.log(`\nSample Tomorrow Digest:\n${preview.digestPreviewText}`);
+        if (preview.itemsChecked) console.log(preview.digestPreviewText);
       }
       break;
     }
@@ -4164,7 +4197,7 @@ async function main(): Promise<void> {
         if (values.json) {
           console.log(JSON.stringify({ blueprints: CURATED_BLUEPRINTS }, null, 2));
         } else {
-          console.log("Curated Shareable LiftOff Blueprints ($0.00/mo co-hosted desks):\n");
+          console.log("LiftOff blueprints for shared servers\n");
           for (const bp of CURATED_BLUEPRINTS) {
             console.log(
               `  - ${bp.id.padEnd(36)} [${bp.category}] ${bp.title} (${bp.agents.length} agents)`,
@@ -4435,7 +4468,7 @@ async function main(): Promise<void> {
           console.log("Open-Weight VM Models (auto-installed via loopback Ollama 127.0.0.1:11434):\n");
           for (const m of OPEN_MODEL_CATALOG) {
             const tierNote = m.fitsFreeOneGbVmWithSwap
-              ? "$0.00/mo 1 GB free VM eligible"
+              ? "1 GB VM with swap may be sufficient"
               : `${m.recommendedHostRamMb / 1024} GB+ VM recommended`;
             console.log(`  - ${m.id.padEnd(18)} ${m.label.padEnd(32)} (~${m.weightsRamMb} MB) [${tierNote}]`);
           }
@@ -5653,6 +5686,35 @@ async function main(): Promise<void> {
       }
       break;
     }
+    case "delivery": {
+      const config = loadConfig(overrides);
+      const [, action = "list", runId, destinationId, rawAttempt, outcome] = positionals;
+      if (action === "list") {
+        console.log(JSON.stringify(await listUnresolvedDeliveries(config), null, 2));
+        break;
+      }
+      if (!runId) throw new Error("Specify a run ID from liftoff delivery list.");
+      if (action === "show") {
+        const delivery = await readDeliveryReport(config, runId);
+        if (!delivery) throw new Error("No saved notification history for this run.");
+        console.log(JSON.stringify(delivery, null, 2));
+        break;
+      }
+      if (!destinationId || !rawAttempt || !/^\d+$/.test(rawAttempt) || values["dry-run"]) {
+        throw new Error("Use delivery show <run> to inspect. To act, specify the run, destination ID and attempt.");
+      }
+      const selection = { config, runId, destinationId, attempt: Number(rawAttempt) };
+      if (action === "resolve" && (outcome === "received" || outcome === "missing" || outcome === "dismiss")) {
+        console.log(JSON.stringify(await resolveDelivery({ ...selection, outcome }), null, 2));
+      } else if (action === "retry" && positionals.length === 5) {
+        const result = await retryNotification(selection);
+        console.log(JSON.stringify(result, null, 2));
+        if (result.destinations.find((d) => d.id === destinationId)?.status !== "accepted") process.exitCode = 2;
+      } else {
+        throw new Error("Use delivery retry <run> <destination> <attempt> or delivery resolve <run> <destination> <attempt> received|missing|dismiss.");
+      }
+      break;
+    }
     case "watchdog": {
       const config = loadConfig(overrides);
       const storage = createStorageAdapter(config);
@@ -5694,6 +5756,8 @@ async function main(): Promise<void> {
         }
         const updated = await decideAndExecuteStagedAction({
           dbPath,
+          repoDir: config.repoDir,
+          trustMode: config.trustMode,
           storage,
           actionId,
           decision: subAct,
@@ -5840,7 +5904,7 @@ async function main(): Promise<void> {
             );
           }
           console.log(
-            `\nTotal Fleet Infra Run-Rate: $${fleet.costReport.totalMonthlyUsd.toFixed(2)}/mo ($0.00 AI token bills)`,
+            `\nEstimated fleet hosting: $${fleet.costReport.totalMonthlyUsd.toFixed(2)}/mo plus usage and model fees`,
           );
           console.log("\nSpecialist Team Sub-Agents (in current agent/team.json):");
           for (const [role, rSpec] of Object.entries(team.implementers)) {
@@ -6100,6 +6164,7 @@ async function main(): Promise<void> {
             evaluatedCount: res.evaluatedCount,
             retriedCount: res.retriedCount,
             publishedDbVersion: res.publishedDbVersion ?? null,
+            delivery: res.delivery ?? null,
             runDir: res.runDir,
           },
           null,

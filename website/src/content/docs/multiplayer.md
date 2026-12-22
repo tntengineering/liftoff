@@ -40,15 +40,30 @@ npx --yes @tntgrowth/liftoff@latest cloud revoke former-contractor@company.com
 
 ## 2. 3-Stage Trust Graduation Dial (`Shadow Mode -> Approval Required -> Guardrailed Autopilot`)
 
-Launching a brand-new cloud agent straight into live Slack channels or automated CRM updates makes teams nervous: one overly broad rubric rule can page an entire channel at 7:00 AM. Use the **3-Stage Trust Graduation Dial** (`liftoff trust` and the Trust Dial bar inside `/team`) whenever you roll out a new agent or rewrite `agent/RUBRIC.md` so autonomy is earned with measured human agreement rather than guesswork.
+Start a new workflow in **Shadow Mode** from `/team` or run `liftoff trust set shadow`. Review the findings before enabling notifications. The review thresholds guide your decision. You choose when to change stages.
 
 | Stage | Outbound digests | Proposed actions | When to use & graduation gate |
 |---|---|---|---|
-| **1. Shadow Mode (`shadow`)** | Suppressed (`allowOutboundDigest: false`) | Held silently (`hold_silent_shadow`) | **Day 1 validation:** runs on schedule and writes findings to `agent.db` so operators can score `match` vs `mismatch` in `/team` without notifying channels. Graduates after **10+ reviewed items** across **3+ distinct runs** reach **90%+ human agreement**. |
-| **2. Approval Required (`approval`)** | Enabled (Slack, Teams, Email) | Staged in `/actions` (`stage_for_approval`) | **Daily collaboration:** posts briefings to internal channels while holding every webhook POST, ticket mutation, or CMS draft twin for 1-click or 1-reply human approval. Graduates to Autopilot after sustained **90%+ agreement**. |
-| **3. Guardrailed Autopilot (`autopilot`)** | Enabled | Routine actions auto-execute within caps (`auto_execute_within_caps`) | **Proven workflows:** executes routine internal updates automatically while **still staging** external client messages, live CMS publishes, and actions that exceed configured spend or bulk-row caps. |
+| **1. Shadow Mode (`shadow`)** | Off | The scheduled pipeline skips new action proposals and blocks pending approvals. | Review at least 10 items across at least 3 runs. The default agreement threshold is 90%. |
+| **2. Approval Required (`approval`)** | On for configured destinations | Review queued actions in `/actions`. | Use this when you want the team to receive digests while reviewing each proposed change. |
+| **3. Guardrailed Autopilot (`autopilot`)** | On for configured destinations | The scheduled pipeline still queues proposals for review. | Check the execution policy of each integration before relying on automatic changes. |
 
-Every stage transition writes `AGENT_TRUST_MODE` to `agent.config.env` and appends a tamper-evident `trust_dial_stage_changed` record to SQLite's SHA-256 hash-chained `security_audit_log`. When a reviewer marks an item `mismatch` with a note, LiftOff also attaches that explanation directly to the item in `agent.db` so future runs learn the edge case.
+Shadow Mode keeps collecting inputs, consulting the model and saving findings. It suppresses LiftOff digests, watchdog alerts and heartbeat pings. If an external monitor expects a heartbeat, pause that monitor during the trial. A run that begins in Shadow Mode stays silent until it finishes. Switching to Shadow Mode cannot recall requests already in flight.
+
+The dashboard and runner must use the same storage. When you change the stage, LiftOff records it in SQLite and, with shared storage enabled, writes `multiplayer/trust-stage.json`. The shared stage takes precedence over a local database snapshot. Without a saved stage, LiftOff uses `AGENT_TRUST_MODE` or defaults to `approval`. Verify the setting with `liftoff trust status`.
+
+### Check notification delivery
+
+A completed analysis can still have failed notifications. Check `pipelineStatus.delivery` in `/api/status` or open `delivery.json` in the run folder. Each enabled destination has its own result.
+
+| Result | What to do |
+|---|---|
+| `accepted` | The destination accepted the request. Check the receiving service if the message never appeared. |
+| `failed` | Read the reason. Check the destination before resending, especially after a timeout. |
+| `suppressed` | Shadow Mode held the notification. |
+| `skipped` | The destination only receives alerts when an item needs action. |
+
+The summary shows `partial` when a destination accepted the request and another failed or was held. With no enabled destinations, the result is `not_configured`. LiftOff does not automatically retry a failed digest.
 
 **Chat prompt:**
 

@@ -1,5 +1,5 @@
 {
-  "useSampleSignalsWhenEmpty": true,
+  "useSampleSignalsWhenEmpty": false,
   "sources": [],
   "notifications": [],
   "mcpServers": []

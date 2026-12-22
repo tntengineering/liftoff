@@ -4,6 +4,7 @@ import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
 import { scrubSecrets } from "../security/redact.ts";
 import { AgentDatabase, openReadOnlySqlite } from "../storage/db.ts";
+import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
 
 export type TrustDialStage = "shadow" | "approval" | "autopilot";
 
@@ -447,6 +448,7 @@ function parseRawStoredState(
 function readPersistedStateReadOnly(
   dbPath: string,
   fallbackStage: TrustDialStage,
+  strict = false,
 ): PersistedTrustDialPayload | undefined {
   if (!fs.existsSync(dbPath)) {
     return undefined;
@@ -467,13 +469,69 @@ function readPersistedStateReadOnly(
         return undefined;
       }
       const parsed: unknown = JSON.parse(row.value_json);
+      if (strict && !isValidTrustDialStage((parsed as { stage?: unknown })?.stage)) {
+        throw new Error("Invalid saved trust stage.");
+      }
       return parseRawStoredState(parsed, fallbackStage, row.updated_at);
     } finally {
       ro.close();
     }
-  } catch {
+  } catch (err) {
+    if (strict) throw err;
     return undefined;
   }
+}
+
+interface TrustContext {
+  repoDir: string;
+  dbPath: string;
+  storage: StorageAdapter;
+  trustMode?: TrustDialStage;
+}
+
+// The dashboard and runner can have separate SQLite snapshots between scheduled runs.
+export async function loadSharedTrustDialState(ctx: TrustContext): Promise<TrustGraduationReadiness> {
+  const fallback = ctx.trustMode ?? resolveFallbackStageFromConfig(ctx.repoDir);
+  let stored: PersistedTrustDialPayload | undefined;
+  let stage: TrustDialStage;
+  try {
+    stored = readPersistedStateReadOnly(ctx.dbPath, fallback, true);
+    const object = ctx.storage.kind === "none" ? null : await ctx.storage.getObject(STORAGE_KEYS.trustStage);
+    const shared: unknown = object ? JSON.parse(object.data.toString("utf8"))?.stage : undefined;
+    if (object && !isValidTrustDialStage(shared)) throw new Error();
+    stage = isValidTrustDialStage(shared) ? shared : stored?.stage ?? fallback;
+  } catch {
+    throw new Error("Cannot verify the shared trust stage. Outbound actions are on hold.");
+  }
+  return toPublicReadiness(buildPersistedState({
+    stage,
+    reviews: stored?.reviews ?? [],
+    updatedAt: stored?.updatedAt ?? new Date().toISOString(),
+    updatedBy: stored?.updatedBy ?? "system",
+    minRequiredReviews: stored?.minRequiredReviews,
+    minRequiredRuns: stored?.minRequiredRuns,
+    minAgreementRate: stored?.minAgreementRate,
+  }));
+}
+
+export async function setSharedTrustDialStage(
+  storage: StorageAdapter,
+  opts: SetTrustDialStageOptions,
+): Promise<TrustGraduationReadiness> {
+  const previous = storage.kind === "none" ? null : await storage.statObject(STORAGE_KEYS.trustStage);
+  const updated = setTrustDialStage(opts);
+  if (storage.kind !== "none") {
+    await storage.putObject(STORAGE_KEYS.trustStage, JSON.stringify({ stage: updated.stage }), {
+      contentType: "application/json",
+      ifVersionMatch: previous?.version ?? "0",
+    });
+  }
+  return updated;
+}
+
+export async function shouldHoldOutbound(ctx: TrustContext): Promise<boolean> {
+  const { stage } = await loadSharedTrustDialState(ctx);
+  return !evaluateTrustModeExecutionGate({ stage }).allowOutboundDigest;
 }
 
 function updateConfigEnvTrustMode(repoDir: string, stage: TrustDialStage): void {

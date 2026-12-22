@@ -730,6 +730,7 @@ export async function executeInboundReply(opts: {
     const decision = intent.kind === "approve_action" ? "approve" : "dismiss";
     const record = await decideAndExecuteStagedAction({
       dbPath: opts.dbPath,
+      trustMode: opts.config.trustMode,
       repoDir: opts.config.repoDir,
       storage: opts.storage,
       actionId: targetActionId,

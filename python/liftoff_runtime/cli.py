@@ -78,16 +78,16 @@ BLUEPRINT_UNSAFE_REGEXES = [
 ]
 
 FREE_TIER_CLOUDS: Dict[str, Tuple[float, str]] = {
-    "gcp": (0.0, "Google Cloud e2-micro Always-Free (us-east1)"),
-    "cloudflare": (0.0, "Cloudflare R2 (<10 GB) + Zero Trust Access (<=50 seats)"),
-    "aws": (0.0, "AWS Lightsail micro_3_0 ($0.00/mo first 90 days)"),
-    "azure": (0.0, "Microsoft Azure Standard_B1s ($0.00/mo 12-month free tier)"),
+    "gcp": (3.65, "Google Cloud external IPv4 for 730 hours, assuming e2-micro and disk allowances"),
+    "cloudflare": (5.0, "Cloudflare Containers require Workers Paid per account, plus usage"),
+    "aws": (7.0, "AWS Lightsail micro_3_0 with IPv4 before credits"),
+    "azure": (7.59, "Azure Standard_B1s compute estimate before credits"),
     "docker": (0.0, "Docker Compose on existing host ($0.00/mo extra)"),
     "ssh": (0.0, "Existing SSH Linux VPS ($0.00/mo extra)"),
     "digitalocean": (6.0, "DigitalOcean Basic Droplet ($6.00/mo)"),
     "linode": (5.0, "Linode / Akamai Nanode 1 GB ($5.00/mo)"),
     "hetzner": (4.5, "Hetzner CX22 4 GB ($4.50/mo)"),
-    "fly": (3.19, "Fly.io shared-cpu-1x Machine ($3.19/mo)"),
+    "fly": (5.70, "Fly.io 1 GB Machine estimate"),
 }
 
 SQLITE_SCHEMA = """
@@ -218,6 +218,12 @@ def build_subscription_safe_env(base_env: Optional[Dict[str, str]] = None) -> Di
     if not allow_cp:
         for k in (
             "LANGFUSE_SECRET_KEY",
+            "GOOGLE_SHEETS_CLIENT_SECRET",
+            "GOOGLE_SHEETS_ACCESS_TOKEN",
+            "GOOGLE_SHEETS_REFRESH_TOKEN",
+            "LIFTOFF_META_READ_TOKEN",
+            "LIFTOFF_HUBSPOT_READ_TOKEN",
+            "LIFTOFF_FEED_TOKEN",
             "PHOENIX_API_KEY",
             "OTEL_EXPORTER_OTLP_HEADERS",
             "HELICONE_API_KEY",
@@ -266,6 +272,11 @@ def assert_safe_external_url(raw_url: str) -> str:
         if not matched:
             raise ValueError(f"Blocked outbound connection to unapproved egress host '{host}'.")
     return raw_url.strip()
+
+
+def strict_free_enabled(cfg: Dict[str, str]) -> bool:
+    return any(source.get("AGENT_BILLING_FAILSAFE", "").strip().lower() in {"strict-free", "strict"}
+               for source in (cfg, os.environ))
 
 
 def evaluate_free_tier_failsafe(cloud: str, allow_paid: bool = False) -> Tuple[bool, float, str]:
@@ -497,7 +508,7 @@ def configure_connector_py(repo_dir: pathlib.Path, provider: str, target: str, u
         doc = (
             json.loads(conn_path.read_text(encoding="utf-8"))
             if conn_path.exists()
-            else {"useSampleSignalsWhenEmpty": True, "sources": [], "notifications": [], "mcpServers": []}
+            else {"useSampleSignalsWhenEmpty": False, "sources": [], "notifications": [], "mcpServers": []}
         )
         sources = doc.setdefault("sources", [])
         notes = doc.setdefault("notifications", [])
@@ -558,7 +569,7 @@ def configure_connector_py(repo_dir: pathlib.Path, provider: str, target: str, u
     doc = (
         json.loads(conn_path.read_text(encoding="utf-8"))
         if conn_path.exists()
-        else {"useSampleSignalsWhenEmpty": True, "sources": [], "notifications": []}
+        else {"useSampleSignalsWhenEmpty": False, "sources": [], "notifications": []}
     )
     sources = doc.setdefault("sources", [])
     notes = doc.setdefault("notifications", [])
@@ -2016,7 +2027,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "  liftoff sync-artifact / daemon              SHA-256 Artifact URL hot-sync & container daemon\n"
             "  liftoff roi [--days 7]                      Print weekly ROI & signal-acceptance summary from agent.db\n"
             "  liftoff run [--dry-run]                     Execute autonomous run & persist to agent.db\n"
-            "  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe\n"
+            "  liftoff deploy -c <cloud> [--dry-run]       Review estimated hosting charges before approval\n"
             "  liftoff lockdown / unlock                   Engage or clear emergency kill-switch"
         )
         return 0
@@ -2239,6 +2250,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 updates["AGENT_ALERT_CHANNEL"] = alert_ch
                 if alert_ch == "none":
                     updates["WATCHDOG_ENABLED"] = "false"
+            if ns.no_sources:
+                updates["AGENT_SIGNALS_FILE"] = ""
             if ns.no_sources and alert_ch == "none":
                 updates["UI_ENABLED"] = "false"
             if ns.strict_free:
@@ -2247,7 +2260,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if ns.no_sources or ns.no_alerts or alert_ch == "none":
                 conn_path = repo / "agent" / "connectors.json"
                 conn_path.parent.mkdir(parents=True, exist_ok=True)
-                doc = {"useSampleSignalsWhenEmpty": True, "sources": [], "notifications": [], "mcpServers": []}
+                doc = {"useSampleSignalsWhenEmpty": False, "sources": [], "notifications": [], "mcpServers": []}
                 if conn_path.exists():
                     try:
                         doc = json.loads(conn_path.read_text(encoding="utf-8"))
@@ -2296,27 +2309,28 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("--dry-run", action="store_true")
         ns = parser.parse_args(args[1:])
         resolved_tools = normalize_toolpacks_py(ns.tools)
-        allowed, usd, summary = evaluate_free_tier_failsafe(ns.cloud, ns.allow_paid)
+        strict_free = ns.strict_free or strict_free_enabled(parse_env_file(pathlib.Path.cwd() / "agent.config.env"))
+        try:
+            allowed, usd, summary = evaluate_free_tier_failsafe(ns.cloud, ns.allow_paid and not strict_free)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
         heavy_model = bool(ns.model and ns.model.strip().lower() not in {"qwen3:0.6b", "bge-m3", "llama-guard3:1b"})
-        if (heavy_model or bool(ns.machine)) and ns.cloud.lower() != "docker" and not ns.allow_paid:
-            print(
-                f"[BILLING FAILSAFE] Model/machine override ('{ns.model or ns.machine}') exceeds $0.00/mo 1 GB free tier. Pass --allow-paid to confirm.",
-                file=sys.stderr,
-            )
-            return 4
-        if not allowed:
-            print(
-                f"[BILLING FAILSAFE] '{ns.cloud}' costs ~${usd:.2f}/mo ({summary}). "
-                "Start on $0.00/mo free infra (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid.",
-                file=sys.stderr,
-            )
+        custom = (heavy_model or bool(ns.machine or ns.region)) and ns.cloud.lower() != "docker"
+        estimate = f"~${usd:.2f}/mo ({summary})"
+        if custom:
+            summary = "Custom sizing or region. Check the provider price."
+            estimate = summary
+        if not allowed or (custom and (strict_free or not ns.allow_paid)):
+            hint = "Strict-free blocks this plan." if strict_free else "Review charges before using --allow-paid."
+            print(f"[BILLING FAILSAFE] '{ns.cloud}' {estimate} {hint}", file=sys.stderr)
             return 4
         print(
             json.dumps(
                 {
                     "status": "dry_run" if ns.dry_run else "ready",
                     "cloud": ns.cloud,
-                    "monthlyUsd": usd,
+                    "monthlyUsd": None if custom else usd,
                     "tier": summary,
                     "cli": ns.cli or ("ollama" if ns.model else None),
                     "model": ns.model or None,
@@ -3012,6 +3026,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("pos_cloud", nargs="?", default="")
         parser.add_argument("-c", "--cloud", "--to", dest="cloud", default="")
         parser.add_argument("--allow-paid", action="store_true")
+        parser.add_argument("--strict-free", action="store_true")
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--json", action="store_true")
         ns = parser.parse_args(args[1:])
@@ -3022,16 +3037,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         raw_cloud = (ns.cloud or ns.pos_cloud or "gcp").strip().lower()
         aliases = {"cf": "cloudflare", "do": "digitalocean", "lightsail": "aws", "gce": "gcp"}
         to_cloud = aliases.get(raw_cloud, raw_cloud)
-        strict_free = rt.env_cfg.get("AGENT_BILLING_FAILSAFE", "").strip().lower() == "strict-free"
+        strict_free = ns.strict_free or strict_free_enabled(rt.env_cfg)
         try:
             allowed, usd, summary = evaluate_free_tier_failsafe(to_cloud, ns.allow_paid and not strict_free)
         except ValueError as exc:
             print(str(exc), file=sys.stderr)
             return 1
-        if not allowed or (usd > 0.0 and strict_free):
+        if not allowed:
+            hint = "Strict-free blocks this plan." if strict_free else "Review charges before using --allow-paid."
             print(
                 f"[BILLING FAILSAFE] '{to_cloud}' costs ~${usd:.2f}/mo ({summary}). "
-                "Start on $0.00/mo free infra (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid.",
+                f"{hint}",
                 file=sys.stderr,
             )
             return 4
@@ -3077,8 +3093,6 @@ def main(argv: Optional[List[str]] = None) -> int:
             updates["LIGHTSAIL_BUNDLE"] = "micro_3_0"
         elif to_cloud == "azure":
             updates["AZURE_VM_SIZE"] = "Standard_B1s"
-        elif to_cloud == "cloudflare":
-            updates["CLOUDFLARE_WORKERS_PAID"] = "false"
         upsert_config_env(rt.repo_dir, updates)
 
         conn = rt.ensure_db()

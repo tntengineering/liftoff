@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
   type ObjectMeta,
@@ -100,9 +101,24 @@ export class LocalStorageAdapter implements StorageAdapter {
     const updatedAt = new Date().toISOString();
 
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
-    fs.writeFileSync(tmpPath, buf);
-    fs.renameSync(tmpPath, filePath);
+    const tmpPath = `${filePath}.tmp.${randomUUID()}`;
+    if (options?.ifVersionMatch === "0") {
+      // Two writers can both pass statObject. Only one may publish a create-only object.
+      try {
+        fs.writeFileSync(tmpPath, buf, { flag: "wx", mode: 0o600, flush: true });
+        fs.linkSync(tmpPath, filePath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+          throw new PreconditionFailedError(key, "0", "object already exists");
+        }
+        throw err;
+      } finally {
+        fs.rmSync(tmpPath, { force: true });
+      }
+    } else {
+      fs.writeFileSync(tmpPath, buf);
+      fs.renameSync(tmpPath, filePath);
+    }
 
     const meta: ObjectMeta = {
       version: nextVersion,

@@ -41,6 +41,9 @@ jobs:
       - name: Build production dist
         run: npm run build
 
+      - name: Install the packed npm archive offline and check previews and local setup
+        run: node scripts/verify-package.mjs
+
       - name: Pack self-contained portable skill bundle
         run: npm run pack:skill
 
@@ -96,7 +99,9 @@ jobs:
           test -f /tmp/py-home/.claude.json
           PYTHONPATH=python python3 -m liftoff_runtime.cli blueprint list
           PYTHONPATH=python python3 -m liftoff_runtime.cli set-agent glm4:9b --always-on --no-sources --no-alerts --dry-run | grep -q '"onCalendar": "disabled"'
-          PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c cloudflare --connect-subscription --strict-free --dry-run | grep -q '"connectSubscriptionPlanned": true'
+          PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c docker --connect-subscription --strict-free --dry-run | grep -q '"connectSubscriptionPlanned": true'
+          PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c cloudflare --allow-paid --dry-run | grep -Fq '"monthlyUsd": 5.0,'
+          if PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c cloudflare --strict-free --allow-paid --dry-run; then exit 1; fi
           PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c gcp --model glm4:9b --machine e2-standard-2 --allow-paid --always-on --no-sources --no-alerts --dry-run | grep -q '"alwaysOn": true'
           if PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c gcp --model glm4:9b --dry-run; then exit 1; fi
           if PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c digitalocean --dry-run; then exit 1; fi
@@ -120,7 +125,9 @@ jobs:
           test -f /tmp/go-home/.claude.json
           /tmp/liftoff-go blueprint list
           /tmp/liftoff-go set-agent glm4:9b --always-on --no-sources --no-alerts --dry-run | grep -q '"onCalendar": "disabled"'
-          /tmp/liftoff-go deploy -c aws --connect-subscription --strict-free --dry-run | grep -q '"connectSubscriptionPlanned": true'
+          /tmp/liftoff-go deploy -c docker --connect-subscription --strict-free --dry-run | grep -q '"connectSubscriptionPlanned": true'
+          /tmp/liftoff-go deploy -c aws --allow-paid --dry-run | grep -Fq '"monthlyUsd": 7,'
+          if /tmp/liftoff-go deploy -c aws --strict-free --allow-paid --dry-run; then exit 1; fi
           /tmp/liftoff-go deploy -c gcp --model glm4:9b --machine e2-standard-2 --allow-paid --always-on --no-sources --no-alerts --dry-run | grep -q '"alwaysOn": true'
           if /tmp/liftoff-go deploy -c gcp --model glm4:9b --dry-run; then exit 1; fi
           if /tmp/liftoff-go deploy -c hetzner --dry-run; then exit 1; fi
@@ -144,9 +151,12 @@ jobs:
           test -f /tmp/rust-home/.claude.json
           ./target/release/liftoff blueprint list
           ./target/release/liftoff set-agent glm4:9b --always-on --no-sources --no-alerts --dry-run | grep -q '"onCalendar": "disabled"'
-          ./target/release/liftoff migrate-host -c gcp
+          ./target/release/liftoff migrate-host -c gcp --allow-paid --dry-run | grep -Fq '"estimatedMonthlyUsd": 3.65,'
+          if ./target/release/liftoff migrate-host -c gcp --strict-free --allow-paid --dry-run; then exit 1; fi
           if ./target/release/liftoff migrate-host -c digitalocean; then exit 1; fi
-          ./target/release/liftoff deploy -c azure --connect-subscription --strict-free --dry-run | grep -q '"connectSubscriptionPlanned": true'
+          ./target/release/liftoff deploy -c docker --connect-subscription --strict-free --dry-run | grep -q '"connectSubscriptionPlanned": true'
+          ./target/release/liftoff deploy -c azure --allow-paid --dry-run | grep -Fq '"monthlyUsd": 7.59,'
+          if ./target/release/liftoff deploy -c azure --strict-free --allow-paid --dry-run; then exit 1; fi
           ./target/release/liftoff deploy -c gcp --model glm4:9b --machine e2-standard-2 --allow-paid --always-on --no-sources --no-alerts --dry-run | grep -q '"alwaysOn": true'
           if ./target/release/liftoff deploy -c gcp --model glm4:9b --dry-run; then exit 1; fi
           if ./target/release/liftoff deploy -c linode --dry-run; then exit 1; fi
@@ -237,11 +247,13 @@ jobs:
             npm version "$TARGET_VER" --no-git-tag-version
           fi
 
+          node scripts/verify-package.mjs --output "$RUNNER_TEMP/liftoff.tgz"
+
           echo "Publishing @tntgrowth/liftoff@${TARGET_VER} to npm dist-tag 'latest' via OIDC..."
           # Do not pass --provenance explicitly: npm OIDC auto-enables provenance when repository_visibility === 'public'
           # and skips it cleanly when the source GitHub repository is private.
           set +e
-          PUB_OUT=$(npm publish --access public --tag latest --loglevel verbose 2>&1)
+          PUB_OUT=$(npm publish "$RUNNER_TEMP/liftoff.tgz" --access public --tag latest --loglevel verbose 2>&1)
           PUB_EXIT=$?
           set -e
           echo "$PUB_OUT" | grep -E "oidc|npm notice|npm error|^\+" || echo "$PUB_OUT"

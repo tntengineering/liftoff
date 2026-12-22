@@ -344,7 +344,7 @@ const connectors: Array<{
     brandLogo: "qdrant",
     brandColor: "#DC244C",
     mode: "vector & semantic memory",
-    prompt: "Add Qdrant vector search or Mem0 semantic memory to my cloud agent on the $0 free tier.",
+    prompt: "Compare Qdrant and Mem0 for my agent and estimate storage costs before connecting either service.",
     cmd: "liftoff persistence add qdrant",
     search: "qdrant mem0 memo vector embeddings semantic memory persistence",
   },
@@ -354,7 +354,7 @@ const connectors: Array<{
     icon: "nosql-shards",
     brandLogo: "azure",
     brandColor: "#0089D6",
-    mode: "$0 free-tier NoSQL",
+    mode: "NoSQL storage",
     prompt: "Mirror my cloud agent's memory into Azure Cosmos DB or AWS DynamoDB on the free tier.",
     cmd: "liftoff persistence add cosmosdb",
     search: "azure cosmos db cosmosdb aws dynamodb nosql persistence",
@@ -378,8 +378,8 @@ const connectors: Array<{
     icon: "object-bucket",
     brandLogo: "cloudflare",
     brandColor: "#F38020",
-    mode: "$0 snapshot buckets",
-    prompt: "Store my cloud agent snapshots in Cloudflare R2 or Google Cloud Storage at $0/mo.",
+    mode: "Snapshot storage",
+    prompt: "Estimate storage and request charges for snapshots on Cloudflare R2 or Google Cloud Storage.",
     cmd: "liftoff persistence add r2",
     search: "cloudflare r2 google cloud storage gcs s3 object bucket",
   },
@@ -444,8 +444,8 @@ const connectors: Array<{
     icon: "judge-scale",
     brandLogo: "google",
     brandColor: "#34A853",
-    mode: "$0 VM safety & GUI judges",
-    prompt: "Auto-install ShieldGemma 2B or Qwen 2.5 VL on my cloud VM as a $0 local safety and landing-page judge.",
+    mode: "Self-hosted judges",
+    prompt: "Check the capacity and cost of running ShieldGemma 2B or Qwen 2.5 VL on my host.",
     cmd: "liftoff judge set shieldgemma:2b --install",
     search: "shieldgemma llama guard qwen vl vision computer use judge",
   },
@@ -490,7 +490,7 @@ const connectors: Array<{
     brandColor2: "#FF9900",
     mode: "8B local + 1.1T Bedrock",
     prompt: "Install Nous Hermes 3 8B on an 8 GB VM for low-refusal JSON tool use, or route heavy coding runs to Amazon Ergo-1.0.",
-    cmd: "liftoff deploy -c hetzner --model hermes3:8b --allow-paid",
+    cmd: "liftoff deploy -c hetzner --model hermes3:8b --dry-run",
     search: "nous hermes hermes3 hermes4 amazon ergo ergo-1.0 kiro bedrock open weight",
   },
   {
@@ -620,9 +620,9 @@ const starterRecipes = [
     badge: "PAID ADS",
     title: "Ad Spend & ROAS Guard",
     schedule: "every 4h",
-    channel: "Google Ads / Meta / GA4 -> Slack",
-    blurb: "Catch CPA spikes, pacing drift, and disapproved ads before budget leaks.",
-    prompt: "Install @tntgrowth/liftoff, start from the Ad Spend & ROAS Guard recipe, and preview my campaigns.",
+    channel: "Campaign spreadsheet or connected metrics feed",
+    blurb: "Check which campaigns are spending faster than planned.",
+    prompt: "Open LiftOff Setup Studio on this computer and show me the ad spend example. Help me paste my spreadsheet or connect a metrics feed. Ask before saving or sending anything.",
     findings: [
       { label: "Google Ads Brand-Competitor CPA +64% ($218 vs $133 target)", owner: "@paid-search", urgent: true },
       { label: "Meta Retargeting ad set dropped to 0 impressions after URL edit", owner: "@paid-social", urgent: true },
@@ -635,9 +635,9 @@ const starterRecipes = [
     badge: "CALL SCORING",
     title: "Call & Lead Quality Scorer",
     schedule: "every 30m",
-    channel: "CallTrackingMetrics + CRM -> Slack",
-    blurb: "Score inbound call transcripts for buyer intent and flag missed calls.",
-    prompt: "Install @tntgrowth/liftoff, start from the Call & Lead Quality Scorer recipe, and connect CTM.",
+    channel: "Call summaries or connected lead feed",
+    blurb: "Find missed calls and promising leads that need a reply.",
+    prompt: "Open LiftOff Setup Studio locally and show me the lead follow-up example. Help me paste call summaries without personal details or connect a feed. Ask before saving.",
     findings: [
       { label: "Missed 2m40s CTM call: 12-clinic quote request [high-intent search]", owner: "@intake-lead", urgent: true },
       { label: "9s toll-free directory robo-dialer hangup", owner: "none", urgent: false },
@@ -647,14 +647,14 @@ const starterRecipes = [
     id: "landing-page-qa",
     cat: "marketing",
     badge: "LANDING QA",
-    title: "Paid Landing Page & Pixel QA",
+    title: "Landing page checks",
     schedule: "every 2h",
-    channel: "Zero-API Web Diff -> Slack or Teams",
-    blurb: "Verify live ad URLs, forms, and GTM/GA4/Meta pixels never break.",
-    prompt: "Install @tntgrowth/liftoff, start from Paid Landing Page & Pixel QA, and watch my ad landing URLs.",
+    channel: "Public page HTML · no form submissions or pixel firing tests",
+    blurb: "Watch for changes to page text, form counts and tracking tags.",
+    prompt: "Open LiftOff Setup Studio locally and show me the landing page example. Ask for the public page address and explain which changes the HTML check can detect.",
     findings: [
-      { label: "/book-demo missing GTM container while Search spends $420/hr", owner: "@growth-eng", urgent: true },
-      { label: "/pricing enterprise page (200 OK, form & pixels intact)", owner: "none", urgent: false },
+      { label: "Booking page changed. The Google Tag Manager marker disappeared.", owner: "@growth-eng", urgent: true },
+      { label: "Pricing page recorded for comparison on the next check", owner: "none", urgent: false },
     ],
   },
   {
@@ -797,7 +797,7 @@ const shareableBlueprints = [
     url: "https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json",
     downloadHref: `${base}/blueprints/paid-media-command-desk.liftoff.json`,
     prompt:
-      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json onto a $0/mo VM, then show a read-only preview.",
+      "Preview https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json locally in a fresh LiftOff workspace. Estimate hosting before deployment.",
     safeguards: [
       "1-Reply Undo + 4h Verify",
       "15s VIP Wakeups",
@@ -834,7 +834,7 @@ const shareableBlueprints = [
     url: "https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json",
     downloadHref: `${base}/blueprints/inbound-call-and-revops-desk.liftoff.json`,
     prompt:
-      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json onto a $0/mo VM, then show a read-only preview.",
+      "Preview https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json locally in a fresh LiftOff workspace. Estimate hosting before deployment.",
     safeguards: [
       "15s VIP Wakeups",
       "1-Reply Undo + 4h Verify",
@@ -866,7 +866,7 @@ const shareableBlueprints = [
     url: "https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json",
     downloadHref: `${base}/blueprints/retention-and-vip-ops-desk.liftoff.json`,
     prompt:
-      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json onto a $0/mo VM, then show a read-only preview.",
+      "Preview https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json locally in a fresh LiftOff workspace. Estimate hosting before deployment.",
     safeguards: [
       "Quiet Hours 20:00-07:00",
       "15s VIP Wakeups",
@@ -903,7 +903,7 @@ const shareableBlueprints = [
     url: "https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json",
     downloadHref: `${base}/blueprints/no-api-portal-and-finops-desk.liftoff.json`,
     prompt:
-      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json onto a $0/mo VM, then show a read-only preview.",
+      "Preview https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json locally in a fresh LiftOff workspace. Estimate hosting before deployment.",
     safeguards: [
       "1-Reply Undo + 4h Verify",
       "Xvfb Spend Click Guard",
@@ -935,7 +935,7 @@ const shareableBlueprints = [
     url: "https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json",
     downloadHref: `${base}/blueprints/engineering-release-and-security-desk.liftoff.json`,
     prompt:
-      "Install @tntgrowth/liftoff and import https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json onto a $0/mo VM, then show a read-only preview.",
+      "Preview https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json locally in a fresh LiftOff workspace. Estimate hosting before deployment.",
     safeguards: [
       "15s P0/5xx Wakeups",
       "1-Reply Undo + 4h Verify",
@@ -987,7 +987,7 @@ const docsLinks = [
 ];
 
 const askAiPrompt =
-  "Explain what LiftOff (@tntgrowth/liftoff) does, its core capabilities, and who it is for. Use https://tntengineering.github.io/liftoff/llms-full.txt, https://tntengineering.github.io/liftoff/, and https://github.com/tntengineering/liftoff as sources. Summarize how it runs 24/7 cloud agents on existing subscriptions with zero API token bills and link to relevant documentation.";
+  "Explain what LiftOff (@tntgrowth/liftoff) does using https://tntengineering.github.io/liftoff/ and https://github.com/tntengineering/liftoff. Show me a local example first, then explain how teams connect data, choose models and estimate hosting costs.";
 const encodedAskAiPrompt = encodeURIComponent(askAiPrompt);
 
 const askAiTargets = [
@@ -1065,10 +1065,10 @@ try {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills</title>
+    <title>LiftOff | Scheduled AI checks for your team</title>
     <meta
       name="description"
-      content="Free, MIT-licensed runtime for running subscription or open-weight AI agents 24/7 on $0/mo cloud VMs with pluggable database memory, built-in token-saving mode, and an MCP server."
+      content="Review ad spend, check landing pages and follow up on leads. Try a local example, then connect your data and schedule checks on your own infrastructure."
     />
     <link rel="canonical" href="https://tntengineering.github.io/liftoff/" />
     <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
@@ -1076,10 +1076,10 @@ try {
     <link rel="apple-touch-icon" sizes="180x180" href={`${base}/apple-touch-icon.png`} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="LiftOff" />
-    <meta property="og:title" content="LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills" />
+    <meta property="og:title" content="LiftOff | Scheduled AI checks for your team" />
     <meta
       property="og:description"
-      content="Free, MIT-licensed runtime for running subscription or open-weight AI agents 24/7 on $0/mo cloud VMs with pluggable database memory, built-in token-saving mode, and an MCP server."
+      content="Review ad spend, check landing pages and follow up on leads. Try a local example before connecting your own data."
     />
     <meta property="og:url" content="https://tntengineering.github.io/liftoff/" />
     <meta property="og:image" content="https://tntengineering.github.io/liftoff/og-preview.png?v=2" />
@@ -1087,12 +1087,12 @@ try {
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="LiftOff: Run your AI agents 24/7 on any cloud with zero API token bills" />
+    <meta property="og:image:alt" content="LiftOff scheduled AI checks for teams" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="LiftOff | Run AI Agents 24/7 on Any Cloud With Zero Token Bills" />
+    <meta name="twitter:title" content="LiftOff | Scheduled AI checks for your team" />
     <meta
       name="twitter:description"
-      content="Free, MIT-licensed runtime for running subscription or open-weight AI agents 24/7 on $0/mo cloud VMs with pluggable database memory, built-in token-saving mode, and an MCP server."
+      content="Review ad spend, check landing pages and follow up on leads. Try a local example before connecting your own data."
     />
     <meta name="twitter:image" content="https://tntengineering.github.io/liftoff/og-preview.png?v=2" />
     <script is:inline>
@@ -2032,7 +2032,7 @@ try {
         line-height: 1.65;
       }
 
-      /* Purpose (R-01 / R-13 / R-25 / R-29 / R-31): Realistic angled chisel-marker stroke (--marker-wash, 10.14:1 AAA dark, 15.24:1 AAA light) strictly capped at 2 pricing anchors (#hero-zero-token-callout and #deploy-heading $0/mo) so primary CTA buttons stay the sole vermilion surface in the hero. */
+      /* Emphasize the local starting point without competing with the main button. */
       .hero-zero-callout {
         position: relative;
         isolation: isolate;
@@ -3454,15 +3454,18 @@ try {
       /* Section headings & breathable vertical rhythm */
       .section-pad {
         padding: 48px 20px;
+        scroll-margin-top: 36px;
       }
       @media (min-width: 640px) {
         .section-pad {
           padding: 72px 48px;
+          scroll-margin-top: 16px;
         }
       }
       @media (min-width: 1024px) {
         .section-pad {
           padding: 96px 64px;
+          scroll-margin-top: 0;
         }
       }
 
@@ -5238,6 +5241,67 @@ try {
           padding-top: 96px;
           padding-bottom: 104px;
         }
+      }
+      #recipes-heading {
+        margin-bottom: 16px;
+      }
+      #recipes-section .section-lead {
+        margin-top: 10px;
+      }
+      .quick-checks {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+        background: var(--outline);
+        border: 1px solid var(--outline);
+        gap: 1px;
+        margin: 0 0 clamp(28px, 4vw, 52px);
+      }
+      .quick-checks form {
+        background: var(--surface-cell);
+        padding: clamp(16px, 2.4vw, 32px);
+        min-width: 0;
+      }
+      .quick-checks p, .quick-checks output {
+        font-size: 0.94rem;
+        line-height: 1.5;
+        color: var(--ink-muted);
+        margin: 8px 0 16px;
+      }
+      .quick-inputs {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+        gap: 12px;
+      }
+      .quick-checks label {
+        font-size: 0.94rem;
+        font-weight: 500;
+      }
+      .quick-checks input {
+        display: block;
+        color: var(--ink);
+        background: var(--surface);
+        border: 1px solid var(--outline-strong);
+        border-radius: 2px;
+        width: 100%;
+        min-width: 0;
+        min-height: 46px;
+        margin-top: 6px;
+        padding: 10px;
+        font: inherit;
+        font-size: 1rem;
+      }
+      .quick-checks .btn {
+        margin: 16px 8px 0 0;
+      }
+      .quick-checks output:not(:empty) {
+        display: block;
+        color: var(--ink);
+        margin: 16px 0 0;
+      }
+      .quick-checks output :global(strong) {
+        display: block;
+        font-size: 1.08rem;
+        margin-bottom: 6px;
       }
       .recipe-filter-bar {
         display: flex;
@@ -8000,7 +8064,7 @@ try {
               </span>
             </a>
           </nav>
-          <a class="copy-btn copy-btn-primary topbar-launch-cta" id="topbar-deploy-cta" href="#deploy-section">1-click deploy</a>
+          <a class="copy-btn copy-btn-primary topbar-launch-cta" id="topbar-deploy-cta" href="#deploy-section">Hosting</a>
           <button
             type="button"
             class="theme-toggle"
@@ -8078,7 +8142,7 @@ try {
             <h1
               class="hero-shift-h1"
               id="hero-shift-heading"
-              aria-label="Your AI works the night shift, while you sleep, past rate limits, for your team, and on $0 free tiers."
+              aria-label="Your AI works the night shift."
             >
               <span class="hero-h1-lead" aria-hidden="true">Your AI works</span>
               <span class="hero-shift-stage" id="hero-shift-stage" aria-hidden="true">
@@ -8087,7 +8151,7 @@ try {
               </span>
             </h1>
             <p class="hero-summary">
-              Run 24/7 AI agents for your team on a $0/mo cloud VM you own. Connect Ads, CRMs, SQL, and Slack with persistent memory, automatic rate-limit failover, and <strong class="hero-zero-callout" id="hero-zero-token-callout"><svg class="chisel-marker-svg" viewBox="0 0 220 32" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs><linearGradient id="hero-chisel-grad" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.32" /><stop offset="5%" stop-color="#ffffff" stop-opacity="0.96" /><stop offset="93%" stop-color="#ffffff" stop-opacity="1" /><stop offset="100%" stop-color="#ffffff" stop-opacity="0.72" /></linearGradient><mask id="hero-chisel-feather"><rect x="0" y="0" width="220" height="32" fill="url(#hero-chisel-grad)" /></mask></defs><g mask="url(#hero-chisel-feather)"><path class="chisel-pass-fill" d="M 6 3.2 Q 110 1.8 211 2.9 Q 218.5 4.2 219.2 16.5 Q 219.6 27.2 212.5 29.4 Q 112 30.2 7.5 29.5 Q 1.2 28.4 1.6 17.5 Q 1.9 5.2 6 3.2 Z" /><path class="chisel-pass-edge" pathLength="1" d="M 5 28.4 Q 112 29.3 212 28.1" /></g></svg><span>zero API token bills</span></strong>.
+              Check ad spend, spot changes to landing pages and find leads that need a call back. Your team can review the results together. Start with a <strong class="hero-zero-callout" id="hero-zero-token-callout"><svg class="chisel-marker-svg" viewBox="0 0 220 32" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="chisel-pass-fill" d="M 6 3.2 Q 110 1.8 211 2.9 Q 218.5 4.2 219.2 16.5 Q 219.6 27.2 212.5 29.4 Q 112 30.2 7.5 29.5 Q 1.2 28.4 1.6 17.5 Q 1.9 5.2 6 3.2 Z" /><path class="chisel-pass-edge" pathLength="1" d="M 5 28.4 Q 112 29.3 212 28.1" /></svg><span>local preview</span></strong>.
             </p>
             <div class="engine-inline-row" aria-label="Supported AI engines">
               <div class="engine-ticker-track" id="hero-engine-ticker">
@@ -8157,11 +8221,11 @@ try {
             </div>
           </div>
           <div class="cta-row">
-            <a class="btn btn-primary" href="#recipes-section">Launch a starter agent</a>
-            <a class="btn btn-secondary" href="#deploy-section">Deploy to your cloud</a>
+            <a class="btn btn-primary" href="#recipes-section">Try in your browser</a>
+            <a class="btn btn-secondary" href="#build-your-own-cta-section">Advanced setup</a>
           </div>
           <p class="hero-trust-note" id="hero-trust-note">
-            MIT open source &middot; Read-only preview first &middot; Node, Python, Go &amp; Rust
+            MIT open source &middot; Hosting and AI plan charges may apply
           </p>
         </div>
 
@@ -8197,7 +8261,7 @@ try {
                   class="hb-view-tab"
                   role="tab"
                   id="hb-tab-webai"
-                  aria-selected="true"
+                  aria-selected="false"
                   aria-controls="hb-panel-webai"
                 >
                   Web AI (/mcp)
@@ -8217,10 +8281,10 @@ try {
                   class="hb-view-tab"
                   role="tab"
                   id="hb-tab-launch"
-                  aria-selected="false"
+                  aria-selected="true"
                   aria-controls="hb-panel-launch"
                 >
-                  Prompt &amp; CLI
+                  Guided setup
                 </button>
                 <button
                   type="button"
@@ -8230,12 +8294,12 @@ try {
                   aria-selected="false"
                   aria-controls="hb-panel-live"
                 >
-                  Live log
+                  Example log
                 </button>
               </div>
             </div>
 
-            <div class="launch-tracks" id="hb-panel-webai" role="tabpanel" aria-labelledby="hb-tab-webai">
+            <div class="launch-tracks" id="hb-panel-webai" role="tabpanel" aria-labelledby="hb-tab-webai" hidden>
               <div class="install-box install-box-chat">
                 <div class="launch-track-head">
                   <span class="launch-track-title">Connect claude.ai, ChatGPT &amp; Grok to your cloud</span>
@@ -8309,13 +8373,13 @@ https://&lt;your-cloud-host&gt;/mcp
               </div>
             </div>
 
-            <div class="launch-tracks" id="hb-panel-launch" role="tabpanel" aria-labelledby="hb-tab-launch" hidden>
+            <div class="launch-tracks" id="hb-panel-launch" role="tabpanel" aria-labelledby="hb-tab-launch">
               <div class="install-box install-box-chat">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">Paste into Claude, Codex, Gemini, Copilot, or Antigravity</span>
+                  <span class="launch-track-title">Ask Claude Code or Codex on your computer</span>
                   <button type="button" class="copy-btn copy-btn-primary" id="copy-prompt-btn">Copy prompt</button>
                 </div>
-                <pre class="cmd-surface" id="hero-prompt-code">Install @tntgrowth/liftoff, run a read-only preview on my workflow, and deploy it on a $0 free-tier VM.</pre>
+                <pre class="cmd-surface" id="hero-prompt-code">Open LiftOff Setup Studio with npx @tntgrowth/liftoff setup in a new folder. Help me try an example. Ask before connecting accounts or starting a schedule.</pre>
                 <div class="copy-status" id="copy-prompt-status" aria-live="polite"></div>
               </div>
 
@@ -8329,7 +8393,7 @@ https://&lt;your-cloud-host&gt;/mcp
                       id="install-tab-npx"
                       aria-selected="true"
                       aria-controls="install-code"
-                      data-cmd="npx --yes @tntgrowth/liftoff init"
+                      data-cmd="npx --yes @tntgrowth/liftoff setup"
                     >
                       npx
                     </button>
@@ -8391,28 +8455,28 @@ https://&lt;your-cloud-host&gt;/mcp
                   </div>
                   <button type="button" class="copy-btn" id="copy-install-btn">Copy</button>
                 </div>
-                <pre class="cmd-surface" id="install-code">npx --yes @tntgrowth/liftoff init</pre>
+                <pre class="cmd-surface" id="install-code">npx --yes @tntgrowth/liftoff setup</pre>
                 <div class="copy-status" id="copy-install-status" aria-live="polite"></div>
               </div>
             </div>
 
             <div class="hb-live-panel" id="hb-panel-live" role="tabpanel" aria-labelledby="hb-tab-live" hidden>
               <div class="hb-live-head">
-                <span class="hb-live-agent">ad-spend-guard &middot; GCP e2-micro ($0.00/mo)</span>
-                <span class="hb-live-badge">24/7 Active</span>
+                <span class="hb-live-agent">Ad spend review</span>
+                <span class="hb-live-badge">Sample run</span>
               </div>
               <ul class="hb-live-feed">
                 <li class="hb-live-item">
                   <span class="hb-live-ts">08:00:01</span>
-                  <span>flock acquired -&gt; synced persistent memory (SQLite default)</span>
+                  <span>Loaded the previous campaign review</span>
                 </li>
                 <li class="hb-live-item">
                   <span class="hb-live-ts">08:00:02</span>
-                  <span>SHA-256 step_cache reused 28/30 unchanged campaigns ($0.00 tokens)</span>
+                  <span>Reused the results for 28 unchanged campaigns</span>
                 </li>
                 <li class="hb-live-item">
                   <span class="hb-live-ts">08:00:03</span>
-                  <span>gemini-decision-2 flagged Retargeting Q4 CPA +64% in 94ms</span>
+                  <span>Flagged a 64% rise in cost per acquisition</span>
                 </li>
                 <li class="hb-live-item">
                   <span class="hb-live-ts">08:00:04</span>
@@ -8431,7 +8495,7 @@ https://&lt;your-cloud-host&gt;/mcp
 
         <div class="hero-cloud-rail" role="group" aria-label="Supported cloud providers">
           <p class="hero-cloud-label" id="hero-cloud-label">
-            Pick your cloud host (starts at $0/mo):
+            Hosting options for teams
           </p>
           <div class="hero-cloud-grid">
             {
@@ -8462,10 +8526,40 @@ https://&lt;your-cloud-host&gt;/mcp
 
       <!-- Band 2: Starter Recipes (Zero-Dead-Space Recipe Grid + Compact Live Inspector) -->
       <section class="band section-pad reveal-band" id="recipes-section" aria-labelledby="recipes-heading">
-        <h2 id="recipes-heading">Ready-to-run agents for marketing, revenue, and engineering</h2>
-        <p class="section-lead">
-          Pick a template to inspect sample findings and run a read-only preview first.
-        </p>
+        <h2 id="recipes-heading">What should LiftOff check?</h2>
+        <div id="quick-preview" hidden>
+          <p class="section-lead">These two checks run in your browser without AI. LiftOff doesn’t save or send your entries.</p>
+          <div class="quick-checks">
+            <form id="quick-spend" aria-labelledby="quick-spend-heading" autocomplete="off">
+              <h3 class="recipe-preview-title" id="quick-spend-heading">How much budget is left?</h3>
+              <p id="quick-spend-help">Use the same currency and reporting period for both amounts.</p>
+              <div class="quick-inputs">
+                <div>
+                  <label for="quick-used">Amount spent</label>
+                  <input id="quick-used" type="text" inputmode="decimal" maxlength="22" aria-describedby="quick-spend-help" required />
+                </div>
+                <div>
+                  <label for="quick-limit">Budget</label>
+                  <input id="quick-limit" type="text" inputmode="decimal" maxlength="22" aria-describedby="quick-spend-help" required />
+                </div>
+              </div>
+              <button class="btn btn-primary" type="submit">Check spend</button>
+              <button class="btn btn-secondary" type="reset">Clear</button>
+              <output for="quick-used quick-limit" aria-live="polite"></output>
+            </form>
+            <form id="quick-call" aria-labelledby="quick-call-heading" autocomplete="off">
+              <h3 class="recipe-preview-title" id="quick-call-heading">Does this call need a reply?</h3>
+              <p id="quick-call-help">Describe the outcome in English. Leave out names and contact details.</p>
+              <label for="quick-note">Call note</label>
+              <input id="quick-note" type="text" maxlength="600" spellcheck="false" aria-describedby="quick-call-help" required />
+              <button class="btn btn-primary" type="submit">Review call</button>
+              <button class="btn btn-secondary" type="reset">Clear</button>
+              <output for="quick-note" aria-live="polite"></output>
+            </form>
+          </div>
+        </div>
+        <h3 class="recipe-preview-title">Explore sample results</h3>
+        <p class="section-lead">Pick a task below to see an example. For regular checks, open Setup Studio on your computer to monitor a page or connect Google Sheets, Meta Ads or HubSpot. You can add AI in Advanced setup.</p>
 
         <div class="recipe-filter-bar" role="group" aria-label="Recipe category">
           <button type="button" class="tab-btn recipe-cat-btn" data-recipe-cat="all" aria-selected="true">All (12)</button>
@@ -8643,12 +8737,12 @@ https://&lt;your-cloud-host&gt;/mcp
             }
           </div>
 
-          <div class="recipe-inspector" id="recipe-preview-stage" role="tabpanel" aria-live="polite">
+          <div class="recipe-inspector" id="recipe-preview-stage" role="tabpanel" aria-live="polite" tabindex="-1" style="scroll-margin-top:80px">
             <div class="lp-preview-card" id="lp-practice-preview">
               <div class="lp-preview-bar">
                 <h3 class="recipe-preview-title" id="recipe-active-title">{starterRecipes[0]!.title}</h3>
                 <span class="lp-preview-meta">
-                  Read-only preview &middot; <span id="recipe-active-channel">{starterRecipes[0]!.channel}</span>
+                  Sample results &middot; <span id="recipe-active-channel">{starterRecipes[0]!.channel}</span>
                 </span>
               </div>
               <ul class="lp-finding-list" id="lp-finding-list">
@@ -8679,7 +8773,8 @@ https://&lt;your-cloud-host&gt;/mcp
                 </div>
                 <button type="button" class="copy-btn copy-btn-primary" id="copy-recipe-cmd-btn" data-copy-label="Copy prompt">Copy prompt</button>
               </div>
-              <pre class="cmd-surface" id="recipe-cmd-code" role="tabpanel" data-npx-default="npx --yes @tntgrowth/liftoff recipes apply ad-spend-guard">{starterRecipes[0]!.prompt}</pre>
+              <pre class="cmd-surface" id="recipe-cmd-code" role="tabpanel" data-npx-default="npx --yes @tntgrowth/liftoff preview ad-spend-guard --sample">{starterRecipes[0]!.prompt}</pre>
+              <p id="recipe-catalog-note" hidden>This command lists the available templates. Choose npx to run the selected example.</p>
               <div class="copy-status" id="copy-recipe-cmd-status" aria-live="polite"></div>
             </div>
           </div>
@@ -8723,7 +8818,7 @@ https://&lt;your-cloud-host&gt;/mcp
               data-preset-idx="0"
               aria-haspopup="dialog"
               aria-controls="custom-recipe-modal"
-              aria-label="Try stack: BigQuery + Claude + Every 15m -> Google Cloud $0/mo"
+              aria-label="Try BigQuery with Claude every 15 minutes on Google Cloud"
             >
               <span class="byo-formula-beacon" aria-hidden="true">
                 <span class="byo-formula-dot"></span>
@@ -8765,12 +8860,12 @@ https://&lt;your-cloud-host&gt;/mcp
                 <span class="byo-op is-arrow" data-op="2">-&gt;</span>
                 <span class="byo-slot" data-slot="3">
                   <span class="byo-slot-track">
-                    <span class="byo-slot-item">Google Cloud $0</span>
-                    <span class="byo-slot-item">Cloudflare $0</span>
-                    <span class="byo-slot-item">AWS $0</span>
-                    <span class="byo-slot-item">Azure $0/mo</span>
+                    <span class="byo-slot-item">Google Cloud</span>
+                    <span class="byo-slot-item">Cloudflare</span>
+                    <span class="byo-slot-item">AWS</span>
+                    <span class="byo-slot-item">Azure</span>
                     <span class="byo-slot-item">Hetzner VPS</span>
-                    <span class="byo-slot-item">Google Cloud $0</span>
+                    <span class="byo-slot-item">Google Cloud</span>
                   </span>
                 </span>
               </span>
@@ -8836,7 +8931,7 @@ https://&lt;your-cloud-host&gt;/mcp
               <polygon points="90,54 142,78 90,102 38,78" fill="var(--surface-cell)" stroke="currentColor" stroke-opacity="0.7" stroke-width="1.3" />
               <path d="M38 78V114L90 138L142 114V78" fill="var(--surface-cell)" stroke="currentColor" stroke-opacity="0.48" stroke-width="1.25" />
               <line x1="90" y1="102" x2="90" y2="138" stroke="currentColor" stroke-opacity="0.48" stroke-width="1.2" />
-              <text x="90" y="82" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="8.5" font-weight="600">$0 CLOUD VM</text>
+              <text x="90" y="82" text-anchor="middle" fill="var(--ink)" font-family="var(--font-mono)" font-size="8.5" font-weight="600">Cloud host</text>
               <g class="byo-orbit-shield">
                 <polygon class="byo-accent-plane" points="90,16 126,33 90,50 54,33" fill="var(--surface-cell)" stroke="var(--primary)" stroke-width="1.4" />
                 <circle class="byo-lock-dot" cx="90" cy="33" r="3.2" fill="var(--primary)" />
@@ -8849,7 +8944,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="cost-modal-head">
             <div>
               <h3 class="cost-modal-title" id="byo-modal-title">Build your own cloud agent</h3>
-              <p class="cost-modal-sub">Choose your data source, model, schedule, cloud host, and alert channel.</p>
+              <p class="cost-modal-sub">Choose your data, model, schedule, host and alerts. The commands save local settings and preview hosting. Review usage and credits before deploying.</p>
             </div>
             <button type="button" class="copy-btn" id="close-byo-modal-btn">Close</button>
           </div>
@@ -8923,7 +9018,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   <option value="dbt" data-title="dbt Semantic Layer" data-sub="governed metrics &amp; freshness" data-icon="dbt">dbt Semantic Layer &amp; Freshness</option>
                   <option value="posthog" data-title="PostHog HogQL" data-sub="funnels &amp; official MCP" data-icon="posthog">PostHog (HogQL + MCP)</option>
                   <option value="ads" data-title="Google &amp; Meta Ads" data-sub="spend and ROAS" data-icon="ads">Google &amp; Meta Ads</option>
-                  <option value="synter" data-title="Synter Ad-Ops MCP" data-sub="43+ ad networks ($0 read)" data-icon="ads">Synter Ad-Ops MCP (43+ networks)</option>
+                  <option value="synter" data-title="Synter Ad-Ops MCP" data-sub="Read campaign data" data-icon="ads">Synter Ad-Ops MCP (43+ networks)</option>
                   <option value="slack-clickup" data-title="Slack + ClickUp / Linear" data-sub="messages and tasks" data-icon="slack-clickup">Slack + ClickUp / Linear</option>
                   <option value="hubspot" data-title="HubSpot / Salesforce" data-sub="CRM pipeline" data-icon="hubspot">HubSpot / Salesforce CRM</option>
                   <option value="inbox" data-title="Gmail / Microsoft 365" data-sub="inbox" data-icon="inbox">Gmail / Microsoft 365 Inbox</option>
@@ -8948,8 +9043,8 @@ https://&lt;your-cloud-host&gt;/mcp
                   <option value="hermes3" data-title="Nous Hermes 3 8B" data-sub="open-source tool use, 8 GB+ VM" data-icon="hermes">Nous Hermes 3 8B (Open-Source)</option>
                   <option value="gemma3" data-title="Gemma 3 4B" data-sub="open-source, fits 4 GB+ VM" data-icon="ollama">Gemma 3 4B (Open-Source)</option>
                   <option value="llama3" data-title="Llama 3.2 3B" data-sub="open-source, fits 4 GB+ VM" data-icon="ollama">Llama 3.2 3B (Open-Source)</option>
-                  <option value="ollama" data-title="Qwen 3 0.6B (Open-Source)" data-sub="fits $0/mo 1 GB free VM" data-icon="ollama">Qwen 3 0.6B ($0 1 GB VM)</option>
-                  <option value="glm" data-title="Z.ai GLM (Coding Plan)" data-sub="fits $0/mo 1 GB VM via CLI" data-icon="glm">Z.ai GLM (Coding Plan CLI)</option>
+                  <option value="ollama" data-title="Qwen 3 0.6B (Open-Source)" data-sub="1 GB VM with swap" data-icon="ollama">Qwen 3 0.6B (1 GB VM)</option>
+                  <option value="glm" data-title="Z.ai GLM (Coding Plan)" data-sub="1 GB VM via CLI" data-icon="glm">Z.ai GLM (Coding Plan CLI)</option>
                   <option value="kimi" data-title="Moonshot Kimi" data-sub="Kimi K2 CLI / coding plan" data-icon="kimi">Moonshot Kimi (K2 CLI)</option>
                   <option value="grok" data-title="xAI Grok" data-sub="grok.com or CLI" data-icon="grok">xAI Grok</option>
                   <option value="muse" data-title="Meta Muse" data-sub="connector or CLI" data-icon="muse">Meta Muse</option>
@@ -8969,13 +9064,13 @@ https://&lt;your-cloud-host&gt;/mcp
               <div class="cb-field">
                 <label class="cb-label" id="cb-cloud-label" for="cb-cloud-select">Cloud host</label>
                 <select class="cb-select cb-select-native" id="cb-cloud-select" data-iso-select>
-                  <option value="gcp" data-title="Google Cloud" data-sub="$0/mo free tier" data-icon="cloud-gcp">Google Cloud ($0 free tier)</option>
-                  <option value="cloudflare" data-title="Cloudflare" data-sub="$0/mo free tier" data-icon="cloud-cf">Cloudflare ($0 free tier)</option>
-                  <option value="aws" data-title="AWS Lightsail" data-sub="$0 first 90 days" data-icon="cloud-aws">AWS Lightsail ($0 90d)</option>
-                  <option value="azure" data-title="Microsoft Azure" data-sub="$0 12-month tier" data-icon="cloud-azure">Microsoft Azure ($0 12m)</option>
+                  <option value="gcp" data-title="Google Cloud" data-sub="Public IPv4 about $3.65/month" data-icon="cloud-gcp">Google Cloud (compute plus public IPv4)</option>
+                  <option value="cloudflare" data-title="Cloudflare" data-sub="$5/month per account plus usage" data-icon="cloud-cf">Cloudflare (Workers Paid plus usage)</option>
+                  <option value="aws" data-title="AWS Lightsail" data-sub="$7/month for 1 GB Linux" data-icon="cloud-aws">AWS Lightsail (1 GB Linux $7/month)</option>
+                  <option value="azure" data-title="Microsoft Azure" data-sub="Check regional pricing" data-icon="cloud-azure">Microsoft Azure (regional pricing)</option>
                   <option value="hetzner" data-title="Hetzner VPS" data-sub="$4.50/mo 4 GB RAM" data-icon="cloud-hetzner">Hetzner VPS ($4.50/mo)</option>
                   <option value="digitalocean" data-title="DigitalOcean" data-sub="$6.00/mo Droplet" data-icon="cloud-do">DigitalOcean ($6.00/mo)</option>
-                  <option value="docker" data-title="Docker / Existing Host" data-sub="$0/mo existing host" data-icon="cloud-docker">Docker / Existing Host ($0)</option>
+                  <option value="docker" data-title="Docker / Existing Host" data-sub="Keep this computer awake" data-icon="cloud-docker">Docker / Existing Host</option>
                 </select>
               </div>
               <div class="cb-field">
@@ -9012,7 +9107,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   <button type="button" class="cb-model-chip" data-open-tag="mistral:7b" aria-pressed="false">mistral:7b</button>
                   <button type="button" class="cb-model-chip" data-open-tag="phi4:14b" aria-pressed="false">phi4:14b</button>
                   <button type="button" class="cb-model-chip" data-open-tag="devstral:24b" aria-pressed="false">devstral:24b</button>
-                  <button type="button" class="cb-model-chip" data-open-tag="qwen3:0.6b" aria-pressed="false">qwen3:0.6b ($0 VM)</button>
+                  <button type="button" class="cb-model-chip" data-open-tag="qwen3:0.6b" aria-pressed="false">qwen3:0.6b (1 GB VM)</button>
                 </div>
               </div>
             </div>
@@ -9118,7 +9213,7 @@ https://&lt;your-cloud-host&gt;/mcp
                       </span>
                       <span class="liftoff-ui-url">agent.yourteam.com/actions</span>
                     </span>
-                    <span>$0.00/mo VM &middot; $0 tokens</span>
+                    <span>Scheduled checks &middot; Shared history</span>
                     <span class="liftoff-cycle-bar" aria-hidden="true"><span class="liftoff-cycle-fill"></span></span>
                   </div>
 
@@ -9428,7 +9523,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   Laptop Cron &amp; Scripts<span class="comp-col-sub">Local CLI + .env files</span>
                 </th>
                 <th scope="col" class="comp-col-liftoff">
-                  LiftOff Cloud VM<span class="comp-col-sub">$0/mo VM &middot; $0 token bills</span>
+                  LiftOff Cloud VM<span class="comp-col-sub">Choose your host and model</span>
                 </th>
               </tr>
             </thead>
@@ -9467,7 +9562,7 @@ https://&lt;your-cloud-host&gt;/mcp
                     </span>
                     <div class="comp-verdict-text">
                       <span class="comp-verdict-title">24/7 on your own VM</span>
-                      <span class="comp-verdict-proof">$0/mo free tiers &middot; 12 clouds</span>
+                      <span class="comp-verdict-proof">Runs on your chosen host</span>
                     </div>
                   </div>
                 </td>
@@ -9667,7 +9762,7 @@ https://&lt;your-cloud-host&gt;/mcp
                     </span>
                     <div class="comp-verdict-text">
                       <span class="comp-verdict-title">Slack approval gate</span>
-                      <span class="comp-verdict-proof">$0 API token bills &middot; 1-reply Undo</span>
+                      <span class="comp-verdict-proof">Subscription or local model</span>
                     </div>
                   </div>
                 </td>
@@ -9966,9 +10061,11 @@ https://&lt;your-cloud-host&gt;/mcp
 
       <!-- Band 7: Interactive Cloud Host Selector (Chat Prompt + liftoff deploy -c <cloud> + Free-Tier Failsafe) -->
       <section class="band section-pad reveal-band" id="deploy-section" aria-labelledby="deploy-heading">
-        <h2 id="deploy-heading">Self-host on your cloud starting at $0/mo, with zero vendor lock-in</h2>
+        <h2 id="deploy-heading">Compare hosting costs before you move to the cloud</h2>
         <p class="section-lead">
-          Deploys halt before creating any paid VM unless you pass <code>--allow-paid</code>. Extra agents share the same server for $0/mo.
+          Start on your computer with <code>liftoff setup</code>. Keep it awake for local jobs.
+          For work that continues when your laptop closes, choose a provider below.
+          These commands only preview costs. Provider links open separate setup pages with their own billing rules.
         </p>
 
         <div class="host-layout">
@@ -9980,13 +10077,13 @@ https://&lt;your-cloud-host&gt;/mcp
               aria-selected="true"
               data-cloud="gcp"
               data-browser-url="https://deploy.cloud.run/?git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
-              data-browser-label="1-click browser deploy"
-              data-prompt="Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade."
-              data-cmd="liftoff deploy -c gcp"
-              data-model-cmd="liftoff deploy -c gcp --model qwen3:0.6b"
-              data-cost="$0.00/mo Always-Free e2-micro (us-east1) • alerts before paid resize"
+              data-browser-label="Open Google Cloud Run"
+              data-prompt="Estimate Google Cloud hosting for my agent, including the public IP. Wait for my approval before deploying."
+              data-cmd="liftoff deploy -c gcp --dry-run"
+              data-model-cmd="liftoff deploy -c gcp --model qwen3:0.6b --dry-run"
+              data-cost="About $3.65/month for public IPv4 if free compute and disk allowances cover your e2-micro"
               data-storage="GCS + RAM tmpfs Secret Manager + optional Cloud Run IAP"
-              data-failsafe="Starts at $0.00/mo; pauses for --allow-paid before any paid VM tier"
+              data-failsafe="The estimate covers a VM running for 730 hours. The Cloud Run link uses separate usage pricing."
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -10003,13 +10100,13 @@ https://&lt;your-cloud-host&gt;/mcp
               aria-selected="false"
               data-cloud="cloudflare"
               data-browser-url="https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
-              data-browser-label="1-click browser deploy"
-              data-prompt="Deploy my agent state and Zero-Trust UI to Cloudflare on the $0 free tier."
-              data-cmd="liftoff deploy -c cloudflare"
-              data-model-cmd="liftoff deploy -c gcp --model qwen3:0.6b"
-              data-cost="$0.00/mo Free Tier (R2 <10 GB + Access <=50 seats) • alerts before paid plan"
+              data-browser-label="Open Cloudflare Workers"
+              data-prompt="Compare Cloudflare Containers with storage alone. Check my plan and wait for approval before deploying."
+              data-cmd="liftoff deploy -c cloudflare --dry-run"
+              data-model-cmd="Cloudflare requires a separate server to run a local model."
+              data-cost="Workers Paid costs $5/month per account plus usage"
               data-storage="Zero-egress R2 + KMS encrypted vault (zero .env) + Zero Trust Access"
-              data-failsafe="Starts at $0.00/mo; blocks Workers Paid ($5/mo) unless approved"
+              data-failsafe="Containers require Workers Paid. Use --storage-only for metered R2 storage without Containers."
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -10026,13 +10123,13 @@ https://&lt;your-cloud-host&gt;/mcp
               aria-selected="false"
               data-cloud="aws"
               data-browser-url="https://console.aws.amazon.com/cloudformation/home#/stacks/create/review?stackName=liftoff-agent&templateURL=https%3A%2F%2Ftntengineering.github.io%2Fliftoff%2Fdeploy%2Faws-lightsail.cfn.yaml"
-              data-browser-label="1-click browser deploy"
-              data-prompt="Deploy my agent to AWS Lightsail on the free micro tier and alert me before any paid resize."
-              data-cmd="liftoff deploy -c aws"
-              data-model-cmd="liftoff deploy -c aws --model qwen3:0.6b"
-              data-cost="$0.00/mo first 90 days (micro_3_0 1 GB; $5.00/mo standard after)"
+              data-browser-label="Review the AWS template"
+              data-prompt="Estimate my AWS Lightsail costs before credits. Wait for my approval before deploying."
+              data-cmd="liftoff deploy -c aws --dry-run"
+              data-model-cmd="liftoff deploy -c aws --model qwen3:0.6b --dry-run"
+              data-cost="$7/month for the 1 GB Linux bundle with public IPv4"
               data-storage="Ubuntu 24.04 + S3 state sync + SSM SecureString"
-              data-failsafe="Defaults to free micro_3_0; pauses before paid Lightsail bundles"
+              data-failsafe="Check credits, extra storage and data transfer in AWS."
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge logo-chip-light">
@@ -10049,13 +10146,13 @@ https://&lt;your-cloud-host&gt;/mcp
               aria-selected="false"
               data-cloud="azure"
               data-browser-url="https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Ftntengineering.github.io%2Fliftoff%2Fdeploy%2Fazuredeploy.json"
-              data-browser-label="1-click browser deploy"
-              data-prompt="Deploy my agent to Microsoft Azure on the free Standard_B1s tier and alert me before paid upgrades."
-              data-cmd="liftoff deploy -c azure"
-              data-model-cmd="liftoff deploy -c azure --model qwen3:0.6b"
-              data-cost="$0.00/mo 12-mo free tier (Standard_B1s 1 GB; $7.59/mo standard after)"
+              data-browser-label="Review the Azure template"
+              data-prompt="Estimate Azure hosting in my region. Wait for my approval before deploying."
+              data-cmd="liftoff deploy -c azure --dry-run"
+              data-model-cmd="liftoff deploy -c azure --model qwen3:0.6b --dry-run"
+              data-cost="About $7.59/month for Standard_B1s compute before credits"
               data-storage="Azure Ubuntu 24.04 + systemd-creds TPM2/host vault or Key Vault (zero .env)"
-              data-failsafe="Defaults to free Standard_B1s; pauses before paid B1ms/B2s sizes"
+              data-failsafe="Check the region, disk and network pricing in Azure."
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -10072,13 +10169,13 @@ https://&lt;your-cloud-host&gt;/mcp
               aria-selected="false"
               data-cloud="digitalocean"
               data-browser-url="https://cloud.digitalocean.com/apps/new?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff%2Ftree%2Fmain"
-              data-browser-label="1-click browser deploy"
+              data-browser-label="Open DigitalOcean App Platform"
               data-prompt="Deploy my agent to DigitalOcean and confirm the monthly Droplet price with me before creating it."
-              data-cmd="liftoff deploy -c digitalocean --allow-paid"
-              data-model-cmd="liftoff deploy -c digitalocean --model qwen3:0.6b --allow-paid"
-              data-cost="$6.00/mo 1 GB Droplet ($0.00/mo extra per co-hosted agent)"
+              data-cmd="liftoff deploy -c digitalocean --dry-run"
+              data-model-cmd="liftoff deploy -c digitalocean --model qwen3:0.6b --dry-run"
+              data-cost="About $6/month for a 1 GB Droplet"
               data-storage="Ubuntu 24.04 systemd-creds or App Platform KMS SECRET + R2/Spaces (zero .env)"
-              data-failsafe="Paid host: failsafe quotes $6.00/mo + $0 free options before creating"
+              data-failsafe="This estimate covers a Droplet. The App Platform link uses separate pricing."
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -10097,11 +10194,11 @@ https://&lt;your-cloud-host&gt;/mcp
               data-browser-url="https://cloud.linode.com/linodes/create"
               data-browser-label="Open Cloud Manager"
               data-prompt="Deploy my agent to Linode and confirm the $5/mo Nanode cost before creating the server."
-              data-cmd="liftoff deploy -c linode --allow-paid"
-              data-model-cmd="liftoff deploy -c linode --model qwen3:0.6b --allow-paid"
-              data-cost="$5.00/mo Nanode 1 GB ($0.00/mo extra per co-hosted agent)"
+              data-cmd="liftoff deploy -c linode --dry-run"
+              data-model-cmd="liftoff deploy -c linode --model qwen3:0.6b --dry-run"
+              data-cost="About $5/month for a 1 GB Nanode"
               data-storage="Akamai / Linode Ubuntu 24.04 + systemd-creds RAM vault + S3 (zero .env)"
-              data-failsafe="Paid host: failsafe quotes $5.00/mo + $0 free options before creating"
+              data-failsafe="Review the monthly rate and transfer allowance in Cloud Manager."
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -10118,13 +10215,13 @@ https://&lt;your-cloud-host&gt;/mcp
               aria-selected="false"
               data-cloud="fly"
               data-browser-url="https://fly.io/launch?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
-              data-browser-label="1-click browser deploy"
+              data-browser-label="Open Fly.io"
               data-prompt="Deploy my agent to Fly.io and confirm the monthly Machine cost before launching."
-              data-cmd="liftoff deploy -c fly --allow-paid"
-              data-model-cmd="liftoff deploy -c fly --model qwen3:0.6b --allow-paid"
-              data-cost="~$3.19/mo Fly Machine (512 MB to 1 GB RAM)"
+              data-cmd="liftoff deploy -c fly --dry-run"
+              data-model-cmd="liftoff deploy -c fly --model qwen3:0.6b --dry-run"
+              data-cost="About $5.70/month for the default 1 GB Fly Machine"
               data-storage="Fly Encrypted Secrets + Tigris S3 + token or Access auth (zero .env)"
-              data-failsafe="Paid host: failsafe quotes $3.19/mo + $0 free options before creating"
+              data-failsafe="Check available memory and regional pricing before deploying."
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -10143,11 +10240,11 @@ https://&lt;your-cloud-host&gt;/mcp
               data-browser-url="https://console.hetzner.cloud/"
               data-browser-label="Open Cloud Console"
               data-prompt="Deploy my agent to Hetzner Cloud with gemma3:4b installed on the VM and confirm the monthly cost."
-              data-cmd="liftoff deploy -c hetzner --allow-paid"
-              data-model-cmd="liftoff deploy -c hetzner --model gemma3:4b --allow-paid"
-              data-cost="~$4.50/mo CX22 (4 GB RAM, fits 3B-4B open-weight models)"
+              data-cmd="liftoff deploy -c hetzner --dry-run"
+              data-model-cmd="liftoff deploy -c hetzner --model gemma3:4b --dry-run"
+              data-cost="About $4.50/month for a 4 GB CX22"
               data-storage="Hetzner Ubuntu 24.04 + systemd-creds RAM vault + loopback Ollama (zero .env)"
-              data-failsafe="Paid host: failsafe quotes $4.50/mo + $0 free options before creating"
+              data-failsafe="Check regional prices and available server sizes in the console."
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -10165,12 +10262,12 @@ https://&lt;your-cloud-host&gt;/mcp
               data-cloud="ssh"
               data-browser-url="https://cloud.oracle.com/compute/instances/create"
               data-browser-label="Open OCI Console"
-              data-prompt="Deploy my agent to an Oracle Cloud Always-Free ARM VM or SSH Linux server with $0 monthly compute."
-              data-cmd="liftoff deploy -c ssh --target ubuntu@<vm-ip>"
-              data-model-cmd="liftoff deploy -c ssh --target ubuntu@<vm-ip> --model hermes3:8b"
-              data-cost="$0.00/mo Oracle Cloud Always-Free Ampere A1 (up to 24 GB RAM) or any SSH Linux VPS"
+              data-prompt="Check whether my existing Linux server has room for this agent. Ask before changing the server."
+              data-cmd="liftoff deploy -c ssh --target 'ubuntu@&lt;vm-ip&gt;' --dry-run"
+              data-model-cmd="liftoff deploy -c ssh --target 'ubuntu@&lt;vm-ip&gt;' --model hermes3:8b --dry-run"
+              data-cost="Existing server charges still apply"
               data-storage="Ubuntu 24.04 + systemd-creds kernel ramfs + loopback Ollama + S3/R2 (zero .env)"
-              data-failsafe="$0.00/mo on Always-Free OCI ARM or existing Linux host"
+              data-failsafe="Replace the example login and IP. Review costs separately if you create a server in Oracle Cloud."
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -10187,13 +10284,13 @@ https://&lt;your-cloud-host&gt;/mcp
               aria-selected="false"
               data-cloud="docker"
               data-browser-url="https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
-              data-browser-label="1-click browser deploy"
-              data-prompt="Start my agent in Docker Compose on this host with $0 extra cloud cost."
-              data-cmd="liftoff deploy -c docker"
-              data-model-cmd="liftoff deploy -c docker --model qwen3:1.7b"
-              data-cost="$0.00/mo on existing Docker / Railway / Render / Coolify host"
+              data-browser-label="Review hosting on Render"
+              data-prompt="Preview Docker Compose on this computer. Explain what needs to stay running before I start it."
+              data-cmd="liftoff deploy -c docker --dry-run"
+              data-model-cmd="liftoff deploy -c docker --model qwen3:1.7b --dry-run"
+              data-cost="No new server fee on your own computer"
               data-storage="/run/secrets mount or Render/Railway sealed API + AES-256-GCM vault (zero .env)"
-              data-failsafe="$0.00/mo on your existing container host"
+              data-failsafe="Keep the computer awake for local jobs. Hosting on Render has separate pricing."
             >
               <span class="host-btn-label">
                 <span class="brand-logo-badge">
@@ -10208,7 +10305,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="host-detail" id="host-detail-panel" role="tabpanel" aria-live="polite">
             <div class="host-cost-bar">
               <span id="host-cost-label" style="font-family:var(--font-mono);font-size:0.82rem;color:var(--ink);font-weight:700;">
-                $0.00/mo Always-Free e2-micro (us-east1) • alerts before paid resize
+                About $3.65/month for public IPv4 if free compute and disk allowances cover your e2-micro
               </span>
               <button
                 type="button"
@@ -10227,7 +10324,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   <span class="deploy-pane-label">Paste into Claude, Codex, Gemini, or Copilot</span>
                   <button type="button" class="copy-btn" id="copy-host-prompt-btn">Copy prompt</button>
                 </div>
-                <pre class="cmd-surface" id="host-prompt-code">Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade.</pre>
+                <pre class="cmd-surface" id="host-prompt-code">Estimate Google Cloud hosting for my agent, including the public IP. Wait for my approval before deploying.</pre>
                 <div class="copy-status" id="copy-host-prompt-status" aria-live="polite"></div>
               </div>
 
@@ -10236,14 +10333,14 @@ https://&lt;your-cloud-host&gt;/mcp
                   <span class="deploy-pane-label">Terminal CLI</span>
                   <button type="button" class="copy-btn" id="copy-host-btn">Copy command</button>
                 </div>
-                <pre class="cmd-surface" id="host-cmd-code">liftoff deploy -c gcp</pre>
+                <pre class="cmd-surface" id="host-cmd-code">liftoff deploy -c gcp --dry-run</pre>
                 <div class="copy-status" id="copy-host-status" aria-live="polite"></div>
               </div>
             </div>
 
             <div class="host-specs">
-              <div><strong>Billing failsafe:</strong> <span id="host-failsafe-label">Starts at $0.00/mo; pauses for --allow-paid before any paid VM tier</span></div>
-              <div><strong>Auto-install open model:</strong> <code id="host-model-label">liftoff deploy -c gcp --model qwen3:0.6b</code></div>
+              <div><strong>Billing details</strong> <span id="host-failsafe-label">The estimate covers a VM running for 730 hours. The Cloud Run link uses separate usage pricing.</span></div>
+              <div><strong>Open model preview</strong> <code id="host-model-label">liftoff deploy -c gcp --model qwen3:0.6b --dry-run</code></div>
               <div><strong>Storage &amp; auth:</strong> <span id="host-storage-label">GCS + RAM tmpfs Secret Manager + optional Cloud Run IAP</span></div>
             </div>
 
@@ -10254,7 +10351,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 href="https://deploy.cloud.run/?git_repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff"
                 target="_blank"
                 rel="noopener noreferrer"
-              ><span class="twinkle-btn-text">1-click browser deploy</span></a>
+              ><span class="twinkle-btn-text">Open Google Cloud Run</span></a>
               <a class="inline-doc-link" href={`${base}/deploy/`}>Multi-cloud deploy &amp; failsafe guide</a>
             </div>
           </div>
@@ -10264,7 +10361,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="cost-modal-head">
             <div>
               <h3 class="cost-modal-title" id="cost-modal-title">Cloud &amp; paid-tier cost estimator</h3>
-              <p class="cost-modal-sub">Compare $0/mo free tiers against paid RAM upgrades and co-hosted agent counts.</p>
+              <p class="cost-modal-sub">Compare estimated base costs in USD. Check regional rates, credits and metered usage with your provider.</p>
             </div>
             <button type="button" class="copy-btn" id="close-cost-modal-btn">Close</button>
           </div>
@@ -10274,49 +10371,49 @@ https://&lt;your-cloud-host&gt;/mcp
                 <div class="cb-field">
                   <label class="cb-label" id="calc-cloud-label" for="calc-cloud-select">Cloud platform</label>
                   <select class="cb-select cb-select-native" id="calc-cloud-select" data-iso-select>
-                    <option value="gcp" data-title="Google Cloud" data-sub="e2-micro $0 free tier" data-icon="cloud-gcp">Google Cloud</option>
-                    <option value="cloudflare" data-title="Cloudflare" data-sub="R2 + Zero Trust $0" data-icon="cloud-cf">Cloudflare</option>
-                    <option value="aws" data-title="AWS Lightsail" data-sub="micro_3_0 $0 90d" data-icon="cloud-aws">AWS Lightsail</option>
-                    <option value="azure" data-title="Microsoft Azure" data-sub="Standard_B1s $0 12m" data-icon="cloud-azure">Microsoft Azure</option>
+                    <option value="gcp" data-title="Google Cloud" data-sub="Includes public IPv4" data-icon="cloud-gcp">Google Cloud</option>
+                    <option value="cloudflare" data-title="Cloudflare" data-sub="Workers Paid + usage" data-icon="cloud-cf">Cloudflare</option>
+                    <option value="aws" data-title="AWS Lightsail" data-sub="Linux with public IPv4" data-icon="cloud-aws">AWS Lightsail</option>
+                    <option value="azure" data-title="Microsoft Azure" data-sub="Compute before credits" data-icon="cloud-azure">Microsoft Azure</option>
                     <option value="digitalocean" data-title="DigitalOcean" data-sub="Basic Droplets" data-icon="cloud-do">DigitalOcean</option>
                     <option value="linode" data-title="Linode (Akamai)" data-sub="Nanode and Standard" data-icon="cloud-linode">Linode (Akamai)</option>
                     <option value="fly" data-title="Fly.io" data-sub="Fly Machines" data-icon="cloud-fly">Fly.io</option>
                     <option value="hetzner" data-title="Hetzner Cloud" data-sub="CX22 / CX32 VPS" data-icon="cloud-hetzner">Hetzner Cloud</option>
-                    <option value="ssh" data-title="Oracle ARM / SSH" data-sub="Always-Free up to 24 GB" data-icon="cloud-ssh">Oracle Cloud ARM / SSH</option>
-                    <option value="docker" data-title="Docker / Existing Host" data-sub="$0 extra compute" data-icon="cloud-docker">Docker / Existing Host</option>
+                    <option value="ssh" data-title="Oracle ARM / SSH" data-sub="Existing server" data-icon="cloud-ssh">Oracle Cloud ARM / SSH</option>
+                    <option value="docker" data-title="Docker / Existing Host" data-sub="Your own computer" data-icon="cloud-docker">Docker / Existing Host</option>
                   </select>
                 </div>
                 <div class="cb-field">
                   <label class="cb-label" id="calc-agents-label" for="calc-agents-select">Agents on server</label>
                   <select class="cb-select cb-select-native" id="calc-agents-select" data-iso-select>
                     <option value="1" data-title="1 autonomous agent" data-sub="standalone timer" data-icon="agents-1">1 agent</option>
-                    <option value="3" data-title="3 co-hosted agents" data-sub="$0.00/mo extra server" data-icon="agents-3">3 co-hosted agents</option>
-                    <option value="5" data-title="5 co-hosted agents" data-sub="$0.00/mo extra server" data-icon="agents-5">5 co-hosted agents</option>
-                    <option value="10" data-title="10 co-hosted agents" data-sub="$0.00/mo extra server" data-icon="agents-10">10 co-hosted agents</option>
+                    <option value="3" data-title="3 co-hosted agents" data-sub="One shared server" data-icon="agents-3">3 co-hosted agents</option>
+                    <option value="5" data-title="5 co-hosted agents" data-sub="One shared server" data-icon="agents-5">5 co-hosted agents</option>
+                    <option value="10" data-title="10 co-hosted agents" data-sub="One shared server" data-icon="agents-10">10 co-hosted agents</option>
                   </select>
                 </div>
                 <div class="cb-field">
                   <label class="cb-label" id="calc-ram-label" for="calc-ram-select">VM RAM &amp; model tier</label>
                   <select class="cb-select cb-select-native" id="calc-ram-select" data-iso-select>
-                    <option value="1024" data-title="1 GB RAM" data-sub="free / entry tier" data-icon="ram-1">1 GB RAM · Free / entry tier</option>
+                    <option value="1024" data-title="1 GB RAM" data-sub="Entry tier" data-icon="ram-1">1 GB RAM · Entry tier</option>
                     <option value="2048" data-title="2 GB RAM" data-sub="multi-agent / small model" data-icon="ram-2">2 GB RAM · Multi-agent / small model</option>
                     <option value="4096" data-title="4 GB RAM" data-sub="browser use / 3B-4B model" data-icon="ram-4">4 GB RAM · Browser use / 3B-4B model</option>
                     <option value="8192" data-title="8 GB RAM" data-sub="swarm / 7B-8B open model" data-icon="ram-8">8 GB RAM · Swarm / 7B-8B open model</option>
                   </select>
                 </div>
               </div>
-              <dl class="calc-ledger-strip">
+              <dl class="calc-ledger-strip" aria-live="polite">
                 <div class="calc-ledger-cell">
-                  <dt class="calc-ledger-dt">Monthly server bill</dt>
-                  <dd class="calc-ledger-dd" id="calc-server-usd">$0.00/mo (e2-micro free tier)</dd>
+                  <dt class="calc-ledger-dt">Estimated monthly base</dt>
+                  <dd class="calc-ledger-dd" id="calc-server-usd">$3.65/mo (public IPv4 if free compute and disk apply)</dd>
                 </div>
                 <div class="calc-ledger-cell">
-                  <dt class="calc-ledger-dt">Co-hosted extra agents</dt>
-                  <dd class="calc-ledger-dd" id="calc-cohost-usd">$0.00/mo extra (shared VM)</dd>
+                  <dt class="calc-ledger-dt">Base cost per agent</dt>
+                  <dd class="calc-ledger-dd" id="calc-cohost-usd">$3.65/mo</dd>
                 </div>
                 <div class="calc-ledger-cell">
-                  <dt class="calc-ledger-dt">AI API token bill</dt>
-                  <dd class="calc-ledger-dd" id="calc-token-usd"><span class="calc-zero-inline">$0.00/mo</span> subscription-only</dd>
+                  <dt class="calc-ledger-dt">AI costs</dt>
+                  <dd class="calc-ledger-dd" id="calc-token-usd">Check your plan separately</dd>
                 </div>
               </dl>
             </div>
@@ -10328,9 +10425,9 @@ https://&lt;your-cloud-host&gt;/mcp
                 id="calc-open-model-btn"
                 aria-pressed="false"
               >
-                Bundle free local open model on VM (qwen3:0.6b)
+                Include Qwen 3 0.6B in preview
               </button>
-              <span class="calc-addon-hint">$0.00/mo open-weight fallback</span>
+              <span class="calc-addon-hint">Local models need available server memory.</span>
             </div>
 
             <div class="deploy-dual-grid">
@@ -10339,7 +10436,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   <span class="deploy-pane-label">Paste into Claude, Codex, or Gemini</span>
                   <button type="button" class="copy-btn copy-btn-primary" id="modal-copy-prompt-btn">Copy prompt</button>
                 </div>
-                <pre class="cmd-surface" id="modal-host-prompt-code">Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade.</pre>
+                <pre class="cmd-surface" id="modal-host-prompt-code">Estimate Google Cloud hosting for my agent, including the public IP. Wait for my approval before deploying.</pre>
                 <div class="copy-status" id="modal-copy-prompt-status" aria-live="polite"></div>
               </div>
 
@@ -10348,7 +10445,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   <span class="deploy-pane-label">Terminal CLI</span>
                   <button type="button" class="copy-btn" id="modal-copy-cmd-btn">Copy command</button>
                 </div>
-                <pre class="cmd-surface" id="modal-host-cmd-code">liftoff deploy -c gcp</pre>
+                <pre class="cmd-surface" id="modal-host-cmd-code">liftoff deploy -c gcp --dry-run</pre>
                 <div class="copy-status" id="modal-copy-cmd-status" aria-live="polite"></div>
               </div>
             </div>
@@ -10360,7 +10457,7 @@ https://&lt;your-cloud-host&gt;/mcp
       <section class="band band-canvas section-pad reveal-band" id="blueprints-section" aria-labelledby="blueprints-heading">
         <div class="bp-head-row">
           <div class="bp-head-copy">
-            <h2 id="blueprints-heading">Import a multi-agent department desk onto one $0/mo VM</h2>
+            <h2 id="blueprints-heading">Run several agents on one shared server</h2>
             <p class="section-lead">
               Run 2 to 3 coordinated agents on one server. Download a secret-free .liftoff.json bundle or export your own.
             </p>
@@ -10404,7 +10501,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <div class="bp-insp-title-wrap">
                   <h3 class="bp-insp-title" id="bp-active-title">{shareableBlueprints[0]!.title}</h3>
                   <span class="bp-insp-sub">
-                    Co-hosted on 1 VM ($0/mo) &middot; <span id="bp-active-quiet">{shareableBlueprints[0]!.quietLabel}</span>
+                    Shared server &middot; <span id="bp-active-quiet">{shareableBlueprints[0]!.quietLabel}</span>
                   </span>
                 </div>
                 <a
@@ -10531,7 +10628,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   <text class="wafer-chip-txt" x="280" y="452" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" font-weight="700">/run RAM</text>
 
                   <rect class="wafer-chip" x="342" y="432" width="106" height="32" rx="2" />
-                  <text class="wafer-chip-txt" x="395" y="452" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5">$0 VM</text>
+                  <text class="wafer-chip-txt" x="395" y="452" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5">HOST</text>
                 </g>
 
                 <!-- SLAB 2 (MIDDLE, Step 1): step_cache · agent.db · 11 stores -->
@@ -10609,14 +10706,14 @@ https://&lt;your-cloud-host&gt;/mcp
 
               <div class="iso-step-panel" data-step-panel="2">
                 <span class="iso-step-num">03 / 03</span>
-                <h3 class="iso-layer-title">Dedicated $0/mo VM and RAM vault</h3>
+                <h3 class="iso-layer-title">Dedicated VM and RAM vault</h3>
                 <p class="iso-layer-desc">
                   Runs execute one at a time on your VM and load secrets into memory only during execution.
                 </p>
                 <div class="iso-layer-specs">
                   <div class="iso-spec-row">
                     <span class="iso-spec-key">Compute guard</span>
-                    <span class="iso-spec-val">$0/mo free-tier failsafe</span>
+                    <span class="iso-spec-val">Hosting cost check</span>
                   </div>
                   <div class="iso-spec-row">
                     <span class="iso-spec-key">Secrets</span>
@@ -10656,7 +10753,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 data-step="2"
                 data-layer="bot"
                 aria-selected="false"
-                aria-label="Step 3 of 3: Dedicated $0/mo VM and RAM vault"
+                aria-label="Step 3 of 3: Dedicated VM and RAM vault"
               >
                 <span class="iso-seg-track"><span class="iso-seg-fill" style="--seg-fill: 0;"></span></span>
               </button>
@@ -11296,7 +11393,7 @@ https://&lt;your-cloud-host&gt;/mcp
               aria-selected="true"
               data-rd-title="Set up agents and scan community skills from your coding tool"
               data-rd-body="Paste any prompt on this page into Claude Code, Codex, Gemini CLI, Copilot, or Cursor to deploy. Before installing a community SKILL.md, liftoff skills add scans it for prompt injection."
-              data-rd-prompt="Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0/mo VM."
+              data-rd-prompt="Review my skills with LiftOff and show a local example before connecting them."
             >
               <span class="readiness-tab-title">Coding Tools &amp; Skills</span>
               <span class="readiness-tab-sub">liftoff skills add + scanner</span>
@@ -11319,7 +11416,7 @@ https://&lt;your-cloud-host&gt;/mcp
               role="tab"
               aria-selected="false"
               data-rd-title="How LiftOff prevents surprise cloud or warehouse bills"
-              data-rd-body="Deployments check free-tier limits first and stop unless you pass --allow-paid. Warehouse connectors also cap scan size (1 GiB per query on BigQuery and ClickHouse)."
+              data-rd-body="Review estimates with a CLI dry run. Strict-free blocks paid and unverified hosting. Provider launch buttons use the provider's own billing process. Check storage, networking and model charges separately."
               data-rd-prompt="Show my current monthly cloud server cost across all co-hosted agents and alert me before any paid VM resize."
             >
               <span class="readiness-tab-title">Free-Tier Spend Failsafe</span>
@@ -11363,7 +11460,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <span class="deploy-pane-label">Paste into Claude, Codex, or Gemini</span>
                 <button type="button" class="copy-btn copy-btn-primary" id="copy-readiness-prompt-btn">Copy prompt</button>
               </div>
-              <pre class="cmd-surface" id="readiness-prompt-code">Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0/mo VM.</pre>
+              <pre class="cmd-surface" id="readiness-prompt-code">Review my skills with LiftOff and show a local example before connecting them.</pre>
               <div class="copy-status" id="copy-readiness-status" aria-live="polite"></div>
             </div>
           </div>
@@ -11389,7 +11486,7 @@ https://&lt;your-cloud-host&gt;/mcp
       <section class="band closer-band reveal-band" id="launch-closer-section" aria-labelledby="closer-heading">
         <div class="closer-split">
           <div class="closer-copy-cell">
-            <h2 id="closer-heading">Start with a read-only preview on a $0/mo cloud VM</h2>
+            <h2 id="closer-heading">Try a preview on your computer</h2>
             <p class="closer-lead">
               MIT-licensed on cloud infrastructure you own. Preview findings in read-only mode before turning on 24/7 schedules.
             </p>
@@ -11427,7 +11524,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   aria-selected="true"
                   aria-controls="closer-cmd-code"
                   data-copy-label="Copy prompt"
-                  data-cmd="Install @tntgrowth/liftoff, run a safe read-only preview on my workflow, and deploy to a $0/mo cloud VM."
+                  data-cmd="Open LiftOff Setup Studio with npx @tntgrowth/liftoff setup in a new folder. Help me try an example."
                 >
                   AI Prompt
                 </button>
@@ -11458,7 +11555,7 @@ https://&lt;your-cloud-host&gt;/mcp
               </div>
               <button type="button" class="copy-btn copy-btn-primary" id="copy-closer-btn" data-copy-label="Copy prompt">Copy prompt</button>
             </div>
-            <pre class="cmd-surface" id="closer-cmd-code">Install @tntgrowth/liftoff, run a safe read-only preview on my workflow, and deploy to a $0/mo cloud VM.</pre>
+            <pre class="cmd-surface" id="closer-cmd-code">Open LiftOff Setup Studio with npx @tntgrowth/liftoff setup in a new folder. Help me try an example.</pre>
             <div class="copy-status" id="copy-closer-status" aria-live="polite"></div>
             <p class="closer-meta">MIT License &middot; Read-only preview default &middot; Node, Python, Go &amp; Rust</p>
           </div>
@@ -11531,6 +11628,41 @@ https://&lt;your-cloud-host&gt;/mcp
       </p>
     </footer>
 
+    <script>
+      import { evaluateRecipeItem, parseBudgetPair } from "../../../src/onboarding/recipe-evaluation.ts";
+
+      const preview = document.querySelector<HTMLElement>("#quick-preview")!;
+      const used = preview.querySelector<HTMLInputElement>("#quick-used")!;
+      const limit = preview.querySelector<HTMLInputElement>("#quick-limit")!;
+      const note = preview.querySelector<HTMLInputElement>("#quick-note")!;
+      for (const form of preview.querySelectorAll("form")) {
+        const output = form.querySelector("output")!;
+        const clear = () => output.replaceChildren();
+        form.addEventListener("input", clear);
+        form.addEventListener("reset", clear);
+        window.addEventListener("pagehide", () => form.reset());
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const campaign = form.id === "quick-spend";
+          if (campaign && !parseBudgetPair(used.value, limit.value)) {
+            output.textContent = "Enter two nonnegative amounts in the same currency. Use a decimal point and up to two decimal places.";
+            return;
+          }
+          const text = campaign ? `spent ${used.value.trim()} budget ${limit.value.trim()}` : note.value.trim();
+          if (!text) {
+            output.textContent = "Enter a short note about the call outcome.";
+            return;
+          }
+          const finding = evaluateRecipeItem(campaign ? "ad-spend-guard" : "call-lead-scorer", {
+            id: form.id, title: campaign ? "Campaign" : "Call", status: "entered", evidence: [{ text }],
+          });
+          const label = document.createElement("strong");
+          label.textContent = finding.label;
+          output.replaceChildren(label, " " + finding.explanation + " " + finding.nextStep);
+        });
+      }
+      preview.hidden = false;
+    </script>
     <script is:inline>
       (() => {
         function replayAnimation(el, cls) {
@@ -11896,15 +12028,15 @@ https://&lt;your-cloud-host&gt;/mcp
             (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
           const TELEMETRY_GLYPHS = "0123456789ABCDEF/<>[]+$#";
           const accentPhrases = [
-            "$0/mo,",
+            "on your computer",
           ];
           const decodePhrases = [
-            "Zero API token bills.",
-            "Ready-to-run agents",
+            "local preview",
+            "What should LiftOff check?",
             "cloud agent remotely",
             "laptop cron jobs",
             "in one command",
-            "$0/mo,",
+            "hosting",
             "department desk",
             "persistent memory",
             "429 usage caps",
@@ -11913,7 +12045,7 @@ https://&lt;your-cloud-host&gt;/mcp
             "Build your own agent.",
             "safe publishing",
             "architecture specs",
-            "$0/mo cloud VM",
+            "shared server",
           ];
 
           function runTelemetryLockOn(heading, masks) {
@@ -12963,7 +13095,7 @@ https://&lt;your-cloud-host&gt;/mcp
               ? `~${weightsMb} MB weights`
               : `~${(weightsMb / 1024).toFixed(1)} GB weights`;
           const vmNote =
-            ramGb === 1 ? "fits $0/mo 1 GB free VM" : `${ramGb} GB+ VM recommended`;
+            ramGb === 1 ? "1 GB VM with swap" : `${ramGb} GB+ VM recommended`;
           return { tag, ramGb, summary: `${weightsLabel} · ${vmNote}` };
         }
 
@@ -13047,15 +13179,15 @@ https://&lt;your-cloud-host&gt;/mcp
             return btn?.getAttribute("data-recipe-prompt") || `Install @tntgrowth/liftoff and apply the ${recipeId} recipe.`;
           }
           if (rt === "python") {
-            return `uvx --from git+https://github.com/tntengineering/liftoff liftoff recipes apply ${recipeId}`;
+            return "uvx --from git+https://github.com/tntengineering/liftoff liftoff recipes";
           }
           if (rt === "go") {
-            return `go run github.com/tntengineering/liftoff/cmd/liftoff@latest recipes apply ${recipeId}`;
+            return "go run github.com/tntengineering/liftoff/cmd/liftoff@latest recipes";
           }
           if (rt === "rust") {
-            return `liftoff recipes apply ${recipeId}`;
+            return "liftoff recipes";
           }
-          return `npx --yes @tntgrowth/liftoff recipes apply ${recipeId}`;
+          return `npx --yes @tntgrowth/liftoff preview ${recipeId} --sample`;
         }
 
         function formatCustomRecipeCommand(rt) {
@@ -13070,12 +13202,7 @@ https://&lt;your-cloud-host&gt;/mcp
           const isAlwaysOn = sched === "always-on";
           const isNoAlert = alertDest === "none";
           const machineFlag = resolveCustomMachineFlag(cloudKey, modelMeta.ramGb);
-          const needsPaid =
-            cloudKey === "hetzner" ||
-            cloudKey === "digitalocean" ||
-            (cloudKey !== "docker" && modelMeta.ramGb > 1) ||
-            (cloudKey === "cloudflare" && Boolean(modelMeta.openTag));
-          const paidFlag = needsPaid ? " --allow-paid" : "";
+          const previewFlag = " --dry-run";
           const modelFlag = modelMeta.openTag ? ` --model ${modelMeta.openTag}` : "";
           const activeOpenHarness = modelMeta.openTag ? selectedOpenHarness : "";
           const harnessFlag = activeOpenHarness ? ` --harness ${activeOpenHarness}` : "";
@@ -13098,21 +13225,18 @@ https://&lt;your-cloud-host&gt;/mcp
             const alertPhrase = isNoAlert ? "no outbound alerts (--no-alerts)" : `${alertDest} alerts`;
             const harnessPhrase = activeOpenHarness ? ` paired with the ${activeOpenHarness} agent harness` : "";
             const toolsPhrase = toolsList.length > 0 ? `, pre-install the ${toolsList.join(", ")} VM CLI toolpacks` : "";
-            const tierPhrase = needsPaid
-              ? `after confirming the ${modelMeta.ramGb > 1 ? `${modelMeta.ramGb} GB ` : ""}monthly VM price`
-              : "on the $0 free tier";
-            return `Install @tntgrowth/liftoff@latest, ${srcPhrase}, run ${modelMeta.label}${harnessPhrase} ${schedPhrase} with persistent database memory and ${alertPhrase}${toolsPhrase}, and deploy to ${cloudKey} ${tierPhrase}.`;
+            return `Install @tntgrowth/liftoff@latest and ${srcPhrase}. Preview ${modelMeta.label}${harnessPhrase} ${schedPhrase} with persistent database memory and ${alertPhrase}${toolsPhrase}. Show the cost of hosting on ${cloudKey} and wait for approval before deploying or sending alerts.`;
           }
           if (rt === "plugin") {
             const promptCmd =
               lastStitchedPluginPrompt ||
-              `Use the LiftOff plugin to connect ${isNoSource ? "a standalone workspace" : srcMeta.label}, run ${modelMeta.label} (${sched}), enroll PreToolUse safety guardrails, and deploy to ${cloudKey}.`;
+              `Use the LiftOff plugin to connect ${isNoSource ? "a standalone workspace" : srcMeta.label}, preview ${modelMeta.label} (${sched}) and enroll PreToolUse safety guardrails. Estimate hosting costs for ${cloudKey} and wait for approval before deployment.`;
             return `# 1. Install in Claude Code:\n/plugin marketplace add tntengineering/liftoff\n/plugin install cloud-agent@liftoff\n\n# Or install in OpenAI Codex & Claude Desktop:\nnpx --yes @tntgrowth/liftoff@latest plugin install\n\n# 2. Then ask in Claude or Codex:\n${promptCmd}`;
           }
           if (rt === "python") {
             const pfx = "uvx --from git+https://github.com/tntengineering/liftoff liftoff";
             const connPart = isNoSource ? "" : `${pfx} connect ${srcMeta.connect} && `;
-            return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
+            return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${previewFlag}`;
           }
           if (rt === "go") {
             const pfx = "go run github.com/tntengineering/liftoff/cmd/liftoff@latest";
@@ -13122,7 +13246,7 @@ https://&lt;your-cloud-host&gt;/mcp
               : modelMeta.cliArg
                 ? ` --cli ${modelMeta.cliArg}`
                 : "";
-            return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${goCliFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}`;
+            return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${goCliFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${previewFlag}`;
           }
           const subConnectFlag =
             !modelMeta.openTag && ["claude", "codex", "gemini"].includes(modelMeta.cliArg || "")
@@ -13130,11 +13254,11 @@ https://&lt;your-cloud-host&gt;/mcp
               : "";
           if (rt === "rust") {
             const connPart = isNoSource ? "" : `liftoff connect ${srcMeta.connect} && `;
-            return `${connPart}liftoff set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && liftoff deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}${subConnectFlag}`;
+            return `${connPart}liftoff set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && liftoff deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${previewFlag}${subConnectFlag}`;
           }
           const pfx = "npx --yes @tntgrowth/liftoff@latest";
           const connPart = isNoSource ? "" : `${pfx} connect ${srcMeta.connect} && `;
-          return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${paidFlag}${subConnectFlag}`;
+          return `${connPart}${pfx} set-agent ${setAgentTarget}${toolsFlag}${schedFlag}${sourceFlag}${alertFlag} && ${pfx} deploy -c ${cloudKey}${harnessFlag}${modelFlag}${toolsFlag}${machineFlag}${schedFlag}${sourceFlag}${alertFlag}${previewFlag}${subConnectFlag}`;
         }
 
         function renderFindingsRowsInto(targetListEl, findings) {
@@ -13350,7 +13474,7 @@ https://&lt;your-cloud-host&gt;/mcp
           lastStitchedPluginPrompt =
             `Set up and preview this workflow with LiftOff: "${goal}". ` +
             `Connect ${connNames}, run in ${wantsShadow ? "Shadow Mode (post nothing externally until side-by-side comparison passes)" : "Approval Required mode"}, ` +
-            `keep credentials in liftoff vault (zero .env files), and deploy on the $0/mo tier.${missPart}`;
+            `keep credentials in liftoff vault and preview locally. Show estimated hosting costs and wait for my approval before deploying.${missPart}`;
 
           if (nlMatchedSummaryEl) {
             nlMatchedSummaryEl.innerHTML = "";
@@ -13536,7 +13660,7 @@ https://&lt;your-cloud-host&gt;/mcp
         const byoProgressEl = document.getElementById("byo-formula-progress");
         const BYO_PRESETS = [
           {
-            label: "BigQuery + Claude + Every 15m -> Google Cloud $0/mo",
+            label: "BigQuery + Claude + Every 15m -> Google Cloud",
             source: "bigquery",
             model: "claude",
             schedule: "every 15m",
@@ -13552,7 +13676,7 @@ https://&lt;your-cloud-host&gt;/mcp
             alerts: "none",
           },
           {
-            label: "Synter Ads + Gemini + Hourly -> Cloudflare $0/mo",
+            label: "Synter Ads + Gemini + Hourly -> Cloudflare",
             source: "synter",
             model: "gemini",
             schedule: "hourly",
@@ -13560,7 +13684,7 @@ https://&lt;your-cloud-host&gt;/mcp
             alerts: "Teams",
           },
           {
-            label: "HubSpot CRM + Codex + Weekdays 8am -> AWS Lightsail $0",
+            label: "HubSpot CRM + Codex + Weekdays 8am -> AWS Lightsail",
             source: "hubspot",
             model: "codex",
             schedule: "weekdays 8am",
@@ -13568,7 +13692,7 @@ https://&lt;your-cloud-host&gt;/mcp
             alerts: "Slack",
           },
           {
-            label: "Snowflake + xAI Grok + Daily 7am -> Azure $0/mo",
+            label: "Snowflake + xAI Grok + Daily 7am -> Azure",
             source: "snowflake",
             model: "grok",
             schedule: "daily 7am",
@@ -13945,7 +14069,13 @@ https://&lt;your-cloud-host&gt;/mcp
         });
 
         recipeBtns.forEach((btn) => {
-          btn.addEventListener("click", () => selectStarterRecipe(btn, false));
+          btn.addEventListener("click", () => {
+            selectStarterRecipe(btn, false);
+            if (window.matchMedia("(max-width: 900px)").matches && recStageEl) {
+              recStageEl.focus({ preventScroll: true });
+              recStageEl.scrollIntoView({ block: "start" });
+            }
+          });
           btn.addEventListener("keydown", (e) => {
             if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
               e.preventDefault();
@@ -13962,6 +14092,8 @@ https://&lt;your-cloud-host&gt;/mcp
         recipeRtTabs.forEach((tab, idx) => {
           tab.addEventListener("click", () => {
             activeRecipeRt = tab.getAttribute("data-recipe-rt") || "npx";
+            const catalogNote = document.getElementById("recipe-catalog-note");
+            if (catalogNote) catalogNote.hidden = isCustomRecipeMode || !["python", "go", "rust"].includes(activeRecipeRt);
             recipeRtTabs.forEach((t) => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
             if (copyRecipeCmdBtn) {
               const nextCopyLbl = activeRecipeRt === "chat" ? "Copy prompt" : "Copy command";
@@ -14583,34 +14715,31 @@ https://&lt;your-cloud-host&gt;/mcp
           gcp: {
             name: "Google Cloud",
             tiers: {
-              "1024": { usd: 0, sku: "e2-micro", note: "e2-micro Always-Free" },
-              "2048": { usd: 12.23, sku: "e2-small", note: "e2-small 2 GB VM" },
-              "4096": { usd: 24.46, sku: "e2-medium", note: "e2-medium 4 GB VM" },
-              "8192": { usd: 48.92, sku: "e2-standard-2", note: "e2-standard-2 8 GB VM" },
+              "1024": { usd: 3.65, sku: "e2-micro", note: "public IPv4 if free compute and disk apply" },
+              "2048": { usd: 16.68, sku: "e2-small", note: "e2-small, 20 GB disk and IPv4" },
+              "4096": { usd: 28.91, sku: "e2-medium", note: "e2-medium, 20 GB disk and IPv4" },
+              "8192": { usd: 53.37, sku: "e2-standard-2", note: "e2-standard-2, 20 GB disk and IPv4" },
             },
           },
           cloudflare: {
             name: "Cloudflare",
             tiers: {
-              "1024": { usd: 0, sku: "free", note: "R2 <10 GB + Access <=50 seats" },
-              "2048": { usd: 5.0, sku: "workers-paid", note: "Workers Paid base" },
-              "4096": { usd: 9.0, sku: "standard-1", note: "Workers Paid + 4 GB container" },
-              "8192": { usd: 15.0, sku: "standard-2", note: "Workers Paid + 8 GB container" },
+              "1024": { usd: 5, sku: "Workers Paid", note: "per account plus metered usage" },
             },
           },
           aws: {
             name: "AWS Lightsail",
             tiers: {
-              "1024": { usd: 0, sku: "micro_3_0", note: "$0 first 90d ($5/mo after)" },
-              "2048": { usd: 10.0, sku: "small_3_0", note: "small_3_0 2 GB bundle" },
-              "4096": { usd: 20.0, sku: "medium_3_0", note: "medium_3_0 4 GB bundle" },
-              "8192": { usd: 40.0, sku: "large_3_0", note: "large_3_0 8 GB bundle" },
+              "1024": { usd: 7, sku: "micro_3_0", note: "1 GB Linux bundle with public IPv4" },
+              "2048": { usd: 12, sku: "small_3_0", note: "small_3_0 2 GB bundle" },
+              "4096": { usd: 24, sku: "medium_3_0", note: "medium_3_0 4 GB bundle" },
+              "8192": { usd: 44, sku: "large_3_0", note: "large_3_0 8 GB bundle" },
             },
           },
           azure: {
             name: "Microsoft Azure",
             tiers: {
-              "1024": { usd: 0, sku: "Standard_B1s", note: "$0 12-mo free ($7.59/mo after)" },
+              "1024": { usd: 7.59, sku: "Standard_B1s", note: "Standard_B1s compute before credits" },
               "2048": { usd: 15.18, sku: "Standard_B1ms", note: "Standard_B1ms 2 GB VM" },
               "4096": { usd: 30.37, sku: "Standard_B2s", note: "Standard_B2s 4 GB VM" },
               "8192": { usd: 60.74, sku: "Standard_B2ms", note: "Standard_B2ms 8 GB VM" },
@@ -14637,10 +14766,7 @@ https://&lt;your-cloud-host&gt;/mcp
           fly: {
             name: "Fly.io",
             tiers: {
-              "1024": { usd: 3.19, sku: "shared-cpu-1x", note: "1 GB Fly Machine" },
-              "2048": { usd: 6.38, sku: "shared-cpu-2x", note: "2 GB Fly Machine" },
-              "4096": { usd: 12.76, sku: "shared-cpu-4x", note: "4 GB Fly Machine" },
-              "8192": { usd: 25.52, sku: "shared-cpu-8x", note: "8 GB Fly Machine" },
+              "1024": { usd: 5.7, sku: "shared-cpu-1x", note: "1 GB Fly Machine" },
             },
           },
           hetzner: {
@@ -14655,19 +14781,13 @@ https://&lt;your-cloud-host&gt;/mcp
           ssh: {
             name: "Oracle Cloud ARM / SSH",
             tiers: {
-              "1024": { usd: 0, sku: "VM.Standard.A1.Flex", note: "Always-Free Ampere A1" },
-              "2048": { usd: 0, sku: "VM.Standard.A1.Flex", note: "Always-Free Ampere A1" },
-              "4096": { usd: 0, sku: "VM.Standard.A1.Flex", note: "Always-Free Ampere A1 (4 GB)" },
-              "8192": { usd: 0, sku: "VM.Standard.A1.Flex", note: "Always-Free Ampere A1 (up to 24 GB)" },
+              "1024": { usd: 0, sku: "existing server", note: "existing hosting charges still apply" },
             },
           },
           docker: {
             name: "Docker / Existing Host",
             tiers: {
               "1024": { usd: 0, sku: "compose", note: "Existing container host" },
-              "2048": { usd: 0, sku: "compose", note: "Existing container host" },
-              "4096": { usd: 0, sku: "compose", note: "Existing container host" },
-              "8192": { usd: 0, sku: "compose", note: "Existing container host" },
             },
           },
         };
@@ -14675,38 +14795,43 @@ https://&lt;your-cloud-host&gt;/mcp
         function syncCloudCostCalculator(overrideCommands) {
           const cloudId = calcCloudEl instanceof HTMLSelectElement ? calcCloudEl.value : "gcp";
           const agents = calcAgentsEl instanceof HTMLSelectElement ? Number(calcAgentsEl.value || "1") : 1;
-          const ramKey = calcRamEl instanceof HTMLSelectElement ? calcRamEl.value : "1024";
           const entry = CLOUD_TIER_MATRIX[cloudId] || CLOUD_TIER_MATRIX.gcp;
+          const adjustable = Object.keys(entry.tiers).length > 1;
+          const ramField = calcRamEl?.closest(".cb-field");
+          if (ramField) ramField.hidden = !adjustable;
+          const ramKey = adjustable && calcRamEl instanceof HTMLSelectElement ? calcRamEl.value : "1024";
+          if (calcOpenModelBtn instanceof HTMLButtonElement) {
+            calcOpenModelBtn.disabled = cloudId === "cloudflare";
+            if (calcOpenModelBtn.disabled) {
+              calcIncludeOpenModel = false;
+              calcOpenModelBtn.setAttribute("aria-pressed", "false");
+            }
+          }
           const tier = entry.tiers[ramKey] || entry.tiers["1024"];
-          const usdStr = `$${tier.usd.toFixed(2)}/mo`;
-          const perAgentUsd = agents > 1 ? `$${(tier.usd / agents).toFixed(2)}/mo per agent` : "shared VM ready";
+          const usdStr = tier.usd ? `$${tier.usd.toFixed(2)}/mo` : "No new server";
 
           if (calcServerUsdEl) {
             calcServerUsdEl.textContent = `${usdStr} (${tier.note})`;
           }
           if (calcCohostUsdEl) {
             calcCohostUsdEl.textContent =
-              agents > 1 ? `$0.00/mo extra (${agents} agents, ${perAgentUsd})` : "$0.00/mo extra (shared VM)";
+              tier.usd ? `$${(tier.usd / agents).toFixed(2)}/mo across ${agents} agent${agents === 1 ? "" : "s"}` : "Existing host";
           }
 
           if (overrideCommands || ramKey !== "1024" || agents > 1 || calcIncludeOpenModel) {
-            const targetArg = cloudId === "ssh" ? " --target ubuntu@<vm-ip>" : "";
-            const machineArg = ramKey !== "1024" && tier.sku !== "compose" ? ` --machine ${tier.sku}` : "";
+            const targetArg = cloudId === "ssh" ? " --target 'ubuntu@<vm-ip>'" : "";
+            const machineArg = adjustable ? ` --machine ${tier.sku}` : "";
             const modelArg = calcIncludeOpenModel ? " --model qwen3:0.6b" : "";
-            const paidArg = tier.usd > 0 ? " --allow-paid" : "";
-            const capacityWarn =
-              agents >= 10 && ramKey === "1024"
-                ? " (Capacity guard: 10 agents exceed 1 GB RAM; 2 GB+ tier recommended)"
-                : "";
-            const fullCmd = `liftoff deploy -c ${cloudId}${targetArg}${machineArg}${modelArg}${paidArg}`;
+            const capacityWarn = agents > 1 ? " Check shared memory and usage limits first." : "";
+            const baseCmd = `liftoff deploy -c ${cloudId}${targetArg}${machineArg}`;
+            const fullCmd = `${baseCmd}${modelArg} --dry-run`;
             const modelPromptSuffix = calcIncludeOpenModel
-              ? " Also install qwen3:0.6b on the VM as a free local open-weight fallback."
+              ? " Include the memory needed to run qwen3:0.6b locally."
               : "";
-            const fullPrompt =
-              (tier.usd > 0
-                ? `Install @tntgrowth/liftoff and deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} (${tier.sku}, ${usdStr} total server bill) and confirm before provisioning.`
-                : `Install @tntgrowth/liftoff and deploy ${agents > 1 ? `${agents} co-hosted agents` : "my agent"} to ${entry.name} on the $0/mo tier (${tier.note}) and alert me before any paid upgrade.`) +
-              modelPromptSuffix;
+            const fullPrompt = `Estimate hosting costs for ${agents} LiftOff agent${agents === 1 ? "" : "s"} on ${entry.name} (${tier.sku}). Check available capacity and wait for my approval before deploying.${modelPromptSuffix}`;
+            if (hostModel && cloudId !== "cloudflare") {
+              hostModel.textContent = `${baseCmd} --model qwen3:0.6b --dry-run`;
+            }
             if (hostCmd) {
               hostCmd.textContent = fullCmd;
             }
@@ -14720,13 +14845,11 @@ https://&lt;your-cloud-host&gt;/mcp
               modalHostPromptEl.textContent = fullPrompt;
             }
             if (hostCost) {
-              hostCost.textContent = `${usdStr} ${entry.name} (${tier.sku}) • $0.00/mo extra across ${agents} agent${agents > 1 ? "s" : ""}`;
+              hostCost.textContent = `${usdStr} (${tier.note})`;
             }
             if (hostFailsafe) {
-              hostFailsafe.textContent =
-                (tier.usd > 0
-                  ? `Paid tier (${usdStr}): requires explicit --allow-paid approval before creating ${tier.sku}`
-                  : `Starts at $0.00/mo (${tier.sku}); pauses before any paid resize`) + capacityWarn;
+              const selected = hostBtns.find((b) => b.getAttribute("data-cloud") === cloudId);
+              hostFailsafe.textContent = (selected?.getAttribute("data-failsafe") || "") + capacityWarn;
             }
           } else {
             if (modalHostCmdEl && hostCmd) {
@@ -14864,10 +14987,10 @@ https://&lt;your-cloud-host&gt;/mcp
             "the night shift.",
             "while you sleep.",
             "the weekend.",
-            "past rate limits.",
+            "on your schedule.",
             "the 3 AM alerts.",
             "for your team.",
-            "on $0 free tiers.",
+            "on your server.",
             "the holidays.",
             "off your laptop.",
             "your PTO days.",

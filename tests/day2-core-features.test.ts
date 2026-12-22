@@ -856,12 +856,13 @@ describe("Day-2 Operational Capabilities: Reauth, Action Undo/Verify, Rule Repla
       const gcpMigration = migrateAgentCloudHost({
         repoDir: sourceRepo,
         targetCloud: "gcp",
+        allowPaid: true,
         dryRun: true,
         encryptionPassphrase: passphrase,
       });
       assert.equal(gcpMigration.ok, true);
       assert.equal(gcpMigration.toCloud, "gcp");
-      assert.equal(gcpMigration.estimatedMonthlyUsd, 0);
+      assert.equal(gcpMigration.estimatedMonthlyUsd, 3.65);
       assert.equal(gcpMigration.learnedRulesMigrated, 1);
       assert.ok(fs.existsSync(gcpMigration.encryptedBundlePath));
 

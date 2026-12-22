@@ -4,6 +4,12 @@ import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
 import { AgentDatabase } from "../storage/db.ts";
 import { assessHostCapacityAndUpgrade, type HostCapacityAssessment } from "./capacity.ts";
+import {
+  CLOUDFLARE_WORKERS_MONTHLY_USD,
+  GCP_FREE_TIER_REGIONS,
+  GCP_IPV4_MONTHLY_USD,
+  LIGHTSAIL_BUNDLES,
+} from "./hosting-estimates.ts";
 
 export type InfraPlatform =
   | "gcp"
@@ -22,7 +28,7 @@ export type InfraPlatform =
   | "local";
 
 export interface CostLineItem {
-  category: "ai" | "compute" | "storage" | "ui" | "secrets";
+  category: "ai" | "compute" | "network" | "storage" | "ui" | "secrets";
   label: string;
   monthlyUsd: number;
   listMonthlyUsd?: number;
@@ -90,8 +96,6 @@ const GCP_MACHINE_MONTHLY_USD: Record<string, number> = {
   "n1-standard-1": 24.27,
 };
 
-const GCP_FREE_TIER_REGIONS = new Set(["us-east1", "us-central1", "us-west1"]);
-
 function roundUsd(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -137,12 +141,11 @@ function vpsMonthlyUsdFor(platform: InfraPlatform, ramMb: number): {
       if (effectiveRam <= 4600) return { usd: 4.5, tierLabel: "CX22 / CPX11 (~€3.79)" };
       if (effectiveRam <= 8600) return { usd: 8.5, tierLabel: "CX32 (8 GB)" };
       return { usd: 18.5, tierLabel: "CX42 (16 GB)" };
-    case "lightsail":
-      if (effectiveRam <= 600) return { usd: 3.5, tierLabel: "512 MB Lightsail" };
-      if (effectiveRam <= 1300) return { usd: 5.0, tierLabel: "1 GB Lightsail" };
-      if (effectiveRam <= 2500) return { usd: 10.0, tierLabel: "2 GB Lightsail" };
-      if (effectiveRam <= 4600) return { usd: 20.0, tierLabel: "4 GB Lightsail" };
-      return { usd: 40.0, tierLabel: "8 GB Lightsail" };
+    case "lightsail": {
+      const bundle = Object.values(LIGHTSAIL_BUNDLES).find((b) => b.ramMb >= effectiveRam)
+        ?? LIGHTSAIL_BUNDLES["2xlarge_3_0"]!;
+      return { usd: bundle.usd, tierLabel: `${bundle.ramMb} MB Lightsail with public IPv4` };
+    }
     case "azure":
       if (effectiveRam <= 1300) return { usd: 7.59, tierLabel: "Standard_B1s (1 GB)" };
       if (effectiveRam <= 2500) return { usd: 15.18, tierLabel: "Standard_B1ms (2 GB)" };
@@ -256,7 +259,7 @@ export function estimateAgentInfraCost(
   const s3Endpoint = (cfg.S3_ENDPOINT || "").toLowerCase();
   const uiEnabled = (cfg.UI_ENABLED || "true").toLowerCase() !== "false";
 
-  const rawTarget = (cfg.DEPLOY_TARGET || cfg.HOST_PROVIDER || "").trim().toLowerCase();
+  const rawTarget = (cfg.HOST_PROVIDER || cfg.DEPLOY_TARGET || "").trim().toLowerCase();
   const sshHost = (cfg.DEPLOY_SSH_HOST || "").trim();
   const gcpProject = (cfg.GCP_PROJECT_ID || "").trim();
   const hasRealGcpProject = Boolean(gcpProject && gcpProject !== "your-gcp-project-id");
@@ -272,8 +275,10 @@ export function estimateAgentInfraCost(
     platform = "render";
   } else if (rawTarget === "railway") {
     platform = "railway";
-  } else if (rawTarget === "docker" || fs.existsSync("/.dockerenv")) {
+  } else if (rawTarget === "docker" || (!rawTarget && fs.existsSync("/.dockerenv"))) {
     platform = "docker";
+  } else if (rawTarget === "aws") {
+    platform = "lightsail";
   } else if (
     ["azure", "digitalocean", "hetzner", "lightsail", "linode", "vultr", "vps"].includes(rawTarget)
   ) {
@@ -297,14 +302,13 @@ export function estimateAgentInfraCost(
   let hostSummary = "127.0.0.1 (local)";
   let sharedHostKey = `local:${path.resolve(repoDir)}`;
 
-  // 1. AI Token / Subscription Line Item (Always $0 extra by default!)
   lineItems.push({
     category: "ai",
-    label: `AI Execution (${cli.toUpperCase()} subscription)`,
+    label: `AI execution (${cli.toUpperCase()}, excluded from hosting total)`,
     monthlyUsd: 0,
     note: apiKeyBillingAllowed
       ? "WARNING: ALLOW_API_KEY_BILLING=true: pay-per-token keys permitted"
-      : "Included in flat-rate subscription ($0 per-token API bills; API keys stripped)",
+      : "Subscription fees, plan limits and model usage costs depend on your provider.",
   });
   if (apiKeyBillingAllowed) {
     savingTips.push(
@@ -347,7 +351,7 @@ export function estimateAgentInfraCost(
       }
     }
 
-    const vmStopped = vmState === "TERMINATED" || vmState === "STOPPED" || paused;
+    const vmStopped = vmState === "TERMINATED" || vmState === "STOPPED";
     const baseVmListUsd = Number.isFinite(explicitMonthlyOverride)
       ? explicitMonthlyOverride
       : (GCP_MACHINE_MONTHLY_USD[machineType] ?? 24.46);
@@ -364,12 +368,21 @@ export function estimateAgentInfraCost(
       listMonthlyUsd: roundUsd(computeList),
       sharedResourceKey: sharedHostKey,
       note: vmStopped
-        ? "VM stopped while paused: $0.00/mo compute!"
+        ? "The VM is stopped. Storage charges can continue."
         : isFreeTierEligible
           ? `GCP Always-Free Tier eligible in ${region} ($0.00/mo for 1st e2-micro; $${baseVmListUsd.toFixed(2)}/mo standard)`
           : `24/7 ${machineType} in ${region}`,
     });
 
+    if (!vmStopped && !Number.isFinite(explicitMonthlyOverride)) {
+      lineItems.push({
+        category: "network",
+        label: "Default external IPv4 address",
+        monthlyUsd: GCP_IPV4_MONTHLY_USD,
+        sharedResourceKey: `${sharedHostKey}:ipv4`,
+        note: "730 hours before credits. Use --live to check whether the VM stopped.",
+      });
+    }
     const diskListUsd = roundUsd(diskGb * 0.04);
     const diskEffectiveUsd = isFreeTierEligible && diskGb <= 30 ? 0 : diskListUsd;
     lineItems.push({
@@ -464,7 +477,7 @@ export function estimateAgentInfraCost(
       `You can deploy additional LiftOff agents onto ${normalizedHost} at $0.00/mo extra infra cost (\`liftoff agents add <name> --share-host\`).`,
     );
   } else if (platform === "fly") {
-    const ramMb = Number.parseInt(cfg.FLY_VM_MEMORY_MB || "512", 10) || 512;
+    const ramMb = Number.parseInt(cfg.FLY_VM_MEMORY_MB || "1024", 10) || 1024;
     const baseFly = Number.isFinite(explicitMonthlyOverride)
       ? explicitMonthlyOverride
       : ramMb <= 256
@@ -487,21 +500,21 @@ export function estimateAgentInfraCost(
       note: paused ? "Stopped Fly Machine ($0.00/mo compute)" : "24/7 Fly Machine + local/Tigris state",
     });
   } else if (platform === "cloudflare") {
-    const workersPaid = (cfg.CLOUDFLARE_WORKERS_PAID || "false").toLowerCase() === "true";
+    const containers = rawTarget === "cloudflare";
     const cfUsd = Number.isFinite(explicitMonthlyOverride)
       ? explicitMonthlyOverride
-      : workersPaid
-        ? 5.0
+      : containers
+        ? CLOUDFLARE_WORKERS_MONTHLY_USD
         : 0.0;
-    hostSummary = "Cloudflare (R2 + Access + Workers)";
-    sharedHostKey = "cloudflare:account";
+    hostSummary = containers ? "Cloudflare Containers + R2" : "Cloudflare R2 storage only";
+    sharedHostKey = `cloudflare:${cfg.CLOUDFLARE_ACCOUNT_ID || path.resolve(repoDir)}`;
     lineItems.push({
-      category: "compute",
-      label: workersPaid ? "Cloudflare Workers Paid Plan" : "Cloudflare Free Tier (R2 + Access)",
+      category: containers ? "compute" : "storage",
+      label: containers ? "Cloudflare Workers Paid plan" : "R2 base fee",
       monthlyUsd: roundUsd(cfUsd),
       listMonthlyUsd: roundUsd(cfUsd),
       sharedResourceKey: sharedHostKey,
-      note: "Cloudflare R2 (<10 GB) and Cloudflare Access (<=50 users) are $0.00/mo",
+      note: "Excludes metered usage beyond the account allowance.",
     });
   } else if (platform === "render" || platform === "railway") {
     const basePaaS = Number.isFinite(explicitMonthlyOverride)
@@ -534,7 +547,7 @@ export function estimateAgentInfraCost(
       sharedResourceKey: sharedHostKey,
       note:
         platform === "local"
-          ? "Currently $0.00/mo local: deploy to GCP Always-Free Tier ($0/mo) or a $4.50 to $6/mo VPS when ready for 24/7 runs"
+          ? "Keep this computer awake for scheduled runs. Cloud hosting costs extra."
           : "Runs on your existing Docker hardware ($0.00/mo cloud compute)",
     });
   }
@@ -666,11 +679,11 @@ export function estimateFleetInfraCost(
   for (const [resKey, info] of resourceCost.entries()) {
     sharedMonthlyTotal += info.usd;
     sharedListTotal += info.listUsd;
-    if (!resKey.endsWith(":disk")) {
+    if (!resKey.endsWith(":disk") && !resKey.endsWith(":ipv4")) {
       hostGroups.set(resKey, {
         hostKey: resKey,
         label: info.label,
-        monthlyUsd: roundUsd(info.usd),
+        monthlyUsd: roundUsd(info.usd + (resourceCost.get(`${resKey}:ipv4`)?.usd ?? 0)),
         agentSlugs: info.slugs,
       });
     }
@@ -753,13 +766,13 @@ export function formatFleetCostText(report: FleetInfraCostReport): string {
   const lines: string[] = [
     "=== LiftOff Infrastructure & AI Subscription Cost Report ===",
     "",
-    `AI Token / API Billing:    $0.00 / mo  (flat-rate subscription mode)`,
-    `Current Monthly Run-Rate:  $${report.totalMonthlyUsd.toFixed(2)} / mo${
+    "Hosting estimates exclude AI subscriptions, API charges and variable usage. Check your provider bill.",
+    `Monthly hosting estimate:  $${report.totalMonthlyUsd.toFixed(2)} / mo${
       report.totalListPriceMonthlyUsd > report.totalMonthlyUsd
         ? `  (standard list without free-tier credits: $${report.totalListPriceMonthlyUsd.toFixed(2)}/mo)`
         : ""
     }`,
-    `Month-to-Date Infra Spend: $${report.totalMonthToDateUsd.toFixed(2)}  (day ${report.daysElapsedInMonth}/${report.daysInMonth} of month)`,
+    `Month-to-date estimate:    $${report.totalMonthToDateUsd.toFixed(2)}  (day ${report.daysElapsedInMonth}/${report.daysInMonth} of month)`,
   ];
 
   if (report.totalEstimatedApiSavingsUsd > 0) {

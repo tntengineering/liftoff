@@ -44,6 +44,12 @@ var strippedAPIKeys = []string{
 
 var strippedControlKeysGo = []string{
 	"LANGFUSE_SECRET_KEY",
+	"GOOGLE_SHEETS_CLIENT_SECRET",
+	"GOOGLE_SHEETS_ACCESS_TOKEN",
+	"GOOGLE_SHEETS_REFRESH_TOKEN",
+	"LIFTOFF_META_READ_TOKEN",
+	"LIFTOFF_HUBSPOT_READ_TOKEN",
+	"LIFTOFF_FEED_TOKEN",
 	"PHOENIX_API_KEY",
 	"OTEL_EXPORTER_OTLP_HEADERS",
 	"HELICONE_API_KEY",
@@ -59,16 +65,42 @@ type cloudTier struct {
 }
 
 var cloudCatalog = map[string]cloudTier{
-	"gcp":          {0.00, "Google Cloud e2-micro Always-Free (us-east1)"},
-	"cloudflare":   {0.00, "Cloudflare R2 (<10 GB) + Zero Trust Access (<=50 seats)"},
-	"aws":          {0.00, "AWS Lightsail micro_3_0 ($0.00/mo first 90 days)"},
-	"azure":        {0.00, "Microsoft Azure Standard_B1s ($0.00/mo 12-month free tier)"},
+	"gcp":          {3.65, "Google Cloud external IPv4 for 730 hours, assuming e2-micro and disk allowances"},
+	"cloudflare":   {5.00, "Cloudflare Containers require Workers Paid per account, plus usage"},
+	"aws":          {7.00, "AWS Lightsail micro_3_0 with IPv4 before credits"},
+	"azure":        {7.59, "Azure Standard_B1s compute estimate before credits"},
 	"docker":       {0.00, "Docker Compose on existing host ($0.00/mo extra)"},
 	"ssh":          {0.00, "Existing SSH Linux VPS ($0.00/mo extra)"},
 	"digitalocean": {6.00, "DigitalOcean Basic Droplet ($6.00/mo)"},
 	"linode":       {5.00, "Linode / Akamai Nanode 1 GB ($5.00/mo)"},
 	"hetzner":      {4.50, "Hetzner CX22 4 GB ($4.50/mo)"},
-	"fly":          {3.19, "Fly.io shared-cpu-1x Machine ($3.19/mo)"},
+	"fly":          {5.70, "Fly.io 1 GB Machine estimate"},
+}
+
+func enforceHostingCost(target string, tier cloudTier, strict, approved, custom bool) {
+	if tier.USD == 0 && !custom {
+		return
+	}
+	cfg := parseEnvFileGo("agent.config.env")
+	for _, value := range []string{cfg["AGENT_BILLING_FAILSAFE"], os.Getenv("AGENT_BILLING_FAILSAFE")} {
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "strict-free", "strict":
+			strict = true
+		}
+	}
+	if approved && !strict {
+		return
+	}
+	estimate := fmt.Sprintf("~$%.2f/mo (%s)", tier.USD, tier.Summary)
+	if custom {
+		estimate = "Custom sizing or region. Check the provider price."
+	}
+	hint := "Review charges before using --allow-paid."
+	if strict {
+		hint = "Strict-free blocks this plan."
+	}
+	fmt.Fprintf(os.Stderr, "[BILLING FAILSAFE] %s %s %s\n", target, estimate, hint)
+	os.Exit(4)
 }
 
 func buildSubscriptionSafeEnv() []string {
@@ -1354,7 +1386,7 @@ func main() {
 		fmt.Println("  liftoff verify-live / security-audit        Post-deploy & local 12-layer security verification")
 		fmt.Println("  liftoff sync-artifact / daemon              SHA-256 Artifact URL hot-sync & container daemon")
 		fmt.Println("  liftoff roi [--days 7]                      Print weekly ROI & signal-acceptance summary from agent.db")
-		fmt.Println("  liftoff deploy -c <cloud> [--allow-paid]    Deploy with $0.00/mo Free-Tier Billing Failsafe")
+		fmt.Println("  liftoff deploy -c <cloud> [--dry-run]       Review estimated hosting charges before approval")
 		fmt.Println("  liftoff watch-trigger [--interval 10s]      Low-RAM (<10 MB) VM trigger watcher daemon")
 		fmt.Println("  liftoff run [--dry-run]                     Run headless evaluation with API keys stripped")
 		fmt.Println("  liftoff lockdown / unlock                   Engage or clear emergency kill-switch")
@@ -1701,6 +1733,9 @@ func main() {
 					updates["WATCHDOG_ENABLED"] = "false"
 				}
 			}
+			if *noSources {
+				updates["AGENT_SIGNALS_FILE"] = ""
+			}
 			if *noSources && alertCh == "none" {
 				updates["UI_ENABLED"] = "false"
 			}
@@ -1712,7 +1747,7 @@ func main() {
 				connPath := filepath.Join(cwd, "agent", "connectors.json")
 				_ = os.MkdirAll(filepath.Dir(connPath), 0o755)
 				doc := map[string]any{
-					"useSampleSignalsWhenEmpty": true,
+					"useSampleSignalsWhenEmpty": false,
 					"sources":                   []any{},
 					"notifications":             []any{},
 					"mcpServers":                []any{},
@@ -1775,9 +1810,7 @@ func main() {
 		tokenFlag := fs.String("token", "", "Optional OAuth token")
 		dryRun := fs.Bool("dry-run", false, "Dry run")
 		_ = fs.Parse(os.Args[2:])
-		_ = regionFlag
 		_ = projectDeployFlag
-		_ = strictFree
 		_ = tokenFlag
 		target := strings.ToLower(strings.TrimSpace(*cloud))
 		if *cloudLong != "" {
@@ -1798,13 +1831,12 @@ func main() {
 		}
 		modLower := strings.ToLower(mod)
 		heavyModel := modLower != "" && modLower != "qwen3:0.6b" && modLower != "bge-m3" && modLower != "llama-guard3:1b"
-		if (heavyModel || *machineFlag != "") && target != "docker" && !*allowPaid {
-			fmt.Fprintf(os.Stderr, "[BILLING FAILSAFE] Model/machine override (%q) exceeds $0.00/mo 1 GB free tier. Pass --allow-paid to confirm.\n", mod+*machineFlag)
-			os.Exit(4)
-		}
-		if tier.USD > 0 && !*allowPaid {
-			fmt.Fprintf(os.Stderr, "[BILLING FAILSAFE] %s costs ~$%.2f/mo (%s). Start on $0.00/mo (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid.\n", target, tier.USD, tier.Summary)
-			os.Exit(4)
+		custom := (heavyModel || *machineFlag != "" || *regionFlag != "") && target != "docker"
+		enforceHostingCost(target, tier, *strictFree, *allowPaid, custom)
+		var monthlyUsd any = tier.USD
+		if custom {
+			monthlyUsd = nil
+			tier.Summary = "Custom sizing or region. Check the provider price."
 		}
 		cliSelected := *harnessFlag
 		if cliSelected == "" {
@@ -1821,7 +1853,7 @@ func main() {
 			"runtime":    "go",
 			"status":     map[bool]string{true: "dry_run", false: "ready"}[*dryRun],
 			"cloud":      target,
-			"monthlyUsd": tier.USD,
+			"monthlyUsd": monthlyUsd,
 			"tier":       tier.Summary,
 			"cli":        cliSelected,
 			"model":      mod,
@@ -1950,7 +1982,7 @@ func main() {
 			_ = os.MkdirAll(agentDir, 0o755)
 			connPath := filepath.Join(agentDir, "connectors.json")
 			doc := map[string]any{
-				"useSampleSignalsWhenEmpty": true,
+				"useSampleSignalsWhenEmpty": false,
 				"sources":                   []any{},
 				"notifications":             []any{},
 				"mcpServers":                []any{},
@@ -2036,7 +2068,7 @@ func main() {
 		_ = os.MkdirAll(agentDir, 0o755)
 		connPath := filepath.Join(agentDir, "connectors.json")
 		doc := map[string]any{
-			"useSampleSignalsWhenEmpty": true,
+			"useSampleSignalsWhenEmpty": false,
 			"sources":                   []any{},
 			"notifications":             []any{},
 		}
@@ -3005,6 +3037,7 @@ func main() {
 	case "migrate-host", "migrate":
 		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
 			"allow-paid": true,
+			"strict-free": true,
 			"dry-run":    true,
 			"json":       true,
 		})
@@ -3013,6 +3046,7 @@ func main() {
 		cloudLong := fs.String("cloud", "", "Target cloud")
 		toFlag := fs.String("to", "", "Target cloud")
 		allowPaid := fs.Bool("allow-paid", false, "Allow paid cloud host")
+		strictFree := fs.Bool("strict-free", false, "Hard-block paid cloud tiers")
 		dryRun := fs.Bool("dry-run", false, "Dry run")
 		_ = fs.Bool("json", false, "JSON output")
 		_ = fs.Parse(flagArgs)
@@ -3047,12 +3081,7 @@ func main() {
 			os.Exit(1)
 		}
 
-		cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
-		strictFree := strings.EqualFold(strings.TrimSpace(cfg["AGENT_BILLING_FAILSAFE"]), "strict-free")
-		if tier.USD > 0 && (!*allowPaid || strictFree) {
-			fmt.Fprintf(os.Stderr, "[BILLING FAILSAFE] %s costs ~$%.2f/mo (%s). Start on $0.00/mo (-c gcp | -c cloudflare | -c aws | -c azure) or pass --allow-paid.\n", toCloud, tier.USD, tier.Summary)
-			os.Exit(4)
-		}
+		enforceHostingCost(toCloud, tier, *strictFree, *allowPaid, false)
 
 		rubricRaw, _ := os.ReadFile(filepath.Join(cwd, "agent", "RUBRIC.md"))
 		if hasLeakedSecretsGo(string(rubricRaw)) {
@@ -3060,6 +3089,7 @@ func main() {
 			os.Exit(2)
 		}
 
+		cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
 		fromCloud := strings.ToLower(strings.TrimSpace(cfg["DEPLOY_TARGET"]))
 		if fromCloud == "" {
 			fromCloud = "local"
@@ -3107,8 +3137,6 @@ func main() {
 			updates["LIGHTSAIL_BUNDLE"] = "micro_3_0"
 		case "azure":
 			updates["AZURE_VM_SIZE"] = "Standard_B1s"
-		case "cloudflare":
-			updates["CLOUDFLARE_WORKERS_PAID"] = "false"
 		}
 		upsertConfigEntriesGo(filepath.Join(cwd, "agent.config.env"), updates)
 

@@ -44,6 +44,7 @@ import {
 } from "../agent/connectors.ts";
 import { loadContinuationCheckpoint } from "../agent/continuation.ts";
 import { runWatchdogHealthCheck, type WatchdogStatusReport } from "../agent/watchdog.ts";
+import { readDeliveryReport } from "../agent/delivery.ts";
 import {
   loadPeersConfig,
   removePeerAgent,
@@ -51,7 +52,6 @@ import {
   upsertPeerAgent,
   verifyMeshRequest,
 } from "../agent/peer-mesh.ts";
-import { runAgentPipeline } from "../agent/pipeline.ts";
 import {
   addTeamRole,
   loadTeamSpec,
@@ -62,7 +62,8 @@ import {
 import {
   isValidTrustDialStage,
   isValidTrustReviewVerdict,
-  loadTrustDialState,
+  loadSharedTrustDialState,
+  setSharedTrustDialStage,
   recordTrustItemReview,
   setTrustDialStage,
 } from "../agent/trust-dial.ts";
@@ -100,7 +101,9 @@ import {
 import {
   applyStarterRecipe,
   runPracticePreview,
+  STARTER_RECIPES,
 } from "../onboarding/recipes.ts";
+import { applySpreadsheetRecipe } from "../onboarding/guided-table.ts";
 import {
   listMissingConnectorRequests,
   recommendAgentArchitecture,
@@ -148,7 +151,7 @@ import {
   AuthFailureRateLimiter,
   buildHardenedSecurityHeaders,
 } from "../security/defense-layers.ts";
-import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
+import { createStorageAdapter, LocalStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { renderHostedArtifactPage } from "./artifact-host.ts";
 import {
   authenticateRequest,
@@ -187,6 +190,12 @@ import {
   upsertTeamMember,
 } from "./multiplayer.ts";
 import { renderSetupWizardPage } from "./setup-wizard.ts";
+import { LocalChecks } from "../onboarding/local-checks.ts";
+import { listUnresolvedDeliveries, resolveDelivery } from "../agent/delivery.ts";
+import { retryNotification } from "../agent/connectors.ts";
+import { handleSheetsSetup } from "./sheets-setup.ts";
+import { connectAccount } from "./business-setup.ts";
+import { renderCheckCenter } from "./check-center.ts";
 import {
   formatItemsCsv,
   renderActionQueuePage,
@@ -498,6 +507,7 @@ export async function startUiServer(opts: {
   enableLocalSetupWizard?: boolean;
 }): Promise<RunningServer> {
   const { config, enableLocalSetupWizard = false } = opts;
+  const localChecks = enableLocalSetupWizard ? new LocalChecks(config.repoDir) : undefined;
   const storage = opts.storage ?? createStorageAdapter(config);
   const listenPort = opts.port ?? config.ui.port;
   const listenHost = opts.host ?? "0.0.0.0";
@@ -629,11 +639,23 @@ export async function startUiServer(opts: {
   };
 
   const readPipelineStatus = async (): Promise<PipelineStatus | null> => {
-    if (storage.kind === "none") return null;
     try {
-      const obj = await storage.getObject(STORAGE_KEYS.pipelineStatus);
+      const statusStorage = storage.kind === "none" ? new LocalStorageAdapter(config.dataDir) : storage;
+      const obj = await statusStorage.getObject(STORAGE_KEYS.pipelineStatus);
       if (!obj) return null;
-      return JSON.parse(obj.data.toString("utf8")) as PipelineStatus;
+      const status = JSON.parse(obj.data.toString("utf8")) as PipelineStatus;
+      if (status.runId && (!status.delivery || status.delivery.failed || status.delivery.unknown)) {
+        try {
+          const delivery = await readDeliveryReport(config, status.runId, statusStorage);
+          if (delivery) {
+            status.delivery = delivery;
+            if (status.state === "completed") status.stage = `Analysis complete. ${delivery.summary}`;
+          }
+        } catch {
+          status.stage += " Notification history unavailable. Verify receipt before retrying.";
+        }
+      }
+      return status;
     } catch {
       return null;
     }
@@ -1666,7 +1688,7 @@ export async function startUiServer(opts: {
       }
 
       // Local-only Point-and-Click Setup Wizard (strictly disabled unless launched via `npm run setup`)
-      if (enableLocalSetupWizard && (pathname === "/setup" || pathname.startsWith("/setup/"))) {
+      if (enableLocalSetupWizard && localChecks && (pathname === "/setup" || pathname.startsWith("/setup/"))) {
         if (
           !isLoopbackRemoteAddress(req.socket?.remoteAddress) ||
           !isLoopbackHostHeader(req.headers.host)
@@ -1682,7 +1704,7 @@ export async function startUiServer(opts: {
           );
           return;
         }
-        if (req.method === "POST" && !isSafeBrowserMutationRequest(req, corsOrigin, trustProxyHeaders)) {
+        if (req.method === "POST" && !isSafeBrowserMutationRequest(req)) {
           sendJson(
             res,
             403,
@@ -1691,13 +1713,85 @@ export async function startUiServer(opts: {
           );
           return;
         }
+        const localConfig = () => {
+          const file = path.join(config.repoDir, "agent.config.env");
+          if (!fs.existsSync(file) && config.storage.backend === "local") return config;
+          return loadConfig({
+            ...(fs.existsSync(file) ? parseEnvFileContent(fs.readFileSync(file, "utf8")) : {}),
+            STORAGE_BACKEND: "local", AGENT_REPO_DIR: config.repoDir, AGENT_DATA_DIR: config.dataDir,
+          });
+        };
+        if (req.method === "GET" && pathname === "/setup/checks") {
+          const state = localChecks.status();
+          const last = state?.results[0];
+          sendJson(res, 200, {
+            active: Boolean(state?.active), last: last?.at ?? "",
+            attention: last?.attention, failed: Boolean(last?.error),
+            panel: state?.active && reqUrl.searchParams.has("since") && reqUrl.searchParams.get("since") !== last?.at
+              ? renderCheckCenter(state) : undefined,
+          });
+          return;
+        }
+        if (req.method === "POST" && pathname === "/setup/checks") {
+          const params = new URLSearchParams(await readRequestBody(req));
+          try {
+            if (params.get("action") === "disconnect") {
+              if (params.get("confirmed") !== "yes") throw new Error("Confirm which source you want to disconnect.");
+              localChecks.disconnect(params.get("source") ?? "");
+              redirect(res, "/setup?flash=Source+disconnected.+Review+access+with+the+provider+to+revoke+it.");
+              return;
+            }
+            await localChecks.control(params.get("action") ?? "", params.get("source") ?? "", Number(params.get("interval")));
+            redirect(res, "/setup#local-checks");
+          } catch (err) {
+            redirect(res, "/setup?error=" + encodeURIComponent(scrubSecrets(err instanceof Error ? err.message : "Check failed.")));
+          }
+          return;
+        }
+        if (req.method === "POST" && pathname === "/setup/delivery") {
+          const params = new URLSearchParams(await readRequestBody(req));
+          try {
+            const outcome = params.get("outcome");
+            const attempt = params.get("attempt");
+            if (!attempt || !/^\d+$/.test(attempt) || params.get("confirmed") !== "yes") throw new Error("Check the destination first.");
+            const selection = {
+              config: localConfig(), runId: params.get("run") ?? "",
+              destinationId: params.get("destination") ?? "", attempt: Number(attempt),
+            };
+            if (outcome !== "retry" && outcome !== "received" && outcome !== "missing" && outcome !== "dismiss") {
+              throw new Error("Choose a valid recovery action.");
+            }
+            const result = outcome === "retry" ? await retryNotification(selection) : await resolveDelivery({ ...selection, outcome });
+            redirect(res, "/setup?flash=" + encodeURIComponent(result.summary));
+          } catch (err) {
+            redirect(res, "/setup?error=" + encodeURIComponent(scrubSecrets(err instanceof Error ? err.message : "Check delivery history.")));
+          }
+          return;
+        }
+        if (req.method === "POST" && (pathname === "/setup/sheets" || pathname === "/setup/business-account")) {
+          const params = new URLSearchParams(await readRequestBody(req));
+          try {
+            if (localChecks.status()?.active || localChecks.status()?.busy) throw new Error("Pause local checks before changing accounts.");
+            const result = pathname === "/setup/sheets"
+              ? await handleSheetsSetup(config.repoDir, params, req.headers.host!)
+              : await connectAccount(config.repoDir, params);
+            redirect(res, result);
+          } catch (err) {
+            const message = scrubSecrets(err instanceof Error ? err.message : "Check the account connection.");
+            redirect(res, "/setup?demo=" + encodeURIComponent(params.get("recipe_id") ?? "") + "&error=" + encodeURIComponent(message));
+          }
+          return;
+        }
         if (req.method === "GET" && pathname === "/setup") {
+          const demo = reqUrl.searchParams.get("demo");
+          const demoRecipe = STARTER_RECIPES.find((r) => r.id === demo);
           const preflight = await runOnboardingPreflight();
           const previewCard =
-            reqUrl.searchParams.get("preview") === "1"
+            demoRecipe || reqUrl.searchParams.get("preview") === "1"
               ? await runPracticePreview({
                   repoDir: config.repoDir,
-                  recipeId: reqUrl.searchParams.get("recipe") ?? undefined,
+                  recipeId: demoRecipe?.id,
+                  skipLiveFetch: Boolean(demoRecipe),
                 })
               : undefined;
           sendHtml(
@@ -1707,6 +1801,8 @@ export async function startUiServer(opts: {
               repoDir: config.repoDir,
               preflight,
               previewCard,
+              checks: localChecks.status(),
+              pending: await listUnresolvedDeliveries(localConfig()).catch(() => null),
               flashMessage: reqUrl.searchParams.get("flash") ?? undefined,
               errorMessage: reqUrl.searchParams.get("error") ?? undefined,
             }),
@@ -1715,29 +1811,38 @@ export async function startUiServer(opts: {
         }
 
         if (req.method === "POST" && pathname === "/setup/apply-recipe") {
-          const params = new URLSearchParams(await readRequestBody(req));
+          const params = new URLSearchParams(await readRequestBody(req, 256 * 1024));
           const recipeId = (params.get("recipe_id") ?? "").trim();
           try {
-            const applied = applyStarterRecipe(config.repoDir, recipeId);
+            const replace = params.get("replace") === "yes";
+            const sourceUrl = params.get("source_url")?.trim() || undefined;
+            const table = params.get("rows");
+            const applied = table !== null
+              ? applySpreadsheetRecipe(config.repoDir, recipeId, table, replace, params.get("refresh") === "yes")
+              : applyStarterRecipe(config.repoDir, recipeId, {
+                  sourceUrl,
+                  sourceAuth: params.get("source_auth") === "yes",
+                  replace,
+                });
             redirect(
               res,
-              `/setup?preview=1&recipe=${encodeURIComponent(applied.recipe.id)}&flash=${encodeURIComponent(
-                `Applied "${applied.recipe.title}" (${applied.scheduleSummary}) and generated your Practice Preview Card below.`,
-              )}#step-recipes`,
+              `/setup?preview=1&flash=${encodeURIComponent(
+                `Saved "${applied.recipe.title}" on this computer. Setup did not start a schedule.`,
+              )}#practice-preview-card`,
             );
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
+            redirect(res, `/setup?demo=${encodeURIComponent(recipeId)}&error=${encodeURIComponent(msg)}`);
           }
           return;
         }
 
-        if (req.method === "POST" && pathname === "/setup/practice-preview") {
+        if (req.method === "POST" && (pathname === "/setup/practice-preview" || pathname === "/setup/test-run")) {
           redirect(
             res,
             `/setup?preview=1&flash=${encodeURIComponent(
-              "Generated safe read-only Practice Preview Card below (0 messages sent).",
-            )}#step-recipes`,
+              "Checked the saved source. No digest was sent.",
+            )}#practice-preview-card`,
           );
           return;
         }
@@ -1777,10 +1882,11 @@ export async function startUiServer(opts: {
               state,
               code,
             });
-            redirect(
-              res,
-              `/setup?flash=${encodeURIComponent(completed.plainEnglishMessage)}#step-connectors`,
-            );
+            const target = completed.sheetsRecipeId;
+            if (target) localChecks.pause();
+            const flash = encodeURIComponent(completed.plainEnglishMessage);
+            redirect(res, target ? `/setup?demo=${target}&flash=${flash}#google-sheets-${target}` :
+              `/setup?flash=${flash}#step-connectors`);
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             redirect(res, `/setup?error=${encodeURIComponent(msg)}#step-connectors`);
@@ -2221,7 +2327,7 @@ export async function startUiServer(opts: {
             redirect(
               res,
               `/setup?flash=${encodeURIComponent(
-                `Saved settings (${saved.scheduleSummary}). Click "Run a Practice Test Now" below to try it!`,
+                `Saved AI schedule (${saved.scheduleSummary}). Saving alone does not start the agent.`,
               )}`,
             );
           } catch (err) {
@@ -2247,36 +2353,6 @@ export async function startUiServer(opts: {
           return;
         }
 
-        if (req.method === "POST" && pathname === "/setup/test-run") {
-          try {
-            const freshConfig = loadConfig({
-              AGENT_REPO_DIR: config.repoDir,
-              AGENT_DATA_DIR: config.dataDir,
-              STORAGE_BACKEND: "local",
-            });
-            const preflight = await runOnboardingPreflight();
-            const cliToRun =
-              (freshConfig.cli === "claude" && !preflight.claudeAuthenticated) ||
-              (freshConfig.cli === "codex" && !preflight.codexAuthenticated) ||
-              (freshConfig.cli === "gemini" && !preflight.geminiAuthenticated)
-                ? "mock"
-                : freshConfig.cli;
-            const runRes = await runAgentPipeline({
-              config: { ...freshConfig, cli: cliToRun },
-            });
-            lastCheckedMs = 0;
-            redirect(
-              res,
-              `/setup?flash=${encodeURIComponent(
-                `Practice run ${runRes.runId} finished (${runRes.itemsTotal} items evaluated via ${cliToRun})!`,
-              )}`,
-            );
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            redirect(res, `/setup?error=${encodeURIComponent(msg)}`);
-          }
-          return;
-        }
       }
 
       if (!config.ui.enabled) {
@@ -2330,12 +2406,10 @@ export async function startUiServer(opts: {
 
       if (req.method === "GET" && pathname === "/api/trust-dial") {
         await ensureSyncedDb(forceRefresh);
-        const dbTarget = fs.existsSync(localAgentDbPath)
-          ? localAgentDbPath
-          : fs.existsSync(serveDbPath)
-            ? serveDbPath
-            : undefined;
-        sendJson(res, 200, loadTrustDialState(config.repoDir, dbTarget), corsOrigin);
+        const dbTarget = fs.existsSync(localAgentDbPath) ? localAgentDbPath : serveDbPath;
+        sendJson(res, 200, await loadSharedTrustDialState({
+          repoDir: config.repoDir, dbPath: dbTarget, storage, trustMode: config.trustMode,
+        }), corsOrigin);
         return;
       }
 
@@ -2710,6 +2784,7 @@ export async function startUiServer(opts: {
         try {
           const updated = await decideAndExecuteStagedAction({
             dbPath: targetDbPath,
+            trustMode: config.trustMode,
             repoDir: config.repoDir,
             storage,
             actionId,
@@ -3304,7 +3379,7 @@ export async function startUiServer(opts: {
           if (!isValidTrustDialStage(stageRaw)) {
             throw new Error(`Invalid trust stage "${stageRaw}". Expected "shadow", "approval", or "autopilot".`);
           }
-          const updated = setTrustDialStage({
+          const updated = await setSharedTrustDialStage(storage, {
             repoDir: config.repoDir,
             dbPath: writeDbPath,
             stage: stageRaw,
@@ -3776,12 +3851,10 @@ export async function startUiServer(opts: {
         await ensureSyncedDb(forceRefresh);
         const playbook = await loadSharedPlaybook(storage, config);
         const sharedArtifact = await loadSharedArtifactState(storage, config);
-        const dbTarget = fs.existsSync(localAgentDbPath)
-          ? localAgentDbPath
-          : fs.existsSync(serveDbPath)
-            ? serveDbPath
-            : undefined;
-        const trustDial = loadTrustDialState(config.repoDir, dbTarget);
+        const dbTarget = fs.existsSync(localAgentDbPath) ? localAgentDbPath : serveDbPath;
+        const trustDial = await loadSharedTrustDialState({
+          repoDir: config.repoDir, dbPath: dbTarget, storage, trustMode: config.trustMode,
+        });
         const mergedLinksById = new Map<string, ClientShareLinkRecord>();
         for (const cand of [serveDbPath, localAgentDbPath]) {
           if (!fs.existsSync(cand)) continue;
@@ -4150,6 +4223,7 @@ export async function startUiServer(opts: {
 
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
+    server.once("close", () => localChecks?.close());
     server.listen(listenPort, listenHost, () => resolve());
   });
 

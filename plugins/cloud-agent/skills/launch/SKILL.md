@@ -2,8 +2,7 @@
 name: launch
 description: >-
   Guided plain-English wizard to create a new 24/7 cloud agent, provision a standalone AI VM,
-  or deploy across 12 cloud platforms on your existing Claude, OpenAI Codex, Gemini, or
-  open-weight setup with zero per-token API bills.
+  or review hosting options for Claude, OpenAI Codex, Gemini or an open-weight model.
 ---
 
 # Zero-GitHub, Plain-English Cloud Agent Launch Wizard (`/launch`)
@@ -11,7 +10,7 @@ description: >-
 Guide a non-technical or technical user one plain-English question at a time to get their agent running autonomously in the cloud without requiring manual cloud console setup or `.env` files.
 
 ## Golden Rules
-1. **Plain everyday English:** Explain LiftOff in one sentence: *"This puts your AI helper on a small cloud computer (often $0/mo on free tiers) so it runs on your schedule using the normal Claude, ChatGPT Codex, or Gemini plan you already pay for."*
+1. Explain that a hosted agent can run while the laptop sleeps. Offer a local preview first. Hosting and model plans may both cost money.
 2. **One question per message:** Skip anything the user already specified in their prompt!
 3. **Prefer Unified CLI & MCP Helpers:** Use `liftoff_guided_setup`, `liftoff_prepare_computer`, and `npx --yes @tntgrowth/liftoff@latest deploy` instead of asking the user to run shell scripts manually.
 
@@ -30,9 +29,9 @@ Guide a non-technical or technical user one plain-English question at a time to 
      - **Scheduled Ops / Growth Desk:** Parse plain-English schedules including multi-day timezones like `"Tue and Thu at 12:15 AM ET"` or `"Weekdays at 8:00 AM PT"`.
      - **Data Sources & Guardrails:** Connect Slack, ClickUp, HubSpot, Linear, GitHub, BigQuery (`maximumBytesBilled`), Snowflake, Databricks, ClickHouse, dbt, PostHog, Synter, or Postgres/MySQL (`liftoff guard check`), and store keys strictly via `liftoff vault set <KEY> --sync` (never plaintext `.env`).
 
-3. **Practice Preview & 1-Command Cloud Deploy:**
-   - Run a quick local dry-run (`npx --yes @tntgrowth/liftoff@latest run --dry-run`) when data sources are configured.
-   - Deploy across any of the 12 supported targets (`gcp`, `cloudflare`, `aws`, `azure`, `digitalocean`, `hetzner`, `linode`, `fly`, `render`, `railway`, `ssh`, `docker`):
+3. **Preview the source and hosting plan**
+   - Try `liftoff preview <recipe-id> --sample` for an example. Use `liftoff preview` to check a configured source and explain whether it returned real records. Local spreadsheet snapshots stay on the computer.
+   - Start with `liftoff deploy -c <cloud> --dry-run` with the requested options. Explain the estimate, possible additional charges and any blocked configuration. Only provision after approval. Add `--allow-paid` only with explicit approval of that cost. Honor strict-free requests.
      ```bash
      npx --yes @tntgrowth/liftoff@latest deploy -c <cloud> [--project <gcp-id>] [--harness <cli>] [--tools github,devtools,python,database] [--always-on] [--no-sources] [--no-alerts] [--strict-free] [--connect-subscription]
      ```

@@ -24,6 +24,7 @@ import {
   type AnnotationRecord,
   canonicalJson,
   type LearnedRuleRecord,
+  type NotificationDeliveryReport,
   type PipelineStatus,
   publishDatabaseToStorage,
   type RunRecord,
@@ -32,7 +33,7 @@ import {
   withSingleWriterLock,
 } from "../storage/db.ts";
 import { syncSnapshotToExternalDb } from "../storage/external-db.ts";
-import { createStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
+import { createStorageAdapter, LocalStorageAdapter, STORAGE_KEYS, type StorageAdapter } from "../storage/index.ts";
 import { collectSignals, type RawSignalItem, renderSignalPacket } from "./collector.ts";
 import { slimSignalBatchForPrompt } from "./context-slimmer.ts";
 import { stageActionsForCompletedRun } from "./action-queue.ts";
@@ -43,7 +44,8 @@ import {
   saveContinuationCheckpoint,
   snapshotWorkspaceFiles,
 } from "./continuation.ts";
-import { dispatchConfiguredNotifications } from "./connectors.ts";
+import { prepareConfiguredNotifications } from "./connectors.ts";
+import { shouldHoldOutbound } from "./trust-dial.ts";
 import {
   recordWatchdogRunFailure,
   recordWatchdogRunSuccess,
@@ -106,6 +108,7 @@ export interface PublicationGateResult {
 }
 
 export interface PipelineRunResult {
+  delivery?: NotificationDeliveryReport;
   runId: string;
   runDir: string;
   status: "completed" | "held" | "paused";
@@ -132,7 +135,6 @@ async function writePipelineStatus(
   storage: StorageAdapter,
   status: PipelineStatus,
 ): Promise<void> {
-  if (storage.kind === "none") return;
   try {
     await storage.putObject(STORAGE_KEYS.pipelineStatus, JSON.stringify(status, null, 2), {
       contentType: "application/json",
@@ -187,6 +189,7 @@ export async function runAgentPipeline(opts: {
       : undefined;
   const executor: SubscriptionCliExecutor = failoverExec ?? baseExecutor;
   const storage = opts.storage ?? createStorageAdapter(config);
+  const statusStorage = storage.kind === "none" ? new LocalStorageAdapter(config.dataDir) : storage;
 
   const startedAtMs = Date.now();
   const startedAt = new Date(startedAtMs).toISOString();
@@ -196,13 +199,16 @@ export async function runAgentPipeline(opts: {
   fs.mkdirSync(config.dataDir, { recursive: true });
 
   const dbPath = path.join(config.dataDir, "agent.db");
+  let delivery: NotificationDeliveryReport | undefined;
+  let shadowRun = true;
 
   const updateStage = async (
     state: PipelineStatus["state"],
     stage: string,
     finished = false,
   ): Promise<void> => {
-    await writePipelineStatus(storage, {
+    await writePipelineStatus(statusStorage, {
+      delivery,
       state,
       stage,
       runId,
@@ -238,6 +244,7 @@ export async function runAgentPipeline(opts: {
   try {
     await updateStage("running", "Syncing state database and operator annotations");
     const syncInfo = await syncDatabaseFromStorage(dbPath, storage);
+    shadowRun = await shouldHoldOutbound({ repoDir: config.repoDir, dbPath, storage, trustMode: config.trustMode });
 
     if (loadArtifactAutoSyncConfig(config.repoDir)?.enabled) {
       try {
@@ -252,6 +259,9 @@ export async function runAgentPipeline(opts: {
     }
 
     const teamSpec = config.mode === "team" ? loadTeamSpec(config.repoDir) : undefined;
+    if (shadowRun && teamSpec) {
+      for (const role of Object.values(teamSpec.implementers)) role.sandbox = "read-only";
+    }
     const clisToVerify = teamSpec ? getUniqueTeamClis(config, teamSpec) : [config.cli];
 
     for (const cliName of clisToVerify) {
@@ -558,7 +568,7 @@ export async function runAgentPipeline(opts: {
           cli: config.cli,
           model: config.model,
           workspaceDir: config.workspaceDir,
-          sandbox: config.sandbox,
+          sandbox: shadowRun ? "read-only" : config.sandbox,
           prompt: wsPrompt,
           executor,
         });
@@ -584,7 +594,7 @@ export async function runAgentPipeline(opts: {
         executor,
         workDir: runDir,
       });
-      const stagedActions = await stageActionsForCompletedRun({
+      const stagedActions = shadowRun || dryRun ? [] : await stageActionsForCompletedRun({
         config,
         db,
         executor,
@@ -647,7 +657,7 @@ export async function runAgentPipeline(opts: {
         },
         data: {
           timezone: config.timezone,
-          sandbox: config.sandbox,
+          sandbox: shadowRun ? "read-only" : config.sandbox,
         },
       };
 
@@ -803,6 +813,9 @@ export async function runAgentPipeline(opts: {
         !dryRun && config.database.externalEngine !== "none"
           ? db.listLearnedRules(undefined, 200)
           : [];
+      const deliver = dryRun ? undefined : await prepareConfiguredNotifications({
+        config, storage, run: db.getRun(runId)!, items: db.queryItems({ runId }), shadowRun,
+      });
       db.close();
 
       let publishedDbVersion: string | undefined;
@@ -848,30 +861,33 @@ export async function runAgentPipeline(opts: {
             );
           }
         }
-        try {
-          await dispatchConfiguredNotifications({
-            config,
-            run: tentativeRun,
-            items,
-          });
-        } catch (notifyErr) {
-          console.warn(
-            `[warn] Outbound notification error: ${
-              notifyErr instanceof Error ? notifyErr.message : String(notifyErr)
-            }`,
-          );
+        delivery = await deliver!();
+        if (delivery.failed || delivery.unknown) {
+          console.warn(`[warn] ${delivery.summary} Check liftoff delivery show ${runId}.`);
         }
-        await recordWatchdogRunSuccess({
-          config,
-          storage,
-          runId,
-          finishedAt,
-          failoverEvents,
-        });
+        try {
+          fs.writeFileSync(path.join(runDir, "delivery.json"), JSON.stringify(delivery, null, 2), { mode: 0o600 });
+        } catch {
+          console.warn("[warn] Could not save the local notification report.");
+        }
+        try {
+          await recordWatchdogRunSuccess({
+            config,
+            storage,
+            runId,
+            finishedAt,
+            failoverEvents,
+            shadowRun,
+            delivery,
+          });
+        } catch {
+          console.warn("[warn] Could not record watchdog status after delivery.");
+        }
       }
 
-      await updateStage("completed", "Run completed and published", true);
+      await updateStage("completed", dryRun ? "Dry run complete." : `Analysis complete. ${delivery?.summary}`, true);
       return {
+        delivery,
         runId,
         runDir,
         status: "completed",
@@ -950,7 +966,7 @@ export async function runAgentPipeline(opts: {
         }
       }
       try {
-        await recordWatchdogRunFailure({ config, storage, err });
+        await recordWatchdogRunFailure({ config, storage, err, shadowRun });
       } catch {
         // Non-fatal watchdog alert dispatch
       }

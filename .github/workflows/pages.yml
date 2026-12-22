@@ -170,7 +170,7 @@ jobs:
               "http://127.0.0.1:4321/liftoff/computer-use/",
               "http://127.0.0.1:4321/liftoff/connectors-and-artifacts/",
               "http://127.0.0.1:8788/setup",
-              "http://127.0.0.1:8788/setup?preview=1&recipe=inbox-vip",
+              "http://127.0.0.1:8788/setup?demo=ad-spend-guard",
               "http://127.0.0.1:8788/",
             ];
             for (const url of urls) {
@@ -360,15 +360,23 @@ jobs:
               const darkTheme = await page.getAttribute("html", "data-theme");
               if (darkTheme !== "dark") throw new Error("Expected dark theme after second click");
 
-              // Hero Browser Window (#hero-browser-window): Web AI tab first by default, cloud-agnostic #choose-cloud-btn, AI Prompt / CLI switch, then Local & CLI + Live run + mathematical zero-overlap proof
               if (
                 !(await page.isVisible("#hero-browser-window")) ||
+                !(await page.isVisible("#hb-panel-launch")) ||
+                (await page.getAttribute("#hb-tab-launch", "aria-selected")) !== "true" ||
+                !(await page.textContent("#hero-prompt-code"))?.includes("Setup Studio") ||
+                (await page.textContent("#install-code"))?.trim() !== "npx --yes @tntgrowth/liftoff setup"
+              ) {
+                throw new Error("The hero should open on the local setup tab.");
+              }
+              await page.click("#hb-tab-webai");
+              if (
                 !(await page.isVisible("#hb-panel-webai")) ||
                 !(await page.isVisible("#choose-cloud-btn")) ||
                 (await page.getAttribute("#webai-tab-prompt", "aria-selected")) !== "true" ||
                 !(await page.isVisible("#copy-webai-reuse-btn"))
               ) {
-                throw new Error("Expected #hero-browser-window with #hb-panel-webai + #choose-cloud-btn + #webai-tab-prompt active first by default");
+                throw new Error("The Web AI tab should show the prompt and cloud selector.");
               }
               const heroTabsSingleRow = await page.evaluate(() => {
                 const tabs = Array.from(document.querySelectorAll("#hero-browser-window .hb-view-tab"));
@@ -485,7 +493,7 @@ jobs:
                 !heroCloudAndDocsAudit.shiftPhrase ||
                 heroCloudAndDocsAudit.h1Fs < 52 ||
                 heroCloudAndDocsAudit.h1Fw < 700 ||
-                heroCloudAndDocsAudit.totalMarkerSvgs !== 2 ||
+                heroCloudAndDocsAudit.totalMarkerSvgs !== 1 ||
                 heroCloudAndDocsAudit.h1Tt !== "uppercase" ||
                 !heroCloudAndDocsAudit.zeroVisible ||
                 heroCloudAndDocsAudit.heroJustify !== "center" ||
@@ -577,10 +585,15 @@ jobs:
                 throw new Error(`Hero continuous engine ticker audit failed: ${JSON.stringify(tickerAudit)}`);
               }
 
-              // Starter Recipes 11-tile grid + AI Prompt default + category filter + compact Live Inspector on Landing Page
+              await page.fill("#quick-used", "1250");
+              await page.fill("#quick-limit", "1000");
+              await page.click("#quick-spend button[type=submit]");
+              if (!(await page.innerText("#quick-spend output")).includes("25%")) throw new Error("Budget comparison failed");
+              await page.click("#quick-spend button[type=reset]");
+              if (await page.innerText("#quick-spend output")) throw new Error("Reset did not clear the result");
               const initRecipeRtSelected = await page.getAttribute('.recipe-rt-tab[data-recipe-rt="chat"]', "aria-selected");
               const initRecipePromptTxt = await page.textContent("#recipe-cmd-code");
-              if (initRecipeRtSelected !== "true" || !initRecipePromptTxt?.includes("Install @tntgrowth/liftoff")) {
+              if (initRecipeRtSelected !== "true" || !initRecipePromptTxt?.includes("ad spend example") || !initRecipePromptTxt.includes("Ask before saving")) {
                 throw new Error(`Expected Starter Recipes to default to AI Prompt tab on initial load, got selected=${initRecipeRtSelected}, txt=${initRecipePromptTxt}`);
               }
               await page.click('.recipe-cat-btn[data-recipe-cat="marketing"]');
@@ -624,13 +637,13 @@ jobs:
               }
               await page.click('.recipe-rt-tab[data-recipe-rt="python"]');
               const recipePyCmd = await page.textContent("#recipe-cmd-code");
-              if (!recipePyCmd?.includes("uvx --from git+https://github.com/tntengineering/liftoff liftoff recipes apply web-competitor")) {
+              if (recipePyCmd?.trim() !== "uvx --from git+https://github.com/tntengineering/liftoff liftoff recipes" || !await page.isVisible("#recipe-catalog-note")) {
                 throw new Error(`Expected Python recipe runtime tab to update CLI command, got: ${recipePyCmd}`);
               }
               await page.click('.recipe-rt-tab[data-recipe-rt="npx"]');
               const recipeNpxCmd = await page.textContent("#recipe-cmd-code");
-              if (!recipeNpxCmd?.includes("npx --yes @tntgrowth/liftoff recipes apply web-competitor")) {
-                throw new Error(`Expected npx recipe runtime tab to use @tntgrowth/liftoff, got: ${recipeNpxCmd}`);
+              if (recipeNpxCmd?.trim() !== "npx --yes @tntgrowth/liftoff preview web-competitor --sample") {
+                throw new Error(`Expected a sample preview for web-competitor, got: ${recipeNpxCmd}`);
               }
               await page.click('.recipe-cat-btn[data-recipe-cat="all"]');
 
@@ -726,10 +739,13 @@ jobs:
               await page.click('.byo-modal-rt-tab[data-byo-rt="npx"]');
               const customRecTitle = await page.textContent("#byo-modal-active-title");
               const customRecCmd = await page.textContent("#byo-modal-cmd-code");
+              const previewsDeployment = (command) =>
+                /\bdeploy -c [^&]*--dry-run\b/.test(command) && !command.includes("--allow-paid");
               if (
                 !customRecTitle?.includes("Snowflake SQL + Google Gemini") ||
                 !customRecCmd?.includes("connect snowflake") ||
                 !customRecCmd?.includes("deploy -c cloudflare") ||
+                !previewsDeployment(customRecCmd) ||
                 !customRecCmd?.includes("--alerts teams")
               ) {
                 throw new Error(`Custom Recipe Modal did not update preview/CLI: title=${customRecTitle}, cmd=${customRecCmd}`);
@@ -765,7 +781,7 @@ jobs:
                 !standaloneCmd?.includes("--always-on") ||
                 !standaloneCmd?.includes("--no-sources") ||
                 !standaloneCmd?.includes("--no-alerts") ||
-                !standaloneCmd?.includes("--allow-paid")
+                !previewsDeployment(standaloneCmd)
               ) {
                 throw new Error(
                   `Standalone open-source VM modal audit failed: title=${standaloneTitle}, chan=${standaloneChan}, cmd=${standaloneCmd}`,
@@ -776,7 +792,8 @@ jobs:
               if (
                 !standalonePrompt?.includes("no initial data sources") ||
                 !standalonePrompt?.includes("always-on mode") ||
-                !standalonePrompt?.includes("no outbound alerts")
+                !standalonePrompt?.includes("no outbound alerts") ||
+                !standalonePrompt.includes("wait for approval")
               ) {
                 throw new Error(`Standalone open-source VM chat prompt failed: ${standalonePrompt}`);
               }
@@ -798,7 +815,7 @@ jobs:
                 !customTagCmd?.includes("set-agent hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M") ||
                 !customTagCmd?.includes("--model hf.co/unsloth/Qwen3-Coder-14B-GGUF:Q4_K_M") ||
                 !customTagCmd?.includes("--machine e2-standard-4") ||
-                !customTagCmd?.includes("--allow-paid")
+                !previewsDeployment(customTagCmd)
               ) {
                 throw new Error(
                   `Arbitrary open-source model input audit failed: hint=${customTagHint}, title=${customTagTitle}, cmd=${customTagCmd}`,
@@ -814,7 +831,8 @@ jobs:
               const composableNpxCmd = await page.textContent("#byo-modal-cmd-code");
               if (
                 !composableNpxCmd?.includes("--harness opencode") ||
-                !composableNpxCmd?.includes("--tools github")
+                !composableNpxCmd?.includes("--tools github") ||
+                !previewsDeployment(composableNpxCmd)
               ) {
                 throw new Error(`Composable harness + toolpack npx audit failed: ${composableNpxCmd}`);
               }
@@ -910,7 +928,7 @@ jobs:
                 ["#install-tab-go", "go install github.com/tntengineering/liftoff/cmd/liftoff@latest"],
                 ["#install-tab-cargo", "cargo install --git https://github.com/tntengineering/liftoff"],
                 ["#install-tab-curl", "install.sh"],
-                ["#install-tab-npx", "npx --yes @tntgrowth/liftoff"],
+                ["#install-tab-npx", "npx --yes @tntgrowth/liftoff setup"],
               ]) {
                 await page.click(tabSel);
                 const cliText = await page.textContent("#install-code");
@@ -1189,21 +1207,19 @@ jobs:
               if (!emptyVisible) throw new Error("Connector empty state did not display");
               await page.fill("#connector-search", "");
 
-              // Cloud host selector (zero empty bottom space on left rail + dynamic cloud-agnostic 1-click browser deploy link) & Modal Multi-Cloud Paid-Tier Cost Estimator
-              for (const [cloudId, expectedCmd, expectedHrefFrag] of [
-                ["aws", "liftoff deploy -c aws", "aws-lightsail.cfn.yaml"],
-                ["azure", "liftoff deploy -c azure", "azuredeploy.json"],
-                ["linode", "liftoff deploy -c linode", "cloud.linode.com"],
-                ["cloudflare", "liftoff deploy -c cloudflare", "deploy.workers.cloudflare.com"],
-                ["hetzner", "liftoff deploy -c hetzner", "console.hetzner.cloud"],
+              for (const [cloudId, expectedHrefFrag] of [
+                ["aws", "aws-lightsail.cfn.yaml"],
+                ["azure", "azuredeploy.json"],
+                ["linode", "cloud.linode.com"],
+                ["cloudflare", "deploy.workers.cloudflare.com"],
+                ["hetzner", "console.hetzner.cloud"],
               ]) {
                 await page.click(`.hero-cloud-btn[data-target-cloud="${cloudId}"]`);
                 const cmdTxt = await page.textContent("#host-cmd-code");
                 const promptTxt = await page.textContent("#host-prompt-code");
                 const browserLaunchHref = await page.getAttribute("#host-browser-launch-btn", "href");
                 if (
-                  !cmdTxt ||
-                  !cmdTxt.includes(expectedCmd) ||
+                  cmdTxt?.trim() !== `liftoff deploy -c ${cloudId} --dry-run` ||
                   !promptTxt ||
                   promptTxt.length < 20 ||
                   !browserLaunchHref ||
@@ -1229,6 +1245,17 @@ jobs:
                 throw new Error("Expected clicking #open-cost-modal-btn to open #cloud-cost-modal dialog");
               }
               await page.click("#calc-cloud-select-trigger");
+              await page.click('#calc-cloud-select-menu .iso-dd-option[data-value="cloudflare"]');
+              const cloudflareCost = await page.textContent("#calc-server-usd");
+              if (
+                !cloudflareCost?.includes("$5.00/mo") ||
+                !cloudflareCost.includes("usage") ||
+                !(await page.isDisabled("#calc-open-model-btn")) ||
+                (await page.textContent("#modal-host-cmd-code"))?.trim() !== "liftoff deploy -c cloudflare --dry-run"
+              ) {
+                throw new Error(`Expected a Cloudflare usage estimate without local models, got ${cloudflareCost}`);
+              }
+              await page.click("#calc-cloud-select-trigger");
               await page.click('#calc-cloud-select-menu .iso-dd-option[data-value="gcp"]');
               await page.click("#calc-agents-select-trigger");
               await page.click('#calc-agents-select-menu .iso-dd-option[data-value="5"]');
@@ -1240,12 +1267,13 @@ jobs:
               const modalCmdTxt = await page.textContent("#modal-host-cmd-code");
               const modalPromptTxt = await page.textContent("#modal-host-prompt-code");
               if (
-                !calcPaidServerTxt?.includes("$24.46/mo") ||
-                !calcCohostTxt?.includes("$0.00/mo extra") ||
-                !calcPaidCmdTxt?.includes("liftoff deploy -c gcp --machine e2-medium --allow-paid") ||
+                !calcPaidServerTxt?.includes("$28.91/mo") ||
+                !calcPaidServerTxt.includes("IPv4") ||
+                !calcCohostTxt?.includes("$5.78/mo across 5 agents") ||
+                calcPaidCmdTxt?.trim() !== "liftoff deploy -c gcp --machine e2-medium --dry-run" ||
                 modalCmdTxt !== calcPaidCmdTxt ||
-                !modalPromptTxt?.includes("5 co-hosted agents") ||
-                !modalPromptTxt?.includes("$24.46/mo")
+                !modalPromptTxt?.includes("5 LiftOff agents on Google Cloud (e2-medium)") ||
+                !modalPromptTxt.includes("wait for my approval before deploying")
               ) {
                 throw new Error(
                   `Cloud Cost Calculator modal failed for GCP 4 GB / 5 agents: server=${calcPaidServerTxt}, cohost=${calcCohostTxt}, cmd=${calcPaidCmdTxt}, prompt=${modalPromptTxt}`,
@@ -1254,7 +1282,7 @@ jobs:
               await page.click("#calc-open-model-btn");
               const modalOpenModelCmd = await page.textContent("#modal-host-cmd-code");
               const modalOpenModelPrompt = await page.textContent("#modal-host-prompt-code");
-              if (!modalOpenModelCmd?.includes("--model qwen3:0.6b") || !modalOpenModelPrompt?.includes("qwen3:0.6b")) {
+              if (modalOpenModelCmd?.trim() !== "liftoff deploy -c gcp --machine e2-medium --model qwen3:0.6b --dry-run" || !modalOpenModelPrompt?.includes("qwen3:0.6b")) {
                 throw new Error(`Expected #calc-open-model-btn toggle to append qwen3:0.6b to modal prompt & CLI, got cmd=${modalOpenModelCmd}, prompt=${modalOpenModelPrompt}`);
               }
               await page.click("#calc-open-model-btn");
@@ -1262,6 +1290,10 @@ jobs:
               await page.click('#calc-agents-select-menu .iso-dd-option[data-value="1"]');
               await page.click("#calc-ram-select-trigger");
               await page.click('#calc-ram-select-menu .iso-dd-option[data-value="1024"]');
+              const microCost = await page.textContent("#calc-server-usd");
+              if (!microCost?.includes("$3.65/mo") || !microCost.includes("public IPv4")) {
+                throw new Error(`Expected the public IPv4 cost for e2-micro, got ${microCost}`);
+              }
               await page.keyboard.press("Escape");
               const modalOpenAfter = await page.$eval("#cloud-cost-modal", (d) => Boolean(d.open));
               if (modalOpenAfter) {
@@ -1355,8 +1387,9 @@ jobs:
 
               // Clean 3-Slab Isometric Stack + Single-Chapter 01/03..03/03 View + 3-Segment Progress Bar
               const recipesHeadingTxt = (await page.textContent("#recipes-heading"))?.replace(/\s+/g, " ").trim() || "";
-              if (recipesHeadingTxt !== "Ready-to-run agents for marketing, revenue, and engineering") {
-                throw new Error(`Expected #recipes-heading without number prefix, got: ${recipesHeadingTxt}`);
+              const blueprintsHeadingTxt = (await page.textContent("#blueprints-heading"))?.replace(/\s+/g, " ").trim();
+              if (recipesHeadingTxt !== "What should LiftOff check?" || blueprintsHeadingTxt !== "Run several agents on one shared server") {
+                throw new Error(`Unexpected recipe or blueprint heading: ${recipesHeadingTxt}, ${blueprintsHeadingTxt}`);
               }
               await page.locator("#iso-scroll-runway").scrollIntoViewIfNeeded();
               await page.mouse.move(2, 2);
@@ -1568,8 +1601,8 @@ jobs:
               }
 
               // Verify 13-band PLG funnel scroll order, desktop #topbar-deploy-cta, and #launch-closer-section tab switcher
-              if (!(await page.isVisible("#topbar-deploy-cta"))) {
-                throw new Error("Expected #topbar-deploy-cta to be visible at 1280px desktop viewport");
+              if (!(await page.isVisible("#topbar-deploy-cta")) || (await page.getAttribute("#topbar-deploy-cta", "href")) !== "#deploy-section") {
+                throw new Error("Desktop navigation should link to the hosting calculator.");
               }
               const funnelOrderAudit = await page.evaluate(() => {
                 const ids = [
@@ -1605,13 +1638,13 @@ jobs:
               await page.click("#closer-tab-npx");
               const closerNpxTxt = await page.textContent("#closer-cmd-code");
               const closerNpxCopyLbl = (await page.textContent("#copy-closer-btn"))?.trim() || "";
-              if (!closerNpxTxt?.includes("npx --yes @tntgrowth/liftoff") || closerNpxCopyLbl !== "Copy command") {
+              if (!closerNpxTxt?.includes("npx --yes @tntgrowth/liftoff setup") || closerNpxCopyLbl !== "Copy command") {
                 throw new Error(`Expected #closer-tab-npx to display npx CLI and 'Copy command', got cmd=${closerNpxTxt}, btn=${closerNpxCopyLbl}`);
               }
               await page.click("#closer-tab-prompt");
               const closerPromptTxt = await page.textContent("#closer-cmd-code");
               const closerPromptCopyLbl = (await page.textContent("#copy-closer-btn"))?.trim() || "";
-              if (!closerPromptTxt?.includes("Install @tntgrowth/liftoff") || closerPromptCopyLbl !== "Copy prompt") {
+              if (!closerPromptTxt?.includes("Setup Studio") || !closerPromptTxt.includes("liftoff setup") || closerPromptCopyLbl !== "Copy prompt") {
                 throw new Error(`Expected #closer-tab-prompt to restore AI prompt and 'Copy prompt', got cmd=${closerPromptTxt}, btn=${closerPromptCopyLbl}`);
               }
 
@@ -1627,6 +1660,16 @@ jobs:
               await page.keyboard.press("Escape");
               if ((await page.getAttribute("#mobile-nav-toggle", "aria-expanded")) !== "false") {
                 throw new Error("Mobile burger menu did not close on Escape");
+              }
+              await page.click('.recipe-pick-btn[data-recipe-id="landing-page-qa"]');
+              await page.waitForFunction(() => {
+                const title = document.getElementById("recipe-active-title")?.getBoundingClientRect();
+                const finding = document.querySelector("#lp-finding-list li")?.getBoundingClientRect();
+                return document.activeElement?.id === "recipe-preview-stage" &&
+                  title?.top >= 0 && finding?.bottom <= window.innerHeight;
+              });
+              if ((await page.textContent("#recipe-active-title"))?.trim() !== "Landing page checks") {
+                throw new Error("The mobile recipe selector did not show the landing page example.");
               }
               for (const width of [375, 768, 1280]) {
                 await page.setViewportSize({ width, height: 860 });
@@ -1768,7 +1811,7 @@ jobs:
               );
               if (bpDocOverflow) throw new Error("Horizontal overflow detected at 375px on blueprints-and-day2-ops");
 
-              // Verify redesigned localhost /setup Studio console shell (filter, cloud tabs, default dark theme, 375px mobile)
+              // The setup server writes only to tmpRepo.
               await page.setViewportSize({ width: 1280, height: 860 });
               await page.goto("http://127.0.0.1:8788/setup", { waitUntil: "networkidle" });
               if ((await page.getAttribute("html", "data-theme")) !== "dark") {
@@ -1785,29 +1828,88 @@ jobs:
               if ((await page.getAttribute("html", "data-theme")) !== "dark") {
                 throw new Error("Expected /setup #theme-toggle second click to return to dark theme");
               }
+              if (
+                (await page.textContent("#main-content h1"))?.trim() !== "What should LiftOff check?" ||
+                !(await page.isVisible("#step-guided")) ||
+                (await page.isVisible("#step-settings"))
+              ) {
+                throw new Error("Guided setup should open with advanced settings collapsed.");
+              }
+              const rubricPath = path.join(tmpRepo, "agent", "RUBRIC.md");
+              const initialRubric = fs.readFileSync(rubricPath, "utf8");
+              await page.click('#step-guided a[href*="demo=ad-spend-guard"]');
+              await page.waitForURL("**/setup?demo=ad-spend-guard#practice-preview-card");
+              const preview = page.locator("#practice-preview-card");
+              const exampleRow = await preview.locator(".preview-finding-row").first().locator("span").allTextContents();
+              if (
+                !(await preview.locator("h2").textContent())?.startsWith("Example") ||
+                exampleRow.length !== 2 ||
+                fs.existsSync(path.join(tmpRepo, "agent.config.env")) ||
+                fs.existsSync(path.join(tmpRepo, "agent", "connectors.json")) ||
+                fs.readFileSync(rubricPath, "utf8") !== initialRubric
+              ) {
+                throw new Error("An example must show findings without changing workspace files.");
+              }
+              const checkSetupWidth = async () => {
+                await page.setViewportSize({ width: 375, height: 860 });
+                const overflow = await page.evaluate(
+                  () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+                );
+                if (overflow) throw new Error(`Horizontal overflow detected at 375px on ${page.url()}`);
+                await page.setViewportSize({ width: 1280, height: 860 });
+              };
+              await checkSetupWidth();
+              await preview.locator("details:has(#source-url) > summary").click();
+              if (!(await page.$eval("#source-url", (el) => el.required && el.type === "url" && el.pattern === "https://.+"))) {
+                throw new Error("The feed form should require an HTTPS address.");
+              }
+              const sheetForm = preview.locator('form[action="/setup/apply-recipe"]:has(#sheet-rows)');
+              await sheetForm.locator("#sheet-rows").fill([exampleRow[0], "1250", "1000"].join("\t"));
+              if (await sheetForm.evaluate((form) => form.checkValidity())) {
+                throw new Error("Replacing the existing rubric must require consent.");
+              }
+              await sheetForm.locator('input[name="replace"]').check();
+              await sheetForm.locator('button[type="submit"]').click();
+              await page.waitForURL("**/setup?preview=1&flash=*#practice-preview-card");
+              if (
+                !(await preview.locator("h2").textContent())?.startsWith("Spreadsheet snapshot") ||
+                (await preview.locator(".preview-finding-row").count()) !== 1 ||
+                (await preview.locator(".preview-finding-row span").first().textContent()) !== exampleRow[0]
+              ) {
+                throw new Error("The saved spreadsheet should show the one imported row.");
+              }
+              await preview.locator('a[href="#step-settings"]').click();
+              await page.waitForSelector("#step-settings", { state: "visible" });
+              await checkSetupWidth();
               await page.fill("#studio-filter-input", "zzzz-no-match-xyz");
               if (!(await page.isVisible("#studio-filter-empty"))) {
                 throw new Error("/setup filter empty state did not display");
               }
               await page.click("#clear-studio-filter");
-              await page.click('.cloud-tab[data-cmd="liftoff deploy -c cloudflare"]');
+              if ((await page.textContent("#studio-cmd-code"))?.trim() !== "liftoff deploy -c gcp --dry-run") {
+                throw new Error("The first cloud tab must default to a dry run.");
+              }
+              await page.click('.cloud-tab[data-cmd="liftoff deploy -c cloudflare --dry-run"]');
               const studioCmd = await page.textContent("#studio-cmd-code");
-              if (!studioCmd || !studioCmd.includes("liftoff deploy -c cloudflare")) {
+              if (studioCmd?.trim() !== "liftoff deploy -c cloudflare --dry-run") {
                 throw new Error(`/setup cloud tab did not update CLI command, got: ${studioCmd}`);
               }
-              await Promise.all([
-                page.waitForNavigation({ waitUntil: "networkidle" }),
-                page.click('form[action="/setup/apply-recipe"] button[type="submit"]'),
-              ]);
-              const previewText = await page.textContent("#practice-preview-card");
-              if (!previewText || !previewText.includes("Practice Preview Card")) {
-                throw new Error(`/setup recipe button did not populate #practice-preview-card, got: ${previewText}`);
+              await page.click('#step-recipes a[href*="demo=inbox-vip"]');
+              await page.waitForURL("**/setup?demo=inbox-vip#practice-preview-card");
+              if (!(await preview.locator("h2").textContent())?.startsWith("Example")) {
+                throw new Error("The advanced recipe list should open an example.");
               }
-              await page.setViewportSize({ width: 375, height: 860 });
-              const setupOverflow = await page.evaluate(
-                () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-              );
-              if (setupOverflow) throw new Error("Horizontal overflow detected at 375px on /setup");
+              await page.click('#step-guided a[href="#local-checks"]');
+              const checks = page.locator("#local-checks");
+              await checks.getByRole("button", {name:"Start local checks"}).click();
+              await page.waitForSelector('#local-checks[data-active="true"]');
+              if (!(await checks.innerText()).includes("Over budget") || !(await checks.innerText()).includes(exampleRow[0])) {
+                throw new Error("Viewing a second example must preserve the saved spreadsheet.");
+              }
+              await checkSetupWidth();
+              await checks.getByRole("button", {name:"Pause checks"}).click();
+              await page.waitForSelector('#local-checks[data-active="false"]');
+              if (!(await checks.innerText()).includes("Not scheduled")) throw new Error("Local pause failed");
               console.log("Interactive Playwright click-through & responsive audit PASSED.");
             } finally {
               await browser.close();
@@ -1818,6 +1920,26 @@ jobs:
             fs.rmSync(tmpRepo, { recursive: true, force: true });
           }
           EOF
+
+      - name: Check that npm latest includes the setup flows linked from the site
+        timeout-minutes: 8
+        run: |
+          for attempt in {1..12}; do
+            if npm pack @tntgrowth/liftoff@latest --prefer-online --ignore-scripts --dry-run --json --fetch-retries=0 --fetch-timeout=10000 > "$RUNNER_TEMP/liftoff-latest.json" &&
+              node -e '
+                const [pkg] = Object.values(require(process.argv[1]));
+                const files = new Set(pkg.files.map(f => f.path));
+                for (const entry of ["cli", "onboarding/local-checks", "onboarding/recipe-evaluation", "agent/delivery", "agent/business-accounts", "server/sheets-setup"]) {
+                  if (!files.has("dist/" + entry + ".js")) process.exit(1);
+                }
+                console.log("Found guided setup in " + pkg.id);
+              ' "$RUNNER_TEMP/liftoff-latest.json"; then
+              exit 0
+            fi
+            sleep 25
+          done
+          echo "::error::The public package does not yet contain guided setup. Verify npm publication before retrying Pages."
+          exit 1
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

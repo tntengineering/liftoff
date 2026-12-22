@@ -52,6 +52,7 @@ describe("Cross-VM / Cross-Cloud Peer Mesh + VM Resource Safety & Upgrade Price-
         AGENT_CLI: "mock",
         AGENT_MODE: "pipeline",
         AGENT_REPO_DIR: doDir,
+        AGENT_SIGNALS_FILE: "agent/sample-signals.json",
         AGENT_DATA_DIR: path.join(doDir, ".agent-data"),
         STORAGE_BACKEND: "local",
         UI_ENABLED: "true",

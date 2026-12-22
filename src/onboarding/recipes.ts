@@ -1,18 +1,24 @@
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import {
-  collectConfiguredConnectorSignals,
+  connectorsConfigPath,
   type ConnectorsConfigFile,
   loadConnectorsConfig,
   saveConnectorsConfig,
 } from "../agent/connectors.ts";
-import type { RawSignalItem } from "../agent/collector.ts";
+import { collectSignals, type RawSignalItem } from "../agent/collector.ts";
 import { loadConfig, parseEnvFileContent } from "../config.ts";
+import { assertSafeExternalUrl } from "../security/network-guard.ts";
 import { scrubSecrets } from "../security/redact.ts";
 import { AgentDatabase } from "../storage/db.ts";
 import { estimateAgentInfraCost } from "./cost.ts";
 import { saveWizardSettings } from "./cloud-ops.ts";
+import { resolvePackageRoot } from "./scaffolder.ts";
+import { evaluateRecipeItem } from "./recipe-evaluation.ts";
+
+export { evaluateRecipeItem };
 
 export type StarterRecipeId =
   | "ad-spend-guard"
@@ -47,6 +53,8 @@ export interface StarterRecipe {
 }
 
 export interface PracticePreviewFinding {
+  label: string;
+  explanation: string;
   itemId: string;
   title: string;
   priority: "high" | "medium" | "low";
@@ -58,10 +66,10 @@ export interface PracticePreviewFinding {
 export interface PracticePreviewCard {
   agentName: string;
   recipeId?: StarterRecipeId;
-  dataSource: "live_connectors" | "sample_preview";
+  dataSource: "live_connectors" | "sample_preview" | "imported_file" | "not_configured" | "live_error" | "live_empty";
   scheduleSummary: string;
   monthlyInfraUsd: number;
-  monthlyAiTokenUsd: 0;
+  monthlyAiTokenUsd: number | null;
   itemsChecked: number;
   urgentCount: number;
   findings: PracticePreviewFinding[];
@@ -74,9 +82,9 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
     id: "ad-spend-guard",
     category: "marketing",
     title: "Ad Spend Pacing, CPA & ROAS Guard",
-    tagline: "Audits Google Ads, Meta Ads, and GA4 pacing, CPA spikes, and disapproved ads before budget leaks.",
+    tagline: "Find campaigns spending too quickly or paying more per acquisition.",
     plainEnglishWhatItDoes:
-      "Checks active Google Ads, Meta Ads, and GA4 campaigns each morning and mid-day, flags sudden CPA spikes, pacing drift, or zero-impression ad sets, and stages pause or budget-cap alerts in Slack or Teams.",
+      "Check campaign metrics you supply every four hours for sudden cost increases, overspending or disapproved ads.",
     defaultAgentName: "Ad Spend & ROAS Guard",
     scheduleInput: "every 4 hours",
     mode: "hybrid",
@@ -90,7 +98,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Log steady on-target campaigns as `low` priority (`action_required = false`).",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "paid-media-metrics",
@@ -163,9 +171,9 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
     id: "call-lead-scorer",
     category: "marketing",
     title: "Call Tracking & Lead Quality Scorer",
-    tagline: "Scores CallTrackingMetrics and inbound phone/form leads for real buyer intent and flags missed calls.",
+    tagline: "Find missed calls and leads that need a follow-up.",
     plainEnglishWhatItDoes:
-      "Pulls inbound call transcripts from CallTrackingMetrics (CTM) or Twilio alongside CRM leads every 30 minutes, separates qualified buyers from wrong numbers or spam, and alerts reps on unreturned high-intent calls.",
+      "Review call summaries or transcripts you supply every 30 minutes for pricing requests, missed bookings and follow-ups.",
     defaultAgentName: "Call & Lead Scorer",
     scheduleInput: "every 30 minutes",
     mode: "hybrid",
@@ -179,7 +187,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Mark wrong numbers, vendor pitches, and repeat IVR hangups under 15s as `low` priority (`action_required = false`).",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "ctm-calls",
@@ -235,10 +243,10 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
   {
     id: "landing-page-qa",
     category: "marketing",
-    title: "Paid Landing Page, Pixel & Form QA",
-    tagline: "Watches live paid-traffic landing pages so ad dollars never hit a broken form, 404, or missing pixel.",
+    title: "Landing Page, Form & Tag Monitor",
+    tagline: "Watch for changes to page copy, forms and tracking tags.",
     plainEnglishWhatItDoes:
-      "Checks your paid-media landing pages every 2 hours with zero API keys, catching HTTP errors, accidental headline or offer changes, and dropped GTM, GA4, or Meta conversion tags before ad spend is wasted.",
+      "Compare the public HTML of a landing page every two hours. Check changes to visible text, forms and tracking tag markers. Browser behavior still needs a separate test.",
     defaultAgentName: "Paid Landing Page QA",
     scheduleInput: "every 2 hours",
     mode: "hybrid",
@@ -247,17 +255,18 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
     rubricMarkdown: [
       "# Paid Landing Page & Conversion QA Rubric",
       "",
-      "- Flag HTTP 4xx/5xx responses, removed booking forms, or missing GTM/GA4/Meta conversion scripts on active ad URLs as `high` priority (`action_required = true`).",
+      "- Flag a drop in the form count or the loss of a previously present GTM, GA4 or Meta marker for review. HTML alone cannot establish whether a form works or a conversion fired.",
       "- Ignore unchanged baseline pages (`action_required = false`).",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "paid-lp-watch",
           type: "web-diff",
-          enabled: true,
-          urls: ["https://example.com"],
+          enabled: false,
+          urls: [],
+          monitorLandingPage: true,
           onlyWhenChanged: true,
           emitOnFirstRun: true,
         },
@@ -291,7 +300,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       },
       {
         id: "lp-302",
-        title: "[Baseline] /pricing enterprise landing page (200 OK, form & pixels intact)",
+        title: "[Baseline] /pricing landing page with form and tracking markers",
         source: "web-diff",
         status: "baseline",
         updatedAt: "2026-12-18T14:30:00Z",
@@ -326,7 +335,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Summarize top-performing hooks as `low` priority (`action_required = false`).",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "search-creative-feed",
@@ -414,7 +423,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Ignore marketing newsletters, cold outreach, and automated calendar receipts.",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "vip-gmail",
@@ -503,7 +512,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Ignore disposable test signups and automated sandbox events.",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "inbound-events",
@@ -597,7 +606,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Keep resolved or waiting-on-customer threads at `low` priority (`action_required = false`).",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "zendesk-open",
@@ -670,12 +679,12 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Treat minor footer copyright or typo edits as `low` priority (`action_required = false`).",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "watched-pages",
           type: "web-diff",
-          enabled: true,
+          enabled: false,
           urls: ["https://example.com"],
           onlyWhenChanged: true,
           emitOnFirstRun: true,
@@ -743,7 +752,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Incorporate CSM context notes saved in the shared `/team` workspace before escalating.",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "warehouse-accounts",
@@ -809,7 +818,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Keep draft PRs and green dependency bumps at `low` priority (`action_required = false`).",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "github-prs",
@@ -877,12 +886,12 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Log settled statements and unchanged portal tables as `low` priority (`action_required = false`).",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       sources: [
         {
           id: "legacy-vendor-portal",
           type: "computer-use",
-          enabled: true,
+          enabled: false,
           portalUrl: "https://example.com",
           goal: "Extract open invoice balances, campaign spend rows, and portal alert banners without submitting forms.",
           visionEngine: "qwen2.5-vl:3b",
@@ -955,7 +964,7 @@ export const STARTER_RECIPES: readonly StarterRecipe[] = [
       "- Log steady multi-channel campaigns within marginal CAC guardrails as `low` priority (`action_required = false`).",
     ].join("\n"),
     connectors: {
-      useSampleSignalsWhenEmpty: true,
+      useSampleSignalsWhenEmpty: false,
       mcpServers: ["synter"],
       sources: [
         {
@@ -1023,10 +1032,121 @@ export function getStarterRecipe(idRaw: string): StarterRecipe {
   return found;
 }
 
+export function getRecipeSourceGuide(recipeId: string): string | undefined {
+  if (recipeId === "landing-page-qa") {
+    return "Use a public HTTPS page without query parameters. LiftOff compares page text, form counts and GTM, GA4 and Meta markers in the HTML. It cannot confirm a form submission or pixel event.";
+  }
+  if (recipeId !== "ad-spend-guard" && recipeId !== "call-lead-scorer") return undefined;
+  const ads = recipeId === "ad-spend-guard";
+  const fields = ads
+    ? 'campaign name, spend and budget for the same period and currency. Use three spreadsheet columns or put "spent 1250 budget 1000" in the description or summary'
+    : "a name and a redacted note with the call outcome or follow-up request";
+  return `Supply ${fields}. Use a local table or an HTTPS feed returning a JSON array with id, title and description. For private feeds, store the bearer token as LIFTOFF_FEED_TOKEN and enable feed authentication. Alternatively, sign JSON records with id, title and summary using INBOUND_WEBHOOK_SECRET and post to /api/webhooks/inbound/${ads ? "ad-metrics" : "ctm-calls"}.`;
+}
+
+export function recipeNeedsReplacement(repoDir: string): boolean {
+  const cfg = path.join(repoDir, "agent.config.env");
+  const template = path.join(resolvePackageRoot(), "agent.config.env.example");
+  if (fs.existsSync(cfg) && (!fs.existsSync(template) || !fs.readFileSync(cfg).equals(fs.readFileSync(template)))) {
+    return true;
+  }
+  const connectors = connectorsConfigPath(repoDir);
+  if (fs.existsSync(connectors)) {
+    try {
+      const file = JSON.parse(fs.readFileSync(connectors, "utf8")) as ConnectorsConfigFile;
+      if (Object.keys(file).some((key) => !["useSampleSignalsWhenEmpty", "sources", "notifications", "mcpServers"].includes(key)) ||
+          [file.sources, file.notifications, file.mcpServers ?? []].some((list) => !Array.isArray(list) || list.length > 0)) {
+        return true;
+      }
+    } catch {
+      return true;
+    }
+  }
+  // The package itself can be the editable workspace, so compare with the shipped starter content.
+  for (const [name, digest] of Object.entries({
+    "RUBRIC.md": "9b692532d88552ee759834dc5d16fdf00a34def6966f4c81f88ef72d9323bbb1",
+    "sample-signals.json": "cc6246c67bc7bba8b29c143acec28e1d5153394c5fd414957fd77f3fdfb23edf",
+  })) {
+    const file = path.join(repoDir, "agent", name);
+    if (fs.existsSync(file) && createHash("sha256").update(fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n")).digest("hex") !== digest) {
+      return true;
+    }
+  }
+  return fs.existsSync(path.join(repoDir, ".agent-data", "imported-signals.json"));
+}
+
+export interface ApplyStarterRecipeOptions {
+  customAgentName?: string;
+  timezone?: string;
+  sourceUrl?: string;
+  sourceAuth?: boolean;
+  sourceFile?: string;
+  googleSheets?: import("../agent/google-sheets.ts").GoogleSheetsSource;
+  accountSource?: import("../agent/business-accounts.ts").BusinessSource;
+  replace?: boolean;
+}
+
+function configuredRecipe(recipe: StarterRecipe, opts: ApplyStarterRecipeOptions): StarterRecipe {
+  const configured = structuredClone(recipe);
+  const isPage = recipe.id === "landing-page-qa";
+  const isFeed = recipe.id === "ad-spend-guard" || recipe.id === "call-lead-scorer";
+  const url = opts.sourceUrl?.trim();
+  if (opts.sourceAuth && (!isFeed || !url)) {
+    throw new Error("Feed authentication requires an HTTPS campaign or call feed.");
+  }
+  if (opts.sourceFile) {
+    if (!isFeed || url || opts.sourceFile !== ".agent-data/imported-signals.json") {
+      throw new Error("Choose a single local import for an ad spend or call scoring recipe.");
+    }
+    configured.connectors.sources = [];
+  }
+  if (opts.googleSheets) {
+    if (!isFeed || url || opts.sourceFile || opts.googleSheets.recipeId !== recipe.id) {
+      throw new Error("Choose only one Google Sheet for a matching campaign or call recipe.");
+    }
+    configured.connectors.sources = [opts.googleSheets];
+  }
+  if (opts.accountSource) {
+    const expected = opts.accountSource.type === "meta-spend" ? "ad-spend-guard" : "call-lead-scorer";
+    if (recipe.id !== expected || opts.googleSheets || opts.sourceFile || url) {
+      throw new Error("Choose a single account that matches your task.");
+    }
+    configured.connectors.sources = [opts.accountSource];
+  }
+  if (!url) return configured;
+  const source = configured.connectors.sources[0];
+  if ((!isFeed && !isPage) || !source) {
+    throw new Error("Choose a guided campaign, call or landing page recipe to use a URL.");
+  }
+  let validated: URL;
+  try {
+    validated = assertSafeExternalUrl(url, { blockLoopback: true, allowPrivateNetworks: false });
+    if (validated.protocol !== "https:" || /[?#]/.test(url) || scrubSecrets(url) !== url) {
+      throw new Error();
+    }
+  } catch {
+    throw new Error("Enter a public HTTPS URL without credentials, secrets, query parameters or a fragment.");
+  }
+  if (source.type === "web-diff") {
+    source.enabled = true;
+    source.urls = [validated.href];
+  } else {
+    configured.connectors.sources = [{
+      type: "http-json",
+      id: source.id,
+      enabled: true,
+      requireSignalRows: true,
+      url: validated.href,
+      authEnvVar: opts.sourceAuth ? "LIFTOFF_FEED_TOKEN" : undefined,
+    }];
+  }
+  return configured;
+}
+
 export function applyStarterRecipe(
   repoDir: string,
   recipeIdRaw: string,
-  opts?: { customAgentName?: string; timezone?: string },
+  opts: ApplyStarterRecipeOptions = {},
 ): {
   recipe: StarterRecipe;
   configPath: string;
@@ -1034,7 +1154,10 @@ export function applyStarterRecipe(
   sampleSignalsPath: string;
   scheduleSummary: string;
 } {
-  const recipe = getStarterRecipe(recipeIdRaw);
+  const recipe = configuredRecipe(getStarterRecipe(recipeIdRaw), opts);
+  if (!opts.replace && recipeNeedsReplacement(repoDir)) {
+    throw new Error("This folder already contains agent settings or data. Use a new folder, or back up your work and confirm replacement of the schedule, rules and connectors with --replace.");
+  }
   const cfgPath = path.join(repoDir, "agent.config.env");
   const existing = fs.existsSync(cfgPath)
     ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
@@ -1056,18 +1179,16 @@ export function applyStarterRecipe(
     rubricContent: recipe.rubricMarkdown,
   });
 
-  // Persist ACTION_QUEUE_ENABLED and ACTIVE_RECIPE_ID cleanly in agent.config.env
   const rawAfter = fs.readFileSync(saved.configPath, "utf8");
   const extraLines: Record<string, string> = {
+    AGENT_SIGNALS_FILE: opts.sourceFile ?? "",
     ACTION_QUEUE_ENABLED: recipe.actionQueueEnabled ? "true" : "false",
     ACTIVE_RECIPE_ID: recipe.id,
   };
   let updatedCfg = rawAfter;
   for (const [k, v] of Object.entries(extraLines)) {
-    const re = new RegExp(`^#?\\s*${k}=.*$`, "m");
-    updatedCfg = re.test(updatedCfg)
-      ? updatedCfg.replace(re, `${k}="${v}"`)
-      : `${updatedCfg.trimEnd()}\n${k}="${v}"\n`;
+    const re = new RegExp(`^\\s*(?:export\\s+)?${k}\\s*=.*$`, "gm");
+    updatedCfg = `${updatedCfg.replace(re, "").trimEnd()}\n${k}="${v}"\n`;
   }
   fs.writeFileSync(saved.configPath, updatedCfg, "utf8");
 
@@ -1086,122 +1207,112 @@ export function applyStarterRecipe(
   };
 }
 
-function scorePreviewItemHeuristically(item: RawSignalItem): PracticePreviewFinding {
-  const combined = `${item.title} ${item.status} ${item.evidence.map((e) => e.text).join(" ")}`;
-  const isUrgent =
-    /\b(urgent|blocker|blocking|spike|breach|timeout|502|403|redline|closes\s+friday|at-risk|dropped|hotfix|pricing\s+update|changed)\b/i.test(
-      combined,
-    ) && !/\b(newsletter|disposable|test-user|routine|dependabot|baseline)\b/i.test(combined);
-
-  return {
-    itemId: item.id,
-    title: scrubSecrets(item.title),
-    priority: isUrgent ? "high" : "low",
-    actionRequired: isUrgent,
-    owner: item.ownerHint || (isUrgent ? "@oncall" : "none"),
-    nextStep: isUrgent
-      ? "Review evidence and reply 'Approve' or assign an owner."
-      : "No action needed; logged in SQLite history.",
-  };
-}
-
-/**
- * Runs a 100% read-only, side-effect-free Practice Preview on up to 3 items (using live read-only
- * connectors when configured and reachable, or falling back cleanly to `agent/sample-signals.json`)
- * so users see exactly what their agent will produce before turning on the 24/7 schedule.
- */
 export async function runPracticePreview(opts: {
   repoDir: string;
   recipeId?: string;
   maxItems?: number;
   skipLiveFetch?: boolean;
 }): Promise<PracticePreviewCard> {
-  const maxItems = Math.max(1, Math.min(5, opts.maxItems ?? 3));
   const cfgPath = path.join(opts.repoDir, "agent.config.env");
   const rawEnv = fs.existsSync(cfgPath)
     ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
     : {};
+  const recipeId = opts.recipeId?.trim() || rawEnv.ACTIVE_RECIPE_ID;
+  const recipe = recipeId ? getStarterRecipe(recipeId) : undefined;
+  const guided = Boolean(getRecipeSourceGuide(recipe?.id ?? ""));
+  const maxItems = Math.max(1, Math.min(100, opts.maxItems ?? (guided ? 100 : 3)));
+  const demo = opts.skipLiveFetch === true;
+  const cost = estimateAgentInfraCost(opts.repoDir);
+  const agentName = (demo ? recipe?.defaultAgentName : rawEnv.AGENT_NAME) || recipe?.defaultAgentName || cost.name;
+  const scheduleSummary = (demo ? recipe?.scheduleInput : rawEnv.AGENT_SCHEDULE) || recipe?.scheduleInput || "unscheduled";
 
-  const activeRecipeId = (opts.recipeId ?? rawEnv.ACTIVE_RECIPE_ID ?? "").trim() as StarterRecipeId | "";
-  const recipe = STARTER_RECIPES.find((r) => r.id === activeRecipeId);
+  function card(
+    dataSource: PracticePreviewCard["dataSource"],
+    message: string,
+    items: RawSignalItem[] = [],
+  ): PracticePreviewCard {
+    const priority = { high: 0, medium: 1, low: 2 };
+    const findings = items.slice(0, maxItems)
+      .map((item) => evaluateRecipeItem(recipe?.id, item))
+      .sort((a, b) => priority[a.priority] - priority[b.priority]);
+    const urgent = findings.filter((item) => item.actionRequired);
+    const details = findings.length
+      ? ` Local checks flagged ${urgent.length} of ${findings.length} records for review. No AI evaluation ran.` +
+        (items.length > findings.length ? ` Checked only the first ${findings.length} of ${items.length} records.` : "")
+      : "";
+    return {
+      agentName,
+      recipeId: recipe?.id,
+      dataSource,
+      scheduleSummary,
+      monthlyInfraUsd: cost.standaloneMonthlyUsd,
+      monthlyAiTokenUsd: null,
+      itemsChecked: findings.length,
+      urgentCount: urgent.length,
+      findings,
+      digestPreviewText: [
+        findings.length ? `${dataSource === "sample_preview" ? "Sample" : "Preview"} · ${agentName}` : message,
+        ...findings.map((item) => `- [${item.label}] ${item.title} · ${item.explanation} ${item.nextStep}`),
+      ].join("\n"),
+      plainEnglishSummary: message + details,
+    };
+  }
+
+  if (demo) {
+    const samplePath = path.join(opts.repoDir, "agent", "sample-signals.json");
+    const examples = recipe?.sampleSignals ?? (fs.existsSync(samplePath)
+      ? JSON.parse(fs.readFileSync(samplePath, "utf8")) as RawSignalItem[]
+      : []);
+    return card("sample_preview", "Sample preview only. No connected data was read.", examples);
+  }
+  if (opts.recipeId && recipe && recipe.id !== rawEnv.ACTIVE_RECIPE_ID) {
+    return card("not_configured", `This recipe is not active here. Use liftoff preview ${recipe.id} --sample to see examples.`);
+  }
 
   const config = loadConfig({
     ...rawEnv,
     AGENT_REPO_DIR: opts.repoDir,
     AGENT_DATA_DIR: rawEnv.AGENT_DATA_DIR || path.join(opts.repoDir, ".agent-data"),
   });
+  const enabled = loadConnectorsConfig(opts.repoDir).sources.filter((source) => source.enabled !== false);
+  if (!config.signalsFile) {
+    if (!enabled.length || enabled.some((source) => source.type === "web-diff" &&
+        (!source.urls.length || source.urls.some((url) => /^https?:\/\/example\.com\/?$/i.test(url.trim()))))) {
+      return card("not_configured", getRecipeSourceGuide(recipe?.id ?? "") ?? "Connect a data source, then check again.");
+    }
+    if (enabled.some((source) => source.type === "computer-use")) {
+      return card("live_error", "A read-only preview cannot run browser automation. Use a dedicated test workspace.");
+    }
+  }
 
-  let dataSource: "live_connectors" | "sample_preview" = "sample_preview";
-  let rawItems: RawSignalItem[] = [];
-
-  const connCfg = loadConnectorsConfig(opts.repoDir);
-  const enabledSources = connCfg.sources.filter((s) => s.enabled !== false);
-  const onlyPlaceholderWebUrl =
-    enabledSources.length === 1 &&
-    ((enabledSources[0]?.type === "web-diff" &&
-      enabledSources[0].urls.every((u) => /^https?:\/\/example\.com\/?$/i.test(u.trim()))) ||
-      (enabledSources[0]?.type === "computer-use" &&
-        /^https?:\/\/(?:portal\.)?example\.com(?:\/.*)?$/i.test(
-          enabledSources[0].portalUrl.trim(),
-        )));
-
-  // Run read-only live connectors in an ephemeral temp DB when real sources are configured.
-  if (!opts.skipLiveFetch && enabledSources.length > 0 && !onlyPlaceholderWebUrl) {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-preview-"));
+  // Preview reads must never advance the scheduled run's cursors.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-preview-"));
+  try {
+    const tempDb = new AgentDatabase(path.join(tmpDir, "preview.db"));
     try {
-      const tempDb = new AgentDatabase(path.join(tmpDir, "preview.db"));
-      try {
-        const live = await collectConfiguredConnectorSignals(config, tempDb);
-        if (live.activeSourcesCount > 0 && live.items.length > 0) {
-          rawItems = live.items.slice(0, maxItems);
-          dataSource = "live_connectors";
+      const records = await collectSignals(config, tempDb);
+      if (config.signalsFile) {
+        if (!records.length) return card("live_empty", "The input file has no records. Import a table with data rows.");
+        if (path.resolve(config.repoDir, config.signalsFile) === path.join(config.repoDir, "agent", "sample-signals.json")) {
+          return card("sample_preview", "This file contains sample records.", records);
         }
-      } catch {
-        // Unreachable or unauthenticated connector falls back to sample preview.
-      } finally {
-        tempDb.close();
+        return card("imported_file", "Imported file snapshot. Import a new file to refresh these records.", records);
       }
+      if (!records.length) {
+        if (enabled.every((source) => source.type === "inbound-webhook" || source.type === "clay")) {
+          return card("live_empty", "No signed records found. Check the signing secret and send a record from your source.");
+        }
+        return card("live_empty", "The source returned no records. Check the date range and filters.");
+      }
+      return card("live_connectors", "Read records from your configured sources.", records);
+    } catch {
+      return card("live_error", config.signalsFile
+        ? "Could not read the input file. Check its location and format or import it again."
+        : "Could not read your source. Check the URL, credentials, access permissions and data format, then retry.");
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      tempDb.close();
     }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
-
-  if (rawItems.length === 0) {
-    const sampleFile = path.join(opts.repoDir, "agent", "sample-signals.json");
-    if (recipe) {
-      rawItems = recipe.sampleSignals.slice(0, maxItems);
-    } else if (fs.existsSync(sampleFile)) {
-      const parsed = JSON.parse(fs.readFileSync(sampleFile, "utf8")) as RawSignalItem[];
-      rawItems = parsed.slice(0, maxItems);
-    }
-  }
-
-  const findings = rawItems.map(scorePreviewItemHeuristically);
-  const urgent = findings.filter((f) => f.actionRequired);
-  const cost = estimateAgentInfraCost(opts.repoDir);
-  const agentName = recipe?.defaultAgentName ?? config.name;
-  const scheduleSummary = rawEnv.AGENT_SCHEDULE || recipe?.scheduleInput || "weekdays at 8:00am";
-
-  const digestLines = [
-    `${agentName} (${urgent.length}/${findings.length} need attention)`,
-    ...urgent.map((u) => `- [URGENT] ${u.title} -> ${u.nextStep} (${u.owner})`),
-    ...(urgent.length === 0 ? ["- Everything looks quiet today. 0 urgent items."] : []),
-    "Tip: Reply 'Approve', 'Assign <id> to @name', or 'Learn: <new rule>' directly in Slack, Teams, or Email.",
-  ];
-
-  const plainEnglishSummary = `Practice check complete (${dataSource === "live_connectors" ? "live read-only data" : "sample preview"}): checked ${findings.length} item(s), flagged ${urgent.length} urgent item(s) and ${findings.length - urgent.length} routine item(s). Runs ${scheduleSummary} at $${cost.standaloneMonthlyUsd.toFixed(2)}/mo server cost and $0.00/mo AI token bills.`;
-
-  return {
-    agentName,
-    recipeId: recipe?.id,
-    dataSource,
-    scheduleSummary,
-    monthlyInfraUsd: cost.standaloneMonthlyUsd,
-    monthlyAiTokenUsd: 0,
-    itemsChecked: findings.length,
-    urgentCount: urgent.length,
-    findings,
-    digestPreviewText: digestLines.join("\n"),
-    plainEnglishSummary,
-  };
 }

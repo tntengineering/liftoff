@@ -62,6 +62,7 @@ export type ComputerUseVisionEngineSetting =
 export type UiAuthMode = "auto" | "iap" | "cloudflare-access" | "token";
 
 export interface AgentConfig {
+  trustMode?: "shadow" | "approval" | "autopilot";
   slug: string;
   name: string;
   paused: boolean;
@@ -130,6 +131,7 @@ export interface AgentConfig {
     maxSteps: number;
   };
   repoDir: string;
+  signalsFile?: string;
   dataDir: string;
   runsDir: string;
   workspaceDir: string;
@@ -324,6 +326,7 @@ function loadEnvFileIfPresent(
   filePath: string,
   env: NodeJS.ProcessEnv,
   trackAsSecrets: boolean,
+  scoped?: NodeJS.ProcessEnv,
 ): void {
   if (!fs.existsSync(filePath)) {
     return;
@@ -331,6 +334,11 @@ function loadEnvFileIfPresent(
   const parsed = parseEnvFileContent(fs.readFileSync(filePath, "utf8"));
   const candidateSecrets: string[] = [];
   for (const [key, val] of Object.entries(parsed)) {
+    // One wizard process can manage several agents with different inputs and permissions.
+    if (scoped && (key === "AGENT_SIGNALS_FILE" || key === "AGENT_TRUST_MODE")) {
+      scoped[key] ??= val;
+      continue;
+    }
     if (env[key] === undefined) {
       env[key] = val;
     }
@@ -419,8 +427,9 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
       }
     }
   }
-  loadEnvFileIfPresent(path.join(baseRepoDir, ".env"), process.env, false);
-  loadEnvFileIfPresent(path.join(baseRepoDir, "agent.config.env"), process.env, false);
+  const scoped: NodeJS.ProcessEnv = {};
+  loadEnvFileIfPresent(path.join(baseRepoDir, ".env"), process.env, false, scoped);
+  loadEnvFileIfPresent(path.join(baseRepoDir, "agent.config.env"), process.env, false, scoped);
 
   const localVaultEnv: NodeJS.ProcessEnv = {
     ...loadUnlockedVaultSecrets(baseRepoDir),
@@ -785,6 +794,10 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     slug,
     name,
     paused: parseBool(env.AGENT_PAUSED, false),
+    trustMode: nonEmpty(env.AGENT_TRUST_MODE ?? scoped.AGENT_TRUST_MODE)
+      ? parseEnum(env.AGENT_TRUST_MODE ?? scoped.AGENT_TRUST_MODE,
+        ["shadow", "approval", "autopilot"] as const, "approval", "AGENT_TRUST_MODE")
+      : undefined,
     timezone,
     cli,
     accountProfile,
@@ -850,6 +863,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
       maxSteps: computerUseMaxSteps,
     },
     repoDir,
+    signalsFile: nonEmpty(env.AGENT_SIGNALS_FILE ?? scoped.AGENT_SIGNALS_FILE),
     dataDir,
     runsDir,
     workspaceDir,

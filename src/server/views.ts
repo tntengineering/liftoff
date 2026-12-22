@@ -453,8 +453,8 @@ export function renderOverviewPage(opts: {
     ? `<div class="status-bar" style="background:#f8fafc;border-color:#e2e8f0;color:#334155;align-items:center;">
         <span>
           <strong>Platform &amp; Cost:</strong> ${escapeHtml(costSummary.hostSummary)} &nbsp;•&nbsp;
-          <strong>$${costSummary.standaloneMonthlyUsd.toFixed(2)}/mo infra</strong> ($${costSummary.monthToDateUsd.toFixed(2)} MTD) &nbsp;•&nbsp;
-          <strong style="color:#15803d;">$0.00 AI token billing</strong>
+          <strong>Estimated hosting $${costSummary.standaloneMonthlyUsd.toFixed(2)}/mo</strong> ($${costSummary.monthToDateUsd.toFixed(2)} estimated month to date) &nbsp;•&nbsp;
+          Model fees and additional usage excluded
           ${paused ? ' &nbsp;•&nbsp; <strong style="color:#b45309;">[SCHEDULE PAUSED]</strong>' : ""}
           &nbsp;•&nbsp; <a href="/agents" class="link" style="font-size:12px;">Manage Agents &amp; Cost &rarr;</a>
         </span>
@@ -483,6 +483,16 @@ export function renderOverviewPage(opts: {
     ? `<div class="status-bar">
         <span><strong>Runner Status:</strong> <code>${escapeHtml(pipelineStatus.state)}</code> (${escapeHtml(pipelineStatus.stage)})</span>
         <span>Updated: ${escapeHtml(pipelineStatus.updatedAt || "-")}</span>
+        ${pipelineStatus.delivery?.destinations.length ? `
+          <details${pipelineStatus.delivery.failed || pipelineStatus.delivery.unknown ? " open" : ""}>
+            <summary style="cursor:pointer">Notification delivery</summary>
+            <ul>${pipelineStatus.delivery.destinations.map((d) =>
+              `<li>${escapeHtml(d.id)} · <strong>${escapeHtml(d.status)}</strong>${d.attempt ? ` · attempt ${escapeHtml(String(d.attempt))}` : ""} · ${escapeHtml(d.reason)}</li>`
+            ).join("")}</ul>
+            ${pipelineStatus.delivery.failed || pipelineStatus.delivery.unknown
+              ? `<p>Review run <code>${escapeHtml(pipelineStatus.runId)}</code> with <code>liftoff delivery list</code>. Check the destination before resolving an unconfirmed request.</p>`
+              : ""}
+          </details>` : ""}
       </div>`
     : "";
 
@@ -1463,17 +1473,17 @@ export function renderAgentsAndCostPage(opts: {
       ${capacityBannerHtml}
       <div class="cards">
         <div class="card">
-          <div class="card-label">AI Token / API Bills</div>
-          <div class="card-val" style="color:#15803d;">$0.00 / mo</div>
-          <div style="font-size:12px;color:#64748b;margin-top:4px;">Covered by flat-rate subscription</div>
+          <div class="card-label">AI plan and usage</div>
+          <div class="card-val">Separate</div>
+          <div style="font-size:12px;color:#64748b;margin-top:4px;">Check your model provider's bill</div>
         </div>
         <div class="card">
-          <div class="card-label">Monthly Server Cost</div>
+          <div class="card-label">Estimated monthly hosting</div>
           <div class="card-val">$${costReport.totalMonthlyUsd.toFixed(2)} / mo</div>
           <div style="font-size:12px;color:#64748b;margin-top:4px;">Across all ${fleetAgents.length} agent(s)</div>
         </div>
         <div class="card">
-          <div class="card-label">Spent So Far This Month</div>
+          <div class="card-label">Estimated month to date</div>
           <div class="card-val">$${costReport.totalMonthToDateUsd.toFixed(2)}</div>
           <div style="font-size:12px;color:#64748b;margin-top:4px;">Day ${costReport.daysElapsedInMonth} of ${costReport.daysInMonth}</div>
         </div>

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -62,6 +63,32 @@ function createScriptedWizardDriver(script: {
 }
 
 describe("Zero-dependency Interactive TTY Wizard, CLI Shortcuts & Public Cloud Templates", () => {
+  it("keeps samples read-only and finds a named recipe saved from home", async () => {
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-recipe-home-")));
+    try {
+      const run = (...args: string[]) => spawnSync(process.execPath, [path.resolve("bin/liftoff.mjs"), ...args], {
+        cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: "utf8",
+      });
+      const recipe = "ad-spend-guard";
+      const rejected = run("recipes", "apply", recipe, "--sample");
+      assert.notEqual(rejected.status, 0);
+      assert.match(rejected.stderr, /preview .*--sample/);
+      const mcp = await executeLiftoffMcpTool("liftoff_starter_recipes",
+        { action: "apply", recipe_id: recipe, sample: true }, { cwd: home, homeDir: home });
+      assert.equal(mcp.isError, true);
+      assert.match(mcp.content[0]!.text, /preview/);
+      assert.equal(fs.existsSync(path.join(home, "CloudAgents")), false);
+      assert.equal(fs.existsSync(path.join(home, "agent.config.env")), false);
+      const applied = run("recipes", "apply", recipe, "--name", "My campaign review", "--json");
+      assert.equal(applied.status, 0, applied.stderr);
+      const preview = run("preview", recipe, "--json");
+      assert.equal(preview.status, 0, preview.stderr);
+      assert.equal(JSON.parse(preview.stdout).agentName, "My campaign review");
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("gates bare auto-wizard strictly on human TTYs and never blocks AI agent harnesses or CI", () => {
     assert.equal(
       shouldLaunchInteractiveWizard({ stdinIsTty: true, stdoutIsTty: true, env: {} }),
@@ -116,7 +143,7 @@ describe("Zero-dependency Interactive TTY Wizard, CLI Shortcuts & Public Cloud T
         selects: ["standalone-vm", "claude", "subscription", "gcp"],
         multiSelects: [["github", "devtools"]],
         texts: ["pr-reviewer", ""],
-        confirms: [true, false], // connectSubscription=true, executeNow=false -> dryRun=true
+        confirms: [true, true, false],
       }),
     });
     assert.equal(subPlan.goal, "standalone-vm");
@@ -127,7 +154,18 @@ describe("Zero-dependency Interactive TTY Wizard, CLI Shortcuts & Public Cloud T
     assert.match(subPlan.cliEquivalent, /deploy -c gcp --project casper-428915/);
     assert.match(subPlan.cliEquivalent, /--harness claude/);
     assert.match(subPlan.cliEquivalent, /--tools github,devtools/);
-    assert.match(subPlan.cliEquivalent, /--strict-free/);
+    assert.match(subPlan.cliEquivalent, /--allow-paid/);
+    assert.match(subPlan.cliEquivalent, /--dry-run/);
+    const declined = await collectInteractiveWizardAnswers({
+      cwd: "/tmp/nonexistent-dir",
+      homeDir: "/Users/alice",
+      driver: createScriptedWizardDriver({
+        selects: ["starter-recipe", "ad-spend-guard", "cloudflare"],
+        confirms: [false],
+      }),
+    });
+    assert.equal(declined.answers.cloud, "local");
+    assert.doesNotMatch(declined.cliEquivalent, /--allow-paid|deploy/);
     assert.match(subPlan.cliEquivalent, /--connect-subscription/);
 
     const openPlan = await collectInteractiveWizardAnswers({
@@ -219,7 +257,7 @@ describe("Zero-dependency Interactive TTY Wizard, CLI Shortcuts & Public Cloud T
         alwaysOn: true,
         noSources: true,
         noAlerts: true,
-        strictFree: true,
+        allowPaid: true,
         connectSubscription: true,
         dryRun: true,
       });
@@ -238,6 +276,7 @@ describe("Zero-dependency Interactive TTY Wizard, CLI Shortcuts & Public Cloud T
           no_sources: true,
           no_alerts: true,
           connect_subscription: true,
+          allow_paid: true,
           dry_run: true,
         },
         { cwd: tmpRepo },
