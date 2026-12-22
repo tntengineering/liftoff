@@ -823,7 +823,7 @@ export class AgentDatabase {
 
   lastCompletedAt(): string | undefined {
     const row = this.db.prepare(`SELECT finished_at FROM runs
-      WHERE status = 'completed' AND cli != 'mock' AND COALESCE(json_extract(metrics_json, '$.dryRun'), 0) = 0
+      WHERE status = 'completed' AND cli != 'mock' AND mode != 'python' AND json_extract(metrics_json, '$.dryRun') = 0
       ORDER BY finished_at DESC LIMIT 1`).get();
     return typeof row?.finished_at === "string" ? row.finished_at : undefined;
   }

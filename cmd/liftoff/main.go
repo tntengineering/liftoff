@@ -1364,6 +1364,7 @@ func main() {
 	if len(os.Args) < 2 || os.Args[1] == "-h" || os.Args[1] == "--help" || os.Args[1] == "help" {
 		fmt.Println("LiftOff Go Runtime (~4 MB static binary, zero external Go deps)")
 		fmt.Println("Commands:")
+		fmt.Println("  liftoff capabilities [--json]              Show native features and Node requirements")
 		fmt.Println("  liftoff offboard [--json | --dry-run]       Review agents and choose what to remove")
 		fmt.Println("  liftoff bootstrap [name] [--dir <path>]     Create a standalone cloud agent workspace")
 		fmt.Println("  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)")
@@ -1372,7 +1373,7 @@ func main() {
 		fmt.Println("  liftoff import-artifact <url-or-file>       Replicate an HTML or React (.jsx/.tsx) Artifact")
 		fmt.Println("  liftoff recipes                             List ready-made plain-English Starter Recipes")
 		fmt.Println("  liftoff blueprint [list|export|import <s>]  List 5 curated desks, export or SSRF-safe import .liftoff.json")
-		fmt.Println("  liftoff migrate-host -c <cloud>             Migrate cloud host with $0.00/mo Free-Tier Billing Failsafe")
+		fmt.Println("  liftoff migrate-host -c <cloud>             Preview a host migration with --dry-run")
 		fmt.Println("  liftoff doctor                              Verify Go runtime, subscription CLIs & SSRF guard")
 		fmt.Println("  liftoff judge [list | set <model>]          Configure System-1 Specialty Judge (--threshold 0.8)")
 		fmt.Println("  liftoff computer-use [check | run]          Headless Xvfb + Chromium VM sandbox (--url ..., --vision ...)")
@@ -1387,11 +1388,11 @@ func main() {
 		fmt.Println("  liftoff brain <query|fact|migrate>          Two-Plane Team Brain & guided Git Markdown migration")
 		fmt.Println("  liftoff proxy [discover|grants]             Zero-knowledge 127.0.0.1 MCP proxy & OAuth vault")
 		fmt.Println("  liftoff verify-live / security-audit        Post-deploy & local 12-layer security verification")
-		fmt.Println("  liftoff sync-artifact / daemon              SHA-256 Artifact URL hot-sync & container daemon")
+		fmt.Println("  liftoff sync-artifact                       Update a remote artifact")
 		fmt.Println("  liftoff roi [--days 7]                      Print weekly ROI & signal-acceptance summary from agent.db")
-		fmt.Println("  liftoff deploy -c <cloud> [--dry-run]       Review estimated hosting charges before approval")
+		fmt.Println("  liftoff deploy -c <cloud> --dry-run         Review estimated hosting charges before approval")
 		fmt.Println("  liftoff watch-trigger [--interval 10s]      Low-RAM (<10 MB) VM trigger watcher daemon")
-		fmt.Println("  liftoff run [--dry-run]                     Run headless evaluation with API keys stripped")
+		fmt.Println("  liftoff run [--dry-run]                     Ask Ollama to read the rubric only")
 		fmt.Println("  liftoff lockdown / unlock                   Engage or clear emergency kill-switch")
 		return
 	}
@@ -1427,6 +1428,8 @@ func main() {
 		enc, _ := json.MarshalIndent(res, "", "  ")
 		fmt.Println(string(enc))
 
+	case "capabilities":
+		fmt.Println(`{"runtime":"go","capabilities":{"bootstrap":"native","offboard":"native","pipeline":"requires-node","deploy":"preview-only","setup":"requires-node","coding":"requires-node"},"ollama":"rubric-only"}`)
 	case "doctor":
 		safeEnv := buildSubscriptionSafeEnv()
 		var clis []string
@@ -1855,13 +1858,17 @@ func main() {
 		if cliSelected == "" {
 			cliSelected = *agentFlag
 		}
+		if !*dryRun {
+			fmt.Fprintln(os.Stderr, "Go can preview deployment with --dry-run. Use the Node CLI to provision a host.")
+			os.Exit(1)
+		}
 		rawDeployTools := strings.TrimSpace(*toolpacksFlag)
 		if rawDeployTools == "" {
 			rawDeployTools = strings.TrimSpace(*toolsFlag)
 		}
 		out := map[string]any{
 			"runtime":    "go",
-			"status":     map[bool]string{true: "dry_run", false: "ready"}[*dryRun],
+			"status":     "dry_run",
 			"cloud":      target,
 			"monthlyUsd": monthlyUsd,
 			"tier":       tier.Summary,
@@ -1891,34 +1898,58 @@ func main() {
 		fs := flag.NewFlagSet("run", flag.ExitOnError)
 		dryRun := fs.Bool("dry-run", false, "Dry run")
 		_ = fs.Parse(os.Args[2:])
-		if strings.EqualFold(os.Getenv("AGENT_LOCKDOWN"), "true") {
-			fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true). Run 'liftoff unlock' first.")
+		cwd, _ := os.Getwd()
+		if isLockdownActiveGo(cwd) || strings.EqualFold(os.Getenv("AGENT_LOCKDOWN"), "true") {
+			fmt.Fprintln(os.Stderr, "Emergency Lockdown is active (AGENT_LOCKDOWN=true).")
 			os.Exit(3)
 		}
-		cwd, _ := os.Getwd()
-		rubricBytes, _ := os.ReadFile(filepath.Join(cwd, "agent", "RUBRIC.md"))
-		sum := sha256.Sum256(rubricBytes)
-		digest := hex.EncodeToString(sum[:])[:12]
-		if !*dryRun && os.Getenv("AGENT_CLI") == "ollama" {
-			host := os.Getenv("OLLAMA_HOST")
-			if host == "" {
-				host = "http://127.0.0.1:11434"
-			}
-			body, _ := json.Marshal(map[string]any{"model": "qwen3:0.6b", "prompt": string(rubricBytes), "stream": false})
-			resp, err := http.Post(strings.TrimRight(host, "/")+"/api/generate", "application/json", bytes.NewReader(body))
-			if err == nil {
-				_, _ = io.Copy(io.Discard, resp.Body)
-				_ = resp.Body.Close()
-			}
+		if *dryRun {
+			fmt.Println(`{"runtime":"go","status":"dry_run","dryRun":true,"executed":false}`)
+			return
 		}
-		out := map[string]any{
-			"runtime":      "go",
-			"status":       "completed",
-			"dryRun":       *dryRun,
-			"rubricSha256": digest,
+		cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
+		if strings.EqualFold(cfg["AGENT_PAUSED"], "true") {
+			fmt.Fprintln(os.Stderr, "Agent paused. Resume the agent before running it.")
+			os.Exit(1)
 		}
-		enc, _ := json.MarshalIndent(out, "", "  ")
-		fmt.Println(string(enc))
+		if os.Getenv("AGENT_CLI") != "ollama" {
+			fmt.Fprintln(os.Stderr, "Go can read a rubric with AGENT_CLI=ollama. Use the Node CLI for the full AI pipeline.")
+			os.Exit(1)
+		}
+		rubric, err := os.ReadFile(filepath.Join(cwd, "agent", "RUBRIC.md"))
+		if err != nil || len(bytes.TrimSpace(rubric)) == 0 {
+			fmt.Fprintln(os.Stderr, "Add instructions in agent/RUBRIC.md.")
+			os.Exit(1)
+		}
+		host := os.Getenv("OLLAMA_HOST")
+		if host == "" {
+			host = "http://127.0.0.1:11434"
+		}
+		model := cfg["AGENT_MODEL"]
+		if model == "" {
+			model = "qwen3:0.6b"
+		}
+		body, _ := json.Marshal(map[string]any{"model": model, "prompt": string(rubric), "stream": false})
+		client := &http.Client{Timeout: 60 * time.Second}
+		resp, err := client.Post(strings.TrimRight(host, "/")+"/api/generate", "application/json", bytes.NewReader(body))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Could not reach Ollama. Check OLLAMA_HOST and retry.")
+			os.Exit(1)
+		}
+		result := struct {
+			Response string
+			Done     bool
+			Error    string
+		}{}
+		err = json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&result)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || err != nil || !result.Done || result.Error != "" || strings.TrimSpace(result.Response) == "" {
+			fmt.Fprintln(os.Stderr, "Ollama did not return a complete response. Check the model and retry.")
+			os.Exit(1)
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{
+			"runtime": "go", "status": "rubric_only", "executed": true, "dryRun": false, "summary": scrubSecrets(result.Response),
+		})
 
 	case "lockdown", "unlock":
 		engaged := cmd == "lockdown"
@@ -3093,94 +3124,14 @@ func main() {
 
 		enforceHostingCost(toCloud, tier, *strictFree, *allowPaid, false)
 
-		rubricRaw, _ := os.ReadFile(filepath.Join(cwd, "agent", "RUBRIC.md"))
-		if hasLeakedSecretsGo(string(rubricRaw)) {
-			fmt.Fprintln(os.Stderr, "Migration blocked by secret scanner in RUBRIC.md.")
-			os.Exit(2)
+		if !*dryRun {
+			fmt.Fprintln(os.Stderr, "Use --dry-run to preview a migration or the Node CLI to prepare a snapshot.")
+			os.Exit(1)
 		}
-
-		cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
-		fromCloud := strings.ToLower(strings.TrimSpace(cfg["DEPLOY_TARGET"]))
-		if fromCloud == "" {
-			fromCloud = "local"
-		}
-		dataDir := resolveDataDirGo(cwd)
-		_ = os.MkdirAll(dataDir, 0o700)
-		dbPath := filepath.Join(dataDir, "agent.db")
-		dbRaw, dbErr := os.ReadFile(dbPath)
-		dbBytes := 0
-		var sqliteB64 any
-		if dbErr == nil {
-			dbBytes = len(dbRaw)
-			sqliteB64 = base64.StdEncoding.EncodeToString(dbRaw)
-		}
-		bundleDoc, _ := json.Marshal(map[string]any{
-			"format":         "liftoff.migration.bundle.v1",
-			"exportedAt":     time.Now().UTC().Format(time.RFC3339),
-			"fromCloud":      fromCloud,
-			"toCloud":        toCloud,
-			"rubricMarkdown": string(rubricRaw),
-			"dbBytes":        dbBytes,
-			"sqliteBase64":   sqliteB64,
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{
+			"runtime": "go", "status": "dry_run", "dryRun": true, "toCloud": toCloud,
+			"estimatedMonthlyUsd": tier.USD, "oldHostTimerPaused": false,
 		})
-		pass := strings.TrimSpace(os.Getenv("LIFTOFF_MIGRATION_PASSPHRASE"))
-		if pass == "" {
-			pass = randomHexGo(32)
-		}
-		mac := hmac.New(sha256.New, []byte(pass))
-		_, _ = mac.Write(bundleDoc)
-		sig := mac.Sum(nil)
-		bundlePath := filepath.Join(dataDir, fmt.Sprintf("migration-%s.enc", toCloud))
-		envelope := append([]byte("LFMIGGO1"), sig...)
-		envelope = append(envelope, bundleDoc...)
-		_ = os.WriteFile(bundlePath, envelope, 0o600)
-
-		updates := map[string]string{
-			"DEPLOY_TARGET":          toCloud,
-			"PREVIOUS_DEPLOY_TARGET": fromCloud,
-			"OLD_HOST_TIMER_PAUSED":  "true",
-		}
-		switch toCloud {
-		case "gcp":
-			updates["GCE_MACHINE_TYPE"] = "e2-micro"
-		case "aws":
-			updates["LIGHTSAIL_BUNDLE"] = "micro_3_0"
-		case "azure":
-			updates["AZURE_VM_SIZE"] = "Standard_B1s"
-		}
-		upsertConfigEntriesGo(filepath.Join(cwd, "agent.config.env"), updates)
-
-		migMeta, _ := json.Marshal(map[string]any{
-			"migratedAt":          time.Now().UTC().Format(time.RFC3339),
-			"fromCloud":           fromCloud,
-			"toCloud":             toCloud,
-			"dryRun":              *dryRun,
-			"oldHostTimerPaused":  true,
-			"encryptedBundlePath": bundlePath,
-			"dbBytes":             dbBytes,
-			"estimatedMonthlyUsd": tier.USD,
-		})
-		_, _ = execSqliteBridgeGo(dbPath, "set_kv", "cloud_host_migration_v1", string(migMeta))
-
-		statusStr := "migrated"
-		if *dryRun {
-			statusStr = "dry_run"
-		}
-		enc, _ := json.MarshalIndent(map[string]any{
-			"runtime":             "go",
-			"ok":                  true,
-			"status":              statusStr,
-			"fromCloud":           fromCloud,
-			"toCloud":             toCloud,
-			"monthlyUsd":          tier.USD,
-			"estimatedMonthlyUsd": tier.USD,
-			"tier":                tier.Summary,
-			"oldHostTimerPaused":  true,
-			"encryptedBundlePath": bundlePath,
-			"dbBytes":             dbBytes,
-			"dryRun":              *dryRun,
-		}, "", "  ")
-		fmt.Println(string(enc))
 
 	case "auth-link", "reauth-link", "reauth":
 		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{
@@ -4657,16 +4608,8 @@ func main() {
 		fmt.Println(string(enc))
 
 	case "daemon":
-		once := false
-		for _, a := range os.Args[2:] {
-			if a == "--once" || a == "--dry-run" {
-				once = true
-			}
-		}
-		cwd, _ := os.Getwd()
-		_ = runWatchTrigger(cwd, 10*time.Second, true)
-		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "mode": "daemon", "once": once, "status": "ready"}, "", "  ")
-		fmt.Println(string(enc))
+		fmt.Fprintln(os.Stderr, "Use the Node CLI to start the scheduler. No daemon started.")
+		os.Exit(1)
 
 	case "vault", "secrets":
 		posArgs, flagArgs := splitPositionalsAndFlags(os.Args[2:], map[string]bool{

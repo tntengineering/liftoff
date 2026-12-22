@@ -29,7 +29,8 @@ function frequency(minutes: number) {
 export function renderCheckCenter(state: LocalCheckStatus) {
   if (!state) return "";
   const [last, ...prior] = state.results;
-  const savedRows = state.snapshot && !state.active && !state.blocked && !state.busy && !last?.error && Boolean(last?.count);
+  const current = last && last.at === state.lastSuccess && (!state.importedAt || state.importedAt <= last.at);
+  const savedRows = current && state.snapshot && !state.active && !state.blocked && !state.busy && !last?.error && Boolean(last?.count);
   const retrying = state.active && !state.busy && Boolean(last?.error);
   const mode = state.blocked ? "Agent paused or locked" : state.busy ? "Checking now" :
     retrying ? "Last check failed" : state.active ? "Running" :
@@ -46,10 +47,10 @@ export function renderCheckCenter(state: LocalCheckStatus) {
   const guidance = state.blocked ? "Checks are on hold. Review the pause or lock in your agent settings."
     : state.busy ? "Reading your source. Results will appear here."
     : last?.error ? "Your settings are saved. Fix the problem below and retry the check."
-    : !last ? "Check your saved data once to finish setup."
+    : !current ? "Check your saved data once to finish setup."
     : !last.count ? "Your source is saved. Review the empty result below before relying on this check."
     : state.snapshot ? "Setup complete. You can reopen these results on this computer."
-    : state.active ? "Setup complete. Keep this computer awake and Setup Studio open for repeat checks."
+    : state.active && state.nextAt && state.timer?.next === state.nextAt ? "Setup complete. Keep this computer awake and Setup Studio open for repeat checks."
     : "Your result is saved. Choose how often to check again, or leave checks off and come back when you need them.";
   return `<section id="local-checks" class="studio-panel guide" aria-labelledby="check-title" data-active="${state.active}" data-last="${h(last?.at ?? "")}">
     <div class="preview-card-head"><h2 id="check-title">${!prior.length ? "Step 3 of 3 · " : ""}Local checks</h2>

@@ -1,6 +1,8 @@
 # Fleet, capacity & cost
 
-Manage multiple agents from the **Agents & Cost** tab (`/agents`), in chat (`/agents`, `/pause`, `/cost`), or via the `liftoff` CLI across Node, Python, Go, and Rust.
+Manage multiple agents from the **Agents & Cost** tab (`/agents`), in chat (`/agents`, `/pause`, `/cost`), or via the Node CLI. Interactive offboarding works in Node, Python, Go and Rust.
+
+Run `liftoff status --json` in the agent folder to check the last local evidence. A saved schedule alone cannot confirm a running scheduler. For Google Cloud, use `liftoff cloud status` for the VM status. Check the timer on the host separately. If more than one folder has the same name, copy the full path from `liftoff agents list`.
 
 ## Choose where to start
 
@@ -51,7 +53,7 @@ Sign in to the correct provider account before reviewing server deletion. For ge
 
 ## Co-hosting, RAM safety & cross-cloud peer mesh
 
-- **Shared servers.** Agents can share a fixed server fee. Higher usage and larger servers may cost more.
+- **Shared servers.** `--share-host` saves an assignment. Verify the installation and timers on the host. Google Cloud provisioning stops if it would create a different VM. Pausing a known cohost targets its own units. Hidden and paused agents still count when LiftOff checks for other workloads.
 - **Paused jobs.** Check whether the VM actually stopped with `liftoff cost --fleet --live`. Disks, backups and secret storage can still incur charges.
 - **Capacity.** LiftOff estimates memory needs and compares compute tiers. Check provider quotes before upgrading.
 - **Cross-cloud peer mesh (`link-peer` / `dispatch-peer`):** Agents on separate VMs or different clouds (GCP, DigitalOcean, Render, Railway, Fly.io) exchange signed handoffs over HTTPS (`HMAC-SHA256` via `AGENT_MESH_SECRET`).

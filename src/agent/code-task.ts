@@ -8,6 +8,7 @@ import { runWorkspaceTask, type SubscriptionCliExecutor } from "../cli-runner/in
 import { scanForLeakedSecrets, scrubSecrets } from "../security/redact.ts";
 import { assertNotInEmergencyLockdown } from "../security/defense-layers.ts";
 import { createStorageAdapter } from "../storage/index.ts";
+import { checkNames, reviewChecks } from "./code-checks.ts";
 import { loadSharedTrustDialState } from "./trust-dial.ts";
 
 interface Task {
@@ -17,6 +18,8 @@ interface Task {
   edits: boolean;
   output: "local" | "branch" | "draft";
   repo?: string;
+  checks: string[];
+  required: string[];
 }
 
 const settings = (config: AgentConfig) => path.join(config.dataDir, "code-task.json");
@@ -62,7 +65,10 @@ function validate(value: unknown): Task {
     throw new Error("Draft PRs require --repo OWNER/NAME and --allow-push.");
   }
   if (scanForLeakedSecrets(value.task).length) throw new Error("Remove credentials from the task.");
-  return { project: value.project, task: value.task, files, edits: value.edits, output, repo };
+  const checks = checkNames("checks" in value ? value.checks : undefined, true);
+  const required = checkNames("required" in value ? value.required : undefined);
+  if (required.length && output !== "draft") throw new Error("--require-check needs a draft PR. Choose --output draft.");
+  return { project: value.project, task: value.task, files, edits: value.edits, output, repo, checks, required };
 }
 
 export function loadCodeTask(config: AgentConfig) {
@@ -109,13 +115,16 @@ function reviewPath(config: AgentConfig, id: string) {
 
 export function handleCodeTask(config: AgentConfig, args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+    check: { type: "string", multiple: true }, "require-check": { type: "string", multiple: true }, ci: { type: "boolean" },
     project: { type: "string" }, file: { type: "string", multiple: true }, task: { type: "string" },
     output: { type: "string" }, repo: { type: "string" }, "allow-edits": { type: "boolean" }, "allow-push": { type: "boolean" },
   } });
   const [action, id] = positionals;
+  if (values.ci && action !== "review") throw new Error("Use --ci with liftoff code-task review.");
   if (action === "set") {
     if (!values.project) throw new Error("Choose a project with --project PATH.");
     const input = {
+      checks: values.check, required: values["require-check"],
       project: fs.realpathSync(values.project), files: values.file, task: values.task,
       edits: Boolean(values["allow-edits"]), output: values.output || "local", repo: values.repo, allowPush: values["allow-push"],
     };
@@ -138,10 +147,11 @@ export function handleCodeTask(config: AgentConfig, args: string[]) {
       .filter(d => fs.existsSync(path.join(config.runsDir, d, "code-review", "review.txt"))).sort().at(-1) : undefined);
     if (!latest) throw new Error("No coding report yet. Check the agent status and its next scheduled run.");
     const dir = reviewPath(config, latest);
+    if (values.ci) return reviewChecks(dir, flags => run(config.repoDir, "gh", flags));
     return ["review.txt", "output.txt", "change.patch"].map(name => path.join(dir, name))
       .filter(file => fs.existsSync(file)).map(file => fs.readFileSync(file, "utf8")).join("\n") || "No coding report for this run.";
   }
-  return "liftoff code-task set --project PATH --task TEXT --file PATH [--file PATH] [--allow-edits] [--output local|branch|draft] [--repo OWNER/NAME --allow-push]\nliftoff code-task review [run-id]\nliftoff code-task clear";
+  return "liftoff code-task set --project PATH --task TEXT --file PATH [--file PATH] [--allow-edits] [--output local|branch|draft] [--check json|python|shell] [--repo OWNER/NAME --allow-push --require-check NAME]\nliftoff code-task review [run-id] [--ci]\nliftoff code-task clear";
 }
 
 function checkTree(dir: string, files: string[], prefix = "") {
@@ -154,7 +164,7 @@ function checkTree(dir: string, files: string[], prefix = "") {
   }
 }
 
-export function measureEdits(work: string, original: { file: string; text: string }[]) {
+export function measureEdits(work: string, original: { file: string; text: string }[], requested: string[] = []) {
   const diff = fs.mkdtempSync(path.join(os.tmpdir(), "liftoff-diff-"));
   try {
     checkTree(work, original.map(row => row.file));
@@ -192,6 +202,28 @@ export function measureEdits(work: string, original: { file: string; text: strin
     const scripts = files.filter(f => /\.(?:cjs|mjs|js)$/.test(f));
     for (const file of scripts) check("JavaScript syntax " + file, process.execPath, ["--check", file]);
     if (!scripts.length) checks.push("JavaScript syntax skipped");
+    for (const kind of checkNames(requested, true)) {
+      const matches = original.filter(({ file }) => kind === "json" ? file.endsWith(".json") :
+        kind === "python" ? file.endsWith(".py") : /\.(?:sh|bash)$/.test(file));
+      if (!matches.length) {
+        checks.push(kind + " skipped. No approved files matched.");
+        passed = false;
+      }
+      for (const { file } of matches) {
+        if (kind === "python") check("Python syntax " + file, "python3",
+          ["-I", "-S", "-c", "import ast,sys; ast.parse(open(sys.argv[1], encoding='utf-8').read())", file]);
+        else if (kind === "shell") check("Bash syntax " + file, "bash", ["--noprofile", "--norc", "-n", file]);
+        else {
+          try {
+            JSON.parse(fs.readFileSync(path.join(diff, file), "utf8"));
+            checks.push("JSON syntax " + file + " passed");
+          } catch {
+            passed = false;
+            checks.push("JSON syntax " + file + " failed");
+          }
+        }
+      }
+    }
     checks.push("Project tests skipped");
     return { patch, files, checks, passed };
   } finally {
@@ -216,7 +248,11 @@ export async function publishCodeReview(config: AgentConfig, task: Task, base: s
     run(checkout, "git", ["apply", "--index", "-"], patch);
     const changed = git(checkout, "diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean);
     if (!changed.length || changed.some(file => !task.files.includes(file))) throw new Error("Patch does not match the approved files.");
+    const tree = git(checkout, "write-tree");
     git(checkout, "commit", "-m", "LiftOff coding task " + id);
+    if (git(checkout, "rev-parse", "HEAD^{tree}") !== tree) {
+      throw new Error("The commit differs from the reviewed patch. Inspect the local branch.");
+    }
     if (git(checkout, "diff", "--name-only", "-z", base, "HEAD").split("\0").some(file => file && !task.files.includes(file))) {
       throw new Error("The commit changed additional files. Inspect the local branch.");
     }
@@ -227,9 +263,13 @@ export async function publishCodeReview(config: AgentConfig, task: Task, base: s
     if (trust.stage !== "autopilot" || projectHead(task) !== base || JSON.stringify(loadCodeTask(config)) !== JSON.stringify(task)) {
       return "Local branch " + branch + ". Settings changed. No push.";
     }
-    git(checkout, "push", "origin", "HEAD:refs/heads/" + branch);
-    return run(checkout, "gh", ["pr", "create", "--draft", "--repo", task.repo, "--head", branch,
+    const sha = git(checkout, "rev-parse", "HEAD");
+    git(checkout, "push", "origin", sha + ":refs/heads/" + branch);
+    const url = run(checkout, "gh", ["pr", "create", "--draft", "--repo", task.repo, "--head", branch,
       "--title", "LiftOff coding task " + id, "--body", "Review the scoped change. Project tests still need to run in CI."]).trim();
+    if (!url.startsWith("https://github.com/" + task.repo + "/pull/")) throw new Error("Confirm the new draft on GitHub.");
+    save(path.join(reviewPath(config, id), "draft.json"), JSON.stringify({ url, sha, required: task.required }));
+    return url + "\nCI unconfirmed. Run liftoff code-task review " + id + " --ci";
   } finally {
     git(task.project, "worktree", "remove", "--force", checkout);
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -251,13 +291,18 @@ export async function runCodeTask(config: AgentConfig, task: Task, id: string, r
         editable ? "Edit only these existing files." : "Read only. Explain what should change.",
         ...task.files, "Explain the result or why no change was needed."].join("\n"),
     });
-    const result = measureEdits(work, original);
+    const result = measureEdits(work, original, task.checks);
+    if (task.required.length) result.checks.push("Requires GitHub checks · " + task.required.join(", "));
     if (!editable && result.patch) throw new Error("Read-only task attempted edits. Discarded changes.");
     if (result.patch) save(path.join(dir, "change.patch"), result.patch);
     const summary = !editable ? "Read-only review. No files changed." : !result.patch ? "No changes." :
       (result.passed ? "Patch ready for review." : "Checks failed. Review the patch before continuing.");
     const note = scrubSecrets(response.summaryText.trim()).slice(0, 4000) || "No explanation returned. Review the task and retry.";
-    save(review, [id, task.project, base, task.task, summary, "Changed files", ...result.files, ...result.checks, note].join("\n"));
+    const recovery = result.patch
+      ? ["Patch saved in " + path.join(dir, "change.patch"), "Check the base commit and run git apply --check with the patch path before applying it manually."]
+      : [];
+    save(review, [id, task.project, base, task.task, summary, "Changed files", ...result.files, ...result.checks,
+      ...recovery, note].join("\n"));
     const output = async () => {
       if (!editable || !result.patch || !result.passed || task.output === "local") return;
       try {

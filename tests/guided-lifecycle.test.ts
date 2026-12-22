@@ -4,13 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { it, type TestContext } from "node:test";
+import { assessChecks } from "../src/agent/code-checks.ts";
 import { handleCodeTask, loadCodeTask, measureEdits, publishCodeReview } from "../src/agent/code-task.ts";
 import { loadConfig } from "../src/config.ts";
 import { registerAgentDirectory } from "../src/onboarding/fleet.ts";
 import { applySpreadsheetRecipe } from "../src/onboarding/guided-table.ts";
 import { LocalChecks } from "../src/onboarding/local-checks.ts";
 import { confirmOffboard, offboardInventory, previewOffboard } from "../src/onboarding/offboard.ts";
-import { readRunStatus, recordScheduler } from "../src/onboarding/run-status.ts";
+import { nextAction, readRunStatus, recordScheduler } from "../src/onboarding/run-status.ts";
 import { startUiServer } from "../src/server/serve.ts";
 import { AgentDatabase } from "../src/storage/db.ts";
 
@@ -36,6 +37,12 @@ it("records the first result, preserves it across samples and reloads, and verif
   const initial = checks.status();
   assert.ok(initial?.lastSuccess);
   assert.equal(initial.results[0]?.attention, 1);
+  const reopened = readRunStatus(repoDir, {}, false, false);
+  assert.equal(reopened.localCheck?.last, initial.lastSuccess);
+  assert.equal(reopened.localCheck?.attention, 1);
+  assert.equal(reopened.localCheck?.next, undefined);
+  assert.equal(reopened.lastSuccess, undefined);
+  assert.match(nextAction(reopened), /flagged results/);
   await fetch(base + "/setup?demo=call-lead-scorer").then(res => res.text());
   const html = await setup();
   assert.equal(checks.status()?.results.length, 1);
@@ -169,6 +176,8 @@ it("builds a real scoped Git diff, checks JavaScript, rejects out-of-scope chang
   assert.throws(() => handleCodeTask(config, [...args, "--allow-edits"]), /writes are off/);
   assert.throws(() => handleCodeTask(config, [...args, "--file", "../index.js"]), /relative filenames/);
   assert.throws(() => handleCodeTask(config, [...args, "--allow-edits", "--output", "draft"]), /--allow-push/);
+  assert.throws(() => handleCodeTask(config, [...args, "--require-check", "CI"]), /draft PR/);
+  assert.throws(() => handleCodeTask(config, [...args, "--check", "npm test"]), /Choose --check/);
   handleCodeTask(config, args);
   assert.equal(loadCodeTask(config)?.edits, false);
   const work = temporary(t);
@@ -193,6 +202,16 @@ it("builds a real scoped Git diff, checks JavaScript, rejects out-of-scope chang
   assert.match(await publishCodeReview(writable, task, head, result.patch, "morning"), /Local branch/);
   assert.equal(git("rev-parse", "HEAD").trim(), head);
   assert.match(git("show", "liftoff/morning:index.js"), /Hello, Guest/);
+  const published = git("rev-parse", "liftoff/morning").trim();
+  assert.throws(() => assessChecks(published, head, [], []), /commit changed/);
+  assert.throws(() => assessChecks(published, published, [], ["Unit tests"]), /MISSING/);
+  for (const result of ["SKIPPED", "FAILURE", "CANCELLED", "PENDING"]) {
+    assert.throws(() => assessChecks(published, published, [{ name: "Unit tests", result }], ["Unit tests"]), /unconfirmed/);
+  }
+  const checks = [{ name: "Unit tests", result: "SUCCESS" }, { name: "Deploy", result: "SKIPPED" }];
+  assert.match(assessChecks(published, published, checks, ["Unit tests"]), /Required CI passed/);
+  assert.throws(() => assessChecks(published, published, checks, ["Deploy"]), /SKIPPED/);
+  assert.throws(() => assessChecks(published, published, checks, []), /SKIPPED/);
   fs.writeFileSync(path.join(work, "index.js"), "const broken = \n");
   assert.equal(measureEdits(work, original).passed, false);
   fs.writeFileSync(path.join(work, "other.js"), "");
@@ -200,4 +219,28 @@ it("builds a real scoped Git diff, checks JavaScript, rejects out-of-scope chang
   assert.equal(git("status", "--porcelain"), "");
   handleCodeTask(config, ["clear"]);
   assert.equal(loadCodeTask(config), undefined);
+});
+
+it("runs requested syntax checks on scoped copies and preserves a failed patch", t => {
+  const work = temporary(t);
+  const original = [
+    { file: "data.json", text: "{}\n" },
+    { file: "task.py", text: "print(1)\n" },
+    { file: "task.sh", text: "exit 0\n" },
+  ];
+  for (const { file, text } of original) fs.writeFileSync(path.join(work, file), text);
+  const checks = ["json", "python", "shell"];
+  const data = path.join(work, "data.json");
+  fs.writeFileSync(data, "[1]\n");
+  const passed = measureEdits(work, original, checks);
+  assert.equal(passed.passed, true);
+  assert.ok(passed.checks.includes("Python syntax task.py passed"));
+  assert.ok(passed.checks.includes("Bash syntax task.sh passed"));
+  fs.writeFileSync(data, "[1,\n");
+  const failed = measureEdits(work, original, checks);
+  assert.equal(failed.passed, false);
+  assert.ok(failed.checks.includes("JSON syntax data.json failed"));
+  assert.match(failed.patch, /\+\[1,/);
+  fs.unlinkSync(data);
+  assert.equal(measureEdits(work, original.slice(1), ["json"]).passed, false);
 });

@@ -15,7 +15,7 @@ import {
   MissingPrerequisiteGuidedError,
   type SetupTargetId,
 } from "./auto-setup.ts";
-import { configuredGcpProject, connectCloudSubscriptionCrossPlatform } from "./cloud-ops.ts";
+import { assertDedicatedGcpTarget, configuredGcpProject, connectCloudSubscriptionCrossPlatform } from "./cloud-ops.ts";
 import { registerAgentDirectory } from "./fleet.ts";
 import { resolveOpenModelSpec, upsertAgentOpenModelConfig } from "./open-models.ts";
 import { scaffoldAgentProject } from "./scaffolder.ts";
@@ -766,6 +766,7 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
     : {};
 
+  if (cloud === "gcp") assertDedicatedGcpTarget(existing);
   const hasStandaloneOverrides = Boolean(
     effectiveCliArg ||
       opts.model ||

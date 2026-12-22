@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { handleCodeTask } from "./agent/code-task.ts";
 import { offboardInventory, previewOffboard, confirmOffboard, scopeLabels } from "./onboarding/offboard.ts";
-import { describeRunStatus, recordScheduler } from "./onboarding/run-status.ts";
+import { describeRunStatus, nextAction, readRunStatus, recordScheduler } from "./onboarding/run-status.ts";
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -167,6 +167,7 @@ import {
   exportShareableBlueprint,
   importShareableBlueprint,
   type LiftoffBlueprintCategory,
+  inspectMigration,
   migrateAgentCloudHost,
 } from "./onboarding/blueprints.ts";
 import { issueSignedReauthLink, listReauthLinks } from "./onboarding/reauth-links.ts";
@@ -260,7 +261,7 @@ import {
   setVaultSecrets,
   syncVaultToCloudProvider,
 } from "./security/vault.ts";
-import { estimateFleetInfraCost, formatFleetCostText } from "./onboarding/cost.ts";
+import { estimateAgentInfraCost, estimateFleetInfraCost, formatFleetCostText } from "./onboarding/cost.ts";
 import {
   addFleetAgent,
   discoverFleetDirectories,
@@ -356,10 +357,12 @@ Easy Onboarding & Day-2 Commands:
   set-agent <cli|model> Configure primary AI harness/CLI, open-weight VM model, --tools <packs>, schedule (--always-on), --no-sources, --no-alerts
   toolpacks             List modular VM workstation toolpacks (github, gitlab, devtools, python, database, kubernetes, browser) & harnesses
   code-task             Scope scheduled edits and review changes (set | review | clear)
+  capabilities [--json] Show features available in this runtime
+  status [--json]       Check this folder for recent results and active schedules
   offboard              Review agents, remove a listing or delete verified resources (--json or --dry-run only lists)
   handoff               Print formatted VM Handoff Summary Card + pre-filled Copy-Paste Prompt (--prompt-only, --copy, --repo owner/repo, --json)
   connect-subscription  Cross-platform subscription sign-in for Windows, macOS & Linux (--cli claude|codex|gemini, --token <tok>, --switch)
-  migrate-host -c <cld> Zero-downtime cloud host migration with AES-256-GCM state bundle & free-tier failsafe (--allow-paid, --dry-run)
+  migrate-host -c <cld> Plan a move or prepare a recoverable snapshot (--prepare, --verify, --restore)
   blueprint <subcmd>    Shareable zero-secret agent blueprints (list | export [--out <file>] | import <id-or-url-or-file> [--dir <path>])
   autopilot [enable]    Zero-terminal browser launch URLs, online AI /mcp + /openapi.json guides (claude.ai, ChatGPT, Grok, Muse), & 3-step Autopilot
   brain <subcmd>        Two-Plane Team Brain (query <q> | ingest [dir] | fact <claim> | migrate <repo-dir> [--apply] [--json])
@@ -594,12 +597,39 @@ async function executeTriggeredOrScheduledRun(
   };
 }
 
+function schedulerConfig(overrides: Partial<NodeJS.ProcessEnv>) {
+  const fixed = { ...process.env, ...overrides };
+  const config = loadConfig(overrides);
+  const file = path.join(config.repoDir, "agent.config.env");
+  const readSettings = () => fs.existsSync(file) ? parseEnvFileContent(fs.readFileSync(file, "utf8")) : {};
+  const initial = readSettings();
+  const externallyPaused = config.paused && (fixed.AGENT_PAUSED !== undefined || !initial.AGENT_PAUSED);
+  function current() {
+    if (initial.AGENT_PAUSED !== undefined && !fs.existsSync(file)) {
+      throw new Error("Restore agent.config.env before resuming the agent.");
+    }
+    const settings = readSettings();
+    const paused = externallyPaused || /^(true|on|yes|1)$/i.test(settings.AGENT_PAUSED?.trim() ?? "");
+    const timezone = fixed.AGENT_TIMEZONE || settings.AGENT_TIMEZONE || config.timezone;
+    return { settings, live: { ...config, timezone, paused } };
+  }
+  function schedule() {
+    const { settings, live } = current();
+    const raw = fixed.AGENT_SCHEDULE || settings.AGENT_SCHEDULE || "weekdays at 8:00am";
+    const calendar = fixed.AGENT_SCHEDULE_ONCALENDAR || settings.AGENT_SCHEDULE_ONCALENDAR ||
+      parseHumanSchedule(raw, live.timezone).onCalendar;
+    return { live, calendar };
+  }
+  return { config, initial, current, schedule };
+}
+
 async function cmdWatchTrigger(
   overrides: Partial<NodeJS.ProcessEnv>,
   intervalSecs: number,
-  options?: { once?: boolean },
+  options?: { once?: boolean; settings?: ReturnType<typeof schedulerConfig> },
 ): Promise<void> {
-  const config = loadConfig(overrides);
+  const settings = options?.settings ?? schedulerConfig(overrides);
+  const { config } = settings;
   const storage = createStorageAdapter(config);
   if (storage.kind === "none") {
     throw new Error("watch-trigger requires STORAGE_BACKEND=local, gcs, or s3");
@@ -615,10 +645,13 @@ async function cmdWatchTrigger(
   const pollOnce = async (): Promise<void> => {
     if (running) return;
     try {
+      if (settings.current().live.paused) return;
       const remixObj = await storage.getObject(STORAGE_KEYS.viewRemixRequest);
       if (remixObj) {
         const remixReq = JSON.parse(remixObj.data.toString("utf8")) as ViewRemixRequest;
         if (!remixReq.handled && remixReq.requestId) {
+          const { live } = settings.current();
+          if (live.paused) return;
           running = true;
           const ackRemix: ViewRemixRequest = {
             ...remixReq,
@@ -630,7 +663,7 @@ async function cmdWatchTrigger(
           });
           await remixSharedViewWithAi({
             storage,
-            config,
+            config: live,
             executor: new ProcessSubscriptionCliExecutor(),
             prompt: remixReq.prompt,
             actorEmail: remixReq.requestedBy,
@@ -644,13 +677,15 @@ async function cmdWatchTrigger(
       if (!obj) return;
       const req = JSON.parse(obj.data.toString("utf8")) as PipelineTriggerRequest;
       if (req.handled || !req.requestId) return;
+      const { live } = settings.current();
+      if (live.paused) return;
 
       running = true;
       console.log(
         `[${new Date().toISOString()}] Handling trigger ${req.requestId} requested by ${req.requestedBy}`,
       );
 
-      const res = await executeTriggeredOrScheduledRun(config, storage);
+      const res = await executeTriggeredOrScheduledRun(live, storage);
       if (res.status !== "skipped_locked") {
         const latestObj = await storage.getObject(STORAGE_KEYS.pipelineTrigger);
         const latestReq = latestObj
@@ -694,56 +729,25 @@ async function cmdDaemon(
   overrides: Partial<NodeJS.ProcessEnv>,
   opts: { intervalSecs: number; once: boolean; json: boolean },
 ): Promise<void> {
-  const config = loadConfig(overrides);
+  const settings = schedulerConfig(overrides);
+  const { config } = settings;
   const storage = createStorageAdapter(config);
-  const cfgPath = path.join(config.repoDir, "agent.config.env");
-  const fileMap = fs.existsSync(cfgPath)
-    ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
-    : {};
-  const rawSchedule =
-    overrides.AGENT_SCHEDULE ??
-    process.env.AGENT_SCHEDULE ??
-    fileMap.AGENT_SCHEDULE ??
-    "weekdays at 8:00am";
-  const resolvedCal =
-    overrides.AGENT_SCHEDULE_ONCALENDAR ??
-    process.env.AGENT_SCHEDULE_ONCALENDAR ??
-    fileMap.AGENT_SCHEDULE_ONCALENDAR ??
-    parseHumanSchedule(rawSchedule, config.timezone).onCalendar;
-  const scheduleWarning = savedScheduleWarning(fileMap);
+  const { calendar: resolvedCal, live: initial } = settings.schedule();
+  const scheduleWarning = savedScheduleWarning(settings.initial);
   if (scheduleWarning && !opts.json) console.warn(scheduleWarning);
 
   let lastSlotKey = "";
   let schedInFlight = false;
-  const resolveLiveScheduleState = () => {
-    const liveFileMap = fs.existsSync(cfgPath)
-      ? parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"))
-      : {};
-    const liveRaw =
-      overrides.AGENT_SCHEDULE ??
-      process.env.AGENT_SCHEDULE ??
-      liveFileMap.AGENT_SCHEDULE ??
-      "weekdays at 8:00am";
-    const liveCal =
-      overrides.AGENT_SCHEDULE_ONCALENDAR ??
-      process.env.AGENT_SCHEDULE_ONCALENDAR ??
-      liveFileMap.AGENT_SCHEDULE_ONCALENDAR ??
-      parseHumanSchedule(liveRaw, config.timezone).onCalendar;
-    const livePaused =
-      (liveFileMap.AGENT_PAUSED ?? "").trim().toLowerCase() === "true" || config.paused;
-    return { liveCal, livePaused };
-  };
-
   const evaluateScheduleOnce = async (): Promise<{ due: boolean; slotKey: string; status?: string }> => {
-    const { liveCal, livePaused } = resolveLiveScheduleState();
+    const { live, calendar: liveCal } = settings.schedule();
     const check = shouldRunScheduledTick(liveCal, new Date(), lastSlotKey);
-    if (!opts.once) recordScheduler(config.dataDir, livePaused ? undefined : liveCal);
-    if (!check.due || livePaused || schedInFlight) {
+    if (!opts.once) recordScheduler(config.dataDir, live.paused ? undefined : liveCal);
+    if (!check.due || live.paused || schedInFlight) {
       return { due: false, slotKey: check.slotKey };
     }
     schedInFlight = true;
     try {
-      const execRes = await executeTriggeredOrScheduledRun(config, storage);
+      const execRes = await executeTriggeredOrScheduledRun(live, storage);
       if (execRes.status !== "skipped_locked") {
         lastSlotKey = check.slotKey;
       }
@@ -755,7 +759,7 @@ async function cmdDaemon(
 
   if (opts.once) {
     if (storage.kind !== "none") {
-      await cmdWatchTrigger(overrides, opts.intervalSecs, { once: true });
+      await cmdWatchTrigger(overrides, opts.intervalSecs, { once: true, settings });
     }
     const schedRes = await evaluateScheduleOnce();
     const summary = {
@@ -786,7 +790,7 @@ async function cmdDaemon(
     );
   }
   if (storage.kind !== "none") {
-    void cmdWatchTrigger(overrides, opts.intervalSecs).catch((err) => {
+    void cmdWatchTrigger(overrides, opts.intervalSecs, { settings }).catch((err) => {
       console.error(
         `[${new Date().toISOString()}] daemon watch-trigger error: ${
           err instanceof Error ? err.message : String(err)
@@ -794,8 +798,8 @@ async function cmdDaemon(
       );
     });
   }
-  recordScheduler(config.dataDir, resolveLiveScheduleState().livePaused ? undefined : resolvedCal);
-  console.log(`[daemon] In-process scheduler active (${resolvedCal})`);
+  recordScheduler(config.dataDir, initial.paused ? undefined : resolvedCal);
+  console.log(initial.paused ? "[daemon] Agent paused. Waiting for resume." : `[daemon] In-process scheduler active (${resolvedCal})`);
   const schedTimer = setInterval(() => {
     void evaluateScheduleOnce().catch((err) => {
       console.error(
@@ -890,13 +894,13 @@ async function cmdCloud(
       return;
     }
     case "run-now": {
-      const { slug, projectId, zone } = loadDeploymentTarget(repoDir);
+      const { slug, projectId, zone, vmName } = loadDeploymentTarget(repoDir);
       execFileSync(
         "gcloud",
         [
           "compute",
           "ssh",
-          `${slug}-runner`,
+          vmName,
           `--project=${projectId}`,
           `--zone=${zone}`,
           `--command=sudo systemctl start ${slug}-run.service && sudo journalctl -u ${slug}-run.service -n 40 --no-pager`,
@@ -906,13 +910,13 @@ async function cmdCloud(
       return;
     }
     case "logs": {
-      const { slug, projectId, zone } = loadDeploymentTarget(repoDir);
+      const { slug, projectId, zone, vmName } = loadDeploymentTarget(repoDir);
       execFileSync(
         "gcloud",
         [
           "compute",
           "ssh",
-          `${slug}-runner`,
+          vmName,
           `--project=${projectId}`,
           `--zone=${zone}`,
           `--command=sudo journalctl -u ${slug}-run.service -n 80 --no-pager`,
@@ -1384,6 +1388,10 @@ async function handleMigrateHostCli(rawArgv: string[]): Promise<void> {
       "allow-paid": { type: "boolean", default: false },
       "dry-run": { type: "boolean" },
       passphrase: { type: "string" },
+      prepare: { type: "boolean" },
+      verify: { type: "string" },
+      restore: { type: "string" },
+      dir: { type: "string" },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -1392,8 +1400,8 @@ async function handleMigrateHostCli(rawArgv: string[]): Promise<void> {
   if (values.help) {
     console.log(
       [
-        "Usage: liftoff migrate-host -c <cloud> [--allow-paid] [--dry-run] [--json]",
-        "",
+        "Usage: liftoff migrate-host -c <cloud> [--allow-paid] [--dry-run | --prepare] [--json]",
+        "liftoff migrate-host --verify FILE | --restore FILE --dir NEW_FOLDER",
         "Clouds (-c / --cloud / --to):",
         "  gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker",
       ].join("\n"),
@@ -1401,9 +1409,19 @@ async function handleMigrateHostCli(rawArgv: string[]): Promise<void> {
     return;
   }
 
+  const stages = [values.prepare, values.verify !== undefined, values.restore !== undefined, values["dry-run"]].filter(Boolean);
+  if (stages.length > 1 || Boolean(values.dir) !== (values.restore !== undefined)) {
+    throw new Error("Choose one migration step. Restore requires a new folder with --dir.");
+  }
+  if (values.verify !== undefined || values.restore !== undefined) {
+    const report = inspectMigration(values.verify ?? values.restore ?? "",
+      values.passphrase ?? process.env.LIFTOFF_MIGRATION_PASSPHRASE ?? "", values.dir);
+    console.log(values.json ? JSON.stringify(report, null, 2) : report.message);
+    return;
+  }
   const targetCloud = (values.cloud ?? values.to ?? positionals[1] ?? "").trim();
   if (!targetCloud) {
-    throw new Error("Usage: liftoff migrate-host -c <cloud> [--allow-paid] [--dry-run] [--json]");
+    throw new Error("Usage: liftoff migrate-host -c <cloud> [--allow-paid] [--dry-run | --prepare] [--json]");
   }
 
   try {
@@ -1411,14 +1429,14 @@ async function handleMigrateHostCli(rawArgv: string[]): Promise<void> {
       repoDir: process.cwd(),
       targetCloud,
       allowPaid: values["allow-paid"],
-      dryRun: values["dry-run"] ?? true,
+      dryRun: !values.prepare,
       encryptionPassphrase: values.passphrase,
     });
     if (values.json) {
       console.log(JSON.stringify(res, null, 2));
     } else {
       console.log(
-        `[MIGRATION READY] ${res.fromCloud} -> ${res.toCloud} ($${res.estimatedMonthlyUsd.toFixed(2)}/mo)`,
+        `[${res.stage.toUpperCase()}] ${res.fromCloud} -> ${res.toCloud} ($${res.estimatedMonthlyUsd.toFixed(2)}/mo)`,
       );
       for (const step of res.steps) {
         console.log(`  - ${step}`);
@@ -3465,6 +3483,25 @@ async function main(): Promise<void> {
     console.log(`liftoff ${ver}`);
     return;
   }
+  if (firstArg === "capabilities") {
+    const capabilities = { bootstrap: "native", offboard: "native", pipeline: "native",
+      deploy: "native", setup: "native", coding: "native" };
+    console.log(JSON.stringify({ runtime: "node", capabilities }, null, 2));
+    return;
+  }
+  if (firstArg === "status") {
+    const { values } = parseArgs({ args: process.argv.slice(3), options: { json: { type: "boolean" } } });
+    const dir = path.resolve(process.env.AGENT_REPO_DIR || process.cwd());
+    const file = path.join(dir, "agent.config.env");
+    const configured = fs.existsSync(file);
+    const env = configured ? parseEnvFileContent(fs.readFileSync(file, "utf8")) : {};
+    const { name, slug, platform, paused } = estimateAgentInfraCost(dir);
+    const status = readRunStatus(dir, env, paused, !["local", "docker"].includes(platform));
+    const action = configured || status.localCheck ? nextAction(status) : "Run liftoff setup to check your first source.";
+    console.log(values.json ? JSON.stringify({ name, slug, platform, configured, ...status, action }, null, 2)
+      : [name + " · " + platform + " · " + status.state, describeRunStatus(status), action].join("\n"));
+    return;
+  }
   if (firstArg === "code-task") {
     console.log(handleCodeTask(loadConfig(), process.argv.slice(3)));
     return;
@@ -3709,19 +3746,19 @@ async function main(): Promise<void> {
   switch (command) {
     case "init": {
       const hasCheckoutTemplate = fs.existsSync(path.join(process.cwd(), "agent.config.env.example"));
-      if (hasCheckoutTemplate && positionals.length === 1 && !values.dest) {
+      if (hasCheckoutTemplate && positionals.length === 1 && !values.dest && !values.dir) {
         await cmdInit(process.cwd());
         break;
       }
       const nameRaw = positionals.slice(1).join(" ").trim() || "My Cloud Agent";
       const slug = slugifyAgentName(nameRaw);
-      const destDir = values.dest
-        ? path.resolve(values.dest)
-        : path.join(os.homedir(), "CloudAgents", slug);
+      const dest = values.dest ?? values.dir;
+      const destDir = dest ? path.resolve(dest) : path.join(os.homedir(), "CloudAgents", slug);
+      const scaffoldRes = scaffoldAgentProject(destDir, { agent: { name: nameRaw, slug }, overwriteExisting: false });
+      const saved = parseEnvFileContent(fs.readFileSync(path.join(destDir, "agent.config.env"), "utf8"));
       const skillsRes = installGlobalSkills({
         includeSystemCodex: values.system ?? false,
       });
-      const scaffoldRes = scaffoldAgentProject(destDir);
       const persistenceConfigured = values.persistence
         ? configurePersistenceBackend({
             repoDir: scaffoldRes.destDir,
@@ -3738,8 +3775,8 @@ async function main(): Promise<void> {
       const mcpClients = installLiftoffMcpToLocalClients({ agentRepoDir: scaffoldRes.destDir });
       const initPayload = {
         status: "bootstrapped",
-        agentName: nameRaw,
-        agentSlug: slug,
+        agentName: saved.AGENT_NAME || nameRaw,
+        agentSlug: saved.AGENT_SLUG || slug,
         projectDir: scaffoldRes.destDir,
         persistenceBackend: persistenceConfigured,
         installedSkillDirs: skillsRes.installedSkillDirs,
@@ -4781,18 +4818,18 @@ async function main(): Promise<void> {
     case "bootstrap": {
       const nameRaw = positionals.slice(1).join(" ").trim() || "My Cloud Agent";
       const slug = slugifyAgentName(nameRaw);
-      const destDir = values.dest
-        ? path.resolve(values.dest)
-        : path.join(os.homedir(), "CloudAgents", slug);
+      const dest = values.dest ?? values.dir;
+      const destDir = dest ? path.resolve(dest) : path.join(os.homedir(), "CloudAgents", slug);
+      const scaffoldRes = scaffoldAgentProject(destDir, { agent: { name: nameRaw, slug }, overwriteExisting: false });
+      const saved = parseEnvFileContent(fs.readFileSync(path.join(destDir, "agent.config.env"), "utf8"));
       const skillsRes = installGlobalSkills({
         includeSystemCodex: values.system ?? false,
       });
-      const scaffoldRes = scaffoldAgentProject(destDir);
       const mcpClients = installLiftoffMcpToLocalClients({ agentRepoDir: scaffoldRes.destDir });
       const bootstrapPayload = {
         status: "bootstrapped",
-        agentName: nameRaw,
-        agentSlug: slug,
+        agentName: saved.AGENT_NAME || nameRaw,
+        agentSlug: saved.AGENT_SLUG || slug,
         projectDir: scaffoldRes.destDir,
         onboardingPlaybook: path.join(scaffoldRes.destDir, "ONBOARDING.md"),
         installedSkillDirs: skillsRes.installedSkillDirs,
@@ -5960,7 +5997,7 @@ async function main(): Promise<void> {
           for (const ag of fleet.agents) {
             const state = ag.runtime.state.toUpperCase();
             console.log(
-              `• [${state}] ${ag.name} (${ag.slug}) - ${ag.cli}/${ag.mode} • ${ag.schedule} • $${ag.effectiveMonthlyUsd.toFixed(2)}/mo (${ag.hostSummary})\n  ${describeRunStatus(ag.runtime)}`,
+              `• [${state}] ${ag.name} (${ag.slug}) - ${ag.cli}/${ag.mode} • ${ag.schedule} • $${ag.effectiveMonthlyUsd.toFixed(2)}/mo (${ag.hostSummary})\n  ${ag.repoDir}\n  ${describeRunStatus(ag.runtime)}`,
             );
           }
           console.log(

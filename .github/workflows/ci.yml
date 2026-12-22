@@ -167,6 +167,8 @@ jobs:
 
       - name: Check standalone offboarding against Node
         run: python3 scripts/verify-offboard.py --go /tmp/liftoff-go --rust ./target/release/liftoff
+      - name: Check lifecycle and capability reports across runtimes
+        run: python3 scripts/verify-lifecycle.py --go /tmp/liftoff-go --rust ./target/release/liftoff
 
   publish-npm:
     name: Publish @tntgrowth/liftoff to npm (Trusted Publishing OIDC)
