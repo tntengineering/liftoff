@@ -1,3 +1,4 @@
+import type { RawSignalItem } from "../agent/collector.ts";
 import { collectGoogleSheetsSignals, googleSheetsSource, isSheetsRecipe, sheetsCredentials } from "../agent/google-sheets.ts";
 import { buildOAuthAuthorizationUrl, inspectOAuthProviderStatus } from "../onboarding/oauth-connect.ts";
 import { applyStarterRecipe, recipeNeedsReplacement } from "../onboarding/recipes.ts";
@@ -45,7 +46,7 @@ export function renderSheetsSetup(repoDir: string, recipeId: string, needsReplac
   </details>`;
 }
 
-export async function handleSheetsSetup(repoDir: string, params: URLSearchParams, hostHeader: string): Promise<string> {
+export async function handleSheetsSetup(repoDir: string, params: URLSearchParams, hostHeader: string, saveRead?: (records: RawSignalItem[]) => Promise<string>): Promise<string> {
   if (!/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i.test(hostHeader)) {
     throw new Error("Open setup on this computer before connecting Google Sheets.");
   }
@@ -79,6 +80,7 @@ export async function handleSheetsSetup(repoDir: string, params: URLSearchParams
   const records = await collectGoogleSheetsSignals(repoDir, source);
   if (!records.length) throw new Error("No data rows found. Check the tab and the headings option.");
   applyStarterRecipe(repoDir, recipeId, { replace, googleSheets: source });
+  if (saveRead) return saveRead(records);
   return "/setup?preview=1&flash=" + encodeURIComponent("Saved the Google Sheets connection. Setup did not start a schedule.") +
     "#practice-preview-card";
 }

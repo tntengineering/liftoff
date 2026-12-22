@@ -1,3 +1,4 @@
+import { loadCodeTask, runCodeTask } from "./code-task.ts";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -214,6 +215,7 @@ export async function runAgentPipeline(opts: {
     finished = false,
   ): Promise<void> => {
     await writePipelineStatus(statusStorage, {
+      preview: dryRun || config.cli === "mock",
       delivery,
       state,
       stage,
@@ -294,6 +296,7 @@ export async function runAgentPipeline(opts: {
     let judgeCacheHits = 0;
     const validationFailures = new Map<string, string>();
     let summaryMarkdown = "";
+    let coding: Awaited<ReturnType<typeof runCodeTask>> | undefined;
 
     const stageSpans: PipelineStageSpanInput[] = [];
 
@@ -524,7 +527,12 @@ export async function runAgentPipeline(opts: {
         }
       }
 
-      if (config.mode === "team" && teamSpec) {
+      const task = loadCodeTask(config);
+      if (task) {
+        await updateStage("running", "Reviewing approved project files");
+        coding = await runCodeTask(config, task, runId, shadowRun || dryRun || config.cli === "mock", executor);
+        summaryMarkdown = coding.summary;
+      } else if (config.mode === "team" && teamSpec) {
         await updateStage(
           "running",
           `Running Multi-Agent Team (Orchestrator -> Implementers -> Reviewer)`,
@@ -638,6 +646,7 @@ export async function runAgentPipeline(opts: {
         itemsActionRequired,
         summaryMarkdown,
         metrics: {
+          dryRun,
           cacheHits,
           evaluatedCount,
           retriedCount,
@@ -685,6 +694,10 @@ export async function runAgentPipeline(opts: {
         report_under_512kb: Buffer.byteLength(reportHtml, "utf8") <= 512 * 1024,
       };
       const reasons: string[] = [];
+      if (coding && !coding.passed) {
+        checks.code_task = false;
+        reasons.push("Code checks failed. Review the saved patch.");
+      }
       if (!checks.validation_clean) {
         for (const [id, err] of validationFailures) {
           reasons.push(`Validation failed for ${id}: ${err}`);
@@ -869,6 +882,7 @@ export async function runAgentPipeline(opts: {
             );
           }
         }
+        await coding?.output();
         delivery = await deliver!();
         if (delivery.failed || delivery.unknown) {
           console.warn(`[warn] ${delivery.summary} Check liftoff delivery show ${runId}.`);

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { collectSignals } from "../agent/collector.ts";
+import { collectSignals, type RawSignalItem } from "../agent/collector.ts";
 import { loadConnectorsConfig, saveConnectorsConfig } from "../agent/connectors.ts";
 import { accountKey } from "../agent/business-accounts.ts";
 import { removeVaultSecret } from "../security/vault.ts";
@@ -13,16 +13,43 @@ import { evaluateRecipeItem, type PracticePreviewFinding } from "./recipes.ts";
 
 export const LOCAL_INTERVALS = [1, 5, 15, 30, 60, 120, 240, 1440];
 
+type Change = "New" | "Recurring" | "Resolved";
+
 interface CheckResult {
   at: string;
   trigger: "start" | "manual" | "scheduled";
   count: number;
   attention: number;
-  findings: PracticePreviewFinding[];
+  findings: (PracticePreviewFinding & { change?: Change })[];
+  comparedTo?: string;
   error?: string;
 }
 
+function compareFindings(result: CheckResult, prior: CheckResult | undefined, source: Selection) {
+  if (!result.count || result.count !== result.findings.length || prior && prior.count !== prior.findings.length) return;
+  const sheet = source.snapshot || source.type === "google-sheets";
+  if (!sheet && source.type !== "meta-spend") return;
+  if (source.type === "google-sheets" && (result.count >= 100 || (prior?.count ?? 0) >= 100)) return;
+  const key = (f: PracticePreviewFinding) => sheet ? f.title : f.itemId;
+  const previous = new Map(prior?.findings.map(f => [key(f), f]));
+  if (previous.size !== (prior?.count ?? 0) || new Set(result.findings.map(key)).size !== result.count) return;
+  result.comparedTo = prior?.at;
+  for (const row of result.findings) {
+    const previousRow = previous.get(key(row));
+    const wasFlagged = previousRow?.actionRequired;
+    if (previousRow && source.recipe === "ad-spend-guard") {
+      const currency = (item: PracticePreviewFinding) => item.explanation.match(/[$€£]/)?.[0] ?? "";
+      if (currency(row) !== currency(previousRow) || row.title !== previousRow.title) continue;
+    }
+    if (row.actionRequired) row.change = wasFlagged ? "Recurring" : "New";
+    else if (wasFlagged && row.priority === "low") row.change = "Resolved";
+  }
+  const rank = (f: CheckResult["findings"][number]) => f.change === "New" ? 0 : f.actionRequired ? 1 : f.change ? 2 : 3;
+  result.findings.sort((a, b) => rank(a) - rank(b));
+}
+
 interface History {
+  timer?: { pid: number; next: string };
   interval?: number;
   lastSuccess?: string;
   results: CheckResult[];
@@ -131,6 +158,21 @@ export class LocalChecks {
     clearTimeout(this.timer);
     this.timer = undefined;
     this.nextAt = undefined;
+    if (this.activeKey && this.lease) {
+      const file = path.join(this.dir, this.activeKey + ".db");
+      if (fs.existsSync(file)) {
+        const db = new AgentDatabase(file);
+        try {
+          const history = db.getState<History>("checks");
+          if (history?.timer?.pid === process.pid) {
+            delete history.timer;
+            db.setState("checks", history);
+          }
+        } finally {
+          db.close();
+        }
+      }
+    }
     this.pausedKey = this.activeKey ?? this.pausedKey;
     this.activeKey = undefined;
     if (!this.busy) this.release();
@@ -164,7 +206,7 @@ export class LocalChecks {
     }
   }
 
-  async control(action: string, key: string, interval?: number) {
+  async control(action: string, key: string, interval?: number, firstRead?: RawSignalItem[]) {
     const source = selectedSource(this.repoDir);
     if (!source || source.key !== key) throw new Error("The source changed. Refresh the page before continuing.");
     if (action === "pause") {
@@ -184,7 +226,7 @@ export class LocalChecks {
       this.pausedKey = undefined;
     }
     this.problem = undefined;
-    await this.run(source, action === "start" ? "start" : "manual", action === "start" ? interval : undefined);
+    await this.run(source, action === "start" ? "start" : "manual", action === "start" ? interval : undefined, firstRead);
   }
 
   private schedule(key: string, interval: number) {
@@ -206,7 +248,7 @@ export class LocalChecks {
     this.timer.unref();
   }
 
-  private async run(source: Selection, trigger: CheckResult["trigger"], interval?: number) {
+  private async run(source: Selection, trigger: CheckResult["trigger"], interval?: number, firstRead?: RawSignalItem[]) {
     this.busy = true;
     let db: AgentDatabase | undefined;
     try {
@@ -221,11 +263,12 @@ export class LocalChecks {
           AGENT_SIGNALS_FILE: source.env.AGENT_SIGNALS_FILE || "",
           STORAGE_BACKEND: "local",
         });
-        const rows = await collectSignals(config, db);
+        const rows = firstRead ?? await collectSignals(config, db);
         const findings = rows.map(row => evaluateRecipeItem(source.recipe, row));
         result.count = findings.length;
         result.attention = findings.filter(f => f.actionRequired).length;
         result.findings = findings.sort((a, b) => Number(b.actionRequired) - Number(a.actionRequired)).slice(0, 100);
+        compareFindings(result, history.results.find(row => !row.error && row.count > 0), source);
       } catch {
         result.error = source.snapshot ? "Could not read the saved rows. Paste the spreadsheet again and retry."
           : source.type === "google-sheets" ? "Check tab access, column formats and Google sign-in before retrying."
@@ -236,8 +279,9 @@ export class LocalChecks {
       result.at = new Date().toISOString();
       if (!result.error) history.lastSuccess = result.at;
       history.results = [result, ...history.results.slice(0, 9)];
-      db.setState("checks", history);
       if (this.activeKey === source.key && interval) this.schedule(source.key, interval);
+      history.timer = this.nextAt && this.activeKey === source.key ? { pid: process.pid, next: this.nextAt } : undefined;
+      db.setState("checks", history);
     } catch {
       this.pause();
       throw new Error("Could not save the check. Check disk space and folder permissions.");

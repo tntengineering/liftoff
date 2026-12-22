@@ -1,3 +1,4 @@
+import type { RawSignalItem } from "../agent/collector.ts";
 import { randomUUID } from "node:crypto";
 import { accountKey, campaignSource, readBusinessAccount, type BusinessSource } from "../agent/business-accounts.ts";
 import { applyStarterRecipe, recipeNeedsReplacement } from "../onboarding/recipes.ts";
@@ -28,7 +29,7 @@ export function renderAccountChoice(recipeId: string, replace: boolean): string 
   </details>`;
 }
 
-export async function connectAccount(repoDir: string, params: URLSearchParams) {
+export async function connectAccount(repoDir: string, params: URLSearchParams, saveRead?: (records: RawSignalItem[]) => Promise<string>) {
   const recipe = params.get("recipe_id");
   if (recipe !== "ad-spend-guard" && recipe !== "call-lead-scorer") throw new Error("Choose a campaign or call task.");
   const replace = params.get("replace") === "yes";
@@ -40,7 +41,7 @@ export async function connectAccount(repoDir: string, params: URLSearchParams) {
   const key = accountKey(source);
   if (token && process.env[key]) throw new Error("This connection is managed in your environment. Leave the token blank to use it.");
   const previous = getVaultSecret(repoDir, key);
-  await readBusinessAccount(repoDir, source, token);
+  const records = await readBusinessAccount(repoDir, source, token);
   if (previous !== getVaultSecret(repoDir, key) || (!replace && recipeNeedsReplacement(repoDir))) {
     throw new Error("This connection changed while checking access. Review the saved settings and try again.");
   }
@@ -55,5 +56,6 @@ export async function connectAccount(repoDir: string, params: URLSearchParams) {
     }
     throw error;
   }
+  if (saveRead) return saveRead(records);
   return "/setup?preview=1&flash=Connection+saved.+Start+local+checks+when+ready.#practice-preview-card";
 }

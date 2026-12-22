@@ -60,7 +60,6 @@
     ".gitignore",
     ".editorconfig",
     "agent.config.env.example",
-    ".env.example",
     "install.sh",
     "llms.txt",
     "llms-full.txt",

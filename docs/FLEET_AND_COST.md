@@ -21,9 +21,33 @@ liftoff agents add "Churn Signal Radar" --cli claude --schedule "Every hour" --s
 liftoff pause churn-signal-radar
 liftoff resume churn-signal-radar
 
-# Decommission cloud timers/VM and remove from fleet:
-liftoff agents remove churn-signal-radar --cloud
+liftoff offboard --json
+liftoff offboard
 ```
+
+**Schedule saved** means the agent has settings but no confirmed timer. **Scheduled** requires a recent local daemon heartbeat. Local source checks have separate results and timers. **Overdue** means the expected time after the last success has passed by more than five minutes. For a hosted agent, check the dashboard for current evidence. An old record or missing evidence can show **Stale** or **Status unknown**. [Review delivery problems](GUIDED_SETUP.md#review-notification-delivery) separately.
+
+## Remove an agent or server
+
+`liftoff offboard` runs directly in the Node, Python, Go and Rust CLIs. They share the fleet list in `~/.liftoff/agents.json` and check `~/CloudAgents` and the current folder. For an unregistered project elsewhere, open a terminal in its folder. LiftOff only knows about agents this computer can see.
+
+Use `liftoff offboard --dry-run` or `liftoff offboard --json` to review options without contacting a provider. Piping input or redirecting output also gives you a read-only list. To make a change, run `liftoff offboard` in an interactive terminal.
+
+1. Pause the task and check that required files and backups are safe. Open **Remove an agent** in Setup Studio on the computer where you registered the agents, or run `liftoff offboard` in a terminal.
+2. Choose the agent by folder and host. **Remove from this list only** hides it on this computer. Files, timers, cloud services and charges remain. To stop hosting, review the server first.
+3. For a dedicated server, choose **Delete the server only**. For Google Cloud you can include the dedicated Cloud Run dashboard. Check the exact resource IDs and confirm that nobody else uses the machine. Deleting a VM may also destroy its disks. Known shared servers stay protected, including those with paused or hidden agents whose configuration files are still present. Unregistered workloads on the provider may be invisible here.
+4. Type the exact phrase shown. `REMOVE` hides the listing. `DELETE` requests deletion of the named resource. LiftOff checks the configuration and provider IDs again and leaves the agent listed after a cloud request. If a request fails or times out, inspect the provider before retrying. Check for remaining disks, addresses, dashboards, snapshots, access grants and costs. Revoke credentials separately.
+5. Keep backups unless you intend to delete them. The separate bucket action requires the default dedicated bucket name, a matching `liftoff-agent` label on GCS or tag on S3, and the bucket name in the confirmation. Check retention rules and versioned objects first. After verifying the provider result, remove the local listing.
+
+| Provider | Local command and identifying information |
+|---|---|
+| Google Compute Engine and Cloud Run | `gcloud` with the project, location and matching runner or UI service account |
+| AWS Lightsail | `aws` with the region, instance name and public address |
+| Microsoft Azure | `az` with the resource group, VM name and public address |
+| DigitalOcean, Hetzner or Linode | `doctl`, `hcloud` or `linode-cli` with the server name and public address |
+| Fly.io | `flyctl` with a single machine in the registered app |
+
+Sign in to the correct provider account before reviewing server deletion. For generic SSH, shared hosts, containers and missing identifiers, use the hosting account to stop or remove only the intended workload. The old `remove --cloud` shortcut directs you to the picker. Local `--purge-local` is a separate permanent file deletion.
 
 ## Co-hosting, RAM safety & cross-cloud peer mesh
 

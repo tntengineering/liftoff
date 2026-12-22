@@ -1,3 +1,4 @@
+import { renderOffboard, type Review } from "./offboard.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { loadConnectorsConfig } from "../agent/connectors.ts";
@@ -101,6 +102,9 @@ export function renderSetupWizardPage(opts: {
   access: RunAccess;
   previewCard?: PracticePreviewCard;
   checks?: LocalCheckStatus;
+  offboard?: Review;
+  canOffboard?: boolean;
+  trial?: { key: string; stage: string; name: string; provider: string; explanation?: string };
   pending?: PendingDelivery[] | null;
   flashMessage?: string;
   errorMessage?: string;
@@ -617,7 +621,10 @@ export function renderSetupWizardPage(opts: {
       .guide .preview-card { padding: 14px; }
       .guide .quick-actions-row .btn { width: 100%; }
     }
-    [id^="step-"], #practice-preview-card, #advanced-setup, #local-checks, [id^="google-sheets-"] { scroll-margin-top: 86px; }
+    #offboard { overflow-wrap: anywhere; }
+    #offboard summary { padding-block: 12px; cursor: pointer; min-height: 44px; }
+    #offboard select, #offboard input, #offboard button { max-width: 100%; min-height: 44px; margin-block: 10px; }
+    #offboard, #trial, #use-data, [id^="step-"], #practice-preview-card, #advanced-setup, #local-checks, [id^="google-sheets-"] { scroll-margin-top: 86px; }
     .check-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit,minmax(min(185px,100%),1fr));
@@ -1183,6 +1190,7 @@ export function renderSetupWizardPage(opts: {
             <li><a class="nav-link studio-nav-link" href="#step-import">Import &amp; Artifacts</a></li>
             <li><a class="nav-link studio-nav-link" href="#step-connectors">Connectors &amp; MCP</a></li>
             <li><a class="nav-link studio-nav-link" href="#step-launch">Hosting estimates</a></li>
+            ${opts.canOffboard ? '<li><a class="nav-link studio-nav-link" href="#offboard">Remove an agent</a></li>' : ""}
           </ul>
         </div>
 
@@ -1250,9 +1258,10 @@ export function renderSetupWizardPage(opts: {
 
       <main id="main-content" class="console-main">
         <div class="studio-intro">
-          <h1>What should LiftOff check?</h1>
+          <h1>${opts.checks && !demo ? "Your saved check" : "What should LiftOff check?"}</h1>
           <p>
-            Try an example first. You can review the results here without signing in, sending a message or renting a server.
+            ${opts.checks && !demo ? "Review your latest result below. You can close this page and reopen Setup Studio to see it again."
+              : "Choose a task, try an example and check your own data. You can finish here without sending a message or renting a server."}
           </p>
         </div>
 
@@ -1271,7 +1280,7 @@ export function renderSetupWizardPage(opts: {
         ${renderCheckCenter(opts.checks)}
         ${timerWarning ? '<div class="status-banner timer-warning" role="alert">Your saved AI timer differs from the schedule text. <a href="#step-settings">Review the timer</a></div>' : ""}
         <section class="studio-panel guide" id="step-guided" aria-labelledby="guide-title">
-          <h2 id="guide-title">${plan ? escapeHtml(currentName) : "Choose a task"}</h2>
+          <h2 id="guide-title">${plan ? escapeHtml(currentName) : opts.checks ? "Try another task" : "Step 1 of 3 · Choose a task"}</h2>
           ${plan ? '<details><summary>Explore other tasks</summary>' : ""}
           <div class="quick-actions-row">
             <a class="btn btn-primary" href="/setup?demo=ad-spend-guard#practice-preview-card">Review ad spend</a>
@@ -1295,13 +1304,37 @@ export function renderSetupWizardPage(opts: {
               ${previewCard.findings.length ? `${renderFindings(previewCard.findings)}
               <details><summary>See the draft summary</summary><pre class="code-block">${escapeHtml(previewCard.digestPreviewText)}</pre></details>` : ""}
               ${demo && previewCard.recipeId && !(plan && previewCard.recipeId === activeRecipeId)
-                ? `<h3>Use your own data</h3>${renderSourceChoices(repoDir, previewCard.recipeId, replace, isSpreadsheetRecipe(cfg, previewCard.recipeId))}`
+                ? `<h3 id="use-data">Step 2 of 3 · Use your own data</h3>
+                  <p>Choose one source. When you save it, LiftOff will check it once and show your result in step 3. The example stays separate.</p>${renderSourceChoices(repoDir, previewCard.recipeId, replace, isSpreadsheetRecipe(cfg, previewCard.recipeId))}`
                 : `<p>${opts.checks ? "Run local checks from this screen or configure a separate AI agent." : "Review your connections and AI settings before starting your agent."}</p>
                   <div class="quick-actions-row">${opts.checks ? '<a class="btn btn-primary" href="#local-checks">Manage local checks</a>' : ""}
                   <a class="btn btn-outline" href="#step-settings">Review AI and schedule</a>
                   <a class="btn btn-outline" href="#step-connectors">Manage connections</a></div>`}
             ` : ""}
           </div>
+        </section>
+        <section id="trial" class="studio-panel guide">
+          <h2>Optional AI trial</h2>
+          ${opts.trial ? `<h3>${escapeHtml(opts.trial.name)} · ${escapeHtml(opts.trial.stage)}</h3>
+          <p>${escapeHtml(access.actions)} An AI run can share your data with the model you choose. Local checks above use no AI.</p>
+          ${opts.trial.stage === "shadow" && opts.checks?.results[0]?.findings.length ? `
+            <form method="POST" action="/setup/explain" data-busy-label="Reading findings...">
+              <input type="hidden" name="key" value="${opts.trial.key}" />
+              <label class="consent"><input type="checkbox" name="agree" value="yes" required />
+                Send up to three of the latest findings to ${escapeHtml(opts.trial.provider)} once. My AI plan may charge for this.</label>
+              <button type="submit" class="btn btn-primary">Explain my results</button>
+            </form>
+            ${opts.trial.explanation ? `<h3>AI explanation</h3><p role="status">${escapeHtml(opts.trial.explanation)}</p><p>Check this against your source. No message or action was sent.</p>` : ""}
+          ` : ""}
+          <p>Digest destinations in approval mode · <strong>${escapeHtml(access.digests)}</strong></p>
+          <form method="POST" action="/setup/trust" data-busy-label="Saving...">
+            <input type="hidden" name="key" value="${opts.trial.key}" />
+            ${opts.trial.stage === "shadow" ? `<label class="consent"><input type="checkbox" name="agree" value="yes" required /> Allow internal summaries to go out automatically on future runs.</label>
+              <button type="submit" class="btn btn-outline" name="stage" value="approval">Switch to approval mode</button>` :
+              '<button type="submit" class="btn btn-primary" name="stage" value="shadow">Run silently</button>'}
+          </form>
+          <p>This changes future AI runs on this computer. Saving a mode does not start a run. <a href="#step-settings">Review AI setup and schedule</a></p>`
+            : "<p>To change a shared agent, ask a team editor to review its mode in the dashboard. Local settings could not be confirmed here.</p>"}
         </section>
         <div class="studio-intro"${opts.checks ? " hidden" : ""}>
           <h2>Start on this computer</h2>
@@ -1571,7 +1604,7 @@ export function renderSetupWizardPage(opts: {
                 <div><dt>Digest destinations</dt><dd>${escapeHtml(access.digests)}</dd></div>
                 <div><dt>CLI billing</dt><dd>${escapeHtml(access.billing)}</dd></div>
               </dl>
-              <p>For a silent evaluation, ask your assistant to switch this agent to Shadow mode or run <code>liftoff trust set shadow</code> in the agent folder. Shadow holds both actions and internal digests.</p>
+              <p>For a silent evaluation, <a href="#trial">choose Shadow mode</a> or run <code>liftoff trust set shadow</code> in the agent folder. Shadow holds both actions and internal digests.</p>
               <p>Saving changes the settings in this folder. Start or restart the runner to use them. Check hosted settings on the server. Provider fees may apply.</p>
             </div>
             <button type="submit" class="btn btn-accent">Save settings</button>
@@ -1792,6 +1825,7 @@ export function renderSetupWizardPage(opts: {
           </div>
         </section>
         </details>
+        ${opts.canOffboard ? renderOffboard(repoDir, opts.offboard) : ""}
       </main>
     </div>
   </div>

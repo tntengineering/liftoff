@@ -368,6 +368,8 @@ fn parse_skill_frontmatter_rust(md: &str) -> (String, String) {
     (name, desc)
 }
 
+mod offboard;
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     if matches!(args.first().map(|s| s.as_str()), Some("-v" | "-V" | "--version" | "version")) {
@@ -377,6 +379,7 @@ fn main() {
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
         println!("LiftOff Rust Native Runtime (zero external crates, pure std)");
         println!("Commands:");
+        println!("  liftoff offboard [--json | --dry-run]       Review agents and choose what to remove");
         println!("  liftoff bootstrap [name] [--dir <path>]     Create a standalone cloud agent workspace");
         println!("  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)");
         println!("  liftoff connect <source> [--target <v>]     Add any API, web-diff URL, webhook, SQL DB, or MCP");
@@ -406,6 +409,12 @@ fn main() {
     }
 
     match args[0].as_str() {
+        "offboard" => {
+            if let Err(message) = offboard::run(&args[1..]) {
+                eprintln!("{message}");
+                std::process::exit(1);
+            }
+        }
         "init" | "bootstrap" | "create" => {
             let mut name = "My Cloud Agent".to_string();
             let mut dir_opt: Option<String> = None;

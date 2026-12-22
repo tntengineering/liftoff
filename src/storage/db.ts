@@ -123,6 +123,7 @@ export interface NotificationDeliveryReport {
 }
 
 export interface PipelineStatus {
+  preview?: boolean;
   delivery?: NotificationDeliveryReport;
   state: "idle" | "running" | "completed" | "held" | "failed";
   stage: string;
@@ -818,6 +819,13 @@ export class AgentDatabase {
       this.db.exec("ROLLBACK");
       throw err;
     }
+  }
+
+  lastCompletedAt(): string | undefined {
+    const row = this.db.prepare(`SELECT finished_at FROM runs
+      WHERE status = 'completed' AND cli != 'mock' AND COALESCE(json_extract(metrics_json, '$.dryRun'), 0) = 0
+      ORDER BY finished_at DESC LIMIT 1`).get();
+    return typeof row?.finished_at === "string" ? row.finished_at : undefined;
   }
 
   listRuns(limit = 30): RunRecord[] {

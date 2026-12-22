@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { handleCodeTask } from "./agent/code-task.ts";
+import { offboardInventory, previewOffboard, confirmOffboard, scopeLabels } from "./onboarding/offboard.ts";
+import { describeRunStatus, recordScheduler } from "./onboarding/run-status.ts";
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -352,6 +355,8 @@ Easy Onboarding & Day-2 Commands:
                         Pass --model <tag> (e.g. glm4:9b, qwen2.5-coder:7b), --harness <cli>, --tools <packs>, --always-on, --no-sources, --no-alerts, --connect-subscription.
   set-agent <cli|model> Configure primary AI harness/CLI, open-weight VM model, --tools <packs>, schedule (--always-on), --no-sources, --no-alerts
   toolpacks             List modular VM workstation toolpacks (github, gitlab, devtools, python, database, kubernetes, browser) & harnesses
+  code-task             Scope scheduled edits and review changes (set | review | clear)
+  offboard              Review agents, remove a listing or delete verified resources (--json or --dry-run only lists)
   handoff               Print formatted VM Handoff Summary Card + pre-filled Copy-Paste Prompt (--prompt-only, --copy, --repo owner/repo, --json)
   connect-subscription  Cross-platform subscription sign-in for Windows, macOS & Linux (--cli claude|codex|gemini, --token <tok>, --switch)
   migrate-host -c <cld> Zero-downtime cloud host migration with AES-256-GCM state bundle & free-tier failsafe (--allow-paid, --dry-run)
@@ -416,7 +421,7 @@ Easy Onboarding & Day-2 Commands:
                           add <name>             Create an additional agent (--share-host for $0 extra infra!)
                           pause [slug]           Pause scheduled runs (stops unshared GCP VM -> $0 compute)
                           resume [slug]          Resume a paused agent & restart its timer/VM
-                          remove <slug>          Decommission cloud resources (--cloud) & unregister (--purge-local)
+                          remove <slug>          Unregister an agent (--purge-local removes files). Use offboard for servers.
                           add-role <role>        Add a specialist sub-agent role to agent/team.json
                           pause-role <role>      Temporarily pause a specialist sub-agent role
                           resume-role <role>     Resume a paused specialist sub-agent role
@@ -732,6 +737,7 @@ async function cmdDaemon(
   const evaluateScheduleOnce = async (): Promise<{ due: boolean; slotKey: string; status?: string }> => {
     const { liveCal, livePaused } = resolveLiveScheduleState();
     const check = shouldRunScheduledTick(liveCal, new Date(), lastSlotKey);
+    if (!opts.once) recordScheduler(config.dataDir, livePaused ? undefined : liveCal);
     if (!check.due || livePaused || schedInFlight) {
       return { due: false, slotKey: check.slotKey };
     }
@@ -788,6 +794,7 @@ async function cmdDaemon(
       );
     });
   }
+  recordScheduler(config.dataDir, resolveLiveScheduleState().livePaused ? undefined : resolvedCal);
   console.log(`[daemon] In-process scheduler active (${resolvedCal})`);
   const schedTimer = setInterval(() => {
     void evaluateScheduleOnce().catch((err) => {
@@ -801,6 +808,7 @@ async function cmdDaemon(
 
   const shutdown = () => {
     clearInterval(schedTimer);
+    recordScheduler(config.dataDir);
     killAllActiveChildProcesses("SIGTERM");
     if (runningUi) {
       void runningUi.close().finally(() => process.exit(0));
@@ -3457,6 +3465,10 @@ async function main(): Promise<void> {
     console.log(`liftoff ${ver}`);
     return;
   }
+  if (firstArg === "code-task") {
+    console.log(handleCodeTask(loadConfig(), process.argv.slice(3)));
+    return;
+  }
   if (firstArg === "deploy" || firstArg === "deply") {
     await handleUnifiedDeployCli(process.argv.slice(2));
     return;
@@ -5894,10 +5906,35 @@ async function main(): Promise<void> {
       console.log(JSON.stringify(res, null, 2));
       break;
     }
+    case "offboard": {
+      const agents = offboardInventory();
+      if (values.json || values["dry-run"] || !process.stdin.isTTY || !process.stdout.isTTY) {
+        console.log(JSON.stringify(agents.map(({ name, dir, slug, host, provider, shared, scopes, note }) =>
+          ({ name, dir, slug, host, provider, shared, scopes, note })), null, 2));
+        return;
+      }
+      if (!agents.length) {
+        console.log("No agents listed on this computer.");
+        return;
+      }
+      const driver = createTerminalPromptDriver();
+      const key = await driver.select("Which agent?", agents.map(a => ({
+        value: a.key, label: a.name + " · " + a.provider + (a.host === a.provider ? "" : " · " + a.host), hint: a.dir,
+      })));
+      const agent = agents.find(a => a.key === key);
+      if (!agent) return;
+      console.log(agent.note);
+      const choice = await driver.select("What should LiftOff remove?", agent.scopes.map(value => ({ value, label: scopeLabels[value] })));
+      const plan = await previewOffboard({}, key, choice);
+      console.log([agent.dir, agent.host, ...plan.resources, plan.warning].join("\n"));
+      const answer = await driver.text("Type " + plan.phrase + " to confirm, or press Ctrl+C to cancel.");
+      console.log(await confirmOffboard({}, key, choice, plan.token, answer));
+      break;
+    }
     case "remove": {
       const slugArg = positionals[1];
       if (!slugArg) {
-        throw new Error("Usage: liftoff remove <agent-slug> [--cloud] [--purge-local]");
+        throw new Error("Usage: liftoff remove <agent-slug> [--purge-local]. Use liftoff offboard to review servers.");
       }
       const res = removeFleetAgent(slugArg, {
         cwd: process.cwd(),
@@ -5921,9 +5958,9 @@ async function main(): Promise<void> {
         } else {
           console.log("=== LiftOff Agent Fleet ===\n");
           for (const ag of fleet.agents) {
-            const state = ag.paused ? "PAUSED" : "ACTIVE";
+            const state = ag.runtime.state.toUpperCase();
             console.log(
-              `• [${state}] ${ag.name} (${ag.slug}) - ${ag.cli}/${ag.mode} • ${ag.schedule} • $${ag.effectiveMonthlyUsd.toFixed(2)}/mo (${ag.hostSummary})`,
+              `• [${state}] ${ag.name} (${ag.slug}) - ${ag.cli}/${ag.mode} • ${ag.schedule} • $${ag.effectiveMonthlyUsd.toFixed(2)}/mo (${ag.hostSummary})\n  ${describeRunStatus(ag.runtime)}`,
             );
           }
           console.log(
@@ -6049,7 +6086,7 @@ async function main(): Promise<void> {
       if (sub === "remove") {
         const targetSlug = positionals[2];
         if (!targetSlug) {
-          throw new Error("Usage: liftoff agents remove <agent-slug> [--cloud] [--purge-local]");
+          throw new Error("Usage: liftoff agents remove <agent-slug> [--purge-local]. Use liftoff offboard to review servers.");
         }
         const res = removeFleetAgent(targetSlug, {
           cwd: process.cwd(),

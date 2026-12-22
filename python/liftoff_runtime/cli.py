@@ -2002,6 +2002,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(
             "LiftOff Python Runtime (zero PyPI deps, built-in sqlite3)\n"
             "Commands:\n"
+            "  liftoff offboard [--json | --dry-run]       Review agents and choose what to remove\n"
             "  liftoff bootstrap [name] [--dir <folder>]   Create a standalone cloud agent workspace\n"
             "  liftoff auth [provider] [--token <dev>]     Browser OAuth sign-in (slack, teams, gmail, outlook, ...)\n"
             "  liftoff auth-link [provider]                Generate HMAC-SHA256 signed 15m session renewal link\n"
@@ -2033,6 +2034,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     cmd = args[0]
+    if cmd == "offboard":
+        if __package__:
+            from .offboard import run
+        else:
+            from offboard import run
+        return run(args[1:])
+
     if cmd in {"init", "bootstrap", "create"}:
         parser = argparse.ArgumentParser(prog="liftoff bootstrap")
         parser.add_argument("name", nargs="?", default="My Cloud Agent")

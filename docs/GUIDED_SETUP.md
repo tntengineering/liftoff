@@ -8,8 +8,8 @@ For a saved source or recurring checks, ask a local coding assistant to “Open 
 
 1. Choose **Review ad spend**, **Find leads to call back** or **Check a landing page**. The example uses built-in records and leaves your settings alone.
 2. Pick one source below. Use a separate folder for each agent. Back up your work before confirming replacement of an existing agent's rules, schedule or connections.
-3. Save and check the source. Look for **Spreadsheet snapshot** or **Source check**. An empty result means the source returned no records. If a read failed, check access and try again.
-4. Under **Local checks**, select **Check once**. Compare the finding with your source before acting. LiftOff uses rules for these checks. A person still decides whether to adjust spend, call a lead or investigate a page.
+3. Save and check the source. The result appears under **Local checks**. Confirm the source name and time of the last successful read. An empty result means the source returned no records. If a read failed, check access and try again.
+4. Compare the finding with your source before acting. Open Setup Studio again in the same folder to find the saved result. LiftOff uses rules for these checks. A person still decides whether to adjust spend, call a lead or investigate a page.
 
 ## Choose your source
 
@@ -19,7 +19,9 @@ For a saved source or recurring checks, ask a local coding assistant to “Open 
 | Lead spreadsheet | Lead reference in A and a short English call summary in B. Omit names, phone numbers and other personal details. | Mentions of missed calls, pricing requests or follow-up. Verify any earlier reply and permission to contact the lead. |
 | Landing page | Public HTTPS address with no credentials, query parameters or fragment. | The first local check records a baseline. Later checks flag fewer forms or missing tracking markers in the HTML. Test submissions and conversion events separately in a browser. |
 
-**Pasted rows** are a snapshot. Copy adjacent columns without headings, with one entry per line. The limit is 100 rows and 20,000 characters. LiftOff stores the rows in `.agent-data/imported-signals.json` on this computer. Use **Refresh rows or connect an account** to replace the snapshot. Check again to see updated findings.
+**Pasted rows** are a snapshot. Copy adjacent columns without headings, with one entry per line. The limit is 100 rows and 20,000 characters. LiftOff stores the rows in `.agent-data/imported-signals.json` on this computer. Use **Update rows or connect an account** to replace the snapshot and see updated findings. Repeat checks require a live source.
+
+Use a unique name per row and keep it consistent across updates for the same reporting period and currency. LiftOff compares spreadsheet names and Meta campaign IDs for the same day. New findings appear first. A repeat issue is **Recurring**. A matching entry that now passes can show **Resolved**. Missing entries, empty reads and failed checks never establish resolution. If names repeat or the result may be incomplete, review **Past checks** directly.
 
 ## Connect an ongoing source
 
@@ -33,7 +35,7 @@ Keep tokens out of chat, screenshots, URLs and spreadsheet cells. Enter them in 
 
 ## Repeat a check
 
-Select a frequency, then **Start local checks**. The first check runs immediately. The next interval starts when the previous check finishes. **Keep the computer awake and Setup Studio running.** Stopping the setup process ends the timer. Open the same folder again and choose **Resume checks** to restart it.
+For a connected source, select a frequency, then **Start local checks**. The first check runs immediately. The next interval starts when the previous check finishes. **Keep the computer awake and Setup Studio running.** Stopping the setup process ends the timer. Open the same folder again and choose **Resume checks** to restart it.
 
 Review the last successful read, next check and recent results on this screen. Setup Studio keeps ten checks for each source and displays up to 100 findings per check. **Pause checks** stops future reads. A read already in progress can finish. Local checks use no AI, send no alerts and require no cloud hosting. Connected services may charge for reads.
 
@@ -49,7 +51,7 @@ LiftOff accepts evenly spaced calendar intervals such as 15 minutes, 30 minutes 
 
 Review **Before you run this agent** or run `liftoff trust status` in the runner's folder. Check workspace edits, approvals, digest destinations and CLI billing. An enabled destination may still need credentials. Approval mode can send digests automatically. API key billing settings apply to supported CLI tools. Hosting, subscriptions and external services may have separate charges.
 
-Advanced AI runs have their own schedule and may send records to the selected model. Confirm the account, data, time zone and destinations before starting a runner. For a silent first run, select Shadow Mode under Team or run `liftoff trust set shadow`. The model still evaluates records and LiftOff saves findings. Review them before switching to Approval Required.
+Advanced AI runs have their own schedule and may send records to the selected model. Confirm the account, data, time zone and destinations before starting a runner. For a local agent, choose **Run silently** under **Optional AI trial**. Confirm that the saved mode says **shadow**. To try the model now, review the first three results, allow one request and select **Explain my results**. The explanation stays in the running Setup Studio session. For a shared agent, ask a team editor to select Shadow Mode under Team or use `liftoff trust set shadow` on the runner. The model still evaluates records and LiftOff saves findings. Review them before switching to Approval Required.
 
 For work that must continue while your computer sleeps, [review hosting costs](FLEET_AND_COST.md) and choose a source the host can access. Local snapshots and Setup Studio timers stay on this computer.
 
@@ -88,3 +90,24 @@ liftoff delivery resolve <run> <destination> <attempt> missing
 liftoff delivery retry <run> <destination> <attempt>
 liftoff delivery resolve <run> <destination> <attempt> dismiss
 ```
+
+## Overnight coding
+
+Use a dedicated agent in workspace or hybrid mode and a clean Git project on the same computer as the runner. Choose a schedule such as `daily at 10pm` and check the time zone in Setup Studio. For local scheduling, keep `liftoff daemon` running. The task takes the place of the usual workspace briefing. It runs on each scheduled or manual agent run until you clear it.
+
+Start with a read-only review. Replace the project path and filename with your own. Repeat `--file` for each approved file.
+
+```sh
+liftoff code-task set --project /path/to/project --file src/greeting.js --task "Check how the greeting handles empty names"
+liftoff code-task review
+```
+
+For edits, enable `AGENT_SANDBOX=workspace-write` on this dedicated agent, then repeat `set` with `--allow-edits`. The model receives copies of up to 20 tracked text files totaling at most 512 KiB. Only changes to those existing files qualify for export. Shadow mode and dry runs stay read-only.
+
+| Output | Result |
+|---|---|
+| `--output local` (default) | Keep a patch on the runner. The working branch stays untouched. |
+| `--output branch` | Commit a passing patch to a new local `liftoff/<run-id>` branch. Configure Git author details first. |
+| `--output draft --allow-push --repo OWNER/NAME` | With Autopilot, push that branch to the matching GitHub origin and use `gh` to open a draft PR. Approval mode keeps the branch local. |
+
+Run `liftoff code-task review` in the agent folder to see the latest report, changed files, checks, output and diff. Add a run ID to review an earlier task. Reports live under `.agent-data/runs/<run-id>/code-review/` by default. LiftOff checks whitespace and JavaScript syntax where applicable. Project tests stay marked skipped. Review CI results before merging. `liftoff code-task clear` restores normal workspace runs. Restore read-only mode when edits are no longer needed.

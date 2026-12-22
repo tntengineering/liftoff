@@ -28,9 +28,9 @@
 
 Ask Claude Code or Codex on your computer to “Open LiftOff Setup Studio in a new folder and show me an example before saving anything.” Or use Node 22.13 or later to run `npx @tntgrowth/liftoff setup` in a new folder. From this checkout, run `npm run setup`.
 
-Choose a task, save a source and select **Check once**. To repeat it, choose a frequency and select **Start local checks**. Keep the computer awake and Setup Studio running. Pasted rows stay the same until you replace them. Local checks use rules and show results in Setup Studio. They do not call an AI model or send alerts.
+Choose a task and save a source to see the first result. For live sources, choose a frequency and select **Start local checks**. Keep the computer awake and Setup Studio running. Pasted rows stay the same until you replace them. Local checks use rules and show results in Setup Studio. They do not call an AI model or send alerts.
 
-[Connect a source and review your results](docs/GUIDED_SETUP.md) · [Set up an AI agent](#zero-github-quickstart) · [Compare hosting costs](#deploy-anywhere) · [Recover an interrupted notification](docs/GUIDED_SETUP.md#review-notification-delivery)
+[Connect a source and review your results](docs/GUIDED_SETUP.md) · [Set up an AI agent](#zero-github-quickstart) · [Compare hosting costs](#deploy-anywhere) · [Recover an interrupted notification](docs/GUIDED_SETUP.md#review-notification-delivery) · [Review an overnight code change](docs/GUIDED_SETUP.md#overnight-coding) · [Remove an agent or server](docs/FLEET_AND_COST.md#remove-an-agent-or-server)
 
 <p align="center">
   <a href="https://tntengineering.github.io/liftoff/#deploy-section"><strong>1-Click Browser Deploy (Cloud Run, Cloudflare, AWS, Azure, Render, Railway, DO, Fly &amp; Codespaces)</strong></a> ·
@@ -488,6 +488,8 @@ Run multiple agents on a single server without multiplying compute bills, and in
 - **Cross-VM & Cross-Cloud Peer Mesh:** Link agents across **DigitalOcean**, **Render**, **Railway**, **Fly.io**, and **GCP** via HMAC-authenticated HTTPS (`liftoff agents link-peer` or `/agents`) to pull peer state (`/api/mesh/state`) and dispatch handoffs (`/api/mesh/dispatch`).
 - **Zero Compute Cost When Paused on GCP:** Pausing an unshared Google Cloud agent stops the VM (`TERMINATED`), dropping compute spend to **$0.00/mo** while keeping full SQLite history and saved logins.
 
+**Removing an agent?** Run `liftoff offboard --dry-run` to see the agents on this computer. In Node, Python, Go or Rust, run `liftoff offboard` in a terminal to choose a folder and review the server before confirming. Removing a listing keeps the server running and charges can continue. [Review server and backup deletion](docs/FLEET_AND_COST.md#remove-an-agent-or-server).
+
 <details>
 <summary><strong>CLI &amp; JSON API reference</strong></summary>
 
@@ -497,7 +499,8 @@ npm run agent:fleet -- list
 npm run agent:fleet -- add "Churn Signal Radar" --cli claude --schedule "Every hour" --share-host
 npm run agent:fleet -- pause churn-signal-radar
 npm run agent:fleet -- resume churn-signal-radar
-npm run agent:fleet -- remove churn-signal-radar --cloud
+liftoff offboard --json
+liftoff offboard
 # JSON endpoint: GET /api/cost
 ```
 </details>

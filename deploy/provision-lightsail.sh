@@ -133,11 +133,21 @@ if [[ "${WITH_S3}" == "true" ]]; then
   ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
   BUCKET_NAME="${S3_BUCKET:-${AGENT_SLUG}-state-${ACCOUNT_ID}}"
   echo "==> Ensuring encrypted AWS S3 bucket '${BUCKET_NAME}' exists..."
-  if [[ "${AWS_REGION_VAL}" == "us-east-1" ]]; then
-    aws s3api create-bucket --bucket "${BUCKET_NAME}" --region "${AWS_REGION_VAL}" >/dev/null 2>&1 || true
-  else
-    aws s3api create-bucket --bucket "${BUCKET_NAME}" --region "${AWS_REGION_VAL}" \
-      --create-bucket-configuration "LocationConstraint=${AWS_REGION_VAL}" >/dev/null 2>&1 || true
+  CREATE_BUCKET_ARGS=(--bucket "${BUCKET_NAME}" --region "${AWS_REGION_VAL}")
+  if [[ "${AWS_REGION_VAL}" != "us-east-1" ]]; then
+    CREATE_BUCKET_ARGS+=(--create-bucket-configuration "LocationConstraint=${AWS_REGION_VAL}")
+  fi
+  if ! BUCKET_CHECK="$(aws s3api head-bucket --bucket "${BUCKET_NAME}" --expected-bucket-owner "${ACCOUNT_ID}" 2>&1)"; then
+    if [[ "${BUCKET_CHECK}" != *"(404)"* ]]; then
+      echo "Cannot verify bucket ownership. Check S3 permissions before continuing." >&2
+      exit 1
+    fi
+    aws s3api create-bucket "${CREATE_BUCKET_ARGS[@]}" >/dev/null
+    if [[ -z "${S3_BUCKET:-}" ]]; then
+      aws s3api put-bucket-tagging --bucket "${BUCKET_NAME}" --expected-bucket-owner "${ACCOUNT_ID}" \
+        --tagging "TagSet=[{Key=liftoff-agent,Value=${AGENT_SLUG}}]" >/dev/null || \
+        echo "Bucket tag unavailable. Verify ownership before manual cleanup." >&2
+    fi
   fi
   aws s3api put-public-access-block --bucket "${BUCKET_NAME}" \
     --public-access-block-configuration "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true" >/dev/null 2>&1 || true
@@ -147,6 +157,7 @@ if [[ "${WITH_S3}" == "true" ]]; then
 fi
 
 upsert_cfg "HOST_PROVIDER" "aws"
+upsert_cfg "AWS_REGION" "${AWS_REGION_VAL}"
 
 if [[ -f "agent/secrets.vault.enc" ]] && command -v node >/dev/null 2>&1 && [[ -f "src/cli.ts" ]]; then
   echo "==> Syncing AES-256-GCM vault secrets to AWS SSM Parameter Store (/liftoff/${AGENT_SLUG}/*) over stdin..."

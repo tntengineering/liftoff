@@ -30,11 +30,17 @@ For Meta or HubSpot, have the user enter a read-only token in Setup Studio on th
 
 ### 3. Confirm the check works
 
-Save the source, then choose **Check once** in **Local checks**. Verify the source label, last successful read, record count and an actual finding. Explain what an empty result means. A missing Meta report does not establish zero spend. If a read fails, check account access and source formatting, then retry.
+Save the source and read the result under **Local checks**. Reopen Setup Studio to confirm the result is still there. Verify the source label, last successful read, record count and an actual finding. Explain what an empty result means. A missing Meta report does not establish zero spend. If a read fails, check account access and source formatting, then retry.
 
-Ask whether the person wants to repeat the check. If so, choose a frequency and select **Start local checks**. Verify that the next check appears. The first check runs immediately. Each interval begins after the previous check finishes.
+For pasted rows, show **Update rows or connect an account** and explain that the saved result completes setup. For a connected source, ask whether the person wants to repeat the check. If so, choose a frequency and select **Start local checks**. Verify that the next check appears. The first check runs immediately. Each interval begins after the previous check finishes.
 
 Keep the machine awake and Setup Studio running. If the process stops, reopen it in the same folder and select **Resume checks**. Show the person **Pause checks** and **Past checks** when available. Results stay in Setup Studio. These checks use no AI or outbound notifications. Providers may charge for reads.
+
+For a silent trial, choose **Run silently** under **Optional AI trial**. Confirm Shadow mode appears after reopening. Get permission before sending up to three findings to the selected model. Explain that switching back to approval mode permits automatic internal summaries.
+
+## Remove an agent or server
+
+Open **Remove an agent** in Setup Studio. Help the person choose the correct folder and host. Explain which resources stay and which charges may continue. Use the [removal guide](docs/FLEET_AND_COST.md#remove-an-agent-or-server) to review the exact resources. Have the person enter the confirmation themselves. Verify the result with the provider before reporting that billing has stopped.
 
 ## Advanced setup for technical teams
 
