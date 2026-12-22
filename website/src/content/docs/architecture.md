@@ -1,6 +1,6 @@
 ---
 title: Runtimes, Security & 12-Backend Persistence
-description: Plain-English 5-step run lifecycle, four zero-dependency runtimes (Node.js, Python, Go, Rust), 13-layer + Post-Quantum security, 41-tool MCP server, and 12 persistence backends.
+description: Five-step run lifecycle, four zero-dependency runtimes (Node.js, Python, Go, Rust), 13-layer + Post-Quantum security, 41-tool MCP server, and 12 persistence backends.
 ---
 
 Scheduled prompts inside a browser chat tab lose context when the tab closes, spend usage caps re-reading unchanged data, and mix raw credentials into the same process as untrusted external text. LiftOff separates credentialed data collection, read-only AI evaluation, staged human approvals, and stateless team dashboards into distinct boundaries with zero runtime npm, pip, Go, or Cargo dependencies.
@@ -17,10 +17,10 @@ Every scheduled or webhook-triggered run follows the same five-step sequence (`s
 4. **Stage risky writes and scan for secrets (`gates`):** Intercepts external client emails, budget edits, CMS live publishes, and browser form submissions into `/actions` for human approval. Before anything uploads, `db.scanForSecrets()` and `scanForLeakedSecrets()` inspect all tables and reports; any leaked token aborts publication and writes `HOLD.md`.
 5. **Publish snapshot and notify (`publish`):** Compacts SQLite via `VACUUM INTO`, uploads `db/agent.db` using optimistic version locking (`HTTP 412` guard) alongside a point-in-time `db/backups/agent-<runId>.db` archive, mirrors records to optional external databases, and sends action-required digests to Slack, Microsoft Teams, or webhooks.
 
-**Plain-English Chat Prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 ```text
-Run liftoff doctor and liftoff security-audit on my workspace, explain each check in plain English, and execute one local pipeline run so I can inspect the SQLite output.
+Run liftoff doctor and liftoff security-audit on my workspace, explain each check, and execute one local pipeline run so I can inspect the SQLite output.
 ```
 
 **CLI commands, flags, and sample output:**
@@ -55,7 +55,7 @@ Teams should not have to install a foreign language toolchain or audit hundreds 
 | **Go (`>= 1.22`)** | `go install github.com/tntengineering/liftoff/cmd/liftoff@latest` (`cmd/liftoff/main.go`) | `net/http`, `crypto/sha256`, `os/exec`, `encoding/json` | Single static binary daemon on `1 GB` free-tier VMs (`e2-micro`, `Standard_B1s`) |
 | **Rust (pure `std`)** | `cargo install --git https://github.com/tntengineering/liftoff` (`runtimes/rust/src/main.rs`) | `std::process`, `std::fs`, `std::env` (0 Cargo crates) | Minimal binary size, fast CLI orchestration, and strict SSRF/secret guards |
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Bootstrap a LiftOff workspace named "Support Triage Desk" using whichever runtime is already installed on this machine (Node, Python, Go, or Rust) and wire the 41-tool MCP server into my local AI clients.
@@ -95,7 +95,7 @@ Unattended agents read untrusted external emails, tickets, and web pages while r
 12. **Hardened HTTP headers, auth rate limiting, and emergency kill-switch (`liftoff lockdown`):** Serves `X-Frame-Options: DENY` and `CSP frame-ancestors 'none'`, keeps `/setup` disabled (`404`) outside `127.0.0.1`, rate-limits failed auth attempts (`429`), and freezes all runs and staged actions in one command via `liftoff lockdown`.
 13. **Post-Quantum and CNSA 2.0 cryptography (`liftoff pqc`):** Combines Grover-resistant `AES-256-GCM` and dual `SHA-256` + `SHA-384` + `SHA3-256` digests (`computeQuantumSafeDualDigest`) with hybrid NIST FIPS 203 **`ML-KEM-768` + `X25519`** key encapsulation (`hybrid-ml-kem-768-x25519`) and NIST FIPS 204 **`ML-DSA-65` + `Ed25519`** digital signatures (`hybrid-ml-dsa-65-ed25519`) when running on OpenSSL 3.5+ / Node 24+, falling back cleanly to classical-hardened `X25519-HKDF-SHA512` and `Ed25519-SHA512` on older OpenSSL builds.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Run the 13-layer security audit, check our Post-Quantum ML-KEM-768 and ML-DSA-65 capability status, and generate hybrid post-quantum signing and encryption keypairs in .agent-data/pqc-keys.
@@ -138,7 +138,7 @@ Traditional multi-user agent apps require an always-on relational database serve
    - Poll `statObject("db/agent.db")` at most once per 60s (or immediately on `?refresh=1`) and open read-only SQLite connections, including bridges to **Claude Duet** (`liftoff connect claude-duet`), **OpenAI Dots** (`liftoff connect dots`), and **OpenBot** (`liftoff connect openbot`).
    - Expose all **41 MCP tools** over local `stdio` (`liftoff mcp`) and authenticated Streamable HTTP (`POST /mcp`) while writing operator actions (`POST /annotations`, `POST /trigger`, Slack/Teams/Email replies) as append-only objects so human edits never race an active VM run.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Connect my local Claude Desktop, Claude Code, Codex, and Gemini CLI to this agent's 41-tool MCP server and run a post-deploy live verification check.
@@ -164,7 +164,7 @@ liftoff verify-live
 
 Built-in SQLite (`agent.db`) stores past `runs`, `items`, `annotations`, and `learned_rules` with no forced 90-day cutoff for as long as your server disk has space. When your BI dashboards, data analysts, or semantic search workflows need external SQL tables or vector embeddings, add any of 12 persistence backends (`sqlite`, `r2`, `gcs`, `postgres`, `turso`, `mysql`, `cosmosdb`, `mongodb`, `dynamodb`, `redis`, `qdrant`, `mem0`) upfront during `liftoff init --persistence <id>` or months later via `liftoff persistence add <id>` without losing historical data.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 List all 12 persistence backends and their $0 free tiers, connect Cloudflare R2 for snapshot storage plus Qdrant for vector search, and dry-run a backfill of our existing SQLite history.

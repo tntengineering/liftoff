@@ -19,7 +19,7 @@ When an AI CLI sees both a browser OAuth login and a pay-per-token `ANTHROPIC_AP
 1. **API & Vertex key stripping (`buildSubscriptionSafeEnv`):** Before spawning `claude`, `codex`, or `gemini`, `src/cli-runner/executor.ts` strips `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_GENAI_USE_VERTEXAI`, `XAI_API_KEY`, and `META_API_KEY` unless `ALLOW_API_KEY_BILLING=true`.
 2. **RAM-only credentials (`tmpfs`):** `liftoff connect-subscription` (and `deploy/connect-subscription.sh`) completes OAuth in your browser and stores encrypted tokens in cloud Secret Manager or `liftoff vault`. During runs, credentials mount at `/run/<slug>` (`tmpfs`, mode `0600`) and wipe on exit.
 
-**Plain-English Chat Prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 ```text
 Connect my flat-rate Claude subscription for cloud runs, turn on caveman token-saver mode so our weekly seat quota stretches 3x further, and run liftoff doctor to confirm $0 per-token API billing.
@@ -57,7 +57,7 @@ Use commercial subscriptions when you want frontier reasoning with predictable m
 | `openai-compat` | vLLM, LM Studio, llama.cpp, LocalAI | Any OpenAI-compatible `/v1` server (`OPENAI_COMPAT_BASE_URL`) |
 | `opencode` | OpenCode CLI (`75+` model providers) | `opencode run` inside `agent/workspace/` |
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Switch my primary agent harness to ChatGPT Codex and keep our local Ollama qwen3:0.6b model ready as the final zero-cost fallback.
@@ -80,7 +80,7 @@ LiftOff stores continuation state outside the CLI thread so your team can chain 
 - Partial CLI output emitted across every attempted hop plus modified `agent/workspace/` files are saved into `status/continuation.json` and `agent/workspace/.memory/CONTINUATION.md`.
 - Each `cli:profile` entry receives its own isolated home directory (`~/.liftoff/accounts/<cli>/<profile>` via `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or `GEMINI_CLI_HOME`).
 
-### Configure in plain English (Claude, Codex, Gemini, Antigravity, or Cursor)
+### Configure in chat (Claude, Codex, Gemini, Antigravity, or Cursor)
 
 Ask directly in chat (`liftoff_manage_accounts` MCP tool or `/switch-account`):
 
@@ -121,7 +121,7 @@ Choose `automatic` for time-sensitive SLA, incident, or speed-to-lead desks that
 | `automatic` (default) | Cascades `Account 1 -> Account 2 -> Account 3 -> Account 4` inside the same run, resumes from `CONTINUATION.md` + `step_cache`, and sends a failover alert listing every hop. |
 | `pause` | Writes `ContinuationCheckpoint`, sets `AGENT_PAUSED=true`, and sends an alert naming the exhausted seat and next backup. Resume in 1 click on `/agents` or via `liftoff switch-account --next --resume`. |
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Set our quota exhaustion policy to pause so LiftOff saves a continuation checkpoint and alerts us in Slack before switching to our backup Claude Team seat.

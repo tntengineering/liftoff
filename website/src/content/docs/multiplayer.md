@@ -20,7 +20,7 @@ Giving every stakeholder full admin settings risks accidental schedule edits, wh
 | **Editor** (`editor`) | Account managers, marketers, analysts, on-call engineers | Claim `@teammate` items, override priorities, approve or undo staged actions, edit the Shared Playbook, switch View Studio layouts, issue client share links, and trigger runs. |
 | **Viewer** (`viewer`) | Executives, cross-functional leads, internal partners | Read-only access to live briefings, full historical run snapshots, and CSV exports without consuming an AI subscription seat. |
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Grant maya@company.com Editor access to our Retention Desk dashboard and give exec-team@company.com read-only Viewer access.
@@ -50,7 +50,7 @@ Launching a brand-new cloud agent straight into live Slack channels or automated
 
 Every stage transition writes `AGENT_TRUST_MODE` to `agent.config.env` and appends a tamper-evident `trust_dial_stage_changed` record to SQLite's SHA-256 hash-chained `security_audit_log`. When a reviewer marks an item `mismatch` with a note, LiftOff also attaches that explanation directly to the item in `agent.db` so future runs learn the edge case.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Set our Client Retention agent to silent Shadow Mode, mark item renewal-acme-204 as a match, mark item renewal-globex-109 as a mismatch with note "Ignore sandbox trial accounts", and tell me how many reviews remain before graduating to Approval Required.
@@ -81,11 +81,11 @@ Status: 11/12 items matched human review across 3 shadow runs (92%): ready to gr
 [OK] Trust dial stage changed from shadow to approval (Approval Required)
 ```
 
-## 3. Natural-language chat & email replies (`liftoff reply`)
+## 3. Two-way chat & email replies (`liftoff reply`)
 
-Busy operators should not have to open a browser dashboard or remember command syntax just to approve a queued fix, pause runs for a company holiday, check urgent items from their phone, or hand a client email to the agent. Connect Slack Events/Slash webhooks, Microsoft Teams outgoing webhooks, or an inbound email webhook (Postmark, SendGrid, Mailgun) so teammates can reply in plain English from the tools they already have open.
+Busy operators should not have to open a browser dashboard or remember command syntax just to approve a queued fix, pause runs for a company holiday, check urgent items from their phone, or hand a client email to the agent. Connect Slack Events/Slash webhooks, Microsoft Teams outgoing webhooks, or an inbound email webhook (Postmark, SendGrid, Mailgun) so teammates can reply directly from the tools they already have open.
 
-| Natural-language reply or email | Parsed intent | What LiftOff executes |
+| Chat or email reply | Parsed intent | What LiftOff executes |
 |---|---|---|
 | `"Approve"` or `"Approve act-104"` | `approve_action` | Executes staged action `act-104` (or the latest pending action) and logs a 4-hour post-action verification check. |
 | `"Dismiss act-104"` | `dismiss_action` | Marks `act-104` dismissed and records feedback for Golden Eval capture. |
@@ -97,7 +97,7 @@ Busy operators should not have to open a browser dashboard or remember command s
 | `"Learn: Always ignore staging alerts"` | `learn_rule` | Checks for polarity conflicts against active playbook rules and saves the rule to `learned_rules`. |
 | Forwarding an email (`Fwd: Q4 scope change from Acme`) | `forwarded_intake` | Extracts the `Fwd:` / `Fw:` subject and body, scrubs secrets, and queues the client thread into `forwarded_intake_queue_v1` for the next evaluation pass. |
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Process this reply on our Retention Desk: "Run a fresh check on Acme right now", then show me how to pause scheduled runs on Monday for the holiday or undo action act-104 if needed.
@@ -106,7 +106,7 @@ Process this reply on our Retention Desk: "Run a fresh check on Acme right now",
 **CLI commands + sample output:**
 
 ```bash
-# Approve or undo staged actions in plain English:
+# Approve or undo staged actions:
 npx --yes @tntgrowth/liftoff@latest reply "Approve act-104"
 npx --yes @tntgrowth/liftoff@latest reply "Undo act-104"
 
@@ -125,17 +125,17 @@ npx --yes @tntgrowth/liftoff@latest reply "Fwd: Acme Q4 Renewal - Legal requeste
 [OK] Intent: forwarded_intake -> Queued "Fwd: Acme Q4 Renewal" into forwarded_intake_queue_v1
 ```
 
-## 4. Client-Safe Scoped Share Links (`/share/<token>`)
+## 4. Client-safe scoped share links (`/share/<token>`)
 
 Account teams and agencies often want to send a customer a live status link without risking cross-client data leaks or exposing internal team notes, `RUBRIC.md` prompts, raw webhook payloads, or server costs. Use `liftoff share-link create` (or `liftoff_trust_dial` with `action: "create_share_link"`) whenever an external client or partner needs a clean, time-bounded read-only briefing scoped strictly to their account.
 
 How `/share/<token>` protects internal data:
 
-- **Strict per-client filtering:** `filterItemsForClientScope` returns only items matching `--client <scope>` and strips `raw` connector payloads, internal `annotations` / team notes, `RUBRIC.md` judging criteria, and infrastructure or token cost figures.
-- **Zero raw tokens at rest:** Only `sha256(rawToken)` is stored in SQLite (`client_share_links_v1`), verified via `crypto.timingSafeEqual`, with a configurable `1` to `90` day expiration (`--ttl`, default `7` days) and instant revocation (`liftoff share-link revoke <shareId>`).
-- **Self-contained, non-indexed HTML:** Served with `Referrer-Policy: no-referrer`, `<meta name="robots" content="noindex, nofollow" />`, and zero client-side JavaScript.
+- `filterItemsForClientScope` returns only items matching `--client <scope>` and strips `raw` connector payloads, internal `annotations` and team notes, `RUBRIC.md` judging criteria, and infrastructure or token cost figures.
+- Only `sha256(rawToken)` is stored in SQLite (`client_share_links_v1`), verified via `crypto.timingSafeEqual`, with a configurable `1` to `90` day expiration (`--ttl`, default `7` days) and instant revocation (`liftoff share-link revoke <shareId>`).
+- Responses ship as self-contained HTML with `Referrer-Policy: no-referrer`, `<meta name="robots" content="noindex, nofollow" />`, and zero client-side JavaScript.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Create a 14-day read-only client share link scoped strictly to Acme Corp so their VP of Operations can view live renewal milestones without seeing internal team notes, rubric rules, or other clients.
@@ -163,15 +163,15 @@ npx --yes @tntgrowth/liftoff@latest share-link revoke 9f4c2a10b8e1
   - Share URL:    https://retention.company.com/share/shr_9f4c2a10b8e1.k8V2mQp9xL4nR7tW1yZ6bC3d
 ```
 
-## 5. Shared Playbook, View Studio & External Outbox Quarantine
+## 5. Shared Playbook, View Studio & outbox quarantine
 
-When priorities shift mid-quarter, waiting on an engineer to edit code slows the whole desk down. Use `/team` and `liftoff outbox` so operators can refine scoring rules in plain English while blocking accidental external emails:
+When priorities shift mid-quarter, waiting on an engineer to edit code slows the whole desk down. Use `/team` and `liftoff outbox` so operators can update scoring rules directly while blocking accidental external emails:
 
-- **Shared Playbook (`multiplayer/playbook.json`):** Editors update plain-English scoring criteria in the browser with version history, 7-day historical backtesting (`liftoff replay`), and 1-click rollback.
+- **Shared Playbook (`multiplayer/playbook.json`):** Editors update scoring criteria in the browser with version history, 7-day historical backtesting (`liftoff replay`), and 1-click rollback.
 - **Shared View Studio (`/team#view-studio`):** Switch the shared workspace layout between the Triage Table, Kanban Board, or Executive Scorecard with instant version restore.
 - **External Client Outbox Quarantine (`liftoff outbox`):** Automatically intercepts outbound emails or messages addressed outside your internal company domain and holds them in `/actions` for human review.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Check whether sending this renewal update to vp@acmecorp.com triggers the external client outbox quarantine, and stage it in /actions for review first.

@@ -25,7 +25,7 @@ Deploy the runner and web UI together on `$0.00/mo` scale-to-zero cloud tiers, c
 | **Any SSH Linux VPS** | `liftoff deploy -c ssh --target root@YOUR_SERVER_IP` | Existing Ubuntu/Debian server (`systemd`) |
 | **Docker Compose** | `liftoff deploy -c docker` | Coolify, Portainer, Railway, Render, or home lab |
 
-**Plain-English Chat Prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 ```text
 Deploy my agent's stateless UI and R2 state bucket to Cloudflare on the $0.00/mo free tier behind Cloudflare Access, and issue a 7-day read-only share link scoped to client "acme".
@@ -70,7 +70,7 @@ Every browser and `/api/*` route (except unauthenticated container probes `/live
 - **`cloudflare-access`:** Verifies `Cf-Access-Authenticated-User-Email` behind Cloudflare Zero Trust (`<= 50` seats free).
 - **`token`:** Protects browser routes via HTTP Basic Auth and JSON API routes via `Authorization: Bearer <UI_AUTH_TOKEN>` using constant-time comparison.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Configure token authentication for our self-hosted Docker UI, store UI_AUTH_TOKEN in the encrypted vault, and verify /readyz and /api/status.
@@ -105,7 +105,7 @@ Both human operators and AI coding agents building custom dashboards (Next.js, A
 |---|---|---|
 | `GET /` | Viewer / Editor | Renders hosted custom Artifact (`window.__LIFTOFF_DATA__`) or native Overview console (`?chromeless=1`, `?native=1`, `?refresh=1`). |
 | `GET /items` & `GET /items/:id` | Viewer / Editor | Filterable evaluated signals explorer (`?q=`, `?priority=`, `?action_only=1`, `?mine=1`, `?format=csv`) and per-item citation/history view. |
-| `GET /actions` | Viewer / Editor | Human-approval queue displaying Plain-English Impact Receipts, `EXTERNAL CLIENT` / `CONFIDENTIAL TERM` badges, and rollback controls. |
+| `GET /actions` | Viewer / Editor | Human-approval queue displaying impact receipts, `EXTERNAL CLIENT` / `CONFIDENTIAL TERM` badges, and rollback controls. |
 | `GET /actions/:id/preview` | Viewer / Editor | Zero-JS side-by-side **Before vs. After** visual draft preview and Pre-Publish QA findings for CMS, storefront, and spreadsheet Staging Twins. |
 | `GET /team` | Viewer / Editor | Multiplayer workspace: `Editor`/`Viewer` member invites, versioned Shared Playbook, 3-Stage Trust Graduation Dial, and Scoped Share Links. |
 | `GET /agents` | Viewer / Editor | Fleet health, live `/cost` breakdown, multi-account failover chain, cross-cloud peers, and Org Seat & Protected Deliverable Ledger. |
@@ -148,7 +148,7 @@ Both human operators and AI coding agents building custom dashboards (Next.js, A
 | `POST /api/bridges/claude-duet`, `/dots`, `/openbot` | Bridge signature / Bearer | Bidirectional state bridges for Claude Duet, OpenAI Dots, and OpenBot workspaces. |
 | `GET /api/mesh/state` & `POST /api/mesh/dispatch` | `X-Liftoff-Mesh-Signature` | `HMAC-SHA256` signed cross-cloud agent-to-agent state sync and task handoff. |
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Query /readyz, /api/trust-dial, /api/org-guardrails, /api/staging-twins, and /api/pqc on our agent server, and show me how to undo action act-204 via POST /actions/undo.

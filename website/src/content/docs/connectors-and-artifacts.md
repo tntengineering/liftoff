@@ -3,7 +3,7 @@ title: Connectors, OAuth, SQL & Artifacts
 description: Connect Slack, Teams, Gmail, Outlook, watched local or Google Drive folders, read-only SQL warehouses, formula-locked spreadsheets, quarantined client outboxes, and draft-first CMS staging across Node, Python, Go, and Rust.
 ---
 
-Teams should not have to write custom API glue code or risk live data corruption to connect an AI agent to business tools. LiftOff connects **Browser OAuth workspaces**, **watched local and Google Drive folders**, **MCP servers**, **REST or GraphQL APIs**, **signed webhooks**, **read-only SQL warehouses**, **spreadsheets**, **external client outboxes**, **CMS/storefront staging twins**, and **Claude Artifacts** from plain-English chat or any runtime (**Node.js**, **Python**, **Go**, or **Rust**).
+Teams should not have to write custom API glue code or risk live data corruption to connect an AI agent to business tools. LiftOff connects **Browser OAuth workspaces**, **watched local and Google Drive folders**, **MCP servers**, **REST or GraphQL APIs**, **signed webhooks**, **read-only SQL warehouses**, **spreadsheets**, **external client outboxes**, **CMS/storefront staging twins**, and **Claude Artifacts** from chat or any runtime (**Node.js**, **Python**, **Go**, or **Rust**).
 
 Use this page when wiring inbound data sources, protecting live spreadsheets and CMS pages with draft-first staging, quarantining external client messages, or hosting an auto-synced Artifact URL.
 
@@ -16,7 +16,7 @@ If you are running in CI or prefer service credentials, pass `--token` (or expan
 <div class="runtime-tabs" data-runtime-tabs>
   <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
     <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Chat prompt</button>
     <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
     <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
     <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
@@ -54,7 +54,7 @@ Every runtime writes to the same declarative `agent/connectors.json` and `agent/
 <div class="runtime-tabs" data-runtime-tabs>
   <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
     <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Chat prompt</button>
     <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
     <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
     <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
@@ -120,7 +120,7 @@ Finance, operations, and agency teams often receive weekly CSV exports, vendor i
 
 LiftOff tracks per-file `SHA-256` and `modifiedTime` watermarks (`watched_folder_cursors:<id>`) so unchanged files burn `0` prompts, blocks symlinks and path traversal, exports Google Docs, Sheets, and Slides as clean text or CSV via Drive REST v3, and scrubs secrets immediately on ingest.
 
-**Plain-English Chat Prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 ```text
 Watch my local ./dropzone folder and our shared Google Drive client-briefs folder for new CSVs, Markdown notes, Google Docs, or .eml files, and evaluate only newly changed files on each run.
@@ -151,7 +151,7 @@ LiftOff's **Spreadsheet Formula-Lock** (`src/security/sheet-guard.ts`) inspects 
 - **Protects live formula cells:** Detects existing `=...` formula cells in the baseline range and blocks static overwrites (`formulaCellsProtected`).
 - **Redirects writes to `'<Tab Name> (Draft Preview)'`:** Automatically rewrites target ranges such as `Q4 Forecast!B2:E10` into `'Q4 Forecast (Draft Preview)'!B2:E10` and stages a side-by-side comparison at `GET /actions/:id/preview` so analysts can inspect changes before promoting live.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Enroll my analyst seat so spreadsheet writes never overwrite =SUMIFS or =XLOOKUP formulas and always land in a "<Tab Name> (Draft Preview)" tab first, then inspect a sample update to Q4 Forecast!B2:D6.
@@ -186,7 +186,7 @@ LiftOff's **External Client Outbox Quarantine** (`src/security/outbox-quarantine
 - External recipients and shared Slack Connect channels (`is_ext_shared`, `#ext-*`, `client-*`) are rewritten to safe Draft mode and held in `/actions` with an **`EXTERNAL CLIENT`** badge.
 - Any message containing confidential internal terms (`gross margin`, `net margin`, `churn risk`, `internal only`, `do not share`, `cost basis`, `agency markup`, `termination`) is quarantined with a **`CONFIDENTIAL TERM`** warning badge before anything leaves your workspace.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Check an outbound update addressed to vp@clientcorp.com and #ext-clientcorp-growth for external domains or confidential margin terms, and stage it in our /actions quarantine queue for human approval.
@@ -219,7 +219,7 @@ Marketing websites, ecommerce storefronts, and landing pages (`wordpress`, `webf
 3. **Automated Pre-Publish QA & visual preview:** Flags placeholder copy (`Lorem ipsum`, `[TODO]`, `example.com`), broken or `javascript:` links, insecure `http://` assets, inline `<script>` tags, missing `alt` attributes, and leaked secrets, then renders a side-by-side **Before vs. After** comparison at `GET /actions/:id/preview`.
 4. **Vault-scoped 1-click Promote & Undo:** `WORDPRESS_AUTH_TOKEN`, `WEBFLOW_API_TOKEN`, `SHOPIFY_ACCESS_TOKEN`, and `HUBSPOT_ACCESS_TOKEN` resolve at execution time from `liftoff vault` and save the live production baseline so `liftoff staging undo` (or replying `"Undo act-..."` in Slack) restores the prior page in one step.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Connect our Webflow, Shopify, WordPress, and HubSpot CMS sites in read-only mode, stage a draft update to our WordPress enterprise pricing page with Pre-Publish QA, and open the side-by-side Before vs. After preview before promoting live.
@@ -293,7 +293,7 @@ Sharing a Claude Artifact in chat forks disconnected copies whenever teammates e
 <div class="runtime-tabs" data-runtime-tabs>
   <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
     <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Chat prompt</button>
     <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
     <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
     <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
@@ -317,17 +317,17 @@ npx --yes @tntgrowth/liftoff sync-artifact</code></pre></div>
 - **Durable `window.storage` bridge:** Existing Artifacts calling `await window.storage.get(key, shared)` and `window.storage.set(key, value, shared)` persist to GCS or S3/R2 (`/api/artifact-storage`) and feed shared entries into scheduled AI runs.
 - **Display modes:** `/` adds a historical run selector bar; `/?chromeless=1` renders full-bleed for embeds; `/?native=1` renders LiftOff's built-in console view.
 
-## Two-way Reply-to-Approve, Natural-Language Intents & Forwarded Intake (`POST /api/webhooks/reply`)
+## Two-way Reply-to-Approve, Chat Commands & Forwarded Intake (`POST /api/webhooks/reply`)
 
 Teammates do not have to open a browser dashboard to act on a morning digest. Point a Slack Slash Command / Events subscription, Microsoft Teams Outgoing Webhook, or inbound email parser (Postmark, SendGrid, Mailgun) at `POST /api/webhooks/reply` signed with `REPLY_WEBHOOK_SECRET`:
 
 - **Approve, dismiss, or undo staged actions:** `"Approve act-104"`, `"Dismiss act-104"`, or `"Undo act-104"`
 - **Claim, assign, or resolve items:** `"Assign sig-201 to @maya"` or `"Resolve sig-201"`
-- **Natural-language schedule & status controls:** `"Run now"` / `"Trigger a check"`, `"Pause schedule"` / `"Hold runs"`, `"Resume schedule"`, or `"Status?"` / `"How are things looking?"` (returns active Trust Dial stage, pending approvals count, and latest run health)
+- **Chat schedule & status controls:** `"Run now"` / `"Trigger a check"`, `"Pause schedule"` / `"Hold runs"`, `"Resume schedule"`, or `"Status?"` / `"How are things looking?"` (returns active Trust Dial stage, pending approvals count, and latest run health)
 - **Forwarded email & brief intake:** Forward any client email (`"Fwd: Q4 launch brief..."`) or prefix a chat note with `[intake]` to queue sanitized, secret-scrubbed briefs into `forwarded_intake_queue_v1` for the next run
 - **Teach new Playbook rules:** `"Learn: Always ignore automated staging alerts"`
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Simulate replying "Status?" and "[intake] Q1 Acme expansion brief: launch UK paid search under $400/day cap" through LiftOff's two-way reply router.

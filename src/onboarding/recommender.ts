@@ -856,13 +856,13 @@ export function recommendAgentArchitecture(rawGoal: string): StackRecommendation
       : "plain-code or on-demand inputs";
   const missingNote =
     missingConnectors.length > 0
-      ? ` Bridge ${missingConnectors.map((m) => m.displayName).join(", ")} via http-json/webhook today and flag native connector support via liftoff request-connector.`
+      ? ` Connect ${missingConnectors.map((m) => m.displayName).join(", ")} via http-json/webhook today and request native support via liftoff request-connector.`
       : "";
 
   const copyPastePluginPrompt =
-    `Use the LiftOff plugin to stitch and preview this workflow: "${goal}". ` +
-    `Wire ${matchedNames}, set schedule to "${recommendedSchedule.rawExpression}", ` +
-    `use ${recommendedModel.label} in ${recommendedTrustStage === "shadow" ? "silent Shadow Mode (post nothing externally until side-by-side comparison passes)" : "Approval Required mode"}, ` +
+    `Set up and preview this workflow with LiftOff: "${goal}". ` +
+    `Connect ${matchedNames}, set schedule to "${recommendedSchedule.rawExpression}", ` +
+    `use ${recommendedModel.label} in ${recommendedTrustStage === "shadow" ? "Shadow Mode (post nothing externally until side-by-side comparison passes)" : "Approval Required mode"}, ` +
     `store credentials in liftoff vault (zero .env files), and deploy to ${recommendedCloud.cloud}.${missingNote}`;
 
   return {
@@ -962,7 +962,7 @@ export function listMissingConnectorRequests(repoDir: string): MissingConnectorR
 
 export function formatRecommendationCardText(plan: StackRecommendationPlan): string {
   const lines: string[] = [
-    "=== LiftOff Stitched Stack Recommendation ===",
+    "=== LiftOff Recommended Setup ===",
     `Goal:          ${plan.goal}`,
     `AI Engine:     ${plan.recommendedModel.label} (${plan.recommendedModel.billingNote})`,
     `Schedule:      ${plan.recommendedSchedule.rawExpression} -> ${plan.recommendedSchedule.onCalendar}`,
@@ -972,7 +972,7 @@ export function formatRecommendationCardText(plan: StackRecommendationPlan): str
   ];
 
   if (plan.matchedConnectors.length > 0) {
-    lines.push("\nMatched Built-In Connectors:");
+    lines.push("\nMatched Connectors:");
     for (const c of plan.matchedConnectors) {
       lines.push(`  [READY] ${c.label} -> \`${c.cliCommand}\``);
       lines.push(`          Safety: ${c.safetyNote}`);
@@ -980,15 +980,15 @@ export function formatRecommendationCardText(plan: StackRecommendationPlan): str
   }
 
   if (plan.missingConnectors.length > 0) {
-    lines.push("\nUnrecognized / Missing Native Connectors (Workaround + 1-Click Flag):");
+    lines.push("\nNot Built In Yet (Connect Today + Request Integration):");
     for (const m of plan.missingConnectors) {
-      lines.push(`  [BRIDGE + FLAG] ${m.displayName} (${m.categoryHint})`);
-      lines.push(`          Today:  ${m.workaroundToday}`);
-      lines.push(`          Flag:   liftoff request-connector ${m.slug}  (or open ${m.flagIssueUrl})`);
+      lines.push(`  [REQUEST] ${m.displayName} (${m.categoryHint})`);
+      lines.push(`          Today:   ${m.workaroundToday}`);
+      lines.push(`          Request: liftoff request-connector ${m.slug}  (or open ${m.flagIssueUrl})`);
     }
   }
 
-  lines.push("\nActive Safety Guardrails:");
+  lines.push("\nSafety Guardrails:");
   for (const g of plan.guardrails) {
     lines.push(`  - ${g}`);
   }
@@ -997,9 +997,9 @@ export function formatRecommendationCardText(plan: StackRecommendationPlan): str
     "\nInstall as a Claude or OpenAI Codex Plugin:",
     "  Claude Code:   /plugin marketplace add tntengineering/liftoff && /plugin install cloud-agent@liftoff",
     `  Codex & All:   ${plan.pluginInstallCommands.codexAndAll}`,
-    "\nCopy-Paste Prompt (for Claude / Codex):",
+    "\nPrompt for Claude / Codex:",
     `  ${plan.copyPastePluginPrompt}`,
-    "\nCLI Stitch Script:",
+    "\nCLI Setup Commands:",
     ...plan.cliStitchScript.split("\n").map((l) => `  ${l}`),
   );
 

@@ -23,7 +23,7 @@ import { type RawSignalItem, renderSignalPacket } from "./collector.ts";
 import { slimSignalBatchForPrompt } from "./context-slimmer.ts";
 import { buildEffectiveRubricAndContext } from "./memory.ts";
 
-interface EvalOutputShape {
+interface EvalOutputRecord {
   id: string;
   priority: "critical" | "high" | "medium" | "low";
   action_required: boolean;
@@ -385,7 +385,7 @@ function evaluateSignalHeuristically(
   sig: RawSignalItem,
   rubricAndRulesText: string,
   activeRules: LearnedRuleRecord[],
-): EvalOutputShape {
+): EvalOutputRecord {
   const packetLower = `${sig.title} ${sig.source} ${sig.evidence.map((e) => e.text).join(" ")}`.toLowerCase();
   let priority: AgentItemRecord["priority"] = "medium";
   let actionRequired = false;
@@ -530,7 +530,7 @@ export async function runGoldenEvalSuite(opts: {
     signals: rawSignals,
   });
 
-  const outputsByItemId = new Map<string, EvalOutputShape>();
+  const outputsByItemId = new Map<string, EvalOutputRecord>();
 
   if (evalMode === "heuristic") {
     const activeRules = db.listLearnedRules("active", config.memory.maxActiveLearnedRules);
@@ -552,7 +552,7 @@ export async function runGoldenEvalSuite(opts: {
         data: rawSignals[idx] ?? sig,
         renderedPacket: renderSignalPacket(sig),
       }));
-      const stepRes = await runStructuredBatchStep<RawSignalItem, EvalOutputShape>({
+      const stepRes = await runStructuredBatchStep<RawSignalItem, EvalOutputRecord>({
         stepName: "golden-eval-v1",
         rubricMarkdown: memCtx.effectiveRubric,
         items: batchInputs,

@@ -1,6 +1,6 @@
 ---
 title: 13-layer security, isolation & Post-Quantum PQC
-description: Plain-English security overview, command-by-command verification playbook, Post-Quantum NIST FIPS 203 & 204 cryptography, and 13-layer technical reference for LiftOff cloud agents.
+description: Security overview, command-by-command verification playbook, Post-Quantum NIST FIPS 203 & 204 cryptography, and 13-layer technical reference for LiftOff cloud agents.
 ---
 
 <div class="liftoff-themed-diagram">
@@ -10,9 +10,9 @@ description: Plain-English security overview, command-by-command verification pl
 
 Autonomous agents read external emails, support tickets, webhooks, spreadsheets, and chat threads while connected to company databases, ad accounts, and websites. Asking an AI model politely in a system prompt to "be careful" does not stop mistakes or malicious inputs. LiftOff enforces **13 deterministic code boundaries** outside the model so an agent physically cannot run up surprise API bills, leak `.env` passwords, delete database rows, overwrite spreadsheet formulas, or email external clients without human review.
 
-Use **Part 1** for a plain-English map of what LiftOff protects, **Part 2** for a command-by-command playbook with copy-paste chat prompts and expected terminal output, and **Parts 3 and 4** during engineering security reviews or AI-assisted codebase audits.
+**Part 1** maps each operational risk to the command that verifies it, **Part 2** pairs copy-paste chat prompts with expected terminal output for every security command, and **Parts 3 and 4** document the source modules for engineering security reviews and codebase audits.
 
-## Part 1: What LiftOff protects, without security jargon
+## Part 1: What LiftOff protects
 
 Every security boundary in LiftOff maps directly to a concrete business or operational failure mode and a single command you can run to verify it:
 
@@ -28,10 +28,10 @@ Every security boundary in LiftOff maps directly to a concrete business or opera
 
 ### Run a full posture check in 10 seconds
 
-**Ask your AI (Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompt (paste into Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 ```text
-Run liftoff security-audit and liftoff verify-live on my workspace, explain any warnings in plain English, and fix any file permission issues safely.
+Run liftoff security-audit and liftoff verify-live on my workspace, explain any warnings, and fix any file permission issues safely.
 ```
 
 **Or run directly in your terminal:**
@@ -43,14 +43,13 @@ liftoff verify-live
 
 ## Part 2: Security command playbook
 
-This section explains every LiftOff security command one by one: what real-world problem it solves, when to run it, what to paste into your AI assistant, the exact CLI flags, and realistic terminal output so operators and AI coding agents know what healthy state looks like.
+Each entry below pairs a chat prompt with direct CLI flags and expected output from a healthy workspace.
 
 ### 1. `liftoff security-audit` & `liftoff security-audit --fix`
 
-- **Plain-English purpose:** Runs an instant, offline 13-point health check across your configuration files, secret permissions, database audit chain, sandbox settings, billing guardrails, and post-quantum readiness without starting a server or calling external APIs. Passing `--fix` automatically locks loose `.env` or `.secrets.env` file permissions down to owner-only (`0600`).
-- **When to run it:** Before your first cloud deploy, after editing `agent.config.env`, or inside pre-commit / CI checks.
+Runs an offline 13-point health check across configuration files, secret permissions, the SQLite audit chain, sandbox settings, billing guardrails, and post-quantum readiness without starting a server or calling external APIs. Passing `--fix` tightens loose `.env` or `.secrets.env` file permissions down to owner-only (`0600`). Run it before your first cloud deploy, after editing `agent.config.env`, or inside pre-commit and CI checks.
 
-**Ask your AI (copy-paste prompt):**
+**Chat prompt:**
 
 ```text
 Run liftoff security-audit --fix in this project and confirm all 13 security checks pass with zero leaked secrets in SQLite.
@@ -100,10 +99,9 @@ Workspace: /Users/alex/CloudAgents/revops-watch
 
 ### 2. `liftoff verify-live` & `liftoff verify-live --json`
 
-- **Plain-English purpose:** Proves your defenses work under live fire, not just on paper. LiftOff boots a temporary, isolated local server on `127.0.0.1` with a disposable scratch SQLite database, fires real simulated attacks against it (unauthenticated `/mcp` requests, forged Google IAP headers, cross-site browser POSTs, cloud metadata `169.254.169.254` SSRF probes, DNS-rebinding lookups, and synthetic leaked API keys), verifies every attack is rejected, and deletes the temporary folder cleanly.
-- **When to run it:** Right after deploying or upgrading a server, and inside GitHub Actions or deployment scripts with `--json` so automated pipelines fail closed if any HTTP auth, CSRF, redaction, or SSRF check regresses.
+Boots a temporary, isolated local server on `127.0.0.1` backed by a scratch SQLite database, fires simulated attacks against it (unauthenticated `/mcp` requests, forged Google IAP headers, cross-site browser POSTs, cloud metadata `169.254.169.254` SSRF probes, DNS-rebinding lookups, and synthetic leaked API keys), verifies that every attack is rejected, and deletes the temporary folder. Run it right after deploying or upgrading a server, and pass `--json` in GitHub Actions or deployment scripts so automated pipelines fail closed if any HTTP auth, CSRF, redaction, or SSRF check regresses.
 
-**Ask your AI (copy-paste prompt):**
+**Chat prompt:**
 
 ```text
 Run liftoff verify-live --json to actively test /mcp authentication, CSRF protection, cloud metadata SSRF blocking, and secret scrubbing, then summarize the pass/fail report.
@@ -137,10 +135,9 @@ Agent: revops-watch (/Users/alex/CloudAgents/revops-watch)
 
 ### 3. `liftoff vault set`, `liftoff vault migrate --shred` & `liftoff vault sync`
 
-- **Plain-English purpose:** Eliminates plaintext `.env` files on laptops and cloud servers at `$0.00/mo`. Plaintext `.env` files are risky because laptop backup apps copy them to cloud drives, local scripts can read them silently, and AI coding tools can accidentally include them in prompts. `liftoff vault` encrypts every secret into `agent/secrets.vault.enc` (`AES-256-GCM`) unlocked by **macOS Keychain**, **Linux Secret Service**, or an outside-repo `0600` keyfile (`~/.config/liftoff/keys/<slug>.key`). `migrate --shred` imports existing `.env` and `.secrets.env` secrets into the encrypted vault, keeps non-secret settings in `agent.config.env`, and overwrites + deletes the plaintext `.env` files. `vault sync` then pushes decrypted secrets strictly over `stdin` into your cloud host's native `$0.00/mo` secret store (never exposing secret values in `ps` process arguments or writing `.env` files on cloud VMs).
-- **When to run it:** Whenever you add an API token or webhook secret, when onboarding an existing project that still has a `.env` file, or when pushing updated secrets to Cloudflare, AWS, GCP, Azure, DigitalOcean, Linode, Hetzner, Fly.io, SSH Linux VMs, Docker, Render, or Railway.
+Encrypts secrets into `agent/secrets.vault.enc` (`AES-256-GCM`) unlocked by **macOS Keychain**, **Linux Secret Service**, or an outside-repo `0600` keyfile (`~/.config/liftoff/keys/<slug>.key`) at `$0.00/mo`, keeping credentials out of plaintext `.env` files that laptop backup tools, local scripts, or AI coding assistants might read. `migrate --shred` imports existing `.env` and `.secrets.env` secrets into the encrypted vault, keeps non-secret settings in `agent.config.env`, and overwrites and deletes the plaintext `.env` files; `vault sync` then streams decrypted secrets strictly over `stdin` into your cloud host's native `$0.00/mo` secret store without exposing values in `ps` process arguments or writing `.env` files on cloud VMs. Run these commands whenever you add an API token or webhook secret, onboard an existing project that still has a `.env` file, or push updated secrets to Cloudflare, AWS, GCP, Azure, DigitalOcean, Linode, Hetzner, Fly.io, SSH Linux VMs, Docker, Render, or Railway.
 
-**Ask your AI (copy-paste prompt):**
+**Chat prompt:**
 
 ```text
 Migrate any plaintext .env files into the encrypted LiftOff vault with --shred, check liftoff vault status, and preview syncing secrets to my cloud host with --dry-run.
@@ -177,13 +174,9 @@ Stored keys: HUBSPOT_ACCESS_TOKEN, POSTGRES_READONLY_URL, SLACK_READ_TOKEN
 
 ### 4. `liftoff db-guard check`, `liftoff db-guard sql-role -e postgres` & `liftoff db-guard wrap-mcp`
 
-- **Plain-English purpose:** Protects production databases, CRMs, billing accounts, and ad platforms from accidental deletes, runaway table scans, or `$10k` budget mistakes.
-  - `db-guard check` scans your connectors, credentials, and `.mcp.json` tools to flag dangerous `postgres` or `root` superuser logins, full-access live `sk_live_*` Stripe keys (which allow refunds and payouts instead of read-only `rk_live_*` keys), unquoted `{{cursor}}` SQL watermarks, and unwrapped third-party MCP servers.
-  - `db-guard sql-role -e postgres` prints ready-to-run SQL commands that create a `SELECT`-only `liftoff_reader` database user with a hard 10-second `statement_timeout` so `DELETE`, `DROP`, and `UPDATE` are physically rejected by PostgreSQL itself.
-  - `db-guard wrap-mcp` places LiftOff's JSON-RPC safety proxy in front of every `stdio` server in `agent/workspace/.mcp.json` so `delete_*`, `drop_*`, `refund_*`, HTTP `DELETE`, and bulk arrays (`>10` items) are blocked automatically while writes or `>20%` ad-budget shifts pause in `/actions` for human approval.
-- **When to run it:** Before connecting PostgreSQL, MySQL, Snowflake, BigQuery, ClickHouse, SQLite, HubSpot, Stripe, Google/Meta Ads, or any third-party MCP server.
+Protects production databases, CRMs, billing accounts, and ad platforms from accidental deletes, runaway table scans, and `$10k` budget mistakes; run these commands before connecting PostgreSQL, MySQL, Snowflake, BigQuery, ClickHouse, SQLite, HubSpot, Stripe, Google or Meta Ads, or any third-party MCP server. `db-guard check` scans connectors, credentials, and `.mcp.json` tools to flag `postgres` or `root` superuser logins, full-access live `sk_live_*` Stripe keys (which allow refunds and payouts instead of read-only `rk_live_*` keys), unquoted `{{cursor}}` SQL watermarks, and unwrapped third-party MCP servers. `db-guard sql-role -e postgres` prints SQL statements that create a `SELECT`-only `liftoff_reader` role with a hard 10-second `statement_timeout`, while `db-guard wrap-mcp` places LiftOff's JSON-RPC firewall in front of every `stdio` server in `agent/workspace/.mcp.json` so `delete_*`, `drop_*`, `refund_*`, HTTP `DELETE`, and bulk arrays (`>10` items) are blocked automatically and writes or `>20%` ad-budget shifts pause in `/actions` for human approval.
 
-**Ask your AI (copy-paste prompt):**
+**Chat prompt:**
 
 ```text
 Run liftoff db-guard check, generate a read-only PostgreSQL role with liftoff db-guard sql-role -e postgres, and wrap all workspace MCP servers behind the blast-radius firewall with liftoff db-guard wrap-mcp.
@@ -224,12 +217,9 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA "public" GRANT SELECT ON TABLES TO liftoff_re
 
 ### 5. `liftoff guard enroll --role marketer` & `liftoff guard ledger`
 
-- **Plain-English purpose:** Lets teams roll out **Claude Code Desktop** and **OpenAI Codex** safely to marketers, analysts, operators, and builders on shared repositories and live SaaS tools. Enrolling a seat installs real-time `PreToolUse` and `Stop` hooks plus an isolated sandbox branch:
-  - **Before every tool call (`PreToolUse`):** Blocks destructive shell commands (`rm -rf`, `git push --force`, direct pushes to `main`/`master`, `curl | sh`, `chmod 777`), blocks reading `.env` or SSH keys, and intercepts live SaaS writes (for `marketer`: caps bulk items at `<=5`, ad-budget shifts at `<=15%`, and daily spend at `$500`, staging writes in `/actions`).
-  - **When a session finishes (`Stop`):** Automatically snapshots changed deliverables into `/agents` with `SHA-256`, `SHA-384`, and `SHA3-256` integrity digests while quarantining any accidental secret files.
-- **When to run it:** When setting up a teammate's laptop or cloud workstation for marketing, analytics, operations, or engineering workflows, and whenever reviewing blocked actions or saved session work via `liftoff guard ledger`.
+Installs real-time `PreToolUse` and `Stop` hooks plus an isolated sandbox branch so marketers, analysts, operators, and builders can run **Claude Code Desktop** and **OpenAI Codex** safely on shared repositories and live SaaS tools. Before every tool call (`PreToolUse`), the hook blocks destructive shell commands (`rm -rf`, `git push --force`, direct pushes to `main`/`master`, `curl | sh`, `chmod 777`), blocks reading `.env` or SSH keys, and intercepts live SaaS writes (for `marketer`, capping bulk items at `<=5`, ad-budget shifts at `<=15%`, and daily spend at `$500`, staging writes in `/actions`). When a session finishes (`Stop`), LiftOff snapshots changed deliverables into `/agents` with `SHA-256`, `SHA-384`, and `SHA3-256` integrity digests while quarantining accidental secret files; run `guard enroll` when setting up a teammate's workstation and `guard ledger` to review blocked actions or saved session work.
 
-**Ask your AI (copy-paste prompt):**
+**Chat prompt:**
 
 ```text
 Enroll my Claude Code and Codex workspace in managed team guardrails with liftoff guard enroll --role marketer, then run liftoff guard ledger to verify the seat and active hooks.
@@ -260,14 +250,9 @@ Team Guardrails Ledger: 1 seat(s) - 1 blocked - 2 staged - 1 protected save(s)
 
 ### 6. `liftoff staging`, `liftoff outbox`, `liftoff trust` & `liftoff share-link`
 
-- **Plain-English purpose:** Brings Git-style "preview first, approve, or 1-click undo" safety to business surfaces that have no pull requests: CMS websites, e-commerce storefronts, financial spreadsheets, client emails, newly launched agents, and external client status reports.
-- **When to run it:**
-  - **`liftoff staging`:** Before pushing copy or layout updates to WordPress, Webflow, Shopify, HubSpot CMS, Ghost, Contentful, Strapi, Notion, or Google Sheets / Excel (where existing `=...` formulas are automatically locked and edits route to `'<Tab Name> (Draft Preview)'`).
-  - **`liftoff outbox`:** To verify whether an outbound Gmail, Outlook, HubSpot sequence, or Slack Connect message targets an external client domain or contains internal margin/churn terms (`gross margin`, `churn risk`, `agency markup`, `internal only`).
-  - **`liftoff trust`:** When launching a new agent in silent `shadow` mode, scoring human `match` / `mismatch` reviews, and checking if it has earned `90%+` agreement across `>=10` items and `>=3` runs to graduate to `approval` or `autopilot`.
-  - **`liftoff share-link`:** When sending an external client a live, read-only `/share/<token>` status page filtered strictly to their account without giving them a workspace login or exposing internal notes.
+Adds preview, approval, and 1-click undo controls to business surfaces that have no pull requests: CMS websites, e-commerce storefronts, financial spreadsheets, client emails, newly launched agents, and external client status reports. Run `liftoff staging` before updating WordPress, Webflow, Shopify, HubSpot CMS, Ghost, Contentful, Strapi, Notion, or Google Sheets and Excel (where existing `=...` formulas are locked and edits route to `'<Tab Name> (Draft Preview)'`), and run `liftoff outbox` to check whether outbound Gmail, Outlook, HubSpot sequence, or Slack Connect messages target an external domain or contain internal terms (`gross margin`, `churn risk`, `agency markup`, `internal only`). When launching a new agent or reporting to customers, run `liftoff trust` to score silent `shadow` runs until `90%+` human agreement across `>=10` items and `>=3` runs qualifies the agent for `approval` or `autopilot`, and run `liftoff share-link` to issue read-only `/share/<token>` status pages scoped to a single client account without exposing internal notes.
 
-**Ask your AI (copy-paste prompt):**
+**Chat prompt:**
 
 ```text
 Stage our updated WordPress pricing copy as a draft preview with liftoff staging stage, check our client update email with liftoff outbox check, inspect liftoff trust status, and issue a 7-day read-only client link for acme with liftoff share-link create.
@@ -322,12 +307,9 @@ Trust Graduation Dial: Shadow Mode (Silent) (shadow)
 
 ### 7. `liftoff sandbox status` & `liftoff sandbox policy --write`
 
-- **Plain-English purpose:** Confines AI CLI subprocesses at the operating-system kernel level so even if a malicious webpage or ticket tricks a model into running a shell command, it cannot see your SSH keys, cloud credentials, or `.env` vault. LiftOff provides two OS sandbox tiers tailored to your server size:
-  - **Tier 1 (`bwrap` / Bubblewrap - automatic default on Linux, `+0 MB` extra RAM):** Runs out of the box when `AGENT_SANDBOX_DRIVER="auto"`. Uses Linux mount, PID, and `tmpfs` namespaces with zero background daemon memory, so it works on `$0.00/mo` `1 GB` RAM free-tier cloud VMs (`e2-micro`, `t3.micro`, `Standard_B1s`). Masks `$HOME` (`~/.ssh`, `~/.aws`, `~/.config/gcloud`, `~/.liftoff/mcp-vault`) and mounts workspaces read-only (or masks secret files with `/dev/null` and locks `.git/hooks` read-only in `workspace-write` mode).
-  - **Tier 2 (`CNCF OpenShell` - optional for `4 GB+` RAM & Linux `6.2+` servers or K8s gateways):** Activated via `liftoff sandbox set openshell` for autonomous coding or shell agents that need kernel **Landlock ABI v3** filesystem policies, `seccomp_unotify` raw socket blocking, and an L7 TLS-terminating HTTPS domain egress filter generated in `agent/openshell-policy.yaml` from `AGENT_ALLOWED_EGRESS_HOSTS`. Preflight checks automatically block turning on OpenShell on `1 GB` VMs so your free-tier server never crashes from out-of-memory errors.
-- **When to run it:** When checking host kernel isolation on a Linux VM (`sandbox status`) or when generating a Landlock + HTTPS domain allowlist policy for `4 GB+` coding servers (`sandbox policy --write`).
+Confines AI CLI subprocesses at the OS kernel level so a prompt-injected shell command cannot read SSH keys, cloud credentials, or your `.env` vault; run `sandbox status` to check host kernel isolation on a Linux VM and `sandbox policy --write` to generate a Landlock and HTTPS domain allowlist policy for `4 GB+` coding servers. Tier 1 (`bwrap` / Bubblewrap, automatic default on Linux via `AGENT_SANDBOX_DRIVER="auto"`) uses Linux mount, PID, and `tmpfs` namespaces at `+0 MB` extra RAM on `$0.00/mo` `1 GB` cloud VMs (`e2-micro`, `t3.micro`, `Standard_B1s`), masking `$HOME` (`~/.ssh`, `~/.aws`, `~/.config/gcloud`, `~/.liftoff/mcp-vault`) and mounting workspaces read-only (or masking secret files with `/dev/null` and locking `.git/hooks` read-only in `workspace-write` mode). Tier 2 (`CNCF OpenShell`, enabled via `liftoff sandbox set openshell` for `4 GB+` RAM and Linux `6.2+` servers or K8s gateways, and blocked by preflight checks on `1 GB` VMs to prevent out-of-memory crashes) adds kernel **Landlock ABI v3** filesystem policies, `seccomp_unotify` raw socket blocking, and an L7 TLS-terminating HTTPS domain egress filter in `agent/openshell-policy.yaml` from `AGENT_ALLOWED_EGRESS_HOSTS`.
 
-**Ask your AI (copy-paste prompt):**
+**Chat prompt:**
 
 ```text
 Check my server's kernel isolation and available RAM with liftoff sandbox status, and generate agent/openshell-policy.yaml from my allowed egress hosts using liftoff sandbox policy --write.
@@ -353,19 +335,16 @@ liftoff sandbox set openshell           # Opt-in Tier 2 on >= 4 GB RAM + Linux >
 # Wrote /home/agent/revops-watch/agent/openshell-policy.yaml
 ```
 
-### 8. `liftoff pqc status`, `liftoff pqc keygen` & `liftoff pqc digest` (Is SHA-256 still safe? How Post-Quantum works)
+### 8. `liftoff pqc status`, `liftoff pqc keygen` & `liftoff pqc digest`
 
-**Does quantum computing break `SHA-256` or `AES-256`? No.**
+Verifies OpenSSL post-quantum support on your machine (`pqc status`), generates mode-`0600` hybrid post-quantum keypairs (`pqc keygen`), and computes combined `SHA-256 + SHA-384 + SHA3-256` quantum-safe digests for deliverables or release artifacts (`pqc digest`). Run these commands during engineering or regulated security reviews, after upgrading Node.js or OpenSSL on cloud runners, or when signing and verifying long-lived agent state bundles and protected deliverables.
 
-A common point of confusion in security reviews is assuming quantum computers break every existing cryptographic algorithm the same way. In reality, quantum computers run **two completely different algorithms** with very different math:
+Quantum computers do **not** break `SHA-256` or `AES-256`. Quantum hardware applies two distinct algorithms with different mathematical behavior:
 
-1. **Grover's algorithm (affects hashes like `SHA-256` and vault encryption like `AES-256-GCM`):** Grover's search algorithm does **not** crack symmetric ciphers or hash functions quickly; at best, it cuts effective bit-strength in half (`256 bits -> 128 bits` of quantum work). Running `2^128` sequential quantum operations (`340` undecillion steps) would still take trillions of years of compute, which is why **NSA CNSA 2.0** and **NIST SP 800-38D** approve `AES-256-GCM` for protecting long-lived classified secrets. LiftOff keeps `SHA-256` for `100%` backward compatibility across SQLite caches, audit logs, and blueprints, **and** pairs it with **CNSA 2.0 `SHA-384`** and sponge-based **NIST FIPS 202 `SHA3-256`** dual digests (`192` to `256` bits of quantum margin).
-2. **Shor's algorithm (affects public-key signatures and key exchange like `RSA`, `ECDSA`, `Ed25519`, and `X25519`):** Shor's algorithm solves integer factoring and elliptic-curve discrete logarithms rapidly on a fault-tolerant quantum computer, breaking classical public keys completely. Attackers can record encrypted network or state bundles today and decrypt them years later (**"Harvest Now, Decrypt Later"**), or forge classical signatures once quantum hardware matures. That is why `liftoff pqc` adds **NIST FIPS 203 (`ML-KEM-768 + X25519`)** hybrid encryption envelopes and **NIST FIPS 204 (`ML-DSA-65 + Ed25519`)** hybrid detached signatures using Node 24+ / OpenSSL 3.5+ built-in `node:crypto` with zero npm dependencies. Because they are hybrid, an attacker must break **both** the NIST post-quantum lattice key **and** the classical elliptic-curve key to compromise a bundle.
+1. **Grover's algorithm (`SHA-256` hashes and `AES-256-GCM` vault encryption):** Grover's search algorithm does **not** crack symmetric ciphers or hash functions quickly; at best, it cuts effective bit-strength in half (`256 bits -> 128 bits` of quantum work). Running `2^128` sequential quantum operations (`340` undecillion steps) remains computationally infeasible, which is why **NSA CNSA 2.0** and **NIST SP 800-38D** approve `AES-256-GCM` for protecting long-lived classified secrets. LiftOff keeps `SHA-256` for `100%` backward compatibility across SQLite caches, audit logs, and blueprints, **and** pairs it with **CNSA 2.0 `SHA-384`** and sponge-based **NIST FIPS 202 `SHA3-256`** dual digests (`192` to `256` bits of quantum margin).
+2. **Shor's algorithm (`RSA`, `ECDSA`, `Ed25519`, and `X25519` public keys):** Shor's algorithm solves integer factoring and elliptic-curve discrete logarithms on a fault-tolerant quantum computer, breaking classical public keys completely. Attackers can record encrypted network or state bundles today and decrypt them years later (**"Harvest Now, Decrypt Later"**), or forge classical signatures once quantum hardware matures. `liftoff pqc` adds **NIST FIPS 203 (`ML-KEM-768 + X25519`)** hybrid encryption envelopes and **NIST FIPS 204 (`ML-DSA-65 + Ed25519`)** hybrid detached signatures using Node 24+ / OpenSSL 3.5+ built-in `node:crypto` with zero npm dependencies, requiring an attacker to break **both** the NIST post-quantum lattice key **and** the classical elliptic-curve key to compromise a bundle.
 
-- **Plain-English purpose:** Verifies OpenSSL post-quantum support on your machine (`pqc status`), generates mode-`0600` hybrid post-quantum keypairs (`pqc keygen`), and computes combined `SHA-256 + SHA-384 + SHA3-256` quantum-safe digests for deliverables or release artifacts (`pqc digest`).
-- **When to run it:** During engineering or regulated security reviews, when upgrading Node.js / OpenSSL on cloud runners, or when signing and verifying long-lived agent state bundles and protected deliverables.
-
-**Ask your AI (copy-paste prompt):**
+**Chat prompt:**
 
 ```text
 Run liftoff pqc status to check NIST FIPS 203 and FIPS 204 hybrid support on this machine, generate mode-0600 hybrid keypairs in .agent-data/pqc, and compute a CNSA 2.0 dual digest for package.json.
@@ -400,10 +379,9 @@ SHA3-256: e3918c4d7a2b6f0518293a4b5c6d7e8f9012a3b4c5d6e7f8091a2b3c4d5e6f70
 
 ### 9. `liftoff lockdown` & `liftoff unlock`
 
-- **Plain-English purpose:** Provides an immediate 1-command Emergency Kill-Switch (`AGENT_LOCKDOWN="true"`). Engaging lockdown freezes all scheduled pipeline runs, blocks execution of any pending or approved outbound actions in `/actions`, terminates active child runs cleanly, and appends a tamper-evident SHA-256 record to `security_audit_log` with your reason and actor name.
-- **When to run it:** Immediately if an upstream SaaS token looks compromised, a webhook source sends unexpected payloads, or your team wants to freeze all agent activity while investigating an incident.
+Engages a 1-command Emergency Kill-Switch (`AGENT_LOCKDOWN="true"`) that freezes scheduled pipeline runs, blocks execution of pending or approved outbound actions in `/actions`, terminates active child runs cleanly, and appends a tamper-evident SHA-256 record to `security_audit_log` with your reason and actor name. Run `liftoff lockdown` immediately if an upstream SaaS token looks compromised, a webhook source sends unexpected payloads, or your team needs to freeze agent activity while investigating an incident.
 
-**Ask your AI (copy-paste prompt):**
+**Chat prompt:**
 
 ```text
 Engage the emergency kill-switch immediately with liftoff lockdown --reason "Investigating upstream webhook token" and confirm scheduled runs and staged actions are frozen.

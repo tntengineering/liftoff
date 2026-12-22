@@ -434,7 +434,11 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(!landingAstro.includes('class="surf-beat-row"'), "Band 3 must auto-cycle states without bottom step tabs");
     assert.ok(!landingAstro.includes('class="surface-tabs"'), "Old 7-tab strip must be removed from Band 3");
     assert.ok(!landingAstro.includes('class="wt-camera"'), "Old whole-box .wt-camera zoom rig must be removed from Band 3");
-    assert.ok(landingAstro.includes('class="outgrow-grid"'), "Band 4 must render high-conviction .outgrow-grid proof cards");
+    assert.ok(landingAstro.includes('id="comparison-scoreboard"'), "Band 4 must render unified instant-scan #comparison-scoreboard");
+    assert.ok(landingAstro.includes('class="comp-col-liftoff"'), "Band 4 scoreboard must spotlight .comp-col-liftoff column");
+    assert.ok(!landingAstro.includes('class="outgrow-grid"'), "Duplicate .outgrow-grid cards above comparison table must be removed");
+    assert.ok(fs.existsSync(path.join(root, "oxlint.config.ts")), "oxlint.config.ts for dmmulroy/anti-slop must exist");
+    assert.ok(fs.existsSync(path.join(root, "tools", "oxlint", "anti-slop", "UPSTREAM.md")), "tools/oxlint/anti-slop/UPSTREAM.md provenance file must exist");
     assert.ok(landingAstro.includes('id="stack-active-iso"'), "Integration dock must mirror active card's functional isometric icon");
     assert.ok(landingAstro.includes('id="stack-filter-same-btn"'), "Integration dock must provide functional category filter action");
     assert.ok(landingAstro.includes("Persistent node:sqlite + Postgres/Turso sync"));

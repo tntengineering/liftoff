@@ -93,7 +93,7 @@ const connectors: Array<{
     brandLogo: "claude",
     brandColor: "#D97757",
     mode: "1-click URL auto-sync",
-    prompt: "Auto-sync https://gist.github.com/org/board.jsx into my shared team app on every scheduled run with zero GitHub repo.",
+    prompt: "Sync https://gist.github.com/org/board.jsx into my shared team app on every scheduled run without a GitHub repo.",
     cmd: "liftoff import-artifact https://gist.github.com/org/board.jsx --auto-sync",
     search: "claude artifact react html jsx gist url auto-sync sha256 dashboard",
   },
@@ -159,7 +159,7 @@ const connectors: Array<{
     brandLogo: "posthog",
     brandColor: "#F54E00",
     mode: "HogQL + Official MCP",
-    prompt: "Monitor PostHog funnel drop-offs via zero-token HogQL caching and expose PostHog MCP to workspace runs.",
+    prompt: "Track PostHog funnel drop-offs with cached HogQL queries and connect PostHog MCP.",
     cmd: 'liftoff connect posthog --target "SELECT uuid AS id, event AS title, timestamp AS updated_at FROM events LIMIT 25"',
     search: "posthog hogql product analytics funnels feature flags session replay mcp",
   },
@@ -422,7 +422,7 @@ const connectors: Array<{
     brandColor: "#D97757",
     brandLogo2: "openai",
     brandColor2: "currentColor",
-    mode: "proactive bot bridge",
+    mode: "shared memory bridge",
     prompt: "Bridge my cloud agent's SQLite memory and approval queue into Claude Duet or OpenAI Dots.",
     cmd: "liftoff connect claude-duet",
     search: "claude duet anthropic openai dots bot bridge chief of staff",
@@ -571,7 +571,7 @@ const connectors: Array<{
     category: "mcp",
     icon: "token-compress",
     mode: "auto-eval + -70% input",
-    prompt: "Auto-capture Dismiss and Undo corrections as Golden Eval regression tests and slim inbound JSON and email payloads before prompting.",
+    prompt: "Turn Dismiss and Undo replies into regression tests and trim large JSON or email payloads before prompting.",
     cmd: "liftoff eval run && liftoff context-slim preview",
     search: "golden eval regression suite context slimmer fts5 scoped memory bm25 rubric test",
   },
@@ -580,7 +580,7 @@ const connectors: Array<{
     category: "mcp",
     icon: "ad-metrics",
     mode: "43+ ad platforms ($0 read)",
-    prompt: "Connect Synter MCP (synterai.com / synter.dev) in read-only mode across my ad accounts and stage draft-first budget shifts in Slack.",
+    prompt: "Connect Synter MCP (synterai.com / synter.dev) in read-only mode across my ad accounts and stage budget shifts in Slack.",
     cmd: "liftoff connect synter",
     search: "synter synterai synter.dev mcp.synterai.com paid media ad ops attribution markov shapley roas cac",
   },
@@ -598,7 +598,7 @@ const connectors: Array<{
     category: "inbound",
     icon: "swarm-fanout",
     mode: "social ROAS & Shapley",
-    prompt: "Track TikTok, Reddit, and X paid social creative fatigue and multi-touch attribution without self-attributed double counting.",
+    prompt: "Track TikTok, Reddit, and X creative fatigue and multi-touch ROAS without double counting.",
     cmd: "liftoff connect synter",
     search: "tiktok ads reddit ads x twitter snapchat pinterest social attribution synter",
   },
@@ -791,7 +791,7 @@ const shareableBlueprints = [
     category: "MARKETING",
     title: "Paid Media & ROAS Command Desk",
     tagline:
-      "Co-hosts spend pacing, search waste negative-keyword staging, and paid landing page pixel QA on one shared VM.",
+      "Watches ad spend pacing, wasted search terms, and landing page pixels on one VM.",
     quietLabel: "Quiet hours 22:00-06:00",
     shaShort: "sha256:e01f0a31..094b20",
     url: "https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json",
@@ -828,7 +828,7 @@ const shareableBlueprints = [
     category: "REVENUE",
     title: "Inbound Call & Speed-to-Lead Desk",
     tagline:
-      "Pairs 15-second signed webhook wakeups with call-transcript buyer scoring and HubSpot CRM owner routing.",
+      "Scores inbound call transcripts and routes high-intent HubSpot leads within 15 seconds.",
     quietLabel: "15s Webhook Pre-Filter",
     shaShort: "sha256:9b244fdb..923b85",
     url: "https://tntengineering.github.io/liftoff/blueprints/inbound-call-and-revops-desk.liftoff.json",
@@ -860,7 +860,7 @@ const shareableBlueprints = [
     category: "REVENUE",
     title: "Customer Retention & VIP Inbox Desk",
     tagline:
-      "Delivers a 7:30am renewal risk radar, VIP inbox brief, and support SLA watchdog with quiet hours.",
+      "Runs a 7:30am renewal risk check, VIP inbox brief, and support SLA watch.",
     quietLabel: "Quiet hours 20:00-07:00",
     shaShort: "sha256:f372a63f..58bdc6",
     url: "https://tntengineering.github.io/liftoff/blueprints/retention-and-vip-ops-desk.liftoff.json",
@@ -897,7 +897,7 @@ const shareableBlueprints = [
     category: "OPS",
     title: "No-API Portal & Billing FinOps Desk",
     tagline:
-      "Extracts invoices and spend tables from legacy web portals in headless Xvfb + Chromium with Slack Reply-to-Approve and Undo.",
+      "Pulls invoices and spend tables from portals with no API and holds edits for Slack approval.",
     quietLabel: "Read-Only Xvfb + Undo",
     shaShort: "sha256:58919d45..69be53",
     url: "https://tntengineering.github.io/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json",
@@ -929,7 +929,7 @@ const shareableBlueprints = [
     category: "ENGINEERING",
     title: "Engineering PR, Incident & Security Desk",
     tagline:
-      "Runs morning GitHub PR and Linear triage, cross-CLI /teamwork release QA, and nightly security audit verification.",
+      "Triages morning GitHub PRs and Linear issues, runs multi-model release QA, and checks security nightly.",
     quietLabel: "Nightly SHA-256 Chain",
     shaShort: "sha256:22a2abb8..3e81ed",
     url: "https://tntengineering.github.io/liftoff/blueprints/engineering-release-and-security-desk.liftoff.json",
@@ -969,7 +969,7 @@ const docsLinks = [
   { title: "Web AI (/mcp) & Team Brain", href: `${base}/claude-web-and-team-brain/`, path: "/claude-web-and-team-brain/" },
   { title: "Copilot, Antigravity, Devin & CLIs", href: `${base}/coding-agents-and-ides/`, path: "/coding-agents-and-ides/" },
   { title: "Blueprints & daily controls", href: `${base}/blueprints-and-day2-ops/`, path: "/blueprints-and-day2-ops/" },
-  { title: "Zero-GitHub org rollout", href: `${base}/zero-github-rollout/`, path: "/zero-github-rollout/" },
+  { title: "Rollout without GitHub", href: `${base}/zero-github-rollout/`, path: "/zero-github-rollout/" },
   { title: "Subscriptions & failover", href: `${base}/subscriptions-and-failover/`, path: "/subscriptions-and-failover/" },
   { title: "Team multiplayer & playbook", href: `${base}/multiplayer/`, path: "/multiplayer/" },
   { title: "Local AI MCP bridge", href: `${base}/local-mcp/`, path: "/local-mcp/" },
@@ -982,7 +982,7 @@ const docsLinks = [
   { title: "Google Cloud operations", href: `${base}/gcp-operations/`, path: "/gcp-operations/" },
   { title: "Portable UI & multi-cloud", href: `${base}/ui-deployment/`, path: "/ui-deployment/" },
   { title: "Migrating a local agent", href: `${base}/migrating/`, path: "/migrating/" },
-  { title: "Runtimes & 12-store persistence", href: `${base}/architecture/`, path: "/architecture/" },
+  { title: "Runtimes & databases", href: `${base}/architecture/`, path: "/architecture/" },
   { title: "Design system", href: `${base}/design-system/`, path: "/design-system/" },
 ];
 
@@ -1135,6 +1135,7 @@ try {
         --ok-fg: #14532D;
         --warn-bg: #FFEDD5;
         --warn-fg: #7C2D12;
+        --liftoff-col-bg: #FFFDFB;
         --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         --font-mono: "Commit Mono", ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
         --ease-ui-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -1175,6 +1176,7 @@ try {
         --ok-fg: #86EFAC;
         --warn-bg: #291811;
         --warn-fg: #FDBA74;
+        --liftoff-col-bg: #191412;
         --iso-dim-opacity: 0.5;
         --marker-wash: rgba(245, 206, 66, 0.24);
         --marker-edge: rgba(245, 206, 66, 0.56);
@@ -2344,13 +2346,26 @@ try {
       }
       .hb-chrome {
         display: flex;
-        flex-wrap: wrap;
+        flex-direction: column;
+        padding: 0;
+        gap: 0;
+        background: var(--surface-low);
+        border-bottom: 1px solid var(--outline);
+      }
+      .hb-chrome-top {
+        display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        padding: 8px 14px;
-        background: var(--surface-low);
+        padding: 7px 14px;
         border-bottom: 1px solid var(--outline);
+        width: 100%;
+      }
+      .hb-chrome-meta {
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        color: var(--ink-muted);
+        white-space: nowrap;
       }
       .hb-chrome-left {
         display: flex;
@@ -2396,35 +2411,43 @@ try {
         flex-shrink: 0;
       }
       .hb-view-tabs {
-        display: inline-flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 4px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 1px;
+        background: var(--outline);
+      }
+      @media (min-width: 560px) {
+        .hb-view-tabs {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
       }
       .hb-view-tab {
         min-height: 44px;
-        padding: 0 10px;
-        border: 1px solid transparent;
-        border-radius: 2px;
-        background: transparent;
+        padding: 0 8px;
+        border: none;
+        border-radius: 0;
+        background: var(--surface-low);
         color: var(--ink-muted);
         font-family: var(--font-mono);
         font-size: 0.74rem;
         font-weight: 500;
         white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
         transition:
           background-color 180ms var(--ease-gleasing),
-          border-color 180ms var(--ease-gleasing),
           color 180ms var(--ease-gleasing);
       }
       .hb-view-tab:hover {
         color: var(--ink);
-        border-color: var(--outline-strong);
+        background: var(--surface-cell);
       }
       .hb-view-tab[aria-selected="true"] {
         background: var(--surface-cell);
-        border-color: var(--outline-strong);
-        color: var(--ink);
+        color: var(--accent-text);
         font-weight: 700;
       }
 
@@ -4235,85 +4258,259 @@ try {
         }
       }
 
-      /* Band 4: High-Conviction Outgrow Proof Grid + Comparison Matrix */
-      .outgrow-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        background: var(--outline);
-        border: 1px solid var(--outline);
-        gap: 1px;
-        margin-bottom: 28px;
+      /* Band 4: Instant-Scan 6-Row Pain-Point Scoreboard (#comparison-section)
+         Hierarchy & Purpose (R-03 / R-05 / R-25 / R-31): Contrasts 6 concrete operational failure modes across Scheduled Chat Tabs, Laptop Cron, and a 24/7 LiftOff Cloud VM in one scannable matrix. LiftOff column uses a 1px var(--primary) architectural frame and solid --liftoff-col-bg tint (>4.5:1 AA header, >5.8:1 body/proof contrast in light & dark), reflowing into zero-overflow stacked cards below 860px. */
+      .comp-scoreboard-wrap {
+        margin-top: 28px;
+        width: 100%;
       }
-      @media (min-width: 820px) {
-        .outgrow-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
+      table.comp-scoreboard {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
       }
-      .outgrow-card {
-        background: var(--surface-cell);
-        padding: 28px 24px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 20px;
-        min-width: 0;
-      }
-      @media (min-width: 640px) {
-        .outgrow-card {
-          padding: 34px 34px;
-        }
-      }
-      .outgrow-head {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 16px;
-      }
-      .outgrow-title {
-        margin: 0;
-        font-size: 1.14rem;
-        font-weight: 600;
-        line-height: 1.3;
-        letter-spacing: -0.015em;
-        color: var(--ink);
-      }
-      .outgrow-iso {
-        width: 56px;
-        height: 46px;
-        flex-shrink: 0;
-        color: var(--ink);
-      }
-      .outgrow-versus {
-        display: grid;
-        gap: 12px;
-      }
-      .outgrow-old,
-      .outgrow-new {
-        padding: 13px 15px;
-        border-radius: 2px;
-        font-size: 0.88rem;
-        line-height: 1.55;
-      }
-      .outgrow-old {
-        background: var(--surface);
-        border: 1px solid var(--outline);
-        color: var(--ink-muted);
-      }
-      .outgrow-new {
-        background: var(--surface-cell);
-        border: 1px solid var(--primary);
-        color: var(--ink);
-      }
-      .outgrow-label {
+      .comp-head-kicker {
         display: block;
         font-family: var(--font-mono);
-        font-size: 0.71rem;
+        font-size: 0.76rem;
         font-weight: 700;
-        margin-bottom: 4px;
+        color: var(--ink-muted);
+        line-height: 1.35;
+      }
+      .comp-col-sub {
+        display: block;
+        margin-top: 3px;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        font-weight: 400;
+        color: var(--ink-muted);
+        line-height: 1.35;
+      }
+      .comp-pain-title {
+        display: block;
+        font-size: 0.98rem;
+        font-weight: 600;
+        color: var(--ink);
+        line-height: 1.3;
+      }
+      .comp-pain-sub {
+        display: block;
+        margin-top: 3px;
+        font-size: 0.8rem;
+        font-weight: 400;
+        color: var(--ink-muted);
+        line-height: 1.4;
+      }
+      .comp-verdict {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .comp-verdict-text {
+        min-width: 0;
+        overflow-wrap: break-word;
+      }
+      .comp-mark {
+        width: 20px;
+        height: 20px;
+        border-radius: 2px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+      .comp-mark-no {
+        background: var(--warn-bg);
+        color: var(--warn-fg);
+        border: 1px solid var(--outline);
+      }
+      .comp-mark-yes {
+        background: var(--ok-bg);
+        color: var(--ok-fg);
+        border: 1px solid var(--ok-fg);
+      }
+      .comp-verdict-title {
+        display: block;
+        font-size: 0.9rem;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .comp-limit-cell .comp-verdict-title {
         color: var(--ink-muted);
       }
-      .outgrow-new .outgrow-label {
+      .comp-solve-cell .comp-verdict-title {
+        color: var(--ink);
+        font-size: 0.94rem;
+      }
+      .comp-verdict-sub {
+        display: block;
+        margin-top: 2px;
+        font-size: 0.78rem;
+        color: var(--ink-muted);
+        line-height: 1.38;
+      }
+      .comp-verdict-proof {
+        display: block;
+        margin-top: 3px;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
         color: var(--accent-text);
+        line-height: 1.4;
+      }
+      @media (min-width: 860px) {
+        table.comp-scoreboard {
+          table-layout: fixed;
+        }
+        .comp-scoreboard th,
+        .comp-scoreboard td {
+          padding: 16px 18px;
+          text-align: left;
+          vertical-align: top;
+        }
+        .comp-scoreboard thead th.comp-head-pain {
+          width: 28%;
+          background: var(--surface-low);
+          border-top: 1px solid var(--outline);
+          border-bottom: 1px solid var(--outline);
+          border-left: 1px solid var(--outline);
+          border-right: 1px solid var(--outline);
+          vertical-align: bottom;
+        }
+        .comp-scoreboard thead th.comp-head-alt {
+          width: 21%;
+          background: var(--surface-low);
+          color: var(--ink);
+          font-size: 0.94rem;
+          font-weight: 600;
+          line-height: 1.3;
+          border-top: 1px solid var(--outline);
+          border-bottom: 1px solid var(--outline);
+          border-right: 1px solid var(--outline);
+        }
+        .comp-scoreboard thead th.comp-head-alt:nth-child(3) {
+          border-right: none;
+        }
+        .comp-scoreboard thead th.comp-col-liftoff {
+          width: 30%;
+          background: var(--primary);
+          color: var(--on-primary);
+          font-size: 0.98rem;
+          font-weight: 700;
+          line-height: 1.3;
+          border: 1px solid var(--primary);
+        }
+        .comp-scoreboard thead th.comp-col-liftoff .comp-col-sub {
+          color: var(--on-primary);
+          opacity: 1;
+          font-weight: 500;
+        }
+        .comp-scoreboard tbody th.comp-pain-cell {
+          background: var(--surface-cell);
+          border-left: 1px solid var(--outline);
+          border-right: 1px solid var(--outline);
+          border-bottom: 1px solid var(--outline);
+          transition: background-color 180ms var(--ease-gleasing);
+        }
+        .comp-scoreboard tbody td.comp-limit-cell {
+          background: var(--surface-cell);
+          border-right: 1px solid var(--outline);
+          border-bottom: 1px solid var(--outline);
+          transition: background-color 180ms var(--ease-gleasing);
+        }
+        .comp-scoreboard tbody td.comp-limit-cell:nth-of-type(2) {
+          border-right: none;
+        }
+        .comp-scoreboard tbody td.comp-solve-cell {
+          background: var(--liftoff-col-bg);
+          border-left: 1px solid var(--primary);
+          border-right: 1px solid var(--primary);
+          border-bottom: 1px solid var(--outline);
+        }
+        .comp-scoreboard tbody tr:last-child td.comp-solve-cell {
+          border-bottom: 1px solid var(--primary);
+        }
+        .comp-scoreboard tbody tr.comp-pain-row:hover th.comp-pain-cell,
+        .comp-scoreboard tbody tr.comp-pain-row:hover td.comp-limit-cell {
+          background: var(--surface);
+        }
+      }
+      @media (max-width: 859px) {
+        .comp-scoreboard-wrap {
+          margin-top: 22px;
+        }
+        .comp-scoreboard thead {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+          white-space: nowrap;
+          border: 0;
+        }
+        table.comp-scoreboard,
+        .comp-scoreboard tbody {
+          display: block;
+          width: 100%;
+        }
+        .comp-scoreboard tr.comp-pain-row {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          border: 1px solid var(--outline);
+          margin-bottom: 14px;
+          background: var(--surface-cell);
+        }
+        .comp-scoreboard tr.comp-pain-row:last-child {
+          margin-bottom: 0;
+        }
+        .comp-scoreboard th.comp-pain-cell {
+          grid-column: 1 / -1;
+          display: block;
+          padding: 14px 16px;
+          background: var(--surface-low);
+          border-bottom: 1px solid var(--outline);
+          text-align: left;
+        }
+        .comp-scoreboard td.comp-limit-cell {
+          display: block;
+          padding: 12px 12px;
+          border-bottom: 1px solid var(--outline);
+          min-width: 0;
+        }
+        .comp-scoreboard td.comp-limit-cell:nth-of-type(1) {
+          border-right: 1px solid var(--outline);
+        }
+        .comp-scoreboard td.comp-limit-cell .comp-verdict {
+          gap: 8px;
+        }
+        .comp-scoreboard td.comp-limit-cell::before {
+          content: attr(data-col-label);
+          display: block;
+          font-family: var(--font-mono);
+          font-size: 0.68rem;
+          color: var(--ink-muted);
+          margin-bottom: 6px;
+        }
+        .comp-scoreboard td.comp-solve-cell {
+          grid-column: 1 / -1;
+          display: block;
+          padding: 14px 16px;
+          background: var(--liftoff-col-bg);
+          border: 1px solid var(--primary);
+          margin: -1px;
+          min-width: 0;
+        }
+        .comp-scoreboard td.comp-solve-cell::before {
+          content: attr(data-col-label);
+          display: block;
+          font-family: var(--font-mono);
+          font-size: 0.7rem;
+          font-weight: 700;
+          color: var(--accent-text);
+          margin-bottom: 6px;
+        }
       }
       .comparison-cta-bar {
         margin-top: 22px;
@@ -4322,49 +4519,6 @@ try {
         align-items: center;
         justify-content: space-between;
         gap: 14px;
-      }
-      .table-scroll {
-        overflow-x: auto;
-        border: 1px solid var(--outline);
-      }
-      table.comp-table {
-        width: 100%;
-        border-collapse: collapse;
-        min-width: 640px;
-        font-size: 0.9rem;
-      }
-      .comp-table th,
-      .comp-table td {
-        padding: 12px 16px;
-        border-bottom: 1px solid var(--outline);
-        border-right: 1px solid var(--outline);
-        text-align: left;
-        vertical-align: top;
-      }
-      .comp-table th:last-child,
-      .comp-table td:last-child {
-        border-right: none;
-      }
-      .comp-table tr:last-child td {
-        border-bottom: none;
-      }
-      .comp-table thead th {
-        background: var(--surface-low);
-        font-weight: 600;
-        color: var(--ink);
-      }
-      .comp-table tbody td {
-        background: var(--surface-cell);
-        color: var(--ink-muted);
-        transition: background-color 180ms var(--ease-gleasing);
-      }
-      .comp-table tbody tr:hover td {
-        background: var(--surface);
-      }
-      .comp-table tbody td:first-child,
-      .comp-table tbody td:last-child {
-        color: var(--ink);
-        font-weight: 500;
       }
 
       /* Band 5: 2-Column Interactive Failover Relay & Multi-Agent Split */
@@ -7405,8 +7559,8 @@ try {
         transform: translate3d(5px, 0, 0);
       }
 
-      /* Band 9: Operational Briefing Split (#readiness-section)
-         Composition & Hierarchy purpose (R-03 / R-05 / R-14 / R-32 / C-3): Answers the 4 concrete setup, $0 token billing, cloud spend failsafe, and credential/Skill architecture checks right before the footer, pairing a flush 4-row left tab rail with a plain-English explanation and 1-click AI harness prompt on the right. */
+      /* Band 11: Operational Briefing Split (#readiness-section)
+         Composition & Hierarchy purpose (R-03 / R-05 / R-14 / R-32 / C-3): Answers the 5 concrete setup, $0 token billing, cloud spend failsafe, credential vault, and draft staging questions above the docs index, pairing a flush 5-row left tab rail with a concise explanation and 1-click prompt on the right. */
       .readiness-frame {
         display: grid;
         grid-template-columns: 1fr;
@@ -8023,16 +8177,19 @@ try {
 
           <div class="hero-browser" id="hero-browser-window">
             <div class="hb-chrome">
-              <div class="hb-chrome-left">
-                <span class="hb-win-controls" aria-hidden="true">
-                  <span class="hb-win-sq hb-win-sq-accent"></span>
-                  <span class="hb-win-sq"></span>
-                  <span class="hb-win-sq"></span>
-                </span>
-                <span class="hb-urlbar">
-                  <span class="hb-url-lock" aria-hidden="true"></span>
-                  <span>liftoff.local/console</span>
-                </span>
+              <div class="hb-chrome-top">
+                <div class="hb-chrome-left">
+                  <span class="hb-win-controls" aria-hidden="true">
+                    <span class="hb-win-sq hb-win-sq-accent"></span>
+                    <span class="hb-win-sq"></span>
+                    <span class="hb-win-sq"></span>
+                  </span>
+                  <span class="hb-urlbar">
+                    <span class="hb-url-lock" aria-hidden="true"></span>
+                    <span>liftoff.local/console</span>
+                  </span>
+                </div>
+                <span class="hb-chrome-meta">MIT &middot; v0.9-beta</span>
               </div>
               <div class="hb-view-tabs" role="tablist" aria-label="Browser console view">
                 <button
@@ -8053,7 +8210,7 @@ try {
                   aria-selected="false"
                   aria-controls="hb-panel-plugin"
                 >
-                  Claude &amp; Codex Plugin
+                  Plugins
                 </button>
                 <button
                   type="button"
@@ -8063,7 +8220,7 @@ try {
                   aria-selected="false"
                   aria-controls="hb-panel-launch"
                 >
-                  1-Prompt &amp; CLI
+                  Prompt &amp; CLI
                 </button>
                 <button
                   type="button"
@@ -8073,7 +8230,7 @@ try {
                   aria-selected="false"
                   aria-controls="hb-panel-live"
                 >
-                  Live 24/7 log
+                  Live log
                 </button>
               </div>
             </div>
@@ -8132,7 +8289,7 @@ https://&lt;your-cloud-host&gt;/mcp
             <div class="launch-tracks" id="hb-panel-plugin" role="tabpanel" aria-labelledby="hb-tab-plugin" hidden>
               <div class="install-box install-box-chat">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">Claude Code plugin (slash commands + PreToolUse guardrails)</span>
+                  <span class="launch-track-title">Claude Code plugin (slash commands + safety hooks)</span>
                   <button type="button" class="copy-btn copy-btn-primary" id="copy-hero-claude-plugin-btn">Copy</button>
                 </div>
                 <pre class="cmd-surface" id="hero-claude-plugin-code">/plugin marketplace add tntengineering/liftoff
@@ -8141,7 +8298,7 @@ https://&lt;your-cloud-host&gt;/mcp
               </div>
               <div class="install-box install-box-cli">
                 <div class="launch-track-head">
-                  <span class="launch-track-title">OpenAI Codex, Claude Desktop &amp; local AI harnesses</span>
+                  <span class="launch-track-title">OpenAI Codex, Claude Desktop &amp; local coding CLIs</span>
                   <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;">
                     <a class="inline-doc-link" href={`${base}/claude-and-codex-plugins/`}>Plugin guide</a>
                     <button type="button" class="copy-btn" id="copy-hero-codex-plugin-btn">Copy</button>
@@ -8274,7 +8431,7 @@ https://&lt;your-cloud-host&gt;/mcp
 
         <div class="hero-cloud-rail" role="group" aria-label="Supported cloud providers">
           <p class="hero-cloud-label" id="hero-cloud-label">
-            Self-host on any cloud starting at $0/mo. Select a provider to configure:
+            Pick your cloud host (starts at $0/mo):
           </p>
           <div class="hero-cloud-grid">
             {
@@ -8307,7 +8464,7 @@ https://&lt;your-cloud-host&gt;/mcp
       <section class="band section-pad reveal-band" id="recipes-section" aria-labelledby="recipes-heading">
         <h2 id="recipes-heading">Ready-to-run agents for marketing, revenue, and engineering</h2>
         <p class="section-lead">
-          Select an agent template or configure your own stack. Every workflow runs a safe read-only preview before touching live channels.
+          Pick a template to inspect sample findings and run a read-only preview first.
         </p>
 
         <div class="recipe-filter-bar" role="group" aria-label="Recipe category">
@@ -8556,7 +8713,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="byo-center-stack">
             <h2 id="byo-cta-heading">Need a workflow outside these templates? Build your own agent.</h2>
             <p class="byo-cta-lead">
-              Combine any SQL warehouse, ad platform, CRM, AI model, and $0/mo cloud host into a custom read-only preview in seconds.
+              Mix any database, ad account, CRM, model, and cloud host into one agent.
             </p>
 
             <button
@@ -8656,7 +8813,7 @@ https://&lt;your-cloud-host&gt;/mcp
 
             <form class="byo-nl-inline-form" id="byo-nl-inline-form">
               <label class="byo-nl-inline-label" for="byo-nl-inline-input">
-                Or describe what you want in plain English to stitch connectors, guardrails, or flag a missing tool:
+                Or type the job you want to run:
               </label>
               <div class="byo-nl-inline-row">
                 <input
@@ -8664,10 +8821,10 @@ https://&lt;your-cloud-host&gt;/mcp
                   class="byo-nl-inline-input"
                   id="byo-nl-inline-input"
                   autocomplete="off"
-                  placeholder="e.g. Pull Fathom calls, ClickUp tasks &amp; Finance Sheets Tue/Thu in Shadow Mode"
+                  placeholder="Pull Fathom calls, ClickUp tasks, and Finance Sheets every Tue &amp; Thu"
                 />
                 <button type="submit" class="copy-btn copy-btn-primary byo-nl-inline-btn" id="byo-nl-inline-btn">
-                  Stitch stack
+                  Recommend setup
                 </button>
               </div>
             </form>
@@ -8692,15 +8849,15 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="cost-modal-head">
             <div>
               <h3 class="cost-modal-title" id="byo-modal-title">Build your own cloud agent</h3>
-              <p class="cost-modal-sub">Pick a data source (or start with none), your AI or open-source model, run mode, cloud host, and alert preference.</p>
+              <p class="cost-modal-sub">Choose your data source, model, schedule, cloud host, and alert channel.</p>
             </div>
             <button type="button" class="copy-btn" id="close-byo-modal-btn">Close</button>
           </div>
           <div class="cost-modal-body">
-            <div class="nl-stack-advisor" id="nl-stack-advisor" role="region" aria-label="Natural-language stack recommender">
+            <div class="nl-stack-advisor" id="nl-stack-advisor" role="region" aria-label="Setup recommender">
               <div class="nl-advisor-top">
                 <label class="cb-label" for="nl-goal-input">
-                  Describe your workflow in plain English (stitches connectors, guardrails &amp; flags missing integrations)
+                  What should your agent do?
                 </label>
                 <a
                   class="inline-doc-link"
@@ -8709,7 +8866,7 @@ https://&lt;your-cloud-host&gt;/mcp
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Missing a connector? Flag it to us
+                  Don&apos;t see your tool? Request it
                 </a>
               </div>
               <div class="nl-advisor-row">
@@ -8718,12 +8875,12 @@ https://&lt;your-cloud-host&gt;/mcp
                   class="nl-goal-input"
                   id="nl-goal-input"
                   autocomplete="off"
-                  placeholder="Describe your data sources, schedule, approvals, or tools (e.g. WordPress + HubSpot + Fathom calls)..."
+                  placeholder="Update WordPress pages, check HubSpot deals, or pull Fathom calls..."
                 />
-                <button type="button" class="copy-btn copy-btn-primary" id="nl-stitch-btn">Stitch my stack</button>
+                <button type="button" class="copy-btn copy-btn-primary" id="nl-stitch-btn">Recommend setup</button>
               </div>
               <div class="nl-advisor-foot">
-                <div class="cb-open-model-chips" role="group" aria-label="Example natural-language goals">
+                <div class="cb-open-model-chips" role="group" aria-label="Example workflows">
                   <button
                     type="button"
                     class="cb-model-chip nl-example-chip"
@@ -8862,7 +9019,7 @@ https://&lt;your-cloud-host&gt;/mcp
 
             <div class="cb-vm-capabilities-bar" id="cb-vm-capabilities-bar">
               <div class="cb-cap-row cb-cap-harness-row" id="cb-open-harness-row" hidden>
-                <span class="cb-label">Agent harness (&quot;hands&quot; paired with open-source model)</span>
+                <span class="cb-label">Coding CLI paired with your open-source model</span>
                 <div class="cb-open-model-chips" role="group" aria-label="Agent harness for open-source model">
                   <button type="button" class="cb-model-chip cb-harness-chip" data-open-harness="" aria-pressed="true">Direct Ollama</button>
                   <button type="button" class="cb-model-chip cb-harness-chip" data-open-harness="opencode" aria-pressed="false">OpenCode</button>
@@ -8872,7 +9029,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 </div>
               </div>
               <div class="cb-cap-row">
-                <span class="cb-label">Optional VM CLI toolpacks (--tools, $0 extra RAM)</span>
+                <span class="cb-label">Pre-installed VM tools (--tools)</span>
                 <div class="cb-open-model-chips" role="group" aria-label="Optional VM CLI toolpacks">
                   <button type="button" class="cb-model-chip cb-toolpack-chip" data-toolpack="github" aria-pressed="false">gh (GitHub PRs)</button>
                   <button type="button" class="cb-model-chip cb-toolpack-chip" data-toolpack="gitlab" aria-pressed="false">glab (GitLab)</button>
@@ -8927,7 +9084,7 @@ https://&lt;your-cloud-host&gt;/mcp
               <div class="surf-split-copy-top">
                 <h3 class="surf-split-title">Approve actions and teach new rules from any chat or inbox</h3>
                 <p class="surf-split-body">
-                  Every budget cap, CRM update, or database write pauses in /actions until someone replies in Slack, Microsoft Teams, Email, or mobile to approve it or save a rule.
+                  Budget caps, CRM edits, and database writes wait for a teammate's reply in Slack, Teams, or email before anything changes live.
                 </p>
                 <ul class="surf-route-tags" aria-label="Remote approval capabilities">
                   <li class="surf-route-tag">/actions queue</li>
@@ -9028,7 +9185,7 @@ https://&lt;your-cloud-host&gt;/mcp
               <div class="surf-split-copy-top">
                 <h3 class="surf-split-title">Ask your favorite AI what happened while you were away</h3>
                 <p class="surf-split-body">
-                  Connect your cloud agent once so your whole team queries the same live context from claude.ai, ChatGPT, Grok, Muse, Copilot, or the /team board.
+                  Connect once so everyone queries the same overnight findings from claude.ai, ChatGPT, Grok, Copilot, or the /team board.
                 </p>
                 <ul class="surf-route-tags" aria-label="Shared memory capabilities">
                   <li class="surf-route-tag">/team board</li>
@@ -9135,7 +9292,7 @@ https://&lt;your-cloud-host&gt;/mcp
               <div class="surf-split-copy-top">
                 <h3 class="surf-split-title">Pull numbers from legacy web portals that have no API</h3>
                 <p class="surf-split-body">
-                  A read-only cloud browser opens vendor billing or ad portals on schedule, extracts the tables into /items, and holds any form submit until you approve it remotely.
+                  A read-only cloud browser logs into vendor portals on schedule, saves spend tables, and holds form submits until you approve.
                 </p>
                 <ul class="surf-route-tags" aria-label="Browser agent capabilities">
                   <li class="surf-route-tag">/items explorer</li>
@@ -9255,147 +9412,265 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
       </section>
 
-      <!-- Band 4: High-Conviction Safeguards Reality Check + Comparison Matrix -->
+      <!-- Band 4: Instant-Scan 6-Row Pain-Point Scoreboard -->
       <section class="band section-pad reveal-band" id="comparison-section" aria-labelledby="comparison-heading">
         <h2 id="comparison-heading">Why teams outgrow scheduled chat prompts and laptop cron jobs</h2>
-        <p class="section-lead">
-          Scheduled chat tabs work for solo reminders, then hit four hard limits on production team data.
-        </p>
 
-        <div class="outgrow-grid">
-          <article class="outgrow-card">
-            <div class="outgrow-head">
-              <h3 class="outgrow-title">Reaches private SQL, webhooks, and portals with no API</h3>
-              <svg class="outgrow-iso" viewBox="0 0 56 46" aria-hidden="true">
-                <polygon points="28,4 52,15 28,26 4,15" fill="var(--primary)" fill-opacity="0.16" stroke="var(--primary)" stroke-width="1.3" />
-                <polygon points="4,15 28,26 28,40 4,29" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="1.2" />
-                <polygon points="52,15 28,26 28,40 52,29" fill="var(--surface-cell)" stroke="var(--ink)" stroke-width="1.2" />
-              </svg>
-            </div>
-            <div class="outgrow-versus">
-              <div class="outgrow-old">
-                <span class="outgrow-label">Scheduled chat session</span>
-                Trapped in a browser sandbox with no inbound webhooks, private SQL access, or legacy portal reads.
-              </div>
-              <div class="outgrow-new">
-                <span class="outgrow-label">With LiftOff</span>
-                Runs in your cloud VPC with signed webhooks, read-only SQL, and headless Chromium.
-              </div>
-            </div>
-          </article>
-
-          <article class="outgrow-card">
-            <div class="outgrow-head">
-              <h3 class="outgrow-title">Corrections today permanently train tomorrow&rsquo;s run</h3>
-              <svg class="outgrow-iso" viewBox="0 0 56 46" aria-hidden="true">
-                <ellipse cx="28" cy="12" rx="18" ry="7" fill="var(--primary)" fill-opacity="0.18" stroke="var(--primary)" stroke-width="1.3" />
-                <path d="M10,12 v20 c0,4 8,7 18,7 s18,-3 18,-7 v-20" fill="none" stroke="var(--ink)" stroke-width="1.25" />
-                <path d="M10,22 c0,4 8,7 18,7 s18,-3 18,-7" fill="none" stroke="var(--ink)" stroke-width="1.15" />
-              </svg>
-            </div>
-            <div class="outgrow-versus">
-              <div class="outgrow-old">
-                <span class="outgrow-label">Scheduled chat &amp; Artifacts</span>
-                Every scheduled thread resets context, and remixing an Artifact forks conflicting copies.
-              </div>
-              <div class="outgrow-new">
-                <span class="outgrow-label">With LiftOff</span>
-                Reply <code>Learn: ignore weekend variance under $40</code> in Slack or <code>/team</code> to update every future run.
-              </div>
-            </div>
-          </article>
-
-          <article class="outgrow-card">
-            <div class="outgrow-head">
-              <h3 class="outgrow-title">Survives closed laptops and mid-batch 429 usage caps</h3>
-              <svg class="outgrow-iso" viewBox="0 0 56 46" aria-hidden="true">
-                <polygon points="16,10 28,16 16,22 4,16" fill="var(--surface-low)" stroke="var(--outline-strong)" stroke-width="1.15" />
-                <polygon points="40,22 52,28 40,34 28,28" fill="var(--primary)" fill-opacity="0.2" stroke="var(--primary)" stroke-width="1.3" />
-                <path d="M22,19 L34,25" stroke="var(--primary)" stroke-width="1.5" stroke-dasharray="2.5 2" />
-              </svg>
-            </div>
-            <div class="outgrow-versus">
-              <div class="outgrow-old">
-                <span class="outgrow-label">Laptop cron &amp; single-login chat</span>
-                Stops when your laptop sleeps or halts mid-batch when a single seat hits a <code>429</code> cap.
-              </div>
-              <div class="outgrow-new">
-                <span class="outgrow-label">With LiftOff</span>
-                Cloud timers run 24/7, skip cached items, and resume unfinished batches on backup seats.
-              </div>
-            </div>
-          </article>
-
-          <article class="outgrow-card">
-            <div class="outgrow-head">
-              <h3 class="outgrow-title">One shared brain across Slack, web, and local AI</h3>
-              <svg class="outgrow-iso" viewBox="0 0 56 46" aria-hidden="true">
-                <polygon points="28,16 42,23 28,30 14,23" fill="var(--primary)" fill-opacity="0.2" stroke="var(--primary)" stroke-width="1.3" />
-                <circle cx="8" cy="10" r="3" fill="none" stroke="var(--ink)" stroke-width="1.2" />
-                <circle cx="48" cy="10" r="3" fill="none" stroke="var(--ink)" stroke-width="1.2" />
-                <circle cx="28" cy="41" r="3" fill="none" stroke="var(--ink)" stroke-width="1.2" />
-                <path d="M11,12 L22,19 M45,12 L34,19 M28,30 L28,38" stroke="var(--ink)" stroke-width="1.15" />
-              </svg>
-            </div>
-            <div class="outgrow-versus">
-              <div class="outgrow-old">
-                <span class="outgrow-label">Single-player chat sessions</span>
-                Results stay locked in one login while local CLIs re-poll Slack, Jira, and CRM APIs.
-              </div>
-              <div class="outgrow-new">
-                <span class="outgrow-label">With LiftOff</span>
-                Shares one Team Brain (<code>Editor</code> &amp; <code>Viewer</code> ACLs) across <code>claude.ai</code>, ChatGPT, Grok, Muse, and local AI via <code>/mcp</code>.
-              </div>
-            </div>
-          </article>
-        </div>
-
-        <div class="table-scroll">
-          <table class="comp-table">
+        <div class="comp-scoreboard-wrap">
+          <table class="comp-scoreboard" id="comparison-scoreboard">
             <thead>
               <tr>
-                <th scope="col">Operational requirement</th>
-                <th scope="col">Claude / ChatGPT scheduled tasks &amp; Artifacts</th>
-                <th scope="col">Local laptop cron</th>
-                <th scope="col">LiftOff (24/7 Cloud VM)</th>
+                <th scope="col" class="comp-head-pain"><span class="comp-head-kicker">Pain point</span></th>
+                <th scope="col" class="comp-head-alt">
+                  Scheduled Chat Tabs<span class="comp-col-sub">claude.ai &amp; ChatGPT</span>
+                </th>
+                <th scope="col" class="comp-head-alt">
+                  Laptop Cron &amp; Scripts<span class="comp-col-sub">Local CLI + .env files</span>
+                </th>
+                <th scope="col" class="comp-col-liftoff">
+                  LiftOff Cloud VM<span class="comp-col-sub">$0/mo VM &middot; $0 token bills</span>
+                </th>
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>Runs when laptop is closed</td>
-                <td>Consumer chat sandbox only</td>
-                <td>Stops on sleep or Wi-Fi drop</td>
-                <td>24/7 on a $0 to $7.59/mo cloud VM you own</td>
+              <tr class="comp-pain-row">
+                <th scope="row" class="comp-pain-cell">
+                  <span class="comp-pain-title">Stops when your laptop closes</span>
+                  <span class="comp-pain-sub">Overnight &amp; weekend schedules</span>
+                </th>
+                <td class="comp-limit-cell" data-col-label="Chat tabs">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Cloud chat only</span>
+                      <span class="comp-verdict-sub">No private VPC access</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-limit-cell" data-col-label="Laptop cron">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Dies on sleep</span>
+                      <span class="comp-verdict-sub">Breaks on Wi-Fi drop</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-solve-cell comp-col-liftoff" data-col-label="LiftOff Cloud VM">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-yes" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"><path d="M2.2 6.3l2.4 2.4 5.2-5.4" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">24/7 on your own VM</span>
+                      <span class="comp-verdict-proof">$0/mo free tiers &middot; 12 clouds</span>
+                    </div>
+                  </div>
+                </td>
               </tr>
-              <tr>
-                <td>Private SQL, webhooks &amp; no-API portals</td>
-                <td>Consumer connectors only; no inbound webhooks</td>
-                <td>Plain .env files on one laptop disk</td>
-                <td>30+ connectors, read-only SQL, RAM tmpfs secrets &amp; Xvfb browser</td>
+
+              <tr class="comp-pain-row">
+                <th scope="row" class="comp-pain-cell">
+                  <span class="comp-pain-title">Halts mid-run on 429 rate limits</span>
+                  <span class="comp-pain-sub">5-hour subscription usage caps</span>
+                </th>
+                <td class="comp-limit-cell" data-col-label="Chat tabs">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Single-login cap</span>
+                      <span class="comp-verdict-sub">Run aborts mid-task</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-limit-cell" data-col-label="Laptop cron">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Crashes uncached</span>
+                      <span class="comp-verdict-sub">Re-runs from zero</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-solve-cell comp-col-liftoff" data-col-label="LiftOff Cloud VM">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-yes" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"><path d="M2.2 6.3l2.4 2.4 5.2-5.4" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Auto-switches seats</span>
+                      <span class="comp-verdict-proof">2-4+ logins &middot; CONTINUATION.md</span>
+                    </div>
+                  </div>
+                </td>
               </tr>
-              <tr>
-                <td>Memory &amp; database choice</td>
-                <td>window.storage trapped in one browser UI</td>
-                <td>Ad-hoc local files</td>
-                <td>Persistent node:sqlite + Postgres/Turso sync + SHA-256 step_cache</td>
+
+              <tr class="comp-pain-row">
+                <th scope="row" class="comp-pain-cell">
+                  <span class="comp-pain-title">Blocked from private data &amp; portals</span>
+                  <span class="comp-pain-sub">SQL warehouses, webhooks &amp; legacy UIs</span>
+                </th>
+                <td class="comp-limit-cell" data-col-label="Chat tabs">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Public connectors</span>
+                      <span class="comp-verdict-sub">No webhooks or portals</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-limit-cell" data-col-label="Laptop cron">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Plaintext .env files</span>
+                      <span class="comp-verdict-sub">Fragile local scripts</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-solve-cell comp-col-liftoff" data-col-label="LiftOff Cloud VM">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-yes" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"><path d="M2.2 6.3l2.4 2.4 5.2-5.4" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">50 tools + browser</span>
+                      <span class="comp-verdict-proof">Read-only SQL &middot; headless Chromium</span>
+                    </div>
+                  </div>
+                </td>
               </tr>
-              <tr>
-                <td>Approvals &amp; rule learning</td>
-                <td>Forgotten in tomorrow&rsquo;s scheduled thread</td>
-                <td>Static prompt files edited by hand</td>
-                <td>Reply &ldquo;Approve&rdquo; or &ldquo;Learn:&rdquo; in Slack/Teams -&gt; permanent Playbook</td>
+
+              <tr class="comp-pain-row">
+                <th scope="row" class="comp-pain-cell">
+                  <span class="comp-pain-title">Forgets corrections &amp; state</span>
+                  <span class="comp-pain-sub">Yesterday&rsquo;s history and team edits</span>
+                </th>
+                <td class="comp-limit-cell" data-col-label="Chat tabs">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Resets each thread</span>
+                      <span class="comp-verdict-sub">Artifacts fork copies</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-limit-cell" data-col-label="Laptop cron">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Scattered JSON files</span>
+                      <span class="comp-verdict-sub">Manual prompt edits</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-solve-cell comp-col-liftoff" data-col-label="LiftOff Cloud VM">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-yes" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"><path d="M2.2 6.3l2.4 2.4 5.2-5.4" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Permanent Playbook</span>
+                      <span class="comp-verdict-proof">Persistent node:sqlite + Postgres/Turso sync</span>
+                    </div>
+                  </div>
+                </td>
               </tr>
-              <tr>
-                <td>5-hour usage caps &amp; crashes</td>
-                <td>Halts when one login hits a 429 limit</td>
-                <td>Kills active run with zero checkpoint</td>
-                <td>2 to 4+ account bounce-back + mid-batch CONTINUATION.md resume</td>
+
+              <tr class="comp-pain-row">
+                <th scope="row" class="comp-pain-cell">
+                  <span class="comp-pain-title">Trapped in one person&rsquo;s login</span>
+                  <span class="comp-pain-sub">Sharing context across AI tools</span>
+                </th>
+                <td class="comp-limit-cell" data-col-label="Chat tabs">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Single-player tab</span>
+                      <span class="comp-verdict-sub">Teammates stay blind</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-limit-cell" data-col-label="Laptop cron">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Stuck on localhost</span>
+                      <span class="comp-verdict-sub">Re-polls SaaS APIs</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-solve-cell comp-col-liftoff" data-col-label="LiftOff Cloud VM">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-yes" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"><path d="M2.2 6.3l2.4 2.4 5.2-5.4" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Shared Team Brain</span>
+                      <span class="comp-verdict-proof">/team + /mcp for claude.ai, ChatGPT &amp; Grok</span>
+                    </div>
+                  </div>
+                </td>
               </tr>
-              <tr>
-                <td>Team, web &amp; local AI sharing</td>
-                <td>Remix forks disconnected copies per user</td>
-                <td>Localhost on one machine</td>
-                <td>Shared /team + /mcp for claude.ai, ChatGPT, Grok, Muse &amp; local AI</td>
+
+              <tr class="comp-pain-row">
+                <th scope="row" class="comp-pain-cell">
+                  <span class="comp-pain-title">Risky live edits &amp; surprise bills</span>
+                  <span class="comp-pain-sub">Ad budgets, CRM writes &amp; API tokens</span>
+                </th>
+                <td class="comp-limit-cell" data-col-label="Chat tabs">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Prompt-only rules</span>
+                      <span class="comp-verdict-sub">No staging queue</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-limit-cell" data-col-label="Laptop cron">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-no" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"><path d="M3 3l6 6M9 3L3 9" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Unmetered API keys</span>
+                      <span class="comp-verdict-sub">Direct live writes</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="comp-solve-cell comp-col-liftoff" data-col-label="LiftOff Cloud VM">
+                  <div class="comp-verdict">
+                    <span class="comp-mark comp-mark-yes" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"><path d="M2.2 6.3l2.4 2.4 5.2-5.4" /></svg>
+                    </span>
+                    <div class="comp-verdict-text">
+                      <span class="comp-verdict-title">Slack approval gate</span>
+                      <span class="comp-verdict-proof">$0 API token bills &middot; 1-reply Undo</span>
+                    </div>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -9411,7 +9686,7 @@ https://&lt;your-cloud-host&gt;/mcp
       <section class="band section-pad reveal-band" id="stack-section" aria-labelledby="connectors-heading">
         <h2 id="connectors-heading">Connect Ads, CRMs, read-only SQL, and MCP tools in one command</h2>
         <p class="section-lead">
-          Select any integration below to copy its AI prompt or CLI setup command. Inbound payloads scrub secrets before touching SQLite, and <code>liftoff guard</code> blocks destructive SQL, bulk CRM wipes, and unapproved ad-spend jumps at the host boundary.
+          Pick any integration to copy its setup prompt or CLI command. Reads run first by default.
         </p>
 
         <div class="ledger-board">
@@ -9693,7 +9968,7 @@ https://&lt;your-cloud-host&gt;/mcp
       <section class="band section-pad reveal-band" id="deploy-section" aria-labelledby="deploy-heading">
         <h2 id="deploy-heading">Self-host on your cloud starting at $0/mo, with zero vendor lock-in</h2>
         <p class="section-lead">
-          Built-in spend guards pause before creating any paid VM without <code>--allow-paid</code>, and co-hosting extra agents on the same server adds no extra server cost.
+          Deploys halt before creating any paid VM unless you pass <code>--allow-paid</code>. Extra agents share the same server for $0/mo.
         </p>
 
         <div class="host-layout">
@@ -9949,7 +10224,7 @@ https://&lt;your-cloud-host&gt;/mcp
             <div class="deploy-dual-grid">
               <div class="deploy-pane">
                 <div class="deploy-pane-head">
-                  <span class="deploy-pane-label">Ask in your AI harness (Claude, Codex, Gemini, Copilot)</span>
+                  <span class="deploy-pane-label">Paste into Claude, Codex, Gemini, or Copilot</span>
                   <button type="button" class="copy-btn" id="copy-host-prompt-btn">Copy prompt</button>
                 </div>
                 <pre class="cmd-surface" id="host-prompt-code">Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade.</pre>
@@ -10061,7 +10336,7 @@ https://&lt;your-cloud-host&gt;/mcp
             <div class="deploy-dual-grid">
               <div class="deploy-pane">
                 <div class="deploy-pane-head">
-                  <span class="deploy-pane-label">Ask in your AI harness</span>
+                  <span class="deploy-pane-label">Paste into Claude, Codex, or Gemini</span>
                   <button type="button" class="copy-btn copy-btn-primary" id="modal-copy-prompt-btn">Copy prompt</button>
                 </div>
                 <pre class="cmd-surface" id="modal-host-prompt-code">Deploy my agent to Google Cloud on the $0 free tier and alert me before any paid upgrade.</pre>
@@ -10087,7 +10362,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="bp-head-copy">
             <h2 id="blueprints-heading">Import a multi-agent department desk onto one $0/mo VM</h2>
             <p class="section-lead">
-              Co-host 2 to 3 coordinated agents on a single server. Download a SHA-256 verified .liftoff.json bundle with zero embedded secrets, or export your own desk to share.
+              Run 2 to 3 coordinated agents on one server. Download a secret-free .liftoff.json bundle or export your own.
             </p>
           </div>
           <a class="inline-doc-link" href={`${base}/blueprints-and-day2-ops/`}>Blueprints &amp; daily controls guide</a>
@@ -10199,7 +10474,7 @@ https://&lt;your-cloud-host&gt;/mcp
         </div>
 
         <div class="bp-concierge-row" id="bp-tnt-concierge">
-          <span>Prefer a turnkey rollout inside your cloud without touching IAM or OAuth apps?</span>
+          <span>Want our team to set this up inside your cloud account?</span>
           <a
             class="inline-doc-link"
             id="bp-book-setup-link"
@@ -10300,7 +10575,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <span class="iso-step-num">01 / 03</span>
                 <h3 class="iso-layer-title">Subscriptions or open weights</h3>
                 <p class="iso-layer-desc">
-                  Run Claude, Codex, Gemini, Grok, Muse, or local Ollama weights across 30 tools with metered API keys stripped before launch.
+                  Use your flat-rate Claude, Codex, Gemini, or Grok logins, or run local open-source weights.
                 </p>
                 <div class="iso-layer-specs">
                   <div class="iso-spec-row">
@@ -10318,7 +10593,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <span class="iso-step-num">02 / 03</span>
                 <h3 class="iso-layer-title">Memory that survives every run</h3>
                 <p class="iso-layer-desc">
-                  Every agent gets a local agent.db. step_cache skips work that hasn&rsquo;t changed. Plug into 11 external stores with one command.
+                  Each agent writes to a local agent.db, skips unchanged records, and syncs to external databases on demand.
                 </p>
                 <div class="iso-layer-specs">
                   <div class="iso-spec-row">
@@ -10336,7 +10611,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 <span class="iso-step-num">03 / 03</span>
                 <h3 class="iso-layer-title">Dedicated $0/mo VM and RAM vault</h3>
                 <p class="iso-layer-desc">
-                  Each run acquires a hardware flock lock inside your cloud VM and mounts credentials in volatile /run RAM tmpfs, wiped on exit.
+                  Runs execute one at a time on your VM and load secrets into memory only during execution.
                 </p>
                 <div class="iso-layer-specs">
                   <div class="iso-spec-row">
@@ -10468,11 +10743,11 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="policy-grid">
             <div class="policy-cell">
               <strong>Automatic seat cascade</strong>
-              Switches across 2 to 4+ Claude, Codex, Gemini, or Ollama seats inside the active run, preserves SQLite step_cache hits, and alerts Slack or Teams.
+              Rotates to your next backup seat mid-run, keeps finished items cached, and posts a switch alert.
             </div>
             <div class="policy-cell">
               <strong>Pause and confirm</strong>
-              Saves the exact mid-batch checkpoint to CONTINUATION.md, pauses the timer, and waits for 1-click seat switch approval.
+              Saves progress to CONTINUATION.md, pauses the schedule, and waits for your approval to switch seats.
             </div>
           </div>
           <a class="inline-doc-link" href={`${base}/subscriptions-and-failover/`}>Subscriptions &amp; failover guide</a>
@@ -10570,11 +10845,11 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="policy-grid">
             <div class="policy-cell">
               <strong>Right model per role</strong>
-              Pair frontier planners (Claude, Codex, Gemini, Grok, or Muse) with open-weight specialists and ~100ms System-1 Judges (Gemini Decision 2 or Jev).
+              Route planning to frontier models, bulk work to open-source weights, and fast scoring to lightweight judges.
             </div>
             <div class="policy-cell">
               <strong>Read-only QA &amp; revision loop</strong>
-              Orchestrator and QA run in read-only sandboxes; rejected drafts run one targeted revision pass and pass secret scanning before publish.
+              A read-only QA model checks every draft, triggers one revision if needed, and blocks leaked secrets.
             </div>
           </div>
           <a class="inline-doc-link" href={`${base}/multi-agent-teams/`}>Multi-agent teams guide</a>
@@ -10587,7 +10862,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="sec-head-copy">
             <h2 id="security-heading">Defense layers built to clear engineering security review</h2>
             <p class="section-lead">
-              Every boundary is enforced in runtime code rather than prompt instructions: fail-closed /mcp auth, <code>liftoff guard</code> SQL, spreadsheet formula-lock, and External Outbox Quarantine firewalls, NIST FIPS 203 &amp; 204 Post-Quantum hybrid cryptography, null-origin Artifact sandboxes, DNS-pinned SSRF guards, and a zero-.env RAM vault.
+              Prompts cannot enforce security. LiftOff blocks leaked keys, rogue writes, and unknown domains in runtime code.
             </p>
           </div>
           <div class="sec-nav-controls" role="group" aria-label="Scroll security cards">
@@ -10616,7 +10891,7 @@ https://&lt;your-cloud-host&gt;/mcp
                     <div class="sec-story-head">
                       <span class="sec-layer-tag">LAYERS 01-02</span>
                       <h3>Strip billing keys &amp; scrub secrets on ingest</h3>
-                      <p>Child processes never inherit metered API keys, and bearer tokens are redacted before touching SQLite.</p>
+                      <p>Strips paid API keys before spawning agents and redacts bearer tokens before saving to disk.</p>
                     </div>
                     <figure class="sec-scene">
                       <svg class="sec-scene-svg" viewBox="0 0 440 244" aria-hidden="true">
@@ -10667,7 +10942,7 @@ https://&lt;your-cloud-host&gt;/mcp
                     <div class="sec-story-head">
                       <span class="sec-layer-tag">LAYERS 03-04</span>
                       <h3>Canary nonces &amp; read-only sandbox</h3>
-                      <p>Untrusted emails and DOM text stay wrapped inside randomized canary tags with workspace writes disabled.</p>
+                      <p>Wraps untrusted emails and web text in canary tags with workspace file writes turned off.</p>
                     </div>
                     <figure class="sec-scene">
                       <svg class="sec-scene-svg" viewBox="0 0 440 244" aria-hidden="true">
@@ -10708,7 +10983,7 @@ https://&lt;your-cloud-host&gt;/mcp
                     <div class="sec-story-head">
                       <span class="sec-layer-tag">LAYERS 05-06</span>
                       <h3>Metadata SSRF &amp; domain allowlist</h3>
-                      <p>Approved APIs pass cleanly while 169.254.169.254, private VPC IPs, and unknown hosts drop pre-connect.</p>
+                      <p>Allows approved APIs and drops cloud metadata IPs, private networks, and unknown domains before connect.</p>
                     </div>
                     <figure class="sec-scene">
                       <svg class="sec-scene-svg" viewBox="0 0 440 244" aria-hidden="true">
@@ -10751,7 +11026,7 @@ https://&lt;your-cloud-host&gt;/mcp
                     <div class="sec-story-head">
                       <span class="sec-layer-tag">LAYERS 07-08</span>
                       <h3>Shell path jail &amp; human /actions queue</h3>
-                      <p>Blocks destructive shell commands and holds ad-spend, CRM, or form writes until a teammate clicks Approve.</p>
+                      <p>Blocks destructive shell commands and holds spend, CRM, spreadsheet, or email writes for human approval.</p>
                     </div>
                     <figure class="sec-scene">
                       <svg class="sec-scene-svg" viewBox="0 0 440 244" aria-hidden="true">
@@ -10799,7 +11074,7 @@ https://&lt;your-cloud-host&gt;/mcp
                     <div class="sec-story-head">
                       <span class="sec-layer-tag">LAYERS 09-10</span>
                       <h3>Volatile /run RAM vault &amp; outbound DB scan</h3>
-                      <p>Secrets mount strictly in chmod 600 RAM tmpfs (wiped on stop), and every DB snapshot passes scanForSecrets().</p>
+                      <p>Keeps runtime secrets in RAM (wiped on stop) and scans every database snapshot for leaks.</p>
                     </div>
                     <figure class="sec-scene">
                       <svg class="sec-scene-svg" viewBox="0 0 440 244" aria-hidden="true">
@@ -10843,8 +11118,8 @@ https://&lt;your-cloud-host&gt;/mcp
                   <article class="sec-story-card" data-sec-clone={isClone ? "1" : "0"} aria-hidden={isClone ? "true" : undefined}>
                     <div class="sec-story-head">
                       <span class="sec-layer-tag">LAYERS 11-13</span>
-                      <h3>SHA-256/384 chain, NIST PQC &amp; lockdown</h3>
-                      <p>Pairs SHA-256 + SHA-384 audit chains with NIST ML-KEM-768 &amp; ML-DSA-65 hybrid PQC and 1-command lockdown.</p>
+                      <h3>Tamper-evident logs, post-quantum signing &amp; lockdown</h3>
+                      <p>Signs audit chains with SHA-256/384 and post-quantum keys (ML-KEM-768, ML-DSA-65), plus a one-command freeze.</p>
                     </div>
                     <figure class="sec-scene">
                       <svg class="sec-scene-svg" viewBox="0 0 440 244" aria-hidden="true">
@@ -10999,9 +11274,9 @@ https://&lt;your-cloud-host&gt;/mcp
 
           <div class="security-audit-summary">
             <div>
-              <h3>Prove every boundary live, including SHA-256 + NIST Post-Quantum</h3>
+              <h3>Test every boundary live before your first scheduled run</h3>
               <p>
-                Run <code>liftoff verify-live</code>, <code>liftoff pqc status</code>, <code>liftoff guard</code>, and <code>liftoff security-audit</code> to self-probe fail-closed <code>/mcp</code> auth, Grover-safe <code>AES-256-GCM</code> + <code>SHA-256/SHA-384/SHA3-256</code> dual digests, NIST FIPS 203 &amp; 204 (<code>ML-KEM-768</code> &amp; <code>ML-DSA-65</code>) hybrid PQC, External Client Outbox Quarantine, and Spreadsheet Formula-Lock staging for marketers, editors, and operators.
+                Run <code>liftoff verify-live</code> and <code>liftoff security-audit</code> on your VM to check <code>/mcp</code> auth, domain allowlists, database write locks, and post-quantum log signatures.
               </p>
             </div>
             <a class="inline-doc-link" href={`${base}/security/`}>Read security architecture docs</a>
@@ -11011,7 +11286,7 @@ https://&lt;your-cloud-host&gt;/mcp
 
       <!-- Band 11: Operational Briefing Split -->
       <section class="band section-pad reveal-band" id="readiness-section" aria-labelledby="readiness-heading">
-        <h2 id="readiness-heading">How AI harnesses, zero-token billing, and credentials work in practice</h2>
+        <h2 id="readiness-heading">Common questions on billing, credentials, and safe publishing</h2>
         <div class="readiness-frame">
           <div class="readiness-rail" role="tablist" aria-label="Operational readiness topics">
             <button
@@ -11019,11 +11294,11 @@ https://&lt;your-cloud-host&gt;/mcp
               class="readiness-tab"
               role="tab"
               aria-selected="true"
-              data-rd-title="Drive setup, SKILL.md installs, and daily ops from your AI harness"
-              data-rd-body="Paste any prompt on this page into Claude Code, Codex, Gemini CLI, Copilot, Cursor, or Antigravity to preview and deploy. Running liftoff skills add <owner/repo> scans third-party SKILL.md bundles for prompt injection and secret exfiltration before installing."
+              data-rd-title="Set up agents and scan community skills from your coding tool"
+              data-rd-body="Paste any prompt on this page into Claude Code, Codex, Gemini CLI, Copilot, or Cursor to deploy. Before installing a community SKILL.md, liftoff skills add scans it for prompt injection."
               data-rd-prompt="Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0/mo VM."
             >
-              <span class="readiness-tab-title">AI Harness &amp; SKILL.md</span>
+              <span class="readiness-tab-title">Coding Tools &amp; Skills</span>
               <span class="readiness-tab-sub">liftoff skills add + scanner</span>
             </button>
             <button
@@ -11031,8 +11306,8 @@ https://&lt;your-cloud-host&gt;/mcp
               class="readiness-tab"
               role="tab"
               aria-selected="false"
-              data-rd-title="Run 24/7 with zero AI API token bills"
-              data-rd-body="By default, buildSubscriptionSafeEnv strips ANTHROPIC_API_KEY and OPENAI_API_KEY so scheduled runs use your flat-rate subscription seats (with 2 to 4+ account 429 bounce-back) or free local Ollama weights. SQLite step_cache hashes inbound items with SHA-256 so unchanged records consume zero prompt work."
+              data-rd-title="How scheduled runs avoid per-token API bills"
+              data-rd-body="LiftOff strips paid API keys by default so scheduled runs use your flat-rate subscription logins or free local models. Unchanged records stay cached, saving your 5-hour usage quota."
               data-rd-prompt="Check my LiftOff subscription seat status, configure a backup 429 failover seat, and confirm paid API key billing is disabled."
             >
               <span class="readiness-tab-title">Zero AI Token Billing</span>
@@ -11043,8 +11318,8 @@ https://&lt;your-cloud-host&gt;/mcp
               class="readiness-tab"
               role="tab"
               aria-selected="false"
-              data-rd-title="Hard pre-provision guard against surprise cloud or SQL bills"
-              data-rd-body="Every cloud provisioner checks your selected SKU against free-tier limits first and halts unless you pass --allow-paid. Co-hosting extra agents on the same VM adds $0/mo, and read-only BigQuery enforces a 1 GiB maximumBytesBilled cap per query."
+              data-rd-title="How LiftOff prevents surprise cloud or warehouse bills"
+              data-rd-body="Deployments check free-tier limits first and stop unless you pass --allow-paid. Warehouse connectors also cap scan size (1 GiB per query on BigQuery and ClickHouse)."
               data-rd-prompt="Show my current monthly cloud server cost across all co-hosted agents and alert me before any paid VM resize."
             >
               <span class="readiness-tab-title">Free-Tier Spend Failsafe</span>
@@ -11055,8 +11330,8 @@ https://&lt;your-cloud-host&gt;/mcp
               class="readiness-tab"
               role="tab"
               aria-selected="false"
-              data-rd-title="Credentials and Skills stay inside your own cloud VM"
-              data-rd-body="Runtime secrets mount inside volatile /run RAM tmpfs (chmod 0600, wiped on exit) instead of sitting on a third-party SaaS. OAuth 2.1 tokens stay inside a 127.0.0.1 host proxy out of LLM prompts, liftoff guard blocks DELETE/DROP and >20% budget jumps across SQL and MCPs, and liftoff import skips .env and key files automatically."
+              data-rd-title="Where your API tokens and OAuth logins live"
+              data-rd-body="Credentials stay on your own VM rather than a third-party SaaS. OAuth tokens sit behind a localhost proxy so raw keys never enter model prompts."
               data-rd-prompt="Verify my cloud agent's live security boundaries and import my local agent folder without copying .env or private keys."
             >
               <span class="readiness-tab-title">RAM &amp; OAuth Vault</span>
@@ -11067,25 +11342,25 @@ https://&lt;your-cloud-host&gt;/mcp
               class="readiness-tab"
               role="tab"
               aria-selected="false"
-              data-rd-title="Draft-first staging twins and guardrails for websites, CMSs, storefronts, and code"
-              data-rd-body="Install the unified Claude and OpenAI Codex plugin (liftoff plugin install) and enroll marketers, editors, and operators with liftoff guard enroll --role marketer. Real-time PreToolUse hooks block rm -rf, .env reads, and direct live publishes across WordPress, Webflow, Shopify, HubSpot CMS, Ghost, Strapi, Sheets, and custom APIs, staging a side-by-side visual Before/After preview in /actions/:id/preview with Pre-Publish QA and 1-click Undo."
+              data-rd-title="Stage website, CMS, and spreadsheet edits before anything goes live"
+              data-rd-body="With the Claude and Codex plugin installed, edits to WordPress, Webflow, Shopify, or Google Sheets stage a side-by-side Before/After preview first, with one-click undo after publish."
               data-rd-prompt="Install the LiftOff plugin for Claude and Codex, enroll this workspace under the marketer guardrail profile with draft-first CMS staging enabled, and show active draft previews."
             >
               <span class="readiness-tab-title">Plugins &amp; Draft Staging</span>
-              <span class="readiness-tab-sub">PreToolUse + CMS/Webflow/Shopify twins</span>
+              <span class="readiness-tab-sub">Before/After previews + 1-click undo</span>
             </button>
           </div>
 
           <div class="readiness-detail" id="readiness-detail-panel" role="tabpanel" aria-live="polite">
             <div>
-              <h3 class="readiness-detail-title" id="readiness-active-title">Drive setup, SKILL.md installs, and daily ops from your AI harness</h3>
+              <h3 class="readiness-detail-title" id="readiness-active-title">Set up agents and scan community skills from your coding tool</h3>
               <p class="readiness-detail-body" id="readiness-active-body">
-                Paste any prompt on this page into Claude Code, Codex, Gemini CLI, Copilot, Cursor, or Antigravity to preview and deploy. Running liftoff skills add &lt;owner/repo&gt; scans third-party SKILL.md bundles for prompt injection and secret exfiltration before installing.
+                Paste any prompt on this page into Claude Code, Codex, Gemini CLI, Copilot, or Cursor to deploy. Before installing a community SKILL.md, liftoff skills add scans it for prompt injection.
               </p>
             </div>
             <div class="deploy-pane">
               <div class="deploy-pane-head">
-                <span class="deploy-pane-label">Ask in your AI harness</span>
+                <span class="deploy-pane-label">Paste into Claude, Codex, or Gemini</span>
                 <button type="button" class="copy-btn copy-btn-primary" id="copy-readiness-prompt-btn">Copy prompt</button>
               </div>
               <pre class="cmd-surface" id="readiness-prompt-code">Install @tntgrowth/liftoff, security-scan and add my SKILL.md skills, run a read-only preview, and deploy to a $0/mo VM.</pre>
@@ -11116,7 +11391,7 @@ https://&lt;your-cloud-host&gt;/mcp
           <div class="closer-copy-cell">
             <h2 id="closer-heading">Start with a read-only preview on a $0/mo cloud VM</h2>
             <p class="closer-lead">
-              MIT-licensed and self-hosted on infrastructure you own. Connect your stack, verify findings in read-only mode, and run 24/7 with zero API token bills.
+              MIT-licensed on cloud infrastructure you own. Preview findings in read-only mode before turning on 24/7 schedules.
             </p>
             <div class="cta-row">
               <a class="btn btn-primary" id="closer-deploy-btn" href="#deploy-section">Choose your cloud host</a>
@@ -11185,7 +11460,7 @@ https://&lt;your-cloud-host&gt;/mcp
             </div>
             <pre class="cmd-surface" id="closer-cmd-code">Install @tntgrowth/liftoff, run a safe read-only preview on my workflow, and deploy to a $0/mo cloud VM.</pre>
             <div class="copy-status" id="copy-closer-status" aria-live="polite"></div>
-            <p class="closer-meta">Subscription-safe env &middot; /run RAM secret vault &middot; Node, Python, Go &amp; Rust</p>
+            <p class="closer-meta">MIT License &middot; Read-only preview default &middot; Node, Python, Go &amp; Rust</p>
           </div>
         </div>
       </section>
@@ -11636,7 +11911,7 @@ https://&lt;your-cloud-host&gt;/mcp
             "cross-model QA",
             "security review",
             "Build your own agent.",
-            "zero-token billing,",
+            "safe publishing",
             "architecture specs",
             "$0/mo cloud VM",
           ];
@@ -12943,22 +13218,22 @@ https://&lt;your-cloud-host&gt;/mcp
         ];
 
         const NL_MISSING_CATALOG = [
-          { slug: "fathom", name: "Fathom Call Recorder", rx: /\bfathom\b/i, workaround: "Bridge today via inbound webhook or `liftoff connect http-json` with FATHOM_API_TOKEN in `liftoff vault`." },
-          { slug: "gong", name: "Gong Revenue Intelligence", rx: /\bgong\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://api.gong.io/v2/calls`." },
-          { slug: "fireflies", name: "Fireflies.ai", rx: /\bfireflies\b/i, workaround: "Bridge today via `liftoff connect http-json` against Fireflies GraphQL." },
-          { slug: "netsuite", name: "Oracle NetSuite ERP", rx: /\bnetsuite\b/i, workaround: "Bridge today via `liftoff connect http-json` or read-only `computer-use` portal capture." },
-          { slug: "quickbooks", name: "QuickBooks Online", rx: /\bquickbooks\b/i, workaround: "Bridge today via `liftoff connect http-json` with Vault OAuth token." },
-          { slug: "xero", name: "Xero Accounting", rx: /\bxero\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://api.xero.com`." },
-          { slug: "intercom", name: "Intercom Messenger", rx: /\bintercom\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://api.intercom.io/conversations`." },
-          { slug: "pipedrive", name: "Pipedrive CRM", rx: /\bpipedrive\b/i, workaround: "Bridge today via `liftoff connect http-json`." },
-          { slug: "airtable", name: "Airtable", rx: /\bairtable\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://api.airtable.com/v0/...`." },
-          { slug: "klaviyo", name: "Klaviyo Lifecycle", rx: /\bklaviyo\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://a.klaviyo.com/api/campaigns`." },
-          { slug: "braze", name: "Braze", rx: /\bbraze\b/i, workaround: "Bridge today via `liftoff connect http-json`." },
-          { slug: "asana", name: "Asana", rx: /\basana\b/i, workaround: "Bridge today via `liftoff connect http-json --target https://app.asana.com/api/1.0/...`." },
-          { slug: "monday", name: "monday.com", rx: /\bmonday(?:\.com)?\b/i, workaround: "Bridge today via `liftoff connect http-json`." },
-          { slug: "amplitude", name: "Amplitude", rx: /\bamplitude\b/i, workaround: "Bridge today via `liftoff connect http-json`." },
-          { slug: "mixpanel", name: "Mixpanel", rx: /\bmixpanel\b/i, workaround: "Bridge today via `liftoff connect http-json`." },
-          { slug: "pagerduty", name: "PagerDuty", rx: /\bpagerduty\b/i, workaround: "Bridge today via signed `/api/webhooks/inbound/pagerduty`." },
+          { slug: "fathom", name: "Fathom Call Recorder", rx: /\bfathom\b/i, workaround: "Connect today with `liftoff connect http-json` and FATHOM_API_TOKEN in `liftoff vault`." },
+          { slug: "gong", name: "Gong Revenue Intelligence", rx: /\bgong\b/i, workaround: "Connect today with `liftoff connect http-json --target https://api.gong.io/v2/calls`." },
+          { slug: "fireflies", name: "Fireflies.ai", rx: /\bfireflies\b/i, workaround: "Connect today with `liftoff connect http-json` against Fireflies GraphQL." },
+          { slug: "netsuite", name: "Oracle NetSuite ERP", rx: /\bnetsuite\b/i, workaround: "Connect today with `liftoff connect http-json` or read-only `computer-use` browser capture." },
+          { slug: "quickbooks", name: "QuickBooks Online", rx: /\bquickbooks\b/i, workaround: "Connect today with `liftoff connect http-json` and an OAuth token in `liftoff vault`." },
+          { slug: "xero", name: "Xero Accounting", rx: /\bxero\b/i, workaround: "Connect today with `liftoff connect http-json --target https://api.xero.com`." },
+          { slug: "intercom", name: "Intercom Messenger", rx: /\bintercom\b/i, workaround: "Connect today with `liftoff connect http-json --target https://api.intercom.io/conversations`." },
+          { slug: "pipedrive", name: "Pipedrive CRM", rx: /\bpipedrive\b/i, workaround: "Connect today with `liftoff connect http-json`." },
+          { slug: "airtable", name: "Airtable", rx: /\bairtable\b/i, workaround: "Connect today with `liftoff connect http-json --target https://api.airtable.com/v0/...`." },
+          { slug: "klaviyo", name: "Klaviyo Lifecycle", rx: /\bklaviyo\b/i, workaround: "Connect today with `liftoff connect http-json --target https://a.klaviyo.com/api/campaigns`." },
+          { slug: "braze", name: "Braze", rx: /\bbraze\b/i, workaround: "Connect today with `liftoff connect http-json`." },
+          { slug: "asana", name: "Asana", rx: /\basana\b/i, workaround: "Connect today with `liftoff connect http-json --target https://app.asana.com/api/1.0/...`." },
+          { slug: "monday", name: "monday.com", rx: /\bmonday(?:\.com)?\b/i, workaround: "Connect today with `liftoff connect http-json`." },
+          { slug: "amplitude", name: "Amplitude", rx: /\bamplitude\b/i, workaround: "Connect today with `liftoff connect http-json`." },
+          { slug: "mixpanel", name: "Mixpanel", rx: /\bmixpanel\b/i, workaround: "Connect today with `liftoff connect http-json`." },
+          { slug: "pagerduty", name: "PagerDuty", rx: /\bpagerduty\b/i, workaround: "Connect today via signed `/api/webhooks/inbound/pagerduty`." },
         ];
 
         const NL_STOP_PROPER = new Set([
@@ -12974,7 +13249,7 @@ https://&lt;your-cloud-host&gt;/mcp
             `**Connector / Platform:** ${toolName}`,
             `**Workflow goal:** ${goalText}`,
             "",
-            "Requested via the LiftOff Natural-Language Stack Recommender (`liftoff recommend` / `liftoff request-connector`).",
+            "Requested from the LiftOff setup recommender (`liftoff recommend` / `liftoff request-connector`).",
           ].join("\n");
           return `https://github.com/tntengineering/liftoff/issues/new?labels=connector-request&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
         }
@@ -13008,7 +13283,7 @@ https://&lt;your-cloud-host&gt;/mcp
               missing.push({
                 slug,
                 name: candidate,
-                workaround: `Bridge today via \`liftoff connect http-json\` or inbound webhook while native ${candidate} support is queued.`,
+                workaround: `Connect today with \`liftoff connect http-json\` or an inbound webhook while native ${candidate} support is queued.`,
               });
             }
           }
@@ -13070,11 +13345,11 @@ https://&lt;your-cloud-host&gt;/mcp
           const connNames = matched.length > 0 ? matched.map((m) => m.label).join(", ") : "custom HTTP / script inputs";
           const missPart =
             missing.length > 0
-              ? ` Bridge ${missing.map((m) => m.name).join(", ")} via http-json/webhook today and run liftoff request-connector ${missing[0].slug}.`
+              ? ` Connect ${missing.map((m) => m.name).join(", ")} via http-json/webhook today and run liftoff request-connector ${missing[0].slug}.`
               : "";
           lastStitchedPluginPrompt =
-            `Use the LiftOff plugin to stitch and preview this workflow: "${goal}". ` +
-            `Connect ${connNames}, run in ${wantsShadow ? "silent Shadow Mode (post nothing externally until side-by-side comparison passes)" : "Approval Required mode"}, ` +
+            `Set up and preview this workflow with LiftOff: "${goal}". ` +
+            `Connect ${connNames}, run in ${wantsShadow ? "Shadow Mode (post nothing externally until side-by-side comparison passes)" : "Approval Required mode"}, ` +
             `keep credentials in liftoff vault (zero .env files), and deploy on the $0/mo tier.${missPart}`;
 
           if (nlMatchedSummaryEl) {
@@ -13099,7 +13374,7 @@ https://&lt;your-cloud-host&gt;/mcp
               nlMissingBoxEl.hidden = false;
               const head = document.createElement("div");
               head.className = "nl-missing-head";
-              head.textContent = `${missing.length} tool${missing.length === 1 ? "" : "s"} without a built-in 1-click preset yet (workaround + 1-click flag):`;
+              head.textContent = "Not built in yet:";
               nlMissingBoxEl.appendChild(head);
               missing.forEach((miss) => {
                 const row = document.createElement("div");
@@ -13119,7 +13394,7 @@ https://&lt;your-cloud-host&gt;/mcp
                 flagLink.href = buildFlagConnectorIssueHref(miss.name, goal);
                 flagLink.target = "_blank";
                 flagLink.rel = "noopener noreferrer";
-                flagLink.textContent = `Flag ${miss.name} connector`;
+                flagLink.textContent = `Request ${miss.name}`;
                 row.appendChild(copy);
                 row.appendChild(flagLink);
                 nlMissingBoxEl.appendChild(row);

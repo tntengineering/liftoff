@@ -45,10 +45,10 @@
 
 ### Core Capabilities
 
-- [**Unified Claude & OpenAI Codex Plugins + Natural-Language Stack Recommender (`liftoff plugin`, `liftoff recommend`, `liftoff request-connector`, `liftoff guard enroll`, `liftoff staging`, `liftoff outbox`, `liftoff trust` & `liftoff share-link`)**](https://tntengineering.github.io/liftoff/claude-and-codex-plugins/): Install LiftOff's 14-skill + auto-wired 42-tool MCP plugin across **Claude Code / Desktop / Cowork** (`/plugin marketplace add tntengineering/liftoff` + `/plugin install cloud-agent@liftoff`) and **OpenAI Codex Desktop / ChatGPT Workspace** (`npx --yes @tntgrowth/liftoff@latest plugin install`), describe any goal in plain English (`liftoff recommend "<goal>"`) to stitch connectors, schedules, `$0.00/mo` VM tiers, and guardrails while flagging missing SaaS integrations (`liftoff request-connector <Tool>`), export credential-free remote `/mcp` connector plugins for teammates (`liftoff plugin export --url https://<desk>`), and enroll marketers, editors, analysts, and operators into real-time `PreToolUse` blast-radius hooks + **Platform-Agnostic Draft-First Staging Twins (`liftoff staging`)** across **WordPress, Webflow, Shopify, HubSpot CMS, Ghost, Contentful, Strapi, Sheets/Excel/Airtable/Smartsheet (`=` formula-lock + `'<Tab Name> (Draft Preview)'` staging), and custom REST/MCP surfaces**, **External Client Outbox Quarantine (`liftoff outbox`)** with `EXTERNAL CLIENT` / `CONFIDENTIAL TERM` badges, a **3-Stage Trust Graduation Dial (`liftoff trust`: `Shadow Mode -> Approval Required -> Guardrailed Autopilot`)**, **Client-Safe Scoped Share Links (`liftoff share-link` / `GET /share/<token>`)**, and SHA-256 + SHA-384/SHA3-256 + NIST FIPS 203/204 Post-Quantum protected deliverable saves visible in `/agents`.
+- [**Unified Claude & OpenAI Codex Plugins + Setup Recommender (`liftoff plugin`, `liftoff recommend`, `liftoff request-connector`, `liftoff guard enroll`, `liftoff staging`, `liftoff outbox`, `liftoff trust` & `liftoff share-link`)**](https://tntengineering.github.io/liftoff/claude-and-codex-plugins/): Install LiftOff's 14-skill + auto-wired 42-tool MCP plugin across **Claude Code / Desktop / Cowork** (`/plugin marketplace add tntengineering/liftoff` + `/plugin install cloud-agent@liftoff`) and **OpenAI Codex Desktop / ChatGPT Workspace** (`npx --yes @tntgrowth/liftoff@latest plugin install`), describe any goal (`liftoff recommend "<goal>"`) to recommend connectors, schedules, `$0.00/mo` VM tiers, and guardrails while flagging missing SaaS integrations (`liftoff request-connector <Tool>`), export credential-free remote `/mcp` connector plugins for teammates (`liftoff plugin export --url https://<desk>`), and enroll marketers, editors, analysts, and operators into real-time `PreToolUse` blast-radius hooks + **Platform-Agnostic Draft-First Staging Twins (`liftoff staging`)** across **WordPress, Webflow, Shopify, HubSpot CMS, Ghost, Contentful, Strapi, Sheets/Excel/Airtable/Smartsheet (`=` formula-lock + `'<Tab Name> (Draft Preview)'` staging), and custom REST/MCP surfaces**, **External Client Outbox Quarantine (`liftoff outbox`)** with `EXTERNAL CLIENT` / `CONFIDENTIAL TERM` badges, a **3-Stage Trust Graduation Dial (`liftoff trust`: `Shadow Mode -> Approval Required -> Guardrailed Autopilot`)**, **Client-Safe Scoped Share Links (`liftoff share-link` / `GET /share/<token>`)**, and SHA-256 + SHA-384/SHA3-256 + NIST FIPS 203/204 Post-Quantum protected deliverable saves visible in `/agents`.
 - [**Web AI `/mcp`, Custom GPT Actions & Scoped OAuth Proxy**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Deploy onto any supported `$0/mo` cloud host (`liftoff deploy -c <cloud> --enable-mcp-http`), then paste `https://<your-cloud-host>/mcp` into **`claude.ai` Connectors, ChatGPT Web, xAI Grok (`grok.com/connectors`), Meta Muse (`Settings -> Connectors`), Cognition Devin, Gemini, or OpenBot** or `https://<your-cloud-host>/openapi.json` into **Custom GPT Actions / Microsoft Copilot Studio**. Includes **OAuth 2.1 Dynamic Client Registration** and a **Scoped MCP Proxy (`liftoff-mcp-proxy`)** so cloud agents share remote SaaS, CRM, and design MCPs 24/7 without exposing raw tokens to the LLM.
 - [**Two-Plane Hybrid Team Brain & Guided Git Migration (`liftoff brain migrate`)**](https://tntengineering.github.io/liftoff/claude-web-and-team-brain/): Scan any Markdown company-brain repository (`liftoff brain migrate ./my-brain [--apply]`) to keep slow-changing playbooks, policies, and skills in GitHub (`canon_chunks` FTS5) while moving high-churn `clients/`, `projects/`, and verdicts into shared SQLite/Postgres (`[CANON | LIVE | INFERENCE]` `atomic_facts` with per-client email ACLs) plus optional 2-model consensus verification before high-stakes writes.
-- [**Zero-GitHub Onboarding & Starter Recipes**](#zero-github-quickstart): Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** in plain English, pick from 11 ready-made **Starter Recipes** (marketing, revenue, support, engineering, and no-API web portals) with a safe read-only **Practice Preview Card** (`liftoff recipes` / `liftoff preview`), push org-wide across your Claude Team, or open the optional local Setup Studio (`npm run setup`) with no coding or `git` required.
+- [**Zero-GitHub Onboarding & Starter Recipes**](#zero-github-quickstart): Prompt **Claude Desktop**, **Codex**, **Claude Code**, or **Gemini** directly in chat, pick from 11 ready-made **Starter Recipes** (marketing, revenue, support, engineering, and no-API web portals) with a safe read-only **Practice Preview Card** (`liftoff recipes` / `liftoff preview`), push org-wide across your Claude Team, or open the optional local Setup Studio (`npm run setup`) with no coding or `git` required.
 - [**Shareable `.liftoff.json` Blueprints & Rollback Safeguards**](#shareable-blueprints): Import or export secret-scrubbed, SHA-256-verified multi-agent desks (`liftoff blueprint`), migrate cloud hosts with AES-256-GCM state encryption (`liftoff migrate-host`), renew logins via single-use 15m HMAC links (`liftoff auth-link`), undo actions in one Slack reply (`Undo act-204`), backtest rules across 7 days of SQLite history (`liftoff replay`), gate 15s event wakeups at `$0` prompt cost (`liftoff wakeup` & `liftoff quiet-hours`), and audit weekly ROI (`liftoff roi --days 7`).
 - [**Computer-Use Browser Agents (`Xvfb + Chromium`)**](#computer-use-agents): Inspect legacy ad networks, call-tracking portals, and vendor billing dashboards that have no API inside an isolated read-only headless browser (`claude`, `gemini`, or `$0` local `qwen2.5-vl:3b`), while intercepting any spend or form click into `/actions` **Reply-to-Approve**.
 - [**True Team Multiplayer & Two-Way Chat Replies**](#multiplayer): Invite **Editors** and read-only **Viewers** in the browser (`/team`), or reply `"Approve"`, `"Assign <id> to @name"`, or `"Learn: <rule>"` directly inside Slack, Microsoft Teams, or Email (`POST /api/webhooks/reply`) without opening a browser.
@@ -205,7 +205,7 @@ Turn an existing **Claude Artifact**, GitHub Gist, or web prototype into an auth
 
 When a legacy ad network, call-tracking dashboard, or vendor billing portal has no API or webhook export, LiftOff runs a read-only headless browser (`Xvfb` + Chromium + Playwright) inside your cloud VM ([hosted guide](https://tntengineering.github.io/liftoff/computer-use/)).
 
-1. **Ask in Plain English (Claude Desktop, Codex, Claude Code, or Gemini):**
+1. **Ask in Claude Desktop, Codex, Claude Code, or Gemini:**
    - *"Start from the Portal & No-API Browser Agent recipe and show me a read-only preview."*
    - *"Open https://portal.vendor.example/billing every weekday at 7am, extract open invoice balances into SQLite, and ask me in Slack before clicking any form or spend button."*
 2. **Or Run From Any Terminal Runtime (`npx`, `Python`, `Go`, `Rust`):**
@@ -243,7 +243,7 @@ Every blueprint strips credentials down to safe connector presets, rejects promp
 
 ### 2. Six Built-In Safeguards: Pause, Replay, Undo & Reconnect
 
-| Safeguard & Control | Plain-English Chat Prompt (Claude, Codex, or Gemini) | Terminal CLI (`npx`, `uvx`, Go, or Rust) |
+| Safeguard & Control | Chat prompt (Claude, Codex, or Gemini) | Terminal CLI (`npx`, `uvx`, Go, or Rust) |
 |---|---|---|
 | **Shareable Blueprints (`blueprint`)** | *"Import the Paid Media Command Desk blueprint onto a $0 VM, or export my current desk to `my-desk.liftoff.json`."* | `liftoff blueprint list` / `liftoff blueprint export --out my-desk.liftoff.json` |
 | **Zero-Downtime Host Migration (`migrate-host`)** | *"Migrate my agent from AWS Lightsail to Google Cloud Free Tier with encrypted SQLite state and pause the old timer."* | `liftoff migrate-host -c gcp` (`AES-256-GCM` `.enc` bundle + `$0/mo` failsafe) |
@@ -294,11 +294,11 @@ npx --yes @tntgrowth/liftoff@latest plugin install
 npx --yes @tntgrowth/liftoff@latest guard enroll --role marketer --user you@company.com
 ```
 
-### 2. Describe What You Want in Plain English (`liftoff recommend`)
-Not sure which connectors, VM tier, or guardrails to combine? Describe your goal in plain English in Claude/Codex or from the CLI. LiftOff stitches the stack together and gives you a **1-click request link** if a tool does not have a built-in preset yet:
+### 2. Get a Recommended Setup (`liftoff recommend`)
+Not sure which connectors, VM tier, or guardrails to combine? Describe your goal in Claude/Codex or from the CLI. LiftOff combines the connectors, schedule, and guardrails for you and gives you a **1-click request link** if a tool does not have a built-in preset yet:
 
 ```bash
-# Stitch connectors, multi-day schedules, Shadow Mode & Formula-Lock from plain English:
+# Recommend connectors, multi-day schedules, Shadow Mode & Formula-Lock for a workflow:
 npx --yes @tntgrowth/liftoff@latest recommend "Every Tue and Thu at 12:15 AM ET, pull Fathom calls, ClickUp tasks, Slack threads, and Finance Sheets, score churn with Claude, and post nothing at first so we can compare runs side by side."
 
 # Flag a missing SaaS/API connector to the LiftOff team (+ get an immediate http-json/webhook bridge):
@@ -338,7 +338,7 @@ Prefer configuring settings visually in Safari or Chrome? The local Setup Studio
 ```bash
 cd ~/CloudAgents/my-cloud-agent && npm run setup
 ```
-Opens **`http://127.0.0.1:8080/setup`** (with Light and Dark themes) for readiness checks, Artifact URL replication, local Claude/Codex connector sync, plain-English scheduling, multi-account bounce-back, and local practice runs:
+Opens **`http://127.0.0.1:8080/setup`** (with Light and Dark themes) for readiness checks, Artifact URL replication, local Claude/Codex connector sync, schedule configuration, multi-account bounce-back, and local practice runs:
 
 <p align="center">
   <picture>
@@ -354,7 +354,7 @@ Opens **`http://127.0.0.1:8080/setup`** (with Light and Dark themes) for readine
 
 LiftOff uses **zero cloud SDKs** and **zero runtime npm dependencies**. Deploy from chat in Claude, Codex, or Gemini, or run `liftoff deploy -c <cloud>`. LiftOff starts on `$0.00/mo` free tiers wherever supported and enforces a **Billing Failsafe** (`AGENT_BILLING_FAILSAFE="confirm"`) that pauses and alerts you with the exact `+$X.XX/mo` price difference before creating or resizing into paid compute. Pass `--model <tag>` (for example `liftoff deploy -c gcp --model qwen3:0.6b`) to install Ollama bound strictly to loopback `127.0.0.1:11434` and pull open-weight models onto the VM automatically.
 
-| Platform / Host | Plain-English Chat Prompt | Terminal CLI |
+| Platform / Host | Chat prompt | Terminal CLI |
 |---|---|---|
 | **Google Cloud (`$0/mo` free tier)** | `"Deploy my agent to Google Cloud on the $0 free tier"` | `liftoff deploy -c gcp` |
 | **Cloudflare (`$0/mo` R2 + Access)** | `"Deploy my agent state and Zero-Trust UI to Cloudflare"` | `liftoff deploy -c cloudflare` |
@@ -413,7 +413,7 @@ npx --yes @tntgrowth/liftoff connect github --target owner/repo
 
 When an unattended agent hits a 5-hour or weekly usage cap mid-run, LiftOff saves in-flight progress outside the CLI's proprietary chat session so work continues on another seat of the **same model** or **another model entirely** ([`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md)).
 
-### 1. Configure in Plain English (Claude Desktop, Codex, Claude Code) or `/agents`
+### 1. Configure in Chat (Claude Desktop, Codex, Claude Code) or `/agents`
 - **In Chat (`/switch-account` or `liftoff_manage_accounts` MCP):**
   - *"When my ChatGPT account runs out of usage, switch to my second seat, then my third seat, then Claude automatically, and alert me in Slack."*
   - *"If my account runs out of credits, pause the agent, save its progress, and message me before switching."*
@@ -589,7 +589,7 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | `liftoff wakeup` / `quiet-hours` | Configures `$0` zero-prompt 15s webhook wakeups (`configure --debounce 15`) and overnight quiet-hours buffering (`set 22-6 --bypass critical`). |
 | `liftoff roi --days 7` | Factual 7-day operational ROI, `step_cache` prompt savings, action Undo/acceptance rate, and live monthly infra cost ledger. |
 | `liftoff recipes` / `liftoff preview` | Applies 11 ready-made Starter Recipes (including `portal-browser-ops`) and runs a 100% read-only Practice Preview Card before scheduling. |
-| `liftoff reply "<message>"` | Two-way command & natural-language router: `Approve [act-id]`, `Undo [act-id]`, `Assign <id> to @owner`, `Run now`, `Pause schedule`, `Resume schedule`, `Status?`, `Fwd: <brief>`, or `Learn: <rule>`. |
+| `liftoff reply "<message>"` | Two-way chat & email command router: `Approve [act-id]`, `Undo [act-id]`, `Assign <id> to @owner`, `Run now`, `Pause schedule`, `Resume schedule`, `Status?`, `Fwd: <brief>`, or `Learn: <rule>`. |
 | `liftoff import-artifact <url/file>` | Replicates an Artifact URL or local `.html`/`.jsx` file into `agent/artifact/`. |
 | `liftoff agents <cmd>` | Fleet and role manager (`list`, `add --share-host`, `pause`, `resume`, `remove`, `add-role`). |
 | `liftoff cost` | Monthly and month-to-date infrastructure cost report (`--fleet`, `--live`, `--json`). |
@@ -621,7 +621,7 @@ cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstr
 | Guide | Scope |
 |---|---|
 | [`DESIGN.md`](DESIGN.md) | LiftOff visual tokens, typography, WCAG AA/AAA contrast ratios, and Liveliness Dials. |
-| [`ONBOARDING.md`](ONBOARDING.md) | Plain-English setup playbook used by Claude, Codex, and Gemini skills. |
+| [`ONBOARDING.md`](ONBOARDING.md) | Guided setup playbook used by Claude, Codex, and Gemini skills. |
 | [`docs/ZERO_GITHUB_ROLLOUT.md`](docs/ZERO_GITHUB_ROLLOUT.md) | Pre-installing across Claude Team/Enterprise (`claude.ai`), `managed-settings.json`, MDM, or `npx`. |
 | [`docs/MULTIPLAYER.md`](docs/MULTIPLAYER.md) | Team invites (`Editor` vs. `Viewer`), `@owner` assignments, Shared Playbook, and View Studio. |
 | [`docs/SUBSCRIPTIONS_AND_SWITCHING.md`](docs/SUBSCRIPTIONS_AND_SWITCHING.md) | API-key stripping, multi-account bounce-back chains, usage alerts, and mid-task continuation. |

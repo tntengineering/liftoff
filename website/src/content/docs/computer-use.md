@@ -7,11 +7,11 @@ Many high-value business systems still have no REST API, GraphQL endpoint, or we
 
 LiftOff runs **Computer-Use Browser Agents** (`src/agent/computer-use.ts`) inside an isolated `Xvfb` (`1280x800`, `-nolisten tcp`) and headless **Chromium / Playwright** sandbox on your cloud VM. Use this workflow whenever you need unattended read-only extraction from a web portal while guaranteeing that any click or form action that could spend money or alter settings pauses in `/actions` for human **Reply-to-Approve**.
 
-## Start in plain English or CLI
+## Start from chat or CLI
 
 Every browser inspection workflow can be configured from chat or from any LiftOff runtime (**Node.js (`npx`)**, **Python (`uvx`)**, **Go**, or **Rust**).
 
-**Plain-English Chat Prompts (Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompts (Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 - *"Install @tntgrowth/liftoff, start from the Portal & No-API Browser Agent recipe, and show me a read-only preview."*
 - *"Check https://portal.vendor.example/billing every weekday at 7am in a read-only browser, extract open invoices into SQLite, and ask me in Slack before clicking any form or spend button."*
@@ -69,7 +69,7 @@ Choose `--vision claude` or `--vision gemini` when running on a `$0.00/mo` `1 GB
 
 Before installing `qwen2.5-vl:3b` or another local vision model, LiftOff checks available VM RAM (`OpenModelRamFailsafeError`). If a `1 GB` `$0.00/mo` free-tier VM lacks headroom for vision weights, LiftOff pauses and prints the exact monthly price delta before resizing anything, or lets you switch to `--vision claude` or `--vision gemini` on the existing `$0` VM.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Check whether our current VM has enough RAM for local qwen2.5-vl:3b vision weights, and if not, configure computer-use to use our flat-rate Gemini login so our VM stays at $0.00/mo.
@@ -98,7 +98,7 @@ Giving an unconstrained browser agent credentials to a billing or ad portal is d
 4. **Control-plane secret stripping:** `buildBrowserSandboxEnv()` strips `CLAUDE_CODE_OAUTH_TOKEN`, `UI_AUTH_TOKEN`, `SLACK_BOT_TOKEN`, webhook signing secrets, and pay-per-token API keys from the Chromium child process environment.
 5. **SSRF and private-network firewall:** `assertSafeExternalUrl()` blocks `file://`, `javascript:`, cloud instance metadata (`169.254.169.254`, `metadata.google.internal`), RFC1918 private LANs, and loopback daemon ports (`127.0.0.1:11434`) on both initial URLs and mid-session redirects.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 List pending staged browser actions in /actions, approve act-cu-102 once I confirm the invoice total, or dismiss it if the amount does not match our PO.

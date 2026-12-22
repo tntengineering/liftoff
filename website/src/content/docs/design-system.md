@@ -3,7 +3,7 @@ title: Design system
 description: LiftOff Design System specification (Google Labs DESIGN.md format) with IBM Plex Sans, Commit Mono, and WCAG AAA/AA tokens.
 ---
 
-LiftOff follows the [Google Labs `DESIGN.md`](https://github.com/google-labs-code/design.md) specification (`DESIGN.md` at the repository root), pairing neutral drafting-paper surfaces and Interface Orange (`#E32A01` with `#FFFFFF` text) with E2B-inspired continuous `1px` hairline structural grids and zero-lag GPU animations.
+LiftOff follows the [Google Labs `DESIGN.md`](https://github.com/google-labs-code/design.md) specification (`DESIGN.md` at the repository root). It pairs neutral drafting-paper surfaces and Interface Orange (`#E32A01` with `#FFFFFF` text) with continuous `1px` hairline structural grids and GPU-composited transitions.
 
 ## Core tokens
 
@@ -21,12 +21,11 @@ LiftOff follows the [Google Labs `DESIGN.md`](https://github.com/google-labs-cod
 
 ## Typography
 
-- **Headings & body (`IBM Plex Sans`):** Light (`300`) sentence-case headings with tight negative tracking (`-0.028em` to `-0.022em`), letting scale and hairline structure explain hierarchy without secondary eyebrow labels or all-caps shouting.
-- **Technical primitives (`Commit Mono`):** Commands, file paths, SQLite tables, environment keys, and published host pricing.
+**IBM Plex Sans** sets headings and body copy, using light (`300`) sentence-case headings with tight negative tracking (`-0.028em` to `-0.022em`) so scale and hairline structure establish hierarchy without secondary eyebrow labels or all-caps emphasis. **Commit Mono** sets commands, file paths, SQLite tables, environment keys, and published host pricing.
 
 ## Structural rules
 
-1. **Continuous `1px` hairlines:** Cells share a single `1px` border (`gap: 1px` on an `outline` frame) with `0px` cell radius and `2px` interactive control radius.
-2. **Zero ornamental chrome:** No CSS background gradients, no frosted glass (`backdrop-filter`), no colored glows, and no thicker colored top/left card stripes.
-3. **Layout restraint:** Omit redundant secondary labels, numbered step badges, and multi-sentence preambles when a table, diagram, or control already communicates the point.
-4. **Strict factual integrity:** Never fabricate testimonials, logos, user counts, or statistics.
+1. Cells share a continuous `1px` border (`gap: 1px` on an `outline` frame) with `0px` cell radius and `2px` interactive control radius.
+2. Surfaces omit CSS background gradients, frosted glass (`backdrop-filter`), colored glows, and colored top or left card stripes.
+3. Pages omit redundant secondary labels, numbered step badges, and multi-sentence preambles when a table, diagram, or control already communicates the point.
+4. Copy and examples never fabricate testimonials, logos, user counts, or statistics.

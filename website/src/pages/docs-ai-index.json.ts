@@ -344,8 +344,10 @@ function extractSectionSummary(lines: string[]): string {
         const cells = trimmed
           .replace(/^\||\|$/g, "")
           .split("|")
-          .map((c) => c.trim())
-          .filter(Boolean);
+          .flatMap((c) => {
+            const cell = c.trim();
+            return cell ? [cell] : [];
+          });
         if (cells.length > 0) {
           tableRows.push(cells.join(": "));
         }

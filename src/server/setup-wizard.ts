@@ -1107,7 +1107,7 @@ export function renderSetupWizardPage(opts: {
         <div class="studio-intro">
           <h1>Move Your Agent to the Cloud</h1>
           <p>
-            Configure schedules, account failover, connectors, and free-tier cloud deployment locally, or run the same actions in plain English from Claude, Codex, or Gemini.
+            Configure schedules, account failover, connectors, and free-tier cloud deployment locally, or run the same actions directly from Claude, Codex, or Gemini.
           </p>
         </div>
 

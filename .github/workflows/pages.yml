@@ -370,6 +370,21 @@ jobs:
               ) {
                 throw new Error("Expected #hero-browser-window with #hb-panel-webai + #choose-cloud-btn + #webai-tab-prompt active first by default");
               }
+              const heroTabsSingleRow = await page.evaluate(() => {
+                const tabs = Array.from(document.querySelectorAll("#hero-browser-window .hb-view-tab"));
+                const rects = tabs.map((t) => t.getBoundingClientRect());
+                const tops = rects.map((r) => Math.round(r.top));
+                const heights = rects.map((r) => Math.round(r.height));
+                return {
+                  count: tabs.length,
+                  topDelta: tops.length ? Math.max(...tops) - Math.min(...tops) : 999,
+                  minH: heights.length ? Math.min(...heights) : 0,
+                  labels: tabs.map((t) => (t.textContent || "").trim()),
+                };
+              });
+              if (heroTabsSingleRow.count !== 4 || heroTabsSingleRow.topDelta > 2 || heroTabsSingleRow.minH < 44) {
+                throw new Error(`Expected all 4 #hero-browser-window tabs on a single horizontal row (minH >= 44), got: ${JSON.stringify(heroTabsSingleRow)}`);
+              }
               await page.click("#webai-tab-cli");
               const webaiCliTxt = await page.textContent("#webai-reuse-code");
               if (!webaiCliTxt?.includes("liftoff brain migrate")) {
@@ -1086,10 +1101,26 @@ jobs:
                 throw new Error(`Expected #surf-split-computer isometric UI to advance automatically on its own, stayed on beat=${autoBeatBefore}`);
               }
 
-              // Verify Band 4 outgrow proof grid (4 cards contrasting scheduled chat sessions vs LiftOff)
-              const outgrowCount = await page.$$eval("#comparison-section .outgrow-card", (els) => els.length);
-              if (outgrowCount !== 4) {
-                throw new Error(`Expected 4 .outgrow-card proof cards in #comparison-section, got ${outgrowCount}`);
+              // Verify Band 4 unified 6-row Pain-Point Scoreboard (#comparison-scoreboard: instant X vs Check scan + spotlighted LiftOff column)
+              const compScoreboardAudit = await page.evaluate(() => {
+                const rows = document.querySelectorAll("#comparison-scoreboard tbody tr.comp-pain-row").length;
+                const noMarks = document.querySelectorAll("#comparison-scoreboard .comp-mark-no svg").length;
+                const yesMarks = document.querySelectorAll("#comparison-scoreboard .comp-mark-yes svg").length;
+                const headLiftoff = document.querySelector("#comparison-scoreboard thead th.comp-col-liftoff");
+                const headBg = headLiftoff ? getComputedStyle(headLiftoff).backgroundColor : "";
+                const headFg = headLiftoff ? getComputedStyle(headLiftoff).color : "";
+                const hasOldDup = Boolean(document.querySelector("#comparison-section .outgrow-grid"));
+                return { rows, noMarks, yesMarks, headBg, headFg, hasOldDup };
+              });
+              if (
+                compScoreboardAudit.rows !== 6 ||
+                compScoreboardAudit.noMarks !== 12 ||
+                compScoreboardAudit.yesMarks !== 6 ||
+                compScoreboardAudit.headBg !== "rgb(227, 42, 1)" ||
+                compScoreboardAudit.headFg !== "rgb(255, 255, 255)" ||
+                compScoreboardAudit.hasOldDup
+              ) {
+                throw new Error(`Band 4 #comparison-scoreboard audit failed: ${JSON.stringify(compScoreboardAudit)}`);
               }
 
               // Integration ledger: spacious padding + functional 3D isometric icons + live dock mirror + category filter toggle

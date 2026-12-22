@@ -5,13 +5,13 @@ description: Roll out LiftOff plugins, credential-free /mcp desk connectors, and
 
 Rolling an AI agent workflow out to marketing, revenue, finance, or operations teams usually stalls the moment someone has to create a GitHub account, clone a repository, paste API keys into JSON files, or worry about breaking a production branch. Use LiftOff's zero-GitHub org rollout tools when an administrator or lead engineer wants to pre-install skills, share a credential-free remote `/mcp` plugin package, and enroll teammates inside role-scoped safety guardrails.
 
-With LiftOff pre-installed, teammates open **Claude**, **Codex**, **ChatGPT**, or **Gemini** and work in plain English from day one.
+With LiftOff pre-installed, teammates open **Claude**, **Codex**, **ChatGPT**, or **Gemini** and manage runs from chat without cloning repositories or editing config files.
 
 ## 1. Install the unified local plugin (`liftoff plugin install`)
 
 Maintaining separate skill folders for Anthropic Claude and OpenAI Codex causes version drift across laptops. Run `liftoff plugin install` on any workstation (or inside an onboarding script) to install LiftOff's dual-manifest plugin (`plugins/cloud-agent/`: `.claude-plugin/marketplace.json` + OpenAI `agent-plugins.org` v1.0.0 `plugin.json`), all 14 skills, and all 41 MCP tools in a single step.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Install LiftOff's unified Claude and OpenAI Codex plugin bundle on this workstation and verify SHA-256 content parity across both plugin manifests.
@@ -38,7 +38,7 @@ Emailing `.env` files or raw bearer tokens so teammates can query a deployed clo
 
 Every exported bundle runs `assertSafeExternalUrl()` and `scanForLeakedSecrets()` before writing files and records SHA-256 digests in its manifest.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Export a credential-free remote /mcp plugin package for our live desk at https://retention.company.com so marketing and account leads can install it in Claude and ChatGPT without touching API keys or GitHub.
@@ -70,9 +70,9 @@ cd ./release && zip -r retention-desk-plugin.zip retention-desk-plugin/
 
 When marketers, analysts, or operations managers use local AI coding tools without guardrails, a single mistyped prompt can push straight to `main`, overwrite a Google Sheets formula column, publish an unreviewed WordPress page, or jump an ad budget past cap. Run `liftoff guard enroll --role <role>` to wrap each teammate's Claude and Codex sessions in automatic safety boundaries:
 
-- **Real-time `PreToolUse` firewall:** Blocks `rm -rf`, `git push --force`, direct pushes to `main`/`master`, and `curl | sh`; intercepts live CMS publishes (`liftoff staging`), external client emails (`liftoff outbox`), sheet formula overwrites, and over-cap ad spend into `/actions` for human approval.
-- **Isolated `liftoff/draft/*` sandbox worktrees:** Keeps every non-engineering edit inside `.agent-data/sandboxes/<user>` on a dedicated `liftoff/draft/<user>` branch so production code is never touched directly.
-- **Automatic `Stop` deliverable snapshots:** Computes Post-Quantum dual digests (`SHA-256` + `SHA-384` / `SHA3-256`), quarantines any accidental secret files, and saves deliverables cleanly whenever a session closes.
+- The `PreToolUse` firewall blocks `rm -rf`, `git push --force`, direct pushes to `main`/`master`, and `curl | sh`, and routes live CMS publishes (`liftoff staging`), external client emails (`liftoff outbox`), sheet formula overwrites, and over-cap ad spend into `/actions` for human approval.
+- Isolated `liftoff/draft/*` sandbox worktrees keep every non-engineering edit inside `.agent-data/sandboxes/<user>` on a dedicated `liftoff/draft/<user>` branch so production code is never touched directly.
+- On session close, the `Stop` hook computes Post-Quantum dual digests (`SHA-256` + `SHA-384` / `SHA3-256`), quarantines accidental secret files, and saves deliverable snapshots.
 
 | Role profile (`--role`) | Intended teammates | Default shell & branch policy |
 |---|---|---|
@@ -81,7 +81,7 @@ When marketers, analysts, or operations managers use local AI coding tools witho
 | `operator` | Account managers, support leads, ops | External client outbox quarantined; bulk CRM mutations capped and staged in `/actions`; protected `main` branch writes blocked. |
 | `builder` | Engineers & technical owners | Full workspace build tools with `main`/`master` force-push protection, secret scan gates, and audit logging active. |
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Enroll cate@company.com with the marketer guardrail profile and sam@company.com with the analyst profile so their Claude and Codex sessions run in isolated draft sandboxes and stage any live CMS or budget changes for approval.
@@ -115,7 +115,7 @@ Use `claude.ai` Organization Settings when you want every member of a **Claude T
 3. Under **Policy**, confirm **Skills** and **Cloud code execution and file creation** are enabled.
 4. Click **Add** -> **Upload a skill** and select `cloud-agent-skill.zip` (and optionally add `https://<your-desk>/mcp` under **Organization settings -> Connectors**).
 
-**Plain-English Chat Prompt (for any teammate once uploaded):**
+**Chat prompt (for any teammate once uploaded):**
 
 ```text
 Check our Retention & VIP Ops Desk briefing for today, show any staged draft previews waiting for my approval, and summarize open items for Acme Corp.
@@ -123,7 +123,7 @@ Check our Retention & VIP Ops Desk briefing for today, show any staged draft pre
 
 ## 5. Claude Code marketplace & MDM `managed-settings.json`
 
-For engineering and hybrid fleets managed through **Jamf**, **Kandji**, **Microsoft Intune**, or ** FleetDM**, pre-configure Claude Code's marketplace or push `deploy/admin/claude-managed-settings.json` so every managed workstation enables `cloud-agent@liftoff` automatically.
+For engineering and hybrid fleets managed through **Jamf**, **Kandji**, **Microsoft Intune**, or **FleetDM**, pre-configure Claude Code's marketplace or push `deploy/admin/claude-managed-settings.json` so every managed workstation enables `cloud-agent@liftoff` automatically.
 
 In **Claude Code** interactive sessions:
 

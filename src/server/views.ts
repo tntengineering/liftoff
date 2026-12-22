@@ -1010,7 +1010,7 @@ export function renderMemoryPage(opts: {
         <input type="hidden" name="target_id" value="" />
         <input type="hidden" name="form_kind" value="manual_rule" />
         <input type="hidden" name="redirect_to" value="/memory" />
-        <input type="text" name="note" placeholder="Teach a permanent rule in plain English (e.g. 'Treat Stripe webhook 5xx above 2% as critical')..." required style="flex:1;min-width:260px;" />
+        <input type="text" name="note" placeholder="Add a permanent rule (e.g. 'Treat Stripe webhook 5xx above 2% as critical')..." required style="flex:1;min-width:260px;" />
         <button type="submit" class="btn">Add Active Rule</button>
       </form>`
     : "";
@@ -1232,7 +1232,7 @@ export function renderAgentsAndCostPage(opts: {
           <option value="openai-compat">vLLM / LM Studio / OpenAI-Compat</option>
           <option value="opencode">OpenCode</option>
         </select>
-        <input type="text" name="instructions" placeholder="Plain-English instructions for this specialist..." style="flex:1;min-width:240px;" />
+        <input type="text" name="instructions" placeholder="Instructions for this specialist..." style="flex:1;min-width:240px;" />
         <button type="submit" class="btn btn-secondary">+ Add Sub-Agent</button>
       </form>`
     : "";
@@ -1663,7 +1663,7 @@ export function renderTeamMultiplayerPage(opts: {
 
   const viewVersionsHtml =
     sharedArtifact.versions.length === 0
-      ? `<p style="margin:8px 0 0;font-size:13px;color:#64748b;">Currently using the built-in Standard Dashboard. Pick a layout above or describe a customization in plain English!</p>`
+      ? `<p style="margin:8px 0 0;font-size:13px;color:#64748b;">Currently using the built-in Standard Dashboard. Pick a layout above or describe a custom view below.</p>`
       : sharedArtifact.versions
           .slice(0, 6)
           .map(
@@ -1833,8 +1833,8 @@ export function renderTeamMultiplayerPage(opts: {
       </section>
 
       <section class="panel">
-        <h2 style="margin:0 0 6px;font-size:17px;">2. Shared Team Playbook (Plain-English Instructions)</h2>
-        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Tell your agent what matters this week in plain English (e.g. <em>"Ignore Brand Search CPA spikes during our holiday promo; flag untouched enterprise leads &gt;2h as Critical"</em>). Takes effect automatically on the next run, with no code or redeploy needed.</p>
+        <h2 style="margin:0 0 6px;font-size:17px;">2. Shared Team Playbook</h2>
+        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Write what your agent should prioritize or ignore this week (for example, <em>"Ignore Brand Search CPA spikes during our holiday promo; flag untouched enterprise leads &gt;2h as Critical"</em>). Changes apply on the next run with no redeploy.</p>
         ${
           viewer.canEdit
             ? `<form method="POST" action="/team/playbook" style="display:grid;gap:10px;margin-bottom:14px;">
@@ -1865,13 +1865,13 @@ export function renderTeamMultiplayerPage(opts: {
               : ""
           }
         </div>
-        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Switch your team's live home view (<code>/</code>) to a Kanban board or Executive Scorecard in one click, or describe a custom layout in plain English.</p>
+        <p style="margin:0 0 12px;font-size:13px;color:#64748b;">Switch your team's live home view (<code>/</code>) to a Kanban board or Executive Scorecard in one click, or describe a custom layout below.</p>
         ${presetCardsHtml}
         ${
           viewer.canEdit
             ? `<form method="POST" action="/team/view" style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0;">
                 <input type="hidden" name="action" value="ai-remix" />
-                <input type="text" name="prompt" placeholder="Ask AI in plain English: e.g. 'Group cards by source and highlight Critical items in coral red'..." required style="flex:1;min-width:260px;" />
+                <input type="text" name="prompt" placeholder="Group cards by source and highlight Critical items in coral red..." required style="flex:1;min-width:260px;" />
                 <button type="submit" class="btn">Customize Shared View</button>
               </form>`
             : ""

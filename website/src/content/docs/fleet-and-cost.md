@@ -11,7 +11,7 @@ Use this page when co-hosting additional agents at `$0.00/mo` incremental server
 
 Creating a second or third scheduled workflow does not require another cloud VM. Passing `--share-host` places each new agent into isolated `/opt/<slug>`, `/var/lib/<slug>`, and `<slug>-run.timer` units on your existing runner so server bills never double-count. Pausing an unshared Google Cloud agent stops its Compute Engine VM (`TERMINATED`, `$0.00/mo` compute) while keeping its persistent disk, GCS backups, and Secret Manager tokens intact.
 
-**Plain-English Chat Prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 ```text
 List all agents in my fleet with their current monthly cost, add a co-hosted "Churn Signal Radar" agent running every hour on my existing server for $0.00/mo extra compute, and show me how to pause it over the holiday weekend.
@@ -52,7 +52,7 @@ Each active subscription CLI subprocess (`claude`, `codex`, `gemini`) uses rough
 
 LiftOff's runtime watchdog (`src/agent/watchdog.ts`) estimates peak RAM across co-hosted agents, `team` workers, UI servers, and `ollama` models. When estimated usage crosses `75%` on a `$0.00/mo` VM, LiftOff never upgrades your server behind your back; it posts the exact next-tier machine ID and monthly dollar delta (`+$X.XX/mo`) to Slack, Microsoft Teams, and `/agents`.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Run a read-only Map-Reduce swarm across 24 campaign URLs batched 2-at-a-time so it stays within our $0.00/mo e2-micro RAM budget, then run cross-CLI teamwork with Claude orchestrating, Gemini researching, and Codex implementing.
@@ -92,7 +92,7 @@ Enrolling team members with `liftoff guard enroll` connects their local AI sessi
 - **Isolated draft worktrees (`liftoff guard isolate`):** Confines non-builder file edits inside an isolated sandbox directory and draft Git branch so production files stay untouched.
 - **Protected Deliverable Saves on session stop:** Automatically snapshots created or updated deliverables when a session finishes, scrubs any accidental secrets into quarantine, and seals every file with `SHA-256` plus post-quantum `SHA-384` and `SHA3-256` digests (`ProtectedDeliverableSnapshot`).
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Enroll maya@example.com in Managed Team Guardrails with the marketer role across Claude and Codex, then print our Org Guardrails seat and protected deliverable ledger.
@@ -120,7 +120,7 @@ Team Guardrails Ledger: 3 seat(s) | 2 blocked | 5 staged | 14 protected save(s)
 
 When teams run separate agents across different clouds or departments (for example a RevOps agent on Google Cloud and a Product Analytics agent on Cloudflare or Hetzner), `link-peer` and `dispatch-peer` exchange `HMAC-SHA256`-signed handoffs over HTTPS (`AGENT_MESH_SECRET`) while `liftoff cost --fleet --live` aggregates real-time monthly spend in one table.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Show me a live monthly infrastructure and token cost breakdown across my entire agent fleet, and verify that per-token API billing is $0.00/mo.

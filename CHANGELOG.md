@@ -2,6 +2,12 @@
 
 All notable changes to **LiftOff** (`@tntgrowth/liftoff`) are documented in this file.
 
+## [0.9.0-beta.7] - 2026-12-21 (Public Beta)
+
+### Changed
+- **CRO & Anti-Slop Copy Overhaul (`website/src/pages/index.astro`, Starlight Docs, `README.md`, `llms*.txt`):** Cut dense acronym spec-dumping, cross-section repetition, and AI meta-jargon (`in plain English`, `AI harness`, `stitch`) across all 13 landing-page bands and all 21 documentation guides so every section leads with a clear problem-to-solution angle.
+- **Vendored `dmmulroy/anti-slop` Oxlint Gate (`tools/oxlint/anti-slop/`, `oxlint.config.ts`, `.github/workflows/ci.yml`):** Vendored `dmmulroy/anti-slop` (`63dbb09f73438e550a6991dc6d778f979ffbf183`) alongside `miqdadbadjuber/anti-slop` (`v4.1.1`) and gated CI with `npm run lint:anti-slop` while maintaining `0` runtime npm dependencies.
+
 ## [0.9.0-beta.6] - 2026-12-21 (Public Beta)
 
 ### Added
@@ -9,10 +15,10 @@ All notable changes to **LiftOff** (`@tntgrowth/liftoff`) are documented in this
 - **All 3 Operator Guardrail Waves (`liftoff staging`, `liftoff outbox`, `liftoff trust`, `liftoff share-link`):**
   - **Wave 1:** Platform-agnostic Draft-First CMS Staging Twins (`wordpress`, `webflow`, `shopify`, `hubspot-cms`, `ghost`, `contentful`, `strapi`, `cms-rest`) with visual `GET /actions/:id/preview` diffs, Vault-scoped 1-click Undo, and Spreadsheet Formula-Lock (`'<Tab Name> (Draft Preview)'`, protecting `=SUMIFS` / `=XLOOKUP` cells).
   - **Wave 2:** External Client Outbox Quarantine (`ORG_INTERNAL_DOMAINS` + confidential-term scanner across Gmail, Outlook, Slack Connect, Teams, and HubSpot) and a 3-Stage Trust Graduation Dial (`shadow -> approval -> autopilot`) in `/team`.
-  - **Wave 3:** Natural-language chat/email reply router (`run_now`, `pause_schedule`, `resume_schedule`, `ask_status`, and `Fwd:` email intake), Watched Folder & Google Drive REST v3 connectors (`watched-folder`, `gdrive-folder`), and Client-Safe Scoped Share Links (`GET /share/:token`).
+  - **Wave 3:** Two-way chat and email reply router (`run_now`, `pause_schedule`, `resume_schedule`, `ask_status`, and `Fwd:` email intake), Watched Folder & Google Drive REST v3 connectors (`watched-folder`, `gdrive-folder`), and Client-Safe Scoped Share Links (`GET /share/:token`).
 - **Post-Quantum & CNSA 2.0 Cryptography (`liftoff pqc`, MCP `liftoff_pqc`):** Zero-dependency OpenSSL 3.5+ NIST FIPS 203 (`ML-KEM-768 + X25519 + HKDF-SHA-512`) hybrid key encapsulation, NIST FIPS 204 (`ML-DSA-65 + Ed25519`) hybrid dual signatures, and `SHA-256 + SHA-384 + SHA3-256` dual audit digests (`src/security/pqc.ts`).
-- **Natural-Language Stack Recommender & Missing-Connector Flagging (`liftoff recommend`, `liftoff request-connector`, MCP `liftoff_recommend_stack`):** Describe any workflow in plain English (in CLI, Claude/Codex, HTTP `/api/recommend`, or the landing page) to stitch connectors, schedules, `$0.00/mo` VM tiers, and guardrails, with immediate `http-json`/`webhook` bridges and 1-click missing-connector flagging.
-- **Plain-English Starlight Docs Overhaul + "Ask AI & Agent Context" Experience:** Rewrote `security.md` and audited all 21 documentation guides for plain-English clarity + copy-paste AI prompts and CLI examples, paired with an interactive `Ask AI` search/provider modal (`PageTitle.astro`), `/liftoff/docs-ai-index.json` (`liftoff.docs-ai-index.v1`), and clean raw Markdown mirrors at `/liftoff/md/<slug>.md`.
+- **Setup Recommender & Missing-Connector Requests (`liftoff recommend`, `liftoff request-connector`, MCP `liftoff_recommend_stack`):** Recommend connectors, schedules, `$0.00/mo` VM tiers, and guardrails from a workflow description (in CLI, Claude/Codex, HTTP `/api/recommend`, or the landing page), with immediate `http-json`/`webhook` bridges and 1-click missing-connector requests.
+- **Starlight Docs Overhaul + "Ask AI & Agent Context" Experience:** Rewrote `security.md` and audited all 21 documentation guides with copy-paste chat prompts and CLI examples, paired with an interactive `Ask AI` search/provider modal (`PageTitle.astro`), `/liftoff/docs-ai-index.json` (`liftoff.docs-ai-index.v1`), and clean raw Markdown mirrors at `/liftoff/md/<slug>.md`.
 
 ## [0.9.0-beta.1] - 2026-12-20 (Public Beta)
 

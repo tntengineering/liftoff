@@ -22,7 +22,7 @@ Use `AGENT_MODE="team"` when recurring work needs separation of duties between p
 2. **Specialists (`agent/roles/implementer.md`, `researcher.md`, or custom roles):** Execute with bounded concurrency (`maxConcurrency`, default `2`). Each task runs inside an isolated directory (`<runDir>/team-sandboxes/<itemId>/`) so parallel tasks never overwrite one another's files.
 3. **Independent QA Reviewer (`agent/roles/reviewer.md`):** Audits every deliverable `read-only` against `RUBRIC.md`, acceptance criteria, and deterministic `[ev-...]` citation rules. Rejected drafts receive a 1-pass targeted revision loop before secret scanning and publication.
 
-**Plain-English Chat Prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 ```text
 Switch my agent to multi-agent team mode, add a read-only "security-auditor" specialist role running on Gemini, and execute one team run.
@@ -51,7 +51,7 @@ liftoff run --mode team
 
 Use `liftoff teamwork` when you want multiple AI harnesses to collaborate on a specific engineering, research, or marketing deliverable right now (and optionally `--save` that role topology into `agent/team.json`). Use `liftoff swarm` when auditing dozens of independent items (landing pages, ad creatives, vendor invoices, or accounts) in parallel with a fast System-1 Specialty Judge (`gemini-decision-2`, `jev`, `shieldgemma:2b`, or `llama-guard3:1b`).
 
-**Plain-English Chat Prompts:**
+**Chat prompts:**
 
 - **Cross-CLI Teamwork:** `"Use teamwork with Claude as orchestrator and reviewer, Gemini as researcher, and Codex as implementer to audit our checkout funnel drop-off and save the team config."`
 - **Map-Reduce Swarm:** `"Run a parallel swarm across our 30 active landing page URLs, batching 2 workers at a time with gemini-decision-2 scoring each page."`
@@ -133,7 +133,7 @@ Running too many simultaneous CLI processes on a small VM triggers Linux `OOM` k
 - **`4` to `5+` parallel tasks at `$0.00/mo` (batched 2-at-a-time):** Keep `maxConcurrency: 2` (or `liftoff swarm --concurrency 2`). LiftOff queues `4`, `10`, or `50` specialist tasks into clean 2-worker batches, checkpointing every completed Orchestrator plan, Specialist output, and QA verdict in SQLite's `step_cache` so an interrupted run resumes immediately without re-running finished tasks.
 - **`4` to `5+` simultaneous workers (`e2-small` / Hetzner `CX22`):** When wall-clock latency matters and you want `4` to `10` workers running simultaneously (or local `2.4 GB+` `ollama` weights), step up to Hetzner `CX22` (`4 GB` RAM, `2` vCPU, `~$4.50/mo`) or GCP `e2-small` (`2 GB` RAM, `~$12.23/mo`) / `e2-medium` (`4 GB` RAM) with `--allow-paid`.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Check our live VM RAM headroom for running 4 parallel team workers, and tell me the exact monthly dollar difference between batching 2-at-a-time on our $0 e2-micro VM versus stepping up to CX22 or e2-small.
@@ -159,7 +159,7 @@ Unattended cloud teams work alongside human marketers, analysts, operators, and 
 - **Real-time `PreToolUse` firewall:** Blocks `rm -rf`, `git push --force`, protected `main` pushes, and `.env` exfiltration, while automatically rewriting live CMS publishes, formula-overwriting sheet edits, and external client emails into `/actions` drafts.
 - **Session-stop Protected Deliverable Saves:** Snapshots deliverables into `.agent-data/` on session completion, quarantines any file containing raw credentials, and records `SHA-256` plus post-quantum `SHA-384` and `SHA3-256` digests (`liftoff guard ledger` and `GET /api/org-guardrails`).
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Enroll alex@example.com as an analyst in Managed Team Guardrails with an isolated sandbox branch, and show the latest protected deliverable saves in the ledger.

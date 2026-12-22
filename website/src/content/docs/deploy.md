@@ -11,7 +11,7 @@ Use this page when launching your first unattended cloud agent, deploying from a
 
 Every cloud target below solves the same operational problem: provisioning a scheduled background runner, persistent state storage, and optional authenticated team UI in one step while running the same preflight and Free-Tier Billing Failsafe check. Choose a `$0.00/mo` provider (`gcp`, `cloudflare`, `aws`, `azure`, `docker`, or an existing `ssh` server) to start with zero incremental server spend, or pass `--allow-paid` when you explicitly want a dedicated paid VPS:
 
-| Cloud target | Plain-English prompt in Claude, Codex, or Gemini | Terminal CLI command | Default tier & monthly infra cost |
+| Cloud target | Chat prompt in Claude, Codex, or Gemini | Terminal CLI command | Default tier & monthly infra cost |
 |---|---|---|---|
 | **Google Cloud** | `"Deploy my agent to Google Cloud on the $0 free tier"` | `liftoff deploy -c gcp` | `$0.00/mo` Always-Free `e2-micro` (`us-east1`) + Cloud Run scale-to-zero |
 | **Cloudflare** | `"Deploy my agent state and Zero-Trust UI to Cloudflare"` | `liftoff deploy -c cloudflare` | `$0.00/mo` R2 (`<10 GB`, zero egress) + Cloudflare Access (`<=50` seats) |
@@ -24,7 +24,7 @@ Every cloud target below solves the same operational problem: provisioning a sch
 | **Fly.io** | `"Deploy my agent to Fly.io and confirm the monthly cost"` | `liftoff deploy -c fly --allow-paid` | `~$3.19/mo` Fly Machine (`512 MB` RAM) |
 | **Any SSH Linux VPS** | `"Deploy my agent over SSH to root@203.0.113.10"` | `liftoff deploy -c ssh --target root@203.0.113.10` | `$0.00/mo` incremental spend on a server you already run |
 
-**Plain-English Chat Prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 ```text
 Preview a dry-run deployment of my agent to Google Cloud on the $0.00/mo free tier with Claude, GitHub, and Python toolpacks installed, then deploy it once the $0 cost check passes.
@@ -67,7 +67,7 @@ Not every operator works in a local terminal. If your team works inside `claude.
 | **Fly.io** | [Launch on Fly.io](https://fly.io/launch?repo=https%3A%2F%2Fgithub.com%2Ftntengineering%2Fliftoff) | `Dockerfile` | `~$3.19/mo` `shared-cpu-1x` Fly Machine |
 | **GitHub Codespaces** | [Open in Codespaces](https://codespaces.new/tntengineering/liftoff?quickstart=1) | `Dockerfile` | `$0.00/mo` (`60` free core-hours/month on GitHub Free) |
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Print the 1-click browser deploy links across all supported clouds along with the /mcp and /openapi.json connection steps for claude.ai and ChatGPT Web.
@@ -108,7 +108,7 @@ When triggered from Claude, Codex, or Gemini via the `liftoff_deploy_cloud` MCP 
 
 When an existing `$0.00/mo` free VM or container grows past `75%` estimated RAM (for example after co-hosting 4+ agents or enabling parallel `team` workers), LiftOff never upgrades your cloud billing behind your back. Instead, `src/agent/watchdog.ts` dispatches a `free_tier_upgrade_needed` alert to Slack, Microsoft Teams, your webhook, and `/agents` with the exact next-tier machine ID and monthly dollar delta.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Lock my workspace to strict-free billing mode so no command or sub-agent can ever provision a paid cloud VM without changing policy first.
@@ -135,7 +135,7 @@ liftoff deploy -c hetzner
 
 Use open-weight models when you want zero commercial AI subscription dependency or when strict compliance rules require prompts and screenshots to stay 100% inside your private VM. LiftOff installs Ollama on the cloud VM, binds it strictly to loopback `127.0.0.1:11434` (`0` public network ports via a `systemd` drop-in unit), verifies VM RAM headroom before pulling quantized weights, and sets `AGENT_CLI="ollama"`:
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Deploy my agent to Google Cloud on the $0.00/mo free tier and install qwen3:0.6b on the VM, or show me the RAM requirements for gemma3:4b first.
@@ -169,7 +169,7 @@ Model Catalog (loopback 127.0.0.1:11434):
 
 Plaintext `.env` files left on developer laptops or copied onto servers are one of the most common causes of credential leaks. LiftOff encrypts connector tokens and webhook secrets once inside `agent/secrets.vault.enc` (`AES-256-GCM`, decrypted locally via macOS Keychain or Linux Secret Service) and syncs them over `stdin` (`0` secrets in process `argv`) to whichever cloud platform you deploy to:
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Migrate and shred any plaintext .env files into LiftOff's encrypted vault, then sync my vault secrets to Google Cloud Secret Manager at $0 cost.

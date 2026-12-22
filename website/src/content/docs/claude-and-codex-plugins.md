@@ -1,9 +1,9 @@
 ---
-title: Claude & Codex plugins + stack recommender
-description: Install LiftOff as a native plugin inside Claude Code, Claude Desktop, OpenAI Codex Desktop, and ChatGPT, stitch custom workflows in plain English, and flag missing connectors.
+title: Claude & Codex plugins
+description: Install LiftOff inside Claude Code, Claude Desktop, OpenAI Codex Desktop, and ChatGPT, get a recommended setup for your workflow, and request missing connectors.
 ---
 
-You do not need to memorize CLI flags or hand-write configuration files to use LiftOff. Installing the **LiftOff Cloud Agent Plugin** gives **Claude Code**, **Claude Desktop / Cowork**, **OpenAI Codex Desktop**, and **ChatGPT Workspace** 14 guided plain-English skills, real-time `PreToolUse` safety guardrails, and an auto-wired MCP connection to your cloud agents.
+Installing the **LiftOff Cloud Agent Plugin** gives **Claude Code**, **Claude Desktop / Cowork**, **OpenAI Codex Desktop**, and **ChatGPT Workspace** 14 skills, real-time `PreToolUse` safety hooks, and an auto-wired MCP connection to your cloud agents.
 
 ## Install the plugin in 30 seconds
 
@@ -34,7 +34,7 @@ Inside any **Claude Code** terminal or desktop session, add the marketplace dire
 Organization admins can pre-install the plugin for every marketer, analyst, and operator with zero terminal steps:
 1. Build or download `cloud-agent-skill.zip` (`npm run pack:skill` or from GitHub Releases).
 2. In `claude.ai`, open **Organization settings** -> **Plugins & skills** -> **Upload a skill**.
-3. Every seat in your organization immediately gets LiftOff's plain-English cloud agent skills.
+3. Every seat in your organization immediately gets LiftOff's cloud agent skills.
 
 ### Option 4: Export a zero-secret remote `/mcp` plugin for teammates
 
@@ -49,11 +49,11 @@ npx --yes @tntgrowth/liftoff@latest plugin export \
 
 This generates a standalone, credential-free dual Claude + OpenAI Codex plugin folder (`release/liftoff-remote-desk-plugin`) pointing straight at `https://retention.yourcompany.com/mcp`.
 
-## What you can say after installing the plugin (14 built-in skills)
+## Built-in slash commands & prompts (14 skills)
 
-Once installed, talk to Claude or Codex in everyday English or use slash commands:
+Once installed, ask Claude or Codex directly or run slash commands:
 
-| Skill / Slash Command | Plain-English prompt example | What LiftOff runs behind the scenes |
+| Skill / Slash Command | Example prompt | What LiftOff runs |
 |---|---|---|
 | `/launch` | *"Create an agent that checks Google Ads and BigQuery every morning at 8am on a $0/mo VM."* | Scaffolds workspace, runs read-only preview, checks `$0` Free-Tier Failsafe, and deploys. |
 | `/migrate-repo` | *"Move `github.com/my-org/retention-agent` to run Tue and Thu at 12:15 AM ET in Shadow Mode first."* | Keeps plain-code data pulls out of LLM tokens, enables `Shadow Mode`, and sets multi-day ET timer. |
@@ -68,23 +68,23 @@ Once installed, talk to Claude or Codex in everyday English or use slash command
 | `/run-now` & `/status` | *"Run my retention agent right now and show me the latest findings."* | Queues an immediate cloud run and reads pre-analyzed SQLite state. |
 | `/learn` | *"Learn: Never flag weekend CPA swings under $40 unless conversions drop to zero."* | Backtests the rule on 7 days of SQLite history (`liftoff replay`) and saves to the Shared Playbook. |
 
-## Describe what you need in plain English (`liftoff recommend`)
+## Get a recommended setup (`liftoff recommend`)
 
-Not sure which connectors, VM size, or safety guardrails fit your workflow? Describe your goal in plain English on the LiftOff homepage (**Build Your Own Agent -> Stitch stack**), in chat (`liftoff_recommend_stack`), or in your terminal:
+Not sure which connectors, VM size, or guardrails fit your workflow? Describe what you want to automate on the LiftOff homepage (**Build your own agent -> Recommend setup**), in chat (`liftoff_recommend_stack`), or in your terminal:
 
 ```bash
 liftoff recommend "Every Tue and Thu at 12:15 AM ET, pull Fathom call transcripts, ClickUp tasks, Slack messages, and Finance Google Sheets, score churn risk with Claude, and post nothing externally until we compare 3 runs"
 ```
 
-LiftOff analyzes your sentence and stitches a complete blueprint:
-1. **Matched built-in connectors:** `slack`, `clickup`, and `sheets` (with `=SUMIFS` Formula-Lock enabled automatically).
-2. **Safety & rollout mode:** Selects **Stage 1 Silent Shadow Mode** (`liftoff trust set shadow`) because you asked to compare runs before posting externally.
-3. **Cloud sizing:** Confirms whether your workload fits a `$0.00/mo` `1 GB` free VM (`e2-micro` + `4 GB` swap) or needs a `4 GB` VM.
-4. **Missing connector detection + immediate workaround:** Notices **Fathom** does not have a dedicated 1-command preset yet, gives you an immediate bridge command (`liftoff connect http-json` + encrypted `FATHOM_API_TOKEN` in `liftoff vault`), and gives you a 1-click command to flag **Fathom** to the LiftOff team!
+LiftOff maps that description into a concrete setup:
+1. Matches built-in connectors: `slack`, `clickup`, and `sheets` (with `=SUMIFS` Formula-Lock enabled).
+2. Sets **Shadow Mode** (`liftoff trust set shadow`) because you asked to compare runs before posting externally.
+3. Checks whether your workload fits a `$0.00/mo` `1 GB` free VM (`e2-micro` + `4 GB` swap) or needs a `4 GB` VM.
+4. Spots that **Fathom** is not built in yet, prints an immediate `liftoff connect http-json` + `liftoff vault` setup so you can run today, and gives you a 1-click link to request native **Fathom** support.
 
-## Flagging a missing connector (`liftoff request-connector`)
+## Request a missing connector (`liftoff request-connector`)
 
-If your workflow needs a SaaS tool, ERP, call recorder, or industry portal that LiftOff does not natively ship yet, flag it directly from the landing page (**Flag missing connector** button) or CLI:
+If your team uses a SaaS tool, ERP, call recorder, or portal that LiftOff does not include yet, request it from the landing page (**Request `<Tool>`**) or CLI:
 
 ```bash
 # Record the request locally and print a pre-filled 1-click GitHub connector request URL:

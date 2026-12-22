@@ -11,7 +11,7 @@ Use `liftoff import` and the 5-step migration flow below when you want to move a
 
 Run `liftoff import` (or ask your AI assistant to run `liftoff_configure_agent` / `/migrate-repo`) to copy `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/` and `.agents/` skills, `.mcp.json`, and scripts into `agent/workspace/` while automatically skipping `.env`, `.pem`, and private key files.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Migrate my local folder ~/Desktop/client-retention-bot into a LiftOff cloud project at ~/CloudAgents/client-retention. Skip all .env files, keep data pulls in plain code, and start in silent Shadow Mode.
@@ -32,7 +32,7 @@ npx --yes @tntgrowth/liftoff@latest import ~/Desktop/client-retention-bot
 
 ## End-to-end walkthrough: moving a Client Retention Agent to the cloud
 
-Suppose an account operations lead built a **Client Retention Agent** on their laptop that pulls HubSpot renewal dates, ClickUp delivery blockers, and call transcripts twice a week, scores churn risk in Claude Code, and posts an HTML scorecard plus Slack alerts. Here is the exact sequence to move it to 24/7 cloud production safely.
+Suppose an account operations lead built a **Client Retention Agent** on their laptop that pulls HubSpot renewal dates, ClickUp delivery blockers, and call transcripts twice a week, scores churn risk in Claude Code, and posts an HTML scorecard plus Slack alerts.
 
 ### Step 1: Separate plain-code data pulls from AI scoring
 
@@ -40,7 +40,7 @@ Letting an interactive LLM subagent paginate through REST APIs or raw SQL tables
 
 `buildSubscriptionSafeEnv` automatically strips `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and `GEMINI_API_KEY` during evaluation so background runs never generate per-token API bills.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Wire HubSpot deals and ClickUp blockers as read-only connectors in agent/connectors.json, keep our Python transcript poller as a plain-code collector, and seal our HubSpot and ClickUp tokens inside LiftOff's encrypted vault with zero .env files.
@@ -68,7 +68,7 @@ npx --yes @tntgrowth/liftoff@latest vault status
 
 Never point a newly migrated cloud agent straight at a shared `#client-retention` Slack channel on night one. Set the production schedule (`"Tue and Thu at 12:15 AM ET"`) while locking the **Trust Graduation Dial** to `shadow` (`--no-alerts`) so the cloud runner evaluates real Tuesday and Thursday snapshots silently and lets you compare them side by side against your laptop baseline.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Schedule the Client Retention Agent for "Tue and Thu at 12:15 AM ET" in America/New_York, set the Trust Graduation Dial to silent Shadow Mode so zero Slack alerts fire yet, and run a dry-run baseline comparison.
@@ -77,7 +77,7 @@ Schedule the Client Retention Agent for "Tue and Thu at 12:15 AM ET" in America/
 **CLI commands + sample output:**
 
 ```bash
-# Verify how LiftOff parses the plain-English schedule into a systemd timer:
+# Verify how LiftOff parses the schedule string into a systemd timer:
 npx --yes @tntgrowth/liftoff@latest resolve-schedule "Tue and Thu at 12:15 AM ET"
 
 # Lock the agent into silent Shadow Mode and capture Golden Eval baseline cases:
@@ -97,7 +97,7 @@ Schedule: "Tue and Thu at 12:15 AM ET" -> OnCalendar=Tue,Thu *-*-* 00:15:00 Amer
 
 If a heavy end-of-quarter Tuesday run hits Seat 1's usage window at 12:40 AM, a single-account script aborts mid-batch. Configure a multi-seat failover chain (`claude:seat1 -> claude:seat2 -> codex`) and built-in token-saving compression so unfinished items resume automatically from SQLite's batch checkpoint (`CONTINUATION.md`).
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Set up automatic failover from claude:seat1 to claude:seat2 and then codex if a midnight retention run hits a usage limit, turn on lite token-saver mode, and check our account chain status.
@@ -120,7 +120,7 @@ npx --yes @tntgrowth/liftoff@latest accounts list
 
 Deploy onto a `$0.00/mo` Always-Free VM (or any preferred cloud host) with the `python` and `database` workstation toolpacks installed and `--no-alerts` armed while Shadow Mode validation finishes.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Deploy our Client Retention Agent to Google Cloud on the $0.00/mo free tier with Python and database toolpacks, keep outbound alerts suppressed during Shadow Mode, sync vault secrets, and run post-deploy live verification.
@@ -147,7 +147,7 @@ npx --yes @tntgrowth/liftoff@latest verify-live
 
 Once 3+ shadow runs (10+ reviewed client items) reach 90%+ agreement with your ops lead, share the `/team` console, export a zero-secret `.agent-data/VM-HANDOFF.md` runbook so no knowledge stays trapped on one person's laptop, and graduate the Trust Dial to `approval`.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Share Editor access with ops-lead@company.com, issue a 7-day read-only client link for Acme Corp, save the VM handoff runbook, and graduate our Retention Agent from Shadow Mode to Approval Required.

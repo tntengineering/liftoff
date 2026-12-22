@@ -11,7 +11,7 @@ Use LiftOff when you want all of your local IDEs, cloud coding agents, and consu
 
 Choose any harness below as your 24/7 cloud execution engine (`AGENT_CLI`), connect it locally over `stdio`, or attach it remotely over **Streamable HTTP `/mcp`**:
 
-| Agent / Harness | `AGENT_CLI` Cloud Runner | Local / Remote MCP Bridge | Skills & Repo Discovery |
+| Agent / harness | `AGENT_CLI` cloud runner | Local / remote MCP bridge | Skills & repo discovery |
 |---|---|---|---|
 | **Google Antigravity (`agy`)** | `AGENT_CLI="agy"` (`agy -p ... --sandbox`) | `~/.gemini/antigravity/mcp_config.json` (`liftoff install-mcp`) + `https://<vm>/mcp` | Native `.agents/skills/` (`cloud-launch`, `cloud-manage`, `cloud-migrate`, `teamwork`) |
 | **GitHub Copilot (`copilot`)** | `AGENT_CLI="copilot"` (`copilot -p ...`) | `~/.copilot/mcp-config.json` (`liftoff install-mcp`), `/mcp`, & Copilot Studio `/openapi.json` | `.github/` & `.mcp.json` |
@@ -27,7 +27,7 @@ Choose any harness below as your 24/7 cloud execution engine (`AGENT_CLI`), conn
 
 Manually copying skill folders and MCP server entries across Claude and Codex drifts out of date as soon as a teammate updates a prompt. Run `liftoff plugin install` to wire LiftOff's dual-manifest plugin (`plugins/cloud-agent/`), 14 skills, and 41-tool MCP server locally, or `liftoff plugin export` and `liftoff guard enroll` when sharing a live cloud desk with teammates.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Install LiftOff's unified plugin across Claude and OpenAI Codex, export a credential-free remote /mcp plugin for https://retention.yourteam.com, and enroll cate@company.com into marketer guardrails.
@@ -62,7 +62,7 @@ npx --yes @tntgrowth/liftoff@latest guard enroll --role marketer --user cate@com
 
 When an engineer opens Antigravity, Claude Code, Codex, Copilot, Kiro, or Droid on their laptop, they need instant access to either their local `agent.db` or a deployed team desk URL. Use `liftoff install-mcp` for local `stdio` wiring, or `liftoff join <mcp-url>` when onboarding onto an existing team cloud desk.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Connect all AI coding harnesses on my laptop to our shared cloud desk at https://ops-desk.yourteam.com/mcp, and configure our cloud failover chain across Claude, Codex, Antigravity, and Copilot.
@@ -91,7 +91,7 @@ npx --yes @tntgrowth/liftoff@latest accounts chain "claude,codex,agy,copilot,kir
 
 After one agent (or engineer) provisions a cloud VM, a second agent inside Cursor, Antigravity, Codex Desktop, Claude Code, or GitHub Actions often needs to deploy repository workflows onto that VM without guessing instance names, GCP project numbers, zones, vault secret identifiers, or SSH tunnel flags. Run `liftoff handoff --repo owner/repo` (or call MCP tool `liftoff_vm_handoff`) to print a formatted **VM Handoff Summary Card** and a pre-filled copy-paste agent prompt containing zero raw secret values.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Generate the LiftOff VM handoff summary card and copy-paste prompt for acme/billing-service, copy the prompt to my clipboard, and save VM-HANDOFF.md in .agent-data.
@@ -125,7 +125,7 @@ Cloud-hosted engineering agents like **Cognition Devin** run on remote infrastru
 2. Set `url` to `https://<your-vm-host>/mcp` (`transport: "http"`) with your scoped LiftOff `Editor` or `Viewer` bearer token.
 3. Ask Devin in chat to query pre-analyzed incidents (`liftoff_get_briefing`), read `[CANON | LIVE]` facts (`liftoff_team_brain`), or stage changes into `/actions` for human approval.
 
-**Plain-English Chat Prompt (inside Devin):**
+**Chat prompt (inside Devin):**
 
 ```text
 Call liftoff_get_briefing on our PR Incident Desk, pull [CANON] release policy rules from liftoff_team_brain, open a fix PR for the top critical regression, and stage the release Slack note in /actions for human approval.
@@ -137,7 +137,7 @@ Installing unreviewed third-party agent skills straight from the internet risks 
 
 The scanner blocks installation (`exit 2`) if any `SKILL.md` or bundled script contains prompt-injection overrides, Trojan Source bidirectional or zero-width Unicode, `.secrets.env` / SSH / environment exfiltration, `169.254.169.254` cloud metadata SSRF, `curl | sh` execution pipes, symlinks, binary executables, or sandbox/billing guard bypasses.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Security-scan owner/repo --skill seo-audit with strict checks first. If zero blocking findings appear, install it for both .agents/skills and .claude/skills and sync it to our cloud VM.
@@ -162,11 +162,11 @@ npx --yes @tntgrowth/liftoff@latest skills remove seo-audit
 [OK] Installed into agent/workspace/.agents/skills/seo-audit & .claude/skills/seo-audit (locked in skills-lock.json)
 ```
 
-## 6. Composable VM architecture: Harness x Open-Weight Brain x Toolpacks
+## 6. Composable VM architecture: harness, open-weight model & toolpacks
 
 When you want a self-hosted PR reviewer, data auditor, or portal inspector without external API bills, mix any **Agent Harness** (`--harness`), **Open-Weight Model** (`--model`, bound strictly to `127.0.0.1:11434`), and **VM Workstation Toolpack** (`--tools`) on one cloud VM.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Deploy an always-on GitHub PR reviewer on GCP running OpenCode with Qwen 2.5 Coder 7B and the github and devtools toolpacks, with recurring timers and alerts disabled until we wire our repo webhook.
@@ -198,7 +198,7 @@ npx --yes @tntgrowth/liftoff@latest deploy -c hetzner \
 [OK] Installed workstation toolpacks: github (gh, rg, diff, patch), devtools (fd, tree)
 ```
 
-| Toolpack (`--tools`) | Installed VM Binaries | Typical Agent Use Case |
+| Toolpack (`--tools`) | Installed VM binaries | Typical agent use case |
 |---|---|---|
 | `github` (`gh`) | `gh`, `rg`, `diff`, `patch` | Fetching PR diffs, checking Actions runs, and posting PR code reviews (`GITHUB_TOKEN` bridged to `GH_TOKEN` in RAM `tmpfs`). |
 | `gitlab` (`glab`) | `glab`, `rg`, `diff`, `patch` | GitLab merge-request diffs and MR review notes (`GITLAB_TOKEN`). |

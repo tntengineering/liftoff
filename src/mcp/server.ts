@@ -2152,7 +2152,7 @@ export const LIFTOFF_MCP_TOOLS = [
     {
       name: "liftoff_recommend_stack",
       description:
-        "Natural-language stack recommender & missing-connector flagger (`liftoff recommend` / `liftoff request-connector`). Describe any workflow in plain English to stitch built-in connectors, schedules, $0.00/mo VM tiers, safety guardrails, and Claude/Codex plugin commands, or flag a missing SaaS/API connector with an immediate http-json/webhook workaround.",
+        "Setup recommender & missing-connector requester (`liftoff recommend` / `liftoff request-connector`). Maps a workflow description into matched connectors, schedules, $0.00/mo VM tiers, safety guardrails, and Claude/Codex plugin commands, or requests a missing SaaS/API connector with an http-json/webhook setup for today.",
       inputSchema: {
         type: "object",
         properties: {

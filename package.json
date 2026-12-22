@@ -1,6 +1,6 @@
 {
   "name": "@tntgrowth/liftoff",
-  "version": "0.9.0-beta.6",
+  "version": "0.9.0-beta.7",
   "description": "LiftOff: Run Claude, OpenAI Codex, Gemini, and open-weight agents 24/7 in the cloud on your existing subscription, with pluggable SQLite/Postgres/NoSQL/Vector memory, Caveman token-saver mode, and a shared team app.",
   "license": "MIT",
   "publishConfig": {
@@ -84,6 +84,7 @@
     "build": "tsc -p tsconfig.build.json",
     "prepack": "npm run build",
     "pack:skill": "node scripts/pack-portable-skill.mjs",
+    "lint:anti-slop": "oxlint -c oxlint.config.ts src tests website/src",
     "typecheck": "tsc --noEmit",
     "test": "tsc -p tsconfig.json && node --test 'dist-test/tests/**/*.test.js'",
     "start": "node dist/cli.js",
@@ -110,7 +111,9 @@
     "agent:init": "node --experimental-strip-types src/cli.ts init"
   },
   "devDependencies": {
+    "@oxlint/plugins": "1.99.0",
     "@types/node": "^24.0.0",
+    "oxlint": "1.99.0",
     "typescript": "^7.1.2"
   }
 }

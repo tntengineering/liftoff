@@ -755,7 +755,7 @@ async function fetchBlueprintJsonSafely(
   throw new Error("Too many HTTP redirects while fetching shareable blueprint.");
 }
 
-function validateParsedBlueprintShape(parsed: unknown): LiftoffShareableBlueprint {
+function validateParsedBlueprintPayload(parsed: unknown): LiftoffShareableBlueprint {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Invalid blueprint payload: expected a JSON object.");
   }
@@ -825,7 +825,7 @@ export async function importShareableBlueprint(
     } catch {
       throw new Error("Fetched blueprint response is not valid JSON.");
     }
-    blueprint = validateParsedBlueprintShape(parsed);
+    blueprint = validateParsedBlueprintPayload(parsed);
   } else {
     const localPath = path.resolve(rawSource);
     if (!fs.existsSync(localPath)) {
@@ -840,7 +840,7 @@ export async function importShareableBlueprint(
     } catch {
       throw new Error(`Blueprint file "${localPath}" is not valid JSON.`);
     }
-    blueprint = validateParsedBlueprintShape(parsed);
+    blueprint = validateParsedBlueprintPayload(parsed);
   }
 
   assertBlueprintFreeOfSecretsAndInjection(blueprint, rawSerialized, "blueprint-import");

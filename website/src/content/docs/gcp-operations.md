@@ -18,7 +18,7 @@ Linking a billing account does **not** mean you will be billed for a default Lif
 - To link a billing account yourself, your Google user needs the **`Billing Account User` (`roles/billing.user`)** role on the organization's billing account and **`Project Owner`** or **`Project Billing Manager` (`roles/billing.projectManager`)** on the target GCP project.
 - If you work in a company org where only Finance or IT holds `Billing Account User`, `liftoff cloud preflight` and `liftoff deploy -c gcp` automatically detect sibling GCP projects that already have billing enabled, generate a copy-paste Slack one-liner for your Billing Admin, and list `$0` zero-billing alternatives (`--share-host` or `-c cloudflare`).
 
-**Plain-English Chat Prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompt (Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 ```text
 Run Google Cloud preflight to check which of my GCP projects already have an active billing account linked, link my open billing account if needed, and verify that my deploy stays on the $0.00/mo Always-Free e2-micro tier.
@@ -51,7 +51,7 @@ Once your project has billing linked, you do not need to write SSH scripts or me
 
 Use these commands for initial launch and everyday management:
 
-**Plain-English Chat Prompts:**
+**Chat prompts:**
 
 - **Deploy & sign in:** `"Deploy my agent to Google Cloud project my-gcp-proj on the $0.00/mo e2-micro tier with GitHub and Python tools, and connect my Claude subscription."`
 - **Check health, run now, or inspect logs:** `"Check my Google Cloud agent status, trigger an immediate run, and show me the latest runner logs."`
@@ -108,7 +108,7 @@ Under the hood, `liftoff deploy -c gcp` invokes `./deploy/provision-gcp.sh` to c
 
 Use the direct shell scripts and `gcloud` commands below when wiring custom CI/CD pipelines, troubleshooting a VM over SSH, or restoring `agent.db` from a point-in-time GCS backup snapshot.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 List the point-in-time SQLite backups in our Google Cloud Storage bucket and restore yesterday's backup snapshot after confirming the timestamp with me.

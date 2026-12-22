@@ -3,16 +3,16 @@ title: Quickstart & onboarding
 description: Launch a cloud agent from Claude Desktop, Codex, Claude Code, Gemini CLI, the interactive terminal wizard, or the local Setup Studio without needing a GitHub account.
 ---
 
-Setting up a scheduled cloud agent usually stalls on cloud IAM roles, `.env` credential files, and fear that an untested bot will post noisy alerts to a live team channel. Use this guide when you want to go from zero to a safe, read-only or shadow-mode cloud agent in a few minutes using either plain-English chat or one terminal command, with zero GitHub account or YAML editing required.
+Setting up a scheduled cloud agent usually stalls on cloud IAM roles, `.env` credential files, and fear that an untested bot will post noisy alerts to a live team channel. Use this guide when you want to go from zero to a safe, read-only or shadow-mode cloud agent in a few minutes from chat or a single terminal command, with zero GitHub account or YAML editing required.
 
 ## 1. Launch from chat or the interactive terminal wizard
 
 When you are starting fresh and do not want to memorize CLI flags, you can either paste one sentence into your AI assistant or run LiftOff's zero-dependency arrow-key terminal wizard (`npx --yes @tntgrowth/liftoff@latest`). Both paths scaffold your project, wire local MCP tools, and let you preview results before turning on a schedule.
 
-**Plain-English Chat Prompt (paste into Claude, Codex, Gemini, Antigravity, or Cursor):**
+**Chat prompt (paste into Claude, Codex, Gemini, Antigravity, or Cursor):**
 
 ```text
-Install @tntgrowth/liftoff and walk me through creating a 24/7 cloud agent one plain-English question at a time. Start in silent Shadow Mode on a $0.00/mo free-tier host.
+Install @tntgrowth/liftoff and walk me through creating a 24/7 cloud agent one question at a time. Start in silent Shadow Mode on a $0.00/mo free-tier host.
 ```
 
 **Interactive terminal launcher & multi-runtime installers:**
@@ -43,11 +43,11 @@ curl -fsSL https://tntengineering.github.io/liftoff/install.sh | bash -s -- "My 
 +  Selected: Morning VIP Inbox -> Shadow Mode armed ($0.00/mo Free-Tier Guard active)
 ```
 
-## 2. Install the Unified Claude + Codex Plugin (`liftoff plugin install`)
+## 2. Install the unified Claude + Codex plugin (`liftoff plugin install`)
 
 Installing slash commands, skills, and MCP server configs one tool at a time leaves Claude Desktop, Claude Code, and OpenAI Codex out of sync. Run `liftoff plugin install` when you want a single verified package (`plugins/cloud-agent/`) to wire all 14 LiftOff skills and all 41 MCP tools across Anthropic (`.claude-plugin`) and OpenAI Codex / ChatGPT (`agent-plugins.org` v1.0.0) simultaneously.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Install LiftOff's unified plugin bundle across both Claude and OpenAI Codex on my machine, and verify the SHA-256 manifest parity.
@@ -75,7 +75,7 @@ Giving marketers, analysts, or operations leads full coding-agent access without
 
 Available role profiles (`--role`): `marketer`, `analyst`, `operator`, and `builder`.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Enroll cate@company.com into LiftOff's marketer guardrails so her Claude and Codex sessions work in an isolated draft branch, block destructive commands, stage live spend or CMS publishes for approval, and auto-save deliverables when she closes a session.
@@ -104,10 +104,10 @@ Code repositories have pull requests, but WordPress pages, Webflow sites, Shopif
 
 Supported `--provider` values: `wordpress`, `webflow`, `shopify`, `hubspot-cms`, `ghost`, `contentful`, `strapi`, `notion`, `sheets`, and `generic-cms`.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
-Stage our updated Q4 enterprise headline on https://cms.acme.com/wp-json/wp/v2/pages/42 as a draft staging twin first. Run pre-publish QA for broken links or placeholders, show me the plain-English impact receipt, and wait for my approval before promoting live.
+Stage our updated Q4 enterprise headline on https://cms.acme.com/wp-json/wp/v2/pages/42 as a draft staging twin first. Run pre-publish QA for broken links or placeholders, show me the impact receipt, and wait for my approval before promoting live.
 ```
 
 **CLI commands + sample output:**
@@ -139,7 +139,7 @@ npx --yes @tntgrowth/liftoff@latest staging undo act-stg-104
 
 Turning on automated Slack digests or external webhook writes on day one erodes team confidence if the rubric still needs tuning. Use the 3-Stage Trust Graduation Dial (`shadow -> approval -> autopilot`) whenever you launch a new agent: start in silent **Shadow Mode**, score 10+ items across 3+ runs until human agreement reaches 90%+, then graduate to **Approval Required** and finally **Guardrailed Autopilot**.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Put this agent into silent Shadow Mode so zero Slack digests or external actions fire yet. Show me our current Trust Graduation Dial readiness score.
@@ -166,9 +166,9 @@ Status: 1/10 items matched human review across 1 shadow run (100%): need 9 more 
 
 ## 6. Starter Recipes & read-only Practice Preview Card
 
-When you want a proven starting rubric instead of a blank page, pick one of 12 built-in Starter Recipes across marketing, cross-channel ad ops, revenue, support, engineering, and no-API web portals (`ad-spend-guard`, `synter-cross-channel-ads`, `call-lead-scorer`, `landing-page-qa`, `creative-search-audit`, `inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, `pr-incident-triage`, or `portal-browser-ops`) and inspect a read-only **Practice Preview Card** before scheduling runs.
+When you want a ready-made starting rubric instead of a blank page, pick one of 12 built-in Starter Recipes across marketing, cross-channel ad ops, revenue, support, engineering, and no-API web portals (`ad-spend-guard`, `synter-cross-channel-ads`, `call-lead-scorer`, `landing-page-qa`, `creative-search-audit`, `inbox-vip`, `lead-router`, `sla-watchdog`, `web-competitor`, `revenue-health`, `pr-incident-triage`, or `portal-browser-ops`) and inspect a read-only **Practice Preview Card** before scheduling runs.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Apply the Synter Cross-Channel Ad Ops starter recipe and show me a read-only Practice Preview Card with sample findings and monthly infrastructure cost before enabling any schedule.
@@ -188,11 +188,11 @@ liftoff preview
 Practice Preview (100% read-only): 3 sample items evaluated | Infra cost: $0.00/mo | API token bill: $0.00
 ```
 
-## Everyday plain-English commands vs CLI shortcuts
+## Everyday chat prompts vs CLI shortcuts
 
-Once your project is initialized, every daily task works either by asking in natural language or running a single CLI / slash command:
+Once your project is initialized, every daily task works either from chat or with a single CLI or slash command:
 
-| Goal | Plain-English Chat Prompt | Slash / CLI command |
+| Goal | Chat prompt | Slash / CLI command |
 |---|---|---|
 | Import a multi-agent Blueprint | *"Import the Paid Media Command Desk blueprint onto one $0.00/mo VM."* | `liftoff blueprint import paid-media-command-desk` |
 | Configure schedule or rubric | *"Run every weekday at 8:00 AM ET and flag P1 support escalations."* | `liftoff_configure_agent` (MCP) |
@@ -210,7 +210,7 @@ Once your project is initialized, every daily task works either by asking in nat
 
 When you prefer point-and-click form controls on your own machine before deploying, start the local-only Setup Studio (bound strictly to `127.0.0.1` and disabled on production servers). Every setting in `/setup` writes to the same `agent.config.env`, `agent/RUBRIC.md`, and `agent/connectors.json` files managed from chat.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Open the local Setup Studio on 127.0.0.1 so I can review my rubric and connectors in a browser before deploying.
@@ -231,7 +231,7 @@ cd ~/CloudAgents/my-cloud-agent && liftoff setup
 
 Use `liftoff deploy -c <cloud>` when you are ready to move your agent off your laptop onto an unattended host. LiftOff defaults to `$0.00/mo` Always-Free tiers where available and halts with an exact monthly dollar estimate unless you explicitly pass `--allow-paid`.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Deploy my agent to Google Cloud on the $0.00/mo Always-Free tier with alerts suppressed in Shadow Mode, connect my Claude subscription, and print the VM handoff card.

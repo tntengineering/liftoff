@@ -35,7 +35,7 @@ Use **Streamable HTTP `/mcp`** (`https://<your-vm>/mcp`) and `liftoff join` when
 2. Sign in with Google Workspace, Cloudflare Access, or your existing AI subscription. LiftOff provisions (or co-hosts at `$0.00/mo` incremental server spend) your cloud runner with the free-tier billing failsafe enabled.
 3. Paste `https://<your-vm>/mcp` into your web AI assistant or run `liftoff join https://<your-vm>/mcp` on any teammate laptop:
 
-| Online AI Client | Transport | Where to Paste Your LiftOff Endpoint |
+| Online AI client | Transport | Where to paste your LiftOff endpoint |
 |---|---|---|
 | **`claude.ai` Web & Mobile** (Pro, Max, Team, Enterprise) | Streamable HTTP `/mcp` | `Settings -> Connectors -> Add custom connector -> https://<your-vm>/mcp` (or `Organization settings -> Connectors` once for the whole workspace) |
 | **ChatGPT Web & Custom GPTs** | Streamable HTTP `/mcp` + OpenAPI 3.1 | `Settings -> Connectors -> https://<your-vm>/mcp`, or inside Custom GPT Builder `Configure -> Actions -> Import from URL -> https://<your-vm>/openapi.json` |
@@ -70,9 +70,9 @@ liftoff verify-live</code></pre></div>
 
 ### Transport security on `https://<your-vm>/mcp`
 
-- **OAuth 2.1 + PKCE `S256` gate:** Unauthenticated requests to `/mcp` return `401 Unauthorized` with RFC 9728 Protected Resource Metadata; tokens map callers to LiftOff `Admin`, `Editor`, or read-only `Viewer` roles.
-- **DNS-rebinding & SSRF guards:** Validates `Origin` and `Host` headers on every Streamable HTTP POST/GET and enforces `assertSafeExternalUrl()` (`169.254.169.254` and private RFC 1918 ranges blocked).
-- **Outbound secret & injection scrub:** Every `/mcp` tool response passes `scanForLeakedSecrets()` and `scanInboundPromptInjection()` before frames stream back to `claude.ai` or ChatGPT Web.
+- Unauthenticated requests to `/mcp` return `401 Unauthorized` with RFC 9728 Protected Resource Metadata (OAuth 2.1 + PKCE `S256`), mapping tokens to LiftOff `Admin`, `Editor`, or read-only `Viewer` roles.
+- Every Streamable HTTP `POST` and `GET` validates `Origin` and `Host` headers against DNS rebinding and enforces `assertSafeExternalUrl()` (`169.254.169.254` and private RFC 1918 ranges blocked).
+- Every `/mcp` tool response passes `scanForLeakedSecrets()` and `scanInboundPromptInjection()` before frames stream back to `claude.ai` or ChatGPT Web.
 
 ## 2. Isolate SaaS & OAuth MCP tokens 24/7 with `liftoff proxy`
 
@@ -173,17 +173,17 @@ liftoff brain query "Acme Q4 pricing"</code></pre></div>
 
 Many organizations start with a single GitHub repository of Markdown files holding both company SOPs and per-client notes, then hit two walls once 10+ teammates collaborate daily:
 
-- **Pull-request bottlenecks on live client state:** Every call summary, CPA target update, or renewal note requires a Git branch and PR against `clients/` or `projects/`, causing merge conflicts and stale local clones.
-- **All-or-nothing Git access:** Anyone who clones the repository downloads every client's notes onto their laptop disk with no per-client access control.
+- Every call summary, CPA target update, or renewal note requires a Git branch and PR against `clients/` or `projects/`, causing merge conflicts and stale local clones.
+- Anyone who clones the repository downloads every client's notes onto their laptop disk with no per-client access control.
 
 Use `liftoff brain migrate ./my-brain` (or MCP tool `liftoff_team_brain` with `action: "audit_migration"`) to scan your Markdown repository, run `scanForLeakedSecrets()` pre-flight, preview what stays in GitHub vs what moves to the cloud VM, and execute the split cleanly with `--apply`:
 
-| Folder Pattern in Your Repo | Recommended Destination | Why |
+| Folder pattern in your repo | Recommended destination | Why |
 |---|---|---|
 | `wiki/`, `domains/`, `playbooks/`, `policies/`, `methods/`, `sop/`, `skills/`, `.claude-plugin/`, `AGENTS.md`, `CLAUDE.md`, `RUBRIC.md` | **Keep on GitHub (Plane 1 `[CANON]`)** | Preserves pull-request review, `CODEOWNERS`, Git blame, and versioned skill releases. LiftOff indexes these files into read-only SQLite FTS5 `canon_chunks` so autonomous runs cite them without ever overwriting them. |
 | `clients/`, `accounts/`, `projects/`, `campaigns/`, `people/`, `verdicts/`, `decisions/`, `meetings/`, `calls/`, `notes/`, `inbox/` | **Move to Cloud VM (Plane 2 `[LIVE]`)** | Ends daily PR merge queues. Imports client and project folders into `brain_entities` + `[LIVE]` `atomic_facts` with per-client email ACLs (`aclEmails`) and instant read/write access across `claude.ai`, ChatGPT, Grok, Meta Muse, and Slack over `/mcp`. |
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Run a read-only Team Brain migration audit on ./my-brain first so we can review which folders stay on GitHub as Plane 1 [CANON] and which client folders move to Plane 2 [LIVE], then apply the migration.

@@ -339,8 +339,8 @@ Usage:
 Easy Onboarding & Day-2 Commands:
   wizard                Interactive arrow-key launcher (auto-runs when typing \`liftoff\` in a terminal; aliases: tui, interactive, launch)
   plugin <subcommand>   Unified Claude & OpenAI Codex plugin manager (install | verify | export --url <https://desk> --out <dir>)
-  recommend "<goal>"    Natural-language stack recommender: stitches connectors, schedules, VM tiers & guardrails + flags missing integrations (--json, --copy)
-  request-connector <n> Flag a missing SaaS/data connector to the LiftOff team & get an immediate http-json/webhook bridge (list, --use-case "...", --open, --json)
+  recommend "<goal>"    Recommend connectors, schedule, $0.00/mo VM size & guardrails for a workflow (--json, --copy)
+  request-connector <n> Request a missing SaaS/API connector & print an http-json/webhook setup for today (list, --use-case "...", --open, --json)
   deploy -c <cloud>     Unified multi-cloud deploy (gcp | cloudflare | aws | azure | digitalocean | linode | fly | hetzner | ssh | docker)
                         Starts on $0.00/mo free infra; pauses & alerts before any paid host unless --allow-paid is passed.
                         Pass --model <tag> (e.g. glm4:9b, qwen2.5-coder:7b), --harness <cli>, --tools <packs>, --always-on, --no-sources, --no-alerts, --connect-subscription.
@@ -3320,18 +3320,17 @@ async function handleRecommendCli(argv: string[]): Promise<void> {
   if (values.help) {
     console.log(
       [
-        'Usage: liftoff recommend "<plain-English workflow goal>" [--copy] [--json]',
+        'Usage: liftoff recommend "<workflow description>" [--copy] [--json]',
         "",
-        "Describes what you want in natural language and stitches together built-in connectors,",
-        "schedules, $0.00/mo VM tiers, safety guardrails, Claude/Codex plugin commands, and",
-        "1-click missing-connector flags when a tool does not have a native preset yet.",
+        "Maps what you want to automate into built-in connectors, schedules, $0.00/mo VM tiers,",
+        "guardrails, Claude/Codex plugin commands, and connector request links when a tool is not built in yet.",
       ].join("\n"),
     );
     return;
   }
   const goalText = (values.goal ?? positionals.slice(1).join(" ")).trim();
   if (!goalText) {
-    throw new Error('Usage: liftoff recommend "<plain-English workflow goal>" [--copy] [--json]');
+    throw new Error('Usage: liftoff recommend "<workflow description>" [--copy] [--json]');
   }
   const plan = recommendAgentArchitecture(goalText);
   const clipRes = values.copy
@@ -3423,7 +3422,7 @@ async function handleRequestConnectorCli(argv: string[]): Promise<void> {
 async function main(): Promise<void> {
   const firstArg = process.argv[2];
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
-    let ver = "0.9.0-beta.6";
+    let ver = "0.9.0-beta.7";
     try {
       const pkgFile = new URL("../package.json", import.meta.url);
       const parsedPkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as { version?: string };

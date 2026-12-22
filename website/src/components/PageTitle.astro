@@ -107,7 +107,7 @@ const aiProviders = [
 
       <dialog class="docs-ai-dialog" id="docs-ask-ai-dialog" aria-labelledby="docs-ai-dialog-title">
         <div class="docs-ai-dialog-header">
-          <h2 id="docs-ai-dialog-title">Ask AI across all LiftOff docs</h2>
+          <h2 id="docs-ai-dialog-title">Search &amp; ask across all LiftOff docs</h2>
           <button type="button" class="docs-ai-btn" id="docs-close-ask-ai-btn" aria-label="Close Ask AI dialog">
             Close
           </button>
@@ -115,13 +115,13 @@ const aiProviders = [
 
         <div class="docs-ai-dialog-body">
           <label for="docs-ai-query-input" class="docs-ai-label">
-            Ask a question in plain English (searches all 20 docs + prepares AI prompt)
+            Ask a question or search CLI commands
           </label>
           <input
             type="search"
             id="docs-ai-query-input"
             class="docs-ai-input"
-            placeholder="e.g. How do I encrypt .env secrets, stage WordPress edits, or run liftoff verify-live?"
+            placeholder="How do I encrypt .env secrets, stage WordPress edits, or run liftoff verify-live?"
             autocomplete="off"
           />
 
@@ -135,14 +135,14 @@ const aiProviders = [
 
           <div id="docs-ai-instant-results" class="docs-ai-results" aria-live="polite">
             <p class="docs-ai-state" data-state="empty">
-              Enter a question above or select one of the four starter prompts to search all 20 LiftOff guides and CLI commands.
+              Type a question above or pick an example to search all 21 LiftOff guides and CLI commands.
             </p>
           </div>
         </div>
 
         <div class="docs-ai-dialog-footer">
           <p class="docs-ai-footer-label" id="docs-ai-footer-label">
-            Or open your question with full LiftOff docs context in:
+            Open this question with LiftOff docs attached:
           </p>
           <div class="docs-ai-providers" role="group" aria-labelledby="docs-ai-footer-label">
             {aiProviders.map((provider) => (
@@ -260,7 +260,7 @@ const aiProviders = [
             }
             return (
               trimmed +
-              "\n\nUse these official LiftOff docs for exact CLI flags and plain-English prompts:\n- Current page: " +
+              "\n\nUse these official LiftOff docs for exact CLI flags and examples:\n- Current page: " +
               canonicalPageUrl +
               "\n- Raw Markdown: " +
               canonicalMdUrl +

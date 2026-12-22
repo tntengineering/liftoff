@@ -5,7 +5,7 @@ description: Import, export, and verify secret-free .liftoff.json multi-agent de
 
 Launching your first cloud agent takes a few minutes. Running a multi-agent desk unattended for months requires safe sharing across teams or clients, host portability when free trials end, credential renewal without SSH, reversible approvals, rule backtesting before promotion, webhook noise filtering, and factual weekly ROI tracking.
 
-Every control on this page runs from plain-English chat inside **Claude Desktop**, **Claude Code**, **OpenAI Codex**, **Google Gemini**, **Antigravity**, or **Cursor**, or from your terminal across **Node.js (`npx`)**, **Python (`uvx`)**, **Go**, and **Rust** with zero third-party runtime dependencies.
+Every control on this page runs from chat inside **Claude Desktop**, **Claude Code**, **OpenAI Codex**, **Google Gemini**, **Antigravity**, or **Cursor**, or from your terminal across **Node.js (`npx`)**, **Python (`uvx`)**, **Go**, and **Rust** with zero third-party runtime dependencies.
 
 ## Shareable `.liftoff.json` multi-agent blueprints
 
@@ -14,7 +14,7 @@ Copying `.env` folders or raw repos between teammates and agency clients risks l
 <div class="runtime-tabs" data-runtime-tabs>
   <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
     <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Chat prompt</button>
     <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
     <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
     <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
@@ -79,7 +79,7 @@ Use `liftoff migrate-host` when a cloud trial expires (such as AWS Lightsail's 9
 <div class="runtime-tabs" data-runtime-tabs>
   <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
     <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Chat prompt</button>
     <button type="button" class="rt-tab" role="tab" data-rt="node" aria-selected="false">Node (npx)</button>
     <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
     <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
@@ -114,7 +114,7 @@ How `migrateAgentCloudHost()` protects cutovers:
 
 When a flat-rate subscription login (`claude`, `codex`, `gemini`) or workspace OAuth token (`slack`, `teams`, `gmail`, `outlook`, `hubspot`, `linear`, `github`) expires weeks after deployment, non-technical operators should not have to open an SSH terminal. Use `liftoff auth-link` to send a single-use, 15-minute browser renewal link straight to Slack, Microsoft Teams, or Email.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Send a 15-minute tap-to-reauthenticate link to Slack so I can renew our expired Claude and HubSpot sessions from my phone browser without SSH.
@@ -140,7 +140,7 @@ liftoff auth-link hubspot --ttl 15
 
 Operators hesitate to approve staged ad-spend caps, CRM updates, or webhook actions if rolling back a mistake requires manual cleanup. LiftOff snapshots pre-action state before every execution so any approved action can be undone in a single Slack reply, and automatically checks downstream health four hours later.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Undo action act-204 immediately, show our action undo ledger, and run our +4h post-action outcome verification checks right now.
@@ -171,7 +171,7 @@ liftoff verify-actions --now
 
 Adding a broad ignore rule to a live prompt often silences real production incidents by mistake. Run `liftoff replay` before saving a new `RUBRIC.md` criterion or `/learn` rule to see exactly which historical items over the past `N` days would have been suppressed, escalated, or rerouted.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Backtest the rule "Ignore weekend brand CPA variance under $40" across the past 7 days of SQLite history, and only promote it live if zero urgent alerts are silenced and zero conflicts exist.
@@ -205,7 +205,7 @@ liftoff learn --rule "Route enterprise security questionnaires to @ae-enterprise
 
 Polling every 4 hours is too slow for missed buyer calls or `5xx` outages, yet waking a full reasoning model on every noisy webhook quickly exhausts subscription prompt quotas and pings phones at 2:00am. Use `liftoff wakeup` and `liftoff quiet-hours` to wake the runner within 15 seconds on genuine emergencies while holding routine updates for the morning brief at `$0` prompt cost.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Configure 15-second webhook wakeups using gemini-decision-2 at a 0.75 threshold, hold non-critical alerts between 10pm and 6am while letting critical outages bypass quiet hours, and test an HTTP 502 payload.
@@ -235,7 +235,7 @@ Quiet Hours: 22:00 to 06:00 active (bypass="critical"; routine items buffered fo
 
 Leadership teams need factual proof that an unattended agent catches real issues without flooding Slack with dismissed noise. Run `liftoff roi` at the end of each week or month to compute verifiable counts directly from `agent.db` (`runs`, `items`, `step_cache`, `staged_actions`, and `action_undo_ledger_v1`) with zero invented multipliers.
 
-**Plain-English Chat Prompt:**
+**Chat prompt:**
 
 ```text
 Show our 7-day operational ROI ledger including SHA-256 cache savings, urgent issues caught, signal acceptance rate, and whether any noisy-agent warning was triggered.
@@ -264,7 +264,7 @@ Before changing `RUBRIC.md` or switching models in production, engineering and o
 <div class="runtime-tabs" data-runtime-tabs>
   <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
     <button type="button" class="rt-tab" role="tab" data-rt="cli" aria-selected="true">liftoff CLI (Any Runtime)</button>
-    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Plain-English Chat</button>
+    <button type="button" class="rt-tab" role="tab" data-rt="chat" aria-selected="false">Chat prompt</button>
     <button type="button" class="rt-tab" role="tab" data-rt="python" aria-selected="false">Python (uvx)</button>
     <button type="button" class="rt-tab" role="tab" data-rt="go" aria-selected="false">Go</button>
     <button type="button" class="rt-tab" role="tab" data-rt="rust" aria-selected="false">Rust</button>
