@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import net from "node:net";
@@ -13,9 +14,16 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "ut
 const { values } = parseArgs({ options: {
   "source-only": { type: "boolean" },
   output: { type: "string" },
+  published: { type: "string" },
+  "check-latest": { type: "boolean" },
+  tag: { type: "string", default: "latest" },
 } });
 const sourceOnly = values["source-only"];
 assert.ok(!(sourceOnly && values.output), "Source-only checks cannot produce a release archive");
+const checkLatest = values["check-latest"];
+assert.ok(!checkLatest || (!values.published && values.tag === "latest"), "Use one registry check at a time");
+const registryCheck = Boolean(values.published || checkLatest);
+assert.ok(!registryCheck || !(sourceOnly || values.output), "Check the published archive separately");
 const recipes = ["ad-spend-guard", "landing-page-qa", "call-lead-scorer"];
 
 function verifyBlueprints(run, tmp, options) {
@@ -26,7 +34,8 @@ function verifyBlueprints(run, tmp, options) {
     const [primary, ...planned] = agents;
     const file = path.join(root, "website", "public", "blueprints", id + ".liftoff.json");
     assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), blueprint, id + " download differs from the CLI");
-    const expected = run(options, "resolve-schedule", "--schedule", primary.schedule, "--timezone", "America/New_York").trim();
+    const expected = run(options, "resolve-schedule", "--schedule", primary.schedule, "--timezone", primary.timezone ?? "America/New_York").trim();
+    if (id === "inbound-call-and-revops-desk") assert.equal(primary.schedule, "every 15 minutes");
     for (const source of [id, file]) {
       const cwd = fs.mkdtempSync(path.join(tmp, "import-"));
       const result = JSON.parse(run(options, "blueprint", "import", source, "--dir", cwd, "--json"));
@@ -134,12 +143,17 @@ try {
     env: { ...env, PATH: process.env.PATH, npm_config_cache: path.join(tmp, "cache") },
     encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 60000,
   };
-  const report = JSON.parse(execFileSync("npm", [
-    "pack", "--ignore-scripts", "--offline", "--json", "--pack-destination", tmp,
-  ], { ...npmOptions, cwd: root }));
+  const packArgs = ["pack", "--ignore-scripts", "--json", "--pack-destination", tmp];
+  if (registryCheck) {
+    packArgs.push(manifest.name + "@" + values.tag, "--prefer-online", "--fetch-retries=0",
+      "--fetch-timeout=20000", "--registry=https://registry.npmjs.org");
+  } else {
+    packArgs.push("--offline");
+  }
+  const report = JSON.parse(execFileSync("npm", packArgs, { ...npmOptions, cwd: root }));
   const [pack] = Object.values(report);
   assert.equal(pack.name, manifest.name);
-  assert.equal(pack.version, manifest.version);
+  if (!checkLatest) assert.equal(pack.version, manifest.version);
   const files = new Set(pack.files.map(file => file.path));
   for (const name of ["bin/liftoff.mjs", "agent.config.env.example", "agent/connectors.json", "agent/RUBRIC.md"]) {
     assert.ok(files.has(name), "Missing from archive: " + name);
@@ -148,6 +162,10 @@ try {
     assert.doesNotMatch(name, /(^|\/)(\.agent-data|\.env|\.secrets\.env|agent\.config\.env|secrets\.vault\.enc|agent\.db)(\/|$)/);
   }
   const archive = path.join(tmp, pack.filename);
+  if (values.published) {
+    const digest = file => createHash("sha512").update(fs.readFileSync(file)).digest("base64");
+    assert.equal(digest(archive), digest(values.published), "Registry archive differs from the file sent to npm");
+  }
   let command;
   let args = [];
   if (sourceOnly) {
@@ -171,7 +189,7 @@ try {
   const run = (context, ...params) => execFileSync(command, [...args, ...params], {
     ...context, timeout: 15000, encoding: "utf8",
   });
-  assert.equal(run(options, "--version").trim(), "liftoff " + manifest.version);
+  assert.equal(run(options, "--version").trim(), "liftoff " + pack.version);
   for (const recipe of recipes) {
     const preview = JSON.parse(run(options, "preview", recipe, "--sample", "--json"));
     assert.equal(preview.recipeId, recipe);

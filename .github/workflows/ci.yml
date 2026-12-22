@@ -172,11 +172,11 @@ jobs:
       contents: read
       id-token: write
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - uses: actions/setup-node@v5
         with:
@@ -192,32 +192,27 @@ jobs:
           echo "Using npm version: $(npm -v)"
 
       - name: Publish @tntgrowth/liftoff via OIDC Trusted Publishing
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           unset NODE_AUTH_TOKEN NPM_TOKEN
-          BASE_VER="$(node -p "require('./package.json').version")"
-          PUBLISHED_JSON="$(npm view @tntgrowth/liftoff versions --json 2>/dev/null || echo '[]')"
-          export BASE_VER PUBLISHED_JSON
-
-          PACKAGE_CHANGED="true"
-          if git rev-parse HEAD~1 >/dev/null 2>&1; then
-            NON_WEB_DIFF="$(git diff --name-only HEAD~1 HEAD | grep -vE '^(website/|tests/|\.github/workflows/pages\.yml$)' || true)"
-            if [ -z "$NON_WEB_DIFF" ]; then
-              PACKAGE_CHANGED="false"
-            fi
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+             git diff --quiet "$BEFORE" HEAD -- . ':!website' ':!tests' ':!.github/workflows/pages.yml'; then
+            echo "No package changes. Skipping npm publication."
+            node scripts/verify-package.mjs --check-latest
+            exit 0
           fi
 
+          BASE_VER="$(node -p "require('./package.json').version")"
+          PUBLISHED_JSON="$(npm view @tntgrowth/liftoff versions --json --prefer-online)"
+          export BASE_VER PUBLISHED_JSON
           RESOLVED="$(node -e '
             const base = process.env.BASE_VER;
             let raw = JSON.parse(process.env.PUBLISHED_JSON || "[]");
             if (typeof raw === "string") raw = [raw];
             const set = new Set(Array.isArray(raw) ? raw : []);
-            const pkgChanged = process.argv[1] === "true";
             if (!set.has(base)) {
               console.log(JSON.stringify({ publish: true, version: base }));
-              process.exit(0);
-            }
-            if (!pkgChanged) {
-              console.log(JSON.stringify({ publish: false, version: base }));
               process.exit(0);
             }
             const preMatch = base.match(/^(\d+\.\d+\.\d+-[a-zA-Z0-9]+)\.(\d+)$/);
@@ -235,13 +230,13 @@ jobs:
               process.exit(0);
             }
             console.log(JSON.stringify({ publish: false, version: base }));
-          ' "$PACKAGE_CHANGED")"
+          ')"
 
           SHOULD_PUBLISH="$(node -p "JSON.parse(process.argv[1]).publish" "$RESOLVED")"
           TARGET_VER="$(node -p "JSON.parse(process.argv[1]).version" "$RESOLVED")"
           if [ "$SHOULD_PUBLISH" != "true" ]; then
-            echo "@tntgrowth/liftoff@${BASE_VER} is already published and no runtime files changed; skipping."
-            exit 0
+            echo "@tntgrowth/liftoff@${BASE_VER} already exists and the next version could not be resolved."
+            exit 1
           fi
           if [ "$TARGET_VER" != "$BASE_VER" ]; then
             npm version "$TARGET_VER" --no-git-tag-version
@@ -250,36 +245,14 @@ jobs:
           node scripts/verify-package.mjs --output "$RUNNER_TEMP/liftoff.tgz"
 
           echo "Publishing @tntgrowth/liftoff@${TARGET_VER} to npm dist-tag 'latest' via OIDC..."
-          # Do not pass --provenance explicitly: npm OIDC auto-enables provenance when repository_visibility === 'public'
-          # and skips it cleanly when the source GitHub repository is private.
-          set +e
-          PUB_OUT=$(npm publish "$RUNNER_TEMP/liftoff.tgz" --access public --tag latest --loglevel verbose 2>&1)
-          PUB_EXIT=$?
-          set -e
-          echo "$PUB_OUT" | grep -E "oidc|npm notice|npm error|^\+" || echo "$PUB_OUT"
-          if [ "$PUB_EXIT" -ne 0 ]; then
-            if echo "$PUB_OUT" | grep -Eqi "OIDC token exchange error|ENEEDAUTH|E401|E403|E404|Trusted Publisher"; then
-              if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
-                node -e '
-                  (async () => {
-                    const u = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
-                    u.searchParams.set("audience", "npm:registry.npmjs.org");
-                    const r = await fetch(u, { headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } });
-                    const j = await r.json();
-                    const claims = JSON.parse(Buffer.from(j.value.split(".")[1], "base64").toString("utf8"));
-                    console.log("GitHub OIDC claims sent to npm:", JSON.stringify({
-                      repository_owner: claims.repository_owner,
-                      repository: claims.repository,
-                      repository_visibility: claims.repository_visibility,
-                      job_workflow_ref: claims.job_workflow_ref,
-                      environment: claims.environment ?? "(none)",
-                      sub: claims.sub,
-                    }, null, 2));
-                  })().catch(() => {});
-                '
-              fi
-              echo "::warning::npm OIDC exchange returned 404 ('OIDC token exchange error - package not found'). On https://www.npmjs.com/package/@tntgrowth/liftoff/access under Trusted Publisher, ensure: Organization/User = tntengineering (not tntgrowth), Repository = liftoff, Workflow filename = ci.yml (basename only), Environment = blank."
-              exit 0
-            fi
-            exit "$PUB_EXIT"
-          fi
+          npm publish "$RUNNER_TEMP/liftoff.tgz" --access public --tag latest
+          bash scripts/wait-for-npm.sh "$RUNNER_TEMP/liftoff.tgz" latest
+
+  pages:
+    name: Deploy GitHub Pages
+    needs: publish-npm
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
