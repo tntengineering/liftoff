@@ -101,7 +101,7 @@ describe("Natural-Language Stack Recommender & Missing-Connector Flagging", () =
           role: "viewer" as const,
           canEdit: false,
           isAdmin: false,
-          authMethod: "token" as const,
+          via: "token" as const,
         },
       };
       const mcpRec = await executeLiftoffMcpTool(
@@ -139,7 +139,7 @@ describe("Natural-Language Stack Recommender & Missing-Connector Flagging", () =
           role: "editor" as const,
           canEdit: true,
           isAdmin: false,
-          authMethod: "token" as const,
+          via: "token" as const,
         },
       };
       const okFlag = await executeLiftoffMcpTool(

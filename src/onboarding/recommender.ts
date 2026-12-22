@@ -597,14 +597,14 @@ function extractScheduleFromNaturalPrompt(prompt: string): {
     return {
       rawExpression: candidate,
       onCalendar: parsed.onCalendar,
-      humanSummary: parsed.summary,
+      humanSummary: parsed.humanSummary,
     };
   } catch {
     const fallback = parseHumanSchedule("weekdays at 8:00am", "America/New_York");
     return {
       rawExpression: "weekdays at 8:00am",
       onCalendar: fallback.onCalendar,
-      humanSummary: fallback.summary,
+      humanSummary: fallback.humanSummary,
     };
   }
 }
