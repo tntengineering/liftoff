@@ -1,0 +1,104 @@
+<svg viewBox="0 0 520 322" width="520" height="322" aria-hidden="true" fill="none"
+  stroke="var(--ink-muted)" stroke-width="1.5" stroke-linejoin="round">
+  <defs>
+    <g id="run-sheet" fill="var(--surface-cell)">
+      <path d="M-58 -3 8 -29 58 -9 -8 17Z" />
+      <path d="M-36 -4 7 -21M-24 1 19 -16M-12 6 14 -4" stroke="var(--outline-strong)" />
+    </g>
+    <path id="run-wires" d="M76 145V176L146 204M338 295L381 312 457 282V256" />
+  </defs>
+  <g stroke="var(--outline-strong)" opacity=".5">
+    <path d="M18 165 334 39M60 246 504 69M105 304 511 142M16 95 431 261M102 42 508 205" stroke-dasharray="2 6" />
+    <path d="M52 70h12m-6 -6v12M126 275h12m-6 -6v12M470 131h12m-6 -6v12M360 25h12m-6 -6v12" />
+    <use href="#run-wires" />
+  </g>
+  <use href="#run-wires" class="wire" stroke="var(--primary)" stroke-width="3.5" stroke-dasharray="12 68" />
+  <g transform="translate(76 136)">
+    <use href="#run-sheet" y="14" />
+    <use href="#run-sheet" y="7" />
+    <use href="#run-sheet" class="sheet" />
+  </g>
+  <g fill="var(--surface-low)">
+    <path d="M88 216V226L292 308 422 256V246" />
+    <path d="M88 216 218 164 422 246 292 298ZM292 298V308" fill="var(--surface-cell)" />
+    <path d="M218 164V16L226 13 430 95V243L422 246M218 16 422 98 430 95" />
+  </g>
+  <g transform="matrix(1 .4 -1 .4 218 164)" stroke="var(--outline-strong)">
+    <path d="M14 10H190V82H14ZM64 91H140V121H64Z" fill="var(--surface)" />
+    {[0, 1, 2, 3].map(row => (
+      <g transform={`translate(19 ${15 + row * 16})`}>
+        {Array.from({length: 12}, (_, i) => (
+          <rect x={i * 14} width="11" height="11" fill="var(--surface-low)" />
+        ))}
+      </g>
+    ))}
+  </g>
+  <g transform="matrix(1 .4 0 1 218 16)">
+    <rect width="204" height="148" fill="var(--surface-cell)" />
+    <rect x="9" y="9" width="186" height="130" fill="var(--surface)" stroke="var(--outline-strong)" />
+    <path d="M9 29H195" stroke="var(--outline-strong)" />
+    <path d="M18 19h4m5 0h4m5 0h4" stroke="var(--ink)" stroke-width="4" />
+    <path d="M171 19h14" stroke="var(--primary)" stroke-width="4" />
+    <g data-screen="web-competitor">
+      <path d="M26 45V122H177M26 61H177M26 92H177" stroke="var(--outline-strong)" stroke-dasharray="3 5" />
+      <path d="M36 119V93H58V119M70 119V93H92V119M104 119V62H126V119M138 119V62H160V119" fill="var(--surface-low)" />
+      <path class="draw" d="M26 84H96V51H172" stroke="var(--primary)" stroke-width="4" pathLength="1" />
+      <circle cx="172" cy="51" r="4" fill="var(--primary)" stroke="none" />
+    </g>
+    <g data-screen="inbox-vip" style="display:none">
+      <path d="M30 52H138V117H30ZM30 117 72 83M138 117 96 83" />
+      <path d="M30 52 84 94 138 52" fill="var(--surface-low)" stroke="var(--ink)" stroke-width="2" />
+      <path class="draw" d="M129 69 148 88 178 47" stroke="var(--primary)" stroke-width="5" pathLength="1" />
+    </g>
+    <g data-screen="call-lead-scorer" style="display:none">
+      <path d="M28 84H176" stroke-dasharray="3 5" />
+      <path class="draw" d="M28 84H43L50 65 59 100 69 42 83 122 94 57 104 89 113 73 122 101 134 56 147 97 155 84H176" stroke="var(--primary)" stroke-width="4" pathLength="1" />
+    </g>
+    <g data-screen="sla-watchdog" style="display:none">
+      <path d="M31 49H135V99H71L49 118V99H31ZM47 66H115M47 81H96" stroke-width="2" />
+      <path d="M116 66H171V113H157V126L141 113H116Z" fill="var(--surface-low)" />
+      <path class="draw" d="M144 75V94M144 99V104" stroke="var(--primary)" stroke-width="5" pathLength="1" />
+    </g>
+    <g data-screen="workspace" style="display:none" stroke-width="4">
+      <path d="M30 61 18 74 30 87M62 61 74 74 62 87M52 52 39 96" stroke="var(--ink)" transform="translate(7 6)" />
+      <path d="M100 51H173M112 66H152M112 81H167M100 115H133" stroke="var(--outline-strong)" />
+      <path class="draw" d="M112 98H182" stroke="var(--primary)" pathLength="1" />
+    </g>
+  </g>
+  <g transform="translate(457 260)">
+    <path d="M-52 0 0-21 52 0V10L0 31-52 10ZM-52 0 0 21 52 0M0 21V31" fill="var(--surface-cell)" />
+    <g class="result">
+      <path d="M-26 -39 26 -60V-7L-26 14Z" fill="var(--surface)" stroke="var(--primary)" stroke-width="2" />
+      <path d="M-15 -20 -5 -13 16 -43" stroke="var(--accent-text)" stroke-width="4" />
+    </g>
+  </g>
+</svg>
+
+<style>
+  svg { width: 100%; height: auto; max-width: 515px; justify-self: center; }
+  @media (max-width: 799px) {
+    svg { width: min(100%, 248px); }
+  }
+  @media (max-width: 480px) {
+    svg { width: min(100%, 200px); }
+  }
+  @media (max-width: 799px) and (max-height: 720px) {
+    svg { max-height: 88px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global([data-motion="running"]) .wire { animation: travel 2s linear infinite; }
+    :global([data-motion="running"]) .draw { stroke-dasharray: 1; animation: draw 5s ease-in-out infinite; }
+    :global([data-motion="running"]) .sheet { animation: lift 5s ease-in-out infinite; }
+    :global([data-motion="running"]) .result { animation: lift 5s 2.3s ease-in-out infinite; }
+  }
+  @keyframes travel { to { stroke-dashoffset: -80; } }
+  @keyframes draw {
+    0%, 12% { stroke-dashoffset: 1; }
+    48%, 86% { stroke-dashoffset: 0; }
+    100% { stroke-dashoffset: -1; }
+  }
+  @keyframes lift {
+    0%, 60%, 100% { transform: translateY(0); }
+    25% { transform: translateY(-10px); }
+  }
+</style>

@@ -1,0 +1,95 @@
+---
+interface Props { review: boolean }
+const { review } = Astro.props;
+---
+<svg viewBox="0 0 520 206" width="520" height="206" aria-hidden="true" fill="none"
+  stroke="var(--ink-muted)" stroke-width="1.5" stroke-linejoin="round" class:list={{ review }}>
+  <g stroke="var(--outline-strong)" opacity=".52" stroke-dasharray="2 6">
+    <path d="M9 110 241 17M11 185 412 25M111 187 466 45M507 111 275 18M504 186 106 27M405 188 52 47" />
+  </g>
+  <g stroke="var(--outline-strong)">
+    <path d="M161 128 260 168 359 128M161 105 260 65 359 105" />
+    <path class="signal" d={review ? "M359 93 260 53 161 93" : "M161 116 260 156 359 116"} stroke-dasharray="3 5" />
+    <path class="transfer" d={review ? "M359 105 260 65 161 105" : "M161 128 260 168 359 128"} stroke-width="2.5" pathLength="1" />
+  </g>
+  <g transform={review ? "translate(260 65)" : "translate(260 168)"}>
+    <path d="M-27 0 0-11 27 0V6L0 17-27 6ZM-27 0 0 11 27 0M0 11V17" fill="var(--surface-cell)" />
+    <path class="direction" d="M-12 0H12M3-5 13 0 3 5" stroke-width="2.5" transform={review ? "rotate(180)" : undefined} />
+  </g>
+  {[108, 412].map((x, i) => (
+    <g transform={`translate(${x} 149)`} class:list={[i === 0 ? "first" : "second"]}>
+      <path class="pad" d="M-98 0 0-39 98 0V12L0 51-98 12ZM-98 0 0 39 98 0M0 39V51" fill="var(--surface)" />
+      {review ? (
+        <>
+          {[0, 8, 16].map(offset => (
+            <path d="M-70 0 0-28 70 0 0 28Z" fill="var(--surface-cell)" transform={`translate(0 -${offset})`} />
+          ))}
+          <g transform="matrix(1 .4 0 1 -43 -142)">
+            <path d="M0 0H66L86 20V105H0Z" fill="var(--surface)" />
+            <path d="M66 0V20H86M12 18H44M12 36H73M12 49H64M12 62H73M12 75H53" />
+            <path class="correction" d="M12 88H65" stroke-width="4" />
+          </g>
+          {i === 1 ? (
+            <g class="loupe" stroke-width="3" stroke="var(--ink)">
+              <path d="M-36-60-65-30" stroke-width="7" />
+              <circle cx="-17" cy="-78" r="25" fill="var(--surface-cell)" />
+              <path d="M-31-84H-3M-31-71H-9" stroke="var(--accent-text)" />
+            </g>
+          ) : (
+            <g transform="translate(35 -34) rotate(30)" stroke="var(--ink)">
+              <path d="M-7-86H7V-14L0 0-7-14Z" fill="var(--surface-low)" />
+              <path d="M-7-77H7M-7-14H7M0-77V-14" />
+            </g>
+          )}
+        </>
+      ) : (
+        <>
+          {[0, 35, 70].map(offset => (
+            <g transform={`translate(0 -${offset})`}>
+              <path d="M-73-30 0-59 73-30V0L0 29-73 0Z" fill="var(--surface)" />
+              <path d="M0-1 73-30V0L0 29Z" fill="var(--surface-low)" />
+              <path d="M-73-30 0-59 73-30 0-1Z" fill="var(--surface-cell)" />
+              <path d="M-61-11-27 2M-61-17-27-4" stroke="var(--outline-strong)" />
+              <path d="M14 9 46-4" stroke="var(--outline-strong)" stroke-width="5" stroke-dasharray="2 4" />
+              <path class="led" d="M-20 6-12 9M55-7 62-10" stroke-width="4" />
+            </g>
+          ))}
+          <path class="pad" d="M-38-100 0-115 38-100 0-85Z" />
+          <path class="led" d="M-19-100 0-108 19-100 0-92Z" />
+        </>
+      )}
+    </g>
+  ))}
+</svg>
+
+<style>
+  svg { display: block; width: 100%; height: auto; margin: 0 auto 12px; }
+  .pad, .led, .correction { stroke: var(--outline-strong); }
+  .led { fill: var(--surface-low); }
+  :global(figure:not([data-result])) svg:not(.review) .first,
+  :global(figure:not([data-result])) .review .second,
+  :global(figure[data-result]) svg:not(.review) .second,
+  :global(figure[data-result]) .review .first {
+    .pad, .correction { stroke: var(--primary); }
+    .led { stroke: var(--primary); fill: var(--primary); }
+  }
+  .transfer { stroke: var(--primary); stroke-dasharray: 1; stroke-dashoffset: 1; }
+  :global(figure[data-result]) .transfer { stroke-dashoffset: 0; }
+  :global(figure[data-result]) .direction { stroke: var(--primary); }
+  @media (prefers-reduced-motion: no-preference) {
+    :global([data-motion="running"]) .transfer {
+      transition: stroke-dashoffset 760ms ease-in-out;
+    }
+    :global([data-motion="running"]) :is(.pad, .led, .correction, .direction) {
+      transition: stroke 440ms ease 240ms, fill 440ms ease 240ms;
+    }
+    :global([data-motion="running"] .team-example:not([inert])) .signal {
+      animation: signal 2s linear infinite;
+    }
+    :global([data-motion="running"] .team-example:not([inert])) .loupe {
+      animation: proofread 4.8s ease-in-out infinite;
+    }
+  }
+  @keyframes signal { to { stroke-dashoffset: -32; } }
+  @keyframes proofread { 50% { transform: translate(21px, 9px); } }
+</style>

@@ -189,8 +189,15 @@ jobs:
                 if (chk.id === "perma_dark_mode" && chk.evidence?.mode === "dark-template") {
                   return false;
                 }
-                // The FAQ heuristic counts nested <details> even inside closed settings.
-                // Playwright checks the contents of every disclosure on these two screens below.
+                // The detector counts unrelated disclosures together. The homepage has
+                // four questions plus blueprint tools, one team example and the comparison.
+                if (
+                  url === "http://127.0.0.1:4321/liftoff/" &&
+                  chk.id === "faq_accordion" && chk.evidence?.mode === "details" &&
+                  chk.evidence.count === 7
+                ) {
+                  return false;
+                }
                 if (
                   (url === setupUrl || url === demoUrl) &&
                   chk.id === "faq_accordion" && chk.evidence?.mode === "details"
@@ -324,26 +331,54 @@ jobs:
                 throw new Error(`Expected >=16 content-hashed /_astro/ images, got: ${JSON.stringify(imgSrcs)}`);
               }
 
-              // Verify pause motion & simulate buttons are absent, and failover + security stages auto-play AND respond to clicks
+              // Verify pause motion stays out of the page and team examples advance on demand.
               if (await page.$("#motion-toggle")) {
                 throw new Error("Pause motion button should be removed");
               }
-              if (await page.$("#simulate-hop-btn")) {
-                throw new Error("Simulate button should be removed in favor of automatic playback");
+              const teamSection = page.locator("#failover-team-section");
+              await teamSection.scrollIntoViewIfNeeded();
+              const limitsTab = teamSection.getByRole("tab", { name: "Usage limits" });
+              const reviewTab = teamSection.getByRole("tab", { name: "Draft review" });
+              for (const tab of [limitsTab, reviewTab]) {
+                await tab.hover();
+                await page.waitForFunction(id => {
+                  const button = document.getElementById(id);
+                  const canvas = button.querySelector(".twinkle-hover-canvas");
+                  return Number(canvas?.dataset.frameTick) >= 2 && getComputedStyle(button).backgroundImage === "none";
+                }, await tab.getAttribute("id"));
               }
-              await page.waitForTimeout(3800);
-              const autoRelayText = await page.textContent("#relay-log");
-              if (!autoRelayText || !autoRelayText.includes("CONTINUATION.md")) {
-                throw new Error(`Expected failover ring to auto-advance without Simulate button, got: ${autoRelayText}`);
+              await limitsTab.focus();
+              for (const [name, action, result, guide] of [
+                ["limits", "Show the handoff", "retries", "/subscriptions-and-failover/"],
+                ["review", "Show the revision", "$39 to $49", "/multi-agent-teams/"],
+              ]) {
+                const panel = page.locator("#team-" + name);
+                await page.waitForFunction(id => {
+                  const el = document.getElementById(id);
+                  return !el.inert && getComputedStyle(el).opacity === "1";
+                }, "team-" + name);
+                const status = panel.getByRole("status");
+                const initial = await status.innerText();
+                if (await teamSection.getByRole("tabpanel").count() !== 1 || !await panel.isVisible() ||
+                    !await panel.locator("svg").isVisible() || initial.includes(result) ||
+                    !(await panel.getByRole("link").getAttribute("href")).endsWith(guide)) {
+                  throw new Error("Expected one team example and its matching guide for " + name);
+                }
+                await panel.getByRole("button", { name: action }).click();
+                if (!(await status.innerText()).includes(result) || !await panel.locator("figure[data-result]").count() ||
+                    !await panel.locator("svg").evaluate(svg => svg.getAnimations({ subtree: true }).length > 0)) {
+                  throw new Error("Missing team example result for " + name);
+                }
+                await panel.getByRole("button", { name: "Reset example" }).click();
+                if ((await status.innerText()) !== initial) throw new Error("Team example did not reset");
+                await panel.locator("summary").click();
+                if (!await panel.locator("details p").isVisible()) throw new Error("Missing technical details for " + name);
+                await panel.locator("summary").click();
+                if (name === "limits") await limitsTab.press("ArrowRight");
               }
-              await page.click('#relay-nodes .iso-seat-pod[data-seat="claude:team"]');
-              const podRelayText = await page.textContent("#relay-log");
-              if (!podRelayText || !podRelayText.includes("claude:team")) {
-                throw new Error("Clicking isometric failover pod did not activate seat");
-              }
-              await page.click('.team-stage-btn[data-stage="qa"]');
-              if ((await page.getAttribute("#team-iso-box", "data-stage")) !== "qa") {
-                throw new Error("Isometric multi-agent stage filter did not activate");
+              await reviewTab.press("Home");
+              if (!await limitsTab.evaluate(el => el === document.activeElement && el.getAttribute("aria-selected") === "true")) {
+                throw new Error("Team tab focus and selection should move together");
               }
 
               // Verify GitHub link displays live star count badge
@@ -371,13 +406,22 @@ jobs:
               if (darkTheme !== "dark") throw new Error("Expected dark theme after second click");
 
               if (
+                !(await page.isVisible("#hb-panel-live .check-history")) ||
+                (await page.isVisible("#hb-panel-launch")) ||
+                (await page.isVisible("#quick-used")) ||
+                (await page.isVisible("#quick-note"))
+              ) {
+                throw new Error("The first visit should show a completed example before setup or data entry.");
+              }
+              await page.click("#show-setup");
+              if (
                 !(await page.isVisible("#hero-browser-window")) ||
                 !(await page.isVisible("#hb-panel-launch")) ||
                 (await page.getAttribute("#hb-tab-launch", "aria-selected")) !== "true" ||
                 !(await page.textContent("#hero-prompt-code"))?.includes("Setup Studio") ||
                 (await page.textContent("#install-code"))?.trim() !== "npx --yes @tntgrowth/liftoff setup"
               ) {
-                throw new Error("The hero should open on the local setup tab.");
+                throw new Error("The website example should open the local setup tab.");
               }
               await page.click("#hb-tab-webai");
               if (
@@ -455,12 +499,14 @@ jobs:
                 throw new Error("Expected clicking #hb-tab-launch to reveal #hb-panel-launch with #hero-prompt-code + #copy-prompt-btn");
               }
 
-              // Verify Hero Shift Tagline scale + zero bottom void + isometric-diamond hover lattice on buttons & cards + 12 pure-white cloud logos + 20 flush doc cells
+              // Check the headline, hosting choices and docs grid before any provider is selected.
               const heroCloudAndDocsAudit = await page.evaluate(() => {
-                const cloudImgs = Array.from(document.querySelectorAll(".hero-cloud-grid .hero-cloud-btn .brand-logo-img"));
-                const allWhiteFilter = cloudImgs.every((img) => {
-                  const f = getComputedStyle(img).filter || "";
-                  return f.includes("brightness(0)") && f.includes("invert(1)");
+                const cloudImgs = Array.from(document.querySelectorAll("#deploy-section .host-btn .brand-logo-img"));
+                const visibleMarks = cloudImgs.every((img) => {
+                  const rect = img.getBoundingClientRect();
+                  const style = getComputedStyle(img);
+                  return !img.closest("details") && img.naturalWidth > 0 && rect.width >= 24 && rect.height >= 24 &&
+                    style.visibility === "visible" && style.filter.includes("invert(1)");
                 });
                 const docCount = document.querySelectorAll(".docs-grid .doc-cell").length;
                 const shiftPhrase = document.getElementById("hero-shift-phrase")?.textContent?.trim() || "";
@@ -486,7 +532,7 @@ jobs:
                 const ctaGapPx = engRect && ctaRect ? Math.round(ctaRect.top - engRect.bottom) : 999;
                 return {
                   cloudCount: cloudImgs.length,
-                  allWhiteFilter,
+                  visibleMarks,
                   docCount,
                   shiftPhrase,
                   h1Fs,
@@ -500,7 +546,7 @@ jobs:
               });
               if (
                 heroCloudAndDocsAudit.cloudCount !== 12 ||
-                !heroCloudAndDocsAudit.allWhiteFilter ||
+                !heroCloudAndDocsAudit.visibleMarks ||
                 heroCloudAndDocsAudit.docCount !== 20 ||
                 heroCloudAndDocsAudit.docCount % 4 !== 0 ||
                 !heroCloudAndDocsAudit.shiftPhrase ||
@@ -512,7 +558,7 @@ jobs:
                 heroCloudAndDocsAudit.heroJustify !== "center" ||
                 heroCloudAndDocsAudit.ctaGapPx > 56
               ) {
-                throw new Error(`Hero bold-caps / zero-callout / cloud white-logo / 20-card docs audit failed: ${JSON.stringify(heroCloudAndDocsAudit)}`);
+                throw new Error(`Hero, hosting logos or docs grid check failed: ${JSON.stringify(heroCloudAndDocsAudit)}`);
               }
               // Verify cursor-tracked twinkling micro-pixel hover canvas (smaller pixels on compact controls -> larger on cards) + zero leftover glitch pixels
               await page.hover("#copy-prompt-btn");
@@ -598,12 +644,141 @@ jobs:
                 throw new Error(`Hero continuous engine ticker audit failed: ${JSON.stringify(tickerAudit)}`);
               }
 
+              const launch = page.locator("#launch-closer-section .launch");
+              await launch.scrollIntoViewIfNeeded();
+              await page.waitForFunction(() => document.querySelector("#launch-closer-section .rocket")
+                ?.getAnimations().some(a => a.playState === "running" && a.effect.getTiming().iterations === Infinity));
+              const flight = await launch.locator(".rocket").evaluate(rocket => {
+                const animation = rocket.getAnimations()[0];
+                const top = rocket.ownerSVGElement.getBoundingClientRect().top;
+                const duration = animation.effect.getTiming().duration;
+                const originalTime = animation.currentTime;
+                const frames = animation.effect.getKeyframes().map(frame => {
+                  animation.currentTime = frame.computedOffset * duration;
+                  return { gap: rocket.getBoundingClientRect().top - top, opacity: getComputedStyle(rocket).opacity };
+                });
+                animation.currentTime = originalTime;
+                return frames;
+              });
+              if (flight.some(frame => frame.gap <= 0 || frame.opacity !== "1") ||
+                  !flight.some(frame => frame.gap < flight[0].gap) || flight.at(-1).gap !== flight[0].gap) {
+                throw new Error("The rocket should stay visible as it lifts and returns to the pad.");
+              }
+              if (await launch.locator("button").count() ||
+                  !(await launch.locator("svg").evaluate(el => {
+                    const frame = el.getBoundingClientRect();
+                    const pad = el.querySelector(".pad").getBoundingClientRect();
+                    const row = document.querySelector("#launch-closer-section .closer-more");
+                    return pad.bottom < frame.bottom && frame.bottom <= row.getBoundingClientRect().top + 1 &&
+                      pad.left > frame.left && pad.right < frame.right && getComputedStyle(row).borderTopWidth === "1px";
+                  }))) {
+                throw new Error("Keep the full launchpad above the closing divider without a playback control.");
+              }
+              await page.emulateMedia({ reducedMotion: "reduce" });
+              if (await launch.evaluate(el => el.getAnimations({ subtree: true }).some(a => a.playState === "running"))) {
+                throw new Error("The rocket should respect reduced motion.");
+              }
+              await page.emulateMedia({ reducedMotion: "no-preference" });
+              await page.click('#hero-section a[href="#sample-day"]');
+              const dayHeading = page.locator("#day-heading.is-revealed");
+              await dayHeading.waitFor();
+              const animatedWords = await dayHeading.locator('.hw-word[data-decode="1"]').evaluateAll(words =>
+                words.filter(word => getComputedStyle(word).animationName.includes("liftoff-word-rise")).length);
+              if (animatedWords !== 5) throw new Error("The sample heading should use the shared word animation.");
+              const selectedDay = page.locator('#sample-day [role="tab"][aria-selected="true"]');
+              await selectedDay.hover();
+              await page.waitForFunction(() => {
+                const canvas = document.querySelector('#sample-day [aria-selected="true"] .twinkle-hover-canvas');
+                return Number(canvas?.dataset.frameTick) >= 2;
+              });
+              const dayTabs = page.locator('#sample-day [role="tab"]');
+              if (await dayTabs.count() !== 5) throw new Error("Expected five sample tasks.");
+              await dayTabs.first().focus();
+              await page.keyboard.press("ArrowRight");
+              if (!(await page.isVisible("#result-inbox-vip"))) throw new Error("Arrow keys should change the sample task.");
+              for (const tab of await dayTabs.all()) {
+                await tab.click();
+                const panel = page.locator("#" + await tab.getAttribute("aria-controls"));
+                const link = panel.locator("[data-day-recipe]");
+                const id = await link.getAttribute("data-day-recipe");
+                if (!await page.isVisible(id === "workspace" ? "#run-workspace" : "#run-scheduled") ||
+                    await page.locator('#iso-stage [data-timeline="' + id + '"]:visible li').count() !== 3 ||
+                    await page.locator("#iso-stage [data-screen]:visible").count() !== 1 ||
+                    !await page.isVisible('#iso-stage [data-screen="' + id + '"]') ||
+                    await page.getAttribute("#run-setup", "href") !== "#setup-" + id ||
+                    await page.textContent("#closer-cmd-code") !== await page.textContent("#prompt-" + id)) {
+                  throw new Error("The walkthrough and closing prompt must follow the selected task: " + id);
+                }
+                await link.click();
+                await panel.locator("#setup-" + id).waitFor();
+                if (new URL(page.url()).hash !== "#setup-" + id || !(await panel.locator(".prompt").innerText()).trim() ||
+                    await link.getAttribute("aria-expanded") !== "true") {
+                  throw new Error("Missing task-specific setup instructions for " + id);
+                }
+                if (id === "workspace" && (!(await panel.locator(".diff").isVisible()) ||
+                    !(await panel.locator(".instructions").innerText()).includes("read-only"))) {
+                  throw new Error("The coding example should show the change and explain write access.");
+                }
+              }
+              const shared = await browser.newPage({ viewport: { width: 375, height: 667 }, reducedMotion: "reduce" });
+              await shared.goto(page.url());
+              await shared.locator("#setup-workspace").waitFor();
+              if (await shared.getAttribute("#time-workspace", "aria-selected") !== "true") {
+                throw new Error("A shared setup link should open the matching example in a new tab.");
+              }
+              await shared.click("#topbar-demo-cta");
+              await shared.locator("#result-web-competitor").waitFor();
+              for (const tab of await shared.locator('#sample-day [role="tab"]').all()) {
+                await tab.click();
+                const action = shared.locator("#" + await tab.getAttribute("aria-controls") + " [data-day-recipe]");
+                if (!await action.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight)) {
+                  throw new Error("The phone demo should show the complete action for " + await tab.innerText());
+                }
+              }
+              await shared.locator("#iso-stage").evaluate(el => el.scrollIntoView({ block: "start", behavior: "instant" }));
+              const phoneSetup = await shared.locator("#run-setup").boundingBox();
+              if (!phoneSetup || phoneSetup.y + phoneSetup.height > 667 ||
+                  !(await shared.innerText("#iso-stage .run-lead:visible")).includes("read-only") ||
+                  await shared.locator("#iso-stage svg").evaluate(el => el.getAnimations({ subtree: true }).length)) {
+                throw new Error("Coding setup and edit permissions should be visible on a phone with reduced motion");
+              }
+              await shared.locator("#failover-team-section").evaluate(el => el.scrollIntoView({ block: "start", behavior: "instant" }));
+              if (await shared.evaluate(() => document.querySelector("#team-heading").getBoundingClientRect().top <
+                  document.querySelector("#site-topbar").getBoundingClientRect().bottom)) {
+                throw new Error("The mobile header covers the team heading");
+              }
+              await shared.click("#team-tab-review");
+              await shared.click("#team-review [data-example-action]");
+              if (await shared.locator("#team-review svg").evaluate(el => el.getAnimations({ subtree: true }).length) ||
+                  !(await shared.innerText("#team-review figcaption")).includes("$39 to $49")) {
+                throw new Error("Draft revisions should work without motion");
+              }
+              await shared.close();
+              await page.click("#run-setup");
+              await page.locator("#setup-workspace").waitFor();
+              await page.click("#time-web-competitor");
+              await page.click("#browse-tasks");
+              await page.click('.recipe-pick-btn[data-recipe-id="call-lead-scorer"]');
+              await page.getByRole("button", { name: "Try a call note" }).click();
+              if (await page.isVisible("#quick-used") || await page.isVisible("#lp-finding-list")) {
+                throw new Error("The call preview should replace the samples with only the call form.");
+              }
+              await page.fill("#quick-note", "Missed call, left a voicemail");
+              await page.click("#quick-call button[type=submit]");
+              if (!(await page.innerText("#quick-call output"))) throw new Error("Call review gave no result.");
+              await page.click('.recipe-pick-btn[data-recipe-id="ad-spend-guard"]');
+              await page.getByRole("button", { name: "Try my numbers" }).click();
+              if (await page.isVisible("#quick-note")) throw new Error("The spend template showed a call form.");
               await page.fill("#quick-used", "1250");
               await page.fill("#quick-limit", "1000");
               await page.click("#quick-spend button[type=submit]");
               if (!(await page.innerText("#quick-spend output")).includes("25%")) throw new Error("Budget comparison failed");
               await page.click("#quick-spend button[type=reset]");
               if (await page.innerText("#quick-spend output")) throw new Error("Reset did not clear the result");
+              await page.getByRole("button", { name: "Sample results", exact: true }).click();
+              if (!(await page.isVisible("#lp-finding-list")) || await page.isVisible("#quick-preview")) {
+                throw new Error("The sample results should be available again after trying a check.");
+              }
               const initRecipeRtSelected = await page.getAttribute('.recipe-rt-tab[data-recipe-rt="chat"]', "aria-selected");
               const initRecipePromptTxt = await page.textContent("#recipe-cmd-code");
               if (initRecipeRtSelected !== "true" || !initRecipePromptTxt?.includes("ad spend example") || !initRecipePromptTxt.includes("Ask before saving")) {
@@ -679,7 +854,7 @@ jobs:
                 const bandCx = bandR.left + bandR.width * 0.5;
                 const btnCx = btnR.left + btnR.width * 0.5;
                 const hasTwinkle = Boolean(btn.querySelector("canvas.twinkle-hover-canvas"));
-                const reelSlots = pill.querySelectorAll(".byo-slot").length;
+                const reelSlots = pill.querySelectorAll('.byo-reel-group[aria-hidden="false"] .byo-slot').length;
                 const hasProgress = Boolean(document.getElementById("byo-formula-progress"));
                 const hasOldTab = Boolean(document.getElementById("recipe-custom-tab-btn"));
                 return {
@@ -709,6 +884,62 @@ jobs:
               ) {
                 throw new Error(`Centered Build-Your-Own CTA audit failed: ${JSON.stringify(byoAudit)}`);
               }
+
+              const expectedStacks = new Map([
+                ["BigQuery|Claude|Every 15m|Google Cloud", ["bigquery", "claude", "every 15m", "gcp", "Slack"]],
+                ["Standalone VM|Open model|Always on|Google Cloud", ["none", "custom-open", "always-on", "gcp", "none"]],
+                ["Synter Ads|Gemini|Hourly|Cloudflare", ["synter", "gemini", "hourly", "cloudflare", "Teams"]],
+                ["HubSpot CRM|Codex|Weekdays 8am|AWS Lightsail", ["hubspot", "codex", "weekdays 8am", "aws", "Slack"]],
+                ["Snowflake|xAI Grok|Daily 7am|Azure", ["snowflake", "grok", "daily 7am", "azure", "Teams"]],
+                ["ClickHouse|Qwen 2.5 Coder|Every 15m|Hetzner VPS", ["clickhouse", "qwen-coder", "every 15m", "hetzner", "Slack"]],
+              ]);
+              const tryStack = page.locator("#byo-formula-pill");
+              const visibleSlots = tryStack.locator(".byo-slot:visible");
+              const seenStacks = new Set();
+              for (let i = 0; i < expectedStacks.size; i++) {
+                await tryStack.hover();
+                const shown = (await visibleSlots.allTextContents()).join("|");
+                const expected = expectedStacks.get(shown);
+                if (!expected || seenStacks.has(shown)) throw new Error(`Unexpected Try stack example: ${shown}`);
+                seenStacks.add(shown);
+                await tryStack.click();
+                await page.locator("#custom-recipe-modal").waitFor();
+                const fields = await page.locator("#custom-recipe-builder select").evaluateAll(selects =>
+                  selects.map(el => ({
+                    value: el.value,
+                    selected: document.querySelector(`#${el.id}-menu [aria-selected=true]`)?.dataset.value,
+                    title: document.getElementById(el.id + "-val-title")?.textContent.trim(),
+                    expectedTitle: el.selectedOptions[0]?.dataset.title,
+                  }))
+                );
+                if (fields.length !== expected.length || fields.some((f, j) =>
+                  f.value !== expected[j] || f.selected !== f.value || f.title !== f.expectedTitle
+                )) throw new Error(`Try stack mismatch for ${shown}: ${JSON.stringify(fields)}`);
+                await page.click("#close-byo-modal-btn");
+                await page.focus("#byo-open-builder-btn");
+                await page.mouse.move(0, 0);
+                await page.waitForFunction(previous => document.querySelector("#byo-reels [aria-hidden=false]").dataset.source !== previous, expected[0]);
+              }
+              if ((await visibleSlots.allTextContents()).join("|") !== seenStacks.values().next().value) {
+                throw new Error("Try stack did not return to its first example");
+              }
+              await page.setViewportSize({ width: 375, height: 667 });
+              await tryStack.press("Enter");
+              const stackDialog = page.locator("#custom-recipe-modal");
+              await stackDialog.waitFor();
+              const fieldsInView = await stackDialog.evaluate(el => {
+                const bounds = el.getBoundingClientRect();
+                return el.scrollWidth <= el.clientWidth && [...el.querySelectorAll(".iso-dd-trigger")].every(trigger => {
+                  const rect = trigger.getBoundingClientRect();
+                  return rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+                });
+              });
+              if (!fieldsInView) throw new Error("Try stack should open on the selected settings on mobile");
+              await page.locator("#copy-byo-modal-cmd-btn").scrollIntoViewIfNeeded();
+              if (!await stackDialog.evaluate(el => el.scrollTop > 0)) throw new Error("Cannot scroll to the setup prompt on mobile");
+              await page.keyboard.press("Escape");
+              await stackDialog.waitFor({ state: "hidden" });
+              await page.setViewportSize({ width: 1280, height: 860 });
 
               await page.click("#byo-open-builder-btn");
               const modalOpened = await page.$eval("#custom-recipe-modal", (el) => el instanceof HTMLDialogElement && el.open);
@@ -786,7 +1017,7 @@ jobs:
               const standaloneCmd = await page.textContent("#byo-modal-cmd-code");
               if (
                 !standaloneTitle?.includes("Standalone VM + GLM-4 9B") ||
-                standaloneChan?.trim() !== "always-on · no alerts · gcp" ||
+                standaloneChan?.trim() !== "always-on · no alerts · Google Cloud" ||
                 standaloneCmd?.includes("connect ") ||
                 !standaloneCmd?.includes("set-agent glm4:9b") ||
                 !standaloneCmd?.includes("--model glm4:9b") ||
@@ -883,59 +1114,93 @@ jobs:
               if (!modalClosed) {
                 throw new Error("Expected clicking #close-byo-modal-btn to close #custom-recipe-modal");
               }
+              await page.click("#host-aws");
+              await page.click("#describe-task");
+              const sampleTask = "Summarize open ClickUp tasks every morning";
+              await page.fill("#byo-nl-inline-input", sampleTask);
+              await page.click("#byo-nl-inline-btn");
+              const inlinePrompt = await page.innerText("#task-prompt");
+              if (!inlinePrompt.includes(sampleTask) || !inlinePrompt.includes("AWS") ||
+                  await page.isVisible("#custom-recipe-modal") ||
+                  await page.textContent("#closer-cmd-code") !== inlinePrompt) {
+                throw new Error("A custom task should produce a matching setup prompt without opening the builder.");
+              }
+              await page.click("#edit-task");
+              if (await page.inputValue("#nl-goal-input") !== sampleTask || await page.inputValue("#cb-cloud-select") !== "aws" ||
+                  !(await page.innerText("#byo-modal-cmd-code")).includes(sampleTask)) {
+                throw new Error("Preserve the visitor's task and cloud host in the builder.");
+              }
+              await page.click("#close-byo-modal-btn");
+              await page.click("#describe-task");
+              if (!(await page.textContent("#closer-cmd-code")).includes(sampleTask)) {
+                throw new Error("The local preview should retain the custom task.");
+              }
+              await page.click("#host-gcp");
+              await page.click("#time-web-competitor");
 
-              // Shareable Multi-Agent Blueprints Lead Magnet (#blueprints-section): card switch + download link + prompt/CLI tabs
-              const initBpHref = await page.getAttribute("#blueprint-download-link", "href");
-              const dlRect = await page.$eval("#blueprint-download-link", (el) => {
-                const r = el.getBoundingClientRect();
-                return { w: Math.round(r.width), h: Math.round(r.height) };
+              const bpCards = page.locator("#blueprints-section .bp-card-btn");
+              const bpPanel = page.locator("#blueprint-inspector");
+              const bpLink = bpPanel.locator("a[download]");
+              const bpIds = [
+                "paid-media-command-desk", "inbound-call-and-revops-desk", "retention-and-vip-ops-desk",
+                "no-api-portal-and-finops-desk", "engineering-release-and-security-desk",
+              ];
+              if (await bpCards.count() !== bpIds.length || await page.locator('#launch-closer-section a[download]').count()) {
+                throw new Error("Keep the blueprint download with the five choices");
+              }
+              for (const [index, id] of bpIds.entries()) {
+                const card = bpCards.nth(index);
+                if (index) await card.click();
+                const file = "/liftoff/blueprints/" + id + ".liftoff.json";
+                const plan = await (await fetch(new URL(file, page.url()))).json();
+                const tasks = await bpPanel.locator("table:visible tbody tr").evaluateAll(rows =>
+                  rows.map(row => [row.dataset.agent, row.querySelector("td").textContent]));
+                const size = await bpLink.boundingBox();
+                if (await card.getAttribute("aria-selected") !== "true" ||
+                    await bpLink.getAttribute("href") !== file || !size || size.width < 44 || size.height < 44 ||
+                    !(await bpPanel.locator("#bp-prompt-code").textContent()).includes("https://tntengineering.github.io" + file) ||
+                    !(await bpPanel.locator("#bp-cmd-code").textContent()).includes(file) ||
+                    await bpPanel.locator("#bp-active-sha").textContent() !== plan.integritySha256 ||
+                    JSON.stringify(tasks) !== JSON.stringify(plan.agents.map(a => [a.slug, a.schedule]))) {
+                  throw new Error("Preview, file and commands must match " + id);
+                }
+              }
+              const bpGap = await page.evaluate(() => Math.abs(
+                document.querySelector(".bp-card-btn:last-child").getBoundingClientRect().bottom -
+                document.getElementById("blueprint-inspector").getBoundingClientRect().bottom));
+              if (bpGap > 2) throw new Error("Uneven blueprint columns");
+              const bpDetails = bpPanel.locator("summary");
+              await bpDetails.click();
+              for (const [runtime, cli] of [
+                ["python", "uvx --from git+https://github.com/tntengineering/liftoff liftoff"],
+                ["native", "liftoff"],
+                ["npx", "npx --yes @tntgrowth/liftoff"],
+              ]) {
+                await bpPanel.locator('[data-bp-rt="' + runtime + '"]').click();
+                const code = await bpPanel.locator("#bp-cmd-code").innerText();
+                if (!code.startsWith(cli + " blueprint import ") || !code.includes(bpIds[4]) || !code.includes(cli + " blueprint export ")) {
+                  throw new Error("Incorrect blueprint commands for " + runtime);
+                }
+              }
+              await bpDetails.click();
+              await page.setViewportSize({ width: 390, height: 844 });
+              await page.locator('.bp-card-btn[aria-expanded="true"] + #blueprint-inspector').waitFor();
+              await bpCards.nth(1).click();
+              const bpInline = await bpCards.nth(1).evaluate(btn => {
+                const panel = btn.nextElementSibling;
+                const copy = panel?.querySelector("#copy-bp-prompt-btn")?.getBoundingClientRect();
+                return btn.getAttribute("aria-expanded") === "true" && panel?.id === "blueprint-inspector" &&
+                  copy?.top > btn.getBoundingClientRect().bottom && copy.bottom <= innerHeight;
               });
-              if (
-                initBpHref !== "/liftoff/blueprints/paid-media-command-desk.liftoff.json" ||
-                dlRect.w < 44 ||
-                dlRect.h < 44
-              ) {
-                throw new Error(`Initial #blueprint-download-link check failed: href=${initBpHref}, rect=${JSON.stringify(dlRect)}`);
+              if (!bpInline || !(await bpLink.getAttribute("href")).includes(bpIds[1])) {
+                throw new Error("Selected mobile blueprint should expand inline with its prompt in reach");
               }
-              await page.click('#blueprints-section .bp-card-btn[data-bp-id="no-api-portal-and-finops-desk"]');
-              const switchedBpTitle = await page.textContent("#bp-active-title");
-              const switchedBpHref = await page.getAttribute("#blueprint-download-link", "href");
-              const switchedBpPrompt = await page.textContent("#bp-prompt-code");
-              const switchedBpCmd = await page.textContent("#bp-cmd-code");
-              const bpDynamicPad = await page.$eval("#bp-agent-list .bp-agent-row", (el) => getComputedStyle(el).paddingLeft);
-              if (
-                !switchedBpTitle?.includes("No-API Portal & Billing FinOps Desk") ||
-                switchedBpHref !== "/liftoff/blueprints/no-api-portal-and-finops-desk.liftoff.json" ||
-                !switchedBpPrompt?.includes("no-api-portal-and-finops-desk.liftoff.json") ||
-                !switchedBpCmd?.includes("no-api-portal-and-finops-desk.liftoff.json") ||
-                bpDynamicPad === "0px"
-              ) {
-                throw new Error(
-                  `Blueprint card switch failed: title=${switchedBpTitle}, href=${switchedBpHref}, pad=${bpDynamicPad}`,
-                );
-              }
-              await page.click('#blueprints-section .bp-cli-tab[data-bp-rt="python"]');
-              const bpPyCmd = await page.textContent("#bp-cmd-code");
-              if (!bpPyCmd?.includes("uvx --from git+https://github.com/tntengineering/liftoff liftoff blueprint import")) {
-                throw new Error(`Blueprint Python CLI tab failed, got: ${bpPyCmd}`);
-              }
-              await page.click('#blueprints-section .bp-cli-tab[data-bp-rt="day2"]');
-              const bpDay2Cmd = await page.textContent("#bp-cmd-code");
-              if (!bpDay2Cmd?.includes("liftoff replay") || !bpDay2Cmd?.includes("Undo act-204")) {
-                throw new Error(`Blueprint Day-2 Ops CLI tab failed, got: ${bpDay2Cmd}`);
-              }
-              await page.click('#blueprints-section .bp-cli-tab[data-bp-rt="npx"]');
-              await page.click('#blueprints-section .bp-card-btn[data-bp-id="engineering-release-and-security-desk"]');
-              const bpBottomFlush = await page.evaluate(() => {
-                const cards = Array.from(document.querySelectorAll("#blueprints-section .bp-card-btn"));
-                const lastCard = cards[cards.length - 1]?.getBoundingClientRect();
-                const insp = document.getElementById("blueprint-inspector")?.getBoundingClientRect();
-                if (!lastCard || !insp) return { ok: false, gap: 999 };
-                return { ok: Math.abs(lastCard.bottom - insp.bottom) <= 2, gap: Math.abs(lastCard.bottom - insp.bottom) };
-              });
-              if (!bpBottomFlush.ok) {
-                throw new Error(`Expected zero empty space below 5th blueprint card on left rail, got bottom gap=${bpBottomFlush.gap}px`);
-              }
+              await bpCards.nth(1).click();
+              if (await bpPanel.isVisible()) throw new Error("Expected the mobile blueprint to close");
+              await page.setViewportSize({ width: 1280, height: 860 });
+              await bpPanel.waitFor();
+              await bpCards.nth(1).press("End");
+              if (!(await bpLink.getAttribute("href")).includes(bpIds[4])) throw new Error("Keyboard blueprint selection failed");
               for (const [tabSel, expectedSnippet] of [
                 ["#install-tab-uvx", "uvx --from git+https://github.com/tntengineering/liftoff"],
                 ["#install-tab-go", "go install github.com/tntengineering/liftoff/cmd/liftoff@latest"],
@@ -967,6 +1232,7 @@ jobs:
               }
               await page.locator("#surf-split-chat").scrollIntoViewIfNeeded();
               await page.waitForTimeout(150);
+              await page.click("#more-remote > summary");
               await page.locator("#surf-split-mcp").scrollIntoViewIfNeeded();
               await page.waitForTimeout(150);
               await page.locator("#surf-split-computer").scrollIntoViewIfNeeded();
@@ -1062,7 +1328,8 @@ jobs:
                 const r1 = s1.getBoundingClientRect();
                 const r2 = s2.getBoundingClientRect();
                 const r3 = s3.getBoundingClientRect();
-                const seam12 = Math.abs(Math.round(r2.top - r1.bottom));
+                const disclosure = document.querySelector("#more-remote > summary").getBoundingClientRect();
+                const seam12 = Math.abs(Math.round(r2.top - disclosure.bottom)) + Math.abs(Math.round(disclosure.top - r1.bottom));
                 const seam23 = Math.abs(Math.round(r3.top - r2.bottom));
                 const beatBtns = Array.from(document.querySelectorAll("#surfaces-section .surf-beat-row, #surfaces-section .surf-beat-list"));
                 const browserWin = document.querySelector("#surf-split-computer .wt-cu-browser")?.getBoundingClientRect();
@@ -1097,7 +1364,7 @@ jobs:
                     splitValid(g1) &&
                       splitValid(g2) &&
                       splitValid(g3) &&
-                      seam12 <= 2 &&
+                      disclosure.height >= 44 && seam12 <= 2 &&
                       seam23 <= 2 &&
                       g1.cpLeft < g1.stLeft &&
                       g2.stLeft < g2.cpLeft &&
@@ -1133,6 +1400,7 @@ jobs:
               }
 
               // Verify Band 4 unified 6-row Pain-Point Scoreboard (#comparison-scoreboard: instant X vs Check scan + spotlighted LiftOff column)
+              await page.click("#full-comparison > summary");
               const compScoreboardAudit = await page.evaluate(() => {
                 const rows = document.querySelectorAll("#comparison-scoreboard tbody tr.comp-pain-row").length;
                 const noMarks = document.querySelectorAll("#comparison-scoreboard .comp-mark-no svg").length;
@@ -1155,6 +1423,13 @@ jobs:
               }
 
               // Integration ledger: spacious padding + functional 3D isometric icons + live dock mirror + category filter toggle
+              if (await page.locator("#connector-grid .conn-cell:visible").count() !== 4) {
+                throw new Error("Show four example integrations before expanding the catalog.");
+              }
+              await page.fill("#connector-search", "PostgreSQL");
+              await page.locator('#connector-grid [data-stack-name="PostgreSQL"]').waitFor();
+              await page.fill("#connector-search", "");
+              await page.click("#browse-connectors");
               const ledgerCardAudit = await page.evaluate(() => {
                 const cells = Array.from(document.querySelectorAll("#connector-grid .ledger-cell"));
                 const first = cells[0]?.getBoundingClientRect();
@@ -1227,31 +1502,48 @@ jobs:
                 ["cloudflare", "deploy.workers.cloudflare.com"],
                 ["hetzner", "console.hetzner.cloud"],
               ]) {
-                await page.click(`.hero-cloud-btn[data-target-cloud="${cloudId}"]`);
+                await page.click(`#host-${cloudId}`);
                 const cmdTxt = await page.textContent("#host-cmd-code");
                 const promptTxt = await page.textContent("#host-prompt-code");
                 const browserLaunchHref = await page.getAttribute("#host-browser-launch-btn", "href");
                 if (
+                  (await page.inputValue("#calc-cloud-select")) !== cloudId ||
+                  (await page.getAttribute(`#host-${cloudId}`, "aria-selected")) !== "true" ||
                   cmdTxt?.trim() !== `liftoff deploy -c ${cloudId} --dry-run` ||
                   !promptTxt ||
                   promptTxt.length < 20 ||
                   !browserLaunchHref ||
                   !browserLaunchHref.includes(expectedHrefFrag)
                 ) {
-                  throw new Error(`Hero cloud logo failed for ${cloudId}: cmd=${cmdTxt}, href=${browserLaunchHref}, prompt=${promptTxt}`);
+                  throw new Error(`Hosting selection failed for ${cloudId}: cmd=${cmdTxt}, href=${browserLaunchHref}, prompt=${promptTxt}`);
                 }
               }
-              await page.waitForTimeout(260);
-              const hostBottomFlush = await page.evaluate(() => {
-                const btns = Array.from(document.querySelectorAll("#deploy-section .host-list .host-btn"));
-                const lastBtn = btns[btns.length - 1]?.getBoundingClientRect();
-                const panel = document.getElementById("host-detail-panel")?.getBoundingClientRect();
-                if (!lastBtn || !panel) return { ok: false, gap: 999 };
-                return { ok: Math.abs(lastBtn.bottom - panel.bottom) <= 2, gap: Math.abs(lastBtn.bottom - panel.bottom) };
-              });
-              if (!hostBottomFlush.ok) {
-                throw new Error(`Expected zero empty space below last cloud host button on left rail, got bottom gap=${hostBottomFlush.gap}px`);
+              const logoTabs = page.locator("#deploy-section .host-btn");
+              const uniqueProviders = await logoTabs.evaluateAll(tabs => new Set(tabs.map(t => t.dataset.cloud)).size);
+              if (await logoTabs.count() !== 12 || uniqueProviders !== 12 ||
+                  await page.locator('#deploy-section [role="tablist"]').count() !== 1) {
+                throw new Error("Expected one visible selector with 12 distinct hosting options.");
               }
+              await page.click('.host-method[aria-controls="host-terminal"]');
+              if (!(await page.isVisible("#host-cmd-code")) || await page.isVisible("#host-prompt-code")) {
+                throw new Error("Terminal should show the selected host's command.");
+              }
+              for (const provider of ["railway", "render"]) {
+                await page.click(`#host-${provider}`);
+                const url = new URL(await page.getAttribute("#host-browser-launch-btn", "href"));
+                if (url.hostname !== `${provider}.com` || await page.isVisible("#open-cost-modal-btn") ||
+                    await page.isVisible("#host-terminal") || !(await page.isVisible("#host-assistant")) ||
+                    !(await page.textContent("#host-prompt-code")).toLowerCase().includes(provider)) {
+                  throw new Error(`Expected the ${provider} link and prompt without a local Docker estimate.`);
+                }
+              }
+              await page.keyboard.press("End");
+              if ((await page.getAttribute("#host-docker", "aria-selected")) !== "true" ||
+                  await page.isVisible("#host-browser-launch-btn")) throw new Error("Docker should stay local.");
+              await page.keyboard.press("Home");
+              await page.keyboard.press("ArrowRight");
+              if (!(await page.locator("#host-aws:focus[aria-selected=true]").count()) ||
+                  await page.locator('.host-btn[tabindex="0"]').count() !== 1) throw new Error("Hosting tab focus is out of sync.");
               await page.click("#open-cost-modal-btn");
               const modalOpenBefore = await page.$eval("#cloud-cost-modal", (d) => Boolean(d.open));
               if (!modalOpenBefore) {
@@ -1398,109 +1690,56 @@ jobs:
                 throw new Error(`Security story cards audit failed: ${JSON.stringify(secCardsAudit)}`);
               }
 
-              // Clean 3-Slab Isometric Stack + Single-Chapter 01/03..03/03 View + 3-Segment Progress Bar
               const recipesHeadingTxt = (await page.textContent("#recipes-heading"))?.replace(/\s+/g, " ").trim() || "";
               const blueprintsHeadingTxt = (await page.textContent("#blueprints-heading"))?.replace(/\s+/g, " ").trim();
-              if (recipesHeadingTxt !== "What should LiftOff check?" || blueprintsHeadingTxt !== "Run several agents on one shared server") {
+              if (recipesHeadingTxt !== "Pick a task to try" || blueprintsHeadingTxt !== "Preview a team of agents") {
                 throw new Error(`Unexpected recipe or blueprint heading: ${recipesHeadingTxt}, ${blueprintsHeadingTxt}`);
               }
-              await page.locator("#iso-scroll-runway").scrollIntoViewIfNeeded();
-              await page.mouse.move(2, 2);
-              await page.waitForTimeout(260);
-              await page.mouse.wheel(0, 420);
-              await page.waitForTimeout(120);
-              const isoExplodeVal = await page.$eval("#iso-stage", (el) => Number.parseFloat(el.style.getPropertyValue("--iso-explode") || "0"));
-              if (!(isoExplodeVal > 0.14)) {
-                throw new Error(`Expected #iso-scroll-runway scroll to advance --iso-explode > 0.14, got ${isoExplodeVal}`);
-              }
-              await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-              await page.click('#iso-stage .iso-seg-btn[data-step="1"]');
-              await page.waitForTimeout(260);
-              if (
-                (await page.getAttribute("#iso-stage", "data-active-step")) !== "1" ||
-                (await page.getAttribute("#iso-stage", "data-focus")) !== "mid"
-              ) {
-                throw new Error("Clicking Band 2 segment 2 did not activate step 1 (mid slab)");
-              }
-              const isoCleanAudit = await page.evaluate(() => {
-                const svg = document.querySelector("#iso-viewport .live-arch-svg");
-                const svgRect = svg ? svg.getBoundingClientRect() : null;
-                const activePanel = document.querySelector('#iso-stage .iso-step-panel[data-step-panel="1"]');
-                const titleEl = activePanel?.querySelector(".iso-layer-title");
-                const descEl = activePanel?.querySelector(".iso-layer-desc");
-                const segBtns = Array.from(document.querySelectorAll("#iso-stage .iso-seg-btn"));
-                const fillEl = document.querySelector('#iso-stage .iso-seg-btn[data-step="0"] .iso-seg-fill');
-                const slabs = [
-                  document.querySelector("#iso-viewport .wafer-top"),
-                  document.querySelector("#iso-viewport .wafer-mid"),
-                  document.querySelector("#iso-viewport .wafer-bot"),
-                ];
-                const slabOpacities = slabs.map((s) => (s ? Number.parseFloat(getComputedStyle(s).opacity || "1") : 0));
-                return {
-                  svgW: svgRect ? Math.round(svgRect.width) : 0,
-                  svgH: svgRect ? Math.round(svgRect.height) : 0,
-                  titleTxt: titleEl?.textContent?.trim() || "",
-                  titleFs: titleEl ? Number.parseFloat(getComputedStyle(titleEl).fontSize) : 0,
-                  descFs: descEl ? Number.parseFloat(getComputedStyle(descEl).fontSize) : 0,
-                  segCount: segBtns.length,
-                  segMinH: segBtns.length ? Math.min(...segBtns.map((b) => Math.round(b.getBoundingClientRect().height))) : 0,
-                  fillBg: fillEl ? getComputedStyle(fillEl).backgroundColor : "",
-                  slabOpacities,
-                  hasCallouts: Boolean(document.querySelector("#iso-viewport .wafer-callout-box")),
-                  hasStoreBar: Boolean(document.getElementById("iso-store-bar")),
-                };
+              const walkthrough = page.locator("#iso-stage");
+              await walkthrough.scrollIntoViewIfNeeded();
+              const compactTimeline = await walkthrough.evaluate(section => {
+                const frame = section.getBoundingClientRect();
+                const details = section.querySelector("details").getBoundingClientRect();
+                const action = section.querySelector("#run-setup").getBoundingClientRect();
+                const last = section.querySelector("ol:not([hidden]) li:last-child").getBoundingClientRect();
+                return getComputedStyle(section).position !== "sticky" &&
+                  section.parentElement.getBoundingClientRect().height <= frame.height + 1 &&
+                  action.top >= last.bottom - 1 && frame.bottom - details.bottom <= 48;
               });
-              const rgbNums = (isoCleanAudit.fillBg.match(/\d+/g) || []).map(Number);
-              if (
-                isoCleanAudit.svgW < 420 ||
-                isoCleanAudit.svgH < 400 ||
-                isoCleanAudit.titleTxt !== "Memory that survives every run" ||
-                isoCleanAudit.titleFs < 22 ||
-                isoCleanAudit.descFs < 15.5 ||
-                isoCleanAudit.segCount !== 3 ||
-                isoCleanAudit.segMinH < 44 ||
-                rgbNums.length < 3 ||
-                rgbNums[0] < 200 ||
-                rgbNums[1] > 80 ||
-                isoCleanAudit.slabOpacities[1] < 0.95 ||
-                isoCleanAudit.slabOpacities[0] > 0.6 ||
-                isoCleanAudit.slabOpacities[2] > 0.6 ||
-                isoCleanAudit.hasCallouts ||
-                isoCleanAudit.hasStoreBar
-              ) {
-                throw new Error(`Band 2 clean 3-slab / segmented bar audit failed: ${JSON.stringify(isoCleanAudit)}`);
-              }
+              if (!compactTimeline) throw new Error("The timeline should lead straight to setup and fit its content");
+              await walkthrough.locator("summary").click();
+              if (!await walkthrough.locator("details a").isVisible()) throw new Error("Missing storage guide");
+              await walkthrough.locator("summary").click();
               await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-              await page.locator("#readiness-section").scrollIntoViewIfNeeded();
-              const readinessAudit = await page.evaluate(() => {
-                const tabs = Array.from(document.querySelectorAll("#readiness-section .readiness-tab"));
-                const lastTab = tabs[tabs.length - 1]?.getBoundingClientRect();
-                const panel = document.getElementById("readiness-detail-panel")?.getBoundingClientRect();
-                return {
-                  count: tabs.length,
-                  firstSelected: tabs[0]?.getAttribute("aria-selected") === "true",
-                  minH: Math.min(...tabs.map((t) => Math.round(t.getBoundingClientRect().height))),
-                  bottomGap: lastTab && panel ? Math.abs(lastTab.bottom - panel.bottom) : 999,
-                };
-              });
-              if (
-                readinessAudit.count !== 5 ||
-                !readinessAudit.firstSelected ||
-                readinessAudit.minH < 44 ||
-                readinessAudit.bottomGap > 2
-              ) {
-                throw new Error(`Operational readiness split audit failed: ${JSON.stringify(readinessAudit)}`);
+              const disclosures = await page.locator("#blueprints-section, #blueprints-section ~ section")
+                .locator("details:visible").evaluateAll(items => items.map(item => item.closest("section").id));
+              if (disclosures.length !== 7 ||
+                  disclosures.slice(0, 3).join() !== "blueprints-section,failover-team-section,comparison-section" ||
+                  !disclosures.slice(3).every(id => id === "readiness-section")) {
+                throw new Error("Unexpected homepage disclosures: " + disclosures.join());
               }
-              await page.click("#readiness-section .readiness-tab:nth-child(2)");
-              const rdSecondPrompt = await page.textContent("#readiness-prompt-code");
-              if (!rdSecondPrompt?.includes("429 failover seat")) {
-                throw new Error(`Expected clicking 2nd readiness tab to update #readiness-prompt-code, got: ${rdSecondPrompt}`);
+              const questions = page.locator("#readiness-section details");
+              const answers = [
+                ["What will I pay?", "#deploy-section"],
+                ["Can I try this before deploying?", "#sample-day"],
+                ["Where are my credentials stored?", "/liftoff/security/#"],
+                ["Can I review changes before they go live?", "/liftoff/getting-started/#"],
+              ];
+              if (await questions.count() !== answers.length) throw new Error("Expected four pre-setup questions");
+              for (const [i, [question, href]] of answers.entries()) {
+                const item = questions.nth(i);
+                const summary = item.locator("summary");
+                if (await summary.textContent() !== question || await item.evaluate(el => el.open) !== (i === 0) ||
+                    (await summary.boundingBox()).height < 44) throw new Error("Incorrect initial FAQ state for " + question);
+                if (i) await summary.press("Enter");
+                if (!await item.locator("p").isVisible() || !await item.locator("a").isVisible() ||
+                    !(await item.locator("a").getAttribute("href")).startsWith(href)) {
+                  throw new Error("Missing inline answer or guide for " + question);
+                }
+                await summary.click();
+                if (await item.locator("p").isVisible()) throw new Error("Could not close " + question);
               }
-              await page.click("#readiness-section .readiness-tab:nth-child(5)");
-              const rdFifthPrompt = await page.textContent("#readiness-prompt-code");
-              if (!rdFifthPrompt?.includes("marketer guardrail profile")) {
-                throw new Error(`Expected clicking 5th readiness tab to update #readiness-prompt-code, got: ${rdFifthPrompt}`);
-              }
+              await questions.first().locator("summary").click();
 
               await page.locator("#footer-wordmark").scrollIntoViewIfNeeded();
               const wmAudit = await page.evaluate(() => {
@@ -1530,8 +1769,8 @@ jobs:
               const h1TextNow = (await page.textContent("#hero-section h1"))?.replace(/\s+/g, " ").trim() || "";
               const h1PhraseIdx = await page.getAttribute("#hero-shift-phrase", "data-phrase-idx");
               const hasPixelCanvas = Boolean(await page.$("#hero-pixel-canvas"));
-              if (!h1TextNow.startsWith("Your AI works") || !hasPixelCanvas || h1PhraseIdx === null) {
-                throw new Error(`Expected Hero Shift Tagline ('Your AI works' + #hero-pixel-canvas), got text='${h1TextNow}', idx=${h1PhraseIdx}`);
+              if (!h1TextNow.startsWith("Run AI agents") || !hasPixelCanvas || h1PhraseIdx === null) {
+                throw new Error(`Expected the scheduled agent heading and pixel canvas, got text='${h1TextNow}', idx=${h1PhraseIdx}`);
               }
               const h2MaskCount = await page.$$eval("h2.kinetic-heading .hw-mask .hw-word", (els) => els.length);
               if (h2MaskCount < 16) {
@@ -1578,14 +1817,13 @@ jobs:
                   }
                 }
                 const maskImg = getComputedStyle(stage).maskImage || getComputedStyle(stage).webkitMaskImage || "";
-                const heroCloudBg = getComputedStyle(document.querySelector(".hero-cloud-rail") || stage).backgroundColor;
                 return {
                   ok: true,
                   topAlphaPixels,
                   botAlphaPixels,
                   h1CenterAlpha,
                   hasMaskFade: maskImg.includes("gradient"),
-                  cloudRailTransparent: heroCloudBg === "rgba(0, 0, 0, 0)" || heroCloudBg === "transparent",
+                  duplicateHosts: Boolean(document.querySelector("#hero-section .host-btn, .hero-cloud-rail")),
                   workWithUsExists: Boolean(workWithUs || leadForm),
                   deadLinks,
                 };
@@ -1596,7 +1834,7 @@ jobs:
                 topGlyphAudit.botAlphaPixels >= topGlyphAudit.topAlphaPixels * 0.15 ||
                 topGlyphAudit.h1CenterAlpha !== 0 ||
                 !topGlyphAudit.hasMaskFade ||
-                !topGlyphAudit.cloudRailTransparent ||
+                topGlyphAudit.duplicateHosts ||
                 topGlyphAudit.workWithUsExists ||
                 topGlyphAudit.deadLinks !== 0
               ) {
@@ -1613,25 +1851,27 @@ jobs:
                 throw new Error("Expected #docs-heading kinetic heading to reveal when scrolled into view");
               }
 
-              // Verify 13-band PLG funnel scroll order, desktop #topbar-deploy-cta, and #launch-closer-section tab switcher
-              if (!(await page.isVisible("#topbar-deploy-cta")) || (await page.getAttribute("#topbar-deploy-cta", "href")) !== "#deploy-section") {
-                throw new Error("Desktop navigation should link to the hosting calculator.");
+              if (!(await page.isVisible("#topbar-demo-cta")) || (await page.getAttribute("#topbar-demo-cta", "href")) !== "#sample-day" ||
+                  (await page.getAttribute('#hero-trust-note a', "href")) !== "#deploy-section") {
+                throw new Error("The demo and hosting comparison should both be reachable from the introduction.");
               }
               const funnelOrderAudit = await page.evaluate(() => {
                 const ids = [
                   "hero-section",
+                  "sample-day",
                   "recipes-section",
-                  "surfaces-section",
-                  "comparison-section",
+                  "iso-scroll-runway",
                   "stack-section",
                   "deploy-section",
-                  "blueprints-section",
-                  "iso-scroll-runway",
-                  "failover-team-section",
+                  "build-your-own-cta-section",
+                  "surfaces-section",
                   "security-section",
+                  "blueprints-section",
+                  "failover-team-section",
+                  "comparison-section",
                   "readiness-section",
-                  "docs-section",
                   "launch-closer-section",
+                  "docs-section",
                 ];
                 const sy = window.scrollY || 0;
                 const tops = ids.map((id) => {
@@ -1645,24 +1885,33 @@ jobs:
                 return { ok: strictlyIncreasing, tops };
               });
               if (!funnelOrderAudit.ok) {
-                throw new Error(`13-band PLG funnel order audit failed: ${JSON.stringify(funnelOrderAudit)}`);
+                throw new Error(`Unexpected homepage order: ${JSON.stringify(funnelOrderAudit)}`);
               }
               await page.locator("#launch-closer-section").scrollIntoViewIfNeeded();
               await page.click("#closer-tab-npx");
               const closerNpxTxt = await page.textContent("#closer-cmd-code");
               const closerNpxCopyLbl = (await page.textContent("#copy-closer-btn"))?.trim() || "";
-              if (!closerNpxTxt?.includes("npx --yes @tntgrowth/liftoff setup") || closerNpxCopyLbl !== "Copy command") {
+              if (closerNpxTxt !== await page.textContent("#command-web-competitor") || closerNpxCopyLbl !== "Copy command") {
                 throw new Error(`Expected #closer-tab-npx to display npx CLI and 'Copy command', got cmd=${closerNpxTxt}, btn=${closerNpxCopyLbl}`);
               }
               await page.click("#closer-tab-prompt");
               const closerPromptTxt = await page.textContent("#closer-cmd-code");
               const closerPromptCopyLbl = (await page.textContent("#copy-closer-btn"))?.trim() || "";
-              if (!closerPromptTxt?.includes("Setup Studio") || !closerPromptTxt.includes("liftoff setup") || closerPromptCopyLbl !== "Copy prompt") {
+              if (closerPromptTxt !== await page.textContent("#prompt-web-competitor") || closerPromptCopyLbl !== "Copy prompt") {
                 throw new Error(`Expected #closer-tab-prompt to restore AI prompt and 'Copy prompt', got cmd=${closerPromptTxt}, btn=${closerPromptCopyLbl}`);
               }
 
-              // Responsive horizontal overflow + animated mobile burger menu check across 375px, 768px, and 1280px
+              // Check the mobile menu and widths on both sides of the navigation breakpoint.
               await page.setViewportSize({ width: 375, height: 860 });
+              await page.locator("#deploy-section").evaluate(el => el.scrollIntoView({ block: "start", behavior: "instant" }));
+              const hostMobile = await page.evaluate(() => {
+                const choices = Array.from(document.querySelectorAll(".host-btn"), el => el.getBoundingClientRect());
+                const panel = document.getElementById("host-detail-panel").getBoundingClientRect();
+                const action = document.getElementById("open-cost-modal-btn").getBoundingClientRect();
+                return choices.every(r => r.width >= 44 && r.height >= 44 && r.top >= 0) &&
+                  Math.abs(choices.at(-1).bottom - panel.top) <= 2 && action.height >= 44 && action.bottom <= innerHeight;
+              });
+              if (!hostMobile) throw new Error("Mobile hosting choices and estimate action should fit together.");
               if (!(await page.isVisible("#mobile-nav-toggle")) || (await page.isVisible("nav.primary-nav"))) {
                 throw new Error("Expected mobile burger button visible and desktop nav hidden at 375px");
               }
@@ -1674,6 +1923,7 @@ jobs:
               if ((await page.getAttribute("#mobile-nav-toggle", "aria-expanded")) !== "false") {
                 throw new Error("Mobile burger menu did not close on Escape");
               }
+              if (!await page.isVisible("#task-library")) await page.click("#browse-tasks");
               await page.click('.recipe-pick-btn[data-recipe-id="landing-page-qa"]');
               await page.waitForFunction(() => {
                 const title = document.getElementById("recipe-active-title")?.getBoundingClientRect();
@@ -1684,7 +1934,8 @@ jobs:
               if ((await page.textContent("#recipe-active-title"))?.trim() !== "Landing page checks") {
                 throw new Error("The mobile recipe selector did not show the landing page example.");
               }
-              for (const width of [375, 768, 1280]) {
+              if (await page.isVisible("#quick-modes")) throw new Error("Only templates with browser checks should show input choices.");
+              for (const width of [320, 375, 768, 959, 960, 1024, 1280]) {
                 await page.setViewportSize({ width, height: 860 });
                 const overflow = await page.evaluate(
                   () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,

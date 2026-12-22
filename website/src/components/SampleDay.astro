@@ -1,0 +1,338 @@
+---
+interface Props {
+  recipes: { id: string; prompt: string }[];
+  base: string;
+}
+const { recipes, base } = Astro.props;
+
+const jobs = [
+  {
+    id: "web-competitor", name: "Watch prices", time: "7:30 AM", action: "Get price alert instructions",
+    task: "Check the competitor’s pricing page every morning.",
+    result: "The team plan went up 26%.",
+    detail: "Your competitor now charges $49 per seat, up from $39.",
+    source: "Team plan", frequency: "Daily",
+    ignored: "The product update page stayed the same.",
+    setup: "Set up price alerts", input: "Choose a public pricing page and how often to check it.",
+  },
+  {
+    id: "inbox-vip", name: "Sort email", time: "8:00 AM", action: "Get inbox instructions",
+    task: "Find the emails that need a reply before I start work.",
+    result: "A renewal is waiting on you.",
+    detail: "A customer sent contract edits. Review them before Friday’s renewal deadline.",
+    source: "Unread email", frequency: "Weekdays",
+    selected: "Contract edits for Friday’s renewal", status: "Reply needed",
+    ignored: "The monthly newsletter can wait.",
+    setup: "Set up an inbox brief", input: "Choose which inbox to check. Review a sample before connecting your account.",
+  },
+  {
+    id: "call-lead-scorer", name: "Review calls", time: "12:00 PM", action: "Get call review instructions",
+    task: "Check missed calls for people asking for a quote.",
+    result: "A caller needs a quote for 12 clinics.",
+    detail: "A voicemail came in about pricing. Call the buyer back first.",
+    source: "Missed calls", frequency: "Every 30 minutes",
+    selected: "Voicemail about pricing for 12 locations", status: "Call back",
+    ignored: "An automated directory service called.",
+    setup: "Set up call reviews", input: "Start with a call summary without personal details or choose a connected feed.",
+  },
+  {
+    id: "sla-watchdog", name: "Check support", time: "4:30 PM", action: "Get deadline alert instructions",
+    task: "Flag support requests that are close to missing a deadline.",
+    result: "Eight minutes left to reply.",
+    detail: "A login problem is blocking 35 users. Route the ticket to support now.",
+    source: "Support queue", frequency: "Every 15 minutes",
+    selected: "35 users can’t sign in", status: "8 min left",
+    ignored: "The export question is waiting on the customer.",
+    setup: "Set up deadline alerts", input: "Choose a support queue and a response deadline for your team.",
+  },
+  {
+    id: "workspace", name: "Write code", time: "10:00 PM", action: "Get coding instructions",
+    task: "Fix the blank greeting overnight. Leave the changes for review.",
+    result: "A code change is ready for review.",
+    detail: "The agent fixed the greeting overnight. Blank names now show up as “Guest”.",
+    source: "Code changes", frequency: "Nightly",
+    setup: "Schedule a coding task", input: "LiftOff starts in read-only mode. Editing files requires write access to the project workspace.",
+    prompt: "Help me set up LiftOff in workspace mode to work on a coding task each night. Ask which project, task and schedule to use. Show me the plan in read-only mode first. Ask before enabling workspace-write or scheduling runs. Leave edits for review without committing, pushing or merging.",
+  },
+];
+---
+
+<div class="day">
+  <div class="intro">
+    <slot />
+    <p>Pick a task to see a sample result and how to set it up.</p>
+  </div>
+  <div class="schedule" role="tablist" aria-label="Tasks in a sample day">
+    {jobs.map((job, i) => (
+      <button type="button" class="day-tab" id={`time-${job.id}`} role="tab" aria-selected={i === 0 ? "true" : "false"}
+        tabindex={i === 0 ? 0 : -1} aria-controls={`result-${job.id}`} data-job={job.id}>
+        <span>{job.time}</span>{job.name}
+      </button>
+    ))}
+  </div>
+  {jobs.map((job, i) => {
+    const prompt = job.prompt ?? recipes.find(recipe => recipe.id === job.id)!.prompt;
+    return (
+      <article id={`result-${job.id}`} role="tabpanel" aria-labelledby={`time-${job.id}`} hidden={i !== 0}>
+        <div class="outcome">
+          <p class="request">“{job.task}”</p>
+          <h3>{job.result}</h3>
+          <p>{job.detail}</p>
+          <a class="btn btn-primary" href={`#setup-${job.id}`} aria-controls={`setup-${job.id}`}
+            aria-expanded="false" data-day-recipe={job.id} data-action={job.action}>{job.action} <span aria-hidden="true">↓</span></a>
+        </div>
+        <div class="evidence">
+          <div class="run-meta"><strong>{job.source}</strong><span>{job.frequency}</span></div>
+          {job.id === "web-competitor" ? (
+            <div class="price">
+              <div><span>Yesterday</span><strong>$39</strong></div>
+              <svg viewBox="0 0 160 70" width="160" height="70" aria-hidden="true" preserveAspectRatio="none" fill="none">
+                <path d="M0 59H160M0 11H160" stroke="var(--outline-strong)" stroke-dasharray="2 6" stroke-opacity=".55" />
+                <path class="change" pathLength="1" d="M4 59H76V11H156" stroke="var(--primary)" stroke-width="2.5" vector-effect="non-scaling-stroke" />
+              </svg>
+              <div><span>Today</span><strong>$49</strong></div>
+            </div>
+          ) : job.id === "workspace" ? (
+            <div class="diff">
+              <code>− const name = input.trim();</code>
+              <code>+ const name = input.trim() || "Guest";</code>
+            </div>
+          ) : (
+            <div class="finding">
+              <span>{job.status}</span>
+              <strong>{job.selected}</strong>
+            </div>
+          )}
+          <div class="filtered">
+            <strong>{job.ignored ? "Filtered out" : "Awaiting review"}</strong>
+            <span>{job.ignored ?? "You gave the agent permission to edit files. The change is still in your workspace."}</span>
+          </div>
+        </div>
+        <div class="instructions" id={`setup-${job.id}`} hidden tabindex="-1" role="region" aria-labelledby={`guide-${job.id}`}>
+          <div>
+            <h3 id={`guide-${job.id}`}>{job.setup}</h3>
+            <p>On your computer, paste the prompt into <strong>Claude Code</strong> or <strong>Codex</strong>. {job.input}</p>
+            <button type="button" class="text-button" id={`share-${job.id}`} data-share={job.id}>Copy setup link</button>
+            <span class="feedback" id={`share-status-${job.id}`} role="status"></span>
+            <a href={`#result-${job.id}`} class="text-button">Back to example</a>
+          </div>
+          <div>
+            <p class="prompt" id={`prompt-${job.id}`}>{prompt}</p>
+            <button type="button" class="copy-btn" id={`copy-day-${job.id}`} data-day-copy={job.id}>Copy prompt</button>
+            <span class="feedback" id={`copy-day-status-${job.id}`} role="status"></span>
+            {job.id === "workspace" ? (
+              <a class="text-button" href={`${base}/migrating/`}>Workspace setup guide</a>
+            ) : (
+              <details>
+                <summary>Preview in a terminal</summary>
+                <p>Run this sample with Node.js on your computer. It won’t connect an account or start a schedule.</p>
+                <code id={`command-${job.id}`}>npx --yes @tntgrowth/liftoff preview {job.id} --sample</code>
+                <button type="button" class="copy-btn" id={`copy-command-${job.id}`}>Copy command</button>
+                <span class="feedback" id={`command-status-${job.id}`} role="status"></span>
+              </details>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  })}
+</div>
+
+<script>
+  const day = document.querySelector<HTMLElement>("#sample-day")!;
+  const tabs = Array.from(day.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const panelFor = (tab: HTMLButtonElement) => document.getElementById(tab.getAttribute("aria-controls")!)!;
+  const setupFor = (tab: HTMLButtonElement) => document.getElementById(`setup-${tab.dataset.job}`)!;
+
+  function select(selected: HTMLButtonElement, showSetup = false) {
+    for (const tab of tabs) {
+      const active = tab === selected;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      const panel = panelFor(tab);
+      panel.hidden = !active;
+      setupFor(tab).hidden = !active || !showSetup;
+      panel.querySelector("[data-day-recipe]")!.setAttribute("aria-expanded", String(active && showSetup));
+    }
+    day.dispatchEvent(new CustomEvent("taskchange", { detail: selected.dataset.job }));
+  }
+
+  function choose(tab: HTMLButtonElement) {
+    select(tab);
+    const hash = "#" + panelFor(tab).id;
+    if (location.hash.startsWith("#result-") || location.hash === "#sample-day") {
+      history.replaceState(null, "", hash);
+    } else if (location.hash !== hash) {
+      history.pushState(null, "", hash);
+    }
+  }
+
+  function restore() {
+    const id = location.hash.slice(1);
+    const tab = id === day.id ? tabs[0] : tabs.find(t => panelFor(t).id === id || setupFor(t).id === id);
+    if (!tab) return;
+    const setup = setupFor(tab);
+    const open = id === setup.id;
+    select(tab, open);
+    if (open) setup.focus({ preventScroll: true });
+    else if (id !== day.id) tab.focus({ preventScroll: true });
+    if (id !== day.id) (open ? setup : day).scrollIntoView({ block: "start" });
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => choose(tab));
+    tab.addEventListener("keydown", (event) => {
+      const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 };
+      if (!Object.hasOwn(next, event.key)) return;
+      event.preventDefault();
+      const target = tabs[(next[event.key as keyof typeof next] + tabs.length) % tabs.length]!;
+      target.focus();
+      choose(target);
+    });
+  });
+  window.addEventListener("hashchange", restore);
+  restore();
+  if (location.hash.startsWith("#result-") && document.readyState !== "complete") {
+    window.addEventListener("load", () => requestAnimationFrame(() => {
+      if (tabs.some(tab => "#" + panelFor(tab).id === location.hash)) day.scrollIntoView({ block: "start" });
+    }), { once: true });
+  }
+
+  const observer = new IntersectionObserver(([entry]) => {
+    if (entry?.isIntersecting) {
+      day.setAttribute("data-ready", "");
+      observer.disconnect();
+    }
+  });
+  observer.observe(day);
+</script>
+
+<style>
+  .day, .day * { box-sizing: border-box; }
+  .day { padding: clamp(36px, 5vw, 72px) clamp(20px, 5vw, 64px) 0; }
+  .intro { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 32px; }
+  .intro p { max-width: 36ch; }
+  h3, p { margin: 0; }
+  p, .filtered { color: var(--ink-muted); line-height: 1.5; font-size: 1rem; }
+  strong { color: var(--ink); font-weight: 500; }
+  .schedule, article:not([hidden]), .instructions:not([hidden]) {
+    display: grid;
+    gap: 1px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: var(--outline);
+  }
+  .schedule, article { border: 1px solid var(--outline); }
+  .schedule { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .instructions { grid-column: 1 / -1; scroll-margin-top: 80px; }
+  article { border-top: 0; scroll-margin-top: 80px; }
+  .day-tab, .btn, .copy-btn {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    cursor: pointer;
+    text-decoration: none;
+    border: 1px solid var(--outline-strong);
+    border-radius: 2px;
+    background-color: var(--surface-cell);
+    color: var(--ink);
+    padding: 10px 16px;
+    font: 500 .86rem/1.45 var(--font-mono);
+  }
+  .day-tab {
+    flex-direction: column;
+    align-items: start;
+    gap: 6px;
+    text-align: left;
+    border: 0;
+    border-radius: 0;
+    padding: clamp(14px, 1.6vw, 22px);
+    font: 500 clamp(1rem, 1.5vw, 1.25rem)/1.2 var(--font-sans);
+  }
+  .day-tab span { font: .8rem var(--font-mono); color: var(--ink-muted); }
+  .day-tab:hover, .copy-btn:hover { background-color: var(--surface-low); }
+  .day-tab[aria-selected=true] {
+    background-color: color-mix(in srgb, var(--primary) 6%, var(--surface-cell));
+    box-shadow: inset 0 -2px var(--primary);
+  }
+  .day-tab[aria-selected=true] span, .finding span { color: var(--accent-text); }
+  :is(button, a, summary, .instructions):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; position: relative; z-index: 1; }
+  .outcome, .evidence, .instructions > div {
+    padding: clamp(22px, 3vw, 40px);
+    background: var(--surface-cell);
+    min-width: 0;
+  }
+  .outcome { grid-column: 2; grid-row: 1; }
+  .request { padding-bottom: 18px; border-bottom: 1px solid var(--outline); }
+  h3 { font: 500 clamp(1.55rem, 2.45vw, 2rem)/1.14 var(--font-sans); letter-spacing: -.025em; margin: 20px 0 12px; text-wrap: balance; }
+  .btn { background-color: var(--primary); border-color: transparent; color: var(--on-primary); margin-top: 22px; }
+  .btn:hover { background-color: var(--primary-hover); }
+  :is(button, .btn):active { transform: scale(.98); }
+  .evidence { grid-column: 1; grid-row: 1; background: var(--surface); display: flex; flex-direction: column; }
+  .run-meta, .filtered, .price { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .run-meta, .finding span, .price span, .filtered strong, .text-button, summary {
+    color: var(--ink-muted);
+    font: 400 .82rem/1.5 var(--font-mono);
+  }
+  .filtered { padding-top: 18px; border-top: 1px solid var(--outline); gap: 6px; }
+  .filtered span { flex: 1 1 200px; }
+  .filtered strong { padding-right: 10px; }
+  .price, .finding, .diff { margin-block: auto; padding-block: 30px; }
+  .price { align-items: center; flex-wrap: nowrap; }
+  .price svg { width: 100%; min-width: 45px; height: 72px; }
+  .price strong { display: block; font-size: clamp(2.3rem, 4vw, 3.8rem); line-height: 1.2; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .price div:last-child { text-align: right; }
+  .price div:last-child strong, .finding span { color: var(--accent-text); }
+  .finding strong { display: block; margin-top: 8px; font-size: clamp(1.25rem, 2vw, 1.6rem); line-height: 1.25; }
+  .diff code, details code, .prompt { display: block; overflow-wrap: anywhere; background: var(--surface-low); padding: 12px 14px; font: 400 .85rem/1.6 var(--font-mono); }
+  .diff code:first-child { color: var(--ink-muted); }
+  .diff code:last-child { border-inline-start: 2px solid var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--surface-cell)); }
+  .instructions h3 { margin-top: 0; font-size: 1.45rem; }
+  .instructions .prompt { color: var(--ink); }
+  .text-button, summary { cursor: pointer; text-decoration: underline; text-underline-offset: 4px; background: none; border: 0; padding: 12px 0; min-height: 44px; }
+  .text-button { display: block; width: fit-content; }
+  .text-button:hover, summary:hover { color: var(--accent-text); }
+  .copy-btn, button.text-button, details { margin-top: 14px; }
+  .feedback { display: block; font-size: .9rem; color: var(--ink-muted); overflow-wrap: anywhere; }
+  details code { margin-top: 12px; }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html:not([data-motion="paused"]) #sample-day[data-ready]) {
+      .change { stroke-dasharray: 1; animation: trace 850ms ease-out; }
+      .finding strong, .price div:last-child, .diff code:last-child { animation: reveal .46s .25s both; }
+      .filtered { animation: reveal .46s .52s both; }
+    }
+    @keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+    @keyframes reveal { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .day-tab:is(:hover, :focus-visible) { background-image: var(--lattice-card-tint); }
+  }
+  @media (max-width: 800px) {
+    .day { padding-top: 20px; }
+    .intro { align-items: start; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+    .intro p { max-width: none; }
+    article:not([hidden]), .instructions:not([hidden]) { grid-template-columns: 1fr; }
+    .outcome, .evidence { grid-column: 1; grid-row: auto; }
+    .instructions { grid-row: 2; }
+    .request { padding-bottom: 12px; }
+    h3 { margin: 14px 0 8px; }
+    .btn { margin-top: 16px; }
+    .day-tab { padding: 12px 9px; }
+    .price, .diff, .finding { padding-block: 22px; }
+  }
+  @media (max-width: 680px) {
+    .schedule { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .day-tab { padding: 8px 14px; gap: 3px; }
+    .day-tab:last-child { grid-column: 1 / -1; flex-direction: row; gap: 12px; align-items: center; justify-content: start; }
+    .outcome, .evidence, .instructions > div { padding: 18px 16px; }
+    .btn { padding-inline: 10px; font-size: .82rem; }
+  }
+  @media (max-width: 355px) {
+    .btn { padding-inline: 6px; gap: 4px; font-size: .78rem; }
+    .outcome { padding-block: 14px; }
+  }
+</style>

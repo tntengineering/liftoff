@@ -1,0 +1,206 @@
+---
+const pipes = [0, 1, 2, 3];
+const bays = [0, 40, 80, 120];
+const vents = Array.from({ length: 9 }, (_, i) => i * 6);
+---
+
+<div class="launch" aria-hidden="true">
+  <svg viewBox="0 -12 640 432" width="640" height="432" fill="none" stroke="currentColor" stroke-width="1.4">
+    <defs>
+      <clipPath id="flight-area">
+        <path d="M315 0H441V268A63 25 0 0 1 315 268Z" />
+      </clipPath>
+      <g id="tower-bay">
+        <path d="M-40 0 0 16 40 0V40L0 56-40 40Z" fill="var(--surface)" fill-opacity=".76" />
+        <path d="M-40 0 0 56 40 0M-40 40 0 16 40 40" stroke-opacity=".7" />
+        <path d="M0 16V56M-40 0V40M40 0V40" stroke-width="3" />
+      </g>
+      <g id="engine">
+        <path d="M-5 0-9 15Q0 21 9 15L5 0Z" fill="var(--surface-low)" />
+        <path d="M-8 11Q0 16 8 11" />
+      </g>
+      <g id="booster">
+        <use href="#engine" y="78" />
+        <path d="M0 0Q-11 11-11 25V78L-7 85Q0 89 7 85L11 78V25Q11 11 0 0Z" fill="var(--surface-cell)" />
+        <path d="M-11 25Q0 32 11 25M-11 71Q0 78 11 71M-11 77Q0 84 11 77" />
+        <path d="M5 29V72" opacity=".45" />
+      </g>
+    </defs>
+
+    <g class="pad">
+      <path d="M36 274 282 370H358L604 274V296L358 392H282L36 296Z" fill="var(--surface)" />
+      <path d="M36 287 282 383H358L604 287M282 370V392M358 370V392" />
+      <path d="M36 244 282 148H358L604 244V274L358 370H282L36 274Z" fill="var(--surface-cell)" />
+      <path d="M54 252 285 162H355L586 252V266L355 356H285L54 266Z" stroke-opacity=".42" />
+      <g transform="matrix(1 -.39 0 1 498 321)">
+        {vents.map(x => <path d={`M${x} 0v7`} stroke-width="2" />)}
+      </g>
+      <g transform="translate(378 277)">
+        <ellipse rx="104" ry="41" stroke-dasharray="4 6" opacity=".55" />
+        <path d="M-86 0V-9H86V0A86 34 0 0 1-86 0Z" fill="var(--surface-low)" />
+        <ellipse cy="-9" rx="86" ry="34" fill="var(--surface-cell)" />
+        <ellipse cy="-9" rx="63" ry="25" fill="var(--surface)" />
+        <path d="M-80-9H-68M68-9H80M0 18V22" />
+      </g>
+
+      <path d="M170 220 230 197 290 220V231L230 254 170 231Z" fill="var(--surface-low)" />
+      <path d="M170 220 230 243 290 220M230 243V254" />
+      <path d="M194 246V234L212 227 270 250V262L252 269Z" fill="var(--surface-cell)" />
+      <path d="M194 234 252 257 270 250M252 257V269" />
+      {pipes.map(i => (
+        <g class:list={["channel", { feeding: i === 1 }]} transform={`translate(${80 + i * 14} ${291 + i * 5.46})`}>
+          <path d="M0 11V0L121-47V-49" stroke-width="5" stroke="var(--surface)" />
+          <path d="M0 11V0L121-47V-49" stroke-opacity=".55" />
+          <path class="flow" d="M0 11V0L121-47V-49" />
+          <circle cx="121" cy="-49" r="2.4" fill="var(--surface-cell)" />
+        </g>
+      ))}
+    </g>
+
+    <g class="tower" transform="translate(230 60)">
+      <path d="M-40 0 0-16 40 0M0-16V144M-40 160 0 144 40 160" opacity=".45" />
+      {bays.map(y => <use href="#tower-bay" y={y} />)}
+      <path d="M-46-5 0-23 46-5V3L0 21-46 3Z" fill="var(--surface-low)" />
+      <path d="M-46-5 0 13 46-5M0 13V21" />
+      <path d="M-27-12V-21L0-32 27-21V-12L0-1ZM-27-21 0-10 27-21M0-10V-1" fill="var(--surface-cell)" />
+      <path d="M-17-26V-41M12-27V-35" />
+      <circle class="beacon" cx="-17" cy="-41" r="2.8" fill="var(--primary)" stroke="none" />
+      <path d="M-47 6V151L-40 154M-47 41L-40 44M-47 81L-40 84M-47 121L-40 124" />
+      <path class="supply" d="M0 180V39L20 31M0 119L20 111" />
+      {[{ y: 24, reach: 108 }, { y: 104, reach: 88 }].map(({ y, reach }) => (
+        <g transform={`matrix(1 .39 0 1 20 ${y})`}>
+          <g class="coupling" style={`--reach:${reach}px`}>
+            <path d="M-56 2H0V12H-56Z" fill="var(--surface-cell)" />
+            <path d="M-56 7H0" class="supply" />
+            <path d="M-8-2H0V16H-8Z" fill="var(--surface-low)" />
+          </g>
+          <path d="M0-3H62V17H0Z" fill="var(--surface-cell)" />
+          <path d="M0 17 15-3 31 17 47-3 62 17M0 2H62" />
+        </g>
+      ))}
+    </g>
+
+    <g clip-path="url(#flight-area)">
+      <g transform="translate(378 21) scale(1 .92)">
+        <g class="rocket">
+          <g class="ignition" stroke="var(--primary)">
+            {[-30, 0, 30].map(x => (
+              <g transform={`translate(${x} ${x === 0 ? 257 : 250})`}>
+                <path d="M-7 0 0 48 7 0Z" stroke="none" fill="var(--primary)" opacity=".22" />
+                <path class="jets" d="M-5 0-3 25M0 0V55M5 0 3 33" stroke-width="2" stroke-dasharray="9 3 2 4" />
+              </g>
+            ))}
+          </g>
+          <use href="#engine" y="242" />
+          <use href="#booster" x="-30" y="156" />
+          <use href="#booster" x="30" y="156" />
+          <path d="M0 32Q-26 51-26 78V106L-21 117V232L-15 243Q0 252 15 243L21 232V117L26 106V78Q26 51 0 32Z" fill="var(--surface-cell)" />
+          <path d="M0 32Q13 53 13 80V111L10 122V236L8 246 15 243 21 232V117L26 106V78Q26 51 0 32Z"
+            fill="currentColor" fill-opacity=".075" stroke-opacity=".36" />
+          <path d="M-26 78Q0 94 26 78M-26 106Q0 122 26 106M-21 117Q0 130 21 117M-21 179Q0 192 21 179M-21 185Q0 198 21 185M-21 232Q0 245 21 232" />
+          <path d="M-26 85Q0 101 26 85" stroke="var(--primary)" stroke-width="2.5" />
+          <g transform="translate(-2 150)" stroke="none">
+            <path d="M-11 4 0-1 11 4 0 9Z" fill="var(--ink-muted)" />
+            <path d="M-11-4 0-9 11-4 0 1Z" fill="var(--primary)" />
+          </g>
+          <path d="M-12 194V223M-7 195V224" opacity=".6" />
+          <path d="M21 125H26V144H21M21 139H26" fill="var(--surface-low)" />
+        </g>
+      </g>
+    </g>
+
+    <g transform="translate(404 148)" stroke="none" fill="currentColor">
+      {[0, 1, 2, 3, 4, 5].map(i => (
+        <g class="mist" style={`animation-delay:${i * .34}s`}>
+          <circle r="2" /><circle cx="6" cy="-5" r="1" />
+          <circle cx="11" cy="2" r="1.5" />
+        </g>
+      ))}
+    </g>
+    <g transform="translate(378 264)">
+      {[-1, 1].map(side => (
+        <g transform={`scale(${side} 1)`}>
+          {[0, 1, 2, 3, 4, 5].map(i => (
+            <g class="vapor" style={`animation-delay:${i * .17 + (side === 1 ? 0 : .13)}s; --drift:${91 + i * 10}px; --rise:${-24 - i % 3 * 18}px`}>
+              {i % 3 === 0 && <path d="M-15 3Q-16-8-6-8C-1-21 17-14 14-4Q24-4 24 4" />}
+              <g fill="currentColor" stroke="none">
+                <circle cx="13" cy="-6" r="1.6" />
+                <circle cx="5" cy="2" r="1" />
+                <circle cx="26" cy="-13" r="1.1" />
+              </g>
+            </g>
+          ))}
+        </g>
+      ))}
+    </g>
+  </svg>
+</div>
+
+<script>
+  const launch = document.querySelector<HTMLElement>("#launch-closer-section .launch")!;
+  const observer = new IntersectionObserver(([entry]) => launch.toggleAttribute("data-visible", entry!.isIntersecting));
+  observer.observe(launch);
+</script>
+
+<style>
+  .launch {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    pointer-events: none;
+    color: var(--outline-strong);
+    background: var(--surface);
+    --cycle: 10s;
+  }
+  svg { display: block; width: min(100%, 640px); height: auto; overflow: hidden; }
+  .tower { stroke-width: 1.25; }
+  .coupling { transform: translateX(var(--reach)); }
+  .rocket { color: color-mix(in srgb, var(--outline-strong) 55%, var(--ink-muted)); }
+  .flow, .supply { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 8 6; }
+  .flow, .vapor, .mist, .ignition { opacity: 0; }
+  .feeding .flow { opacity: 1; }
+  .feeding circle { fill: var(--primary); stroke: var(--primary); }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html:not([data-motion="paused"])) .launch[data-visible] {
+      .feeding .flow { animation: pump 1s linear infinite; }
+      .supply { animation: pump 1s linear infinite, disconnect var(--cycle) linear infinite; }
+      .beacon { animation: blink 2s ease-in-out infinite; }
+      .coupling { animation: retract var(--cycle) ease-in-out infinite; }
+      .mist { animation: purge var(--cycle) ease-out infinite; }
+      .ignition { animation: ignite var(--cycle) linear infinite; }
+      .jets { animation: burn .36s linear infinite; }
+      .vapor { animation: vent var(--cycle) linear infinite; }
+      .rocket { animation: flight var(--cycle) ease-in-out infinite; }
+    }
+    @keyframes pump { to { stroke-dashoffset: -42; } }
+    @keyframes blink { 50% { opacity: .25; } }
+    @keyframes purge {
+      0%, 4% { opacity: 0; transform: translate(0, 0); }
+      10% { opacity: .8; transform: translate(32px, 4px); }
+      26%, 100% { opacity: 0; transform: translate(97px, -20px) scale(1.6); }
+    }
+    @keyframes disconnect {
+      0%, 18%, 100% { opacity: 1; }
+      22%, 97% { opacity: 0; }
+    }
+    @keyframes retract {
+      0%, 22%, 97%, 100% { transform: translateX(var(--reach)); }
+      33%, 87% { transform: translateX(66px); }
+    }
+    @keyframes ignite {
+      0%, 33%, 85%, 100% { opacity: 0; }
+      40%, 81% { opacity: 1; }
+    }
+    @keyframes burn { to { stroke-dashoffset: -36; } }
+    @keyframes vent {
+      0%, 34%, 69% { opacity: 0; transform: scale(.25); }
+      39%, 74% { opacity: .8; transform: translate(48px, 10px) scale(.8); }
+      61%, 91%, 100% { opacity: 0; transform: translate(var(--drift), var(--rise)) scale(1.6); }
+    }
+    @keyframes flight {
+      0%, 40%, 81%, 100% { transform: translateY(0); }
+      56% { transform: translateY(-35px); }
+      65% { transform: translateY(-32px); }
+    }
+  }
+</style>

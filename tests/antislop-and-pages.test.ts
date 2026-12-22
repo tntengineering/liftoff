@@ -249,10 +249,17 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       }
     }
 
-    // 5. Isometric architecture + isometric failover ring + isometric multi-agent pipeline (no pause-motion button)
-    assert.ok(landingAstro.includes('class="iso-svg live-arch-svg"'));
-    assert.ok(landingAstro.includes('class="iso-relay-svg"'));
-    assert.ok(landingAstro.includes('class="iso-team-svg"'));
+    const runGraphic = fs.readFileSync(path.join(root, "website/src/components/RunIllustration.astro"), "utf8");
+    const teamGraphic = fs.readFileSync(path.join(root, "website/src/components/TeamIllustration.astro"), "utf8");
+    assert.ok(landingAstro.includes("<RunIllustration />") && landingAstro.includes("<TeamIllustration "));
+    for (const graphic of [runGraphic, teamGraphic]) {
+      assert.ok(graphic.includes("prefers-reduced-motion: no-preference"));
+      assert.ok(!graphic.includes("<text"), "The examples need readable HTML captions at phone widths.");
+    }
+    assert.ok(landingAstro.includes('aria-label="Team examples"'));
+    assert.ok(landingAstro.includes("You set the revision limit."));
+    assert.ok(landingAstro.includes("Separate checks cover report validation"));
+    assert.doesNotMatch(landingAstro, /before anything ships|1-pass revision|QA &amp; SECRET GATE/i);
     assert.ok(!landingAstro.includes('id="motion-toggle"'));
     assert.ok(!landingAstro.includes('id="simulate-hop-btn"'));
     assert.ok(!/zero-trust execution pipeline|simulate live threat|isometric pipeline wafers/i.test(landingAstro));
@@ -345,32 +352,22 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
       "Band 3 must render live animated Console walkthroughs instead of static screenshot SVG imports",
     );
     assert.ok(landingAstro.includes('id="hero-shift-heading"'), "Hero h1 must render animated shift heading");
-    assert.ok(landingAstro.includes("Your AI works"));
-    assert.ok(landingAstro.includes("the night shift."));
-    assert.ok(landingAstro.includes("while you sleep."));
-    assert.ok(landingAstro.includes("the weekend."));
-    assert.ok(landingAstro.includes("on your schedule."));
-    assert.ok(landingAstro.includes("the 3 AM alerts."));
-    assert.ok(landingAstro.includes("for your team."));
-    assert.ok(landingAstro.includes("on your server."));
+    assert.ok(landingAstro.includes('aria-label="Run AI agents on a schedule."'));
+    assert.ok(landingAstro.includes("every morning."));
+    assert.ok(landingAstro.includes("every hour."));
+    assert.ok(landingAstro.includes("overnight."));
     assert.ok(!landingAstro.includes("on $0 free tiers."));
-    assert.ok(landingAstro.includes("the holidays."));
-    assert.ok(landingAstro.includes("off your laptop."));
-    assert.ok(landingAstro.includes("your PTO days."));
     assert.ok(landingAstro.includes('id="hero-pixel-canvas"'), "Hero h1 must render pixel-explosion canvas");
     assert.ok(!/Canva\s*(?:&amp;|&)\s*SaaS/i.test(landingAstro), "Hero & surface copy must stay tool-agnostic rather than singling out Canva");
     assert.ok(!landingAstro.includes("shell.cloud.google.com"), "Hero console must stay cloud-agnostic rather than linking directly to GCP Cloud Shell");
     assert.ok(!/Zero-terminal browser launch|Zero-leakage OAuth/i.test(landingAstro), "Hero Web AI console must avoid stacked AI-slop headings");
     assert.ok(landingAstro.includes('id="choose-cloud-btn"'), "Hero Web AI console must render cloud-agnostic #choose-cloud-btn");
-    assert.ok(landingAstro.includes('id="hero-zero-token-callout"'), "Hero summary must highlight local preview");
+    assert.ok(landingAstro.includes('id="hero-zero-token-callout"'), "Hero summary must highlight the outcome");
     assert.ok(landingAstro.includes('id="custom-recipe-builder"'), "Recipes section must include interactive Custom Recipe Builder");
-    const recipesIdx = landingAstro.indexOf('id="recipes-section"');
-    const byoCtaIdx = landingAstro.indexOf('id="build-your-own-cta-section"');
-    const surfacesIdx = landingAstro.indexOf('id="surfaces-section"');
-    assert.ok(
-      recipesIdx !== -1 && byoCtaIdx > recipesIdx && surfacesIdx > byoCtaIdx,
-      "Centered #build-your-own-cta-section must sit directly beneath #recipes-section and above #surfaces-section",
-    );
+    const discovery = landingAstro.slice(landingAstro.indexOf('id="recipes-section"'), landingAstro.indexOf('id="iso-scroll-runway"'));
+    assert.ok(discovery.includes('id="describe-task"') && discovery.includes('id="byo-nl-inline-input"'));
+    assert.equal(landingAstro.match(/id="byo-nl-inline-form"/g)?.length, 1);
+    assert.ok(!landingAstro.includes("Need a workflow outside these templates?"));
     assert.ok(!landingAstro.includes('id="recipe-custom-tab-btn"'), "Old Build your own filter tab button must be removed from #recipes-section");
     assert.ok(landingAstro.includes('id="custom-recipe-modal"'), "Centered Build Your Own CTA must open <dialog id='custom-recipe-modal'>");
     assert.ok(landingAstro.includes('id="cb-alert-select"'), "Build Your Own modal must decouple Cloud host (#cb-cloud-select) and Alerts (#cb-alert-select)");
@@ -406,7 +403,11 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="calc-open-model-btn"'), "Cloud Cost Calculator modal must provide 1-click free open-model toggle");
     assert.ok(landingAstro.includes('id="webai-tab-prompt"'), "Hero Web AI tab must default to copyable AI Prompt");
     assert.ok(landingAstro.includes('id="copy-webai-reuse-btn"'), "Hero Web AI tab must include Copy prompt button");
-    assert.ok(landingAstro.includes('id="readiness-section"'), "Landing page must include 4-pillar operational readiness split");
+    const faq = landingAstro.slice(landingAstro.indexOf('id="readiness-section"'), landingAstro.indexOf('id="launch-closer-section"'));
+    assert.ok(faq.includes('id="readiness-heading">Before you start</h2>'));
+    assert.match(faq, /<details class="run-details" open>\s*<summary>What will I pay\?<\/summary>/);
+    assert.equal(faq.match(/<summary>/g)?.length, 4);
+    assert.ok(!faq.includes("Copy prompt"));
     assert.ok(landingAstro.includes('id="sec-tab-skills"'), "Security dock must include Skill Scanner tab");
     assert.ok(landingAstro.includes('id="sec-tab-vault"'), "Security dock must include Zero-.env Vault tab");
     assert.ok(landingAstro.includes('id="sec-tab-dbguard"'), "Security dock must include DB & API Guard tab");
@@ -444,7 +445,11 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="stack-filter-same-btn"'), "Integration dock must provide functional category filter action");
     assert.ok(landingAstro.includes("Persistent node:sqlite + Postgres/Turso sync"));
     assert.ok(landingAstro.includes('id="recipes-section"'), "Landing page must highlight Starter Recipes");
-    const quickChecks = landingAstro.slice(landingAstro.indexOf('id="quick-preview"'), landingAstro.indexOf('class="recipe-filter-bar"'));
+    const quickStart = landingAstro.indexOf('<div id="quick-preview"');
+    const modeStart = landingAstro.indexOf('id="quick-modes"');
+    assert.ok(modeStart > landingAstro.indexOf('id="recipe-active-title"') && modeStart < landingAstro.indexOf('id="lp-finding-list"'));
+    assert.ok(quickStart > modeStart && !landingAstro.includes("Try this check in your browser"));
+    const quickChecks = landingAstro.slice(quickStart, landingAstro.indexOf('<div class="recipe-launch-pane"', quickStart));
     assert.equal(quickChecks.match(/<form [^>]*autocomplete="off"/g)?.length, 2);
     for (const id of ["quick-used", "quick-limit", "quick-note"]) {
       assert.ok(quickChecks.includes(`<label for="${id}"`));
@@ -472,34 +477,63 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     );
     assert.ok(landingAstro.includes('id="blueprints-section"'), "Landing page must render Shareable Multi-Agent Blueprints section");
     assert.ok(
-      landingAstro.includes('<h2 id="blueprints-heading">Run several agents on one shared server</h2>'),
+      landingAstro.includes('<h2 id="blueprints-heading">Preview a team of agents</h2>'),
       "Landing page must render #blueprints-heading",
     );
     assert.ok(landingAstro.includes('id="blueprint-inspector"'), "Landing page must render live #blueprint-inspector");
     assert.ok(landingAstro.includes('id="blueprint-download-link"'), "Landing page must render direct .liftoff.json #blueprint-download-link");
+    assert.ok(landingAstro.includes("Import sets up the first agent on your computer and saves the full plan."));
+    assert.ok(landingAstro.includes("Copy preview prompt"));
+    assert.ok(!landingAstro.includes("1-prompt chat install"));
+    assert.ok(!landingAstro.includes('id="closer-blueprint-dl"'), "Keep the download with the selected blueprint");
     assert.ok(landingAstro.includes('href="#blueprints-section"'), "Topbar and mobile nav must link to #blueprints-section");
     assert.ok(landingAstro.includes('"department desk"'), "Kinetic headings decodePhrases must include 'department desk'");
-    assert.ok(landingAstro.includes('id="topbar-deploy-cta"'), "Topbar must render desktop #topbar-deploy-cta");
+    assert.ok(landingAstro.includes('id="topbar-demo-cta" href="#sample-day"'));
     assert.ok(landingAstro.includes('id="hero-trust-note"'), "Hero must render #hero-trust-note below .cta-row");
-    assert.ok(landingAstro.includes('id="hero-cloud-label"'), "Hero cloud rail must render #hero-cloud-label");
+    const hosting = landingAstro.slice(landingAstro.indexOf('id="deploy-heading"'), landingAstro.indexOf('id="cloud-cost-modal"'));
+    assert.equal(hosting.match(/role="tablist"/g)?.length, 1);
+    assert.ok(!hosting.includes("<details"), "Hosting choices must be visible on arrival");
+    assert.ok(hosting.includes('aria-controls="host-detail-panel"'));
+    const providers = landingAstro.slice(landingAstro.indexOf("const hostingProviders"), landingAstro.indexOf("const connectors:"));
+    const ids = Array.from(providers.matchAll(/cloudId: "([a-z]+)"/g), match => match[1]);
+    assert.equal(ids.length, 12);
+    assert.equal(new Set(ids).size, ids.length, "Each hosting logo needs a distinct selection");
+    assert.ok(landingAstro.includes('"What would you hand off?",'));
+    assert.ok(landingAstro.includes('href="#sample-day">See what LiftOff can do</a>'));
+    const launch = fs.readFileSync(path.join(root, "website/src/components/DayLaunch.astro"), "utf8");
+    assert.ok(!launch.includes("<button"));
+    assert.ok(launch.includes("prefers-reduced-motion: no-preference"));
+    const sampleDay = fs.readFileSync(path.join(root, "website/src/components/SampleDay.astro"), "utf8");
+    const examples = Array.from(sampleDay.matchAll(/id: "([a-z-]+)", name:/g), (match) => match[1]);
+    assert.deepEqual(examples, ["web-competitor", "inbox-vip", "call-lead-scorer", "sla-watchdog", "workspace"]);
+    const walkthroughs = landingAstro.slice(landingAstro.indexOf("const walkthroughs ="), landingAstro.indexOf("const starterRecipes ="));
+    assert.deepEqual(Array.from(walkthroughs.matchAll(/id: "([a-z-]+)"/g), m => m[1]), examples);
+    for (const id of examples.filter(id => id !== "workspace")) {
+      assert.ok(landingAstro.includes(`id: "${id}"`), `Missing template for ${id}`);
+    }
+    assert.match(sampleDay, /Ask before enabling workspace-write or scheduling runs/);
+    assert.match(sampleDay, /without committing, pushing or merging/);
+    assert.ok(landingAstro.indexOf("<DayLaunch />") > landingAstro.indexOf('id="launch-closer-section"'));
     assert.ok(landingAstro.includes('id="launch-closer-section"'), "Landing page must render final #launch-closer-section PLG closer");
     assert.ok(landingAstro.includes('id="closer-deploy-btn"'), "Closer band must render #closer-deploy-btn");
     assert.ok(landingAstro.includes('id="copy-closer-btn"'), "Closer band must render #copy-closer-btn");
 
     const orderedSectionMarkers = [
       'id="hero-section"',
+      'id="sample-day"',
       'id="recipes-section"',
-      'id="surfaces-section"',
-      'id="comparison-section"',
+      'id="iso-scroll-runway"',
       'id="stack-section"',
       'id="deploy-section"',
-      'id="blueprints-section"',
-      'id="iso-scroll-runway"',
-      'id="failover-team-section"',
+      'id="build-your-own-cta-section"',
+      'id="surfaces-section"',
       'id="security-section"',
+      'id="blueprints-section"',
+      'id="failover-team-section"',
+      'id="comparison-section"',
       'id="readiness-section"',
-      'id="docs-section"',
       'id="launch-closer-section"',
+      'id="docs-section"',
     ];
     let prevSectionPos = -1;
     for (const marker of orderedSectionMarkers) {
@@ -529,7 +563,8 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     }
     assert.ok(landingAstro.includes('id="lp-practice-preview"'), "Landing page must show live Practice Preview Card");
     assert.ok(landingAstro.includes("npx --yes @tntgrowth/liftoff preview ad-spend-guard --sample"));
-    assert.ok(landingAstro.includes('id="hb-panel-launch" role="tabpanel" aria-labelledby="hb-tab-launch">'));
+    assert.ok(landingAstro.includes('id="hb-panel-launch" role="tabpanel" aria-labelledby="hb-tab-launch" hidden>'));
+    assert.ok(landingAstro.includes('id="hb-tab-live" aria-selected="true"'));
     assert.ok(landingAstro.includes('href="#build-your-own-cta-section">Advanced setup'));
     assert.ok(!landingAstro.includes("buildout-selfserve-note"), "Redundant bottom self-serve note must be removed");
     assert.ok(!landingAstro.includes('id="work-with-us"'), "Custom buildout section must be removed");
@@ -591,8 +626,6 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(llmsFullTxt.includes("liftoff roi"), "llms-full.txt must document liftoff roi");
     assert.ok(llmsFullTxt.includes("liftoff skills"), "llms-full.txt must document liftoff skills");
 
-    // R1: Math-verified outer website background (#page-ambient-bg), Hero Browser Window (#hero-browser-window),
-    // E2B-inspired scroll runway (#iso-scroll-runway), and interactive outlined footer wordmark (#footer-wordmark)
     assert.ok(landingAstro.includes('id="page-ambient-bg"'), "Landing page must keep #page-ambient-bg outer website parallax background");
     assert.ok(landingAstro.includes('id="top-glyph-stage"'), "Landing page must render Airbyte-inspired top-of-page glyph wave stage");
     assert.ok(landingAstro.includes('id="top-glyph-canvas"'), "Landing page must render #top-glyph-canvas fading downward");
@@ -602,23 +635,25 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(landingAstro.includes('id="hero-browser-window"'), "Hero right pane must render #hero-browser-window");
     assert.ok(landingAstro.includes('id="hb-tab-launch"'), "Hero browser window must render #hb-tab-launch");
     assert.ok(landingAstro.includes('id="hb-tab-live"'), "Hero browser window must render #hb-tab-live");
-    assert.ok(landingAstro.includes('id="iso-scroll-runway"'), "Band 2 must render #iso-scroll-runway flush sticky stage");
-    assert.ok(landingAstro.includes('viewBox="0 0 560 544"'), "Band 2 .live-arch-svg must use clean 3-slab 560x544 isometric stack");
-    assert.ok(!landingAstro.includes('class="wafer-callout-box"'), "Redundant right-side callout boxes on Band 2 SVG must be removed");
-    assert.ok(!landingAstro.includes('id="iso-store-bar"'), "Cluttered store switcher div under Band 2 illustration must be removed");
-    assert.match(
-      landingAstro,
-      /\.iso-seg-fill\s*\{[\s\S]{0,160}background:\s*var\(--primary\)/,
-      "Band 2 segmented progress fill must use brand accent var(--primary)",
-    );
+    assert.ok(landingAstro.includes('id="iso-scroll-runway"'), "Keep the existing architecture anchor.");
+    assert.ok(!landingAstro.includes("min-height: 182vh"), "Architecture should size to its content.");
+    assert.ok(landingAstro.includes('<ol class="run-timeline"'));
+    assert.deepEqual(Array.from(runGraphic.matchAll(/data-screen="([a-z-]+)"/g), match => match[1]), examples);
+    assert.match(landingAstro, /read-only until you allow the agent to edit files/);
+    assert.match(walkthroughs, /decide whether to commit it/);
+    assert.ok(landingAstro.includes('id="run-setup"'));
+    assert.ok(!landingAstro.includes('class="iso-seg-btn"'));
     assert.ok(
-      landingAstro.includes('<h2 id="recipes-heading">What should LiftOff check?</h2>'),
-      "The task picker should start with an everyday question",
+      landingAstro.includes('<h2 id="recipes-heading">Pick a task to try</h2>'),
+      "The task picker should describe its action",
     );
-    assert.ok(landingAstro.includes("Dedicated VM isolation with persistent memory"), "Band 2 heading must be persistence-agnostic");
-    assert.ok(landingAstro.includes("Follow one agent run through the stack."), "Band 2 subtitle must match concise editorial lead");
-    assert.ok(landingAstro.includes("Memory that survives every run"), "Band 2 step 02/03 must highlight persistent agent.db memory");
-    assert.ok(landingAstro.includes("node:sqlite, 0 deps"), "Band 2 must note node:sqlite zero-dep default");
+    assert.ok(landingAstro.includes("What happens after setup?"));
+    assert.ok(walkthroughs.includes("saved copy") && walkthroughs.includes("Scheduled checks"));
+    assert.doesNotMatch(walkthroughs, /\$39|\$49|12 clinics|35 people|Friday’s renewal/);
+    assert.ok(!landingAstro.includes("A dedicated virtual machine runs one job at a time"));
+    assert.ok(landingAstro.includes("run several agents on one host"));
+    assert.ok(landingAstro.includes("keep the data directory or configure storage sync"));
+    assert.ok(landingAstro.includes("local SQLite database"), "Explain how LiftOff remembers earlier results.");
     assert.ok(
       !/scroll or select|boundary plane/i.test(landingAstro),
       "Band 2 must not contain redundant instructional labels or 'boundary plane' jargon",
@@ -686,16 +721,16 @@ describe("DESIGN.md spec, zero-overlap SVGs, Setup Studio, and Astro Starlight w
     assert.ok(heroSummaryMatch, "Landing page must render .hero-summary");
     const heroSummaryText = heroSummaryMatch[1]!.replace(/\s+/g, " ").trim();
     assert.ok(
-      heroSummaryText.includes("local preview") && !heroSummaryText.includes("$0"),
-      ".hero-summary must offer a local preview without promising free infrastructure",
+      heroSummaryText.includes("what needs attention") && !heroSummaryText.includes("$0"),
+      ".hero-summary must describe the result without promising free infrastructure",
     );
     assert.ok(
       landingAstro.includes('class="chisel-marker-svg"'),
       "Hero preview callout must use the chisel-marker SVG highlight",
     );
     assert.ok(
-      ["ad spend", "landing pages", "leads"].every((term) => heroSummaryText.includes(term)),
-      ".hero-summary must explain all three guided workflows",
+      ["inbox", "every morning", "website"].every((term) => heroSummaryText.includes(term)),
+      ".hero-summary should explain recurring tasks with familiar examples",
     );
     assert.ok(
       !/caveman|cosmos\s*db|qdrant/i.test(heroSummaryText),

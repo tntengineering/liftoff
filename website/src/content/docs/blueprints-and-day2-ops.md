@@ -9,7 +9,9 @@ Every control on this page runs from chat inside **Claude Desktop**, **Claude Co
 
 ## Shareable `.liftoff.json` multi-agent blueprints
 
-Copying `.env` folders or raw repos between teammates and agency clients risks leaking webhook tokens or overwriting schedules. Use `.liftoff.json` blueprints (`schemaVersion: "liftoff.blueprint.v1"`) whenever you want to package or import an entire multi-agent desk (co-hosted schedules, evaluation rubrics, safe connector presets, Specialty Judge assignments, quiet-hours windows, and optional custom Artifact HTML) as one secret-free, SHA-256-verified JSON file:
+A `.liftoff.json` blueprint describes each agent’s job, schedule and connector settings. Share the file with a teammate and keep your credentials separate.
+
+**Import into a new folder.** LiftOff configures the first agent locally and saves the full plan in `agent/blueprint.manifest.json`. Run `liftoff preview` to check the first agent. You still need to configure and schedule the other agents and choose where to host them.
 
 <div class="runtime-tabs" data-runtime-tabs>
   <div class="rt-bar" role="tablist" aria-label="Choose chat or CLI runtime">
@@ -29,7 +31,7 @@ liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/pai
 
 # Export your current setup into a secret-scrubbed, SHA-256-sealed bundle:
 liftoff blueprint export --out my-desk.liftoff.json</code></pre></div>
-  <div class="rt-panel" data-rt="chat" hidden><pre><code>"Install @tntgrowth/liftoff, import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json onto a $0.00/mo free-tier VM, and show me a read-only preview."</code></pre></div>
+  <div class="rt-panel" data-rt="chat" hidden><pre><code>Preview https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json locally in a fresh LiftOff workspace. Show each agent’s job and schedule, explain what import sets up and estimate the cost of one shared server. Ask me before connecting accounts, scheduling runs or deploying.</code></pre></div>
   <div class="rt-panel" data-rt="node" hidden><pre><code>npx --yes @tntgrowth/liftoff blueprint list
 npx --yes @tntgrowth/liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/paid-media-command-desk.liftoff.json
 npx --yes @tntgrowth/liftoff blueprint export --out my-desk.liftoff.json</code></pre></div>
@@ -46,10 +48,7 @@ liftoff blueprint import https://tntengineering.github.io/liftoff/blueprints/pai
 liftoff blueprint export --out my-desk.liftoff.json</code></pre></div>
 </div>
 
-```text
-[OK] Verified integritySha256 (0 leaked secrets, 0 prompt-injection flags).
-[OK] Imported "paid-media-command-desk" (3 co-hosted agents, coHostStrategy="shared-free-tier-vm", $0.00/mo extra).
-```
+For example, importing the paid media blueprint configures the ad spend check. Open the manifest to see the two remaining jobs for search terms and landing pages. Preview hosting costs before deploying to a shared server.
 
 ### Security & integrity checks on every export and import
 
