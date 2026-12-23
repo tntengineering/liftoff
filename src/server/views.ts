@@ -27,11 +27,11 @@ import {
   type TeamMemberRecord,
 } from "./multiplayer.ts";
 
-function pageShell(opts: {
+export function pageShell(opts: {
   title: string;
   agentName: string;
   viewer: ViewerContext;
-  activeNav: "overview" | "items" | "actions" | "team" | "memory" | "agents";
+  activeNav: "overview" | "operations" | "items" | "actions" | "team" | "memory" | "agents";
   flashMessage?: string;
   bodyHtml: string;
 }): string {
@@ -314,6 +314,7 @@ function pageShell(opts: {
           <div class="nav-group-label">Workspace</div>
           <ul class="nav-list">
             <li><a href="/" class="nav-link ${opts.activeNav === "overview" ? "active" : ""}" ${opts.activeNav === "overview" ? 'aria-current="page"' : ""}>Overview</a></li>
+            <li><a href="/operations" class="nav-link ${opts.activeNav === "operations" ? "active" : ""}" ${opts.activeNav === "operations" ? 'aria-current="page"' : ""}>Operations</a></li>
             <li><a href="/items" class="nav-link ${opts.activeNav === "items" ? "active" : ""}" ${opts.activeNav === "items" ? 'aria-current="page"' : ""}>Items Explorer</a></li>
           </ul>
         </div>

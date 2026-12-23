@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -177,7 +178,8 @@ export function handleCodeTask(config: AgentConfig, args: string[]) {
     if (!latest) throw new Error("No coding report yet. Check the agent status and its next scheduled run.");
     const dir = reviewPath(config, latest);
     if (values.ci) return reviewChecks(dir, flags => run(config.repoDir, "gh", flags));
-    return ["review.txt", "output.txt", "change.patch"].map(name => path.join(dir, name))
+    const receipt = readPatch(config, latest)?.receipt;
+    return ["review.txt", "output.txt", "change.patch", ...(receipt ? [receipt] : [])].map(name => path.join(dir, name))
       .filter(file => fs.existsSync(file)).map(file => fs.readFileSync(file, "utf8")).join("\n") || "No coding report for this run.";
   }
   return "liftoff code-task set --project PATH --task TEXT --file PATH [--file PATH] [--allow-edits] [--output local|branch|draft] [--check json|python|shell] [--repo OWNER/NAME --allow-push --require-check NAME]\nliftoff code-task review [run-id] [--ci]\nliftoff code-task check RUN_ID | --patch FILE\nliftoff code-task clear";
@@ -349,4 +351,59 @@ export async function runCodeTask(config: AgentConfig, task: Task, id: string, r
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
+}
+
+function readPatch(config: AgentConfig, id: string) {
+  const dir = reviewPath(config, id);
+  const patch = path.join(dir, "change.patch");
+  if (!fs.existsSync(patch)) return;
+  for (const parent of [path.dirname(dir), dir]) {
+    if (!fs.lstatSync(parent).isDirectory()) throw new Error("Invalid review directory.");
+  }
+  const note = path.join(dir, "review.txt");
+  for (const file of [patch, note]) {
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || !stat.size || stat.size > limit * 2) throw new Error("Check the saved coding report.");
+  }
+  const report = fs.readFileSync(note, "utf8");
+  const diff = fs.readFileSync(patch, "utf8");
+  const digest = createHash("sha256").update(JSON.stringify([id, report, diff])).digest("hex");
+  const receipt = "review-" + digest + ".json";
+  const decided = fs.lstatSync(path.join(dir, receipt), { throwIfNoEntry: false })?.isFile();
+  return { id, digest, receipt: decided ? receipt : undefined, file: path.join(dir, receipt),
+    diff: scrubSecrets(diff), base: report.split("\n", 3)[2] ?? "", hasOutput: fs.existsSync(path.join(dir, "output.txt")) };
+}
+
+export function pendingPatches(config: AgentConfig) {
+  const rows = [];
+  let incomplete = false;
+  if (fs.existsSync(config.runsDir)) {
+    for (const entry of fs.readdirSync(config.runsDir, { withFileTypes: true }).reverse()) {
+      if (!entry.isDirectory() || !/^[A-Za-z0-9][\w.-]{0,127}$/.test(entry.name)) continue;
+      try {
+        const row = readPatch(config, entry.name);
+        if (row && !row.receipt) rows.push(row);
+      } catch { incomplete = true; }
+      if (rows.length >= 20) {
+        incomplete = true;
+        break;
+      }
+    }
+  }
+  return { rows, incomplete };
+}
+
+export function decidePatch(config: AgentConfig, id: string, digest: string, decision: string, actor: string) {
+  const row = readPatch(config, id);
+  if (!row || row.receipt || digest !== row.digest || !["approve", "dismiss"].includes(decision)) {
+    throw new Error("Refresh the inbox and review the current patch.");
+  }
+  if (decision === "approve") {
+    if (!loadCodeTask(config)?.edits || config.sandbox !== "workspace-write" || config.trustMode === "shadow") {
+      throw new Error("The current task does not allow edits.");
+    }
+    handleCodeTask(config, ["check", id]);
+    if (readPatch(config, id)?.digest !== digest) throw new Error("The patch changed. Review it again.");
+  }
+  save(row.file, JSON.stringify({ decision, digest, actor, at: new Date().toISOString() }));
 }

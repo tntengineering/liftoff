@@ -17,6 +17,7 @@ import {
   type StagedActionKind,
   type StagedActionRecord,
 } from "../storage/db.ts";
+import { LocalStorageAdapter } from "../storage/local.ts";
 import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
 import {
   type ComputerUseActionStep,
@@ -153,11 +154,18 @@ function resolveDefaultActionUrl(action: StagedActionRecord): string {
   return (process.env.OUTBOUND_WEBHOOK_URL ?? "").trim();
 }
 
-/**
- * Approves & executes (or dismisses) a staged action upon explicit human instruction,
- * persisting the decision durably to both SQLite and object storage.
- */
-export async function decideAndExecuteStagedAction(opts: {
+export function reviewDigest(action: StagedActionRecord) {
+  return crypto.createHash("sha256").update(JSON.stringify(action)).digest("hex");
+}
+
+export function publishBlocked(action: StagedActionRecord) {
+  const receipt = action.payload.impactReceipt;
+  return Boolean(action.payload.stagingTwinId) && !(receipt && typeof receipt === "object" &&
+    "qaPassed" in receipt && receipt.qaPassed === true);
+}
+
+interface ActionDecision {
+  expectedDigest?: string;
   dbPath: string;
   repoDir?: string;
   trustMode?: AgentConfig["trustMode"];
@@ -167,7 +175,21 @@ export async function decideAndExecuteStagedAction(opts: {
   actorEmail: string;
   overrideTarget?: string;
   overridePayload?: Record<string, unknown>;
-}): Promise<StagedActionRecord> {
+}
+
+export async function decideAndExecuteStagedAction(opts: ActionDecision): Promise<StagedActionRecord> {
+  if (opts.expectedDigest === undefined) return applyDecision(opts);
+  const store = opts.storage.kind === "none" ? new LocalStorageAdapter(path.dirname(opts.dbPath)) : opts.storage;
+  const key = "actions/review-locks/" + crypto.createHash("sha256").update(opts.actionId).digest("hex");
+  await store.putObject(key, new Date().toISOString(), { ifVersionMatch: "0" });
+  try {
+    return await applyDecision(opts);
+  } finally {
+    await store.deleteObject(key);
+  }
+}
+
+async function applyDecision(opts: ActionDecision): Promise<StagedActionRecord> {
   const db = new AgentDatabase(opts.dbPath);
   let action: StagedActionRecord | undefined;
   try {
@@ -178,6 +200,20 @@ export async function decideAndExecuteStagedAction(opts: {
 
   if (!action) {
     throw new Error(`Staged action "${opts.actionId}" not found.`);
+  }
+
+  if (opts.decision === "approve" && publishBlocked(action)) {
+    throw new Error("Resolve the draft checks before publishing.");
+  }
+  if (opts.expectedDigest !== undefined) {
+    if (action.status !== "pending" || reviewDigest(action) !== opts.expectedDigest ||
+        opts.overridePayload || opts.overrideTarget) {
+      throw new Error("Review the current action and its checks before deciding.");
+    }
+    if (opts.storage.kind !== "none" &&
+        await opts.storage.getObject(`${STORAGE_KEYS.actionDecisionsPrefix}/${action.id}.json`)) {
+      throw new Error("This action already has a decision. Refresh the inbox.");
+    }
   }
 
   // Idempotent replay protection: never execute an already-executed action a second time

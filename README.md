@@ -611,10 +611,14 @@ go install github.com/tntengineering/liftoff/cmd/liftoff@latest && liftoff boots
 cargo install --git https://github.com/tntengineering/liftoff && liftoff bootstrap "My Cloud Agent"
 ```
 
+Open **Operations** in the dashboard to check agent health, compare runs, review pending work and see usage. The [operations guide](docs/AGENT_OPERATIONS.md) covers missed runs, engine updates and rollback. The full runtime archives share these operations through their bundled Node engine.
+
 The following commands describe the Node CLI.
 
 | Command | Description |
 |---|---|
+| `liftoff recovery status` | Check the daemon’s catch-up window and latest attempt. Use `liftoff recovery enable 60` for one hour, or `liftoff recovery disable`. |
+| `liftoff upgrade plan` | Check the installed and target engine versions before switching. Add `--vm` for a compatible managed runner. |
 | `liftoff deploy -c <cloud>` | Unified multi-cloud provisioner (`gcp`, `cloudflare`, `aws`, `azure`, `digitalocean`, `linode`, `fly`, `hetzner`, `ssh`, `docker`) with `$0` Free-Tier Failsafe and `--model <tag>` VM auto-install. |
 | `liftoff auth <provider>` | 1-click Browser OAuth 2.0 + PKCE sign-in for `slack`, `teams`, `gmail`, `outlook`, `hubspot`, `linear`, and `github` (or `--token` fallback for devs). |
 | `liftoff connect <source>` | Configures any REST/GraphQL API (`http-json`), web page watcher (`web-diff`), local/Google Drive watched folder (`watched-folder` / `gdrive-folder`), no-API browser portal (`computer-use`), signed webhook (`inbound-webhook`), SQL DB (`sql-postgres`), local MCP sync (`sync-local`), or MCP preset (`--mcp`). |

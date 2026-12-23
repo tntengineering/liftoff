@@ -1116,6 +1116,7 @@ export function renderStagingTwinVisualPreviewHtml(opts: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='0.5' y='0.5' width='31' height='31' rx='4' fill='%23111110' stroke='%23282828'/%3E%3Cpolygon points='16,17.5 26.5,21.5 16,25.5 5.5,21.5' fill='%23F5F5F3'/%3E%3Cpolygon points='16,6.5 26.5,11 16,15.5 5.5,11' fill='%23E32A01'/%3E%3C/svg%3E" />
   <title>Draft Preview: ${escapeHtml(twin.resourceTitle)} · LiftOff</title>
   <style>
     * { box-sizing: border-box; }

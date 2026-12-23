@@ -6,6 +6,10 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { decidePatch } from "../agent/code-task.ts";
+import { configureRecovery } from "../onboarding/recovery.ts";
+import { readOperations } from "./operations.ts";
+import { renderOperations } from "./operations-view.ts";
 import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
 import { undoExecutedAction } from "../agent/action-undo-verify.ts";
 import {
@@ -510,6 +514,7 @@ export async function startUiServer(opts: {
   port?: number;
   host?: string;
   enableLocalSetupWizard?: boolean;
+  daemonSchedule?: () => { calendar: string; live: { paused: boolean } };
 }): Promise<RunningServer> {
   const { config, enableLocalSetupWizard = false } = opts;
   let review: Review | undefined;
@@ -2876,6 +2881,38 @@ export async function startUiServer(opts: {
         return;
       }
 
+      if (req.method === "POST" && pathname === "/operations/recovery") {
+        if (!viewer.isAdmin || !opts.daemonSchedule) {
+          sendJson(res, 403, { error: "Only an admin on the running daemon can change its schedule settings." }, corsOrigin);
+          return;
+        }
+        const minutes = new URLSearchParams(await readRequestBody(req)).get("minutes") ?? "";
+        if (!/^(0|[1-9]\d{0,3})$/.test(minutes) || Number(minutes) > 1440) {
+          sendJson(res, 400, { error: "Choose a window between 1 and 1440 minutes or turn recovery off." }, corsOrigin);
+          return;
+        }
+        const { calendar, live } = opts.daemonSchedule();
+        configureRecovery(config.dataDir, Number(minutes), live.paused ? "" : calendar);
+        redirect(res, "/operations?flash=" + (minutes === "0" ? "Recovery+disabled" : "Recovery+window+saved"));
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/operations/review") {
+        if (!viewer.isAdmin) {
+          sendJson(res, 403, { error: "Only admins can review coding changes." }, corsOrigin);
+          return;
+        }
+        const fields = new URLSearchParams(await readRequestBody(req));
+        try {
+          decidePatch(config, fields.get("action_id") ?? "", fields.get("review_digest") ?? "",
+            fields.get("decision") ?? "", viewer.email);
+          redirect(res, "/operations?view=approvals&flash=Coding+decision+recorded");
+        } catch {
+          redirect(res, "/operations?view=approvals&flash=Decision+not+saved.+Check+the+patch,+project+revision+and+edit+permissions.");
+        }
+        return;
+      }
+
       if (req.method === "POST" && pathname === "/actions/decide") {
         if (!viewer.canEdit) {
           sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
@@ -2886,6 +2923,7 @@ export async function startUiServer(opts: {
         const contentType = req.headers["content-type"] ?? "";
         let actionId = "";
         let decision: "approve" | "dismiss" = "approve";
+        let expectedDigest: string | undefined;
         let overrideTarget: string | undefined;
         let overridePayload: Record<string, unknown> | undefined;
 
@@ -2903,6 +2941,11 @@ export async function startUiServer(opts: {
         } else {
           const params = new URLSearchParams(rawBody);
           actionId = (params.get("action_id") ?? "").trim();
+          expectedDigest = params.get("review_digest") ?? undefined;
+          if (expectedDigest !== undefined && !["approve", "dismiss"].includes(params.get("decision") ?? "")) {
+            sendJson(res, 400, { error: "Choose approve or dismiss." }, corsOrigin);
+            return;
+          }
           decision = params.get("decision") === "dismiss" ? "dismiss" : "approve";
           overrideTarget = params.get("target") ?? undefined;
           const payloadRaw = (params.get("payload_json") ?? "").trim();
@@ -2940,6 +2983,7 @@ export async function startUiServer(opts: {
             actionId,
             decision,
             actorEmail: viewer.email,
+            expectedDigest,
             overrideTarget,
             overridePayload,
           });
@@ -2960,7 +3004,9 @@ export async function startUiServer(opts: {
             kind: "override",
             summary: `${decision === "approve" ? "Approved & executed" : "Dismissed"} staged action "${updated.title}" (${updated.status})`,
           });
-          if (req.headers.accept?.includes("application/json") || contentType.includes("application/json")) {
+          if (expectedDigest !== undefined) {
+            redirect(res, "/operations?view=approvals&flash=" + encodeURIComponent("Action " + updated.status));
+          } else if (req.headers.accept?.includes("application/json") || contentType.includes("application/json")) {
             sendJson(res, 200, updated, corsOrigin);
           } else {
             redirect(
@@ -2972,7 +3018,9 @@ export async function startUiServer(opts: {
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          if (req.headers.accept?.includes("application/json") || contentType.includes("application/json")) {
+          if (expectedDigest !== undefined) {
+            redirect(res, "/operations?view=approvals&flash=Decision+unconfirmed.+Check+past+actions+and+the+destination+before+retrying.");
+          } else if (req.headers.accept?.includes("application/json") || contentType.includes("application/json")) {
             sendJson(res, 400, { error: msg }, corsOrigin);
           } else {
             redirect(res, `/actions?flash=${encodeURIComponent(`Note: ${msg}`)}`);
@@ -3898,6 +3946,17 @@ export async function startUiServer(opts: {
       // --- HTML Dashboard Routes ---
       const flashMessage = reqUrl.searchParams.get("flash") ?? undefined;
       const hasDb = await ensureSyncedDb(forceRefresh);
+
+      if (req.method === "GET" && pathname === "/operations") {
+        const view = reqUrl.searchParams.get("view");
+        const daemon = opts.daemonSchedule?.();
+        const data = await readOperations(config, storage, [localAgentDbPath, serveDbPath], await readPipelineStatus(), {
+          admin: viewer.isAdmin, fullHistory: view === "runs" || view === "usage", paused: daemon?.live.paused,
+        });
+        res.setHeader("Cache-Control", "private, no-store");
+        sendHtml(res, 200, renderOperations(config.name, viewer, data, reqUrl.searchParams.get("view"), flashMessage));
+        return;
+      }
 
       if (req.method === "GET" && pathname === "/") {
         const pipelineStatus = await readPipelineStatus();

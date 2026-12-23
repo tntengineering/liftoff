@@ -906,6 +906,22 @@ export class AgentDatabase {
     return rows.map((r) => this.mapItemRow(r));
   }
 
+  compareItems(current: RunRecord, previous: RunRecord) {
+    const row = this.db.prepare(`
+      SELECT count(*) AS total, count(prior.item_id) AS retained,
+        sum(CASE WHEN prior.item_id IS NOT NULL AND (
+          item.priority != prior.priority OR item.action_required != prior.action_required OR
+          item.status != prior.status OR item.owner != prior.owner OR item.next_step != prior.next_step
+        ) THEN 1 ELSE 0 END) AS changed,
+        (SELECT count(*) FROM items WHERE run_id = ?) AS previous_total
+      FROM items AS item LEFT JOIN items AS prior
+        ON prior.run_id = ? AND prior.item_id = item.item_id
+      WHERE item.run_id = ?`).get(previous.runId, previous.runId, current.runId);
+    if (!row || row.total !== current.itemsTotal || row.previous_total !== previous.itemsTotal) return;
+    return { added: current.itemsTotal - Number(row.retained), removed: previous.itemsTotal - Number(row.retained),
+      changed: Number(row.changed ?? 0) };
+  }
+
   getItemHistory(itemId: string, limit = 15): AgentItemRecord[] {
     const rows = this.db
       .prepare("SELECT * FROM items WHERE item_id = ? ORDER BY run_id DESC LIMIT ?")

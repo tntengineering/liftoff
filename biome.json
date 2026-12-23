@@ -41,6 +41,7 @@
         "src/agent/team-brain.ts",
         "src/storage/db.ts",
         "src/onboarding/local-checks.ts",
+        "src/onboarding/recovery.ts",
         "src/mcp/server.ts",
         "tests/**"
       ],

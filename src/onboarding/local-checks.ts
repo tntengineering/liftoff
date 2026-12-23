@@ -16,6 +16,7 @@ export const LOCAL_INTERVALS = [1, 5, 15, 30, 60, 120, 240, 1440];
 type Change = "New" | "Recurring" | "Resolved";
 
 interface CheckResult {
+  durationMs?: number;
   at: string;
   trigger: "start" | "manual" | "scheduled";
   count: number;
@@ -255,6 +256,7 @@ export class LocalChecks {
       db = new AgentDatabase(path.join(this.dir, source.key + ".db"));
       const history = db.getState<History>("checks") ?? { results: [] };
       if (interval) history.interval = interval;
+      const started = Date.now();
       const result: CheckResult = { trigger, at: "", count: 0, attention: 0, findings: [] };
       try {
         const config = loadConfig({
@@ -276,6 +278,7 @@ export class LocalChecks {
           : source.type === "hubspot-calls" ? "Check your HubSpot token and permission to read calls before retrying."
           : "Could not read the source. Check the address, connection and account access, then retry.";
       }
+      result.durationMs = Math.max(0, Date.now() - started);
       result.at = new Date().toISOString();
       if (!result.error) history.lastSuccess = result.at;
       history.results = [result, ...history.results.slice(0, 9)];
