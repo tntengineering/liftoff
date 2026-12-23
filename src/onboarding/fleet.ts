@@ -15,6 +15,7 @@ import {
   type FleetInfraCostReport,
 } from "./cost.ts";
 import { resolvePackageRoot, scaffoldAgentProject } from "./scaffolder.ts";
+import { resetRecovery } from "./recovery.ts";
 import { readRunStatus, type RunStatus } from "./run-status.ts";
 import { parseHumanSchedule } from "./schedule.ts";
 
@@ -237,7 +238,7 @@ function tryRemoteExec(cmd: string, args: string[], timeoutMs = 25_000): boolean
   }
 }
 
-function verifyGcpRunner(vm: string, project: string, zone: string) {
+export function verifyGcpRunner(vm: string, project: string, zone: string) {
   try {
     const account = execFileSync("gcloud", ["compute", "instances", "describe", vm,
       "--project=" + project, "--zone=" + zone, "--format=value(serviceAccounts[0].email)"],
@@ -284,6 +285,10 @@ export function setAgentPausedState(
   }
 
   loadRegistry(options?.homeDir);
+  const prior = parseEnvFileContent(fs.readFileSync(cfgPath, "utf8"));
+  if (paused || /^(true|yes|on|1)$/i.test(prior.AGENT_PAUSED ?? "")) {
+    resetRecovery(path.resolve(repoDir, prior.AGENT_DATA_DIR || ".agent-data"));
+  }
   upsertEnvKeyInFile(cfgPath, "AGENT_PAUSED", paused ? "true" : "false");
   const entry = registerAgentDirectory(repoDir, options?.homeDir);
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { activeEngine, manageEngine } from "./onboarding/upgrade.ts";
 import { handleCodeTask } from "./agent/code-task.ts";
 import { offboardInventory, verifyCloudResource, previewOffboard, confirmOffboard, scopeLabels } from "./onboarding/offboard.ts";
 import { describeRunStatus, nextAction, observeHostRunner, readRunStatus, recordScheduler } from "./onboarding/run-status.ts";
@@ -287,7 +288,8 @@ import {
   type SkillHarnessTarget,
   SkillSecurityBlockedError,
 } from "./onboarding/skills.ts";
-import { parseHumanSchedule, shouldRunScheduledTick } from "./onboarding/schedule.ts";
+import { parseHumanSchedule } from "./onboarding/schedule.ts";
+import { configureRecovery, recoveryStatus, scheduleTick } from "./onboarding/recovery.ts";
 import { previewSchedule, reviewRunAccess, savedScheduleWarning } from "./onboarding/run-review.ts";
 import {
   collectInteractiveWizardAnswers,
@@ -459,6 +461,8 @@ Core Runtime Commands:
   compact               Compact cross-run memory in SQLite and sync to cloud storage
   learn                 Teach a new rule (--rule "...") or synthesize learned rules from overrides
   serve                 Start the optional HTTP dashboard & JSON API server
+  upgrade               Manage the engine (plan | apply VERSION | status | rollback) [--vm]
+  recovery              Recover the latest missed daemon run (status | enable MINUTES | disable)
   daemon                Run HTTP dashboard + trigger watcher + in-process AGENT_SCHEDULE scheduler (for Docker / Fly / Railway)
   trigger               Queue an immediate run request in object storage
   watch-trigger         Daemon on the runner VM that polls status/trigger.json and launches runs
@@ -578,12 +582,12 @@ async function executeTriggeredOrScheduledRun(
       const code = await new Promise<number>((resolve, reject) => {
         const child = spawn(parts[0]!, parts.slice(1), { stdio: "inherit" });
         child.on("error", reject);
-        child.on("close", (exitCode) => resolve(exitCode ?? 0));
+        child.on("close", (exitCode) => resolve(exitCode ?? 1));
       });
       if (code !== 0) {
         throw new Error(`LIFTOFF_RUNNER_EXEC exited with code ${code}`);
       }
-      return { mode: "wrapper", status: "completed" };
+      return { mode: "wrapper", status: parts.includes("--no-block") ? "submitted" : "completed" };
     }
   }
   const locked = await withSingleWriterRunnerLock(config.dataDir, () =>
@@ -738,22 +742,14 @@ async function cmdDaemon(
   const scheduleWarning = savedScheduleWarning(settings.initial);
   if (scheduleWarning && !opts.json) console.warn(scheduleWarning);
 
-  let lastSlotKey = "";
   let schedInFlight = false;
-  const evaluateScheduleOnce = async (): Promise<{ due: boolean; slotKey: string; status?: string }> => {
-    const { live, calendar: liveCal } = settings.schedule();
-    const check = shouldRunScheduledTick(liveCal, new Date(), lastSlotKey);
-    if (!opts.once) recordScheduler(config.dataDir, live.paused ? undefined : liveCal);
-    if (!check.due || live.paused || schedInFlight) {
-      return { due: false, slotKey: check.slotKey };
-    }
+  const evaluateScheduleOnce = async () => {
+    const { live, calendar } = settings.schedule();
+    if (!opts.once) recordScheduler(config.dataDir, live.paused ? undefined : calendar);
+    if (schedInFlight) return { due: false, slotKey: "busy" };
     schedInFlight = true;
     try {
-      const execRes = await executeTriggeredOrScheduledRun(live, storage);
-      if (execRes.status !== "skipped_locked") {
-        lastSlotKey = check.slotKey;
-      }
-      return { due: true, slotKey: check.slotKey, status: execRes.status };
+      return await scheduleTick(config.dataDir, calendar, live.paused, () => executeTriggeredOrScheduledRun(live, storage));
     } finally {
       schedInFlight = false;
     }
@@ -786,7 +782,7 @@ async function cmdDaemon(
 
   let runningUi: Awaited<ReturnType<typeof startUiServer>> | undefined;
   if (config.ui.enabled) {
-    runningUi = await startUiServer({ config, storage });
+    runningUi = await startUiServer({ config, storage, daemonSchedule: settings.schedule });
     console.log(
       `[daemon] ${config.name} UI & API listening on http://0.0.0.0:${runningUi.port} (auth=${config.ui.authMode})`,
     );
@@ -802,7 +798,7 @@ async function cmdDaemon(
   }
   recordScheduler(config.dataDir, initial.paused ? undefined : resolvedCal);
   console.log(initial.paused ? "[daemon] Agent paused. Waiting for resume." : `[daemon] In-process scheduler active (${resolvedCal})`);
-  const schedTimer = setInterval(() => {
+  const tick = () => {
     void evaluateScheduleOnce().catch((err) => {
       console.error(
         `[${new Date().toISOString()}] daemon scheduler error: ${
@@ -810,7 +806,9 @@ async function cmdDaemon(
         }`,
       );
     });
-  }, 20_000);
+  };
+  tick();
+  const schedTimer = setInterval(tick, 20_000);
 
   const shutdown = () => {
     clearInterval(schedTimer);
@@ -3483,6 +3481,16 @@ async function handleRequestConnectorCli(argv: string[]): Promise<void> {
 
 async function main(distribution?: { runtime: "node" | "python" | "go" | "rust"; version: string }): Promise<void> {
   const firstArg = process.argv[2];
+  if (firstArg === "upgrade") {
+    await manageEngine(process.argv.slice(3));
+    return;
+  }
+  const selected = activeEngine();
+  if (selected && import.meta.url !== selected.url) {
+    const engine = await import(selected.url);
+    await engine.main(distribution && { ...distribution, version: selected.version });
+    return;
+  }
   if (firstArg === "--version" || firstArg === "-v" || firstArg === "-V" || firstArg === "version") {
     const pkg: unknown = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
     if (!pkg || typeof pkg !== "object" || !("version" in pkg) || typeof pkg.version !== "string") {
@@ -3497,6 +3505,25 @@ async function main(distribution?: { runtime: "node" | "python" | "go" | "rust";
     const capabilities = { bootstrap: mode, offboard: mode, pipeline: mode, deploy: mode, setup: mode, coding: mode };
     const details = distribution && { version: distribution.version, engine: "node", engineVersion: process.version };
     console.log(JSON.stringify({ runtime, ...details, capabilities }, null, 2));
+    return;
+  }
+  if (firstArg === "recovery") {
+    const { values, positionals } = parseArgs({ args: process.argv.slice(3), allowPositionals: true,
+      options: { json: { type: "boolean" } } });
+    const [action = "status", window] = positionals;
+    const settings = schedulerConfig({});
+    const { live, calendar } = settings.schedule();
+    if (positionals.length > 2 || (action === "enable" ? !window || !/^[1-9]\d*$/.test(window) :
+      !["status", "disable"].includes(action) || window !== undefined)) {
+      throw new Error("Use liftoff recovery status, enable MINUTES or disable.");
+    }
+    const state = action === "status" ? recoveryStatus(live.dataDir) :
+      configureRecovery(live.dataDir, action === "disable" ? 0 : Number(window), live.paused ? "" : calendar);
+    console.log(values.json ? JSON.stringify(state) : [
+      state.minutes ? "Daemon recovery is on for the latest missed run within " + state.minutes + " minutes." :
+        "Daemon recovery is off. Use liftoff recovery enable 60 for a one-hour window.",
+      state.last ? state.last.slot + " · " + state.last.status + (state.last.recovered ? " · recovered" : "") : "No recorded schedule attempts.",
+    ].join("\n"));
     return;
   }
   if (firstArg === "status") {

@@ -1,3 +1,4 @@
+import { recordAttempt, usageLimit } from "./run-ledger.ts";
 import { loadCodeTask, runCodeTask } from "./code-task.ts";
 import fs from "node:fs";
 import path from "node:path";
@@ -137,11 +138,14 @@ export function generateRunId(now = new Date()): string {
 async function writePipelineStatus(
   storage: StorageAdapter,
   status: PipelineStatus,
+  cli: string,
+  model?: string,
 ): Promise<void> {
   try {
     await storage.putObject(STORAGE_KEYS.pipelineStatus, JSON.stringify(status, null, 2), {
       contentType: "application/json",
     });
+    await recordAttempt(storage, status, cli, model);
   } catch {
     // Non-fatal telemetry update
   }
@@ -223,7 +227,7 @@ export async function runAgentPipeline(opts: {
       startedAt,
       updatedAt: new Date().toISOString(),
       finishedAt: finished ? new Date().toISOString() : "",
-    });
+    }, config.cli, config.model);
   };
 
   if (config.paused && !force && !dryRun) {
@@ -647,6 +651,7 @@ export async function runAgentPipeline(opts: {
         summaryMarkdown,
         metrics: {
           dryRun,
+          ...(config.model ? { configuredModel: config.model } : {}),
           cacheHits,
           evaluatedCount,
           retriedCount,
@@ -657,6 +662,7 @@ export async function runAgentPipeline(opts: {
           proposedRules: improveRes.proposedCount,
           stagedActionsProposed: stagedActions.length,
           failoverCount: failoverEvents.length,
+          limitSwitches: failoverEvents.filter(event => usageLimit(event.reason)).length,
           resumedFromCheckpoint: Boolean(priorCheckpoint),
           memoryCompacted: compactRes.compacted,
           contextSlimOriginalChars: slimmedBatch.stats.originalChars,

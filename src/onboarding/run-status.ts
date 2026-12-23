@@ -51,6 +51,8 @@ export interface RunStatus {
   location: string;
   localCheck?: { last?: string; next?: string; failed: boolean; snapshot: boolean;
     stale: boolean; count?: number; attention?: number };
+  pendingAction?: boolean;
+  interrupted?: boolean;
 }
 
 export function readRunStatus(dir: string, env: Record<string, string>, paused: boolean, hosted: boolean, now = new Date()): RunStatus {
@@ -78,6 +80,8 @@ export function readRunStatus(dir: string, env: Record<string, string>, paused: 
       const db = new AgentDatabase(file, { readOnly: true });
       try {
         result.lastSuccess = db.lastCompletedAt();
+        result.pendingAction = db.listStagedActions({ status: "pending", limit: 1 }).length > 0;
+        result.interrupted = Boolean(db.getState<unknown>("continuation:active_checkpoint"));
       } finally {
         db.close();
       }

@@ -486,6 +486,15 @@ function compileCalendar(onCalendar: string) {
 }
 
 /** The UTC offset distinguishes the repeated local hour when daylight saving time ends. */
+export function latestScheduledSlot(spec: string, earliest: number, now: number) {
+  const calendar = compileCalendar(spec);
+  if (!calendar) return;
+  for (let time = Math.floor(now / 60000) * 60000; time >= earliest; time -= 60000) {
+    const snapshot = calendar.read(time);
+    if (snapshot.matchesHour && calendar.matchesMinute(snapshot.minute)) return { time, slotKey: snapshot.slotKey };
+  }
+}
+
 export function shouldRunScheduledTick(
   onCalendar: string,
   now = new Date(),
