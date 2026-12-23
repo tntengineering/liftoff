@@ -3220,19 +3220,26 @@ export async function startUiServer(opts: {
           sendJson(res, 403, { error: "Forbidden: editor or admin role required" }, corsOrigin);
           return;
         }
+        if (storage.kind === "none") {
+          const message = "Run now needs shared trigger storage. Run liftoff run directly on the runner.";
+          if (req.headers.accept?.includes("application/json")) {
+            sendJson(res, 409, { queued: false, error: message }, corsOrigin);
+          } else {
+            redirect(res, "/?flash=" + encodeURIComponent(message));
+          }
+          return;
+        }
         const triggerReq: PipelineTriggerRequest = {
           requestId: `trig-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
           requestedAt: new Date().toISOString(),
           requestedBy: viewer.email,
           handled: false,
         };
-        if (storage.kind !== "none") {
-          await storage.putObject(
-            STORAGE_KEYS.pipelineTrigger,
-            JSON.stringify(triggerReq, null, 2),
-            { contentType: "application/json" },
-          );
-        }
+        await storage.putObject(
+          STORAGE_KEYS.pipelineTrigger,
+          JSON.stringify(triggerReq, null, 2),
+          { contentType: "application/json" },
+        );
         await recordTeamActivity(storage, config, {
           actorEmail: viewer.email,
           kind: "run_triggered",
@@ -3406,7 +3413,10 @@ export async function startUiServer(opts: {
                 { contentType: "application/json" },
               );
             }
-            flash = `Switched from "${rotated.previousActive}" to "${formatAccountTarget(rotated.newActive)}" and queued immediate resume run.`;
+            const next = storage.kind === "none"
+              ? "Run liftoff run directly on the runner."
+              : "Queued an immediate run.";
+            flash = `Switched from "${rotated.previousActive}" to "${formatAccountTarget(rotated.newActive)}". ${next}`;
           }
           redirect(res, `/agents?flash=${encodeURIComponent(flash)}`);
         } catch (err) {

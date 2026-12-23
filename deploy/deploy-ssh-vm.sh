@@ -134,7 +134,11 @@ APP_DIR="/opt/${SLUG}"
 
 install -d -m 0755 /etc/agent-starter "${APP_DIR}"
 mv "/tmp/${SLUG}.config.env" "/etc/agent-starter/${SLUG}.config.env"
-sed -i "s/^STORAGE_BACKEND=.*/STORAGE_BACKEND=\"${EFF_STORAGE}\"/" "/etc/agent-starter/${SLUG}.config.env" || true
+if grep -q '^STORAGE_BACKEND=' "/etc/agent-starter/${SLUG}.config.env"; then
+  sed -i "s/^STORAGE_BACKEND=.*/STORAGE_BACKEND=\"${EFF_STORAGE}\"/" "/etc/agent-starter/${SLUG}.config.env"
+else
+  printf '\nSTORAGE_BACKEND="%s"\n' "${EFF_STORAGE}" >> "/etc/agent-starter/${SLUG}.config.env"
+fi
 cp "/etc/agent-starter/${SLUG}.config.env" /etc/agent-starter/agent.config.env
 
 rm -rf "${APP_DIR}.new" && mkdir -p "${APP_DIR}.new"
@@ -142,24 +146,26 @@ tar -xzf "/tmp/${SLUG}-bundle.tar.gz" -C "${APP_DIR}.new"
 rm -f "/tmp/${SLUG}-bundle.tar.gz"
 rm -rf "${APP_DIR}" && mv "${APP_DIR}.new" "${APP_DIR}"
 
-AGENT_CONFIG_PATH="/etc/agent-starter/${SLUG}.config.env" bash "${APP_DIR}/deploy/setup-runner-vm.sh" --ssh-install
-
 chown -R root:root "${APP_DIR}"
 chmod -R a+rX,u+w,go-w "${APP_DIR}"
+AGENT_CONFIG_PATH="/etc/agent-starter/${SLUG}.config.env" bash "${APP_DIR}/deploy/setup-runner-vm.sh" --ssh-install
 install -o root -g root -m 0755 "${APP_DIR}/deploy/run-agent-vm.sh" "/usr/local/bin/${SLUG}-run"
 
 # Optional self-hosted UI systemd service on the same VPS (when UI_ENABLED=true)
 if [[ "${ENABLE_UI}" == "true" ]]; then
+  HOST_GROUP="$(sed -n 's/^LIFTOFF_HOST_GROUP=//p' "/etc/default/${SLUG}")"
   cat >"/etc/systemd/system/${SLUG}-ui.service" <<UI_EOF
 [Unit]
 Description=${SLUG} LiftOff Web Dashboard & API
+Requires=liftoff-block-metadata.service
 Wants=network-online.target
-After=network-online.target
+After=liftoff-block-metadata.service network-online.target
 
 [Service]
 Type=simple
 User=agent
 Group=agent
+SupplementaryGroups=${HOST_GROUP:-agent}
 EnvironmentFile=/etc/default/${SLUG}
 ExecStart=/usr/bin/node ${APP_DIR}/dist/cli.js serve
 Restart=always
@@ -171,6 +177,7 @@ StandardError=journal
 WantedBy=multi-user.target
 UI_EOF
   systemctl daemon-reload
+  systemctl try-restart "${SLUG}-ui.service"
   systemctl enable --now "${SLUG}-ui.service"
 fi
 

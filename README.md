@@ -383,6 +383,8 @@ Use the local preview first. The commands below check deployment plans. The CLI 
 | SSH Linux VPS | Check the existing hosting bill. | `liftoff deploy -c ssh --target user@YOUR_SERVER_IP --dry-run` |
 | Docker | Check existing host capacity and costs. | `liftoff deploy -c docker --dry-run` |
 
+[Set up Run now and prepare files before each run](docs/RUNNER_HOST.md) if your agent needs data from a private cloud service.
+
 ### Standalone Always-On Open-Source Model VMs (Any Model, Zero Initial Sources, Zero Alerts)
 
 Spin up an always-on VM running **any open-source model** (any Ollama tag or `hf.co/<org>/<repo>` GGUF model such as `mistral:7b`, `phi4:14b`, `devstral:24b`, `codestral:22b`, `glm4:9b`, `qwen2.5-coder:7b`, `deepseek-r1:7b`, `hermes3:8b`, `gemma3:4b`, or `qwen3:0.6b`) or a flat-rate coding CLI with no initial data sources, no recurring schedule, and no alerts, then attach GitHub PR code reviews or MCP servers whenever you are ready:

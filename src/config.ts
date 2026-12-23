@@ -6,6 +6,7 @@ import {
 } from "./cli-runner/accounts.ts";
 import { registerRuntimeSecrets } from "./security/redact.ts";
 import { loadUnlockedVaultSecrets } from "./security/vault.ts";
+import { type S3AdapterOptions, s3OptionsFromEnv } from "./storage/s3.ts";
 
 export type CliProvider =
   | "claude"
@@ -134,21 +135,15 @@ export interface AgentConfig {
   signalsFile?: string;
   dataDir: string;
   runsDir: string;
+  preRunSocket?: string;
   workspaceDir: string;
   rubricPath: string;
   storage: {
     backend: StorageBackend;
     localBucketDir: string;
     gcsBucket?: string;
-    s3?: {
-      endpoint: string;
-      region: string;
-      bucket: string;
-      accessKeyId: string;
-      secretAccessKey: string;
-      sessionToken?: string;
-      forcePathStyle: boolean;
-    };
+    hostSocket?: string;
+    s3?: S3AdapterOptions;
     backupRetentionDays: number;
   };
   database: {
@@ -320,6 +315,8 @@ const NON_SECRET_ENV_KEYS = new Set([
   "OPENSHELL_POLICY_PATH",
   "LIFTOFF_UNLINK_ENV_FILE_ON_LOAD",
   "LIFTOFF_DISABLE_BWRAP",
+  "LIFTOFF_STORAGE_SOCKET",
+  "LIFTOFF_PRE_RUN_SOCKET",
 ]);
 
 function loadEnvFileIfPresent(
@@ -597,29 +594,12 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   const gcsBucket = nonEmpty(env.GCS_BUCKET);
 
   let s3Config: AgentConfig["storage"]["s3"];
-  if (backend === "s3") {
-    const endpoint = nonEmpty(env.S3_ENDPOINT) ?? "https://s3.us-east-1.amazonaws.com";
-    const region = nonEmpty(env.S3_REGION) ?? "auto";
-    const bucket = nonEmpty(env.S3_BUCKET);
-    const accessKeyId = nonEmpty(env.S3_ACCESS_KEY_ID);
-    const secretAccessKey = nonEmpty(env.S3_SECRET_ACCESS_KEY);
-    if (!bucket || !accessKeyId || !secretAccessKey) {
-      throw new Error(
-        "STORAGE_BACKEND=s3 requires S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY",
-      );
-    }
-    s3Config = {
-      endpoint: endpoint.replace(/\/+$/, ""),
-      region,
-      bucket,
-      accessKeyId,
-      secretAccessKey,
-      sessionToken: nonEmpty(env.S3_SESSION_TOKEN),
-      forcePathStyle: parseBool(env.S3_FORCE_PATH_STYLE, false),
-    };
+  const hostSocket = nonEmpty(env.LIFTOFF_STORAGE_SOCKET);
+  if (backend === "s3" && !hostSocket) {
+    s3Config = s3OptionsFromEnv(env);
   }
 
-  if (backend === "gcs" && !gcsBucket) {
+  if (backend === "gcs" && !gcsBucket && !hostSocket) {
     throw new Error("STORAGE_BACKEND=gcs requires GCS_BUCKET to be set");
   }
 
@@ -866,12 +846,14 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     signalsFile: nonEmpty(env.AGENT_SIGNALS_FILE ?? scoped.AGENT_SIGNALS_FILE),
     dataDir,
     runsDir,
+    preRunSocket: nonEmpty(env.LIFTOFF_PRE_RUN_SOCKET),
     workspaceDir,
     rubricPath,
     storage: {
       backend,
       localBucketDir,
       gcsBucket,
+      hostSocket,
       s3: s3Config,
       backupRetentionDays,
     },

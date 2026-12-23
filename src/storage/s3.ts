@@ -16,6 +16,28 @@ export interface S3AdapterOptions {
   forcePathStyle: boolean;
 }
 
+export function s3OptionsFromEnv(env: NodeJS.ProcessEnv): S3AdapterOptions {
+  const endpoint = env.S3_ENDPOINT?.trim() || "https://s3.us-east-1.amazonaws.com";
+  const region = env.S3_REGION?.trim() || "auto";
+  const bucket = env.S3_BUCKET?.trim();
+  const accessKeyId = env.S3_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = env.S3_SECRET_ACCESS_KEY?.trim();
+  if (!bucket || !accessKeyId || !secretAccessKey) {
+    throw new Error(
+      "STORAGE_BACKEND=s3 requires S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY",
+    );
+  }
+  return {
+    endpoint: endpoint.replace(/\/+$/, ""),
+    region,
+    bucket,
+    accessKeyId,
+    secretAccessKey,
+    sessionToken: env.S3_SESSION_TOKEN?.trim() || undefined,
+    forcePathStyle: ["1", "true", "yes", "on"].includes(env.S3_FORCE_PATH_STYLE?.trim().toLowerCase() ?? ""),
+  };
+}
+
 function sha256Hex(data: Buffer | string): string {
   return crypto.createHash("sha256").update(data).digest("hex");
 }

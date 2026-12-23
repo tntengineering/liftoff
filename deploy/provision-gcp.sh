@@ -334,6 +334,20 @@ if ! gcloud compute instances describe "${VM_NAME}" --project="${PROJECT_ID}" --
     --service-account="${RUNNER_SA}" \
     --scopes="https://www.googleapis.com/auth/cloud-platform" \
     --metadata-from-file="startup-script=deploy/setup-runner-vm.sh,agent-config=${CONFIG_FILE}"
+else
+  current_account="$(gcloud compute instances describe "${VM_NAME}" --project="${PROJECT_ID}" --zone="${ZONE}" --format='value(serviceAccounts[0].email)')"
+  if [[ "${current_account}" != "${RUNNER_SA}" ]]; then
+    echo "Could not confirm the LiftOff runner identity. Left the VM startup script unchanged." >&2
+    exit 1
+  fi
+  run_cmd gcloud compute instances add-metadata "${VM_NAME}" --project="${PROJECT_ID}" --zone="${ZONE}" \
+    --metadata-from-file="startup-script=deploy/setup-runner-vm.sh,agent-config=${CONFIG_FILE}"
+  if [[ "$(gcloud compute instances describe "${VM_NAME}" --project="${PROJECT_ID}" --zone="${ZONE}" --format='value(status)')" == "RUNNING" ]]; then
+    run_cmd gcloud compute ssh "${VM_NAME}" --project="${PROJECT_ID}" --zone="${ZONE}" \
+      --command="sudo google_metadata_script_runner startup"
+  else
+    echo "The runner will apply the updated startup script at its next boot."
+  fi
 fi
 
 # 9. Optional Cloud Run UI Service

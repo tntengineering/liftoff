@@ -331,7 +331,7 @@ if [[ -d "${REPO_CHECKOUT}/agent/workspace" ]]; then
   WORKSPACE_ARG="${REPO_CHECKOUT}/agent/workspace"
 fi
 
-sudo -u agent env \
+sudo -u agent -g "${LIFTOFF_HOST_GROUP:-agent}" env \
   HOME="/home/agent" \
   PATH="/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin" \
   AGENT_SLUG="${AGENT_SLUG}" \
@@ -362,6 +362,12 @@ sudo -u agent env \
   AGENT_ENV_FILE="${ENV_FILE}" \
   STORAGE_BACKEND="${STORAGE_BACKEND}" \
   GCS_BUCKET="${GCS_BUCKET}" \
+  S3_ENDPOINT="${S3_ENDPOINT:-}" \
+  S3_REGION="${S3_REGION:-}" \
+  S3_BUCKET="${S3_BUCKET:-}" \
+  S3_FORCE_PATH_STYLE="${S3_FORCE_PATH_STYLE:-false}" \
+  LIFTOFF_STORAGE_SOCKET="${LIFTOFF_STORAGE_SOCKET:-}" \
+  LIFTOFF_PRE_RUN_SOCKET="${LIFTOFF_PRE_RUN_SOCKET:-}" \
   /usr/bin/node "${APP_DIR}/dist/cli.js" run 9>&-
 
 PIPELINE_DONE=1
