@@ -139,6 +139,7 @@ import {
   deployToCloudProvider,
   getCloudDeploymentSummary,
   loadDeploymentTarget,
+  resolveRunNow,
   runOnboardingPreflight,
   shareCloudUiAccess,
   storeCloudRuntimeSecret,
@@ -447,7 +448,7 @@ Easy Onboarding & Day-2 Commands:
                           status                 Check Google Cloud VM and dashboard status
                           verify                 Confirm a dedicated VM identity with its provider
                           runner-status <slug>   Check timers and completed runs on the Linux server
-                          run-now                Trigger an immediate cloud run & stream live logs
+                          run-now                Start a VM run or queue a request for the watcher
                           logs                   Show recent cloud runner logs
                           share <email>          Grant a colleague Google Sign-In dashboard access
                           revoke <email>         Remove a colleague's dashboard access
@@ -824,6 +825,23 @@ async function cmdDaemon(
   process.on("SIGTERM", shutdown);
 }
 
+async function queueRun(config: ReturnType<typeof loadConfig>) {
+  if (config.storage.backend === "none") {
+    throw new Error("No trigger storage configured. Use liftoff run on the runner.");
+  }
+  const storage = createStorageAdapter(config);
+  const req: PipelineTriggerRequest = {
+    requestId: `trig-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
+    requestedAt: new Date().toISOString(),
+    requestedBy: process.env.USER ?? "cli",
+    handled: false,
+  };
+  await storage.putObject(STORAGE_KEYS.pipelineTrigger, JSON.stringify(req, null, 2), {
+    contentType: "application/json",
+  });
+  console.log(`Queued trigger ${req.requestId} in ${storage.describe()}`);
+}
+
 async function cmdCloud(
   repoDir: string,
   args: string[],
@@ -904,19 +922,17 @@ async function cmdCloud(
       return;
     }
     case "run-now": {
-      const { slug, projectId, zone, vmName } = loadDeploymentTarget(repoDir);
-      execFileSync(
-        "gcloud",
-        [
-          "compute",
-          "ssh",
-          vmName,
-          `--project=${projectId}`,
-          `--zone=${zone}`,
-          `--command=sudo systemctl start ${slug}-run.service && sudo journalctl -u ${slug}-run.service -n 40 --no-pager`,
-        ],
-        { stdio: "inherit" },
-      );
+      const target = resolveRunNow(repoDir);
+      if (target.kind === "queue") {
+        const config = loadConfig({ AGENT_REPO_DIR: repoDir });
+        if (config.paused) throw new Error("Resume the agent before requesting a run.");
+        if (target.remote && config.storage.backend === "local") {
+          throw new Error("This host uses local storage. Use Run now in its dashboard or run liftoff trigger inside the daemon container.");
+        }
+        await queueRun(config);
+      } else {
+        execFileSync(target.kind, target.args, { stdio: "inherit" });
+      }
       return;
     }
     case "logs": {
@@ -6326,17 +6342,7 @@ async function main(distribution?: { runtime: "node" | "python" | "go" | "rust";
     }
     case "trigger": {
       const config = loadConfig(overrides);
-      const storage = createStorageAdapter(config);
-      const req: PipelineTriggerRequest = {
-        requestId: `trig-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
-        requestedAt: new Date().toISOString(),
-        requestedBy: process.env.USER ?? "cli",
-        handled: false,
-      };
-      await storage.putObject(STORAGE_KEYS.pipelineTrigger, JSON.stringify(req, null, 2), {
-        contentType: "application/json",
-      });
-      console.log(`Queued trigger ${req.requestId} in ${storage.describe()}`);
+      await queueRun(config);
       break;
     }
     case "watch-trigger": {

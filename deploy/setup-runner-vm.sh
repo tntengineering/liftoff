@@ -28,6 +28,10 @@ elif [[ -f /etc/agent-starter/agent.config.env ]]; then
 fi
 
 AGENT_SLUG="${AGENT_SLUG:-my-agent}"
+if [[ ! "${AGENT_SLUG}" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$ ]]; then
+  echo "Invalid runner name." >&2
+  exit 1
+fi
 AGENT_NAME="${AGENT_NAME:-Autonomous Agent}"
 AGENT_CLI="${AGENT_CLI:-claude}"
 AGENT_MODEL="${AGENT_MODEL:-}"
@@ -54,6 +58,9 @@ SWAP_GB="${GCE_SWAP_SIZE_GB:-4}"
 PROJECT_ID="${GCP_PROJECT_ID:-}"
 REGION="${GCP_REGION:-us-east1}"
 STORAGE_BACKEND="${STORAGE_BACKEND:-gcs}"
+if [[ "${STORAGE_BACKEND}" == "none" ]]; then
+  ENABLE_WATCHER=false
+fi
 GCS_BUCKET="${GCS_BUCKET:-${PROJECT_ID}-${AGENT_SLUG}}"
 IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AGENT_SLUG}/agent:latest"
 
@@ -226,17 +233,39 @@ if [[ "${COMPUTER_USE_ENABLED}" == "true" ]]; then
   done
 fi
 
-# Block unprivileged `agent` UID from querying IPv4 & IPv6 cloud instance metadata directly
-if command -v iptables >/dev/null 2>&1; then
-  iptables -C OUTPUT -d 169.254.169.254/32 -m owner --uid-owner agent -j REJECT 2>/dev/null \
-    || iptables -A OUTPUT -d 169.254.169.254/32 -m owner --uid-owner agent -j REJECT || true
-fi
-if command -v ip6tables >/dev/null 2>&1; then
-  ip6tables -C OUTPUT -d fd00:ec2::254/128 -m owner --uid-owner agent -j REJECT 2>/dev/null \
-    || ip6tables -A OUTPUT -d fd00:ec2::254/128 -m owner --uid-owner agent -j REJECT || true
+if ! command -v iptables >/dev/null || ! command -v ip6tables >/dev/null; then
+  apt-get update
+  apt-get install -y --no-install-recommends iptables
 fi
 
-if [[ "${1:-}" == "--ssh-install" && ! -f "${APP_DIR}/dist/cli.js" ]]; then
+# SSH installs run setup once. Restore the agent's metadata block before starting services after a reboot.
+install -d -m 0755 /usr/local/libexec
+cat >/usr/local/libexec/liftoff-block-metadata <<'BLOCK_EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+block_metadata() {
+  "$1" -w 5 -C OUTPUT -d "$2" -m owner --uid-owner agent -j REJECT 2>/dev/null \
+    || "$1" -w 5 -I OUTPUT 1 -d "$2" -m owner --uid-owner agent -j REJECT
+}
+block_metadata iptables 169.254.169.254/32
+if [[ -e /proc/net/if_inet6 ]]; then
+  block_metadata ip6tables fd00:ec2::254/128
+  block_metadata ip6tables fd20:ce::254/128
+fi
+BLOCK_EOF
+chmod 0755 /usr/local/libexec/liftoff-block-metadata
+cat >/etc/systemd/system/liftoff-block-metadata.service <<'BLOCK_UNIT'
+[Unit]
+Description=Restrict cloud metadata access for LiftOff agents
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/liftoff-block-metadata
+RemainAfterExit=yes
+BLOCK_UNIT
+/usr/local/libexec/liftoff-block-metadata
+
+if [[ "${1:-}" == "--ssh-install" && ( ! -f "${APP_DIR}/dist/cli.js" || ! -f "${APP_DIR}/dist/host-runner.js" ) ]]; then
   (
     cd "${APP_DIR}"
     if [[ -f package-lock.json ]]; then npm ci; else npm install --no-package-lock; fi
@@ -259,6 +288,22 @@ cat >"/etc/sudoers.d/${AGENT_SLUG}-runner" <<SUDO_EOF
 agent ALL=(root) NOPASSWD: /bin/systemctl start --no-block ${AGENT_SLUG}-run.service, /usr/bin/systemctl start --no-block ${AGENT_SLUG}-run.service, /usr/local/bin/${AGENT_SLUG}-run ""
 SUDO_EOF
 chmod 0440 "/etc/sudoers.d/${AGENT_SLUG}-runner"
+
+HOST_CONFIG="/etc/liftoff/${AGENT_SLUG}"
+STORAGE_SOCKET=""
+PRE_RUN_SOCKET=""
+if [[ "${STORAGE_BACKEND}" == "gcs" || ( "${STORAGE_BACKEND}" == "s3" && -f "${HOST_CONFIG}/storage.env" ) ]]; then
+  STORAGE_SOCKET="/run/liftoff-hosts/${AGENT_SLUG}-storage.sock"
+fi
+if [[ -e "${HOST_CONFIG}/pre-run" || -L "${HOST_CONFIG}/pre-run" ]]; then
+  PRE_RUN_SOCKET="/run/liftoff-hosts/${AGENT_SLUG}-prepare.sock"
+fi
+
+HOST_GROUP=agent
+if [[ -n "${STORAGE_SOCKET}${PRE_RUN_SOCKET}" ]]; then
+  HOST_GROUP="lo-$(printf '%s' "${AGENT_SLUG}" | sha256sum | cut -c1-20)"
+  getent group "${HOST_GROUP}" >/dev/null || groupadd --system "${HOST_GROUP}"
+fi
 
 # 5. Write environment file and systemd units
 cat >"/etc/default/${AGENT_SLUG}" <<EOF
@@ -286,6 +331,10 @@ STORAGE_BACKEND=${STORAGE_BACKEND}
 GCS_BUCKET=${GCS_BUCKET}
 S3_BUCKET=${S3_BUCKET:-}
 S3_REGION=${S3_REGION:-}
+S3_FORCE_PATH_STYLE=${S3_FORCE_PATH_STYLE:-false}
+LIFTOFF_HOST_GROUP=${HOST_GROUP}
+LIFTOFF_STORAGE_SOCKET=${STORAGE_SOCKET}
+LIFTOFF_PRE_RUN_SOCKET=${PRE_RUN_SOCKET}
 S3_ENDPOINT="${S3_ENDPOINT:-}"
 HOST_PROVIDER=${HOST_PROVIDER:-}
 VPS_PROVIDER=${VPS_PROVIDER:-}
@@ -305,11 +354,78 @@ AGENT_REPO_DIR=${APP_DIR}
 PORT=${PORT:-8080}
 EOF
 
+configure_host_socket() {
+  local role="$1" socket="$2" unit="${AGENT_SLUG}-host-$1" setting
+  if [[ -z "$socket" ]]; then
+    if [[ -f "/etc/systemd/system/${unit}.socket" ]]; then
+      systemctl disable --now "${unit}.socket"
+      systemctl stop "${unit}.service"
+      rm -f "/etc/systemd/system/${unit}."{socket,service}
+    fi
+    return
+  fi
+
+  if [[ ! -f "${APP_DIR}/dist/host-runner.js" ]]; then
+    echo "Install the LiftOff image or bundle with host-runner.js before enabling host services." >&2
+    exit 1
+  fi
+  if [[ "$role" == "prepare" ]]; then
+    if [[ -L "${HOST_CONFIG}/pre-run" || ! -f "${HOST_CONFIG}/pre-run" || "$(stat -c '%u:%a' "${HOST_CONFIG}/pre-run")" != "0:755" ]]; then
+      echo "Install the pre-run executable as root with mode 0755." >&2
+      exit 1
+    fi
+    setting="Environment=LIFTOFF_PRE_RUN_PROGRAM=${HOST_CONFIG}/pre-run"
+  else
+    setting="EnvironmentFile=/etc/default/${AGENT_SLUG}"
+    if [[ -e "${HOST_CONFIG}/storage.env" ]]; then
+      if [[ -L "${HOST_CONFIG}/storage.env" || "$(stat -c '%u:%a' "${HOST_CONFIG}/storage.env")" != "0:600" ]]; then
+        echo "Install storage.env as root with mode 0600." >&2
+        exit 1
+      fi
+      setting+=$'\n'"EnvironmentFile=${HOST_CONFIG}/storage.env"
+    fi
+  fi
+  cat >"/etc/systemd/system/${unit}.socket" <<EOF
+[Socket]
+ListenStream=${socket}
+SocketUser=root
+SocketGroup=${HOST_GROUP}
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target
+EOF
+  cat >"/etc/systemd/system/${unit}.service" <<EOF
+[Unit]
+Description=LiftOff ${role} for ${AGENT_SLUG}
+Requires=${unit}.socket
+After=${unit}.socket network-online.target
+
+[Service]
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+${setting}
+ExecStart=/usr/bin/node ${APP_DIR}/dist/host-runner.js
+EOF
+  systemctl daemon-reload
+  systemctl enable --now "${unit}.socket"
+  systemctl try-restart "${unit}.service"
+}
+configure_host_socket storage "${STORAGE_SOCKET}"
+configure_host_socket prepare "${PRE_RUN_SOCKET}"
+
 cat >"/etc/systemd/system/${AGENT_SLUG}-run.service" <<EOF
 [Unit]
 Description=${AGENT_NAME} Autonomous Pipeline Run
+Requires=liftoff-block-metadata.service
 Wants=network-online.target docker.service
-After=network-online.target docker.service
+After=liftoff-block-metadata.service network-online.target docker.service
 StartLimitIntervalSec=900
 StartLimitBurst=3
 
@@ -352,13 +468,15 @@ fi
 cat >"/etc/systemd/system/${AGENT_SLUG}-trigger-watcher.service" <<EOF
 [Unit]
 Description=${AGENT_NAME} On-Demand Trigger Watcher
+Requires=liftoff-block-metadata.service
 Wants=network-online.target
-After=network-online.target
+After=liftoff-block-metadata.service network-online.target
 
 [Service]
 Type=simple
 User=agent
 Group=agent
+SupplementaryGroups=${HOST_GROUP}
 EnvironmentFile=/etc/default/${AGENT_SLUG}
 Environment="LIFTOFF_RUNNER_EXEC=sudo -n /bin/systemctl start --no-block ${AGENT_SLUG}-run.service"
 ExecStart=/usr/bin/node ${APP_DIR}/dist/cli.js watch-trigger --interval-secs 10
@@ -374,8 +492,9 @@ EOF
 cat >"/etc/systemd/system/${AGENT_SLUG}-poll.service" <<EOF
 [Unit]
 Description=${AGENT_NAME} Frequent Queue Poller
+Requires=liftoff-block-metadata.service
 Wants=network-online.target
-After=network-online.target
+After=liftoff-block-metadata.service network-online.target
 
 [Service]
 Type=oneshot
@@ -404,6 +523,9 @@ systemctl daemon-reload
 configure_runner_unit() {
   local unit="$1" requested="$2" expected
   if [[ "${requested}" == "true" && "${AGENT_PAUSED:-false}" != "true" ]]; then
+    if [[ "$unit" == *.service ]]; then
+      systemctl try-restart "$unit"
+    fi
     systemctl enable --now "${unit}"
     expected=active
   else

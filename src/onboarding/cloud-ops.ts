@@ -534,6 +534,34 @@ export function loadDeploymentTarget(repoDir: string): {
   return { slug, vmName, projectId, region, zone, uiEnabled, configMap: map };
 }
 
+export function resolveRunNow(repoDir: string):
+  | { kind: "ssh" | "gcloud"; args: string[] }
+  | { kind: "queue"; remote: boolean } {
+  const file = path.join(repoDir, "agent.config.env");
+  const map: Record<string, string> = fs.existsSync(file) ? parseEnvFileContent(fs.readFileSync(file, "utf8")) : {};
+  if (/^(true|yes|on|1)$/i.test(map.AGENT_PAUSED ?? "")) {
+    throw new Error("Resume the agent before requesting a run.");
+  }
+  const target = map.DEPLOY_TARGET?.trim().toLowerCase();
+  const host = map.DEPLOY_SSH_HOST?.trim();
+  const slug = map.AGENT_SLUG?.trim() || "my-agent";
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(slug)) throw new Error("Check AGENT_SLUG.");
+  const command = `sudo systemctl start ${slug}-run.service && sudo journalctl -u ${slug}-run.service -n 40 --no-pager`;
+  if (target === "gcp" || target === "google" || (!target && !host && configuredGcpProject(map.GCP_PROJECT_ID))) {
+    const { projectId, zone, vmName } = loadDeploymentTarget(repoDir);
+    return { kind: "gcloud", args: [
+      "compute", "ssh", vmName, `--project=${projectId}`, `--zone=${zone}`, `--command=${command}`,
+    ] };
+  }
+  if (host && (!target || ["ssh", "azure", "aws", "lightsail", "digitalocean", "linode", "hetzner"].includes(target))) {
+    if (host.startsWith("-") || !/^(?:[a-zA-Z0-9._-]+@)?[a-zA-Z0-9.:_-]+$/.test(host)) {
+      throw new Error("Check DEPLOY_SSH_HOST before starting the runner.");
+    }
+    return { kind: "ssh", args: ["--", host, command] };
+  }
+  return { kind: "queue", remote: Boolean(target && target !== "local") };
+}
+
 export function shareCloudUiAccess(repoDir: string, email: string, revoke = false): string {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail.includes("@")) {
@@ -771,34 +799,42 @@ export function deployDirectToGcp(repoDir: string): string {
     `--zone=${zone}`,
     "--format=value(status)",
   ]);
-  if (vmCheck.ok && vmCheck.stdout === "RUNNING") {
-    execFileSync(
-      "gcloud",
-      [
-        "compute",
-        "instances",
-        "add-metadata",
-        `${slug}-runner`,
-        `--project=${projectId}`,
-        `--zone=${zone}`,
-        `--metadata-from-file=agent-config=${configPath}`,
-      ],
-      { cwd: repoDir, stdio: "inherit" },
-    );
-
-    execFileSync(
-      "gcloud",
-      [
-        "compute",
-        "ssh",
-        `${slug}-runner`,
-        `--project=${projectId}`,
-        `--zone=${zone}`,
-        `--command=sudo bash /opt/${slug}/deploy/setup-runner-vm.sh || true`,
-      ],
-      { cwd: repoDir, stdio: "inherit" },
-    );
+  if (!vmCheck.ok || vmCheck.stdout !== "RUNNING") {
+    throw new Error("The new image is available, but the runner VM is unavailable. Start or provision the runner before redeploying.");
   }
+  const identity = tryExec("gcloud", [
+    "compute", "instances", "describe", `${slug}-runner`, `--project=${projectId}`, `--zone=${zone}`,
+    "--format=value(serviceAccounts[0].email)",
+  ]);
+  if (!identity.ok || identity.stdout !== `${slug}-runner@${projectId}.iam.gserviceaccount.com`) {
+    throw new Error("Could not confirm the LiftOff runner identity. Left the VM startup script unchanged.");
+  }
+  execFileSync(
+    "gcloud",
+    [
+      "compute",
+      "instances",
+      "add-metadata",
+      `${slug}-runner`,
+      `--project=${projectId}`,
+      `--zone=${zone}`,
+      `--metadata-from-file=startup-script=deploy/setup-runner-vm.sh,agent-config=${configPath}`,
+    ],
+    { cwd: repoDir, stdio: "inherit" },
+  );
+
+  execFileSync(
+    "gcloud",
+    [
+      "compute",
+      "ssh",
+      `${slug}-runner`,
+      `--project=${projectId}`,
+      `--zone=${zone}`,
+      "--command=sudo google_metadata_script_runner startup",
+    ],
+    { cwd: repoDir, stdio: "inherit" },
+  );
 
   return `Deployed latest agent files and schedule (${tag}) directly to GCP (${projectId}).`;
 }

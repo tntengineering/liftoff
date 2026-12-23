@@ -2728,6 +2728,9 @@ export async function executeLiftoffMcpTool(
         AGENT_DATA_DIR: path.join(repoDir, ".agent-data"),
       });
       const storage = createStorageAdapter(config);
+      if (storage.kind === "none") {
+        return mcpTextResult({ queued: false, error: "Trigger storage is disabled. Run liftoff run directly on the runner." }, true);
+      }
       const req: PipelineTriggerRequest = {
         requestId: `trig-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`,
         requestedAt: new Date().toISOString(),
