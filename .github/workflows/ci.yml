@@ -38,11 +38,15 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/release-version.mjs
+          current_ver=$(node scripts/release-version.mjs)
           publish=false
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
-            if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
+            published_json=$(npm view @tntgrowth/liftoff versions --json --prefer-online)
+            already_published=$(printf '%s' "$published_json" | CURRENT_VER="$current_ver" node -p 'const raw = JSON.parse(require("fs").readFileSync(0, "utf8")); const list = Array.isArray(raw) ? raw : [raw]; list.includes(process.env.CURRENT_VER)')
+            if [[ "$already_published" != "true" ]] ||
+               ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null ||
                ! git diff --quiet "$BEFORE" HEAD -- . ':!website' ':!tests' ':!.github/workflows/pages.yml'; then
-              target=$(npm view @tntgrowth/liftoff versions --json --prefer-online | node scripts/release-version.mjs --next)
+              target=$(printf '%s' "$published_json" | node scripts/release-version.mjs --next)
               node scripts/release-version.mjs --write "$target"
               publish=true
             fi
