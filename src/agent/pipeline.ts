@@ -627,6 +627,10 @@ export async function runAgentPipeline(opts: {
           config.workspacePrompt ?? defaultTaskPrompt,
         ];
         const wsPrompt = injectContinuationIntoPrompt(priorCheckpoint, contextLines.join("\n"));
+        const effectiveWsStorageAccess =
+          shadowRun && config.workspaceStorageAccess !== "none"
+            ? "read-only"
+            : config.workspaceStorageAccess;
         const wsResult = await runWorkspaceTask({
           cli: config.cli,
           model: config.model,
@@ -639,7 +643,11 @@ export async function runAgentPipeline(opts: {
           approvalMode: config.approvalMode,
           allowedTools: config.allowedTools.length > 0 ? config.allowedTools : undefined,
           cliExtraArgs: config.cliExtraArgs.length > 0 ? config.cliExtraArgs : undefined,
+          cliAddDirs: config.cliAddDirs.length > 0 ? config.cliAddDirs : undefined,
           sandboxWriteDirs: config.sandboxWriteDirs,
+          workspaceStorageAccess: effectiveWsStorageAccess,
+          workspaceStoragePrefixes: config.workspaceStoragePrefixes,
+          storageAdapter: storage,
           executor,
         });
         summaryMarkdown = wsResult.summaryText.trim();

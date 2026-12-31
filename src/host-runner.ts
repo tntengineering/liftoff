@@ -7,6 +7,7 @@ import { PreconditionFailedError, STORAGE_KEYS, type StorageAdapter } from "./st
 import { GcsStorageAdapter } from "./storage/gcs.ts";
 import { readBody } from "./storage/host.ts";
 import { S3StorageAdapter, s3OptionsFromEnv } from "./storage/s3.ts";
+import { normalizeStoragePrefixRules } from "./storage/workspace-bridge.ts";
 
 function storageFromHost(env: NodeJS.ProcessEnv): StorageAdapter {
   if (env.STORAGE_BACKEND === "s3") {
@@ -26,24 +27,56 @@ const retainedPrefixes = [
 ];
 const objectPrefixes = [...retainedPrefixes, STORAGE_KEYS.deliveryPrefix, "status/attempts", "webhooks/inbound", "reauth/sessions"];
 
-function allowedKey(key: string, op?: string) {
+function matchesExtraRule(key: string, rule: string, op?: string): boolean {
+  if (rule === "*") return true;
+  if (rule.endsWith("/")) {
+    const bare = rule.slice(0, -1);
+    if (op === "/list" && (key === bare || key === rule)) return true;
+    return key.startsWith(rule);
+  }
+  if (key === rule || key.startsWith(`${rule}/`)) return true;
+  if (op === "/list" && key === `${rule}/`) return true;
+  return false;
+}
+
+function allowedKey(key: string, op?: string, extraRules: readonly string[] = []) {
   if (key.length > 1024) return false;
   const parts = key.split("/");
   if (op === "/list" && parts.at(-1) === "") parts.pop();
+  if (parts.length === 0) return false;
   if (!parts.every(part => /^[a-zA-Z0-9_.:@+-]+$/.test(part) && part !== "." && part !== "..")) return false;
+  const matchedExtra =
+    extraRules.length > 0 &&
+    key !== STORAGE_KEYS.db &&
+    !key.startsWith(`${STORAGE_KEYS.backupPrefix}/`) &&
+    extraRules.some(rule => matchesExtraRule(key, rule, op));
   if (op === "/delete") {
-    return key === STORAGE_KEYS.continuationCheckpoint || retainedPrefixes.some(prefix => key.startsWith(prefix + "/"));
+    return (
+      key === STORAGE_KEYS.continuationCheckpoint ||
+      retainedPrefixes.some(prefix => key.startsWith(prefix + "/")) ||
+      matchedExtra
+    );
   }
-  return (op !== "/list" && fixedKeys.has(key)) || objectPrefixes.some(prefix => key.startsWith(prefix + "/"));
+  return (
+    (op !== "/list" && fixedKeys.has(key)) ||
+    objectPrefixes.some(prefix => key.startsWith(prefix + "/")) ||
+    (op === "/list" && key === "latest/") ||
+    matchedExtra
+  );
 }
 
-async function storageRequest(store: StorageAdapter, req: http.IncomingMessage, res: http.ServerResponse) {
+async function storageRequest(
+  store: StorageAdapter,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  extraRules: readonly string[] = [],
+) {
   const [op, query] = (req.url ?? "").split("?");
   const params = new URLSearchParams(query);
   const key = params.get("key") ?? "";
   const ifVersionMatch = params.get("version") ?? undefined;
   const contentType = params.get("type") ?? undefined;
-  if (!allowedKey(key, op) ||
+  if (!allowedKey(key, op, extraRules) ||
       (ifVersionMatch !== undefined && !/^[A-Za-z0-9._-]{1,256}$/.test(ifVersionMatch)) ||
       (contentType !== undefined && !/^[a-z0-9.+-]+\/[a-z0-9.+-]+(?:; charset=utf-8)?$/i.test(contentType))) {
     res.writeHead(400).end();
@@ -81,14 +114,35 @@ async function storageRequest(store: StorageAdapter, req: http.IncomingMessage, 
   }
 }
 
-export function createRunnerHost(role: { storage: StorageAdapter } | { program: string }) {
+function resolveHostExtraStorageRules(
+  explicitPrefixes?: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
+  const rules = normalizeStoragePrefixRules([
+    ...(explicitPrefixes ?? []),
+    ...(env.AGENT_WORKSPACE_STORAGE_PREFIXES ? env.AGENT_WORKSPACE_STORAGE_PREFIXES.split(/[,;\s]+/) : []),
+    ...(env.AGENT_STORAGE_EXTRA_PREFIXES ? env.AGENT_STORAGE_EXTRA_PREFIXES.split(/[,;\s]+/) : []),
+  ]);
+  const accessMode = (env.AGENT_WORKSPACE_STORAGE_ACCESS ?? "").trim().toLowerCase();
+  if (accessMode === "full" && !rules.includes("*")) {
+    rules.push("*");
+  } else if (accessMode === "publish" && !rules.includes("latest/")) {
+    rules.push("latest/");
+  }
+  return rules;
+}
+
+export function createRunnerHost(
+  role: { storage: StorageAdapter; extraPrefixes?: readonly string[] } | { program: string },
+) {
   let busy = false;
+  const extraRules = "storage" in role ? resolveHostExtraStorageRules(role.extraPrefixes) : [];
   const server = http.createServer({ requestTimeout: 90_000 }, async (req, res) => {
     try {
       if (req.method !== "POST") {
         res.writeHead(405).end();
       } else if ("storage" in role) {
-        await storageRequest(role.storage, req, res);
+        await storageRequest(role.storage, req, res, extraRules);
       } else if (req.url !== "/prepare" || req.headers["content-length"] !== "0" || busy) {
         res.writeHead(409).end();
       } else {

@@ -135,6 +135,8 @@ const BLOCKED_REAUTH_ENV_PREFIXES: readonly string[] = [
   "ALLOW_",
   "LIFTOFF_ALLOW_",
   "AGENT_SANDBOX",
+  "AGENT_WORKSPACE_",
+  "AGENT_STORAGE_",
   "AGENT_CLI_",
   "AGENT_CLAUDE_",
   "AGENT_APPROVAL_",
@@ -163,7 +165,7 @@ export function assertSafeReauthEnvVarName(raw: string): string {
   }
   const upper = candidate.toUpperCase();
   const isProviderSettingsOverride =
-    /^AGENT_[A-Z0-9_]+_(?:SETTINGS_FILE|APPROVAL_MODE|PERMISSION_MODE|ALLOWED_TOOLS|EXTRA_ARGS)$/.test(
+    /^AGENT_[A-Z0-9_]+_(?:SETTINGS_FILE|APPROVAL_MODE|PERMISSION_MODE|ALLOWED_TOOLS|EXTRA_ARGS|ADD_DIRS)$/.test(
       upper,
     );
   if (

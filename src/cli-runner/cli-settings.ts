@@ -16,6 +16,7 @@ export interface ProviderCliSettingsInput {
   approvalMode?: string;
   allowedTools?: string[];
   cliExtraArgs?: string[];
+  cliAddDirs?: string[];
   sandboxWriteDirs?: string[];
 }
 
@@ -222,6 +223,111 @@ export function resolveEffectiveAllowedTools(
     .filter(Boolean);
 }
 
+const FORBIDDEN_CLI_ADD_DIR_EXACT = new Set([
+  "/",
+  "/bin",
+  "/sbin",
+  "/usr",
+  "/usr/bin",
+  "/usr/sbin",
+  "/usr/local",
+  "/usr/local/bin",
+  "/usr/local/sbin",
+  "/lib",
+  "/lib64",
+  "/etc",
+  "/boot",
+  "/proc",
+  "/sys",
+  "/dev",
+  "/root",
+  "/run",
+]);
+
+const FORBIDDEN_CLI_ADD_DIR_PREFIXES = [
+  "/etc/",
+  "/boot/",
+  "/proc/",
+  "/sys/",
+  "/dev/",
+  "/usr/",
+  "/bin/",
+  "/sbin/",
+  "/lib/",
+  "/lib64/",
+  "/root/",
+  "/run/systemd",
+  "/run/lock",
+  "/run/liftoff",
+  "/run/secrets",
+  "/run/credentials",
+];
+
+export function assertSafeCliAddDir(resolvedDir: string): string {
+  const normalized = path.resolve(resolvedDir);
+  const posixForm = normalized.replace(/\\/g, "/");
+  if (
+    FORBIDDEN_CLI_ADD_DIR_EXACT.has(posixForm) ||
+    FORBIDDEN_CLI_ADD_DIR_PREFIXES.some(
+      (prefix) => posixForm === prefix.slice(0, -1) || posixForm.startsWith(prefix),
+    ) ||
+    /(?:^|\/)\.(?:ssh|aws|gnupg)(?:\/|$)/i.test(posixForm)
+  ) {
+    throw new Error(
+      `Refusing unsafe AGENT_CLI_ADD_DIRS path "${resolvedDir}". Specify a project or context directory outside system/secret paths.`,
+    );
+  }
+  return normalized;
+}
+
+export function parseCliAddDirs(raw: string | undefined, baseDir = process.cwd()): string[] {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return [];
+  const parts = trimmed.split(process.platform === "win32" ? /[,;]/ : /[,:]/);
+  const seen = new Set<string>();
+  const dirs: string[] = [];
+  for (const part of parts) {
+    const entry = part.trim();
+    if (!entry) continue;
+    const candidate = assertSafeCliAddDir(path.resolve(baseDir, entry));
+    if (!seen.has(candidate)) {
+      seen.add(candidate);
+      dirs.push(candidate);
+    }
+  }
+  return dirs;
+}
+
+export function resolveEffectiveCliAddDirs(
+  cli: CliProvider | string,
+  explicitAddDirs: readonly string[] | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+  baseDir = process.cwd(),
+): string[] {
+  const tok = normalizeCliEnvToken(cli);
+  const perCliRaw =
+    env[`AGENT_${tok}_ADD_DIRS`]?.trim() ||
+    (cli === "glm" || cli === "kimi" ? env.AGENT_CLAUDE_ADD_DIRS?.trim() : undefined);
+  if (perCliRaw) {
+    return parseCliAddDirs(perCliRaw, baseDir);
+  }
+  if (explicitAddDirs && explicitAddDirs.length > 0) {
+    const seen = new Set<string>();
+    const dirs: string[] = [];
+    for (const rawDir of explicitAddDirs) {
+      const clean = rawDir.trim();
+      if (!clean) continue;
+      const safe = assertSafeCliAddDir(path.resolve(baseDir, clean));
+      if (!seen.has(safe)) {
+        seen.add(safe);
+        dirs.push(safe);
+      }
+    }
+    return dirs;
+  }
+  return parseCliAddDirs(env.AGENT_CLI_ADD_DIRS, baseDir);
+}
+
 export function resolveEffectiveCliExtraArgs(
   cli: CliProvider | string,
   explicitExtraArgs: readonly string[] | undefined,
@@ -417,10 +523,32 @@ export function prepareProviderCliConfig(opts: {
   const stagedPathsToBindReadWrite: string[] = [];
 
   const extraArgs = resolveEffectiveCliExtraArgs(opts.cli, opts.input.cliExtraArgs, env);
-  const writeDirs = opts.input.sandboxWriteDirs ?? [];
-  if (opts.sandbox === "workspace-write" && (opts.cli === "claude" || opts.cli === "glm" || opts.cli === "kimi" || opts.cli === "codex")) {
-    for (const dir of writeDirs) {
-      addDirArgs.push("--add-dir", dir);
+  const resolvedAddDirs = resolveEffectiveCliAddDirs(
+    opts.cli,
+    opts.input.cliAddDirs,
+    env,
+    opts.workspaceDir,
+  );
+  if (resolvedAddDirs.length > 0) {
+    if (
+      opts.cli === "claude" ||
+      opts.cli === "glm" ||
+      opts.cli === "kimi" ||
+      opts.cli === "codex" ||
+      opts.cli === "copilot"
+    ) {
+      for (const dir of resolvedAddDirs) {
+        addDirArgs.push("--add-dir", dir);
+      }
+    } else if (opts.cli === "gemini" || opts.cli === "qwen") {
+      for (const dir of resolvedAddDirs) {
+        addDirArgs.push("--include-directories", dir);
+      }
+    }
+    if (opts.sandbox === "workspace-write") {
+      stagedPathsToBindReadWrite.push(...resolvedAddDirs);
+    } else {
+      stagedPathsToBindReadOnly.push(...resolvedAddDirs);
     }
   }
 

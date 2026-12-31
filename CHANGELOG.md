@@ -2,6 +2,13 @@
 
 All notable changes to **LiftOff** (`@tntgrowth/liftoff`) are documented in this file.
 
+## [0.9.0-beta.19] - 2026-12-31 (Public Beta)
+
+### Fixed & Added
+- **Scoped Workspace Storage Socket Bridge (`src/storage/workspace-bridge.ts`, `src/host-runner.ts`, `src/cli-runner/executor.ts`):** Adds `AGENT_WORKSPACE_STORAGE_ACCESS` (`none | read-only | publish | scoped | full`) and `AGENT_WORKSPACE_STORAGE_PREFIXES` so workspace scripts calling `createStorageAdapter(loadConfig())` inside `bwrap` can read and publish allowed object prefixes across GCS, S3, Cloudflare R2, and Local storage via an ephemeral Unix socket proxy without exposing cloud tokens, `/run/liftoff`, or control-plane objects (`multiplayer/trust-stage.json`, `status/trigger.json`, `reauth/sessions/*`), while enforcing `scanForLeakedSecrets()` on every `put`.
+- **Opt-In Workspace Ownership on Managed VMs (`AGENT_WORKSPACE_CHOWN`, default `false`):** Restores root-owned `/opt/<slug>/agent/workspace` (`go-w`) by default in `deploy/setup-runner-vm.sh` and `deploy/run-agent-vm.sh` (opening only `.memory` and `.cli-scratch` to user `agent`) so agent runs cannot modify workspace engine scripts that also run under higher-privileged pre-run users unless `AGENT_WORKSPACE_CHOWN="true"` is explicitly enabled.
+- **Separated OS Sandbox Write Dirs vs CLI `--add-dir` (`AGENT_CLI_ADD_DIRS` vs `AGENT_SANDBOX_WRITE_DIRS`):** Stops forwarding `AGENT_SANDBOX_WRITE_DIRS` as `--add-dir` so deterministic scripts can write external state folders (such as `/var/lib/<engine>/last-run.json`) without granting the AI CLI's built-in `Edit`/`Write` tools (`acceptEdits`) direct mutation access; adds provider-agnostic `AGENT_CLI_ADD_DIRS` (plus `AGENT_<CLI>_ADD_DIRS`) mapped to `--add-dir` (Claude, GLM, Kimi, Codex, Copilot) and `--include-directories` (Gemini, Qwen).
+
 ## [0.9.0-beta.18] - 2026-12-31 (Public Beta)
 
 ### Added & Fixed

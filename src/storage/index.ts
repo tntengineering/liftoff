@@ -6,8 +6,8 @@ import { LocalStorageAdapter } from "./local.ts";
 import { S3StorageAdapter } from "./s3.ts";
 
 export function createStorageAdapter(config: AgentConfig): StorageAdapter {
-  const { hostSocket, backend } = config.storage;
-  if (hostSocket && (backend === "gcs" || backend === "s3")) {
+  const { hostSocket, backend, workspaceProxy } = config.storage;
+  if (hostSocket && (backend === "gcs" || backend === "s3" || (workspaceProxy && backend === "local"))) {
     return new HostStorageAdapter(hostSocket, backend);
   }
   switch (config.storage.backend) {
@@ -24,5 +24,7 @@ export function createStorageAdapter(config: AgentConfig): StorageAdapter {
 
 export * from "./adapter.ts";
 export * from "./gcs.ts";
+export * from "./host.ts";
 export * from "./local.ts";
 export * from "./s3.ts";
+export * from "./workspace-bridge.ts";

@@ -577,8 +577,12 @@ fn main() {
             let mut approval_mode_flag = String::new();
             let mut allowed_tools_flag = String::new();
             let mut extra_args_flag = String::new();
+            let mut add_dirs_flag = String::new();
             let mut timeout_flag = String::new();
             let mut write_dirs_flag = String::new();
+            let mut storage_access_flag = String::new();
+            let mut storage_prefixes_flag = String::new();
+            let mut workspace_chown = false;
             let mut always_on = false;
             let mut no_sources = false;
             let mut no_alerts = false;
@@ -627,6 +631,10 @@ fn main() {
                         extra_args_flag = args[i + 1].trim().to_string();
                         i += 2;
                     }
+                    "--add-dirs" if i + 1 < args.len() => {
+                        add_dirs_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
                     "--timeout" if i + 1 < args.len() => {
                         timeout_flag = args[i + 1].trim().to_string();
                         i += 2;
@@ -634,6 +642,18 @@ fn main() {
                     "--write-dirs" if i + 1 < args.len() => {
                         write_dirs_flag = args[i + 1].trim().to_string();
                         i += 2;
+                    }
+                    "--storage-access" if i + 1 < args.len() => {
+                        storage_access_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--storage-prefixes" if i + 1 < args.len() => {
+                        storage_prefixes_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--workspace-chown" => {
+                        workspace_chown = true;
+                        i += 1;
                     }
                     "--always-on" | "--no-schedule" => {
                         always_on = true;
@@ -843,11 +863,23 @@ fn main() {
                 if !extra_args_flag.is_empty() {
                     entries.push(("AGENT_CLI_EXTRA_ARGS", &extra_args_flag));
                 }
+                if !add_dirs_flag.is_empty() {
+                    entries.push(("AGENT_CLI_ADD_DIRS", &add_dirs_flag));
+                }
                 if !timeout_flag.is_empty() {
                     entries.push(("AGENT_WORKSPACE_TIMEOUT_MS", &timeout_flag));
                 }
                 if !write_dirs_flag.is_empty() {
                     entries.push(("AGENT_SANDBOX_WRITE_DIRS", &write_dirs_flag));
+                }
+                if workspace_chown {
+                    entries.push(("AGENT_WORKSPACE_CHOWN", "true"));
+                }
+                if !storage_access_flag.is_empty() {
+                    entries.push(("AGENT_WORKSPACE_STORAGE_ACCESS", &storage_access_flag));
+                }
+                if !storage_prefixes_flag.is_empty() {
+                    entries.push(("AGENT_WORKSPACE_STORAGE_PREFIXES", &storage_prefixes_flag));
                 }
                 upsert_config_entries_rust(Path::new("agent.config.env"), &entries);
                 if no_sources || no_alerts || alert_ch == "none" {
@@ -928,8 +960,11 @@ fn main() {
                     | "--approval-mode"
                     | "--allowed-tools"
                     | "--extra-args"
+                    | "--add-dirs"
                     | "--timeout"
                     | "--write-dirs"
+                    | "--storage-access"
+                    | "--storage-prefixes"
                         if i + 1 < args.len() =>
                     {
                         i += 2;

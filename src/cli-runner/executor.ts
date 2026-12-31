@@ -3,17 +3,31 @@ import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { type CliProvider, parseWorkspaceTimeoutMs, type SandboxMode } from "../config.ts";
+import {
+  type CliProvider,
+  loadConfig,
+  parseWorkspaceTimeoutMs,
+  type SandboxMode,
+} from "../config.ts";
 import { observeSandboxLaunch } from "../security/control-evidence.ts";
 import { type ResolvedOsSandboxDriver, wrapSpawnWithOsSandbox } from "../security/os-sandbox.ts";
 import { normalizeOpenModelPullInput } from "../onboarding/vm-capabilities.ts";
 import { resolveCrossPlatformSpawnSpec } from "../onboarding/windows-compat.ts";
+import {
+  type ActiveWorkspaceStorageBridge,
+  createStorageAdapter,
+  resolveWorkspaceStorageBridgeConfig,
+  type StorageAdapter,
+  startScopedWorkspaceStorageBridge,
+  type WorkspaceStorageAccessMode,
+} from "../storage/index.ts";
 import { resolveAccountProfileDir } from "./accounts.ts";
 import {
   type ProviderCliSettingsInput,
   prepareProviderCliConfig,
   resolveEffectiveAllowedTools,
   resolveEffectiveApprovalMode,
+  resolveEffectiveCliAddDirs,
   resolveEffectiveCliExtraArgs,
   resolveRawSettingsForCli,
 } from "./cli-settings.ts";
@@ -86,7 +100,11 @@ export interface WorkspaceExecutionRequest {
   cliSettingsFile?: string;
   claudeSettingsFile?: string;
   cliExtraArgs?: string[];
+  cliAddDirs?: string[];
   sandboxWriteDirs?: string[];
+  workspaceStorageAccess?: WorkspaceStorageAccessMode;
+  workspaceStoragePrefixes?: string[];
+  storageAdapter?: StorageAdapter;
 }
 
 export interface WorkspaceExecutionResult {
@@ -138,6 +156,7 @@ const NEVER_KEEP_CONTROL_PLANE_KEYS = new Set([
   "EXTERNAL_DB_API_KEY",
   "TURSO_AUTH_TOKEN",
   "LIFTOFF_STORAGE_SOCKET",
+  "LIFTOFF_WORKSPACE_STORAGE_PROXY",
   "LIFTOFF_HOST_GROUP",
   "LIFTOFF_PRE_RUN_SOCKET",
   "LIFTOFF_PRE_RUN_PROGRAM",
@@ -892,10 +911,14 @@ export function resolveClaudeWorkspaceArgs(
     }
     args.push("--json-schema", JSON.stringify(req.outputSchema));
   }
-  if (req.sandbox === "workspace-write" && req.sandboxWriteDirs) {
-    for (const dir of req.sandboxWriteDirs) {
-      args.push("--add-dir", dir);
-    }
+  const effectiveAddDirs = resolveEffectiveCliAddDirs(
+    req.cli,
+    req.cliAddDirs,
+    env,
+    req.workspaceDir,
+  );
+  for (const dir of effectiveAddDirs) {
+    args.push("--add-dir", dir);
   }
 
   const effectiveTools = resolveEffectiveAllowedTools(req.cli, req.allowedTools, env);
@@ -948,6 +971,7 @@ function buildSettingsInputFromRequest(req: WorkspaceExecutionRequest): Provider
     approvalMode: req.approvalMode,
     allowedTools: req.allowedTools,
     cliExtraArgs: req.cliExtraArgs,
+    cliAddDirs: req.cliAddDirs,
     sandboxWriteDirs: req.sandboxWriteDirs,
   };
 }
@@ -1106,7 +1130,7 @@ export function resolveProviderWorkspaceLaunch(
         args.push("--allowed-tools", "read_file,list_directory,glob,search_file_content");
       }
     }
-    args.push(...prepared.extraArgs);
+    args.push(...prepared.addDirArgs, ...prepared.extraArgs);
     return {
       command: "gemini",
       args,
@@ -1217,7 +1241,7 @@ export function resolveProviderWorkspaceLaunch(
 
   if (req.cli === "copilot") {
     command = "copilot";
-    args = [...prepared.settingsArgs];
+    args = [...prepared.settingsArgs, ...prepared.addDirArgs];
     for (const tool of allowedTools) {
       if (tool !== "*" && !args.includes(tool)) {
         args.push("--allow-tool", tool);
@@ -1271,7 +1295,7 @@ export function resolveProviderWorkspaceLaunch(
     args.push(...prepared.extraArgs, promptText);
   } else {
     command = "qwen";
-    args = [];
+    args = [...prepared.addDirArgs];
     if (modelArg) args.push("-m", modelArg);
     if (allowedTools.length > 0) {
       args.push("--allowed-tools", allowedTools.join(","));
@@ -2372,6 +2396,24 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
     }
     const schemaPath = path.join(scratchDir, `ws-schema-${process.pid}-${Date.now()}.json`);
     const outPath = path.join(scratchDir, `ws-out-${process.pid}-${Date.now()}.txt`);
+    const storageBridgeCfg = resolveWorkspaceStorageBridgeConfig(
+      process.env,
+      req.workspaceStorageAccess,
+      req.workspaceStoragePrefixes,
+    );
+    let activeStorageBridge: ActiveWorkspaceStorageBridge | null = null;
+    if (storageBridgeCfg.mode !== "none") {
+      const upstreamStorage = req.storageAdapter ?? createStorageAdapter(loadConfig());
+      activeStorageBridge = await startScopedWorkspaceStorageBridge({
+        storage: upstreamStorage,
+        bridgeConfig: storageBridgeCfg,
+      });
+    }
+
+    const applyStorageBridgeEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+      activeStorageBridge
+        ? { ...env, ...activeStorageBridge.childEnvOverrides }
+        : env;
 
     const registerLaunchSandboxBinds = (launch: ProviderWorkspaceLaunchSpec): void => {
       if (!currentCtx) return;
@@ -2383,12 +2425,14 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       }
       if (
         launch.stagedPathsToBindReadWrite.length > 0 ||
-        (req.sandboxWriteDirs && req.sandboxWriteDirs.length > 0)
+        (req.sandboxWriteDirs && req.sandboxWriteDirs.length > 0) ||
+        Boolean(activeStorageBridge?.bindDir)
       ) {
         currentCtx.extraWriteDirs = [
           ...(currentCtx.extraWriteDirs ?? []),
           ...launch.stagedPathsToBindReadWrite,
           ...(req.sandboxWriteDirs ?? []),
+          ...(activeStorageBridge?.bindDir ? [activeStorageBridge.bindDir] : []),
         ];
       }
     };
@@ -2401,7 +2445,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           cwd: req.workspaceDir,
           stdinText: launch.stdinText,
           timeoutMs,
-          env: launch.env,
+          env: applyStorageBridgeEnv(launch.env),
         });
         if (res.exitCode !== 0) {
           const partial = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : res.stdout;
@@ -2432,7 +2476,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           cwd: req.workspaceDir,
           stdinText: launch.stdinText,
           timeoutMs,
-          env: launch.env,
+          env: applyStorageBridgeEnv(launch.env),
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -2476,7 +2520,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           cwd: req.workspaceDir,
           stdinText: launch.stdinText,
           timeoutMs,
-          env: launch.env,
+          env: applyStorageBridgeEnv(launch.env),
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -2590,7 +2634,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const res = await runCommandWithStdin(launch.command, launch.args, {
           cwd: req.workspaceDir,
           timeoutMs,
-          env: launch.env,
+          env: applyStorageBridgeEnv(launch.env),
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -2632,7 +2676,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           cwd: req.workspaceDir,
           stdinText: launch.stdinText,
           timeoutMs,
-          env: launch.env,
+          env: applyStorageBridgeEnv(launch.env),
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -2691,7 +2735,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const res = await runCommandWithStdin(launch.command, launch.args, {
           cwd: req.workspaceDir,
           timeoutMs,
-          env: launch.env,
+          env: applyStorageBridgeEnv(launch.env),
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -2717,7 +2761,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const res = await runCommandWithStdin(launch.command, launch.args, {
           cwd: req.workspaceDir,
           timeoutMs,
-          env: launch.env,
+          env: applyStorageBridgeEnv(launch.env),
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -2743,7 +2787,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       const res = await runCommandWithStdin(launch.command, launch.args, {
         cwd: req.workspaceDir,
         timeoutMs,
-        env: launch.env,
+        env: applyStorageBridgeEnv(launch.env),
       });
       if (res.exitCode !== 0) {
         throw new CliExecutionError({
@@ -2762,6 +2806,9 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         durationMs: Date.now() - started,
       };
     } finally {
+      if (activeStorageBridge) {
+        await activeStorageBridge.close();
+      }
       if (fs.existsSync(schemaPath)) fs.unlinkSync(schemaPath);
       if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
     }

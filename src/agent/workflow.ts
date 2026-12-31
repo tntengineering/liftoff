@@ -1053,6 +1053,10 @@ export async function runComposableWorkflow(opts: {
               return outRec;
             }
 
+            const effectiveWsStorageAccess =
+              opts.shadowRun && opts.config.workspaceStorageAccess !== "none"
+                ? "read-only"
+                : opts.config.workspaceStorageAccess;
             const wsRes = await opts.executor.executeWorkspaceAgent({
               cli: effectiveCli,
               model: step.model ?? opts.config.model,
@@ -1066,7 +1070,10 @@ export async function runComposableWorkflow(opts: {
               approvalMode: opts.config.approvalMode,
               allowedTools: opts.config.allowedTools.length > 0 ? opts.config.allowedTools : undefined,
               cliExtraArgs: opts.config.cliExtraArgs.length > 0 ? opts.config.cliExtraArgs : undefined,
+              cliAddDirs: opts.config.cliAddDirs.length > 0 ? opts.config.cliAddDirs : undefined,
               sandboxWriteDirs: opts.config.sandboxWriteDirs,
+              workspaceStorageAccess: effectiveWsStorageAccess,
+              workspaceStoragePrefixes: opts.config.workspaceStoragePrefixes,
             });
             stepExecCount += 1;
             const isoMeta = handle.finalize();

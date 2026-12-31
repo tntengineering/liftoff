@@ -157,8 +157,12 @@ export interface ConfigureStandaloneAgentOptions {
   approvalMode?: string;
   allowedTools?: string;
   extraArgs?: string;
+  addDirs?: string;
   timeout?: string;
   writeDirs?: string;
+  workspaceChown?: boolean;
+  storageAccess?: string;
+  storagePrefixes?: string;
   dryRun?: boolean;
 }
 
@@ -532,11 +536,23 @@ export function configureStandaloneAgentSettings(
     if (opts.extraArgs !== undefined) {
       envUpdates.AGENT_CLI_EXTRA_ARGS = opts.extraArgs.trim();
     }
+    if (opts.addDirs !== undefined) {
+      envUpdates.AGENT_CLI_ADD_DIRS = opts.addDirs.trim();
+    }
     if (opts.timeout !== undefined) {
       envUpdates.AGENT_WORKSPACE_TIMEOUT_MS = opts.timeout.trim();
     }
     if (opts.writeDirs !== undefined) {
       envUpdates.AGENT_SANDBOX_WRITE_DIRS = opts.writeDirs.trim();
+    }
+    if (opts.workspaceChown !== undefined) {
+      envUpdates.AGENT_WORKSPACE_CHOWN = opts.workspaceChown ? "true" : "false";
+    }
+    if (opts.storageAccess !== undefined) {
+      envUpdates.AGENT_WORKSPACE_STORAGE_ACCESS = opts.storageAccess.trim();
+    }
+    if (opts.storagePrefixes !== undefined) {
+      envUpdates.AGENT_WORKSPACE_STORAGE_PREFIXES = opts.storagePrefixes.trim();
     }
     if (opts.noSources) envUpdates.AGENT_SIGNALS_FILE = "";
     upsertEnvKeys(cfgPath, envUpdates);

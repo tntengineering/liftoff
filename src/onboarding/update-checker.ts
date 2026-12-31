@@ -65,7 +65,7 @@ export function getInstalledLiftoffVersion(): string {
   } catch {
     // Fallback below if package.json cannot be resolved
   }
-  return "0.9.0-beta.18";
+  return "0.9.0-beta.19";
 }
 
 interface ParsedSemver {

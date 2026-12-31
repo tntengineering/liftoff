@@ -126,13 +126,17 @@ export async function saveContinuationCheckpoint(opts: {
     opts.db.setState(CONTINUATION_STATE_KEY, clean);
   }
 
-  const memDir = path.join(opts.workspaceDir, ".memory");
-  fs.mkdirSync(memDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(memDir, "CONTINUATION.md"),
-    renderContinuationMarkdown(clean),
-    "utf8",
-  );
+  try {
+    const memDir = path.join(opts.workspaceDir, ".memory");
+    fs.mkdirSync(memDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(memDir, "CONTINUATION.md"),
+      renderContinuationMarkdown(clean),
+      "utf8",
+    );
+  } catch {
+    // Non-fatal on read-only workspace mounts; checkpoint is still persisted in SQLite and object storage.
+  }
 
   if (opts.storage && opts.storage.kind !== "none") {
     await opts.storage.putObject(

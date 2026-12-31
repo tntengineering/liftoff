@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { CliProvider, SandboxMode } from "../config.ts";
 import { quarantineUntrustedSignal } from "../security/defense-layers.ts";
 import { type AgentDatabase, canonicalJson, sha256Hex } from "../storage/db.ts";
+import type { StorageAdapter, WorkspaceStorageAccessMode } from "../storage/index.ts";
 import type { SubscriptionCliExecutor, WorkspaceExecutionResult } from "./executor.ts";
 import { type JsonSchema, validateJsonSchema } from "./schema-validator.ts";
 
@@ -258,7 +259,11 @@ export async function runWorkspaceTask(opts: {
   cliSettingsFile?: string;
   claudeSettingsFile?: string;
   cliExtraArgs?: string[];
+  cliAddDirs?: string[];
   sandboxWriteDirs?: string[];
+  workspaceStorageAccess?: WorkspaceStorageAccessMode;
+  workspaceStoragePrefixes?: string[];
+  storageAdapter?: StorageAdapter;
   executor: SubscriptionCliExecutor;
 }): Promise<WorkspaceExecutionResult> {
   return opts.executor.executeWorkspaceAgent({
@@ -275,6 +280,10 @@ export async function runWorkspaceTask(opts: {
     cliSettingsFile: opts.cliSettingsFile,
     claudeSettingsFile: opts.claudeSettingsFile,
     cliExtraArgs: opts.cliExtraArgs,
+    cliAddDirs: opts.cliAddDirs,
     sandboxWriteDirs: opts.sandboxWriteDirs,
+    workspaceStorageAccess: opts.workspaceStorageAccess,
+    workspaceStoragePrefixes: opts.workspaceStoragePrefixes,
+    storageAdapter: opts.storageAdapter,
   });
 }

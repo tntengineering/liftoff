@@ -34,7 +34,7 @@ import (
 	"github.com/tntengineering/liftoff/cmd/liftoff/offboard"
 )
 
-const releaseVersion = "0.9.0-beta.18"
+const releaseVersion = "0.9.0-beta.19"
 
 var strippedAPIKeys = []string{
 	"ANTHROPIC_API_KEY",
@@ -1579,7 +1579,7 @@ func main() {
 				continue
 			}
 			flagArgs = append(flagArgs, tok)
-			if (tok == "--cli" || tok == "--harness" || tok == "--agent" || tok == "-m" || tok == "--model" || tok == "--tools" || tok == "--toolpacks" || tok == "--project" || tok == "--schedule" || tok == "--alerts" || tok == "--settings" || tok == "--approval-mode" || tok == "--allowed-tools" || tok == "--extra-args" || tok == "--timeout" || tok == "--write-dirs") && idx+1 < len(rawRest) {
+			if (tok == "--cli" || tok == "--harness" || tok == "--agent" || tok == "-m" || tok == "--model" || tok == "--tools" || tok == "--toolpacks" || tok == "--project" || tok == "--schedule" || tok == "--alerts" || tok == "--settings" || tok == "--approval-mode" || tok == "--allowed-tools" || tok == "--extra-args" || tok == "--add-dirs" || tok == "--timeout" || tok == "--write-dirs" || tok == "--storage-access" || tok == "--storage-prefixes") && idx+1 < len(rawRest) {
 				flagArgs = append(flagArgs, rawRest[idx+1])
 				idx++
 			}
@@ -1604,8 +1604,12 @@ func main() {
 		approvalModeFlag := fs.String("approval-mode", "", "Agnostic approval mode")
 		allowedToolsFlag := fs.String("allowed-tools", "", "Agnostic allowed tools")
 		extraArgsFlag := fs.String("extra-args", "", "Extra CLI args")
+		addDirsFlag := fs.String("add-dirs", "", "Extra CLI add-dir paths")
 		timeoutFlag := fs.String("timeout", "", "Workspace timeout")
 		writeDirsFlag := fs.String("write-dirs", "", "Extra sandbox write dirs")
+		workspaceChown := fs.Bool("workspace-chown", false, "Opt in to chowning workspace to agent")
+		storageAccessFlag := fs.String("storage-access", "", "Workspace storage bridge mode")
+		storagePrefixesFlag := fs.String("storage-prefixes", "", "Workspace storage allowed prefixes")
 		dryRun := fs.Bool("dry-run", false, "Dry run")
 		_ = fs.Parse(flagArgs)
 		rawTarget := strings.ToLower(strings.TrimSpace(*harnessFlag))
@@ -1791,11 +1795,23 @@ func main() {
 			if strings.TrimSpace(*extraArgsFlag) != "" {
 				updates["AGENT_CLI_EXTRA_ARGS"] = strings.TrimSpace(*extraArgsFlag)
 			}
+			if strings.TrimSpace(*addDirsFlag) != "" {
+				updates["AGENT_CLI_ADD_DIRS"] = strings.TrimSpace(*addDirsFlag)
+			}
 			if strings.TrimSpace(*timeoutFlag) != "" {
 				updates["AGENT_WORKSPACE_TIMEOUT_MS"] = strings.TrimSpace(*timeoutFlag)
 			}
 			if strings.TrimSpace(*writeDirsFlag) != "" {
 				updates["AGENT_SANDBOX_WRITE_DIRS"] = strings.TrimSpace(*writeDirsFlag)
+			}
+			if *workspaceChown {
+				updates["AGENT_WORKSPACE_CHOWN"] = "true"
+			}
+			if strings.TrimSpace(*storageAccessFlag) != "" {
+				updates["AGENT_WORKSPACE_STORAGE_ACCESS"] = strings.TrimSpace(*storageAccessFlag)
+			}
+			if strings.TrimSpace(*storagePrefixesFlag) != "" {
+				updates["AGENT_WORKSPACE_STORAGE_PREFIXES"] = strings.TrimSpace(*storagePrefixesFlag)
 			}
 			upsertConfigEntriesGo(filepath.Join(cwd, "agent.config.env"), updates)
 			if *noSources || *noAlerts || alertCh == "none" {

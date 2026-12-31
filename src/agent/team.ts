@@ -669,7 +669,10 @@ export async function runMultiAgentTeam(opts: {
             approvalMode: config.approvalMode,
             allowedTools: config.allowedTools.length > 0 ? config.allowedTools : undefined,
             cliExtraArgs: config.cliExtraArgs.length > 0 ? config.cliExtraArgs : undefined,
+            cliAddDirs: config.cliAddDirs.length > 0 ? config.cliAddDirs : undefined,
             sandboxWriteDirs: config.sandboxWriteDirs,
+            workspaceStorageAccess: config.workspaceStorageAccess,
+            workspaceStoragePrefixes: config.workspaceStoragePrefixes,
           });
           evaluatedCount += 1;
 

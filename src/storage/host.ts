@@ -53,6 +53,18 @@ export async function requestHost(socketPath: string, op: Operation, key = "", d
   const body = await readBody(response, op === "prepare" ? 16 * 1024 * 1024 : maxBytes);
   if (response.statusCode === 412) throw new PreconditionFailedError(key, options?.ifVersionMatch ?? "");
   if (response.statusCode === 404 && (op === "stat" || op === "get")) return null;
+  if (response.statusCode === 403) {
+    const detail = body.toString("utf8").trim();
+    throw new Error(
+      `Runner storage ${op} forbidden (host status 403)${detail ? `: ${detail}` : ""}`,
+    );
+  }
+  if (response.statusCode === 422) {
+    const detail = body.toString("utf8").trim();
+    throw new Error(
+      `Runner storage ${op} rejected (host status 422)${detail ? `: ${detail}` : ""}`,
+    );
+  }
   if (response.statusCode !== 200) {
     throw new Error(op === "prepare" ? "Pre-run failed. Check the host program and its output files."
       : `Runner storage ${op} failed (host status ${response.statusCode}). Check the host service and bucket permissions.`);

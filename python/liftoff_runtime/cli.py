@@ -31,7 +31,7 @@ import urllib.request
 import webbrowser
 from typing import Any, Dict, List, Optional, Tuple
 
-RELEASE_VERSION = "0.9.0-beta.18"
+RELEASE_VERSION = "0.9.0-beta.19"
 
 STRIPPED_API_KEYS = (
     "ANTHROPIC_API_KEY",
@@ -2199,8 +2199,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("--approval-mode", default="")
         parser.add_argument("--allowed-tools", default="")
         parser.add_argument("--extra-args", default="")
+        parser.add_argument("--add-dirs", default="")
         parser.add_argument("--timeout", default="")
         parser.add_argument("--write-dirs", default="")
+        parser.add_argument("--workspace-chown", action="store_true")
+        parser.add_argument("--storage-access", default="")
+        parser.add_argument("--storage-prefixes", default="")
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--json", action="store_true")
         ns = parser.parse_args(args[1:])
@@ -2287,10 +2291,18 @@ def main(argv: Optional[List[str]] = None) -> int:
                 updates["AGENT_ALLOWED_TOOLS"] = ns.allowed_tools.strip()
             if ns.extra_args.strip():
                 updates["AGENT_CLI_EXTRA_ARGS"] = ns.extra_args.strip()
+            if ns.add_dirs.strip():
+                updates["AGENT_CLI_ADD_DIRS"] = ns.add_dirs.strip()
             if ns.timeout.strip():
                 updates["AGENT_WORKSPACE_TIMEOUT_MS"] = ns.timeout.strip()
             if ns.write_dirs.strip():
                 updates["AGENT_SANDBOX_WRITE_DIRS"] = ns.write_dirs.strip()
+            if ns.workspace_chown:
+                updates["AGENT_WORKSPACE_CHOWN"] = "true"
+            if ns.storage_access.strip():
+                updates["AGENT_WORKSPACE_STORAGE_ACCESS"] = ns.storage_access.strip()
+            if ns.storage_prefixes.strip():
+                updates["AGENT_WORKSPACE_STORAGE_PREFIXES"] = ns.storage_prefixes.strip()
             upsert_config_env(repo, updates)
             if ns.no_sources or ns.no_alerts or alert_ch == "none":
                 conn_path = repo / "agent" / "connectors.json"

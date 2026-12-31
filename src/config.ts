@@ -4,10 +4,14 @@ import {
   type AccountCandidateTarget,
   parseAccountCandidateTarget,
 } from "./cli-runner/accounts.ts";
-import { parseCliExtraArgs } from "./cli-runner/cli-settings.ts";
+import { parseCliAddDirs, parseCliExtraArgs } from "./cli-runner/cli-settings.ts";
 import { registerRuntimeSecrets } from "./security/redact.ts";
 import { loadUnlockedVaultSecrets } from "./security/vault.ts";
 import { type S3AdapterOptions, s3OptionsFromEnv } from "./storage/s3.ts";
+import {
+  resolveWorkspaceStorageBridgeConfig,
+  type WorkspaceStorageAccessMode,
+} from "./storage/workspace-bridge.ts";
 
 export type CliProvider =
   | "claude"
@@ -79,6 +83,10 @@ export interface AgentConfig {
   sandbox: SandboxMode;
   sandboxDriver: SandboxDriverSetting;
   sandboxWriteDirs: string[];
+  cliAddDirs: string[];
+  workspaceChown: boolean;
+  workspaceStorageAccess: WorkspaceStorageAccessMode;
+  workspaceStoragePrefixes: string[];
   workspaceTimeoutMs: number;
   workspacePrompt?: string;
   cliKeepEnv: string[];
@@ -153,6 +161,7 @@ export interface AgentConfig {
     localBucketDir: string;
     gcsBucket?: string;
     hostSocket?: string;
+    workspaceProxy?: boolean;
     s3?: S3AdapterOptions;
     backupRetentionDays: number;
   };
@@ -217,6 +226,12 @@ const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_MODE",
   "AGENT_SANDBOX",
   "AGENT_SANDBOX_WRITE_DIRS",
+  "AGENT_CLI_ADD_DIRS",
+  "AGENT_WORKSPACE_CHOWN",
+  "AGENT_WORKSPACE_STORAGE_ACCESS",
+  "AGENT_WORKSPACE_STORAGE_PREFIXES",
+  "AGENT_STORAGE_EXTRA_PREFIXES",
+  "LIFTOFF_WORKSPACE_STORAGE_PROXY",
   "AGENT_WORKSPACE_TIMEOUT_MS",
   "AGENT_WORKSPACE_PROMPT",
   "AGENT_WORKSPACE_PROMPT_FILE",
@@ -723,6 +738,9 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   );
   const workspaceTimeoutMs = parseWorkspaceTimeoutMs(env.AGENT_WORKSPACE_TIMEOUT_MS, 600_000);
   const sandboxWriteDirs = parseSandboxWriteDirs(env.AGENT_SANDBOX_WRITE_DIRS, repoDir);
+  const cliAddDirs = parseCliAddDirs(env.AGENT_CLI_ADD_DIRS, repoDir);
+  const workspaceChown = parseBool(env.AGENT_WORKSPACE_CHOWN, false);
+  const wsStorageCfg = resolveWorkspaceStorageBridgeConfig(env);
   let workspacePrompt: string | undefined;
   const rawPromptFile = nonEmpty(env.AGENT_WORKSPACE_PROMPT_FILE);
   if (rawPromptFile) {
@@ -967,6 +985,10 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     sandbox,
     sandboxDriver,
     sandboxWriteDirs,
+    cliAddDirs,
+    workspaceChown,
+    workspaceStorageAccess: wsStorageCfg.mode,
+    workspaceStoragePrefixes: wsStorageCfg.allowedPrefixes,
     workspaceTimeoutMs,
     workspacePrompt,
     cliKeepEnv,
@@ -1041,6 +1063,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
       localBucketDir,
       gcsBucket,
       hostSocket,
+      workspaceProxy: parseBool(env.LIFTOFF_WORKSPACE_STORAGE_PROXY, false),
       s3: s3Config,
       backupRetentionDays,
     },
