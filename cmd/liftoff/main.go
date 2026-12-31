@@ -122,7 +122,12 @@ func buildSubscriptionSafeEnv() []string {
 			return r == ',' || r == ';' || r == ' ' || r == '\t'
 		}) {
 			clean := strings.TrimSpace(tok)
-			if clean != "" && clean != "LIFTOFF_VAULT_KEY" && clean != "LIFTOFF_VAULT_PASSPHRASE" {
+			if clean != "" &&
+				clean != "LIFTOFF_VAULT_KEY" &&
+				clean != "LIFTOFF_VAULT_PASSPHRASE" &&
+				clean != "LIFTOFF_META_READ_TOKEN" &&
+				clean != "LIFTOFF_HUBSPOT_READ_TOKEN" &&
+				clean != "LIFTOFF_FEED_TOKEN" {
 				keepSet[clean] = true
 			}
 		}

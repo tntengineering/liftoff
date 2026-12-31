@@ -158,7 +158,9 @@ describe("Built-in LiftOff MCP server & 1-click multi-client installer", () => {
         ctx,
       );
       const { tools } = z.object({ tools: z.array(z.object({ name: z.string() })) }).parse(listRes?.result);
-      assert.equal(tools.length, 42);
+      assert.equal(tools.length, 44);
+      assert.ok(tools.some((t) => t.name === "liftoff_check_update"));
+      assert.ok(tools.some((t) => t.name === "liftoff_workflow"));
       assert.ok(tools.some((t) => t.name === "liftoff_recommend_stack"));
       assert.ok(tools.some((t) => t.name === "liftoff_pqc"));
       assert.ok(tools.some((t) => t.name === "liftoff_trust_dial"));

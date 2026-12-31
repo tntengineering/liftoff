@@ -70,7 +70,17 @@ fn build_subscription_safe_env() -> Vec<(String, String)> {
     let keep_keys: Vec<&str> = keep_raw
         .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
         .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "LIFTOFF_VAULT_KEY" && *s != "LIFTOFF_VAULT_PASSPHRASE")
+        .filter(|s| {
+            !s.is_empty()
+                && !matches!(
+                    *s,
+                    "LIFTOFF_VAULT_KEY"
+                        | "LIFTOFF_VAULT_PASSPHRASE"
+                        | "LIFTOFF_META_READ_TOKEN"
+                        | "LIFTOFF_HUBSPOT_READ_TOKEN"
+                        | "LIFTOFF_FEED_TOKEN"
+                )
+        })
         .collect();
 
     env::vars()

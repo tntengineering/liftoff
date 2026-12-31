@@ -217,10 +217,16 @@ def build_subscription_safe_env(base_env: Optional[Dict[str, str]] = None) -> Di
         for k in STRIPPED_API_KEYS:
             env.pop(k, None)
     allow_cp = env.get("ALLOW_CONTROL_PLANE_ENV_IN_CLI", "false").strip().lower() in {"1", "true", "yes"}
+    never_keep = {
+        "LIFTOFF_VAULT_KEY",
+        "LIFTOFF_VAULT_PASSPHRASE",
+        "LIFTOFF_META_READ_TOKEN",
+        "LIFTOFF_HUBSPOT_READ_TOKEN",
+        "LIFTOFF_FEED_TOKEN",
+    }
+    keep_raw = env.get("AGENT_CLI_KEEP_ENV", "")
+    keep_keys = {tok.strip() for tok in re.split(r"[\s,;]+", keep_raw) if tok.strip()} - never_keep
     if not allow_cp:
-        never_keep = {"LIFTOFF_VAULT_KEY", "LIFTOFF_VAULT_PASSPHRASE"}
-        keep_raw = env.get("AGENT_CLI_KEEP_ENV", "")
-        keep_keys = {tok.strip() for tok in re.split(r"[\s,;]+", keep_raw) if tok.strip()} - never_keep
         for k in (
             "LANGFUSE_SECRET_KEY",
             "GOOGLE_SHEETS_CLIENT_SECRET",

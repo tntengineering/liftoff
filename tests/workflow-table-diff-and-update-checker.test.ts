@@ -213,7 +213,7 @@ describe("VM Production Feedback Round 2, Update Notifier, Row-Diff Tables & Com
         if (req.accountProfile === "seat1") {
           throw stdoutOnlyErr;
         }
-        assert.match(req.prompt, /CONTINUATION HANDOFF/);
+        assert.match(req.prompt, /Interrupted Task Continuation Handoff/);
         assert.match(req.prompt, /Scored 43 of 61 clients/);
         return { summaryText: "Completed remaining 18 clients on seat2.", durationMs: 25 };
       },

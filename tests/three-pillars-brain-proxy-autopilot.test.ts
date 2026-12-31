@@ -407,7 +407,7 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
         });
         assert.equal(unauthMcp.status, 401);
 
-        // 3. Authenticated Streamable HTTP POST /mcp returns Mcp-Session-Id + 34 tools
+        // 3. Authenticated Streamable HTTP POST /mcp returns Mcp-Session-Id + 44 tools
         const initMcp = await fetch(`${base}/mcp`, {
           method: "POST",
           headers: {
@@ -422,7 +422,7 @@ describe("Three Pillars: Streamable HTTP /mcp + OpenAPI + Team Brain, Zero-Knowl
         const listPayload = z.object({
           result: z.object({ tools: z.array(z.object({ name: z.string() })) }),
         }).parse(await initMcp.json());
-        assert.equal(listPayload.result.tools.length, 42);
+        assert.equal(listPayload.result.tools.length, 44);
 
         // 4. Custom GPT / REST online AI POST & GET /api/brain
         const writeBrain = await fetch(`${base}/api/brain`, {
