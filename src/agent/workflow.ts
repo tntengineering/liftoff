@@ -23,7 +23,7 @@ import {
 } from "../storage/db.ts";
 import { collectSignals, type RawSignalItem } from "./collector.ts";
 import { collectTableRowDiffSignals, type TableRowsSourceSpec } from "./table-rows.ts";
-import { shouldHoldOutbound } from "./trust-dial.ts";
+import { loadSharedTrustDialState } from "./trust-dial.ts";
 
 export type WorkflowIsolationMode = "shared" | "temp-dir" | "git-worktree";
 
@@ -1192,12 +1192,16 @@ export async function runComposableWorkflow(opts: {
       }
 
       // approval or trust-dial gate
+      const sharedTrust = await loadSharedTrustDialState({
+        repoDir: opts.config.repoDir,
+        dbPath: path.join(opts.config.dataDir, "agent.db"),
+        trustMode: opts.config.trustMode,
+      });
       const requiresHold =
         step.gateType === "approval" ||
         opts.shadowRun === true ||
-        opts.config.trustMode === "shadow" ||
-        opts.config.trustMode === "approval" ||
-        shouldHoldOutbound(opts.config);
+        sharedTrust.stage === "shadow" ||
+        sharedTrust.stage === "approval";
       if (requiresHold) {
         const nowIso = new Date().toISOString();
         const actId = `act-wf-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;

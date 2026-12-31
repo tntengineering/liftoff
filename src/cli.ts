@@ -113,8 +113,10 @@ import {
 } from "./agent/trust-dial.ts";
 import {
   killAllActiveChildProcesses,
+  MockSubscriptionCliExecutor,
   ProcessSubscriptionCliExecutor,
 } from "./cli-runner/executor.ts";
+import { FailoverSubscriptionCliExecutor } from "./cli-runner/failover.ts";
 import {
   formatAccountTarget,
   listSavedAccountProfiles,

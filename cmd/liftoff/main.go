@@ -117,8 +117,19 @@ func buildSubscriptionSafeEnv() []string {
 		}
 	}
 	if !allowCPKeys {
+		keepSet := map[string]bool{}
+		for _, tok := range strings.FieldsFunc(os.Getenv("AGENT_CLI_KEEP_ENV"), func(r rune) bool {
+			return r == ',' || r == ';' || r == ' ' || r == '\t'
+		}) {
+			clean := strings.TrimSpace(tok)
+			if clean != "" && clean != "LIFTOFF_VAULT_KEY" && clean != "LIFTOFF_VAULT_PASSPHRASE" {
+				keepSet[clean] = true
+			}
+		}
 		for _, k := range strippedControlKeysGo {
-			stripSet[k] = true
+			if !keepSet[k] {
+				stripSet[k] = true
+			}
 		}
 	}
 	var out []string

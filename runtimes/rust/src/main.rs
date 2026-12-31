@@ -66,11 +66,19 @@ fn build_subscription_safe_env() -> Vec<(String, String)> {
     let allow_cp = env::var("ALLOW_CONTROL_PLANE_ENV_IN_CLI")
         .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
         .unwrap_or(false);
+    let keep_raw = env::var("AGENT_CLI_KEEP_ENV").unwrap_or_default();
+    let keep_keys: Vec<&str> = keep_raw
+        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "LIFTOFF_VAULT_KEY" && *s != "LIFTOFF_VAULT_PASSPHRASE")
+        .collect();
 
     env::vars()
         .filter(|(k, _)| {
             (allow_api || !STRIPPED_KEYS.contains(&k.as_str()))
-                && (allow_cp || !STRIPPED_CONTROL_KEYS.contains(&k.as_str()))
+                && (allow_cp
+                    || !STRIPPED_CONTROL_KEYS.contains(&k.as_str())
+                    || keep_keys.contains(&k.as_str()))
         })
         .collect()
 }
