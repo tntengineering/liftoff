@@ -21,6 +21,7 @@ import {
   sha256Hex,
   type StagedActionRecord,
 } from "../storage/db.ts";
+import { createStorageAdapter } from "../storage/index.ts";
 import { collectSignals, type RawSignalItem } from "./collector.ts";
 import { collectTableRowDiffSignals, type TableRowsSourceSpec } from "./table-rows.ts";
 import { loadSharedTrustDialState } from "./trust-dial.ts";
@@ -1195,6 +1196,7 @@ export async function runComposableWorkflow(opts: {
       const sharedTrust = await loadSharedTrustDialState({
         repoDir: opts.config.repoDir,
         dbPath: path.join(opts.config.dataDir, "agent.db"),
+        storage: createStorageAdapter(opts.config),
         trustMode: opts.config.trustMode,
       });
       const requiresHold =

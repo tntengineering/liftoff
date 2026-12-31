@@ -344,7 +344,7 @@ export interface WizardSettingsInput {
   cli: CliProvider;
   fallbackChain?: string;
   quotaPolicy?: "automatic" | "pause";
-  mode: "pipeline" | "workspace" | "hybrid" | "team";
+  mode: "pipeline" | "workspace" | "hybrid" | "team" | "workflow";
   selfImproveMode?: "off" | "propose" | "autonomous";
   scheduleInput: string;
   timezone: string;
