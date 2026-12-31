@@ -3,7 +3,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { CliProvider, SandboxMode } from "../config.ts";
+import { type CliProvider, parseWorkspaceTimeoutMs, type SandboxMode } from "../config.ts";
 import { observeSandboxLaunch } from "../security/control-evidence.ts";
 import { type ResolvedOsSandboxDriver, wrapSpawnWithOsSandbox } from "../security/os-sandbox.ts";
 import { normalizeOpenModelPullInput } from "../onboarding/vm-capabilities.ts";
@@ -14,6 +14,7 @@ import type { JsonSchema } from "./schema-validator.ts";
 const sandboxExecutionStore = new AsyncLocalStorage<{
   cli: CliProvider;
   sandboxMode: SandboxMode;
+  scratchDir?: string;
 }>();
 
 export class CliExecutionError extends Error {
@@ -71,6 +72,7 @@ export interface WorkspaceExecutionRequest {
   allowedTools?: string[];
   maxTurns?: number;
   timeoutMs?: number;
+  claudeSettingsFile?: string;
 }
 
 export interface WorkspaceExecutionResult {
@@ -381,6 +383,9 @@ export function runCommandWithStdin(
   let driver: ResolvedOsSandboxDriver | undefined;
   if (sandboxCtx) {
     const repoDir = effectiveEnv.AGENT_REPO_DIR?.trim() || process.cwd();
+    const sandboxEnv: NodeJS.ProcessEnv = sandboxCtx.scratchDir
+      ? { ...effectiveEnv, LIFTOFF_INTERNAL_SCRATCH_DIR: sandboxCtx.scratchDir }
+      : effectiveEnv;
     const wrapped = wrapSpawnWithOsSandbox({
       repoDir,
       command,
@@ -388,12 +393,13 @@ export function runCommandWithStdin(
       cwd: options.cwd,
       sandboxMode: sandboxCtx.sandboxMode,
       cli: sandboxCtx.cli,
-      env: effectiveEnv,
+      env: sandboxEnv,
     });
     spawnCmd = wrapped.command;
     driver = wrapped.driverUsed;
     spawnArgs = wrapped.args;
-    spawnEnv = wrapped.env;
+    spawnEnv = { ...wrapped.env };
+    delete spawnEnv.LIFTOFF_INTERNAL_SCRATCH_DIR;
   }
 
   const winSpec = resolveCrossPlatformSpawnSpec(spawnCmd, spawnArgs, {
@@ -473,6 +479,7 @@ export function runCommandWithStdin(
     child.stderr.on("error", () => {});
     child.stdin.on("error", () => {});
 
+    const safeTimeoutMs = Math.min(2_147_483_647, Math.max(100, options.timeoutMs));
     const timer = setTimeout(() => {
       if (settled) return;
       timedOut = true;
@@ -485,7 +492,7 @@ export function runCommandWithStdin(
           settleReject(new Error(`"${command}" timed out after ${options.timeoutMs}ms`));
         }, 500);
       }, 3_000);
-    }, options.timeoutMs);
+    }, safeTimeoutMs);
 
     child.stdout.on("data", (chunk: Buffer) => {
       if (settled || outputLimitExceeded) return;
@@ -695,6 +702,119 @@ async function fetchFirstOllamaModel(baseUrl: string): Promise<string[]> {
   }
   const body = (await resp.json()) as { models?: Array<{ name?: string }> };
   return (body.models ?? []).map((m) => m.name ?? "").filter(Boolean);
+}
+
+export function resolveWritableCliScratchDir(
+  preferredParentDir: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const candidates: string[] = [path.join(preferredParentDir, ".cli-scratch")];
+  const dataDir = env.AGENT_DATA_DIR?.trim();
+  if (dataDir) {
+    candidates.push(path.join(path.resolve(dataDir), ".cli-scratch"));
+  }
+  const uidSuffix = typeof process.getuid === "function" ? String(process.getuid()) : String(process.pid);
+  candidates.push(path.join(os.tmpdir(), `liftoff-cli-scratch-${uidSuffix}`));
+
+  let lastErr: unknown;
+  for (const candidate of candidates) {
+    try {
+      fs.mkdirSync(candidate, { recursive: true });
+      fs.accessSync(candidate, fs.constants.W_OK);
+      return candidate;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error(`Unable to create a writable .cli-scratch directory for ${preferredParentDir}`);
+}
+
+function claudeSettingsHasDefaultMode(settingsArg: string): boolean {
+  try {
+    const rawJson = settingsArg.startsWith("{")
+      ? settingsArg
+      : fs.existsSync(settingsArg)
+        ? fs.readFileSync(settingsArg, "utf8")
+        : "";
+    if (!rawJson.trim()) return false;
+    const parsed: unknown = JSON.parse(rawJson);
+    if (!parsed || typeof parsed !== "object") return false;
+    const perms = (parsed as { permissions?: unknown }).permissions;
+    if (!perms || typeof perms !== "object") return false;
+    const mode = (perms as { defaultMode?: unknown }).defaultMode;
+    return typeof mode === "string" && mode.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveClaudeSettingsArgument(
+  explicitSettings: string | undefined,
+  env: NodeJS.ProcessEnv,
+  workspaceDir: string,
+): string | undefined {
+  const raw = explicitSettings?.trim() || env.AGENT_CLAUDE_SETTINGS_FILE?.trim();
+  if (!raw) return undefined;
+  if (raw.startsWith("{")) return raw;
+  if (path.isAbsolute(raw)) return path.resolve(raw);
+  const repoDir = env.AGENT_REPO_DIR?.trim();
+  if (repoDir) {
+    const repoCandidate = path.resolve(repoDir, raw);
+    if (fs.existsSync(repoCandidate)) return repoCandidate;
+  }
+  const wsCandidate = path.resolve(workspaceDir, raw);
+  if (fs.existsSync(wsCandidate)) return wsCandidate;
+  return path.resolve(repoDir || workspaceDir, raw);
+}
+
+export function resolveClaudeWorkspaceArgs(
+  req: WorkspaceExecutionRequest,
+  env: NodeJS.ProcessEnv = process.env,
+  effectiveModel?: string,
+  includeJsonOutputFormat = true,
+): string[] {
+  const args: string[] = ["-p"];
+  if (includeJsonOutputFormat) {
+    args.push("--output-format", "json");
+  }
+  if (effectiveModel) {
+    args.push("--model", effectiveModel);
+  }
+  const settingsArg = resolveClaudeSettingsArgument(req.claudeSettingsFile, env, req.workspaceDir);
+  if (settingsArg) {
+    args.push("--settings", settingsArg);
+  }
+  if (req.maxTurns) {
+    args.push("--max-turns", String(req.maxTurns));
+  }
+  if (req.outputSchema) {
+    if (!includeJsonOutputFormat) {
+      args.push("--output-format", "json");
+    }
+    args.push("--json-schema", JSON.stringify(req.outputSchema));
+  }
+
+  const envAllowedTools = (env.AGENT_CLAUDE_ALLOWED_TOOLS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const explicitPermMode = env.AGENT_CLAUDE_PERMISSION_MODE?.trim();
+
+  if (req.allowedTools && req.allowedTools.length > 0) {
+    args.push("--allowedTools", req.allowedTools.join(","));
+  } else if (envAllowedTools.length > 0) {
+    args.push("--allowedTools", envAllowedTools.join(","));
+  } else if (req.sandbox === "read-only" && !settingsArg && !explicitPermMode) {
+    args.push("--allowedTools", "Read,Glob,Grep,LS");
+  } else if (explicitPermMode) {
+    args.push("--permission-mode", explicitPermMode);
+  } else if (req.sandbox === "workspace-write" && (!settingsArg || !claudeSettingsHasDefaultMode(settingsArg))) {
+    args.push("--permission-mode", "acceptEdits");
+  }
+
+  return args;
 }
 
 function loadLocalWorkspaceDocs(workspaceDir: string): string {
@@ -1212,8 +1332,11 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
     }
 
     const timeoutMs = req.timeoutMs ?? 300_000;
-    const scratchDir = path.join(req.workDir, ".cli-scratch");
-    fs.mkdirSync(scratchDir, { recursive: true });
+    const scratchDir = resolveWritableCliScratchDir(req.workDir);
+    const currentCtx = sandboxExecutionStore.getStore();
+    if (currentCtx && !scratchDir.startsWith(`${path.resolve(req.workDir)}${path.sep}`)) {
+      currentCtx.scratchDir = scratchDir;
+    }
     const schemaPath = path.join(scratchDir, `schema-${process.pid}-${Date.now()}.json`);
     const outPath = path.join(scratchDir, `out-${process.pid}-${Date.now()}.json`);
     fs.writeFileSync(schemaPath, JSON.stringify(req.schema, null, 2), "utf8");
@@ -1751,10 +1874,16 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
     }
 
     const started = Date.now();
-    const timeoutMs = req.timeoutMs ?? 600_000;
-    fs.mkdirSync(req.workspaceDir, { recursive: true });
-    const scratchDir = path.join(req.workspaceDir, ".cli-scratch");
-    fs.mkdirSync(scratchDir, { recursive: true });
+    const timeoutMs =
+      req.timeoutMs ?? parseWorkspaceTimeoutMs(process.env.AGENT_WORKSPACE_TIMEOUT_MS, 600_000);
+    if (!fs.existsSync(req.workspaceDir)) {
+      fs.mkdirSync(req.workspaceDir, { recursive: true });
+    }
+    const scratchDir = resolveWritableCliScratchDir(req.workspaceDir);
+    const currentCtx = sandboxExecutionStore.getStore();
+    if (currentCtx && !scratchDir.startsWith(`${path.resolve(req.workspaceDir)}${path.sep}`)) {
+      currentCtx.scratchDir = scratchDir;
+    }
     const schemaPath = path.join(scratchDir, `ws-schema-${process.pid}-${Date.now()}.json`);
     const outPath = path.join(scratchDir, `ws-out-${process.pid}-${Date.now()}.txt`);
 
@@ -1810,23 +1939,12 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
 
       if (req.cli === "claude") {
         const claudeWsEnv = resolveHarnessOpenModelEnv("claude", req.accountProfile, req.model);
-        const args = ["-p", "--output-format", "json"];
-        if (claudeWsEnv.effectiveModel) {
-          args.push("--model", claudeWsEnv.effectiveModel);
-        }
-        if (req.maxTurns) {
-          args.push("--max-turns", String(req.maxTurns));
-        }
-        if (req.outputSchema) {
-          args.push("--json-schema", JSON.stringify(req.outputSchema));
-        }
-        if (req.allowedTools && req.allowedTools.length > 0) {
-          args.push("--allowedTools", req.allowedTools.join(","));
-        } else if (req.sandbox === "read-only") {
-          args.push("--allowedTools", "Read,Glob,Grep,LS");
-        } else {
-          args.push("--permission-mode", "acceptEdits");
-        }
+        const args = resolveClaudeWorkspaceArgs(
+          req,
+          claudeWsEnv.env,
+          claudeWsEnv.effectiveModel,
+          true,
+        );
 
         const res = await runCommandWithStdin("claude", args, {
           cwd: req.workspaceDir,
@@ -2078,17 +2196,12 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           ANTHROPIC_BASE_URL: baseUrl,
           ANTHROPIC_AUTH_TOKEN: subKey,
         };
-        const args = ["-p", "--model", req.model?.trim() || (isGlm ? "glm-5" : "kimi-k2-coding")];
-        if (req.outputSchema) {
-          args.push("--output-format", "json", "--json-schema", JSON.stringify(req.outputSchema));
-        }
-        if (req.allowedTools && req.allowedTools.length > 0) {
-          args.push("--allowedTools", req.allowedTools.join(","));
-        } else if (req.sandbox === "read-only") {
-          args.push("--allowedTools", "Read,Glob,Grep,LS");
-        } else {
-          args.push("--permission-mode", "acceptEdits");
-        }
+        const args = resolveClaudeWorkspaceArgs(
+          req,
+          compactEnv,
+          req.model?.trim() || (isGlm ? "glm-5" : "kimi-k2-coding"),
+          false,
+        );
         const res = await runCommandWithStdin("claude", args, {
           cwd: req.workspaceDir,
           stdinText: req.prompt,

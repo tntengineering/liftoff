@@ -77,6 +77,9 @@ export interface AgentConfig {
   mode: AgentExecutionMode;
   sandbox: SandboxMode;
   sandboxDriver: SandboxDriverSetting;
+  sandboxWriteDirs: string[];
+  workspaceTimeoutMs: number;
+  claudeSettingsFile?: string;
   actionQueue: {
     enabled: boolean;
     maxActionsPerRun: number;
@@ -206,6 +209,11 @@ const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_MODEL",
   "AGENT_MODE",
   "AGENT_SANDBOX",
+  "AGENT_SANDBOX_WRITE_DIRS",
+  "AGENT_WORKSPACE_TIMEOUT_MS",
+  "AGENT_CLAUDE_SETTINGS_FILE",
+  "AGENT_CLAUDE_PERMISSION_MODE",
+  "AGENT_CLAUDE_ALLOWED_TOOLS",
   "AGENT_BILLING_FAILSAFE",
   "AGENT_LOCKDOWN",
   "AGENT_ALLOWED_EGRESS_HOSTS",
@@ -357,6 +365,114 @@ function loadEnvFileIfPresent(
 function nonEmpty(val: string | undefined): string | undefined {
   const trimmed = val?.trim();
   return trimmed ? trimmed : undefined;
+}
+
+const MAX_NODE_TIMEOUT_MS = 2_147_483_647;
+
+export function parseWorkspaceTimeoutMs(raw: string | undefined, fallback = 600_000): number {
+  const v = nonEmpty(raw)?.toLowerCase();
+  if (!v) return fallback;
+  if (["0", "none", "off", "unlimited", "infinite", "infinity"].includes(v)) {
+    return MAX_NODE_TIMEOUT_MS;
+  }
+  const unitMatch = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h)$/.exec(v);
+  if (unitMatch) {
+    const amount = Number.parseFloat(unitMatch[1] ?? "0");
+    const unit = unitMatch[2];
+    const mult =
+      unit === "h" ? 3_600_000 : unit === "m" ? 60_000 : unit === "s" ? 1_000 : 1;
+    const ms = Math.round(amount * mult);
+    if (Number.isFinite(ms) && ms > 0) {
+      return Math.min(MAX_NODE_TIMEOUT_MS, Math.max(1_000, ms));
+    }
+  }
+  if (/^\d+$/.test(v)) {
+    const ms = Number.parseInt(v, 10);
+    if (Number.isFinite(ms) && ms > 0) {
+      return Math.min(MAX_NODE_TIMEOUT_MS, Math.max(1_000, ms));
+    }
+  }
+  throw new Error(
+    `Invalid AGENT_WORKSPACE_TIMEOUT_MS "${raw}". Expected milliseconds (e.g. 14400000), a duration (e.g. 4h, 90m), or 0 for unlimited.`,
+  );
+}
+
+const FORBIDDEN_SANDBOX_WRITE_EXACT = new Set([
+  "/",
+  "/bin",
+  "/sbin",
+  "/usr",
+  "/usr/bin",
+  "/usr/sbin",
+  "/usr/local",
+  "/usr/local/bin",
+  "/usr/local/sbin",
+  "/lib",
+  "/lib64",
+  "/etc",
+  "/boot",
+  "/proc",
+  "/sys",
+  "/dev",
+  "/root",
+  "/run",
+]);
+
+const FORBIDDEN_SANDBOX_WRITE_PREFIXES = [
+  "/etc/",
+  "/boot/",
+  "/proc/",
+  "/sys/",
+  "/dev/",
+  "/usr/",
+  "/bin/",
+  "/sbin/",
+  "/lib/",
+  "/lib64/",
+  "/root/",
+  "/run/systemd",
+  "/run/lock",
+  "/run/liftoff",
+  "/run/secrets",
+  "/run/credentials",
+];
+
+export function assertSafeSandboxWriteDir(resolvedDir: string): string {
+  const normalized = path.resolve(resolvedDir);
+  const posixForm = normalized.replace(/\\/g, "/");
+  if (
+    FORBIDDEN_SANDBOX_WRITE_EXACT.has(posixForm) ||
+    FORBIDDEN_SANDBOX_WRITE_PREFIXES.some(
+      (prefix) => posixForm === prefix.slice(0, -1) || posixForm.startsWith(prefix),
+    ) ||
+    /(?:^|\/)\.(?:ssh|aws|gnupg)(?:\/|$)/i.test(posixForm)
+  ) {
+    throw new Error(
+      `Refusing unsafe AGENT_SANDBOX_WRITE_DIRS path "${resolvedDir}". Specify a dedicated data directory such as /var/lib/<app>.`,
+    );
+  }
+  return normalized;
+}
+
+export function parseSandboxWriteDirs(
+  raw: string | undefined,
+  baseDir = process.cwd(),
+): string[] {
+  const trimmed = nonEmpty(raw);
+  if (!trimmed) return [];
+  const parts = trimmed.split(process.platform === "win32" ? /[,;]/ : /[,:]/);
+  const seen = new Set<string>();
+  const dirs: string[] = [];
+  for (const part of parts) {
+    const entry = part.trim();
+    if (!entry) continue;
+    const candidate = assertSafeSandboxWriteDir(path.resolve(baseDir, entry));
+    if (!seen.has(candidate)) {
+      seen.add(candidate);
+      dirs.push(candidate);
+    }
+  }
+  return dirs;
 }
 
 function parseBool(val: string | undefined, fallback: boolean): boolean {
@@ -583,6 +699,24 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   const rubricPath = path.resolve(
     nonEmpty(env.AGENT_RUBRIC_PATH) ?? path.join(repoDir, "agent", "RUBRIC.md"),
   );
+  const workspaceTimeoutMs = parseWorkspaceTimeoutMs(env.AGENT_WORKSPACE_TIMEOUT_MS, 600_000);
+  const sandboxWriteDirs = parseSandboxWriteDirs(env.AGENT_SANDBOX_WRITE_DIRS, repoDir);
+  const rawClaudeSettings = nonEmpty(env.AGENT_CLAUDE_SETTINGS_FILE);
+  let claudeSettingsFile: string | undefined;
+  if (rawClaudeSettings) {
+    if (rawClaudeSettings.startsWith("{") || path.isAbsolute(rawClaudeSettings)) {
+      claudeSettingsFile = rawClaudeSettings.startsWith("{")
+        ? rawClaudeSettings
+        : path.resolve(rawClaudeSettings);
+    } else {
+      const repoCandidate = path.resolve(repoDir, rawClaudeSettings);
+      const wsCandidate = path.resolve(workspaceDir, rawClaudeSettings);
+      claudeSettingsFile =
+        !fs.existsSync(repoCandidate) && fs.existsSync(wsCandidate)
+          ? wsCandidate
+          : repoCandidate;
+    }
+  }
 
   const backend = parseEnum<StorageBackend>(
     env.STORAGE_BACKEND,
@@ -788,6 +922,9 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     mode,
     sandbox,
     sandboxDriver,
+    sandboxWriteDirs,
+    workspaceTimeoutMs,
+    claudeSettingsFile,
     actionQueue: {
       enabled: parseBool(env.ACTION_QUEUE_ENABLED, false),
       maxActionsPerRun,

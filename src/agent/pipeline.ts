@@ -578,7 +578,13 @@ export async function runAgentPipeline(opts: {
         }
       } else if (config.mode === "workspace" || config.mode === "hybrid") {
         await updateStage("running", `Executing workspace agent in ${config.workspaceDir}`);
-        writeWorkspaceMemorySnapshot(config.workspaceDir, memoryContext.contextMarkdown);
+        if (config.memory.enabled) {
+          writeWorkspaceMemorySnapshot(
+            config.workspaceDir,
+            memoryContext.contextMarkdown,
+            config.dataDir,
+          );
+        }
         const contextLines = [
           `Run ID: ${runId}`,
           `Agent: ${config.name}`,
@@ -601,6 +607,8 @@ export async function runAgentPipeline(opts: {
           workspaceDir: config.workspaceDir,
           sandbox: shadowRun ? "read-only" : config.sandbox,
           prompt: wsPrompt,
+          timeoutMs: config.workspaceTimeoutMs,
+          claudeSettingsFile: config.claudeSettingsFile,
           executor,
         });
         summaryMarkdown = wsResult.summaryText.trim();

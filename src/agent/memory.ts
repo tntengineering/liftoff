@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { JsonSchema, SubscriptionCliExecutor } from "../cli-runner/index.ts";
 import type { AgentConfig } from "../config.ts";
@@ -353,18 +354,38 @@ export function buildEffectiveRubricAndContext(opts: {
  * runs so tool-using agents in `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` retain full context even if
  * the VM restarted or the Docker image was refreshed.
  */
-export function writeWorkspaceMemorySnapshot(workspaceDir: string, contextMarkdown: string): string {
-  const memDir = path.join(workspaceDir, ".memory");
-  fs.mkdirSync(memDir, { recursive: true });
-  const memPath = path.join(memDir, "MEMORY.md");
+export function writeWorkspaceMemorySnapshot(
+  workspaceDir: string,
+  contextMarkdown: string,
+  fallbackBaseDir?: string,
+): string {
   const content = [
     "# Persistent Cross-Run Agent Memory (Synced From SQLite)",
     "",
     contextMarkdown || "_No prior run memory recorded yet._",
     "",
   ].join("\n");
-  fs.writeFileSync(memPath, content, "utf8");
-  return memPath;
+  const primaryDir = path.join(workspaceDir, ".memory");
+  try {
+    fs.mkdirSync(primaryDir, { recursive: true });
+    const memPath = path.join(primaryDir, "MEMORY.md");
+    fs.writeFileSync(memPath, content, "utf8");
+    return memPath;
+  } catch (err) {
+    const code = err instanceof Error && "code" in err ? String(err.code) : "";
+    if (code !== "EACCES" && code !== "EPERM" && code !== "EROFS") {
+      throw err;
+    }
+    const fallbackRoot =
+      fallbackBaseDir?.trim() ||
+      process.env.AGENT_DATA_DIR?.trim() ||
+      path.join(os.tmpdir(), "liftoff-workspace-memory");
+    const fallbackDir = path.join(fallbackRoot, ".memory");
+    fs.mkdirSync(fallbackDir, { recursive: true });
+    const fallbackPath = path.join(fallbackDir, "MEMORY.md");
+    fs.writeFileSync(fallbackPath, content, "utf8");
+    return fallbackPath;
+  }
 }
 
 /**

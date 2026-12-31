@@ -47,6 +47,19 @@ A host that supports separate workloads and a shared Unix socket directory can r
 
 Use absolute paths. Protect the executable and its parent directories from agent writes. Start the helpers first. Storage transfers through the socket are limited to 128 MiB per message. A platform that cannot isolate identities or share a Unix socket needs a separate export job or a managed VM for this feature. The installer does not create sidecars on hosted platforms.
 
+## Workspace permissions, timeouts, and sandbox binds on managed VMs
+
+Managed VMs keep `/opt/<slug>` owned by `root:root` so agent code cannot rewrite the runner binary or systemd hooks. Before dropping privileges to `agent`, `run-agent-vm.sh` and `setup-runner-vm.sh` pre-create `<workspace>/.memory` and `<workspace>/.cli-scratch` owned by `agent` (and grant `agent` write access across `<workspace>` when `AGENT_SANDBOX=workspace-write`). If a container or custom host mounts `<workspace>` read-only, LiftOff skips `.memory` writes when `AGENT_MEMORY_ENABLED=false` and falls back to `AGENT_DATA_DIR` or `/tmp` instead of failing with `EACCES`.
+
+| Setting in `/etc/default/<slug>` or `agent.config.env` | Behavior |
+|---|---|
+| `AGENT_WORKSPACE_TIMEOUT_MS` | Controls workspace execution timeout (milliseconds such as `14400000`, durations such as `4h` or `90m`, or `0` for unlimited; defaults to `600000` / 10 minutes). `setup-runner-vm.sh` scales `TimeoutStartSec` on `<slug>-run.service` automatically so multi-hour runs are not cut short by `systemd`. |
+| `AGENT_CLAUDE_SETTINGS_FILE` | Passes `--settings <path-or-json>` to headless `claude -p` so tool and `Bash(...)` allow-lists apply immediately without interactive directory trust prompts. |
+| `AGENT_SANDBOX_WRITE_DIRS` | Comma- or colon-separated host data directories (for example `/var/lib/my-engine`) bound read-write inside `bwrap` and added to OpenShell `read_write` policy while keeping `/`, `/etc`, `/usr`, and secret paths read-only or masked. |
+| Custom `/etc/default/<slug>` variables | `run-agent-vm.sh` forwards all non-root environment variables from `/etc/default/<slug>` across `sudo -u agent` (and `setup-runner-vm.sh` preserves custom keys on re-provision), so non-secret app variables do not need to be placed in `secrets.env`. |
+
+Under `bwrap`, `/run` is mounted as an isolated `tmpfs` to hide runtime secrets and host sockets, while `/run/systemd/resolve` (and any `/run/...` symlink target of `/etc/resolv.conf`) is bound back read-only so VM DNS resolution continues to work.
+
 ## Verify a rollout
 
 Use an approved test agent. On the VM, check the applicable units with `slug` set as above.

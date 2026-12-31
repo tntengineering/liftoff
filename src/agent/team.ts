@@ -663,6 +663,8 @@ export async function runMultiAgentTeam(opts: {
             sandbox: workerSandboxMode,
             prompt: workerPrompt,
             outputSchema: WORKER_DELIVERABLE_SCHEMA,
+            timeoutMs: config.workspaceTimeoutMs,
+            claudeSettingsFile: config.claudeSettingsFile,
           });
           evaluatedCount += 1;
 

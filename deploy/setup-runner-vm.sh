@@ -40,6 +40,11 @@ AGENT_VM_TOOLPACKS="${AGENT_VM_TOOLPACKS:-}"
 AGENT_MODE="${AGENT_MODE:-hybrid}"
 AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}"
 AGENT_SANDBOX_DRIVER="${AGENT_SANDBOX_DRIVER:-auto}"
+AGENT_SANDBOX_WRITE_DIRS="${AGENT_SANDBOX_WRITE_DIRS:-}"
+AGENT_WORKSPACE_TIMEOUT_MS="${AGENT_WORKSPACE_TIMEOUT_MS:-}"
+AGENT_CLAUDE_SETTINGS_FILE="${AGENT_CLAUDE_SETTINGS_FILE:-}"
+AGENT_CLAUDE_PERMISSION_MODE="${AGENT_CLAUDE_PERMISSION_MODE:-}"
+AGENT_CLAUDE_ALLOWED_TOOLS="${AGENT_CLAUDE_ALLOWED_TOOLS:-}"
 COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED:-false}"
 COMPUTER_USE_VISION="${COMPUTER_USE_VISION:-}"
 COMPUTER_USE_MAX_STEPS="${COMPUTER_USE_MAX_STEPS:-8}"
@@ -305,6 +310,21 @@ if [[ -n "${STORAGE_SOCKET}${PRE_RUN_SOCKET}" ]]; then
   getent group "${HOST_GROUP}" >/dev/null || groupadd --system "${HOST_GROUP}"
 fi
 
+# Ensure agent-writable workspace runtime directories exist inside root-owned ${APP_DIR}
+install -d -m 0755 "${APP_DIR}/agent/workspace"
+if [[ "${AGENT_SANDBOX}" == "workspace-write" ]]; then
+  chown -R "agent:${HOST_GROUP}" "${APP_DIR}/agent/workspace"
+  chmod -R u+rwX "${APP_DIR}/agent/workspace"
+fi
+install -d -m 0750 -o agent -g "${HOST_GROUP}" \
+  "${APP_DIR}/agent/workspace/.memory" \
+  "${APP_DIR}/agent/workspace/.cli-scratch"
+
+PREV_DEFAULT_CUSTOM=""
+if [[ -f "/etc/default/${AGENT_SLUG}" ]]; then
+  PREV_DEFAULT_CUSTOM="$(cat "/etc/default/${AGENT_SLUG}")"
+fi
+
 # 5. Write environment file and systemd units
 cat >"/etc/default/${AGENT_SLUG}" <<EOF
 AGENT_SLUG=${AGENT_SLUG}
@@ -316,6 +336,12 @@ AGENT_VM_TOOLPACKS="${AGENT_VM_TOOLPACKS}"
 AGENT_MODE=${AGENT_MODE}
 AGENT_TRUST_MODE=${AGENT_TRUST_MODE:-approval}
 AGENT_SANDBOX=${AGENT_SANDBOX}
+AGENT_SANDBOX_DRIVER=${AGENT_SANDBOX_DRIVER}
+AGENT_SANDBOX_WRITE_DIRS="${AGENT_SANDBOX_WRITE_DIRS}"
+AGENT_WORKSPACE_TIMEOUT_MS=${AGENT_WORKSPACE_TIMEOUT_MS}
+AGENT_CLAUDE_SETTINGS_FILE="${AGENT_CLAUDE_SETTINGS_FILE}"
+AGENT_CLAUDE_PERMISSION_MODE=${AGENT_CLAUDE_PERMISSION_MODE}
+AGENT_CLAUDE_ALLOWED_TOOLS="${AGENT_CLAUDE_ALLOWED_TOOLS}"
 COMPUTER_USE_ENABLED=${COMPUTER_USE_ENABLED}
 COMPUTER_USE_VISION=${COMPUTER_USE_VISION}
 COMPUTER_USE_MAX_STEPS=${COMPUTER_USE_MAX_STEPS}
@@ -353,6 +379,64 @@ AGENT_DATA_DIR=${BASE_DIR}/data
 AGENT_REPO_DIR=${APP_DIR}
 PORT=${PORT:-8080}
 EOF
+
+# Preserve custom user variables from source config or prior `/etc/default/<slug>`
+append_missing_env_lines() {
+  local raw_text="$1"
+  [[ -n "${raw_text}" ]] || return 0
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    local trimmed="${line#"${line%%[![:space:]]*}"}"
+    [[ -z "${trimmed}" || "${trimmed}" == \#* ]] && continue
+    trimmed="${trimmed#export }"
+    [[ "${trimmed}" == *=* ]] || continue
+    local k="${trimmed%%=*}"
+    k="${k//[[:space:]]/}"
+    [[ "${k}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    if ! grep -q "^${k}=" "/etc/default/${AGENT_SLUG}"; then
+      printf '%s\n' "${trimmed}" >> "/etc/default/${AGENT_SLUG}"
+    fi
+  done <<< "${raw_text}"
+}
+if [[ -n "${AGENT_CONFIG_PATH:-}" && -f "${AGENT_CONFIG_PATH}" ]]; then
+  append_missing_env_lines "$(cat "${AGENT_CONFIG_PATH}")"
+elif [[ -f "/etc/agent-starter/agent.config.env" ]]; then
+  append_missing_env_lines "$(cat /etc/agent-starter/agent.config.env)"
+fi
+append_missing_env_lines "${PREV_DEFAULT_CUSTOM}"
+
+RUN_TIMEOUT_START_SEC="${AGENT_SERVICE_TIMEOUT_SEC:-14400}"
+if [[ -n "${AGENT_WORKSPACE_TIMEOUT_MS}" ]]; then
+  TIMEOUT_LOWER="$(printf '%s' "${AGENT_WORKSPACE_TIMEOUT_MS}" | tr '[:upper:]' '[:lower:]')"
+  case "${TIMEOUT_LOWER}" in
+    0|none|off|unlimited|infinite|infinity)
+      RUN_TIMEOUT_START_SEC="infinity"
+      ;;
+    *h)
+      if [[ "${TIMEOUT_LOWER}" =~ ^([0-9]+)h$ ]]; then
+        CALC_SEC=$(( BASH_REMATCH[1] * 3600 + 900 ))
+        if (( CALC_SEC > 14400 )); then RUN_TIMEOUT_START_SEC="${CALC_SEC}"; fi
+      fi
+      ;;
+    *m)
+      if [[ "${TIMEOUT_LOWER}" =~ ^([0-9]+)m$ ]]; then
+        CALC_SEC=$(( BASH_REMATCH[1] * 60 + 900 ))
+        if (( CALC_SEC > 14400 )); then RUN_TIMEOUT_START_SEC="${CALC_SEC}"; fi
+      fi
+      ;;
+    *s)
+      if [[ "${TIMEOUT_LOWER}" =~ ^([0-9]+)s$ ]]; then
+        CALC_SEC=$(( BASH_REMATCH[1] + 900 ))
+        if (( CALC_SEC > 14400 )); then RUN_TIMEOUT_START_SEC="${CALC_SEC}"; fi
+      fi
+      ;;
+    *)
+      if [[ "${TIMEOUT_LOWER}" =~ ^[0-9]+$ ]]; then
+        CALC_SEC=$(( (TIMEOUT_LOWER + 999) / 1000 + 900 ))
+        if (( CALC_SEC > 14400 )); then RUN_TIMEOUT_START_SEC="${CALC_SEC}"; fi
+      fi
+      ;;
+  esac
+fi
 
 configure_host_socket() {
   local role="$1" socket="$2" unit="${AGENT_SLUG}-host-$1" setting
@@ -436,7 +520,7 @@ ExecStart=/usr/local/bin/${AGENT_SLUG}-run
 Restart=on-failure
 RestartSec=30
 RestartPreventExitStatus=2 3
-TimeoutStartSec=3600
+TimeoutStartSec=${RUN_TIMEOUT_START_SEC}
 StandardOutput=journal
 StandardError=journal
 EOF

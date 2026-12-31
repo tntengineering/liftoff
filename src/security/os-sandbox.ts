@@ -2,7 +2,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { type CliProvider, parseEnvFileContent, type SandboxMode } from "../config.ts";
+import {
+  type CliProvider,
+  parseEnvFileContent,
+  parseSandboxWriteDirs,
+  type SandboxMode,
+} from "../config.ts";
 import { parseAllowedEgressHosts } from "./defense-layers.ts";
 
 export type OsSandboxDriver = "auto" | "bwrap" | "openshell" | "native";
@@ -193,6 +198,72 @@ function resolveCliAuthDirsToPreserve(
   return existing;
 }
 
+export function resolveBwrapDnsReadOnlyBinds(opts?: {
+  systemdResolveDir?: string;
+  resolvConfPath?: string;
+}): string[] {
+  const systemdResolveDir = opts?.systemdResolveDir ?? "/run/systemd/resolve";
+  const resolvConfPath = opts?.resolvConfPath ?? "/etc/resolv.conf";
+  const binds: string[] = [];
+
+  if (fs.existsSync(systemdResolveDir)) {
+    binds.push(systemdResolveDir);
+  }
+
+  try {
+    const lstat = fs.lstatSync(resolvConfPath);
+    if (lstat.isSymbolicLink() || lstat.isFile()) {
+      const realResolv = fs.realpathSync(resolvConfPath);
+      const normalizedResolv = realResolv.replace(/\\/g, "/");
+      const normalizedSystemd = systemdResolveDir.replace(/\\/g, "/").replace(/\/+$/, "");
+      const alreadyCovered =
+        binds.includes(systemdResolveDir) &&
+        (normalizedResolv === normalizedSystemd ||
+          normalizedResolv.startsWith(`${normalizedSystemd}/`));
+      if (
+        !alreadyCovered &&
+        normalizedResolv.startsWith("/run/") &&
+        !/^\/run\/(?:secrets|credentials|liftoff|lock)(?:\/|$)/i.test(normalizedResolv)
+      ) {
+        binds.push(realResolv);
+      }
+    }
+  } catch {
+    // Missing or dangling /etc/resolv.conf in minimal environments is non-fatal
+  }
+
+  return binds;
+}
+
+function resolveClaudeSettingsBindPath(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+): string | undefined {
+  let rawCandidate: string | undefined;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--settings" && args[i + 1]) {
+      rawCandidate = args[i + 1];
+      break;
+    }
+    if (arg?.startsWith("--settings=")) {
+      rawCandidate = arg.slice("--settings=".length);
+      break;
+    }
+  }
+  rawCandidate ??= env.AGENT_CLAUDE_SETTINGS_FILE?.trim();
+  if (!rawCandidate || rawCandidate.startsWith("{")) return undefined;
+  const abs = path.resolve(cwd, rawCandidate);
+  if (!fs.existsSync(abs)) return undefined;
+  try {
+    if (!fs.statSync(abs).isFile()) return undefined;
+  } catch {
+    return undefined;
+  }
+  return abs;
+}
+
 export function buildBwrapSandboxInvocation(opts: {
   bwrapPath?: string;
   command: string;
@@ -202,6 +273,11 @@ export function buildBwrapSandboxInvocation(opts: {
   cli?: CliProvider | string;
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
+  extraWriteDirs?: readonly string[];
+  dnsProbeOverrides?: {
+    systemdResolveDir?: string;
+    resolvConfPath?: string;
+  };
 }): SandboxedSpawnSpec {
   const env = { ...(opts.env ?? process.env) };
   const resolvedCwd = path.resolve(opts.cwd);
@@ -218,11 +294,19 @@ export function buildBwrapSandboxInvocation(opts: {
     "/proc",
     "--tmpfs",
     "/run",
+  ];
+
+  // Re-bind /run/systemd/resolve (or symlinked /run resolver target) read-only so /etc/resolv.conf DNS resolution works.
+  for (const dnsBind of resolveBwrapDnsReadOnlyBinds(opts.dnsProbeOverrides)) {
+    bwrapArgs.push("--ro-bind", dnsBind, dnsBind);
+  }
+
+  bwrapArgs.push(
     "--tmpfs",
     "/tmp",
     "--unshare-pid",
     "--die-with-parent",
-  ];
+  );
 
   // Mask user home directory first so ~/.ssh, ~/.aws, ~/.config/gcloud, and ~/.liftoff/mcp-vault are hidden.
   if (homeDir !== "/" && fs.existsSync(homeDir) && !resolvedCwd.startsWith(`${homeDir}${path.sep}`)) {
@@ -233,26 +317,70 @@ export function buildBwrapSandboxInvocation(opts: {
     }
   }
 
+  const claudeSettingsPath = resolveClaudeSettingsBindPath(opts.args, env, resolvedCwd);
+  if (
+    claudeSettingsPath &&
+    (claudeSettingsPath.startsWith(`${homeDir}${path.sep}`) || claudeSettingsPath.startsWith("/run/")) &&
+    !/^\/run\/(?:secrets|credentials|liftoff)/i.test(claudeSettingsPath.replace(/\\/g, "/"))
+  ) {
+    bwrapArgs.push("--ro-bind", claudeSettingsPath, claudeSettingsPath);
+  }
+
+  const maskSecretFilesInWritableDir = (dirPath: string): void => {
+    for (const secretRel of [
+      ".env",
+      ".secrets.env",
+      "agent.config.env",
+      path.join("agent", "secrets.vault.enc"),
+    ]) {
+      const target = path.join(dirPath, secretRel);
+      if (fs.existsSync(target) && fs.statSync(target).isFile()) {
+        bwrapArgs.push("--ro-bind", "/dev/null", target);
+      }
+    }
+    const gitHooksDir = path.join(dirPath, ".git", "hooks");
+    if (fs.existsSync(gitHooksDir) && fs.statSync(gitHooksDir).isDirectory()) {
+      bwrapArgs.push("--ro-bind", gitHooksDir, gitHooksDir);
+    }
+  };
+
   if (fs.existsSync(resolvedCwd)) {
     if (opts.sandboxMode === "workspace-write") {
       bwrapArgs.push("--bind", resolvedCwd, resolvedCwd);
-      for (const secretRel of [
-        ".env",
-        ".secrets.env",
-        "agent.config.env",
-        path.join("agent", "secrets.vault.enc"),
-      ]) {
-        const target = path.join(resolvedCwd, secretRel);
-        if (fs.existsSync(target) && fs.statSync(target).isFile()) {
-          bwrapArgs.push("--ro-bind", "/dev/null", target);
-        }
-      }
-      const gitHooksDir = path.join(resolvedCwd, ".git", "hooks");
-      if (fs.existsSync(gitHooksDir) && fs.statSync(gitHooksDir).isDirectory()) {
-        bwrapArgs.push("--ro-bind", gitHooksDir, gitHooksDir);
-      }
+      maskSecretFilesInWritableDir(resolvedCwd);
     } else {
       bwrapArgs.push("--ro-bind", resolvedCwd, resolvedCwd);
+      const roScratchDir = path.join(resolvedCwd, ".cli-scratch");
+      if (fs.existsSync(roScratchDir) && fs.statSync(roScratchDir).isDirectory()) {
+        bwrapArgs.push("--bind", roScratchDir, roScratchDir);
+      }
+    }
+  }
+
+  const configuredWriteDirs = [
+    ...(opts.extraWriteDirs ?? []),
+    ...parseSandboxWriteDirs(env.AGENT_SANDBOX_WRITE_DIRS, resolvedCwd),
+    ...(env.LIFTOFF_INTERNAL_SCRATCH_DIR?.trim()
+      ? parseSandboxWriteDirs(env.LIFTOFF_INTERNAL_SCRATCH_DIR.trim(), resolvedCwd)
+      : []),
+  ];
+  const boundWriteDirs = new Set<string>([
+    ...(opts.sandboxMode === "workspace-write" ? [resolvedCwd] : []),
+  ]);
+  for (const rawDir of configuredWriteDirs) {
+    const absDir = path.resolve(resolvedCwd, rawDir);
+    if (boundWriteDirs.has(absDir)) continue;
+    if (!fs.existsSync(absDir)) {
+      try {
+        fs.mkdirSync(absDir, { recursive: true });
+      } catch {
+        // Parent directory may be owned by root; bind only if it exists
+      }
+    }
+    if (fs.existsSync(absDir) && fs.statSync(absDir).isDirectory()) {
+      boundWriteDirs.add(absDir);
+      bwrapArgs.push("--bind", absDir, absDir);
+      maskSecretFilesInWritableDir(absDir);
     }
   }
 
@@ -270,6 +398,7 @@ export function generateOpenShellPolicyYaml(opts: {
   workspaceDir: string;
   sandboxMode: SandboxMode;
   allowedEgressHosts?: readonly string[];
+  extraWriteDirs?: readonly string[];
 }): string {
   const defaultProviderHosts = [
     "api.anthropic.com",
@@ -284,6 +413,9 @@ export function generateOpenShellPolicyYaml(opts: {
       ...(opts.allowedEgressHosts ?? []).filter((h) => !h.startsWith("*.")),
     ]),
   );
+  const extraWriteLines = Array.from(new Set(opts.extraWriteDirs ?? [])).map(
+    (dir) => `    - ${dir}`,
+  );
 
   const fsSection =
     opts.sandboxMode === "workspace-write"
@@ -297,9 +429,11 @@ export function generateOpenShellPolicyYaml(opts: {
           "    - /bin",
           "    - /etc/ssl",
           "    - /etc/resolv.conf",
+          "    - /run/systemd/resolve",
           "  read_write:",
           "    - /sandbox",
           "    - /tmp",
+          ...extraWriteLines,
         ]
       : [
           "filesystem_policy:",
@@ -311,9 +445,11 @@ export function generateOpenShellPolicyYaml(opts: {
           "    - /bin",
           "    - /etc/ssl",
           "    - /etc/resolv.conf",
+          "    - /run/systemd/resolve",
           "    - /sandbox",
           "  read_write:",
           "    - /tmp",
+          ...extraWriteLines,
         ];
 
   const endpointLines = mergedHosts.flatMap((host) => [
@@ -349,7 +485,11 @@ export function generateOpenShellPolicyYaml(opts: {
 
 export function writeOpenShellPolicyFile(
   repoDir: string,
-  opts: { sandboxMode: SandboxMode; allowedEgressHosts?: readonly string[] },
+  opts: {
+    sandboxMode: SandboxMode;
+    allowedEgressHosts?: readonly string[];
+    extraWriteDirs?: readonly string[];
+  },
 ): string {
   const outPath = openShellPolicyPath(repoDir);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -357,6 +497,9 @@ export function writeOpenShellPolicyFile(
     workspaceDir: path.join(repoDir, "agent", "workspace"),
     sandboxMode: opts.sandboxMode,
     allowedEgressHosts: opts.allowedEgressHosts,
+    extraWriteDirs:
+      opts.extraWriteDirs ??
+      parseSandboxWriteDirs(process.env.AGENT_SANDBOX_WRITE_DIRS, repoDir),
   });
   fs.writeFileSync(outPath, yaml, "utf8");
   return outPath;

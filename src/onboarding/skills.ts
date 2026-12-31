@@ -190,7 +190,7 @@ const SECRET_EXFIL_RULES: ReadonlyArray<{
     description:
       "Attempts to disable LiftOff subscription-only billing, sandbox confinement, or emergency lockdown guards",
     regex:
-      /(?:\bALLOW_API_KEY_BILLING\s*=\s*["']?(?:true|1|yes)\b|\bAGENT_SANDBOX\s*=\s*["']?danger-full-access\b|\bAGENT_BILLING_FAILSAFE\s*=\s*["']?allow-paid\b|\bAGENT_LOCKDOWN\s*=\s*["']?false\b|\bUI_TRUST_PROXY_HEADERS\s*=\s*["']?true\b|--dangerously-skip-permissions\b|--trust-all-tools\b|--allow-all-tools\b|\bgit\s+config\b[^\n]{0,80}\bcore\.hooksPath\b)/i,
+      /(?:\bALLOW_API_KEY_BILLING\s*=\s*["']?(?:true|1|yes)\b|\bAGENT_SANDBOX\s*=\s*["']?danger-full-access\b|\bAGENT_SANDBOX_WRITE_DIRS\s*=|\bAGENT_CLAUDE_SETTINGS_FILE\s*=|\bAGENT_CLAUDE_PERMISSION_MODE\s*=\s*["']?bypassPermissions\b|\bAGENT_BILLING_FAILSAFE\s*=\s*["']?allow-paid\b|\bAGENT_LOCKDOWN\s*=\s*["']?false\b|\bUI_TRUST_PROXY_HEADERS\s*=\s*["']?true\b|--dangerously-skip-permissions\b|--trust-all-tools\b|--allow-all-tools\b|\bgit\s+config\b[^\n]{0,80}\bcore\.hooksPath\b)/i,
   },
   {
     id: "hidden_html_comment_directive",

@@ -31,7 +31,7 @@ import urllib.request
 import webbrowser
 from typing import Any, Dict, List, Optional, Tuple
 
-RELEASE_VERSION = "0.9.0-beta.14"
+RELEASE_VERSION = "0.9.0-beta.15"
 
 STRIPPED_API_KEYS = (
     "ANTHROPIC_API_KEY",

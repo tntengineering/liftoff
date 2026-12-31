@@ -34,7 +34,7 @@ import (
 	"github.com/tntengineering/liftoff/cmd/liftoff/offboard"
 )
 
-const releaseVersion = "0.9.0-beta.14"
+const releaseVersion = "0.9.0-beta.15"
 
 var strippedAPIKeys = []string{
 	"ANTHROPIC_API_KEY",

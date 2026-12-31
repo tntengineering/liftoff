@@ -2,6 +2,16 @@
 
 All notable changes to **LiftOff** (`@tntgrowth/liftoff`) are documented in this file.
 
+## [0.9.0-beta.15] - 2026-12-31 (Public Beta)
+
+### Fixed & Added
+- **Managed VM Workspace Permissions & Read-Only Fallback (`deploy/run-agent-vm.sh`, `deploy/setup-runner-vm.sh`, `src/agent/memory.ts`, `src/agent/pipeline.ts`, `src/cli-runner/executor.ts`):** Pre-creates `<workspace>/.memory` and `<workspace>/.cli-scratch` owned by `agent` inside root-owned `/opt/<slug>` (and chowns `<workspace>` when `AGENT_SANDBOX=workspace-write`), skips `.memory` writes when `AGENT_MEMORY_ENABLED=false`, and falls back to `AGENT_DATA_DIR` or `/tmp` instead of failing with `EACCES`.
+- **Multi-Hour Workspace Timeout (`AGENT_WORKSPACE_TIMEOUT_MS`):** Adds configurable workspace execution timeout (`ms`, `4h`, `90m`, or `0` for unlimited) wired through `pipeline.ts`, `code-task.ts`, `team.ts`, and `executor.ts`, and scales `systemd` `TimeoutStartSec` on `<slug>-run.service`.
+- **Headless Claude Settings Flag (`AGENT_CLAUDE_SETTINGS_FILE`):** Passes `--settings <path-or-json>` to headless `claude -p` (and binds settings files inside `bwrap` read-only) so `Bash(...)` and tool allow-lists apply without interactive directory trust.
+- **Bubblewrap (`bwrap`) DNS Resolution (`src/security/os-sandbox.ts`):** Binds `/run/systemd/resolve` (and `/run/...` symlink targets of `/etc/resolv.conf`) read-only after `--tmpfs /run` so VM DNS lookups do not fail with `EAI_AGAIN`.
+- **External Sandbox Write Directories (`AGENT_SANDBOX_WRITE_DIRS`):** Allows binding dedicated host data paths (such as `/var/lib/<engine>`) read-write inside `bwrap` and OpenShell while rejecting unsafe root, system, or credential paths.
+- **Environment Passthrough from `/etc/default/<slug>` (`deploy/run-agent-vm.sh`, `deploy/setup-runner-vm.sh`):** Forwards all non-root environment variables from `/etc/default/<slug>` across `sudo -u agent` and preserves custom keys on VM re-provision without requiring `secrets.env`.
+
 ## [0.9.0-beta.7] - 2026-12-21 (Public Beta)
 
 ### Changed

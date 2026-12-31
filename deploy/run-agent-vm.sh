@@ -11,7 +11,39 @@
 # ==============================================================================
 set -euo pipefail
 
-AGENT_SLUG="${AGENT_SLUG:-my-agent}"
+# Load `/etc/default/<slug>` when invoked directly via `sudo /usr/local/bin/<slug>-run`
+# (under systemd, `EnvironmentFile=/etc/default/<slug>` is already pre-loaded).
+INFERRED_SLUG="${AGENT_SLUG:-}"
+if [[ -z "${INFERRED_SLUG}" ]]; then
+  SCRIPT_BASE="$(basename "$0")"
+  if [[ "${SCRIPT_BASE}" == *-run && "${SCRIPT_BASE}" != "run" ]]; then
+    INFERRED_SLUG="${SCRIPT_BASE%-run}"
+  else
+    INFERRED_SLUG="my-agent"
+  fi
+fi
+if [[ -f "/etc/default/${INFERRED_SLUG}" ]]; then
+  while IFS= read -r cfg_line || [[ -n "${cfg_line}" ]]; do
+    cfg_line="${cfg_line#"${cfg_line%%[![:space:]]*}"}"
+    [[ -z "${cfg_line}" || "${cfg_line}" == \#* ]] && continue
+    cfg_line="${cfg_line#export }"
+    [[ "${cfg_line}" == *=* ]] || continue
+    cfg_key="${cfg_line%%=*}"
+    cfg_val="${cfg_line#*=}"
+    cfg_key="${cfg_key//[[:space:]]/}"
+    [[ "${cfg_key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    if [[ "${cfg_val}" =~ ^\"(.*)\"$ ]]; then
+      cfg_val="${BASH_REMATCH[1]}"
+    elif [[ "${cfg_val}" =~ ^\'(.*)\'$ ]]; then
+      cfg_val="${BASH_REMATCH[1]}"
+    fi
+    if [[ -z "${!cfg_key+x}" ]]; then
+      export "${cfg_key}=${cfg_val}"
+    fi
+  done < "/etc/default/${INFERRED_SLUG}"
+fi
+
+AGENT_SLUG="${AGENT_SLUG:-${INFERRED_SLUG:-my-agent}}"
 AGENT_CLI="${AGENT_CLI:-claude}"
 AGENT_OPEN_MODEL="${AGENT_OPEN_MODEL:-}"
 AGENT_VM_TOOLPACKS="${AGENT_VM_TOOLPACKS:-}"
@@ -330,9 +362,62 @@ fi
 if [[ -d "${REPO_CHECKOUT}/agent/workspace" ]]; then
   WORKSPACE_ARG="${REPO_CHECKOUT}/agent/workspace"
 fi
+if [[ -n "${AGENT_WORKSPACE_DIR:-}" ]]; then
+  WORKSPACE_ARG="${AGENT_WORKSPACE_DIR}"
+fi
+if [[ -n "${AGENT_RUBRIC_PATH:-}" ]]; then
+  RUBRIC_ARG="${AGENT_RUBRIC_PATH}"
+fi
 
-sudo -u agent -g "${LIFTOFF_HOST_GROUP:-agent}" env \
+RUN_GROUP="${LIFTOFF_HOST_GROUP:-agent}"
+install -d -m 0755 "${WORKSPACE_ARG}"
+if [[ "${AGENT_SANDBOX:-read-only}" == "workspace-write" ]]; then
+  chown -R "agent:${RUN_GROUP}" "${WORKSPACE_ARG}"
+  chmod -R u+rwX "${WORKSPACE_ARG}"
+fi
+install -d -m 0750 -o agent -g "${RUN_GROUP}" \
+  "${WORKSPACE_ARG}/.memory" \
+  "${WORKSPACE_ARG}/.cli-scratch"
+
+if [[ -n "${AGENT_SANDBOX_WRITE_DIRS:-}" ]]; then
+  IFS=',:' read -r -a EXTRA_WRITE_ARR <<< "${AGENT_SANDBOX_WRITE_DIRS}"
+  for raw_wdir in "${EXTRA_WRITE_ARR[@]}"; do
+    wdir="${raw_wdir#"${raw_wdir%%[![:space:]]*}"}"
+    wdir="${wdir%"${wdir##*[![:space:]]}"}"
+    [[ -z "${wdir}" ]] && continue
+    if [[ "${wdir}" != /* ]]; then
+      wdir="${EFFECTIVE_REPO_DIR}/${wdir}"
+    fi
+    case "${wdir}" in
+      /|/bin|/bin/*|/sbin|/sbin/*|/usr|/usr/*|/lib|/lib/*|/lib64|/lib64/*|/etc|/etc/*|/boot|/boot/*|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/root|/root/*|/run|/run/systemd*|/run/lock*|/run/liftoff*|/run/secrets*|/run/credentials*)
+        echo "WARNING: Skipping unsafe AGENT_SANDBOX_WRITE_DIRS entry: ${wdir}" >&2
+        ;;
+      *)
+        if [[ ! -d "${wdir}" ]]; then
+          install -d -m 0750 -o agent -g "${RUN_GROUP}" "${wdir}"
+        fi
+        ;;
+    esac
+  done
+fi
+
+# Forward all non-root/non-bootstrap variables from `/etc/default/<agent>` into the `agent` process
+PASSTHROUGH_ENV=()
+while IFS='=' read -r -d '' env_k env_v; do
+  [[ "${env_k}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+  case "${env_k}" in
+    HOME|USER|LOGNAME|SHELL|PATH|PWD|OLDPWD|SHLVL|_|MAIL|TERM|SUDO_COMMAND|SUDO_USER|SUDO_UID|SUDO_GID|INVOCATION_ID|JOURNAL_STREAM|SYSTEMD_EXEC_PID|CREDENTIALS_DIRECTORY|GCP_GITHUB_SSH_SECRET|GCP_RUNTIME_SECRETS|AZURE_RUNTIME_SECRETS|AZURE_KEYVAULT_NAME)
+      continue
+      ;;
+  esac
+  PASSTHROUGH_ENV+=("${env_k}=${env_v}")
+done < <(env -0)
+
+sudo -u agent -g "${RUN_GROUP}" env \
+  ${PASSTHROUGH_ENV[@]+"${PASSTHROUGH_ENV[@]}"} \
   HOME="/home/agent" \
+  USER="agent" \
+  LOGNAME="agent" \
   PATH="/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin" \
   AGENT_SLUG="${AGENT_SLUG}" \
   AGENT_CLI="${AGENT_CLI}" \
@@ -343,6 +428,11 @@ sudo -u agent -g "${LIFTOFF_HOST_GROUP:-agent}" env \
   AGENT_TRUST_MODE="${AGENT_TRUST_MODE:-approval}" \
   AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}" \
   AGENT_SANDBOX_DRIVER="${AGENT_SANDBOX_DRIVER:-auto}" \
+  AGENT_SANDBOX_WRITE_DIRS="${AGENT_SANDBOX_WRITE_DIRS:-}" \
+  AGENT_WORKSPACE_TIMEOUT_MS="${AGENT_WORKSPACE_TIMEOUT_MS:-}" \
+  AGENT_CLAUDE_SETTINGS_FILE="${AGENT_CLAUDE_SETTINGS_FILE:-}" \
+  AGENT_CLAUDE_PERMISSION_MODE="${AGENT_CLAUDE_PERMISSION_MODE:-}" \
+  AGENT_CLAUDE_ALLOWED_TOOLS="${AGENT_CLAUDE_ALLOWED_TOOLS:-}" \
   LIFTOFF_UNLINK_ENV_FILE_ON_LOAD="true" \
   COMPUTER_USE_ENABLED="${COMPUTER_USE_ENABLED}" \
   COMPUTER_USE_VISION="${COMPUTER_USE_VISION}" \

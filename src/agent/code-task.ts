@@ -317,7 +317,13 @@ export async function runCodeTask(config: AgentConfig, task: Task, id: string, r
     const original = sources(task, base);
     for (const row of original) save(path.join(work, row.file), row.text);
     const response = await runWorkspaceTask({
-      cli: config.cli, model: config.model, workspaceDir: work, sandbox: editable ? "workspace-write" : "read-only", executor,
+      cli: config.cli,
+      model: config.model,
+      workspaceDir: work,
+      sandbox: editable ? "workspace-write" : "read-only",
+      timeoutMs: config.workspaceTimeoutMs,
+      claudeSettingsFile: config.claudeSettingsFile,
+      executor,
       prompt: [task.task, "Only inspect the provided copies. Do not run git, access other directories, use the network or publish.",
         editable ? "Edit only these existing files." : "Read only. Explain what should change.",
         ...task.files, "Explain the result or why no change was needed."].join("\n"),
