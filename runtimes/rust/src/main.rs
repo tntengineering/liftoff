@@ -4,11 +4,353 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs;
+use std::io::{IsTerminal, Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 use std::sync::Mutex;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const DEFAULT_NPM_LATEST_URL_RUST: &str = "https://registry.npmjs.org/@tntgrowth%2fliftoff/latest";
+const RELEASE_NOTES_URL_RUST: &str = "https://github.com/tntengineering/liftoff/blob/main/CHANGELOG.md";
+
+#[derive(PartialEq, Eq)]
+enum SemverPrePartRust {
+    Num(u64),
+    Str(String),
+}
+
+fn parse_semver_rust(raw: &str) -> Option<(u64, u64, u64, Vec<SemverPrePartRust>)> {
+    let mut cleaned = raw.trim().trim_start_matches(['v', 'V']);
+    if let Some((before_plus, _)) = cleaned.split_once('+') {
+        cleaned = before_plus;
+    }
+    let normalized = if let Some((ver_part, b_num)) = cleaned.rsplit_once(['b', 'B']) {
+        if !ver_part.contains('-')
+            && ver_part.split('.').count() == 3
+            && !b_num.is_empty()
+            && b_num.chars().all(|c| c.is_ascii_digit())
+        {
+            format!("{ver_part}-beta.{b_num}")
+        } else {
+            cleaned.to_string()
+        }
+    } else {
+        cleaned.to_string()
+    };
+
+    let (core, pre_opt) = match normalized.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (normalized.as_str(), None),
+    };
+    let mut nums = core.split('.');
+    let maj = nums.next()?.parse::<u64>().ok()?;
+    let min = nums.next()?.parse::<u64>().ok()?;
+    let pat = nums.next()?.parse::<u64>().ok()?;
+    if nums.next().is_some() {
+        return None;
+    }
+    let mut pre = Vec::new();
+    if let Some(pre_raw) = pre_opt {
+        if pre_raw.is_empty() {
+            return None;
+        }
+        for tok in pre_raw.split('.') {
+            if tok.is_empty()
+                || !tok
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-')
+            {
+                return None;
+            }
+            if tok.chars().all(|c| c.is_ascii_digit()) {
+                if let Ok(n) = tok.parse::<u64>() {
+                    pre.push(SemverPrePartRust::Num(n));
+                    continue;
+                }
+            }
+            pre.push(SemverPrePartRust::Str(tok.to_string()));
+        }
+    }
+    Some((maj, min, pat, pre))
+}
+
+fn compare_semver_rust(a: &str, b: &str) -> i32 {
+    let (Some(pa), Some(pb)) = (parse_semver_rust(a), parse_semver_rust(b)) else {
+        let ca = a.trim();
+        let cb = b.trim();
+        return if ca == cb { 0 } else if ca < cb { -1 } else { 1 };
+    };
+    if (pa.0, pa.1, pa.2) != (pb.0, pb.1, pb.2) {
+        return if (pa.0, pa.1, pa.2) < (pb.0, pb.1, pb.2) { -1 } else { 1 };
+    }
+    if pa.3.is_empty() && pb.3.is_empty() {
+        return 0;
+    }
+    if pa.3.is_empty() {
+        return 1;
+    }
+    if pb.3.is_empty() {
+        return -1;
+    }
+    let max_len = pa.3.len().max(pb.3.len());
+    for i in 0..max_len {
+        let Some(ia) = pa.3.get(i) else { return -1; };
+        let Some(ib) = pb.3.get(i) else { return 1; };
+        if ia == ib {
+            continue;
+        }
+        return match (ia, ib) {
+            (SemverPrePartRust::Num(na), SemverPrePartRust::Num(nb)) => {
+                if na < nb { -1 } else { 1 }
+            }
+            (SemverPrePartRust::Num(_), SemverPrePartRust::Str(_)) => -1,
+            (SemverPrePartRust::Str(_), SemverPrePartRust::Num(_)) => 1,
+            (SemverPrePartRust::Str(sa), SemverPrePartRust::Str(sb)) => {
+                if sa < sb { -1 } else { 1 }
+            }
+        };
+    }
+    0
+}
+
+fn extract_json_str_field_rust(doc: &str, field: &str) -> Option<String> {
+    let needle = format!("\"{field}\"");
+    let mut offset = 0usize;
+    while let Some(pos) = doc[offset..].find(&needle) {
+        let abs = offset + pos;
+        let prev_ok = abs == 0
+            || matches!(
+                doc.as_bytes()[abs - 1],
+                b'{' | b',' | b' ' | b'\t' | b'\n' | b'\r'
+            );
+        let after = &doc[abs + needle.len()..];
+        let trimmed = after.trim_start();
+        if prev_ok && trimmed.starts_with(':') {
+            let val_part = trimmed[1..].trim_start();
+            if let Some(rest) = val_part.strip_prefix('"') {
+                let mut out = String::new();
+                let mut chars = rest.chars();
+                while let Some(ch) = chars.next() {
+                    if ch == '\\' {
+                        if let Some(esc) = chars.next() {
+                            out.push(esc);
+                        }
+                    } else if ch == '"' {
+                        return Some(out);
+                    } else {
+                        out.push(ch);
+                    }
+                }
+            }
+        }
+        offset = abs + needle.len();
+    }
+    None
+}
+
+fn extract_json_u64_field_rust(doc: &str, field: &str) -> Option<u64> {
+    let needle = format!("\"{field}\"");
+    let pos = doc.find(&needle)?;
+    let after = doc[pos + needle.len()..].trim_start();
+    let val_part = after.strip_prefix(':')?.trim_start();
+    let digits: String = val_part.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse::<u64>().ok()
+}
+
+fn fetch_registry_latest_rust(reg_url: &str) -> Option<String> {
+    if let Some(rest) = reg_url.strip_prefix("http://") {
+        let (authority, path_part) = match rest.split_once('/') {
+            Some((a, p)) => (a, format!("/{p}")),
+            None => (rest, "/".to_string()),
+        };
+        let host_port = if authority.contains(':') {
+            authority.to_string()
+        } else {
+            format!("{authority}:80")
+        };
+        let addr = host_port.to_socket_addrs().ok()?.next()?;
+        let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(1800)).ok()?;
+        let _ = stream.set_read_timeout(Some(Duration::from_millis(1800)));
+        let _ = stream.set_write_timeout(Some(Duration::from_millis(1800)));
+        let req = format!(
+            "GET {path_part} HTTP/1.1\r\nHost: {authority}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+        );
+        stream.write_all(req.as_bytes()).ok()?;
+        let mut buf = Vec::new();
+        stream.take(512 * 1024).read_to_end(&mut buf).ok()?;
+        let raw = String::from_utf8_lossy(&buf);
+        let (headers, body) = raw.split_once("\r\n\r\n")?;
+        let first_line = headers.lines().next().unwrap_or("");
+        if !first_line.contains(" 200 ") && !first_line.ends_with(" 200") {
+            return None;
+        }
+        let v = extract_json_str_field_rust(body, "version")?;
+        return if v.trim().is_empty() { None } else { Some(v.trim().to_string()) };
+    }
+    if reg_url.starts_with("https://") {
+        let out = Command::new("curl")
+            .args(["-fsSL", "--max-time", "2", "-H", "Accept: application/json", reg_url])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let body = String::from_utf8_lossy(&out.stdout);
+        let v = extract_json_str_field_rust(&body, "version")?;
+        return if v.trim().is_empty() { None } else { Some(v.trim().to_string()) };
+    }
+    None
+}
+
+struct RustUpdateCheckReport {
+    current_version: String,
+    latest_version: Option<String>,
+    update_available: bool,
+    from_cache: bool,
+    local_upgrade_command: String,
+    vm_upgrade_command: Option<String>,
+}
+
+fn check_liftoff_update_rust(force_check: bool, cache_ttl_ms: u64) -> RustUpdateCheckReport {
+    let curr = env::var("LIFTOFF_CURRENT_VERSION_OVERRIDE")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+
+    let cache_path = env::var("LIFTOFF_UPDATE_CACHE_FILE")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let home = env::var("LIFTOFF_HOME_DIR")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| env::var("HOME").ok())
+                .or_else(|| env::var("USERPROFILE").ok())
+                .unwrap_or_else(|| ".".to_string());
+            PathBuf::from(home).join(".liftoff").join("update-check.json")
+        });
+
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+
+    let mut cached_ver: Option<String> = None;
+    let mut cached_ms: u64 = 0;
+    if let Ok(raw_cache) = fs::read_to_string(&cache_path) {
+        if let (Some(v), Some(ms)) = (
+            extract_json_str_field_rust(&raw_cache, "latestVersion"),
+            extract_json_u64_field_rust(&raw_cache, "checkedAtMs"),
+        ) {
+            if !v.trim().is_empty() && ms > 0 {
+                cached_ver = Some(v.trim().to_string());
+                cached_ms = ms;
+            }
+        }
+    }
+
+    let env_reg = env::var("LIFTOFF_REGISTRY_URL")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let no_check = env::var("LIFTOFF_NO_UPDATE_CHECK")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false);
+    let dnt = env::var("DO_NOT_TRACK").map(|v| v.trim() == "1").unwrap_or(false);
+    let in_ci = env::var("CI")
+        .map(|v| v.trim().eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+        || env::var("GITHUB_ACTIONS")
+            .map(|v| v.trim().eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+
+    let mut latest_ver = cached_ver.clone();
+    let mut from_cache = cached_ver.is_some();
+
+    let need_fetch = force_check || cached_ver.is_none() || now_ms.saturating_sub(cached_ms) >= cache_ttl_ms;
+    let can_fetch = force_check || !env_reg.is_empty() || (!no_check && !dnt && !in_ci);
+    if need_fetch && can_fetch {
+        let reg_url = if env_reg.is_empty() {
+            DEFAULT_NPM_LATEST_URL_RUST
+        } else {
+            env_reg.as_str()
+        };
+        if let Some(fetched) = fetch_registry_latest_rust(reg_url) {
+            latest_ver = Some(fetched.clone());
+            from_cache = false;
+            if let Some(parent) = cache_path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let refreshed_ms = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(now_ms);
+            let cache_doc = format!(
+                "{{\n  \"latestVersion\": \"{}\",\n  \"checkedAt\": \"{refreshed_ms}\",\n  \"checkedAtMs\": {refreshed_ms}\n}}\n",
+                json_escape(&fetched)
+            );
+            let _ = fs::write(&cache_path, cache_doc);
+        }
+    }
+
+    let mut vm_cmd: Option<String> = None;
+    let cfg_file = Path::new("agent.config.env");
+    if cfg_file.exists() {
+        let cfg = read_env_map(cfg_file);
+        let slug = cfg
+            .get("AGENT_SLUG")
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("my-agent");
+        let ssh_host = cfg.get("DEPLOY_SSH_HOST").map(|s| s.trim()).unwrap_or("");
+        let target = cfg
+            .get("DEPLOY_TARGET")
+            .or_else(|| cfg.get("HOST_PROVIDER"))
+            .map(|s| s.trim().to_ascii_lowercase())
+            .unwrap_or_default();
+        let proj = cfg.get("GCP_PROJECT_ID").map(|s| s.trim()).unwrap_or("");
+        let region = cfg
+            .get("GCP_REGION")
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("us-east1");
+        let fallback_zone = format!("{region}-b");
+        let zone = cfg
+            .get("GCP_ZONE")
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&fallback_zone);
+        let remote = format!(
+            "tmp=$(mktemp -d) && cd \"$tmp\" && npm pack @tntgrowth/liftoff@latest --quiet && sudo tar -xzf tntgrowth-liftoff-*.tgz --strip-components=1 -C /opt/{slug} && sudo bash /opt/{slug}/deploy/setup-runner-vm.sh --ssh-install && rm -rf \"$tmp\""
+        );
+        if !ssh_host.is_empty() {
+            vm_cmd = Some(format!("ssh {ssh_host} '{remote}'"));
+        } else if (target == "gcp" || !proj.is_empty()) && !proj.is_empty() && proj != "your-gcp-project-id" {
+            vm_cmd = Some(format!(
+                "gcloud compute ssh {slug}-runner --project {proj} --zone {zone} --command '{remote}'"
+            ));
+        }
+    }
+
+    let update_available = latest_ver
+        .as_deref()
+        .map(|lat| compare_semver_rust(&curr, lat) < 0)
+        .unwrap_or(false);
+
+    RustUpdateCheckReport {
+        current_version: curr,
+        latest_version: latest_ver,
+        update_available,
+        from_cache,
+        local_upgrade_command: "cargo install --git https://github.com/tntengineering/liftoff liftoff".to_string(),
+        vm_upgrade_command: vm_cmd,
+    }
+}
 
 const STRIPPED_KEYS: &[&str] = &[
     "ANTHROPIC_API_KEY",
@@ -451,6 +793,24 @@ fn main() {
         return;
     }
 
+    if std::io::stdout().is_terminal()
+        && !args.iter().any(|a| a == "--json")
+        && !matches!(
+            args[0].as_str(),
+            "capabilities" | "offboard" | "upgrade" | "update" | "self-update" | "mcp"
+        )
+    {
+        let rep_tty = check_liftoff_update_rust(false, 21_600_000);
+        if rep_tty.update_available {
+            if let Some(lat) = rep_tty.latest_version.as_deref() {
+                eprintln!(
+                    "[UPDATE AVAILABLE] LiftOff {} -> {lat} (run `{}` or `liftoff upgrade`)",
+                    rep_tty.current_version, rep_tty.local_upgrade_command
+                );
+            }
+        }
+    }
+
     match args[0].as_str() {
         "capabilities" => {
             println!("{}", r#"{"runtime":"rust","capabilities":{"bootstrap":"native","offboard":"native","pipeline":"requires-node","deploy":"preview-only","setup":"requires-node","coding":"requires-node"}}"#);
@@ -502,6 +862,15 @@ fn main() {
                 safe_env.len()
             );
             println!("[ok] SSRF & 169.254.169.254 cloud metadata firewall verified");
+            let rep_doc = check_liftoff_update_rust(false, 21_600_000);
+            if rep_doc.update_available {
+                if let Some(lat) = rep_doc.latest_version.as_deref() {
+                    println!(
+                        "[update] LiftOff {} -> {lat} available (run 'liftoff upgrade')",
+                        rep_doc.current_version
+                    );
+                }
+            }
         }
         "handoff" | "vm-info" | "connection-info" => {
             let mut repo_override = String::new();
@@ -3367,23 +3736,58 @@ fn main() {
         }
         "upgrade" | "update" | "self-update" => {
             let check_only = args.iter().any(|a| a == "--check");
+            let vm_mode = args.iter().any(|a| a == "--vm");
             let dry_run = args.iter().any(|a| a == "--dry-run");
             let as_json = args.iter().any(|a| a == "--json");
+            let rep = check_liftoff_update_rust(true, 21_600_000);
+            let upg_cmd = if vm_mode {
+                rep.vm_upgrade_command
+                    .as_deref()
+                    .unwrap_or(&rep.local_upgrade_command)
+            } else {
+                &rep.local_upgrade_command
+            };
             let action = if check_only {
                 "checked"
             } else if dry_run {
                 "dry_run"
+            } else if rep.latest_version.is_some() && !rep.update_available && !vm_mode {
+                "already_up_to_date"
             } else {
                 "planned"
             };
-            let ver = env!("CARGO_PKG_VERSION");
-            let upg_cmd = "cargo install --git https://github.com/tntengineering/liftoff liftoff";
             if as_json {
+                let lat_json = match rep.latest_version.as_deref() {
+                    Some(v) => format!("\"{}\"", json_escape(v)),
+                    None => "null".to_string(),
+                };
+                let vm_field = match rep.vm_upgrade_command.as_deref() {
+                    Some(v) => format!(",\n  \"vmUpgradeCommand\": \"{}\"", json_escape(v)),
+                    None => String::new(),
+                };
                 println!(
-                    "{{\n  \"runtime\": \"rust\",\n  \"currentVersion\": \"{ver}\",\n  \"action\": \"{action}\",\n  \"upgradeCommand\": \"{upg_cmd}\"\n}}"
+                    "{{\n  \"packageName\": \"@tntgrowth/liftoff\",\n  \"runtime\": \"rust\",\n  \"currentVersion\": \"{}\",\n  \"latestVersion\": {lat_json},\n  \"updateAvailable\": {},\n  \"fromCache\": {},\n  \"action\": \"{action}\",\n  \"localUpgradeCommand\": \"{}\",\n  \"upgradeCommand\": \"{}\"{vm_field},\n  \"releaseNotesUrl\": \"{RELEASE_NOTES_URL_RUST}\"\n}}",
+                    json_escape(&rep.current_version),
+                    rep.update_available,
+                    rep.from_cache,
+                    json_escape(&rep.local_upgrade_command),
+                    json_escape(upg_cmd)
+                );
+            } else if rep.update_available {
+                let lat = rep.latest_version.as_deref().unwrap_or("");
+                println!(
+                    "[UPDATE AVAILABLE] LiftOff {} -> {lat} (rust)\n  Upgrade command: {upg_cmd}\n  Changelog:       {RELEASE_NOTES_URL_RUST}",
+                    rep.current_version
                 );
             } else {
-                println!("LiftOff {ver} (rust) | Upgrade command: {upg_cmd}");
+                let sfx = match rep.latest_version.as_deref() {
+                    Some(v) => format!(" (latest: {v})"),
+                    None => String::new(),
+                };
+                println!(
+                    "LiftOff {} (rust) is up to date{sfx}. | Upgrade command: {upg_cmd}",
+                    rep.current_version
+                );
             }
         }
         "workflow" | "workflows" => {

@@ -101,6 +101,7 @@ export interface AgentConfig {
   };
   watchdog: {
     enabled: boolean;
+    updateAlerts: boolean;
     maxStaleHours: number;
     alertCooldownMinutes: number;
     alertWebhookUrl?: string;
@@ -252,6 +253,7 @@ const NON_SECRET_ENV_KEYS = new Set([
   "ACTION_QUEUE_ENABLED",
   "ACTION_QUEUE_MAX_PER_RUN",
   "WATCHDOG_ENABLED",
+  "AGENT_UPDATE_ALERTS",
   "WATCHDOG_MAX_STALE_HOURS",
   "WATCHDOG_COOLDOWN_MINUTES",
   "AGENT_MEMORY_ENABLED",
@@ -1003,6 +1005,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     },
     watchdog: {
       enabled: parseBool(env.WATCHDOG_ENABLED, true),
+      updateAlerts: parseBool(env.AGENT_UPDATE_ALERTS, true),
       maxStaleHours,
       alertCooldownMinutes,
       alertWebhookUrl: nonEmpty(env.WATCHDOG_ALERT_WEBHOOK_URL),

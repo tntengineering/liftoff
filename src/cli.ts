@@ -3556,8 +3556,11 @@ async function handleRequestConnectorCli(argv: string[]): Promise<void> {
 
 async function main(distribution?: { runtime: "node" | "python" | "go" | "rust"; version: string }): Promise<void> {
   const firstArg = process.argv[2];
-  if (firstArg === "upgrade") {
-    await manageEngine(process.argv.slice(3));
+  const upgradeArgs = process.argv.slice(3);
+  const usesUpdateCheckerFlags =
+    upgradeArgs.includes("--check") || upgradeArgs.includes("--dry-run");
+  if (firstArg === "upgrade" && !usesUpdateCheckerFlags) {
+    await manageEngine(upgradeArgs);
     return;
   }
   const selected = activeEngine();

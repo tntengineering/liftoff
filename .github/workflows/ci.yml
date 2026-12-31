@@ -132,6 +132,8 @@ jobs:
           test ! -f /tmp/py-agent/.env
           test -f /tmp/py-home/.claude.json
           PYTHONPATH=python python3 -m liftoff_runtime.cli blueprint list
+          python3 -c 'import json, pathlib, time; p = pathlib.Path("/tmp/upd-cache.json"); p.write_text(json.dumps({"latestVersion": "99.0.0", "checkedAt": "2026-12-31T00:00:00Z", "checkedAtMs": int(time.time() * 1000)}))'
+          LIFTOFF_NO_UPDATE_CHECK=1 LIFTOFF_UPDATE_CACHE_FILE=/tmp/upd-cache.json LIFTOFF_CURRENT_VERSION_OVERRIDE=0.9.0-beta.5 PYTHONPATH=python python3 -m liftoff_runtime.cli doctor | grep -q "99.0.0 available"
           PYTHONPATH=python python3 -m liftoff_runtime.cli set-agent glm4:9b --always-on --no-sources --no-alerts --dry-run | grep -q '"onCalendar": "disabled"'
           PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c docker --connect-subscription --strict-free --dry-run | grep -q '"connectSubscriptionPlanned": true'
           PYTHONPATH=python python3 -m liftoff_runtime.cli deploy -c cloudflare --allow-paid --dry-run | grep -Fq '"monthlyUsd": 5.0,'
@@ -158,6 +160,7 @@ jobs:
           test ! -f /tmp/go-agent/.env
           test -f /tmp/go-home/.claude.json
           /tmp/liftoff-go blueprint list
+          LIFTOFF_NO_UPDATE_CHECK=1 LIFTOFF_UPDATE_CACHE_FILE=/tmp/upd-cache.json LIFTOFF_CURRENT_VERSION_OVERRIDE=0.9.0-beta.5 /tmp/liftoff-go doctor | grep -q "99.0.0 available"
           /tmp/liftoff-go set-agent glm4:9b --always-on --no-sources --no-alerts --dry-run | grep -q '"onCalendar": "disabled"'
           /tmp/liftoff-go deploy -c docker --connect-subscription --strict-free --dry-run | grep -q '"connectSubscriptionPlanned": true'
           /tmp/liftoff-go deploy -c aws --allow-paid --dry-run | grep -Fq '"monthlyUsd": 7,'
@@ -184,6 +187,7 @@ jobs:
           test ! -f /tmp/rust-agent/.env
           test -f /tmp/rust-home/.claude.json
           ./target/release/liftoff blueprint list
+          LIFTOFF_NO_UPDATE_CHECK=1 LIFTOFF_UPDATE_CACHE_FILE=/tmp/upd-cache.json LIFTOFF_CURRENT_VERSION_OVERRIDE=0.9.0-beta.5 ./target/release/liftoff doctor | grep -q "99.0.0 available"
           ./target/release/liftoff set-agent glm4:9b --always-on --no-sources --no-alerts --dry-run | grep -q '"onCalendar": "disabled"'
           ./target/release/liftoff migrate-host -c gcp --allow-paid --dry-run | grep -Fq '"estimatedMonthlyUsd": 3.65,'
           if ./target/release/liftoff migrate-host -c gcp --strict-free --allow-paid --dry-run; then exit 1; fi

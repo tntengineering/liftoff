@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
+import { recordWatchdogRunSuccess, runWatchdogHealthCheck, type WatchdogStatusReport } from "../src/agent/watchdog.ts";
 import {
   collectTableRowDiffSignals,
   parseDelimitedTableText,
@@ -36,6 +40,7 @@ import {
 } from "../src/onboarding/update-checker.ts";
 import { AgentDatabase } from "../src/storage/db.ts";
 import { GcsStorageAdapter } from "../src/storage/gcs.ts";
+import { LocalStorageAdapter, STORAGE_KEYS } from "../src/storage/index.ts";
 
 function makeTempDir(t: TestContext, prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -592,5 +597,191 @@ describe("VM Production Feedback Round 2, Update Notifier, Row-Diff Tables & Com
     assert.equal(resAuto.items[0]?.itemId, "sheet-T-103");
     assert.equal(loggedIssues.length + 1, 3);
     assert.match(resAuto.executiveSummary, /Completed 1 coding worktree/);
+  });
+
+  it("7. dispatches unattended Watchdog runtime-update alerts at most once per release without degrading healthy state, and shares cache with Python CLI", async (t) => {
+    const root = makeTempDir(t, "liftoff-watchdog-upd-");
+    const repoDir = path.join(root, "repo");
+    const dataDir = path.join(root, "data");
+    fs.mkdirSync(path.join(repoDir, "agent", "workspace"), { recursive: true });
+    fs.mkdirSync(dataDir, { recursive: true });
+
+    const receivedWebhooks: Array<{ text?: string; issues?: Array<{ kind: string; severity: string }> }> = [];
+    const webhookServer = http.createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(Buffer.from(c));
+      receivedWebhooks.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      res.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}');
+    });
+    webhookServer.listen(0, "127.0.0.1");
+    await once(webhookServer, "listening");
+    t.after(() => webhookServer.close());
+    const webhookPort = (webhookServer.address() as AddressInfo).port;
+
+    let publishedLatest = "0.9.5";
+    const registryServer = http.createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ name: "@tntgrowth/liftoff", version: publishedLatest }));
+    });
+    registryServer.listen(0, "127.0.0.1");
+    await once(registryServer, "listening");
+    t.after(() => registryServer.close());
+    const registryPort = (registryServer.address() as AddressInfo).port;
+    const registryUrl = `http://127.0.0.1:${registryPort}/latest`;
+
+    const storage = new LocalStorageAdapter(path.join(root, "bucket"));
+    const cfg = loadConfig({
+      AGENT_SLUG: "retention-vm",
+      AGENT_NAME: "Retention VM",
+      AGENT_CLI: "mock",
+      AGENT_REPO_DIR: repoDir,
+      AGENT_DATA_DIR: dataDir,
+      STORAGE_BACKEND: "local",
+      AGENT_TRUST_MODE: "autopilot",
+      WATCHDOG_ENABLED: "true",
+      AGENT_UPDATE_ALERTS: "true",
+      WATCHDOG_COOLDOWN_MINUTES: "0",
+      WATCHDOG_ALERT_WEBHOOK_URL: `http://127.0.0.1:${webhookPort}/alert`,
+    });
+    const cacheFile = path.join(root, "upd-cache.json");
+
+    // Run 1: 0.9.0-beta.5 -> 0.9.5 sends exactly 1 info alert while keeping state === "healthy"
+    await recordWatchdogRunSuccess({
+      config: cfg,
+      storage,
+      runId: "run-1",
+      finishedAt: new Date().toISOString(),
+      updateCheckOptions: {
+        currentVersion: "0.9.0-beta.5",
+        cacheFilePath: cacheFile,
+        registryUrl,
+        forceCheck: true,
+      },
+    });
+    assert.equal(receivedWebhooks.length, 1);
+    assert.match(receivedWebhooks[0]?.text ?? "", /\[Runtime Update\]/);
+    assert.match(receivedWebhooks[0]?.text ?? "", /0\.9\.5/);
+    const wdObj1 = await storage.getObject(STORAGE_KEYS.watchdogStatus);
+    const wdStatus1 = JSON.parse(wdObj1!.data.toString("utf8")) as WatchdogStatusReport;
+    assert.equal(wdStatus1.state, "healthy");
+    assert.equal(wdStatus1.runtimeUpdate?.latestVersion, "0.9.5");
+
+    // Run 2 + standalone health check on same release 0.9.5: 0 duplicate alerts even with cooldown=0!
+    await recordWatchdogRunSuccess({
+      config: cfg,
+      storage,
+      runId: "run-2",
+      finishedAt: new Date().toISOString(),
+      updateCheckOptions: {
+        currentVersion: "0.9.0-beta.5",
+        cacheFilePath: cacheFile,
+        registryUrl,
+        forceCheck: true,
+      },
+    });
+    const mockAuthExec: SubscriptionCliExecutor = {
+      async checkAuthStatus(cli) {
+        return { cli, authenticated: true, detail: "ok", loginHint: "" };
+      },
+      async executeStructured() {
+        return {};
+      },
+      async executeWorkspaceAgent() {
+        return { summaryText: "ok", durationMs: 1 };
+      },
+    };
+    const wdHealth = await runWatchdogHealthCheck({
+      config: cfg,
+      storage,
+      executor: mockAuthExec,
+      updateCheckOptions: {
+        currentVersion: "0.9.0-beta.5",
+        cacheFilePath: cacheFile,
+        registryUrl,
+        forceCheck: true,
+      },
+    });
+    assert.equal(wdHealth.state, "healthy");
+    assert.equal(receivedWebhooks.length, 1, "Same release 0.9.5 must not re-alert");
+
+    // New release 0.9.6: dispatches 1 fresh alert!
+    publishedLatest = "0.9.6";
+    await recordWatchdogRunSuccess({
+      config: cfg,
+      storage,
+      runId: "run-3",
+      finishedAt: new Date().toISOString(),
+      updateCheckOptions: {
+        currentVersion: "0.9.0-beta.5",
+        cacheFilePath: cacheFile,
+        registryUrl,
+        forceCheck: true,
+      },
+    });
+    assert.equal(receivedWebhooks.length, 2);
+    assert.match(receivedWebhooks[1]?.text ?? "", /0\.9\.6/);
+
+    // Opt-out via AGENT_UPDATE_ALERTS="false" suppresses runtime update checks
+    publishedLatest = "0.9.7";
+    const cfgMuted = loadConfig({
+      AGENT_SLUG: "retention-vm",
+      AGENT_NAME: "Retention VM",
+      AGENT_CLI: "mock",
+      AGENT_REPO_DIR: repoDir,
+      AGENT_DATA_DIR: dataDir,
+      STORAGE_BACKEND: "local",
+      AGENT_TRUST_MODE: "autopilot",
+      WATCHDOG_ENABLED: "true",
+      AGENT_UPDATE_ALERTS: "false",
+      WATCHDOG_COOLDOWN_MINUTES: "0",
+      WATCHDOG_ALERT_WEBHOOK_URL: `http://127.0.0.1:${webhookPort}/alert`,
+    });
+    await recordWatchdogRunSuccess({
+      config: cfgMuted,
+      storage,
+      runId: "run-4",
+      finishedAt: new Date().toISOString(),
+      updateCheckOptions: {
+        currentVersion: "0.9.0-beta.5",
+        cacheFilePath: cacheFile,
+        registryUrl,
+        forceCheck: true,
+      },
+    });
+    assert.equal(receivedWebhooks.length, 2);
+
+    // Verify Python CLI runtime SemVer check + shared cache file compatibility (PEP-440 0.9.0b5 < 0.9.7)
+    if (process.platform !== "win32") {
+      const pyCacheFile = path.join(root, "py-shared-cache.json");
+      const pyOut = execFileSync(
+        "python3",
+        ["-m", "liftoff_runtime.cli", "upgrade", "--check", "--json"],
+        {
+          cwd: repoDir,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            PYTHONPATH: path.resolve("python"),
+            LIFTOFF_REGISTRY_URL: registryUrl,
+            LIFTOFF_CURRENT_VERSION_OVERRIDE: "0.9.0b5",
+            LIFTOFF_UPDATE_CACHE_FILE: pyCacheFile,
+          },
+        },
+      );
+      const pyJson = JSON.parse(pyOut) as {
+        runtime: string;
+        updateAvailable: boolean;
+        latestVersion: string;
+      };
+      assert.equal(pyJson.runtime, "python");
+      assert.equal(pyJson.updateAvailable, true);
+      assert.equal(pyJson.latestVersion, "0.9.7");
+
+      const nodeReadsPyCache = readCachedUpdateAdvisory({
+        currentVersion: "0.9.0-beta.5",
+        cacheFilePath: pyCacheFile,
+      });
+      assert.equal(nodeReadsPyCache?.latestVersion, "0.9.7");
+    }
   });
 });

@@ -65,7 +65,7 @@ export function getInstalledLiftoffVersion(): string {
   } catch {
     // Fallback below if package.json cannot be resolved
   }
-  return "0.9.0-beta.19";
+  return "0.9.0-beta.20";
 }
 
 interface ParsedSemver {
@@ -77,7 +77,8 @@ interface ParsedSemver {
 
 function parseSemver(raw: string): ParsedSemver | undefined {
   const cleaned = raw.trim().replace(/^v/i, "").split("+")[0] ?? "";
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(cleaned);
+  const pep440Normalized = cleaned.replace(/^(\d+\.\d+\.\d+)b(\d+)$/i, "$1-beta.$2");
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(pep440Normalized);
   if (!match) return undefined;
   const major = Number.parseInt(match[1]!, 10);
   const minor = Number.parseInt(match[2]!, 10);
@@ -122,6 +123,8 @@ export function compareSemverVersions(a: string, b: string): -1 | 0 | 1 {
 }
 
 function resolveDefaultCacheFile(homeDir?: string): string {
+  const explicitFile = process.env.LIFTOFF_UPDATE_CACHE_FILE?.trim();
+  if (explicitFile) return path.resolve(explicitFile);
   const baseHome = homeDir?.trim() || process.env.HOME?.trim() || os.homedir();
   return path.join(baseHome, ".liftoff", "update-check.json");
 }
@@ -262,11 +265,15 @@ function writeCacheRecord(cacheFilePath: string, record: CachedUpdateRecord): vo
 export async function checkLiftoffUpdate(
   opts: CheckLiftoffUpdateOptions = {},
 ): Promise<LiftoffUpdateReport> {
-  const currentVersion = opts.currentVersion?.trim() || getInstalledLiftoffVersion();
+  const currentVersion =
+    opts.currentVersion?.trim() ||
+    process.env.LIFTOFF_CURRENT_VERSION_OVERRIDE?.trim() ||
+    getInstalledLiftoffVersion();
   const cacheFilePath = opts.cacheFilePath ?? resolveDefaultCacheFile(opts.homeDir);
   const cacheTtlMs = opts.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
   const nowMs = Date.now();
   const cached = readCacheRecord(cacheFilePath);
+  const envRegistryUrl = process.env.LIFTOFF_REGISTRY_URL?.trim();
 
   if (!opts.forceCheck && cached && nowMs - cached.checkedAtMs < cacheTtlMs) {
     return buildReportFromVersions({
@@ -280,7 +287,7 @@ export async function checkLiftoffUpdate(
   }
 
   const explicitNetworkOverride = Boolean(
-    opts.forceCheck || opts.allowNetworkInTests || opts.registryUrl || opts.fetchImpl,
+    opts.forceCheck || opts.allowNetworkInTests || opts.registryUrl || envRegistryUrl || opts.fetchImpl,
   );
   if (!explicitNetworkOverride && isAutomaticNetworkCheckDisabled()) {
     return buildReportFromVersions({
@@ -294,7 +301,7 @@ export async function checkLiftoffUpdate(
   }
 
   const fetchFn = opts.fetchImpl ?? fetch;
-  const registryUrl = opts.registryUrl ?? DEFAULT_NPM_LATEST_URL;
+  const registryUrl = opts.registryUrl ?? envRegistryUrl ?? DEFAULT_NPM_LATEST_URL;
   const timeoutMs = opts.timeoutMs ?? 1_800;
 
   try {
@@ -342,7 +349,10 @@ export function readCachedUpdateAdvisory(opts?: {
   homeDir?: string;
   cacheFilePath?: string;
 }): LiftoffUpdateReport | undefined {
-  const currentVersion = opts?.currentVersion?.trim() || getInstalledLiftoffVersion();
+  const currentVersion =
+    opts?.currentVersion?.trim() ||
+    process.env.LIFTOFF_CURRENT_VERSION_OVERRIDE?.trim() ||
+    getInstalledLiftoffVersion();
   const cacheFilePath = opts?.cacheFilePath ?? resolveDefaultCacheFile(opts?.homeDir);
   const cached = readCacheRecord(cacheFilePath);
   if (!cached) {
@@ -372,6 +382,25 @@ export function readCachedUpdateAdvisory(opts?: {
     repoDir: opts?.repoDir,
   });
   return report.updateAvailable ? report : undefined;
+}
+
+export async function checkHeadlessRuntimeUpdate(
+  opts: CheckLiftoffUpdateOptions = {},
+): Promise<LiftoffUpdateReport | undefined> {
+  const rawToggle = (process.env.AGENT_UPDATE_ALERTS ?? "true").trim().toLowerCase();
+  if (["0", "false", "no", "off"].includes(rawToggle)) {
+    return undefined;
+  }
+  try {
+    const report = await checkLiftoffUpdate({
+      cacheTtlMs: 24 * 60 * 60 * 1000,
+      timeoutMs: 1_500,
+      ...opts,
+    });
+    return report.updateAvailable && report.latestVersion ? report : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function formatCliUpdateBanner(report: LiftoffUpdateReport): string {

@@ -7,6 +7,11 @@ import type { AgentConfig, CliProvider } from "../config.ts";
 import { scrubSecrets } from "../security/redact.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
 import { issueSignedReauthLink } from "../onboarding/reauth-links.ts";
+import {
+  type CheckLiftoffUpdateOptions,
+  checkHeadlessRuntimeUpdate,
+  type LiftoffUpdateReport,
+} from "../onboarding/update-checker.ts";
 import { STORAGE_KEYS, type StorageAdapter } from "../storage/adapter.ts";
 import { AgentDatabase, type NotificationDeliveryReport } from "../storage/db.ts";
 import { loadConnectorsConfig } from "./connectors.ts";
@@ -20,14 +25,16 @@ export type WatchdogIssueKind =
   | "quota_exhausted"
   | "quota_paused_advisory"
   | "free_tier_upgrade_needed"
+  | "runtime_update_available"
   | "stale_heartbeat"
   | "pipeline_exception";
 
 export interface WatchdogIssue {
   kind: WatchdogIssueKind;
-  severity: "warning" | "critical";
+  severity: "info" | "warning" | "critical";
   summary: string;
   remediation: string;
+  dedupeKey?: string;
   reauthUrl?: string;
   reauthSessionId?: string;
   reauthExpiresAt?: string;
@@ -113,7 +120,36 @@ export interface WatchdogStatusReport {
     loginHint: string;
   }>;
   issues: WatchdogIssue[];
+  runtimeUpdate?: {
+    currentVersion: string;
+    latestVersion: string;
+    checkedAt: string;
+    upgradeCommand: string;
+  };
   lastAlertSentAt?: Record<string, string>;
+}
+
+function buildRuntimeUpdateWatchdogIssue(report: LiftoffUpdateReport): {
+  issue: WatchdogIssue;
+  metadata: NonNullable<WatchdogStatusReport["runtimeUpdate"]>;
+} | null {
+  if (!report.updateAvailable || !report.latestVersion) return null;
+  const upgradeCommand = report.vmUpgradeCommand ? "liftoff upgrade --vm" : report.localUpgradeCommand;
+  return {
+    issue: {
+      kind: "runtime_update_available",
+      severity: "info",
+      dedupeKey: `runtime_update_available:${report.latestVersion}`,
+      summary: `LiftOff ${report.latestVersion} is available (currently running ${report.currentVersion}).`,
+      remediation: `Upgrade when ready via '${upgradeCommand}' (release notes: ${report.releaseNotesUrl}).`,
+    },
+    metadata: {
+      currentVersion: report.currentVersion,
+      latestVersion: report.latestVersion,
+      checkedAt: report.checkedAt,
+      upgradeCommand,
+    },
+  };
 }
 
 export function classifyPipelineErrorToIssue(
@@ -263,7 +299,11 @@ async function dispatchWatchdogAlert(opts: {
   const nowMs = Date.now();
   const cooldownMs = config.watchdog.alertCooldownMinutes * 60_000;
   const unsentIssues = issues.filter((iss) => {
-    const prevIso = alertMap[iss.kind];
+    const mapKey = iss.dedupeKey ?? iss.kind;
+    const prevIso = alertMap[mapKey];
+    if (iss.kind === "runtime_update_available") {
+      return !prevIso;
+    }
     if (!prevIso || cooldownMs <= 0) return true;
     const elapsed = nowMs - Date.parse(prevIso);
     return !Number.isFinite(elapsed) || elapsed >= cooldownMs;
@@ -274,7 +314,9 @@ async function dispatchWatchdogAlert(opts: {
   }
 
   const sanitizedIssues = unsentIssues.map((iss) => scrubIssuePreservingSignedReauthUrl(iss));
-  const safeAgentHeader = scrubSecrets(`*[Watchdog Alert] ${config.name} (${config.slug})*`);
+  const infoOnly = sanitizedIssues.every((iss) => iss.severity === "info");
+  const headerLabel = infoOnly ? "Runtime Update" : "Watchdog Alert";
+  const safeAgentHeader = scrubSecrets(`*[${headerLabel}] ${config.name} (${config.slug})*`);
   const textLines = [
     safeAgentHeader,
     ...sanitizedIssues.map(
@@ -313,8 +355,8 @@ async function dispatchWatchdogAlert(opts: {
             ? {
                 "@type": "MessageCard",
                 "@context": "http://schema.org/extensions",
-                themeColor: "E11D48",
-                title: `Watchdog Alert: ${config.name}`,
+                themeColor: infoOnly ? "2563EB" : "E11D48",
+                title: `${headerLabel}: ${config.name}`,
                 text: alertText.replace(/\n/g, "<br/>"),
               }
             : {
@@ -339,7 +381,7 @@ async function dispatchWatchdogAlert(opts: {
   if (deliveredAny) {
     const nowIso = new Date(nowMs).toISOString();
     for (const iss of unsentIssues) {
-      alertMap[iss.kind] = nowIso;
+      alertMap[iss.dedupeKey ?? iss.kind] = nowIso;
     }
   }
 
@@ -358,10 +400,27 @@ export async function recordWatchdogRunSuccess(opts: {
   runId: string;
   finishedAt: string;
   failoverEvents?: readonly CliFailoverEvent[];
+  runtimeUpdateReport?: LiftoffUpdateReport;
+  updateCheckOptions?: CheckLiftoffUpdateOptions;
 }): Promise<void> {
   const { config, storage, runId, finishedAt, failoverEvents = [] } = opts;
   const prev = await readPreviousWatchdogStatus(storage);
   const issues: WatchdogIssue[] = [];
+  let runtimeUpdate: WatchdogStatusReport["runtimeUpdate"];
+
+  if (config.watchdog.updateAlerts !== false) {
+    const resolvedUpdate =
+      opts.runtimeUpdateReport ??
+      (await checkHeadlessRuntimeUpdate({
+        repoDir: config.repoDir,
+        ...opts.updateCheckOptions,
+      }));
+    const builtUpdate = resolvedUpdate ? buildRuntimeUpdateWatchdogIssue(resolvedUpdate) : null;
+    if (builtUpdate) {
+      issues.push(builtUpdate.issue);
+      runtimeUpdate = builtUpdate.metadata;
+    }
+  }
 
   if (failoverEvents.length > 0) {
     const hopLabels: string[] = [];
@@ -405,16 +464,20 @@ export async function recordWatchdogRunSuccess(opts: {
       remediation: "Run liftoff delivery list. Verify unconfirmed requests with the destination before retrying.",
     });
   }
+  const hasOperationalIssue = issues.some(
+    (iss) => iss.severity === "critical" || iss.severity === "warning",
+  );
   const status: WatchdogStatusReport = {
     agentSlug: config.slug,
     agentName: config.name,
-    state: issues.length > 0 ? "degraded" : "healthy",
+    state: hasOperationalIssue ? "degraded" : "healthy",
     checkedAt: finishedAt,
     lastRunId: runId,
     lastRunFinishedAt: finishedAt,
     hoursSinceLastRun: 0,
     cliChecks: [],
     issues,
+    ...(runtimeUpdate ? { runtimeUpdate } : {}),
     lastAlertSentAt,
   };
 
@@ -494,6 +557,7 @@ export async function runWatchdogHealthCheck(opts: {
   storage: StorageAdapter;
   executor: SubscriptionCliExecutor;
   now?: Date;
+  updateCheckOptions?: CheckLiftoffUpdateOptions;
 }): Promise<WatchdogStatusReport> {
   const { config, storage, executor } = opts;
   const now = opts.now ?? new Date();
@@ -600,6 +664,19 @@ export async function runWatchdogHealthCheck(opts: {
     // Capacity probe is advisory during watchdog run
   }
 
+  let runtimeUpdate: WatchdogStatusReport["runtimeUpdate"];
+  if (config.watchdog.updateAlerts !== false) {
+    const resolvedUpdate = await checkHeadlessRuntimeUpdate({
+      repoDir: config.repoDir,
+      ...opts.updateCheckOptions,
+    });
+    const builtUpdate = resolvedUpdate ? buildRuntimeUpdateWatchdogIssue(resolvedUpdate) : null;
+    if (builtUpdate) {
+      issues.push(builtUpdate.issue);
+      runtimeUpdate = builtUpdate.metadata;
+    }
+  }
+
   const lastAlertSentAt = await dispatchWatchdogAlert({
     config,
     storage,
@@ -626,9 +703,10 @@ export async function runWatchdogHealthCheck(opts: {
     });
   }
   const hasCritical = issues.some((i) => i.severity === "critical");
+  const hasWarning = issues.some((i) => i.severity === "warning");
   const state: WatchdogStatusReport["state"] = hasCritical
     ? "critical"
-    : issues.length > 0
+    : hasWarning
       ? "degraded"
       : "healthy";
 
@@ -642,6 +720,7 @@ export async function runWatchdogHealthCheck(opts: {
     hoursSinceLastRun,
     cliChecks,
     issues,
+    ...(runtimeUpdate ? { runtimeUpdate } : {}),
     lastAlertSentAt,
   };
 

@@ -34,7 +34,255 @@ import (
 	"github.com/tntengineering/liftoff/cmd/liftoff/offboard"
 )
 
-const releaseVersion = "0.9.0-beta.19"
+const releaseVersion = "0.9.0-beta.20"
+const defaultNpmLatestURLGo = "https://registry.npmjs.org/@tntgrowth%2fliftoff/latest"
+const releaseNotesURLGo = "https://github.com/tntengineering/liftoff/blob/main/CHANGELOG.md"
+
+var pep440BetaReGo = regexp.MustCompile(`(?i)^(\d+\.\d+\.\d+)b(\d+)$`)
+var semverReGo = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$`)
+
+type parsedSemverGo struct {
+	major int
+	minor int
+	patch int
+	pre   []string
+}
+
+func parseSemverGo(raw string) (*parsedSemverGo, bool) {
+	cleaned := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(raw), "v"), "V")
+	if plusIdx := strings.IndexByte(cleaned, '+'); plusIdx >= 0 {
+		cleaned = cleaned[:plusIdx]
+	}
+	cleaned = pep440BetaReGo.ReplaceAllString(cleaned, "$1-beta.$2")
+	m := semverReGo.FindStringSubmatch(cleaned)
+	if len(m) == 0 {
+		return nil, false
+	}
+	maj, err1 := strconv.Atoi(m[1])
+	min, err2 := strconv.Atoi(m[2])
+	pat, err3 := strconv.Atoi(m[3])
+	if err1 != nil || err2 != nil || err3 != nil {
+		return nil, false
+	}
+	var pre []string
+	if m[4] != "" {
+		pre = strings.Split(m[4], ".")
+	}
+	return &parsedSemverGo{major: maj, minor: min, patch: pat, pre: pre}, true
+}
+
+func compareSemverGo(a, b string) int {
+	pa, okA := parseSemverGo(a)
+	pb, okB := parseSemverGo(b)
+	if !okA || !okB {
+		ca, cb := strings.TrimSpace(a), strings.TrimSpace(b)
+		if ca == cb {
+			return 0
+		}
+		if ca < cb {
+			return -1
+		}
+		return 1
+	}
+	if pa.major != pb.major {
+		if pa.major < pb.major {
+			return -1
+		}
+		return 1
+	}
+	if pa.minor != pb.minor {
+		if pa.minor < pb.minor {
+			return -1
+		}
+		return 1
+	}
+	if pa.patch != pb.patch {
+		if pa.patch < pb.patch {
+			return -1
+		}
+		return 1
+	}
+	if len(pa.pre) == 0 && len(pb.pre) == 0 {
+		return 0
+	}
+	if len(pa.pre) == 0 {
+		return 1
+	}
+	if len(pb.pre) == 0 {
+		return -1
+	}
+	maxLen := len(pa.pre)
+	if len(pb.pre) > maxLen {
+		maxLen = len(pb.pre)
+	}
+	for i := 0; i < maxLen; i++ {
+		if i >= len(pa.pre) {
+			return -1
+		}
+		if i >= len(pb.pre) {
+			return 1
+		}
+		ia, ib := pa.pre[i], pb.pre[i]
+		if ia == ib {
+			continue
+		}
+		na, errA := strconv.Atoi(ia)
+		nb, errB := strconv.Atoi(ib)
+		if errA == nil && errB == nil {
+			if na < nb {
+				return -1
+			}
+			return 1
+		}
+		if errA == nil {
+			return -1
+		}
+		if errB == nil {
+			return 1
+		}
+		if ia < ib {
+			return -1
+		}
+		return 1
+	}
+	return 0
+}
+
+func isStdoutTTYGo() bool {
+	fi, err := os.Stdout.Stat()
+	return err == nil && (fi.Mode()&os.ModeCharDevice) != 0
+}
+
+func checkLiftoffUpdateGo(forceCheck bool, repoDir string, cacheTTLMs int64) map[string]any {
+	curr := strings.TrimSpace(os.Getenv("LIFTOFF_CURRENT_VERSION_OVERRIDE"))
+	if curr == "" {
+		curr = releaseVersion
+	}
+	cachePath := strings.TrimSpace(os.Getenv("LIFTOFF_UPDATE_CACHE_FILE"))
+	if cachePath == "" {
+		homeBase := strings.TrimSpace(os.Getenv("LIFTOFF_HOME_DIR"))
+		if homeBase == "" {
+			homeBase, _ = os.UserHomeDir()
+		}
+		cachePath = filepath.Join(homeBase, ".liftoff", "update-check.json")
+	}
+
+	nowMs := time.Now().UnixMilli()
+	var cachedVer, cachedAt string
+	var cachedMs int64
+	if rawCache, err := os.ReadFile(cachePath); err == nil {
+		var rec struct {
+			LatestVersion string `json:"latestVersion"`
+			CheckedAt     string `json:"checkedAt"`
+			CheckedAtMs   int64  `json:"checkedAtMs"`
+		}
+		if json.Unmarshal(rawCache, &rec) == nil && strings.TrimSpace(rec.LatestVersion) != "" && rec.CheckedAtMs > 0 {
+			cachedVer = strings.TrimSpace(rec.LatestVersion)
+			cachedAt = rec.CheckedAt
+			cachedMs = rec.CheckedAtMs
+		}
+	}
+
+	envReg := strings.TrimSpace(os.Getenv("LIFTOFF_REGISTRY_URL"))
+	noCheckVal := strings.ToLower(strings.TrimSpace(os.Getenv("LIFTOFF_NO_UPDATE_CHECK")))
+	noCheck := noCheckVal == "1" || noCheckVal == "true" || noCheckVal == "yes" || noCheckVal == "on"
+	dnt := strings.TrimSpace(os.Getenv("DO_NOT_TRACK")) == "1"
+	inCI := strings.EqualFold(strings.TrimSpace(os.Getenv("CI")), "true") || strings.EqualFold(strings.TrimSpace(os.Getenv("GITHUB_ACTIONS")), "true")
+
+	latestVer := cachedVer
+	checkedAt := cachedAt
+	if checkedAt == "" {
+		checkedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	fromCache := cachedVer != ""
+
+	needFetch := forceCheck || cachedVer == "" || (nowMs-cachedMs >= cacheTTLMs)
+	canFetch := forceCheck || envReg != "" || (!noCheck && !dnt && !inCI)
+	if needFetch && canFetch {
+		regURL := envReg
+		if regURL == "" {
+			regURL = defaultNpmLatestURLGo
+		}
+		req, reqErr := http.NewRequest("GET", regURL, nil)
+		if reqErr == nil {
+			req.Header.Set("Accept", "application/json")
+			client := &http.Client{Timeout: 1800 * time.Millisecond}
+			if resp, respErr := client.Do(req); respErr == nil {
+				bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+				_ = resp.Body.Close()
+				if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+					var doc struct {
+						Version string `json:"version"`
+					}
+					if json.Unmarshal(bodyBytes, &doc) == nil && strings.TrimSpace(doc.Version) != "" {
+						latestVer = strings.TrimSpace(doc.Version)
+						checkedAt = time.Now().UTC().Format(time.RFC3339)
+						fromCache = false
+						_ = os.MkdirAll(filepath.Dir(cachePath), 0o700)
+						cacheBytes, _ := json.MarshalIndent(map[string]any{
+							"latestVersion": latestVer,
+							"checkedAt":     checkedAt,
+							"checkedAtMs":   time.Now().UnixMilli(),
+						}, "", "  ")
+						_ = os.WriteFile(cachePath, append(cacheBytes, '\n'), 0o600)
+					}
+				}
+			}
+		}
+	}
+
+	vmCmd := ""
+	if repoDir != "" {
+		cfg := parseEnvFileGo(filepath.Join(repoDir, "agent.config.env"))
+		slug := strings.TrimSpace(cfg["AGENT_SLUG"])
+		if slug == "" {
+			slug = "my-agent"
+		}
+		sshHost := strings.TrimSpace(cfg["DEPLOY_SSH_HOST"])
+		target := strings.ToLower(strings.TrimSpace(cfg["DEPLOY_TARGET"]))
+		if target == "" {
+			target = strings.ToLower(strings.TrimSpace(cfg["HOST_PROVIDER"]))
+		}
+		proj := strings.TrimSpace(cfg["GCP_PROJECT_ID"])
+		region := strings.TrimSpace(cfg["GCP_REGION"])
+		if region == "" {
+			region = "us-east1"
+		}
+		zone := strings.TrimSpace(cfg["GCP_ZONE"])
+		if zone == "" {
+			zone = region + "-b"
+		}
+		remote := fmt.Sprintf("tmp=$(mktemp -d) && cd \"$tmp\" && npm pack @tntgrowth/liftoff@latest --quiet && sudo tar -xzf tntgrowth-liftoff-*.tgz --strip-components=1 -C /opt/%s && sudo bash /opt/%s/deploy/setup-runner-vm.sh --ssh-install && rm -rf \"$tmp\"", slug, slug)
+		if sshHost != "" {
+			vmCmd = fmt.Sprintf("ssh %s '%s'", sshHost, remote)
+		} else if (target == "gcp" || proj != "") && proj != "" && proj != "your-gcp-project-id" {
+			vmCmd = fmt.Sprintf("gcloud compute ssh %s-runner --project %s --zone %s --command '%s'", slug, proj, zone, remote)
+		}
+	}
+
+	updAvail := latestVer != "" && compareSemverGo(curr, latestVer) < 0
+	localCmd := "go install github.com/tntengineering/liftoff/cmd/liftoff@latest"
+	var latestVal any
+	if latestVer != "" {
+		latestVal = latestVer
+	}
+	res := map[string]any{
+		"packageName":         "@tntgrowth/liftoff",
+		"runtime":             "go",
+		"currentVersion":      curr,
+		"latestVersion":       latestVal,
+		"updateAvailable":     updAvail,
+		"checkedAt":           checkedAt,
+		"fromCache":           fromCache,
+		"localUpgradeCommand": localCmd,
+		"upgradeCommand":      localCmd,
+		"releaseNotesUrl":     releaseNotesURLGo,
+	}
+	if vmCmd != "" {
+		res["vmUpgradeCommand"] = vmCmd
+	}
+	return res
+}
 
 var strippedAPIKeys = []string{
 	"ANTHROPIC_API_KEY",
@@ -1416,6 +1664,23 @@ func main() {
 	}
 
 	cmd := os.Args[1]
+	hasJSONArg := false
+	for _, a := range os.Args[1:] {
+		if a == "--json" {
+			hasJSONArg = true
+			break
+		}
+	}
+	if isStdoutTTYGo() && !hasJSONArg && cmd != "-v" && cmd != "-V" && cmd != "--version" && cmd != "version" && cmd != "capabilities" && cmd != "offboard" && cmd != "upgrade" && cmd != "update" && cmd != "self-update" && cmd != "mcp" {
+		cwdTTY, _ := os.Getwd()
+		repTTY := checkLiftoffUpdateGo(false, cwdTTY, 21_600_000)
+		if avail, _ := repTTY["updateAvailable"].(bool); avail {
+			if lat, _ := repTTY["latestVersion"].(string); lat != "" {
+				fmt.Fprintf(os.Stderr, "[UPDATE AVAILABLE] LiftOff %v -> %s (run `%v` or `liftoff upgrade`)\n", repTTY["currentVersion"], lat, repTTY["localUpgradeCommand"])
+			}
+		}
+	}
+
 	switch cmd {
 	case "offboard":
 		if err := offboard.Run(os.Args[2:]); err != nil {
@@ -1464,6 +1729,13 @@ func main() {
 		fmt.Printf("[ok] Subscription-safe env active (%d env vars preserved, per-token API keys stripped)\n", len(safeEnv))
 		fmt.Println("[ok] SSRF & 169.254.169.254 cloud metadata firewall verified")
 		fmt.Printf("[ok] Local AI CLIs detected: %v\n", clis)
+		cwdDoc, _ := os.Getwd()
+		repDoc := checkLiftoffUpdateGo(false, cwdDoc, 21_600_000)
+		if avail, _ := repDoc["updateAvailable"].(bool); avail {
+			if lat, _ := repDoc["latestVersion"].(string); lat != "" {
+				fmt.Printf("[update] LiftOff %v -> %s available (run 'liftoff upgrade')\n", repDoc["currentVersion"], lat)
+			}
+		}
 
 	case "handoff", "vm-info", "connection-info":
 		fs := flag.NewFlagSet("handoff", flag.ExitOnError)
@@ -1964,6 +2236,15 @@ func main() {
 		if *dryRun {
 			fmt.Println(`{"runtime":"go","status":"dry_run","dryRun":true,"executed":false}`)
 			return
+		}
+		updToggleGo := strings.ToLower(strings.TrimSpace(os.Getenv("AGENT_UPDATE_ALERTS")))
+		if updToggleGo != "0" && updToggleGo != "false" && updToggleGo != "no" && updToggleGo != "off" {
+			repRun := checkLiftoffUpdateGo(false, cwd, 86_400_000)
+			if avail, _ := repRun["updateAvailable"].(bool); avail {
+				if lat, _ := repRun["latestVersion"].(string); lat != "" {
+					fmt.Fprintf(os.Stderr, "[UPDATE AVAILABLE] LiftOff %v -> %s (run 'liftoff upgrade')\n", repRun["currentVersion"], lat)
+				}
+			}
 		}
 		cfg := parseEnvFileGo(filepath.Join(cwd, "agent.config.env"))
 		if strings.EqualFold(cfg["AGENT_PAUSED"], "true") {
@@ -5864,34 +6145,51 @@ func main() {
 	case "upgrade", "update", "self-update":
 		checkOnly := false
 		dryRun := false
+		vmMode := false
 		asJSON := false
 		for _, tok := range os.Args[2:] {
 			switch tok {
 			case "--check":
 				checkOnly = true
+			case "--vm":
+				vmMode = true
 			case "--dry-run":
 				dryRun = true
 			case "--json":
 				asJSON = true
 			}
 		}
+		cwdUpg, _ := os.Getwd()
+		rep := checkLiftoffUpdateGo(true, cwdUpg, 21_600_000)
+		upgCmd, _ := rep["localUpgradeCommand"].(string)
+		if vmMode {
+			if vmC, ok := rep["vmUpgradeCommand"].(string); ok && vmC != "" {
+				upgCmd = vmC
+			}
+		}
+		avail, _ := rep["updateAvailable"].(bool)
+		latStr, _ := rep["latestVersion"].(string)
 		action := "planned"
 		if checkOnly {
 			action = "checked"
 		} else if dryRun {
 			action = "dry_run"
+		} else if latStr != "" && !avail && !vmMode {
+			action = "already_up_to_date"
 		}
-		upgCmd := "go install github.com/tntengineering/liftoff/cmd/liftoff@latest"
+		rep["action"] = action
+		rep["upgradeCommand"] = upgCmd
 		if asJSON {
-			enc, _ := json.MarshalIndent(map[string]any{
-				"runtime":        "go",
-				"currentVersion": releaseVersion,
-				"action":         action,
-				"upgradeCommand": upgCmd,
-			}, "", "  ")
+			enc, _ := json.MarshalIndent(rep, "", "  ")
 			fmt.Println(string(enc))
+		} else if avail && latStr != "" {
+			fmt.Printf("[UPDATE AVAILABLE] LiftOff %v -> %s (go)\n  Upgrade command: %s\n  Changelog:       %v\n", rep["currentVersion"], latStr, upgCmd, rep["releaseNotesUrl"])
 		} else {
-			fmt.Printf("LiftOff %s (go) | Upgrade command: %s\n", releaseVersion, upgCmd)
+			sfx := ""
+			if latStr != "" {
+				sfx = fmt.Sprintf(" (latest: %s)", latStr)
+			}
+			fmt.Printf("LiftOff %v (go) is up to date%s. | Upgrade command: %s\n", rep["currentVersion"], sfx, upgCmd)
 		}
 		return
 

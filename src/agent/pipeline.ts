@@ -15,6 +15,7 @@ import {
   type SubscriptionCliExecutor,
 } from "../cli-runner/index.ts";
 import type { AgentConfig } from "../config.ts";
+import { checkHeadlessRuntimeUpdate } from "../onboarding/update-checker.ts";
 import { observeRunnerControl, withRunnerEvidence } from "../security/control-evidence.ts";
 import {
   assertNotInEmergencyLockdown,
@@ -957,6 +958,17 @@ export async function runAgentPipeline(opts: {
           console.warn("[warn] Could not save the local notification report.");
         }
         try {
+          const runtimeUpdateReport = config.watchdog.updateAlerts
+            ? await checkHeadlessRuntimeUpdate({ repoDir: config.repoDir })
+            : undefined;
+          if (runtimeUpdateReport?.updateAvailable && runtimeUpdateReport.latestVersion) {
+            const upgCmd = runtimeUpdateReport.vmUpgradeCommand
+              ? "liftoff upgrade --vm"
+              : runtimeUpdateReport.localUpgradeCommand;
+            console.error(
+              `[UPDATE AVAILABLE] LiftOff ${runtimeUpdateReport.currentVersion} -> ${runtimeUpdateReport.latestVersion} (run '${upgCmd}' to upgrade)`,
+            );
+          }
           await recordWatchdogRunSuccess({
             config,
             storage,
@@ -965,6 +977,7 @@ export async function runAgentPipeline(opts: {
             failoverEvents,
             shadowRun,
             delivery,
+            runtimeUpdateReport,
           });
         } catch {
           console.warn("[warn] Could not record watchdog status after delivery.");

@@ -2,6 +2,12 @@
 
 All notable changes to **LiftOff** (`@tntgrowth/liftoff`) are documented in this file.
 
+## [0.9.0-beta.20] - 2026-12-31 (Public Beta)
+
+### Added
+- **Unattended VM Run & Watchdog Once-Per-Release Update Alerts (`src/agent/watchdog.ts`, `src/agent/pipeline.ts`, `src/onboarding/update-checker.ts`):** Headless scheduled runs (`liftoff run`) and `liftoff watchdog` perform a 24h-cached non-blocking release check, log `[UPDATE AVAILABLE]` to `journalctl`/`stderr`, attach `runtimeUpdate` metadata to `WatchdogStatusReport` without degrading operational `healthy` state, and send at most **one deduplicated alert per new release** (`runtime_update_available:<version>`) to configured Slack, Microsoft Teams, or Webhook channels (opt out via `AGENT_UPDATE_ALERTS="false"`).
+- **Native SemVer Registry Update Checker Across Python, Go, and Rust Runtimes (`python/liftoff_runtime/cli.py`, `cmd/liftoff/main.go`, `runtimes/rust/src/main.rs`):** Adds zero-dependency SemVer + prerelease comparison (including PEP-440 `0.9.0bX` normalization), shared 6-hour `~/.liftoff/update-check.json` caching, `LIFTOFF_REGISTRY_URL` / `LIFTOFF_UPDATE_CACHE_FILE` / `LIFTOFF_NO_UPDATE_CHECK` parity, interactive TTY banners, `doctor` and headless `run` advisories, and live `liftoff upgrade --check [--vm] [--json]` reporting across all 4 CLI runtimes.
+
 ## [0.9.0-beta.19] - 2026-12-31 (Public Beta)
 
 ### Fixed & Added

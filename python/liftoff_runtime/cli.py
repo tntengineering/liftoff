@@ -25,13 +25,166 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
 from typing import Any, Dict, List, Optional, Tuple
 
-RELEASE_VERSION = "0.9.0-beta.19"
+RELEASE_VERSION = "0.9.0-beta.20"
+DEFAULT_NPM_LATEST_URL_PY = "https://registry.npmjs.org/@tntgrowth%2fliftoff/latest"
+RELEASE_NOTES_URL_PY = "https://github.com/tntengineering/liftoff/blob/main/CHANGELOG.md"
+
+
+def _parse_semver_py(raw: str) -> Optional[Tuple[int, int, int, List[Any]]]:
+    cleaned = raw.strip().lstrip("vV").split("+")[0]
+    cleaned = re.sub(r"^(\d+\.\d+\.\d+)b(\d+)$", r"\1-beta.\2", cleaned, flags=re.I)
+    m = re.match(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$", cleaned)
+    if not m:
+        return None
+    pre: List[Any] = []
+    if m.group(4):
+        for part in m.group(4).split("."):
+            pre.append(int(part) if part.isdigit() else part)
+    return int(m.group(1)), int(m.group(2)), int(m.group(3)), pre
+
+
+def compare_semver_py(a: str, b: str) -> int:
+    pa = _parse_semver_py(a)
+    pb = _parse_semver_py(b)
+    if not pa or not pb:
+        ca, cb = a.strip(), b.strip()
+        return 0 if ca == cb else (-1 if ca < cb else 1)
+    if pa[:3] != pb[:3]:
+        return -1 if pa[:3] < pb[:3] else 1
+    pre_a, pre_b = pa[3], pb[3]
+    if not pre_a and not pre_b:
+        return 0
+    if not pre_a:
+        return 1
+    if not pre_b:
+        return -1
+    for idx in range(max(len(pre_a), len(pre_b))):
+        if idx >= len(pre_a):
+            return -1
+        if idx >= len(pre_b):
+            return 1
+        ia, ib = pre_a[idx], pre_b[idx]
+        if ia == ib:
+            continue
+        if isinstance(ia, int) and isinstance(ib, int):
+            return -1 if ia < ib else 1
+        if isinstance(ia, int):
+            return -1
+        if isinstance(ib, int):
+            return 1
+        return -1 if str(ia) < str(ib) else 1
+    return 0
+
+
+def check_liftoff_update_py(
+    force_check: bool = False,
+    repo_dir: Optional[pathlib.Path] = None,
+    cache_ttl_ms: int = 21_600_000,
+) -> Dict[str, Any]:
+    curr = os.environ.get("LIFTOFF_CURRENT_VERSION_OVERRIDE", "").strip() or RELEASE_VERSION
+    explicit_cache = os.environ.get("LIFTOFF_UPDATE_CACHE_FILE", "").strip()
+    if explicit_cache:
+        cache_path = pathlib.Path(explicit_cache).expanduser()
+    else:
+        home_base = os.environ.get("LIFTOFF_HOME_DIR", "").strip() or os.environ.get("HOME", "").strip()
+        cache_path = (pathlib.Path(home_base) if home_base else pathlib.Path.home()) / ".liftoff" / "update-check.json"
+
+    now_ms = int(time.time() * 1000)
+    cached_ver: Optional[str] = None
+    cached_at = ""
+    cached_ms = 0
+    if cache_path.exists():
+        try:
+            rec = json.loads(cache_path.read_text(encoding="utf-8"))
+            if isinstance(rec.get("latestVersion"), str) and rec["latestVersion"].strip() and isinstance(rec.get("checkedAtMs"), (int, float)):
+                cached_ver = rec["latestVersion"].strip()
+                cached_ms = int(rec["checkedAtMs"])
+                cached_at = str(rec.get("checkedAt") or "")
+        except Exception:
+            pass
+
+    env_reg = os.environ.get("LIFTOFF_REGISTRY_URL", "").strip()
+    no_check = os.environ.get("LIFTOFF_NO_UPDATE_CHECK", "").strip().lower() in {"1", "true", "yes", "on"}
+    dnt = os.environ.get("DO_NOT_TRACK", "").strip() == "1"
+    in_ci = os.environ.get("CI", "").strip().lower() == "true" or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+
+    latest_ver = cached_ver
+    checked_at = cached_at or dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+    from_cache = bool(cached_ver)
+
+    need_fetch = force_check or not cached_ver or (now_ms - cached_ms >= cache_ttl_ms)
+    can_fetch = force_check or bool(env_reg) or (not no_check and not dnt and not in_ci)
+    if need_fetch and can_fetch:
+        reg_url = env_reg or DEFAULT_NPM_LATEST_URL_PY
+        try:
+            req = urllib.request.Request(reg_url, headers={"Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=1.8) as resp:
+                if 200 <= resp.status < 300:
+                    doc = json.loads(resp.read().decode("utf-8"))
+                    v = doc.get("version")
+                    if isinstance(v, str) and v.strip():
+                        latest_ver = v.strip()
+                        checked_at = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+                        from_cache = False
+                        try:
+                            cache_path.parent.mkdir(parents=True, exist_ok=True)
+                            cache_path.write_text(
+                                json.dumps({"latestVersion": latest_ver, "checkedAt": checked_at, "checkedAtMs": int(time.time() * 1000)}, indent=2) + "\n",
+                                encoding="utf-8",
+                            )
+                        except Exception:
+                            pass
+        except Exception:
+            pass
+
+    vm_cmd = ""
+    eff_repo = repo_dir or pathlib.Path.cwd()
+    cfg_file = eff_repo / "agent.config.env"
+    if cfg_file.exists():
+        try:
+            cfg = parse_env_file(cfg_file)
+            slug = (cfg.get("AGENT_SLUG") or "my-agent").strip() or "my-agent"
+            ssh_host = (cfg.get("DEPLOY_SSH_HOST") or "").strip()
+            target = (cfg.get("DEPLOY_TARGET") or cfg.get("HOST_PROVIDER") or "").strip().lower()
+            proj = (cfg.get("GCP_PROJECT_ID") or "").strip()
+            zone = (cfg.get("GCP_ZONE") or f"{(cfg.get('GCP_REGION') or 'us-east1').strip()}-b").strip()
+            remote = f"tmp=$(mktemp -d) && cd \"$tmp\" && npm pack @tntgrowth/liftoff@latest --quiet && sudo tar -xzf tntgrowth-liftoff-*.tgz --strip-components=1 -C /opt/{slug} && sudo bash /opt/{slug}/deploy/setup-runner-vm.sh --ssh-install && rm -rf \"$tmp\""
+            if ssh_host:
+                vm_cmd = f"ssh {ssh_host} '{remote}'"
+            elif (target == "gcp" or proj) and proj and proj != "your-gcp-project-id":
+                vm_cmd = f"gcloud compute ssh {slug}-runner --project {proj} --zone {zone} --command '{remote}'"
+        except Exception:
+            pass
+
+    upd_avail = bool(latest_ver and compare_semver_py(curr, latest_ver) < 0)
+    local_cmd = "pip install --upgrade liftoff-runtime"
+    res: Dict[str, Any] = {
+        "packageName": "@tntgrowth/liftoff",
+        "runtime": "python",
+        "currentVersion": curr,
+        "latestVersion": latest_ver,
+        "updateAvailable": upd_avail,
+        "checkedAt": checked_at,
+        "fromCache": from_cache,
+        "localUpgradeCommand": local_cmd,
+        "upgradeCommand": local_cmd,
+        "releaseNotesUrl": RELEASE_NOTES_URL_PY,
+    }
+    if vm_cmd:
+        res["vmUpgradeCommand"] = vm_cmd
+    if upd_avail and latest_ver:
+        res["assistantAdvisory"] = (
+            f"LiftOff {latest_ver} is available (currently running {curr}). "
+            f"Run `liftoff upgrade`{' (and `liftoff upgrade --vm` for your cloud VM)' if vm_cmd else ''}."
+        )
+    return res
 
 STRIPPED_API_KEYS = (
     "ANTHROPIC_API_KEY",
@@ -2033,6 +2186,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     cmd = args[0]
+    if (
+        sys.stdout.isatty()
+        and "--json" not in args
+        and cmd not in {"capabilities", "offboard", "upgrade", "update", "self-update", "mcp"}
+    ):
+        adv_py = check_liftoff_update_py(force_check=False, repo_dir=pathlib.Path.cwd())
+        if adv_py.get("updateAvailable") and adv_py.get("latestVersion"):
+            print(
+                f"[UPDATE AVAILABLE] LiftOff {adv_py['currentVersion']} -> {adv_py['latestVersion']} "
+                f"(run `{adv_py['localUpgradeCommand']}` or `liftoff upgrade`)",
+                file=sys.stderr,
+            )
+
     if cmd == "capabilities":
         capabilities = {"bootstrap": "native", "offboard": "native", "pipeline": "requires-node",
                         "deploy": "preview-only", "setup": "requires-node", "coding": "requires-node"}
@@ -2063,11 +2229,21 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"[ok] Python {sys.version.split()[0]} (built-in sqlite3 {sqlite3.sqlite_version})")
         print(f"[ok] Subscription-safe env verified ({len(STRIPPED_API_KEYS)} API key vars stripped)")
         print(f"[ok] Detected local AI CLIs: {', '.join(found_clis) if found_clis else 'none yet (mock/ollama ready)'}")
+        upd_doc = check_liftoff_update_py(force_check=False, repo_dir=rt.repo_dir)
+        if upd_doc.get("updateAvailable") and upd_doc.get("latestVersion"):
+            print(f"[update] LiftOff {upd_doc['currentVersion']} -> {upd_doc['latestVersion']} available (run `liftoff upgrade`)")
         return 0
 
     if cmd == "run":
         dry = "--dry-run" in args[1:]
         rt = LiftOffRuntime()
+        if not dry and os.environ.get("AGENT_UPDATE_ALERTS", "true").strip().lower() not in {"0", "false", "no", "off"}:
+            upd_run = check_liftoff_update_py(force_check=False, repo_dir=rt.repo_dir, cache_ttl_ms=86_400_000)
+            if upd_run.get("updateAvailable") and upd_run.get("latestVersion"):
+                print(
+                    f"[UPDATE AVAILABLE] LiftOff {upd_run['currentVersion']} -> {upd_run['latestVersion']} (run `liftoff upgrade`)",
+                    file=sys.stderr,
+                )
         try:
             res = rt.run_once(dry_run=dry)
         except (OSError, RuntimeError, ValueError) as exc:
@@ -3963,8 +4139,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--json", action="store_true")
         ns = parser.parse_args(args[1:])
-        upgrade_cmd = "pip install --upgrade liftoff-runtime"
-        if ns.vm:
+        rep = check_liftoff_update_py(force_check=True, repo_dir=pathlib.Path.cwd())
+        upgrade_cmd = rep.get("vmUpgradeCommand") or "" if ns.vm else rep["localUpgradeCommand"]
+        if ns.vm and not upgrade_cmd:
             cfg = parse_env_file(pathlib.Path.cwd() / "agent.config.env")
             slug = cfg.get("AGENT_SLUG", "my-agent").strip() or "my-agent"
             ssh_host = cfg.get("DEPLOY_SSH_HOST", "").strip()
@@ -3972,16 +4149,21 @@ def main(argv: Optional[List[str]] = None) -> int:
             zone = cfg.get("GCP_ZONE", f"{cfg.get('GCP_REGION', 'us-east1').strip()}-b").strip()
             remote = f"tmp=$(mktemp -d) && cd \"$tmp\" && npm pack @tntgrowth/liftoff@latest --quiet && sudo tar -xzf tntgrowth-liftoff-*.tgz --strip-components=1 -C /opt/{slug} && sudo bash /opt/{slug}/deploy/setup-runner-vm.sh --ssh-install && rm -rf \"$tmp\""
             upgrade_cmd = f"ssh {ssh_host} '{remote}'" if ssh_host else f"gcloud compute ssh {slug}-runner --project {proj} --zone {zone} --command '{remote}'"
+        action = "checked" if ns.check else ("dry_run" if ns.dry_run else ("already_up_to_date" if (rep.get("latestVersion") and not rep.get("updateAvailable") and not ns.vm) else "planned"))
         payload = {
-            "runtime": "python",
-            "currentVersion": RELEASE_VERSION,
-            "action": "checked" if ns.check else ("dry_run" if ns.dry_run else "planned"),
+            **rep,
+            "action": action,
             "upgradeCommand": upgrade_cmd,
         }
         if ns.json:
             print(json.dumps(payload, indent=2))
+        elif rep.get("updateAvailable") and rep.get("latestVersion"):
+            print(f"[UPDATE AVAILABLE] LiftOff {rep['currentVersion']} -> {rep['latestVersion']} (python)")
+            print(f"  Upgrade command: {upgrade_cmd}")
+            print(f"  Changelog:       {rep['releaseNotesUrl']}")
         else:
-            print(f"LiftOff {RELEASE_VERSION} (python) | Upgrade command: {upgrade_cmd}")
+            lat_sfx = f" (latest: {rep['latestVersion']})" if rep.get("latestVersion") else ""
+            print(f"LiftOff {rep['currentVersion']} (python) is up to date{lat_sfx}. | Upgrade command: {upgrade_cmd}")
         return 0
 
     if cmd in {"workflow", "workflows"}:
