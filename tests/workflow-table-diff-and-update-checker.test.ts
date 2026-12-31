@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, it, type TestContext } from "node:test";
+import { promisify } from "node:util";
 import { runAgentPipeline } from "../src/agent/pipeline.ts";
 import { recordWatchdogRunSuccess, runWatchdogHealthCheck, type WatchdogStatusReport } from "../src/agent/watchdog.ts";
 import {
@@ -753,9 +754,9 @@ describe("VM Production Feedback Round 2, Update Notifier, Row-Diff Tables & Com
     // Verify Python CLI runtime SemVer check + shared cache file compatibility (PEP-440 0.9.0b5 < 0.9.7)
     if (process.platform !== "win32") {
       const pyCacheFile = path.join(root, "py-shared-cache.json");
-      const pyOut = execFileSync(
+      const { stdout: pyOut } = await promisify(execFile)(
         "python3",
-        ["-m", "liftoff_runtime.cli", "upgrade", "--check", "--json"],
+        [path.resolve("python/liftoff_runtime/cli.py"), "upgrade", "--check", "--json"],
         {
           cwd: repoDir,
           encoding: "utf8",
