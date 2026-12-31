@@ -2,6 +2,18 @@
 
 All notable changes to **LiftOff** (`@tntgrowth/liftoff`) are documented in this file.
 
+## [0.9.0-beta.18] - 2026-12-31 (Public Beta)
+
+### Added & Fixed
+- **Composable Agnostic Workflow Engine (`AGENT_MODE="workflow"`, `liftoff workflow`, MCP `liftoff_workflow`):** Build custom multi-step pipelines in `agent/workflow.json` using 5 universal primitives (`collect`, `script`, `http`, `agent` with `forEach` concurrency and `isolation: "shared" | "temp-dir" | "git-worktree"`, `gate`, and `emit`) backed by SQLite `step_cache` idempotency and Trust Dial approvals.
+- **Generic Row-Diff Table Connectors (`src/agent/table-rows.ts`, `src/agent/google-sheets.ts`):** Arbitrary-column SHA-256 per-row delta tracking across Google Sheets, Airtable, Microsoft Excel 365, Notion Databases, Smartsheet, CSV/TSV, and JSON row feeds so only added or updated rows trigger downstream steps.
+- **Multi-Surface Update Notifier & `liftoff upgrade` (`src/onboarding/update-checker.ts`, MCP `liftoff_check_update`):** Cached 6-hour SemVer release checks surfaced in MCP responses (`updateAdvisory` so Claude, ChatGPT, Codex, and Gemini notify users automatically), interactive CLI TTY banners, `/api/status`, and weekly digests, plus `liftoff upgrade [--check] [--vm] [--dry-run]` across Node, Python, Go, and Rust.
+- **VM Runner & Quota Failover Hardening (`src/cli-runner/executor.ts`, `src/cli-runner/failover.ts`, `src/storage/gcs.ts`, `src/agent/pipeline.ts`, `deploy/setup-runner-vm.sh`):**
+  - `AGENT_CLI_KEEP_ENV` selectively preserves workspace script connector tokens (such as `CLICKUP_API_TOKEN`) while keeping metered AI billing keys and LiftOff vault/signing keys stripped.
+  - `liftoff-block-metadata` allows UDP/TCP port `53` DNS ahead of the `169.254.169.254` `REJECT` rule so GCE internal DNS works for UID `agent`, and `GcsStorageAdapter` re-reads `GOOGLE_OAUTH_ACCESS_TOKEN_FILE` on every call.
+  - `AGENT_WORKSPACE_PROMPT` and `AGENT_WORKSPACE_PROMPT_FILE` customize workspace prompts, and pure `workspace` runs with zero items no longer inject `"Evaluated Items (0)"`.
+  - Usage-limit exits printed to `stdout` (including `"is_error": true` JSON envelopes and `"You've hit your individual spend limit ... your 5-hour limit resets"` phrasings) are extracted into `CliExecutionError` and recognized by `isFailoverEligibleError` for automatic multi-account failover and `CONTINUATION.md` checkpointing.
+
 ## [0.9.0-beta.17] - 2026-12-31 (Public Beta)
 
 ### Fixed & Added

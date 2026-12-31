@@ -21,6 +21,7 @@ export interface RawSignalItem {
   updatedAt: string;
   ownerHint?: string;
   url?: string;
+  fields?: Record<string, string>;
   landingPage?: LandingPageInspection;
   evidence: EvidenceEntry[];
 }

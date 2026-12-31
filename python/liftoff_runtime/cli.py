@@ -31,7 +31,7 @@ import urllib.request
 import webbrowser
 from typing import Any, Dict, List, Optional, Tuple
 
-RELEASE_VERSION = "0.9.0-beta.17"
+RELEASE_VERSION = "0.9.0-beta.18"
 
 STRIPPED_API_KEYS = (
     "ANTHROPIC_API_KEY",
@@ -3933,6 +3933,64 @@ def main(argv: Optional[List[str]] = None) -> int:
     if cmd == "daemon":
         print("Use the Node CLI to start the scheduler. No daemon started.", file=sys.stderr)
         return 1
+
+    if cmd in {"upgrade", "update", "self-update"}:
+        parser = argparse.ArgumentParser(prog="liftoff upgrade")
+        parser.add_argument("--check", action="store_true")
+        parser.add_argument("--vm", action="store_true")
+        parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument("--json", action="store_true")
+        ns = parser.parse_args(args[1:])
+        upgrade_cmd = "pip install --upgrade liftoff-runtime"
+        if ns.vm:
+            cfg = parse_env_file(pathlib.Path.cwd() / "agent.config.env")
+            slug = cfg.get("AGENT_SLUG", "my-agent").strip() or "my-agent"
+            ssh_host = cfg.get("DEPLOY_SSH_HOST", "").strip()
+            proj = cfg.get("GCP_PROJECT_ID", "").strip()
+            zone = cfg.get("GCP_ZONE", f"{cfg.get('GCP_REGION', 'us-east1').strip()}-b").strip()
+            remote = f"tmp=$(mktemp -d) && cd \"$tmp\" && npm pack @tntgrowth/liftoff@latest --quiet && sudo tar -xzf tntgrowth-liftoff-*.tgz --strip-components=1 -C /opt/{slug} && sudo bash /opt/{slug}/deploy/setup-runner-vm.sh --ssh-install && rm -rf \"$tmp\""
+            upgrade_cmd = f"ssh {ssh_host} '{remote}'" if ssh_host else f"gcloud compute ssh {slug}-runner --project {proj} --zone {zone} --command '{remote}'"
+        payload = {
+            "runtime": "python",
+            "currentVersion": RELEASE_VERSION,
+            "action": "checked" if ns.check else ("dry_run" if ns.dry_run else "planned"),
+            "upgradeCommand": upgrade_cmd,
+        }
+        if ns.json:
+            print(json.dumps(payload, indent=2))
+        else:
+            print(f"LiftOff {RELEASE_VERSION} (python) | Upgrade command: {upgrade_cmd}")
+        return 0
+
+    if cmd in {"workflow", "workflows"}:
+        sub = args[1].strip().lower() if len(args) > 1 and not args[1].startswith("-") else "status"
+        wf_path = pathlib.Path.cwd() / "agent" / "workflow.json"
+        if sub == "init":
+            wf_path.parent.mkdir(parents=True, exist_ok=True)
+            starter = {
+                "version": 1,
+                "name": "Table Row Diff -> Issue Tracker -> Isolated Worktree Coding Fleet",
+                "maxConcurrency": 3,
+                "steps": [
+                    {"id": "rows", "kind": "collect", "limit": 20},
+                    {"id": "implement", "kind": "agent", "sandbox": "workspace-write", "isolation": "git-worktree", "forEach": "{{steps.rows.items}}", "prompt": "Implement {{item.title}}"},
+                    {"id": "review_gate", "kind": "gate", "gateType": "trust-dial"},
+                    {"id": "summary", "kind": "emit", "sink": "summary", "template": "Processed {{steps.rows.count}} row(s)."},
+                ],
+            }
+            wf_path.write_text(json.dumps(starter, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps({"runtime": "python", "initialized": True, "workflowPath": str(wf_path), "stepsCount": len(starter["steps"])}, indent=2))
+            return 0
+        if not wf_path.exists():
+            print(json.dumps({"runtime": "python", "configured": False, "workflowPath": str(wf_path)}, indent=2))
+            return 0
+        doc = json.loads(wf_path.read_text(encoding="utf-8"))
+        steps = doc.get("steps", [])
+        if doc.get("version") != 1 or not isinstance(steps, list) or not steps:
+            print("Invalid workflow.json: expected version 1 and non-empty steps array.", file=sys.stderr)
+            return 1
+        print(json.dumps({"runtime": "python", "valid": True, "configured": True, "workflowPath": str(wf_path), "name": doc.get("name", ""), "stepsCount": len(steps)}, indent=2))
+        return 0
 
     # Delegate extended UI / MCP studio subcommands to Node CLI when located inside a LiftOff checkout
     node_bin = shutil.which("node")

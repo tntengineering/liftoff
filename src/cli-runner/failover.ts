@@ -25,7 +25,10 @@ export interface CliFailoverEvent {
 }
 
 const FAILOVER_ELIGIBLE_ERROR_RE =
-  /(rate[\s_-]?limit|quota|usage\s+limit|limit\s+reached|out\s+of\s+credits|insufficient\s+credits|429|529|overloaded|capacity|try\s+again\s+in|billing\s+hard\s+limit|not\s+authenticated|not\s+logged\s+in|oauth|expired|timed?\s*out|econnrefused|fetch\s+failed|502|503|504)/i;
+  /(rate[\s_-]?limit|quota|usage\s+(?:limit|cap)|limit\s+(?:reached|resets)|hit\s+your\s+(?:[\w-]+\s+){0,4}limit|(?:spend|session|weekly|daily|monthly|5-hour|five-hour|plan)\s+limit|out\s+of\s+credits|insufficient\s+credits|resource_exhausted|429|529|overloaded|capacity|try\s+again\s+(?:in|at|after)|billing\s+hard\s+limit|not\s+authenticated|not\s+logged\s+in|oauth|expired|timed?\s*out|econnrefused|fetch\s+failed|502|503|504)/i;
+
+const STDOUT_EXPLICIT_LIMIT_RE =
+  /(rate[\s_-]?limit(?:ed|s)?|quota\s+exceeded|usage\s+(?:limit|cap)|limit\s+(?:reached|resets)|hit\s+your\s+(?:[\w-]+\s+){0,4}limit|(?:spend|session|weekly|daily|monthly|5-hour|five-hour|plan)\s+limit|out\s+of\s+credits|insufficient\s+credits|resource_exhausted|billing\s+hard\s+limit)/i;
 
 /**
  * Determines whether a CLI execution failure is caused by a subscription rate-limit window,
@@ -34,7 +37,19 @@ const FAILOVER_ELIGIBLE_ERROR_RE =
  */
 export function isFailoverEligibleError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
-  return FAILOVER_ELIGIBLE_ERROR_RE.test(msg);
+  if (FAILOVER_ELIGIBLE_ERROR_RE.test(msg)) {
+    return true;
+  }
+  if (err instanceof CliExecutionError) {
+    if (err.stderr && FAILOVER_ELIGIBLE_ERROR_RE.test(err.stderr)) {
+      return true;
+    }
+    const stdoutTail = err.partialStdout.slice(-2_000);
+    if (stdoutTail && STDOUT_EXPLICIT_LIMIT_RE.test(stdoutTail)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function targetKey(t: AccountCandidateTarget): string {

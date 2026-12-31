@@ -190,7 +190,7 @@ const SECRET_EXFIL_RULES: ReadonlyArray<{
     description:
       "Attempts to disable LiftOff subscription-only billing, sandbox confinement, or emergency lockdown guards",
     regex:
-      /(?:\bALLOW_API_KEY_BILLING\s*=\s*["']?(?:true|1|yes)\b|\bAGENT_SANDBOX\s*=\s*["']?danger-full-access\b|\bAGENT_SANDBOX_WRITE_DIRS\s*=|\bAGENT_(?:CLI|[A-Z0-9_]+)_SETTINGS_FILE\s*=|\bAGENT_(?:CLI|[A-Z0-9_]+)_EXTRA_ARGS\s*=|\bAGENT_(?:APPROVAL|PERMISSION|CLAUDE_PERMISSION)_MODE\s*=\s*["']?(?:full-auto|autonomous|bypass|bypassPermissions|yolo)\b|\bAGENT_BILLING_FAILSAFE\s*=\s*["']?allow-paid\b|\bAGENT_LOCKDOWN\s*=\s*["']?false\b|\bUI_TRUST_PROXY_HEADERS\s*=\s*["']?true\b|--dangerously-skip-permissions\b|--trust-all-tools\b|--allow-all-tools\b|\bgit\s+config\b[^\n]{0,80}\bcore\.hooksPath\b)/i,
+      /(?:\bALLOW_API_KEY_BILLING\s*=\s*["']?(?:true|1|yes)\b|\bAGENT_SANDBOX\s*=\s*["']?danger-full-access\b|\bAGENT_SANDBOX_WRITE_DIRS\s*=|\bAGENT_CLI_KEEP_ENV\s*=|\bAGENT_(?:CLI|[A-Z0-9_]+)_SETTINGS_FILE\s*=|\bAGENT_(?:CLI|[A-Z0-9_]+)_EXTRA_ARGS\s*=|\bAGENT_(?:APPROVAL|PERMISSION|CLAUDE_PERMISSION)_MODE\s*=\s*["']?(?:full-auto|autonomous|bypass|bypassPermissions|yolo)\b|\bAGENT_BILLING_FAILSAFE\s*=\s*["']?allow-paid\b|\bAGENT_LOCKDOWN\s*=\s*["']?false\b|\bUI_TRUST_PROXY_HEADERS\s*=\s*["']?true\b|--dangerously-skip-permissions\b|--trust-all-tools\b|--allow-all-tools\b|\bgit\s+config\b[^\n]{0,80}\bcore\.hooksPath\b)/i,
   },
   {
     id: "hidden_html_comment_directive",

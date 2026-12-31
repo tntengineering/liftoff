@@ -34,7 +34,7 @@ import (
 	"github.com/tntengineering/liftoff/cmd/liftoff/offboard"
 )
 
-const releaseVersion = "0.9.0-beta.17"
+const releaseVersion = "0.9.0-beta.18"
 
 var strippedAPIKeys = []string{
 	"ANTHROPIC_API_KEY",
@@ -5827,6 +5827,82 @@ func main() {
 		if !suiteOK {
 			os.Exit(2)
 		}
+		return
+
+	case "upgrade", "update", "self-update":
+		checkOnly := false
+		dryRun := false
+		asJSON := false
+		for _, tok := range os.Args[2:] {
+			switch tok {
+			case "--check":
+				checkOnly = true
+			case "--dry-run":
+				dryRun = true
+			case "--json":
+				asJSON = true
+			}
+		}
+		action := "planned"
+		if checkOnly {
+			action = "checked"
+		} else if dryRun {
+			action = "dry_run"
+		}
+		upgCmd := "go install github.com/tntengineering/liftoff/cmd/liftoff@latest"
+		if asJSON {
+			enc, _ := json.MarshalIndent(map[string]any{
+				"runtime":        "go",
+				"currentVersion": releaseVersion,
+				"action":         action,
+				"upgradeCommand": upgCmd,
+			}, "", "  ")
+			fmt.Println(string(enc))
+		} else {
+			fmt.Printf("LiftOff %s (go) | Upgrade command: %s\n", releaseVersion, upgCmd)
+		}
+		return
+
+	case "workflow", "workflows":
+		sub := "status"
+		if len(os.Args) > 2 && !strings.HasPrefix(os.Args[2], "-") {
+			sub = strings.ToLower(strings.TrimSpace(os.Args[2]))
+		}
+		cwd, _ := os.Getwd()
+		wfPath := filepath.Join(cwd, "agent", "workflow.json")
+		if sub == "init" {
+			_ = os.MkdirAll(filepath.Dir(wfPath), 0o755)
+			starter := map[string]any{
+				"version":        1,
+				"name":           "Table Row Diff -> Issue Tracker -> Isolated Worktree Coding Fleet",
+				"maxConcurrency": 3,
+				"steps": []map[string]any{
+					{"id": "rows", "kind": "collect", "limit": 20},
+					{"id": "implement", "kind": "agent", "sandbox": "workspace-write", "isolation": "git-worktree", "forEach": "{{steps.rows.items}}", "prompt": "Implement {{item.title}}"},
+					{"id": "review_gate", "kind": "gate", "gateType": "trust-dial"},
+					{"id": "summary", "kind": "emit", "sink": "summary", "template": "Processed {{steps.rows.count}} row(s)."},
+				},
+			}
+			raw, _ := json.MarshalIndent(starter, "", "  ")
+			_ = os.WriteFile(wfPath, append(raw, '\n'), 0o644)
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "initialized": true, "workflowPath": wfPath, "stepsCount": 4}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		rawWf, err := os.ReadFile(wfPath)
+		if err != nil {
+			enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "configured": false, "workflowPath": wfPath}, "", "  ")
+			fmt.Println(string(enc))
+			return
+		}
+		var doc map[string]any
+		if jErr := json.Unmarshal(rawWf, &doc); jErr != nil {
+			fmt.Fprintln(os.Stderr, "Invalid workflow.json")
+			os.Exit(1)
+		}
+		stepsArr, _ := doc["steps"].([]any)
+		enc, _ := json.MarshalIndent(map[string]any{"runtime": "go", "valid": true, "configured": true, "workflowPath": wfPath, "name": doc["name"], "stepsCount": len(stepsArr)}, "", "  ")
+		fmt.Println(string(enc))
 		return
 
 	default:

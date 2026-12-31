@@ -77,6 +77,7 @@ import {
   type SpecialtyJudgeVerdict,
 } from "./specialty-judges.ts";
 import { getUniqueTeamClis, loadTeamSpec, runMultiAgentTeam } from "./team.ts";
+import { runComposableWorkflow } from "./workflow.ts";
 
 export interface EvaluatedSignalOutput {
   id: string;
@@ -576,6 +577,23 @@ export async function runAgentPipeline(opts: {
             else judgeEscalateCount += 1;
           }
         }
+      } else if (config.mode === "workflow") {
+        await updateStage("running", `Executing composable workflow in ${config.repoDir}`);
+        const wfRes = await runComposableWorkflow({
+          config,
+          initialSignals: rawSignals,
+          runId,
+          runDir,
+          db,
+          executor,
+          dryRun,
+          shadowRun,
+          force,
+        });
+        items = wfRes.items;
+        cacheHits = wfRes.cacheHits;
+        evaluatedCount = wfRes.evaluatedCount;
+        summaryMarkdown = wfRes.executiveSummary;
       } else if (config.mode === "workspace" || config.mode === "hybrid") {
         await updateStage("running", `Executing workspace agent in ${config.workspaceDir}`);
         if (config.memory.enabled) {
@@ -585,6 +603,10 @@ export async function runAgentPipeline(opts: {
             config.dataDir,
           );
         }
+        const includeItemSummary = config.mode === "hybrid" || items.length > 0;
+        const defaultTaskPrompt = includeItemSummary
+          ? "Produce a concise 3-6 bullet operational briefing for operators."
+          : "Execute the workspace instructions in AGENTS.md / CLAUDE.md / GEMINI.md and summarize the completed run.";
         const contextLines = [
           `Run ID: ${runId}`,
           `Agent: ${config.name}`,
@@ -592,13 +614,17 @@ export async function runAgentPipeline(opts: {
           ...(memoryContext.contextMarkdown
             ? ["", "=== PERSISTENT CROSS-RUN MEMORY ===", memoryContext.contextMarkdown, "=== END MEMORY ===", ""]
             : []),
-          `Evaluated Items (${items.length}):`,
-          ...items.map(
-            (i) =>
-              `- [${i.priority.toUpperCase()}] ${i.itemId} (${i.title}): actionRequired=${i.actionRequired}, owner=${i.owner}, nextStep=${i.nextStep}`,
-          ),
-          "",
-          "Produce a concise 3-6 bullet operational briefing for operators.",
+          ...(includeItemSummary
+            ? [
+                `Evaluated Items (${items.length}):`,
+                ...items.map(
+                  (i) =>
+                    `- [${i.priority.toUpperCase()}] ${i.itemId} (${i.title}): actionRequired=${i.actionRequired}, owner=${i.owner}, nextStep=${i.nextStep}`,
+                ),
+                "",
+              ]
+            : []),
+          config.workspacePrompt ?? defaultTaskPrompt,
         ];
         const wsPrompt = injectContinuationIntoPrompt(priorCheckpoint, contextLines.join("\n"));
         const wsResult = await runWorkspaceTask({

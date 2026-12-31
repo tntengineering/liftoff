@@ -42,6 +42,9 @@ AGENT_SANDBOX="${AGENT_SANDBOX:-read-only}"
 AGENT_SANDBOX_DRIVER="${AGENT_SANDBOX_DRIVER:-auto}"
 AGENT_SANDBOX_WRITE_DIRS="${AGENT_SANDBOX_WRITE_DIRS:-}"
 AGENT_WORKSPACE_TIMEOUT_MS="${AGENT_WORKSPACE_TIMEOUT_MS:-}"
+AGENT_WORKSPACE_PROMPT="${AGENT_WORKSPACE_PROMPT:-}"
+AGENT_WORKSPACE_PROMPT_FILE="${AGENT_WORKSPACE_PROMPT_FILE:-}"
+AGENT_CLI_KEEP_ENV="${AGENT_CLI_KEEP_ENV:-}"
 AGENT_CLI_SETTINGS_FILE="${AGENT_CLI_SETTINGS_FILE:-}"
 AGENT_APPROVAL_MODE="${AGENT_APPROVAL_MODE:-}"
 AGENT_ALLOWED_TOOLS="${AGENT_ALLOWED_TOOLS:-}"
@@ -253,8 +256,14 @@ cat >/usr/local/libexec/liftoff-block-metadata <<'BLOCK_EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 block_metadata() {
-  "$1" -w 5 -C OUTPUT -d "$2" -m owner --uid-owner agent -j REJECT 2>/dev/null \
-    || "$1" -w 5 -I OUTPUT 1 -d "$2" -m owner --uid-owner agent -j REJECT
+  local fw="$1" cidr="$2"
+  # Keep metadata HTTP/IMDS blocked for UID agent while allowing port-53 DNS queries to the VM resolver (e.g. GCE 169.254.169.254:53).
+  "${fw}" -w 5 -C OUTPUT -d "${cidr}" -m owner --uid-owner agent -j REJECT 2>/dev/null \
+    || "${fw}" -w 5 -I OUTPUT 1 -d "${cidr}" -m owner --uid-owner agent -j REJECT
+  "${fw}" -w 5 -C OUTPUT -d "${cidr}" -p tcp --dport 53 -m owner --uid-owner agent -j ACCEPT 2>/dev/null \
+    || "${fw}" -w 5 -I OUTPUT 1 -d "${cidr}" -p tcp --dport 53 -m owner --uid-owner agent -j ACCEPT
+  "${fw}" -w 5 -C OUTPUT -d "${cidr}" -p udp --dport 53 -m owner --uid-owner agent -j ACCEPT 2>/dev/null \
+    || "${fw}" -w 5 -I OUTPUT 1 -d "${cidr}" -p udp --dport 53 -m owner --uid-owner agent -j ACCEPT
 }
 block_metadata iptables 169.254.169.254/32
 if [[ -e /proc/net/if_inet6 ]]; then
@@ -343,6 +352,9 @@ AGENT_SANDBOX=${AGENT_SANDBOX}
 AGENT_SANDBOX_DRIVER=${AGENT_SANDBOX_DRIVER}
 AGENT_SANDBOX_WRITE_DIRS="${AGENT_SANDBOX_WRITE_DIRS}"
 AGENT_WORKSPACE_TIMEOUT_MS=${AGENT_WORKSPACE_TIMEOUT_MS}
+AGENT_WORKSPACE_PROMPT="${AGENT_WORKSPACE_PROMPT}"
+AGENT_WORKSPACE_PROMPT_FILE="${AGENT_WORKSPACE_PROMPT_FILE}"
+AGENT_CLI_KEEP_ENV="${AGENT_CLI_KEEP_ENV}"
 AGENT_CLI_SETTINGS_FILE="${AGENT_CLI_SETTINGS_FILE}"
 AGENT_APPROVAL_MODE=${AGENT_APPROVAL_MODE}
 AGENT_ALLOWED_TOOLS="${AGENT_ALLOWED_TOOLS}"

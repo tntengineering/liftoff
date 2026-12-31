@@ -3312,6 +3312,63 @@ fn main() {
                 process::exit(2);
             }
         }
+        "upgrade" | "update" | "self-update" => {
+            let check_only = args.iter().any(|a| a == "--check");
+            let dry_run = args.iter().any(|a| a == "--dry-run");
+            let as_json = args.iter().any(|a| a == "--json");
+            let action = if check_only {
+                "checked"
+            } else if dry_run {
+                "dry_run"
+            } else {
+                "planned"
+            };
+            let ver = env!("CARGO_PKG_VERSION");
+            let upg_cmd = "cargo install --git https://github.com/tntengineering/liftoff liftoff";
+            if as_json {
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"currentVersion\": \"{ver}\",\n  \"action\": \"{action}\",\n  \"upgradeCommand\": \"{upg_cmd}\"\n}}"
+                );
+            } else {
+                println!("LiftOff {ver} (rust) | Upgrade command: {upg_cmd}");
+            }
+        }
+        "workflow" | "workflows" => {
+            let sub = args
+                .get(1)
+                .filter(|s| !s.starts_with('-'))
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_else(|| "status".to_string());
+            let wf_path = Path::new("agent").join("workflow.json");
+            if sub == "init" {
+                if let Some(parent) = wf_path.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let starter = "{\n  \"version\": 1,\n  \"name\": \"Table Row Diff -> Issue Tracker -> Isolated Worktree Coding Fleet\",\n  \"maxConcurrency\": 3,\n  \"steps\": [\n    { \"id\": \"rows\", \"kind\": \"collect\", \"limit\": 20 },\n    { \"id\": \"implement\", \"kind\": \"agent\", \"sandbox\": \"workspace-write\", \"isolation\": \"git-worktree\", \"forEach\": \"{{steps.rows.items}}\", \"prompt\": \"Implement {{item.title}}\" },\n    { \"id\": \"review_gate\", \"kind\": \"gate\", \"gateType\": \"trust-dial\" },\n    { \"id\": \"summary\", \"kind\": \"emit\", \"sink\": \"summary\", \"template\": \"Processed {{steps.rows.count}} row(s).\" }\n  ]\n}\n";
+                let _ = fs::write(&wf_path, starter);
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"initialized\": true,\n  \"workflowPath\": \"{}\",\n  \"stepsCount\": 4\n}}",
+                    json_escape(&wf_path.display().to_string())
+                );
+                return;
+            }
+            if !wf_path.exists() {
+                println!(
+                    "{{\n  \"runtime\": \"rust\",\n  \"configured\": false,\n  \"workflowPath\": \"{}\"\n}}",
+                    json_escape(&wf_path.display().to_string())
+                );
+                return;
+            }
+            let content = fs::read_to_string(&wf_path).unwrap_or_default();
+            if !content.contains("\"version\"") || !content.contains("\"steps\"") {
+                eprintln!("Invalid workflow.json");
+                process::exit(1);
+            }
+            println!(
+                "{{\n  \"runtime\": \"rust\",\n  \"valid\": true,\n  \"configured\": true,\n  \"workflowPath\": \"{}\"\n}}",
+                json_escape(&wf_path.display().to_string())
+            );
+        }
         _ => {
             let ts_cli = Path::new("src").join("cli.ts");
             if ts_cli.exists() {

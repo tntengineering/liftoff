@@ -30,7 +30,7 @@ export type CliProvider =
   | "opencode"
   | "agy"
   | "mock";
-export type AgentExecutionMode = "pipeline" | "workspace" | "hybrid" | "team";
+export type AgentExecutionMode = "pipeline" | "workspace" | "hybrid" | "team" | "workflow";
 export type SandboxMode = "read-only" | "workspace-write";
 export type SandboxDriverSetting = "auto" | "bwrap" | "openshell" | "native";
 export type QuotaExhaustionPolicy = "automatic" | "pause";
@@ -80,6 +80,8 @@ export interface AgentConfig {
   sandboxDriver: SandboxDriverSetting;
   sandboxWriteDirs: string[];
   workspaceTimeoutMs: number;
+  workspacePrompt?: string;
+  cliKeepEnv: string[];
   cliSettingsFile?: string;
   claudeSettingsFile?: string;
   approvalMode?: string;
@@ -216,6 +218,10 @@ const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_SANDBOX",
   "AGENT_SANDBOX_WRITE_DIRS",
   "AGENT_WORKSPACE_TIMEOUT_MS",
+  "AGENT_WORKSPACE_PROMPT",
+  "AGENT_WORKSPACE_PROMPT_FILE",
+  "AGENT_CLI_KEEP_ENV",
+  "AGENT_WORKFLOW_FILE",
   "AGENT_CLI_SETTINGS_FILE",
   "AGENT_APPROVAL_MODE",
   "AGENT_PERMISSION_MODE",
@@ -664,7 +670,7 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     Number.isFinite(cooldownRaw) && cooldownRaw >= 0 ? cooldownRaw : 120;
   const mode = parseEnum<AgentExecutionMode>(
     env.AGENT_MODE,
-    ["pipeline", "workspace", "hybrid", "team"],
+    ["pipeline", "workspace", "hybrid", "team", "workflow"],
     "hybrid",
     "AGENT_MODE",
   );
@@ -717,6 +723,25 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   );
   const workspaceTimeoutMs = parseWorkspaceTimeoutMs(env.AGENT_WORKSPACE_TIMEOUT_MS, 600_000);
   const sandboxWriteDirs = parseSandboxWriteDirs(env.AGENT_SANDBOX_WRITE_DIRS, repoDir);
+  let workspacePrompt: string | undefined;
+  const rawPromptFile = nonEmpty(env.AGENT_WORKSPACE_PROMPT_FILE);
+  if (rawPromptFile) {
+    const absPromptPath = path.isAbsolute(rawPromptFile)
+      ? path.resolve(rawPromptFile)
+      : fs.existsSync(path.resolve(repoDir, rawPromptFile))
+        ? path.resolve(repoDir, rawPromptFile)
+        : path.resolve(workspaceDir, rawPromptFile);
+    if (!fs.existsSync(absPromptPath)) {
+      throw new Error(`AGENT_WORKSPACE_PROMPT_FILE not found: ${absPromptPath}`);
+    }
+    workspacePrompt = fs.readFileSync(absPromptPath, "utf8").trim() || undefined;
+  } else {
+    workspacePrompt = nonEmpty(env.AGENT_WORKSPACE_PROMPT);
+  }
+  const cliKeepEnv = (nonEmpty(env.AGENT_CLI_KEEP_ENV) ?? "")
+    .split(/[\s,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
   const resolveSettingsPathOrInline = (rawVal: string | undefined): string | undefined => {
     const cleaned = nonEmpty(rawVal);
     if (!cleaned) return undefined;
@@ -943,6 +968,8 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     sandboxDriver,
     sandboxWriteDirs,
     workspaceTimeoutMs,
+    workspacePrompt,
+    cliKeepEnv,
     cliSettingsFile,
     claudeSettingsFile,
     approvalMode,

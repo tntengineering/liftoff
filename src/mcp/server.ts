@@ -7,6 +7,11 @@ import readline from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { decideAndExecuteStagedAction } from "../agent/action-queue.ts";
 import {
+  checkLiftoffUpdate,
+  getInstalledLiftoffVersion,
+  readCachedUpdateAdvisory,
+} from "../onboarding/update-checker.ts";
+import {
   listActionUndoRecords,
   runPostActionVerificationPass,
   undoExecutedAction,
@@ -36,6 +41,13 @@ import {
   dispatchWeeklyRoiDigest,
   formatWeeklyRoiDigestMarkdown,
 } from "../agent/roi-ledger.ts";
+import {
+  createStarterWorkflowSpec,
+  loadWorkflowSpec,
+  resolveWorkflowFilePath,
+  validateWorkflowSpec,
+  type WorkflowStarterTemplateId,
+} from "../agent/workflow.ts";
 import {
   auditKnowledgeRepoForTeamBrain,
   ensureTeamBrainSchema,
@@ -2189,6 +2201,54 @@ export const LIFTOFF_MCP_TOOLS = [
         },
       },
     },
+    {
+      name: "liftoff_check_update",
+      description:
+        "Checks whether a newer version of LiftOff (@tntgrowth/liftoff) is available and returns 1-command local and cloud VM upgrade instructions.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          force: {
+            type: "boolean",
+            description: "Bypass the 6-hour local version cache and query npm live.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug to include cloud VM upgrade command.",
+          },
+        },
+      },
+    },
+    {
+      name: "liftoff_workflow",
+      description:
+        "Inspects, validates, or scaffolds composable custom pipelines (agent/workflow.json) combining collect, script, http, agent (with forEach & git-worktree isolation), gate, and emit steps.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["status", "init", "validate"],
+            description: "Operation to run (defaults to 'status').",
+          },
+          template: {
+            type: "string",
+            enum: ["table-to-code", "triage-and-enrich", "competing-models"],
+            description: "Starter template when action='init'.",
+          },
+          workflow_json: {
+            type: "string",
+            description: "Optional custom workflow JSON string to validate or save.",
+          },
+          agent: {
+            type: "string",
+            description: "Optional agent slug.",
+          },
+        },
+      },
+    },
 ] as const;
 
 export const TOOLS = LIFTOFF_MCP_TOOLS;
@@ -2223,6 +2283,8 @@ export const READ_ONLY_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
   "liftoff_pqc",
   "liftoff_trust_dial",
   "liftoff_recommend_stack",
+  "liftoff_check_update",
+  "liftoff_workflow",
 ]);
 
 export const EDITOR_COLLAB_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
@@ -2236,6 +2298,8 @@ export const EDITOR_COLLAB_HTTP_MCP_TOOLS: ReadonlySet<string> = new Set([
   "liftoff_backtest_rule",
   "liftoff_trust_dial",
   "liftoff_recommend_stack",
+  "liftoff_check_update",
+  "liftoff_workflow",
 ]);
 
 export const REMOTE_SUBPROCESS_MCP_TOOLS: ReadonlySet<string> = new Set([
@@ -2442,6 +2506,87 @@ export async function executeLiftoffMcpTool(
         (process.env.LIFTOFF_ALLOW_REMOTE_ADMIN_MCP ?? "").trim().toLowerCase(),
       );
 
+    if (toolName === "liftoff_workflow") {
+      const action = typeof args.action === "string" ? args.action : "status";
+      if (isRemoteHttp && action === "init") {
+        return mcpTextResult(
+          {
+            blocked: true,
+            error: "Remote HTTP /mcp restricts liftoff_workflow to read-only status/validate checks.",
+          },
+          true,
+        );
+      }
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const wfConfig = loadConfig({ AGENT_REPO_DIR: repoDir });
+      const wfPath = resolveWorkflowFilePath(wfConfig);
+
+      if (action === "validate") {
+        const rawText =
+          typeof args.workflow_json === "string" && args.workflow_json.trim()
+            ? args.workflow_json
+            : fs.readFileSync(wfPath, "utf8");
+        const spec = validateWorkflowSpec(JSON.parse(rawText));
+        return mcpTextResult({
+          valid: true,
+          workflowPath: wfPath,
+          name: spec.name,
+          stepsCount: spec.steps.length,
+          stepIds: spec.steps.map((s) => `${s.id} (${s.kind})`),
+        });
+      }
+
+      if (action === "init") {
+        const tpl = (
+          typeof args.template === "string" ? args.template : "table-to-code"
+        ) as WorkflowStarterTemplateId;
+        const spec =
+          typeof args.workflow_json === "string" && args.workflow_json.trim()
+            ? validateWorkflowSpec(JSON.parse(args.workflow_json))
+            : createStarterWorkflowSpec(tpl);
+        fs.mkdirSync(path.dirname(wfPath), { recursive: true });
+        fs.writeFileSync(wfPath, `${JSON.stringify(spec, null, 2)}\n`, "utf8");
+        return mcpTextResult({
+          initialized: true,
+          workflowPath: wfPath,
+          name: spec.name,
+          stepsCount: spec.steps.length,
+          enableHint: 'Set AGENT_MODE="workflow" in agent.config.env to run this workflow on schedule or trigger.',
+        });
+      }
+
+      if (!fs.existsSync(wfPath)) {
+        return mcpTextResult({
+          configured: false,
+          workflowPath: wfPath,
+          availableTemplates: ["table-to-code", "triage-and-enrich", "competing-models"],
+        });
+      }
+      const loaded = loadWorkflowSpec(wfConfig);
+      return mcpTextResult({
+        configured: true,
+        modeActive: wfConfig.mode === "workflow",
+        workflowPath: wfPath,
+        workflow: loaded,
+      });
+    }
+
+    if (toolName === "liftoff_check_update") {
+      const repoDir = resolveTargetAgentRepo(
+        typeof args.agent === "string" ? args.agent : undefined,
+        ctx,
+      );
+      const report = await checkLiftoffUpdate({
+        repoDir,
+        homeDir: ctx?.homeDir,
+        forceCheck: Boolean(args.force ?? true),
+      });
+      return mcpTextResult(report);
+    }
+
     if (toolName === "liftoff_list_open_models") {
       return mcpTextResult({ count: OPEN_MODEL_CATALOG.length, models: OPEN_MODEL_CATALOG });
     }
@@ -2556,7 +2701,14 @@ export async function executeLiftoffMcpTool(
         const compactedMemory = db.getCompactedMemorySummary();
         const activeRules = db.listLearnedRules("active", 20);
 
+        const updateAdvisory = readCachedUpdateAdvisory({
+          repoDir: synced.repoDir,
+          homeDir: ctx?.homeDir,
+        });
+
         return mcpTextResult({
+          runtimeVersion: getInstalledLiftoffVersion(),
+          ...(updateAdvisory ? { updateAdvisory } : {}),
           agent: { slug: synced.slug, name: synced.name, syncedFrom: synced.sourceDescription },
           latestRun: {
             runId: latestRun.runId,
@@ -5462,10 +5614,10 @@ export async function handleMcpJsonRpcMessage(
           },
           serverInfo: {
             name: "liftoff",
-            version: "0.2.0",
+            version: getInstalledLiftoffVersion(),
           },
           instructions:
-            "LiftOff provides pre-analyzed operational data from your autonomous cloud agents (Slack, ClickUp, HubSpot, Linear, GitHub) plus human team overrides. Call `liftoff_get_briefing` or `liftoff_query_items` BEFORE re-querying raw Slack/ClickUp MCPs!",
+            "LiftOff provides pre-analyzed operational data from your autonomous cloud agents (Slack, ClickUp, HubSpot, Linear, GitHub) plus human team overrides. Call `liftoff_get_briefing` or `liftoff_query_items` BEFORE re-querying raw Slack/ClickUp MCPs! If a response includes `updateAdvisory`, let the user know a newer LiftOff version is available and offer `liftoff upgrade` (or `liftoff upgrade --vm` for their cloud VM).",
         },
       };
     }

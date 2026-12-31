@@ -58,9 +58,12 @@ Managed VMs keep `/opt/<slug>` owned by `root:root` so agent code cannot rewrite
 | `AGENT_APPROVAL_MODE` & `AGENT_ALLOWED_TOOLS` | Provider-agnostic headless tool permissions (`read-only`, `auto-edit`, or `full-auto` for non-interactive shell/tool execution inside the OS sandbox) and comma-separated tool allow-lists mapped across Claude, Gemini, Codex, Copilot, Grok, Muse, Qwen, and Kiro. |
 | `AGENT_CLI_EXTRA_ARGS` | Extra CLI arguments (JSON array or shell tokens, plus per-CLI `AGENT_<CLI>_EXTRA_ARGS`) forwarded to the active CLI binary. |
 | `AGENT_SANDBOX_WRITE_DIRS` | Comma- or colon-separated host data directories (for example `/var/lib/my-engine`) bound read-write inside `bwrap`, forwarded via `--add-dir` where supported, and added to OpenShell `read_write` policy while keeping `/`, `/etc`, `/usr`, and secret paths read-only or masked. |
+| `AGENT_CLI_KEEP_ENV` | Comma-separated allow-list of connector tokens (for example `CLICKUP_API_TOKEN,SLACK_READ_TOKEN`) preserved for workspace collector scripts while keeping metered AI billing keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) and LiftOff control-plane vault/signing keys stripped. |
+| `AGENT_WORKSPACE_PROMPT` & `AGENT_WORKSPACE_PROMPT_FILE` | Custom prompt string or prompt file path for `workspace` / `hybrid` runs. In pure `workspace` mode with zero pipeline items, LiftOff runs `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` directly without injecting `"Evaluated Items (0)"`. |
+| `GOOGLE_OAUTH_ACCESS_TOKEN_FILE` | File path re-read on every `GcsStorageAdapter` request when rotating short-lived GCS access tokens outside the `LIFTOFF_STORAGE_SOCKET` sidecar. |
 | Custom `/etc/default/<slug>` variables | `run-agent-vm.sh` forwards all non-root environment variables from `/etc/default/<slug>` across `sudo -u agent` (and `setup-runner-vm.sh` preserves custom keys on re-provision), so non-secret app variables do not need to be placed in `secrets.env`. |
 
-Under `bwrap`, `/run` is mounted as an isolated `tmpfs` to hide runtime secrets and host sockets, while `/run/systemd/resolve` (and any `/run/...` symlink target of `/etc/resolv.conf`) is bound back read-only so VM DNS resolution continues to work.
+On GCE and IPv6 cloud VMs, `liftoff-block-metadata` inserts UDP/TCP port `53` `ACCEPT` rules ahead of the `169.254.169.254` `REJECT` rule so `agent` retains VM DNS resolution while HTTP metadata token endpoints remain blocked. Under `bwrap`, `/run` is mounted as an isolated `tmpfs` to hide runtime secrets and host sockets, while `/run/systemd/resolve` (and any `/run/...` symlink target of `/etc/resolv.conf`) is bound back read-only so VM DNS resolution continues to work.
 
 ## Verify a rollout
 

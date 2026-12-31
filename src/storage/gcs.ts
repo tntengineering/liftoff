@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import {
   type ObjectMeta,
   PreconditionFailedError,
@@ -33,6 +34,18 @@ export class GcsStorageAdapter implements StorageAdapter {
   }
 
   private async getAccessToken(): Promise<string> {
+    const tokenFile = process.env.GOOGLE_OAUTH_ACCESS_TOKEN_FILE?.trim();
+    if (tokenFile) {
+      if (!fs.existsSync(tokenFile)) {
+        throw new Error(`GOOGLE_OAUTH_ACCESS_TOKEN_FILE does not exist: ${tokenFile}`);
+      }
+      const fromFile = fs.readFileSync(tokenFile, "utf8").trim();
+      if (!fromFile) {
+        throw new Error(`GOOGLE_OAUTH_ACCESS_TOKEN_FILE is empty: ${tokenFile}`);
+      }
+      return fromFile;
+    }
+
     const explicit = process.env.GOOGLE_OAUTH_ACCESS_TOKEN?.trim();
     if (explicit) {
       return explicit;

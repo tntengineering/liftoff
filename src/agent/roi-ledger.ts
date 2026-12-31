@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseEnvFileContent } from "../config.ts";
 import { estimateAgentInfraCost } from "../onboarding/cost.ts";
+import { readCachedUpdateAdvisory } from "../onboarding/update-checker.ts";
 import { assertNotInEmergencyLockdown } from "../security/defense-layers.ts";
 import { assertSafeExternalUrl } from "../security/network-guard.ts";
 import { scanForLeakedSecrets, scrubSecrets } from "../security/redact.ts";
@@ -334,6 +335,12 @@ export function formatWeeklyRoiDigestMarkdown(report: WeeklyRoiLedgerReport): st
       ? `- Tuning Alert: ${report.noisyAgentWarning}`
       : `- Status: Signal noise within target ($0.00/mo per-token API billing via subscription CLI).`,
   ];
+  const updateAdv = readCachedUpdateAdvisory();
+  if (updateAdv?.updateAvailable && updateAdv.latestVersion) {
+    lines.push(
+      `- Runtime Update: LiftOff ${updateAdv.latestVersion} is available (running ${updateAdv.currentVersion}). Run \`liftoff upgrade --vm\` to update.`,
+    );
+  }
 
   return scrubSecrets(lines.join("\n"));
 }

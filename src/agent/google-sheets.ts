@@ -1,22 +1,32 @@
 import { parseSpreadsheetRows } from "../onboarding/spreadsheet-rows.ts";
 import { loadUnlockedVaultSecrets } from "../security/vault.ts";
+import type { AgentDatabase } from "../storage/db.ts";
 import type { RawSignalItem } from "./collector.ts";
+import { collectTableRowDiffSignals } from "./table-rows.ts";
 
 export const SHEETS_READ_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
-export type SheetsRecipeId = "ad-spend-guard" | "call-lead-scorer";
+export type SheetsRecipeId = "ad-spend-guard" | "call-lead-scorer" | "table-rows";
 
 export interface GoogleSheetsSource {
   type: "google-sheets";
   id: string;
   enabled?: boolean;
-  recipeId: SheetsRecipeId;
+  recipeId?: SheetsRecipeId;
   spreadsheetId: string;
-  sheetId: number;
-  skipHeader: boolean;
+  sheetId?: number;
+  sheetName?: string;
+  range?: string;
+  skipHeader?: boolean;
+  idColumn?: string;
+  titleColumn?: string;
+  ownerColumn?: string;
+  filterColumn?: string;
+  filterEquals?: string;
+  maxRows?: number;
 }
 
-export function isSheetsRecipe(recipeId: string): recipeId is SheetsRecipeId {
+export function isSheetsRecipe(recipeId: string): recipeId is "ad-spend-guard" | "call-lead-scorer" {
   return recipeId === "ad-spend-guard" || recipeId === "call-lead-scorer";
 }
 
@@ -31,13 +41,13 @@ export function sheetsCredentials(repoDir: string) {
 
 function validateSource(source: GoogleSheetsSource) {
   if (typeof source.spreadsheetId !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/.test(source.spreadsheetId) ||
-      !Number.isSafeInteger(source.sheetId) || source.sheetId < 0 || source.sheetId > 2147483647 ||
-      !isSheetsRecipe(source.recipeId) || typeof source.skipHeader !== "boolean") {
+      typeof source.sheetId !== "number" || !Number.isSafeInteger(source.sheetId) || source.sheetId < 0 || source.sheetId > 2147483647 ||
+      !source.recipeId || !isSheetsRecipe(source.recipeId) || typeof source.skipHeader !== "boolean") {
     throw new Error("Invalid Google Sheets connection. Choose the spreadsheet tab again.");
   }
 }
 
-export function googleSheetsSource(recipeId: SheetsRecipeId, link: string, skipHeader: boolean): GoogleSheetsSource {
+export function googleSheetsSource(recipeId: "ad-spend-guard" | "call-lead-scorer", link: string, skipHeader: boolean): GoogleSheetsSource {
   const url = URL.canParse(link) ? new URL(link) : undefined;
   const id = url?.pathname.match(/^\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]+)(?:\/edit)?\/?$/)?.[1];
   if (!id || !url || url.origin !== "https://docs.google.com" || url.username || url.password) {
@@ -72,7 +82,7 @@ export function sheetsReadRequest(source: GoogleSheetsSource) {
   };
 }
 
-export function parseGoogleSheetsRows(recipeId: SheetsRecipeId, rows: unknown): RawSignalItem[] {
+export function parseGoogleSheetsRows(recipeId: "ad-spend-guard" | "call-lead-scorer", rows: unknown): RawSignalItem[] {
   if (!Array.isArray(rows) || rows.length > 100) throw new Error("Unexpected row count from Google Sheets.");
   const lines = rows.map((row: unknown) => {
     if (!Array.isArray(row) || row.length > (recipeId === "ad-spend-guard" ? 3 : 2)) {
@@ -109,7 +119,36 @@ async function sheetsAccessToken(repoDir: string): Promise<string> {
   return token.access_token;
 }
 
-export async function collectGoogleSheetsSignals(repoDir: string, source: GoogleSheetsSource): Promise<RawSignalItem[]> {
+export async function collectGoogleSheetsSignals(
+  repoDir: string,
+  source: GoogleSheetsSource,
+  db?: AgentDatabase,
+): Promise<RawSignalItem[]> {
+  if ((!source.recipeId || source.recipeId === "table-rows") && db) {
+    return collectTableRowDiffSignals({
+      repoDir,
+      db,
+      source: {
+        id: source.id,
+        type: "table-rows",
+        enabled: source.enabled,
+        provider: "google-sheets",
+        spreadsheetId: source.spreadsheetId,
+        sheetId: source.sheetId,
+        sheetName: source.sheetName,
+        range: source.range,
+        idColumn: source.idColumn,
+        titleColumn: source.titleColumn,
+        ownerColumn: source.ownerColumn,
+        filterColumn: source.filterColumn,
+        filterEquals: source.filterEquals,
+        maxRows: source.maxRows,
+      },
+    });
+  }
+  if (!source.recipeId || !isSheetsRecipe(source.recipeId)) {
+    throw new Error("Invalid Google Sheets connection. Choose the spreadsheet tab again.");
+  }
   const request = sheetsReadRequest(source);
   const token = await sheetsAccessToken(repoDir);
   const response = await fetch(request.url, {

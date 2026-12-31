@@ -141,6 +141,10 @@ import { loadOrgGuardrailLedger } from "../security/team-guardrails.ts";
 import { inspectPqcCapabilities } from "../security/pqc.ts";
 import { loadUnlockedVaultSecrets } from "../security/vault.ts";
 import {
+  getInstalledLiftoffVersion,
+  readCachedUpdateAdvisory,
+} from "../onboarding/update-checker.ts";
+import {
   appendInboundWebhookEvent,
   sanitizeWebhookSourceId,
   verifyInboundWebhookSignature,
@@ -2577,10 +2581,13 @@ export async function startUiServer(opts: {
             db.close();
           }
         }
+        const updateAdvisory = readCachedUpdateAdvisory({ repoDir: config.repoDir });
         sendJson(
           res,
           200,
           {
+            runtimeVersion: getInstalledLiftoffVersion(),
+            ...(updateAdvisory ? { updateAdvisory } : {}),
             agent: { slug: config.slug, name: config.name, cli: config.cli, mode: config.mode },
             storage: { backend: storage.kind, dbVersion: cachedVersion || null },
             viewer,

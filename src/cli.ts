@@ -342,6 +342,19 @@ import {
   SPECIALTY_JUDGE_CATALOG,
 } from "./agent/specialty-judges.ts";
 import { createStorageAdapter, STORAGE_KEYS } from "./storage/index.ts";
+import {
+  createStarterWorkflowSpec,
+  loadWorkflowSpec,
+  resolveWorkflowFilePath,
+  runComposableWorkflow,
+  validateWorkflowSpec,
+  type WorkflowStarterTemplateId,
+} from "./agent/workflow.ts";
+import {
+  formatCliUpdateBanner,
+  readCachedUpdateAdvisory,
+  runLiftoffUpgrade,
+} from "./onboarding/update-checker.ts";
 
 const HELP_TEXT = `
 LiftOff CLI - Autonomous Subscription Cloud Agents
@@ -351,6 +364,8 @@ Usage:
 
 Easy Onboarding & Day-2 Commands:
   wizard                Interactive arrow-key launcher (auto-runs when typing \`liftoff\` in a terminal; aliases: tui, interactive, launch)
+  upgrade               Check for new LiftOff releases & upgrade locally or on your cloud VM (--check, --vm, --dry-run, --json; alias: update)
+  workflow <subcommand> Composable custom pipelines in agent/workflow.json (init [--template table-to-code|triage-and-enrich|competing-models] | validate | status | run)
   plugin <subcommand>   Unified Claude & OpenAI Codex plugin manager (install | verify | export --url <https://desk> --out <dir>)
   recommend "<goal>"    Recommend connections, a schedule, hosting and safeguards (--json, --copy)
   request-connector <n> Request a missing SaaS/API connector & print an http-json/webhook setup for today (list, --use-case "...", --open, --json)
@@ -3553,6 +3568,178 @@ async function main(distribution?: { runtime: "node" | "python" | "go" | "rust";
     console.log(JSON.stringify({ runtime, ...details, capabilities }, null, 2));
     return;
   }
+  if (
+    process.stdout.isTTY &&
+    !process.argv.includes("--json") &&
+    firstArg !== "upgrade" &&
+    firstArg !== "update" &&
+    firstArg !== "self-update" &&
+    firstArg !== "mcp"
+  ) {
+    const cachedAdv = readCachedUpdateAdvisory({ repoDir: process.cwd() });
+    if (cachedAdv) {
+      console.error(formatCliUpdateBanner(cachedAdv));
+    }
+  }
+
+  if (firstArg === "upgrade" || firstArg === "update" || firstArg === "self-update") {
+    const { values } = parseArgs({
+      args: process.argv.slice(3),
+      allowPositionals: true,
+      options: {
+        check: { type: "boolean", default: false },
+        vm: { type: "boolean", default: false },
+        "dry-run": { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+      },
+    });
+    const res = await runLiftoffUpgrade({
+      repoDir: process.cwd(),
+      checkOnly: values.check,
+      upgradeVm: values.vm,
+      dryRun: values["dry-run"],
+    });
+    if (values.json) {
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    if (res.report.updateAvailable && res.report.latestVersion) {
+      console.log(formatCliUpdateBanner(res.report));
+    } else {
+      console.log(
+        `LiftOff ${res.report.currentVersion} is up to date${res.report.latestVersion ? ` (latest: ${res.report.latestVersion})` : ""}.`,
+      );
+    }
+    if (res.executedCommands.length > 0) {
+      const prefix = res.action === "dry_run" ? "[DRY RUN]" : "[EXECUTED]";
+      for (const cmd of res.executedCommands) {
+        console.log(`${prefix} ${cmd}`);
+      }
+    }
+    return;
+  }
+
+  if (firstArg === "workflow" || firstArg === "workflows") {
+    const { values, positionals } = parseArgs({
+      args: process.argv.slice(3),
+      allowPositionals: true,
+      options: {
+        template: { type: "string", short: "t" },
+        file: { type: "string", short: "f" },
+        "dry-run": { type: "boolean", default: false },
+        force: { type: "boolean", default: false },
+        json: { type: "boolean", default: false },
+      },
+    });
+    const sub = (positionals[0] ?? "status").toLowerCase();
+    const cfg = loadConfig();
+    const wfPath = resolveWorkflowFilePath(cfg, values.file ?? positionals[1]);
+
+    if (sub === "init") {
+      const tpl = (values.template ?? "table-to-code") as WorkflowStarterTemplateId;
+      const spec = createStarterWorkflowSpec(tpl);
+      fs.mkdirSync(path.dirname(wfPath), { recursive: true });
+      fs.writeFileSync(wfPath, `${JSON.stringify(spec, null, 2)}\n`, "utf8");
+      const out = {
+        initialized: true,
+        template: tpl,
+        workflowPath: wfPath,
+        name: spec.name,
+        stepsCount: spec.steps.length,
+      };
+      if (values.json) {
+        console.log(JSON.stringify(out, null, 2));
+      } else {
+        console.log(
+          `[INITIALIZED] ${wfPath} (${spec.name}, ${spec.steps.length} steps). Set AGENT_MODE="workflow" in agent.config.env to run on schedule.`,
+        );
+      }
+      return;
+    }
+
+    if (sub === "validate") {
+      const spec = loadWorkflowSpec(cfg, wfPath);
+      const out = {
+        valid: true,
+        workflowPath: wfPath,
+        name: spec.name,
+        stepsCount: spec.steps.length,
+        steps: spec.steps.map((s) => ({ id: s.id, kind: s.kind })),
+      };
+      if (values.json) {
+        console.log(JSON.stringify(out, null, 2));
+      } else {
+        console.log(`[VALID] ${spec.name} (${spec.steps.length} steps): ${spec.steps.map((s) => `${s.id}[${s.kind}]`).join(" -> ")}`);
+      }
+      return;
+    }
+
+    if (sub === "run") {
+      const spec = loadWorkflowSpec(cfg, wfPath);
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const runId = `wf-${new Date().toISOString().replace(/[-:.]/g, "").slice(0, 15)}Z`;
+      const runDir = path.join(cfg.runsDir, runId);
+      fs.mkdirSync(runDir, { recursive: true });
+      const db = new AgentDatabase(path.join(cfg.dataDir, "agent.db"));
+      try {
+        const baseExec =
+          cfg.cli === "mock"
+            ? new MockSubscriptionCliExecutor()
+            : new ProcessSubscriptionCliExecutor();
+        const executor = new FailoverSubscriptionCliExecutor({
+          inner: baseExec,
+          primaryCli: cfg.cli,
+          primaryAccountProfile: cfg.accountProfile,
+          fallbackClis: cfg.fallbackClis,
+          fallbackTargets: cfg.fallbackTargets,
+        });
+        const res = await runComposableWorkflow({
+          config: cfg,
+          spec,
+          runId,
+          runDir,
+          db,
+          executor,
+          dryRun: values["dry-run"],
+          force: values.force,
+        });
+        if (values.json) {
+          console.log(JSON.stringify(res, null, 2));
+        } else {
+          console.log(`[${res.status.toUpperCase()}] ${res.executiveSummary}`);
+        }
+      } finally {
+        db.close();
+      }
+      return;
+    }
+
+    if (!fs.existsSync(wfPath)) {
+      const out = { configured: false, workflowPath: wfPath };
+      console.log(
+        values.json
+          ? JSON.stringify(out, null, 2)
+          : `No workflow found at ${wfPath}. Run \`liftoff workflow init\` to scaffold one.`,
+      );
+      return;
+    }
+    const spec = loadWorkflowSpec(cfg, wfPath);
+    const out = {
+      configured: true,
+      modeActive: cfg.mode === "workflow",
+      workflowPath: wfPath,
+      name: spec.name,
+      stepsCount: spec.steps.length,
+      steps: spec.steps.map((s) => ({ id: s.id, kind: s.kind })),
+    };
+    console.log(
+      values.json
+        ? JSON.stringify(out, null, 2)
+        : `${spec.name} (${spec.steps.length} steps, AGENT_MODE=${cfg.mode}): ${spec.steps.map((s) => s.id).join(" -> ")}`,
+    );
+    return;
+  }
+
   if (firstArg === "recovery") {
     const { values, positionals } = parseArgs({ args: process.argv.slice(3), allowPositionals: true,
       options: { json: { type: "boolean" } } });

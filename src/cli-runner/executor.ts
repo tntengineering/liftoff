@@ -118,6 +118,94 @@ export function allowsApiKeyBilling(env: NodeJS.ProcessEnv = process.env): boole
  *
  * Set `ALLOW_API_KEY_BILLING=true` only if you intentionally want pay-per-token API fallback.
  */
+const NEVER_KEEP_CONTROL_PLANE_KEYS = new Set([
+  "UI_AUTH_TOKEN",
+  "UI_PROXY_JWT_PUBLIC_KEY",
+  "S3_SECRET_ACCESS_KEY",
+  "S3_SESSION_TOKEN",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+  "REPLY_WEBHOOK_SECRET",
+  "INBOUND_WEBHOOK_SECRET",
+  "INBOUND_WEBHOOK_SECRET_REPLY",
+  "AGENT_MESH_SECRET",
+  "LIFTOFF_MESH_SECRET",
+  "LIFTOFF_REAUTH_SECRET",
+  "CLAUDE_DUET_WEBHOOK_SECRET",
+  "OPENAI_DOTS_WEBHOOK_SECRET",
+  "OPENBOT_WEBHOOK_SECRET",
+  "EXTERNAL_DB_URL",
+  "EXTERNAL_DB_API_KEY",
+  "TURSO_AUTH_TOKEN",
+  "LIFTOFF_STORAGE_SOCKET",
+  "LIFTOFF_HOST_GROUP",
+  "LIFTOFF_PRE_RUN_SOCKET",
+  "LIFTOFF_PRE_RUN_PROGRAM",
+  "LIFTOFF_LISTEN_SOCKET",
+  "GOOGLE_OAUTH_ACCESS_TOKEN",
+  "GOOGLE_OAUTH_ACCESS_TOKEN_FILE",
+  "LIFTOFF_VAULT_KEY",
+  "LIFTOFF_VAULT_PASSPHRASE",
+  "LIFTOFF_KEY_DIR",
+  "LIFTOFF_DOCKER_SECRETS_DIR",
+  "AGENT_ENV_FILE",
+  "CREDENTIALS_DIRECTORY",
+]);
+
+export function parseCliKeepEnvKeys(raw: string | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!raw?.trim()) return out;
+  for (const token of raw.split(/[\s,;]+/)) {
+    const clean = token.trim();
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(clean) && !NEVER_KEEP_CONTROL_PLANE_KEYS.has(clean)) {
+      out.add(clean);
+    }
+  }
+  return out;
+}
+
+export function summarizeCliFailureDetail(stderr: string, stdout: string, maxLen = 400): string {
+  const cleanStderr = stderr.trim();
+  const cleanStdout = stdout.trim();
+
+  let extractedFromStdout = "";
+  if (cleanStdout) {
+    try {
+      const parsed = extractJsonFromCliOutput(cleanStdout);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const rec = parsed as Record<string, unknown>;
+        if (typeof rec.result === "string" && rec.result.trim()) {
+          extractedFromStdout = rec.result.trim();
+        } else if (typeof rec.error === "string" && rec.error.trim()) {
+          extractedFromStdout = rec.error.trim();
+        } else if (rec.error && typeof rec.error === "object") {
+          const errRec = rec.error as Record<string, unknown>;
+          if (typeof errRec.message === "string" && errRec.message.trim()) {
+            extractedFromStdout = errRec.message.trim();
+          }
+        } else if (typeof rec.message === "string" && rec.message.trim()) {
+          extractedFromStdout = rec.message.trim();
+        } else if (typeof rec.response === "string" && rec.response.trim()) {
+          extractedFromStdout = rec.response.trim();
+        }
+      }
+    } catch {
+      // Plain text stdout; fall back to tail of stdout when stderr is empty
+    }
+    if (!extractedFromStdout && !cleanStderr) {
+      extractedFromStdout = cleanStdout.slice(-maxLen).trim();
+    }
+  }
+
+  if (cleanStderr && extractedFromStdout && !cleanStderr.includes(extractedFromStdout)) {
+    return `${cleanStderr.slice(0, maxLen)} | ${extractedFromStdout.slice(0, maxLen)}`.slice(
+      0,
+      maxLen,
+    );
+  }
+  return (cleanStderr || extractedFromStdout || cleanStdout.slice(-maxLen)).slice(0, maxLen);
+}
+
 export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv };
   if (!allowsApiKeyBilling(env)) {
@@ -136,25 +224,9 @@ export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.en
     (env.ALLOW_CONTROL_PLANE_ENV_IN_CLI ?? "").trim().toLowerCase(),
   );
   if (!allowControlPlaneEnv) {
+    const keepKeys = parseCliKeepEnvKeys(env.AGENT_CLI_KEEP_ENV);
     const strippedControlPlaneKeys = [
-      "UI_AUTH_TOKEN",
-      "UI_PROXY_JWT_PUBLIC_KEY",
-      "S3_SECRET_ACCESS_KEY",
-      "S3_SESSION_TOKEN",
-      "AWS_SECRET_ACCESS_KEY",
-      "AWS_SESSION_TOKEN",
-      "REPLY_WEBHOOK_SECRET",
-      "INBOUND_WEBHOOK_SECRET",
-      "INBOUND_WEBHOOK_SECRET_REPLY",
-      "AGENT_MESH_SECRET",
-      "LIFTOFF_MESH_SECRET",
-      "LIFTOFF_REAUTH_SECRET",
-      "CLAUDE_DUET_WEBHOOK_SECRET",
-      "OPENAI_DOTS_WEBHOOK_SECRET",
-      "OPENBOT_WEBHOOK_SECRET",
-      "EXTERNAL_DB_URL",
-      "EXTERNAL_DB_API_KEY",
-      "TURSO_AUTH_TOKEN",
+      ...NEVER_KEEP_CONTROL_PLANE_KEYS,
       "SLACK_SIGNING_SECRET",
       "SLACK_BOT_TOKEN",
       "SLACK_READ_TOKEN",
@@ -163,18 +235,6 @@ export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.en
       "SLACK_WEBHOOK_URL",
       "TEAMS_WEBHOOK_URL",
       "OUTBOUND_WEBHOOK_URL",
-      "LIFTOFF_STORAGE_SOCKET",
-      "LIFTOFF_HOST_GROUP",
-      "LIFTOFF_PRE_RUN_SOCKET",
-      "LIFTOFF_PRE_RUN_PROGRAM",
-      "LIFTOFF_LISTEN_SOCKET",
-      "GOOGLE_OAUTH_ACCESS_TOKEN",
-      "LIFTOFF_VAULT_KEY",
-      "LIFTOFF_VAULT_PASSPHRASE",
-      "LIFTOFF_KEY_DIR",
-      "LIFTOFF_DOCKER_SECRETS_DIR",
-      "AGENT_ENV_FILE",
-      "CREDENTIALS_DIRECTORY",
       "HUBSPOT_ACCESS_TOKEN",
       "HUBSPOT_REFRESH_TOKEN",
       "HUBSPOT_CLIENT_SECRET",
@@ -228,7 +288,9 @@ export function buildSubscriptionSafeEnv(baseEnv: NodeJS.ProcessEnv = process.en
       "AZURE_CLIENT_SECRET",
     ];
     for (const k of strippedControlPlaneKeys) {
-      delete env[k];
+      if (NEVER_KEEP_CONTROL_PLANE_KEYS.has(k) || !keepKeys.has(k)) {
+        delete env[k];
+      }
     }
     for (const key of Object.keys(env)) {
       if (key.startsWith("INBOUND_WEBHOOK_SECRET_")) {
@@ -1788,7 +1850,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         if (res.exitCode !== 0) {
           const partial = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : res.stdout;
           throw new CliExecutionError({
-            message: `codex exec failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            message: `codex exec failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, partial)}`,
             cli: "codex",
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
@@ -1826,7 +1888,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
-            message: `claude -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            message: `claude -p failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
             cli: "claude",
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
@@ -1835,6 +1897,16 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           });
         }
         const parsed = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
+        if (parsed && typeof parsed === "object" && parsed.is_error === true) {
+          throw new CliExecutionError({
+            message: `claude -p returned error: ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
+            cli: "claude",
+            accountProfile: req.accountProfile,
+            exitCode: 1,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
+        }
         if (
           parsed &&
           typeof parsed === "object" &&
@@ -1867,7 +1939,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
-            message: `gemini -p failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            message: `gemini -p failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
             cli: "gemini",
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
@@ -2331,7 +2403,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         if (res.exitCode !== 0) {
           const partial = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : res.stdout;
           throw new CliExecutionError({
-            message: `codex workspace exec failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            message: `codex workspace exec failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, partial)}`,
             cli: "codex",
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
@@ -2361,7 +2433,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
-            message: `claude workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            message: `claude workspace run failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
             cli: "claude",
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
@@ -2370,6 +2442,16 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           });
         }
         const envelope = extractJsonFromCliOutput(res.stdout) as Record<string, unknown>;
+        if (envelope && typeof envelope === "object" && envelope.is_error === true) {
+          throw new CliExecutionError({
+            message: `claude workspace returned error: ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
+            cli: "claude",
+            accountProfile: req.accountProfile,
+            exitCode: 1,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
+        }
         const summaryText =
           typeof envelope.result === "string"
             ? envelope.result
@@ -2395,7 +2477,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
-            message: `gemini workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            message: `gemini workspace run failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
             cli: "gemini",
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
@@ -2509,7 +2591,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
-            message: `${req.cli} workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            message: `${req.cli} workspace run failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
             cli: req.cli,
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
@@ -2551,7 +2633,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
-            message: `${req.cli} workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            message: `${req.cli} workspace run failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
             cli: req.cli,
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
@@ -2610,7 +2692,7 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
-            message: `${launch.command} workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            message: `${launch.command} workspace run failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
             cli: req.cli,
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
@@ -2635,9 +2717,14 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
           env: launch.env,
         });
         if (res.exitCode !== 0) {
-          throw new Error(
-            `opencode workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
-          );
+          throw new CliExecutionError({
+            message: `opencode workspace run failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
+            cli: "opencode",
+            accountProfile: req.accountProfile,
+            exitCode: res.exitCode,
+            partialStdout: res.stdout,
+            stderr: res.stderr,
+          });
         }
         const summaryText = res.stdout.trim();
         return {
@@ -2656,9 +2743,14 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         env: launch.env,
       });
       if (res.exitCode !== 0) {
-        throw new Error(
-          `agy workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
-        );
+        throw new CliExecutionError({
+          message: `agy workspace run failed (exit ${res.exitCode}): ${summarizeCliFailureDetail(res.stderr, res.stdout)}`,
+          cli: "agy",
+          accountProfile: req.accountProfile,
+          exitCode: res.exitCode,
+          partialStdout: res.stdout,
+          stderr: res.stderr,
+        });
       }
       const structuredOutput = req.outputSchema ? extractJsonFromCliOutput(res.stdout) : undefined;
       return {

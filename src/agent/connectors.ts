@@ -39,6 +39,7 @@ import {
 import type { RawSignalItem } from "./collector.ts";
 import { readBusinessAccount, type BusinessSource } from "./business-accounts.ts";
 import { collectGoogleSheetsSignals, type GoogleSheetsSource } from "./google-sheets.ts";
+import { collectTableRowDiffSignals, type TableRowsSourceSpec } from "./table-rows.ts";
 import {
   type ComputerUseVisionEngine,
   configureComputerUse,
@@ -56,6 +57,7 @@ import { collectWebDiffSignals, type WebDiffSourceSpec } from "./web-watcher.ts"
 export type ConnectorSourceSpec =
   | BusinessSource
   | GoogleSheetsSource
+  | TableRowsSourceSpec
   | {
       id: string;
       type: "slack";
@@ -2869,7 +2871,9 @@ async function fetchFromSource(
     case "meta-spend":
       return readBusinessAccount(config.repoDir, src);
     case "google-sheets":
-      return collectGoogleSheetsSignals(config.repoDir, src);
+      return collectGoogleSheetsSignals(config.repoDir, src, db);
+    case "table-rows":
+      return collectTableRowDiffSignals({ repoDir: config.repoDir, source: src, db });
     case "slack": {
       const token = await resolveSlackAccessToken(src.tokenEnvVar);
       const items: RawSignalItem[] = [];
