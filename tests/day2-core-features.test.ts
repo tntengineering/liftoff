@@ -956,8 +956,8 @@ describe("Day-2 Operational Capabilities: Reauth, Action Undo/Verify, Rule Repla
         "utf8",
       );
 
-      const now = new Date("2026-12-19T15:00:00.000Z");
-      const runIso = "2026-12-18T15:00:00.000Z";
+      const now = new Date();
+      const runIso = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
       const dbPath = path.join(dataDir, "agent.db");
       const db = new AgentDatabase(dbPath);
       try {

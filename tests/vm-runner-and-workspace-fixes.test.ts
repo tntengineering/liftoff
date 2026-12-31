@@ -61,7 +61,7 @@ describe("VM Runner, Workspace Permissions, Timeouts, Headless Claude Settings &
       STORAGE_BACKEND: "local",
     });
     const resNoMem = await runAgentPipeline({ config: cfgNoMem });
-    assert.equal(resNoMem.status, "succeeded");
+    assert.equal(resNoMem.status, "completed");
     assert.equal(fs.existsSync(path.join(workspaceDir, ".memory")), false);
 
     // (b) Even with memory enabled on a read-only workspace (when non-root), writeWorkspaceMemorySnapshot
@@ -118,7 +118,7 @@ describe("VM Runner, Workspace Permissions, Timeouts, Headless Claude Settings &
     };
 
     const runRes = await runAgentPipeline({ config: cfg, executor: spyExecutor });
-    assert.equal(runRes.status, "succeeded");
+    assert.equal(runRes.status, "completed");
     assert.ok(capturedReq);
     assert.equal(capturedReq.timeoutMs, 14_400_000);
     assert.equal(capturedReq.claudeSettingsFile, path.resolve("/etc/liftoff/claude-settings.json"));
