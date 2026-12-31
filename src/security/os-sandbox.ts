@@ -235,33 +235,89 @@ export function resolveBwrapDnsReadOnlyBinds(opts?: {
   return binds;
 }
 
-function resolveClaudeSettingsBindPath(
+export function resolveCliConfigReadOnlyBinds(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
   cwd: string,
-): string | undefined {
-  let rawCandidate: string | undefined;
+  extraReadOnlyBinds?: readonly string[],
+): string[] {
+  const rawCandidates: string[] = [...(extraReadOnlyBinds ?? [])];
+  const flagNamesWithValues = new Set([
+    "--settings",
+    "--config",
+    "--config-dir",
+    "--additional-mcp-config",
+    "--mcp-config",
+  ]);
+
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === "--settings" && args[i + 1]) {
-      rawCandidate = args[i + 1];
-      break;
+    if (!arg) continue;
+    if (flagNamesWithValues.has(arg) && args[i + 1]) {
+      const val = args[i + 1]!;
+      rawCandidates.push(val.startsWith("@") ? val.slice(1) : val);
+      i += 1;
+      continue;
     }
-    if (arg?.startsWith("--settings=")) {
-      rawCandidate = arg.slice("--settings=".length);
-      break;
+    for (const prefix of [
+      "--settings=",
+      "--config=",
+      "--config-dir=",
+      "--additional-mcp-config=",
+      "--mcp-config=",
+    ]) {
+      if (arg.startsWith(prefix)) {
+        const val = arg.slice(prefix.length);
+        rawCandidates.push(val.startsWith("@") ? val.slice(1) : val);
+      }
     }
   }
-  rawCandidate ??= env.AGENT_CLAUDE_SETTINGS_FILE?.trim();
-  if (!rawCandidate || rawCandidate.startsWith("{")) return undefined;
-  const abs = path.resolve(cwd, rawCandidate);
-  if (!fs.existsSync(abs)) return undefined;
-  try {
-    if (!fs.statSync(abs).isFile()) return undefined;
-  } catch {
-    return undefined;
+
+  for (const [key, val] of Object.entries(env)) {
+    const trimmed = val?.trim();
+    if (!trimmed) continue;
+    if (
+      key === "AGENT_CLI_SETTINGS_FILE" ||
+      key === "GEMINI_CLI_SYSTEM_SETTINGS_PATH" ||
+      key === "QWEN_CODE_SYSTEM_SETTINGS_PATH" ||
+      key === "OPENCODE_CONFIG" ||
+      key === "HERMES_CONFIG" ||
+      key === "COPILOT_SETTINGS_FILE" ||
+      key === "GROK_SETTINGS_FILE" ||
+      key === "MUSE_SETTINGS_FILE" ||
+      key === "KIRO_CONFIG_PATH" ||
+      key === "FACTORY_SETTINGS_PATH" ||
+      /^AGENT_[A-Z0-9_]+_SETTINGS_FILE$/i.test(key)
+    ) {
+      rawCandidates.push(trimmed);
+    }
   }
-  return abs;
+
+  const seen = new Set<string>();
+  const resolvedPaths: string[] = [];
+  for (const rawCandidate of rawCandidates) {
+    const clean = rawCandidate.trim();
+    if (!clean || clean.startsWith("{")) continue;
+    const abs = path.resolve(cwd, clean);
+    if (seen.has(abs) || !fs.existsSync(abs)) continue;
+    const posixPath = abs.replace(/\\/g, "/");
+    if (
+      /^\/run\/(?:secrets|credentials|liftoff)(?:\/|$)/i.test(posixPath) ||
+      /(?:^|\/)\.(?:ssh|aws|gnupg)(?:\/|$)/i.test(posixPath)
+    ) {
+      continue;
+    }
+    try {
+      const st = fs.statSync(abs);
+      if (st.isFile() || st.isDirectory()) {
+        seen.add(abs);
+        resolvedPaths.push(abs);
+      }
+    } catch {
+      // Unreadable path skipped gracefully
+    }
+  }
+  return resolvedPaths;
 }
 
 export function buildBwrapSandboxInvocation(opts: {
@@ -273,6 +329,7 @@ export function buildBwrapSandboxInvocation(opts: {
   cli?: CliProvider | string;
   env?: NodeJS.ProcessEnv;
   homeDir?: string;
+  extraReadOnlyBinds?: readonly string[];
   extraWriteDirs?: readonly string[];
   dnsProbeOverrides?: {
     systemdResolveDir?: string;
@@ -317,13 +374,21 @@ export function buildBwrapSandboxInvocation(opts: {
     }
   }
 
-  const claudeSettingsPath = resolveClaudeSettingsBindPath(opts.args, env, resolvedCwd);
-  if (
-    claudeSettingsPath &&
-    (claudeSettingsPath.startsWith(`${homeDir}${path.sep}`) || claudeSettingsPath.startsWith("/run/")) &&
-    !/^\/run\/(?:secrets|credentials|liftoff)/i.test(claudeSettingsPath.replace(/\\/g, "/"))
-  ) {
-    bwrapArgs.push("--ro-bind", claudeSettingsPath, claudeSettingsPath);
+  const cliConfigReadOnlyBinds = resolveCliConfigReadOnlyBinds(
+    opts.args,
+    env,
+    resolvedCwd,
+    opts.extraReadOnlyBinds,
+  );
+  for (const cfgBind of cliConfigReadOnlyBinds) {
+    const posixCfg = cfgBind.replace(/\\/g, "/");
+    if (
+      cfgBind.startsWith(`${homeDir}${path.sep}`) ||
+      posixCfg.startsWith("/run/") ||
+      posixCfg.startsWith("/tmp/")
+    ) {
+      bwrapArgs.push("--ro-bind", cfgBind, cfgBind);
+    }
   }
 
   const maskSecretFilesInWritableDir = (dirPath: string): void => {
@@ -694,6 +759,8 @@ export function wrapSpawnWithOsSandbox(opts: {
   sandboxMode: SandboxMode;
   cli: CliProvider | string;
   env: NodeJS.ProcessEnv;
+  extraReadOnlyBinds?: readonly string[];
+  extraWriteDirs?: readonly string[];
 }): SandboxedSpawnSpec {
   const report = inspectOsSandboxCapabilities(opts.repoDir, {
     envOverrides: opts.env as Record<string, string | undefined>,
@@ -732,6 +799,8 @@ export function wrapSpawnWithOsSandbox(opts: {
       sandboxMode: opts.sandboxMode,
       cli: opts.cli,
       env: opts.env,
+      extraReadOnlyBinds: opts.extraReadOnlyBinds,
+      extraWriteDirs: opts.extraWriteDirs,
     });
   }
 

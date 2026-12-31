@@ -34,7 +34,7 @@ import (
 	"github.com/tntengineering/liftoff/cmd/liftoff/offboard"
 )
 
-const releaseVersion = "0.9.0-beta.15"
+const releaseVersion = "0.9.0-beta.17"
 
 var strippedAPIKeys = []string{
 	"ANTHROPIC_API_KEY",
@@ -1563,7 +1563,7 @@ func main() {
 				continue
 			}
 			flagArgs = append(flagArgs, tok)
-			if (tok == "--cli" || tok == "--harness" || tok == "--agent" || tok == "-m" || tok == "--model" || tok == "--tools" || tok == "--toolpacks" || tok == "--project" || tok == "--schedule" || tok == "--alerts") && idx+1 < len(rawRest) {
+			if (tok == "--cli" || tok == "--harness" || tok == "--agent" || tok == "-m" || tok == "--model" || tok == "--tools" || tok == "--toolpacks" || tok == "--project" || tok == "--schedule" || tok == "--alerts" || tok == "--settings" || tok == "--approval-mode" || tok == "--allowed-tools" || tok == "--extra-args" || tok == "--timeout" || tok == "--write-dirs") && idx+1 < len(rawRest) {
 				flagArgs = append(flagArgs, rawRest[idx+1])
 				idx++
 			}
@@ -1584,6 +1584,12 @@ func main() {
 		noAlerts := fs.Bool("no-alerts", false, "Disable outbound alerts")
 		alertsFlag := fs.String("alerts", "", "Alert destination")
 		strictFree := fs.Bool("strict-free", false, "Strict free tier")
+		settingsFlag := fs.String("settings", "", "Agnostic CLI settings file")
+		approvalModeFlag := fs.String("approval-mode", "", "Agnostic approval mode")
+		allowedToolsFlag := fs.String("allowed-tools", "", "Agnostic allowed tools")
+		extraArgsFlag := fs.String("extra-args", "", "Extra CLI args")
+		timeoutFlag := fs.String("timeout", "", "Workspace timeout")
+		writeDirsFlag := fs.String("write-dirs", "", "Extra sandbox write dirs")
 		dryRun := fs.Bool("dry-run", false, "Dry run")
 		_ = fs.Parse(flagArgs)
 		rawTarget := strings.ToLower(strings.TrimSpace(*harnessFlag))
@@ -1756,6 +1762,24 @@ func main() {
 			}
 			if *strictFree {
 				updates["AGENT_BILLING_FAILSAFE"] = "strict-free"
+			}
+			if strings.TrimSpace(*settingsFlag) != "" {
+				updates["AGENT_CLI_SETTINGS_FILE"] = strings.TrimSpace(*settingsFlag)
+			}
+			if strings.TrimSpace(*approvalModeFlag) != "" {
+				updates["AGENT_APPROVAL_MODE"] = strings.TrimSpace(*approvalModeFlag)
+			}
+			if strings.TrimSpace(*allowedToolsFlag) != "" {
+				updates["AGENT_ALLOWED_TOOLS"] = strings.TrimSpace(*allowedToolsFlag)
+			}
+			if strings.TrimSpace(*extraArgsFlag) != "" {
+				updates["AGENT_CLI_EXTRA_ARGS"] = strings.TrimSpace(*extraArgsFlag)
+			}
+			if strings.TrimSpace(*timeoutFlag) != "" {
+				updates["AGENT_WORKSPACE_TIMEOUT_MS"] = strings.TrimSpace(*timeoutFlag)
+			}
+			if strings.TrimSpace(*writeDirsFlag) != "" {
+				updates["AGENT_SANDBOX_WRITE_DIRS"] = strings.TrimSpace(*writeDirsFlag)
 			}
 			upsertConfigEntriesGo(filepath.Join(cwd, "agent.config.env"), updates)
 			if *noSources || *noAlerts || alertCh == "none" {

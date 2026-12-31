@@ -252,9 +252,13 @@ export async function runWorkspaceTask(opts: {
   prompt: string;
   outputSchema?: JsonSchema;
   allowedTools?: string[];
+  approvalMode?: string;
   maxTurns?: number;
   timeoutMs?: number;
+  cliSettingsFile?: string;
   claudeSettingsFile?: string;
+  cliExtraArgs?: string[];
+  sandboxWriteDirs?: string[];
   executor: SubscriptionCliExecutor;
 }): Promise<WorkspaceExecutionResult> {
   return opts.executor.executeWorkspaceAgent({
@@ -265,8 +269,12 @@ export async function runWorkspaceTask(opts: {
     prompt: opts.prompt,
     outputSchema: opts.outputSchema,
     allowedTools: opts.allowedTools,
+    approvalMode: opts.approvalMode,
     maxTurns: opts.maxTurns,
     timeoutMs: opts.timeoutMs,
+    cliSettingsFile: opts.cliSettingsFile,
     claudeSettingsFile: opts.claudeSettingsFile,
+    cliExtraArgs: opts.cliExtraArgs,
+    sandboxWriteDirs: opts.sandboxWriteDirs,
   });
 }

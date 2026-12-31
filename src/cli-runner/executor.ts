@@ -9,12 +9,22 @@ import { type ResolvedOsSandboxDriver, wrapSpawnWithOsSandbox } from "../securit
 import { normalizeOpenModelPullInput } from "../onboarding/vm-capabilities.ts";
 import { resolveCrossPlatformSpawnSpec } from "../onboarding/windows-compat.ts";
 import { resolveAccountProfileDir } from "./accounts.ts";
+import {
+  type ProviderCliSettingsInput,
+  prepareProviderCliConfig,
+  resolveEffectiveAllowedTools,
+  resolveEffectiveApprovalMode,
+  resolveEffectiveCliExtraArgs,
+  resolveRawSettingsForCli,
+} from "./cli-settings.ts";
 import type { JsonSchema } from "./schema-validator.ts";
 
 const sandboxExecutionStore = new AsyncLocalStorage<{
   cli: CliProvider;
   sandboxMode: SandboxMode;
   scratchDir?: string;
+  extraReadOnlyBinds?: string[];
+  extraWriteDirs?: string[];
 }>();
 
 export class CliExecutionError extends Error {
@@ -70,9 +80,13 @@ export interface WorkspaceExecutionRequest {
   sandbox: SandboxMode;
   outputSchema?: JsonSchema;
   allowedTools?: string[];
+  approvalMode?: string;
   maxTurns?: number;
   timeoutMs?: number;
+  cliSettingsFile?: string;
   claudeSettingsFile?: string;
+  cliExtraArgs?: string[];
+  sandboxWriteDirs?: string[];
 }
 
 export interface WorkspaceExecutionResult {
@@ -394,6 +408,8 @@ export function runCommandWithStdin(
       sandboxMode: sandboxCtx.sandboxMode,
       cli: sandboxCtx.cli,
       env: sandboxEnv,
+      extraReadOnlyBinds: sandboxCtx.extraReadOnlyBinds,
+      extraWriteDirs: sandboxCtx.extraWriteDirs,
     });
     spawnCmd = wrapped.command;
     driver = wrapped.driverUsed;
@@ -754,19 +770,29 @@ export function resolveClaudeSettingsArgument(
   explicitSettings: string | undefined,
   env: NodeJS.ProcessEnv,
   workspaceDir: string,
+  cli: CliProvider = "claude",
+  universalSettingsFile?: string,
 ): string | undefined {
-  const raw = explicitSettings?.trim() || env.AGENT_CLAUDE_SETTINGS_FILE?.trim();
-  if (!raw) return undefined;
-  if (raw.startsWith("{")) return raw;
-  if (path.isAbsolute(raw)) return path.resolve(raw);
-  const repoDir = env.AGENT_REPO_DIR?.trim();
-  if (repoDir) {
-    const repoCandidate = path.resolve(repoDir, raw);
-    if (fs.existsSync(repoCandidate)) return repoCandidate;
-  }
-  const wsCandidate = path.resolve(workspaceDir, raw);
-  if (fs.existsSync(wsCandidate)) return wsCandidate;
-  return path.resolve(repoDir || workspaceDir, raw);
+  const prepared = prepareProviderCliConfig({
+    cli,
+    sandbox: "read-only",
+    workspaceDir,
+    baseEnv: env,
+    input: {
+      cliSettingsFile: universalSettingsFile,
+      claudeSettingsFile: explicitSettings,
+    },
+    getScratchDir: () => resolveWritableCliScratchDir(workspaceDir, env),
+  });
+  return (
+    prepared.resolvedSettingsFileOrJson ??
+    resolveRawSettingsForCli(
+      cli,
+      { cliSettingsFile: universalSettingsFile, claudeSettingsFile: explicitSettings },
+      env,
+      workspaceDir,
+    )
+  );
 }
 
 export function resolveClaudeWorkspaceArgs(
@@ -782,7 +808,13 @@ export function resolveClaudeWorkspaceArgs(
   if (effectiveModel) {
     args.push("--model", effectiveModel);
   }
-  const settingsArg = resolveClaudeSettingsArgument(req.claudeSettingsFile, env, req.workspaceDir);
+  const settingsArg = resolveClaudeSettingsArgument(
+    req.claudeSettingsFile,
+    env,
+    req.workspaceDir,
+    req.cli,
+    req.cliSettingsFile,
+  );
   if (settingsArg) {
     args.push("--settings", settingsArg);
   }
@@ -795,26 +827,405 @@ export function resolveClaudeWorkspaceArgs(
     }
     args.push("--json-schema", JSON.stringify(req.outputSchema));
   }
+  if (req.sandbox === "workspace-write" && req.sandboxWriteDirs) {
+    for (const dir of req.sandboxWriteDirs) {
+      args.push("--add-dir", dir);
+    }
+  }
 
-  const envAllowedTools = (env.AGENT_CLAUDE_ALLOWED_TOOLS ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const explicitPermMode = env.AGENT_CLAUDE_PERMISSION_MODE?.trim();
+  const effectiveTools = resolveEffectiveAllowedTools(req.cli, req.allowedTools, env);
+  const approval = resolveEffectiveApprovalMode(req.cli, req.approvalMode, env);
 
-  if (req.allowedTools && req.allowedTools.length > 0) {
-    args.push("--allowedTools", req.allowedTools.join(","));
-  } else if (envAllowedTools.length > 0) {
-    args.push("--allowedTools", envAllowedTools.join(","));
-  } else if (req.sandbox === "read-only" && !settingsArg && !explicitPermMode) {
+  if (effectiveTools.length > 0) {
+    args.push("--allowedTools", effectiveTools.join(","));
+  } else if (req.sandbox === "read-only" && !settingsArg && !approval) {
     args.push("--allowedTools", "Read,Glob,Grep,LS");
-  } else if (explicitPermMode) {
-    args.push("--permission-mode", explicitPermMode);
-  } else if (req.sandbox === "workspace-write" && (!settingsArg || !claudeSettingsHasDefaultMode(settingsArg))) {
+  }
+
+  if (approval) {
+    if (approval.category === "full-auto") {
+      args.push("--permission-mode", "bypassPermissions");
+    } else if (approval.category === "auto-edit") {
+      args.push("--permission-mode", "acceptEdits");
+    } else if (approval.category === "read-only") {
+      args.push("--permission-mode", "plan");
+    } else {
+      args.push("--permission-mode", approval.raw);
+    }
+  } else if (
+    req.sandbox === "workspace-write" &&
+    (!settingsArg || !claudeSettingsHasDefaultMode(settingsArg))
+  ) {
     args.push("--permission-mode", "acceptEdits");
   }
 
+  const extraArgs = resolveEffectiveCliExtraArgs(req.cli, req.cliExtraArgs, env);
+  if (extraArgs.length > 0) {
+    args.push(...extraArgs);
+  }
+
   return args;
+}
+
+export interface ProviderWorkspaceLaunchSpec {
+  command: string;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+  stdinText?: string;
+  stagedPathsToBindReadOnly: string[];
+  stagedPathsToBindReadWrite: string[];
+}
+
+function buildSettingsInputFromRequest(req: WorkspaceExecutionRequest): ProviderCliSettingsInput {
+  return {
+    cliSettingsFile: req.cliSettingsFile,
+    claudeSettingsFile: req.claudeSettingsFile,
+    approvalMode: req.approvalMode,
+    allowedTools: req.allowedTools,
+    cliExtraArgs: req.cliExtraArgs,
+    sandboxWriteDirs: req.sandboxWriteDirs,
+  };
+}
+
+export function resolveProviderWorkspaceLaunch(
+  req: WorkspaceExecutionRequest,
+  opts?: {
+    baseEnv?: NodeJS.ProcessEnv;
+    scratchDir?: string;
+    schemaPath?: string;
+    outPath?: string;
+  },
+): ProviderWorkspaceLaunchSpec {
+  const baseEnv = opts?.baseEnv ?? process.env;
+  const getScratchDir = (): string =>
+    opts?.scratchDir ?? resolveWritableCliScratchDir(req.workspaceDir, baseEnv);
+  const input = buildSettingsInputFromRequest(req);
+
+  if (req.cli === "claude" || req.cli === "glm" || req.cli === "kimi") {
+    let cliEnv: NodeJS.ProcessEnv;
+    let effectiveModel: string | undefined;
+    let includeJsonOutputFormat = true;
+    if (req.cli === "claude") {
+      const claudeWsEnv = resolveHarnessOpenModelEnv("claude", req.accountProfile, req.model, baseEnv);
+      cliEnv = claudeWsEnv.env;
+      effectiveModel = claudeWsEnv.effectiveModel;
+    } else {
+      const isGlm = req.cli === "glm";
+      const profEnv = buildProfileAwareEnv(req.cli, req.accountProfile, baseEnv);
+      const subKey = isGlm
+        ? (profEnv.GLM_CODING_PLAN_KEY ?? profEnv.ZAI_CODING_PLAN_KEY ?? "").trim()
+        : (profEnv.KIMI_CODING_PLAN_KEY ?? "").trim();
+      const baseUrl = (
+        isGlm
+          ? profEnv.GLM_BASE_URL?.trim() || "https://api.z.ai/api/anthropic"
+          : profEnv.KIMI_BASE_URL?.trim() || "https://api.kimi.ai/coding"
+      ).replace(/\/+$/, "");
+      cliEnv = {
+        ...profEnv,
+        ANTHROPIC_BASE_URL: baseUrl,
+        ANTHROPIC_AUTH_TOKEN: subKey,
+      };
+      effectiveModel = req.model?.trim() || (isGlm ? "glm-5" : "kimi-k2-coding");
+      includeJsonOutputFormat = false;
+    }
+    const prepared = prepareProviderCliConfig({
+      cli: req.cli,
+      sandbox: req.sandbox,
+      workspaceDir: req.workspaceDir,
+      baseEnv: cliEnv,
+      input,
+      getScratchDir,
+    });
+    const args = resolveClaudeWorkspaceArgs(
+      req,
+      prepared.env,
+      effectiveModel,
+      includeJsonOutputFormat,
+    );
+    return {
+      command: "claude",
+      args,
+      env: prepared.env,
+      stdinText: req.prompt,
+      stagedPathsToBindReadOnly: prepared.stagedPathsToBindReadOnly,
+      stagedPathsToBindReadWrite: prepared.stagedPathsToBindReadWrite,
+    };
+  }
+
+  if (req.cli === "codex") {
+    const codexWsEnv = resolveHarnessOpenModelEnv("codex", req.accountProfile, req.model, baseEnv);
+    const prepared = prepareProviderCliConfig({
+      cli: "codex",
+      sandbox: req.sandbox,
+      workspaceDir: req.workspaceDir,
+      baseEnv: codexWsEnv.env,
+      input,
+      getScratchDir,
+    });
+    const approval = resolveEffectiveApprovalMode("codex", req.approvalMode, prepared.env);
+    const effectiveSandbox: SandboxMode =
+      approval?.category === "read-only" ? "read-only" : req.sandbox;
+    const args = [
+      "exec",
+      "-s",
+      effectiveSandbox,
+      "--skip-git-repo-check",
+      "--color",
+      "never",
+      "-C",
+      req.workspaceDir,
+      ...prepared.addDirArgs,
+    ];
+    if (codexWsEnv.effectiveModel) {
+      args.push("-m", codexWsEnv.effectiveModel);
+    }
+    if (req.outputSchema && opts?.schemaPath) {
+      fs.writeFileSync(opts.schemaPath, JSON.stringify(req.outputSchema, null, 2), "utf8");
+      args.push("--output-schema", opts.schemaPath);
+    }
+    args.push(...prepared.extraArgs);
+    if (opts?.outPath) {
+      args.push("-o", opts.outPath);
+    }
+    args.push("-");
+    return {
+      command: "codex",
+      args,
+      env: prepared.env,
+      stdinText: req.prompt,
+      stagedPathsToBindReadOnly: prepared.stagedPathsToBindReadOnly,
+      stagedPathsToBindReadWrite: prepared.stagedPathsToBindReadWrite,
+    };
+  }
+
+  if (req.cli === "gemini") {
+    const instruction = req.outputSchema
+      ? `Follow GEMINI.md and the task on stdin. Respond ONLY with valid JSON matching this schema: ${JSON.stringify(req.outputSchema)}`
+      : "Follow GEMINI.md and complete the operational task provided on stdin.";
+    const geminiBaseEnv: NodeJS.ProcessEnv = {
+      ...buildProfileAwareEnv("gemini", req.accountProfile, baseEnv),
+      BROWSER: "none",
+      GEMINI_CLI_TRUST_WORKSPACE: "true",
+    };
+    const prepared = prepareProviderCliConfig({
+      cli: "gemini",
+      sandbox: req.sandbox,
+      workspaceDir: req.workspaceDir,
+      baseEnv: geminiBaseEnv,
+      input,
+      getScratchDir,
+    });
+    const args = ["-p", instruction, "--output-format", "json"];
+    if (req.model) {
+      args.push("-m", req.model);
+    }
+    const allowedTools = resolveEffectiveAllowedTools("gemini", req.allowedTools, prepared.env);
+    const approval = resolveEffectiveApprovalMode("gemini", req.approvalMode, prepared.env);
+    if (allowedTools.length > 0) {
+      args.push("--allowed-tools", allowedTools.join(","));
+    }
+    if (approval) {
+      if (approval.category === "full-auto") {
+        args.push("--approval-mode", "yolo");
+      } else if (approval.category === "auto-edit") {
+        args.push("--approval-mode", "auto_edit");
+      } else if (approval.category === "read-only" && allowedTools.length === 0) {
+        args.push("--allowed-tools", "read_file,list_directory,glob,search_file_content");
+      } else if (approval.category === "custom") {
+        args.push("--approval-mode", approval.raw);
+      }
+    } else if (allowedTools.length === 0) {
+      if (req.sandbox === "workspace-write") {
+        args.push("--approval-mode", "auto_edit");
+      } else {
+        args.push("--allowed-tools", "read_file,list_directory,glob,search_file_content");
+      }
+    }
+    args.push(...prepared.extraArgs);
+    return {
+      command: "gemini",
+      args,
+      env: prepared.env,
+      stdinText: req.prompt,
+      stagedPathsToBindReadOnly: prepared.stagedPathsToBindReadOnly,
+      stagedPathsToBindReadWrite: prepared.stagedPathsToBindReadWrite,
+    };
+  }
+
+  const promptText =
+    req.outputSchema && req.cli !== "agy"
+      ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
+      : req.prompt;
+
+  if (req.cli === "grok" || req.cli === "muse") {
+    const profEnv = buildProfileAwareEnv(req.cli, req.accountProfile, baseEnv);
+    const prepared = prepareProviderCliConfig({
+      cli: req.cli,
+      sandbox: req.sandbox,
+      workspaceDir: req.workspaceDir,
+      baseEnv: profEnv,
+      input,
+      getScratchDir,
+    });
+    const approval = resolveEffectiveApprovalMode(req.cli, req.approvalMode, prepared.env);
+    const autoApprove =
+      approval?.category === "full-auto" ||
+      (approval?.category !== "read-only" && req.sandbox === "workspace-write");
+    const args: string[] = [];
+    if (autoApprove) {
+      args.push(req.cli === "grok" ? "--always-approve" : "--yolo");
+    }
+    if (req.model) args.push("-m", req.model);
+    args.push(...prepared.extraArgs, "-p", promptText);
+    return {
+      command: req.cli,
+      args,
+      env: prepared.env,
+      stagedPathsToBindReadOnly: prepared.stagedPathsToBindReadOnly,
+      stagedPathsToBindReadWrite: prepared.stagedPathsToBindReadWrite,
+    };
+  }
+
+  if (req.cli === "opencode") {
+    const openCodeWs = resolveHarnessOpenModelEnv("opencode", req.accountProfile, req.model, baseEnv);
+    const prepared = prepareProviderCliConfig({
+      cli: "opencode",
+      sandbox: req.sandbox,
+      workspaceDir: req.workspaceDir,
+      baseEnv: openCodeWs.env,
+      input,
+      getScratchDir,
+    });
+    const args = ["run"];
+    if (openCodeWs.effectiveModel) args.push("-m", openCodeWs.effectiveModel);
+    args.push(...prepared.extraArgs, promptText);
+    return {
+      command: "opencode",
+      args,
+      env: prepared.env,
+      stagedPathsToBindReadOnly: prepared.stagedPathsToBindReadOnly,
+      stagedPathsToBindReadWrite: prepared.stagedPathsToBindReadWrite,
+    };
+  }
+
+  if (req.cli === "agy") {
+    const agyBaseEnv = buildProfileAwareEnv("agy", req.accountProfile, baseEnv);
+    const prepared = prepareProviderCliConfig({
+      cli: "agy",
+      sandbox: req.sandbox,
+      workspaceDir: req.workspaceDir,
+      baseEnv: agyBaseEnv,
+      input,
+      getScratchDir,
+    });
+    const args = ["-p", req.prompt, "--sandbox"];
+    if (req.model) args.push("--model", req.model);
+    if (req.outputSchema && opts?.schemaPath) {
+      fs.writeFileSync(opts.schemaPath, JSON.stringify(req.outputSchema, null, 2), "utf8");
+      args.push("--json-schema", opts.schemaPath);
+    }
+    args.push(...prepared.extraArgs);
+    return {
+      command: "agy",
+      args,
+      env: prepared.env,
+      stagedPathsToBindReadOnly: prepared.stagedPathsToBindReadOnly,
+      stagedPathsToBindReadWrite: prepared.stagedPathsToBindReadWrite,
+    };
+  }
+
+  const harnessWs = resolveHarnessOpenModelEnv(req.cli, req.accountProfile, req.model, baseEnv);
+  const prepared = prepareProviderCliConfig({
+    cli: req.cli,
+    sandbox: req.sandbox,
+    workspaceDir: req.workspaceDir,
+    baseEnv: harnessWs.env,
+    input,
+    getScratchDir,
+  });
+  const modelArg = harnessWs.effectiveModel;
+  const allowedTools = resolveEffectiveAllowedTools(req.cli, req.allowedTools, prepared.env);
+  const approval = resolveEffectiveApprovalMode(req.cli, req.approvalMode, prepared.env);
+
+  let command = req.cli as string;
+  let args: string[] = [];
+
+  if (req.cli === "copilot") {
+    command = "copilot";
+    args = [...prepared.settingsArgs];
+    for (const tool of allowedTools) {
+      if (tool !== "*" && !args.includes(tool)) {
+        args.push("--allow-tool", tool);
+      }
+    }
+    const wantsAllTools =
+      allowedTools.includes("*") ||
+      approval?.category === "full-auto" ||
+      (approval?.category !== "read-only" &&
+        req.sandbox === "workspace-write" &&
+        allowedTools.length === 0 &&
+        !args.includes("--allow-tool"));
+    if (wantsAllTools) {
+      args.push("--allow-all-tools");
+    }
+    if (modelArg) args.push("--model", modelArg);
+    args.push(...prepared.extraArgs, "-p", promptText);
+  } else if (req.cli === "kiro") {
+    command = "kiro-cli";
+    args = ["chat", "--no-interactive"];
+    if (allowedTools.length > 0 && !allowedTools.includes("*")) {
+      args.push("--trust-tools", allowedTools.join(","));
+    } else if (
+      allowedTools.includes("*") ||
+      approval?.category === "full-auto" ||
+      (approval?.category !== "read-only" && req.sandbox === "workspace-write")
+    ) {
+      args.push("--trust-all-tools");
+    }
+    args.push(...prepared.extraArgs, promptText);
+  } else if (req.cli === "droid") {
+    command = "droid";
+    args = ["exec"];
+    if (modelArg) args.push("-m", modelArg);
+    args.push(...prepared.extraArgs, promptText);
+  } else if (req.cli === "hermes") {
+    command = "hermes";
+    args = ["chat"];
+    if (modelArg) args.push("-m", modelArg);
+    args.push(...prepared.extraArgs, "-q", promptText);
+  } else if (req.cli === "pi") {
+    command = "pi";
+    args = [];
+    if (modelArg) args.push("--model", modelArg);
+    args.push(...prepared.extraArgs, "-p", promptText);
+  } else if (req.cli === "prime") {
+    command = "prime";
+    args = [];
+    args.push("agent", "run");
+    if (modelArg) args.push("--model", modelArg);
+    args.push(...prepared.extraArgs, promptText);
+  } else {
+    command = "qwen";
+    args = [];
+    if (modelArg) args.push("-m", modelArg);
+    if (allowedTools.length > 0) {
+      args.push("--allowed-tools", allowedTools.join(","));
+    }
+    if (approval?.category === "full-auto") {
+      args.push("--approval-mode", "yolo");
+    } else if (approval?.category === "auto-edit") {
+      args.push("--approval-mode", "auto_edit");
+    }
+    args.push(...prepared.extraArgs, "-p", promptText);
+  }
+
+  return {
+    command,
+    args,
+    env: prepared.env,
+    stagedPathsToBindReadOnly: prepared.stagedPathsToBindReadOnly,
+    stagedPathsToBindReadWrite: prepared.stagedPathsToBindReadWrite,
+  };
 }
 
 function loadLocalWorkspaceDocs(workspaceDir: string): string {
@@ -1887,33 +2298,35 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
     const schemaPath = path.join(scratchDir, `ws-schema-${process.pid}-${Date.now()}.json`);
     const outPath = path.join(scratchDir, `ws-out-${process.pid}-${Date.now()}.txt`);
 
+    const registerLaunchSandboxBinds = (launch: ProviderWorkspaceLaunchSpec): void => {
+      if (!currentCtx) return;
+      if (launch.stagedPathsToBindReadOnly.length > 0) {
+        currentCtx.extraReadOnlyBinds = [
+          ...(currentCtx.extraReadOnlyBinds ?? []),
+          ...launch.stagedPathsToBindReadOnly,
+        ];
+      }
+      if (
+        launch.stagedPathsToBindReadWrite.length > 0 ||
+        (req.sandboxWriteDirs && req.sandboxWriteDirs.length > 0)
+      ) {
+        currentCtx.extraWriteDirs = [
+          ...(currentCtx.extraWriteDirs ?? []),
+          ...launch.stagedPathsToBindReadWrite,
+          ...(req.sandboxWriteDirs ?? []),
+        ];
+      }
+    };
+
     try {
       if (req.cli === "codex") {
-        const args = [
-          "exec",
-          "-s",
-          req.sandbox,
-          "--skip-git-repo-check",
-          "--color",
-          "never",
-          "-C",
-          req.workspaceDir,
-        ];
-        const codexWsEnv = resolveHarnessOpenModelEnv("codex", req.accountProfile, req.model);
-        if (codexWsEnv.effectiveModel) {
-          args.push("-m", codexWsEnv.effectiveModel);
-        }
-        if (req.outputSchema) {
-          fs.writeFileSync(schemaPath, JSON.stringify(req.outputSchema, null, 2), "utf8");
-          args.push("--output-schema", schemaPath);
-        }
-        args.push("-o", outPath, "-");
-
-        const res = await runCommandWithStdin("codex", args, {
+        const launch = resolveProviderWorkspaceLaunch(req, { scratchDir, schemaPath, outPath });
+        registerLaunchSandboxBinds(launch);
+        const res = await runCommandWithStdin(launch.command, launch.args, {
           cwd: req.workspaceDir,
-          stdinText: req.prompt,
+          stdinText: launch.stdinText,
           timeoutMs,
-          env: codexWsEnv.env,
+          env: launch.env,
         });
         if (res.exitCode !== 0) {
           const partial = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : res.stdout;
@@ -1938,19 +2351,13 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       }
 
       if (req.cli === "claude") {
-        const claudeWsEnv = resolveHarnessOpenModelEnv("claude", req.accountProfile, req.model);
-        const args = resolveClaudeWorkspaceArgs(
-          req,
-          claudeWsEnv.env,
-          claudeWsEnv.effectiveModel,
-          true,
-        );
-
-        const res = await runCommandWithStdin("claude", args, {
+        const launch = resolveProviderWorkspaceLaunch(req, { scratchDir, schemaPath, outPath });
+        registerLaunchSandboxBinds(launch);
+        const res = await runCommandWithStdin(launch.command, launch.args, {
           cwd: req.workspaceDir,
-          stdinText: req.prompt,
+          stdinText: launch.stdinText,
           timeoutMs,
-          env: claudeWsEnv.env,
+          env: launch.env,
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -1978,31 +2385,13 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       }
 
       if (req.cli === "gemini") {
-        const instruction = req.outputSchema
-          ? `Follow GEMINI.md and the task on stdin. Respond ONLY with valid JSON matching this schema: ${JSON.stringify(req.outputSchema)}`
-          : "Follow GEMINI.md and complete the operational task provided on stdin.";
-        const args = ["-p", instruction, "--output-format", "json"];
-        if (req.model) {
-          args.push("-m", req.model);
-        }
-        if (req.allowedTools && req.allowedTools.length > 0) {
-          args.push("--allowed-tools", req.allowedTools.join(","));
-        } else if (req.sandbox === "workspace-write") {
-          args.push("--approval-mode", "auto_edit");
-        } else {
-          args.push("--allowed-tools", "read_file,list_directory,glob,search_file_content");
-        }
-        const env = {
-          ...buildProfileAwareEnv("gemini", req.accountProfile),
-          BROWSER: "none",
-          GEMINI_CLI_TRUST_WORKSPACE: "true",
-        };
-
-        const res = await runCommandWithStdin("gemini", args, {
+        const launch = resolveProviderWorkspaceLaunch(req, { scratchDir, schemaPath, outPath });
+        registerLaunchSandboxBinds(launch);
+        const res = await runCommandWithStdin(launch.command, launch.args, {
           cwd: req.workspaceDir,
-          stdinText: req.prompt,
+          stdinText: launch.stdinText,
           timeoutMs,
-          env,
+          env: launch.env,
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -2110,52 +2499,18 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         };
       }
 
-      if (req.cli === "grok") {
-        const promptText = req.outputSchema
-          ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
-          : req.prompt;
-        const args: string[] = req.sandbox === "workspace-write" ? ["--always-approve"] : [];
-        if (req.model) args.push("-m", req.model);
-        args.push("-p", promptText);
-        const res = await runCommandWithStdin("grok", args, {
+      if (req.cli === "grok" || req.cli === "muse") {
+        const launch = resolveProviderWorkspaceLaunch(req, { scratchDir, schemaPath, outPath });
+        registerLaunchSandboxBinds(launch);
+        const res = await runCommandWithStdin(launch.command, launch.args, {
           cwd: req.workspaceDir,
           timeoutMs,
-          env: buildProfileAwareEnv("grok", req.accountProfile),
+          env: launch.env,
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
-            message: `grok workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
-            cli: "grok",
-            accountProfile: req.accountProfile,
-            exitCode: res.exitCode,
-            partialStdout: res.stdout,
-            stderr: res.stderr,
-          });
-        }
-        const summaryText = res.stdout.trim();
-        return {
-          summaryText,
-          structuredOutput: req.outputSchema ? extractJsonFromCliOutput(summaryText) : undefined,
-          durationMs: Date.now() - started,
-        };
-      }
-
-      if (req.cli === "muse") {
-        const promptText = req.outputSchema
-          ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
-          : req.prompt;
-        const args: string[] = req.sandbox === "workspace-write" ? ["--yolo"] : [];
-        if (req.model) args.push("-m", req.model);
-        args.push("-p", promptText);
-        const res = await runCommandWithStdin("muse", args, {
-          cwd: req.workspaceDir,
-          timeoutMs,
-          env: buildProfileAwareEnv("muse", req.accountProfile),
-        });
-        if (res.exitCode !== 0) {
-          throw new CliExecutionError({
-            message: `muse workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
-            cli: "muse",
+            message: `${req.cli} workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            cli: req.cli,
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
             partialStdout: res.stdout,
@@ -2176,11 +2531,6 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         const subKey = isGlm
           ? (profEnv.GLM_CODING_PLAN_KEY ?? profEnv.ZAI_CODING_PLAN_KEY ?? "").trim()
           : (profEnv.KIMI_CODING_PLAN_KEY ?? "").trim();
-        const baseUrl = (
-          isGlm
-            ? profEnv.GLM_BASE_URL?.trim() || "https://api.z.ai/api/anthropic"
-            : profEnv.KIMI_BASE_URL?.trim() || "https://api.kimi.ai/coding"
-        ).replace(/\/+$/, "");
         if (!subKey) {
           throw new CliExecutionError({
             message: isGlm
@@ -2191,22 +2541,13 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
             exitCode: 1,
           });
         }
-        const compactEnv = {
-          ...profEnv,
-          ANTHROPIC_BASE_URL: baseUrl,
-          ANTHROPIC_AUTH_TOKEN: subKey,
-        };
-        const args = resolveClaudeWorkspaceArgs(
-          req,
-          compactEnv,
-          req.model?.trim() || (isGlm ? "glm-5" : "kimi-k2-coding"),
-          false,
-        );
-        const res = await runCommandWithStdin("claude", args, {
+        const launch = resolveProviderWorkspaceLaunch(req, { scratchDir, schemaPath, outPath });
+        registerLaunchSandboxBinds(launch);
+        const res = await runCommandWithStdin(launch.command, launch.args, {
           cwd: req.workspaceDir,
-          stdinText: req.prompt,
+          stdinText: launch.stdinText,
           timeoutMs,
-          env: compactEnv,
+          env: launch.env,
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
@@ -2260,55 +2601,16 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
         req.cli === "prime" ||
         req.cli === "qwen"
       ) {
-        const promptText = req.outputSchema
-          ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
-          : req.prompt;
-        const harnessWs = resolveHarnessOpenModelEnv(req.cli, req.accountProfile, req.model);
-        const profEnv = harnessWs.env;
-        const modelArg = harnessWs.effectiveModel;
-        let bin = req.cli as string;
-        let args: string[] = [];
-        if (req.cli === "copilot") {
-          bin = "copilot";
-          args = ["-p", promptText];
-          if (req.sandbox === "workspace-write") args.push("--allow-all-tools");
-          if (modelArg) args.push("--model", modelArg);
-        } else if (req.cli === "kiro") {
-          bin = "kiro-cli";
-          args =
-            req.sandbox === "workspace-write"
-              ? ["chat", "--no-interactive", "--trust-all-tools", promptText]
-              : ["chat", "--no-interactive", promptText];
-        } else if (req.cli === "droid") {
-          bin = "droid";
-          args = ["exec"];
-          if (modelArg) args.push("-m", modelArg);
-          args.push(promptText);
-        } else if (req.cli === "hermes") {
-          bin = "hermes";
-          args = ["chat", "-q", promptText];
-          if (modelArg) args.push("-m", modelArg);
-        } else if (req.cli === "pi") {
-          bin = "pi";
-          args = ["-p", promptText];
-          if (modelArg) args.push("--model", modelArg);
-        } else if (req.cli === "prime") {
-          bin = "prime";
-          args = ["agent", "run", promptText];
-          if (modelArg) args.push("--model", modelArg);
-        } else {
-          bin = "qwen";
-          args = ["-p", promptText];
-          if (modelArg) args.push("-m", modelArg);
-        }
-        const res = await runCommandWithStdin(bin, args, {
+        const launch = resolveProviderWorkspaceLaunch(req, { scratchDir, schemaPath, outPath });
+        registerLaunchSandboxBinds(launch);
+        const res = await runCommandWithStdin(launch.command, launch.args, {
           cwd: req.workspaceDir,
           timeoutMs,
-          env: profEnv,
+          env: launch.env,
         });
         if (res.exitCode !== 0) {
           throw new CliExecutionError({
-            message: `${bin} workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
+            message: `${launch.command} workspace run failed (exit ${res.exitCode}): ${res.stderr.trim().slice(0, 400)}`,
             cli: req.cli,
             accountProfile: req.accountProfile,
             exitCode: res.exitCode,
@@ -2325,17 +2627,12 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       }
 
       if (req.cli === "opencode") {
-        const promptText = req.outputSchema
-          ? `${req.prompt}\n\nRespond ONLY with valid JSON matching: ${JSON.stringify(req.outputSchema)}`
-          : req.prompt;
-        const openCodeWs = resolveHarnessOpenModelEnv("opencode", req.accountProfile, req.model);
-        const args = ["run"];
-        if (openCodeWs.effectiveModel) args.push("-m", openCodeWs.effectiveModel);
-        args.push(promptText);
-        const res = await runCommandWithStdin("opencode", args, {
+        const launch = resolveProviderWorkspaceLaunch(req, { scratchDir, schemaPath, outPath });
+        registerLaunchSandboxBinds(launch);
+        const res = await runCommandWithStdin(launch.command, launch.args, {
           cwd: req.workspaceDir,
           timeoutMs,
-          env: openCodeWs.env,
+          env: launch.env,
         });
         if (res.exitCode !== 0) {
           throw new Error(
@@ -2351,17 +2648,12 @@ export class ProcessSubscriptionCliExecutor implements SubscriptionCliExecutor {
       }
 
       // agy
-      const args = ["-p", req.prompt, "--sandbox"];
-      if (req.model) {
-        args.push("--model", req.model);
-      }
-      if (req.outputSchema) {
-        fs.writeFileSync(schemaPath, JSON.stringify(req.outputSchema, null, 2), "utf8");
-        args.push("--json-schema", schemaPath);
-      }
-      const res = await runCommandWithStdin("agy", args, {
+      const launch = resolveProviderWorkspaceLaunch(req, { scratchDir, schemaPath, outPath });
+      registerLaunchSandboxBinds(launch);
+      const res = await runCommandWithStdin(launch.command, launch.args, {
         cwd: req.workspaceDir,
         timeoutMs,
+        env: launch.env,
       });
       if (res.exitCode !== 0) {
         throw new Error(

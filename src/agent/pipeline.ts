@@ -608,7 +608,12 @@ export async function runAgentPipeline(opts: {
           sandbox: shadowRun ? "read-only" : config.sandbox,
           prompt: wsPrompt,
           timeoutMs: config.workspaceTimeoutMs,
+          cliSettingsFile: config.cliSettingsFile,
           claudeSettingsFile: config.claudeSettingsFile,
+          approvalMode: config.approvalMode,
+          allowedTools: config.allowedTools.length > 0 ? config.allowedTools : undefined,
+          cliExtraArgs: config.cliExtraArgs.length > 0 ? config.cliExtraArgs : undefined,
+          sandboxWriteDirs: config.sandboxWriteDirs,
           executor,
         });
         summaryMarkdown = wsResult.summaryText.trim();

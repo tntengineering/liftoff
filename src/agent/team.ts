@@ -664,7 +664,12 @@ export async function runMultiAgentTeam(opts: {
             prompt: workerPrompt,
             outputSchema: WORKER_DELIVERABLE_SCHEMA,
             timeoutMs: config.workspaceTimeoutMs,
+            cliSettingsFile: config.cliSettingsFile,
             claudeSettingsFile: config.claudeSettingsFile,
+            approvalMode: config.approvalMode,
+            allowedTools: config.allowedTools.length > 0 ? config.allowedTools : undefined,
+            cliExtraArgs: config.cliExtraArgs.length > 0 ? config.cliExtraArgs : undefined,
+            sandboxWriteDirs: config.sandboxWriteDirs,
           });
           evaluatedCount += 1;
 

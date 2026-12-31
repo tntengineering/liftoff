@@ -31,7 +31,7 @@ import urllib.request
 import webbrowser
 from typing import Any, Dict, List, Optional, Tuple
 
-RELEASE_VERSION = "0.9.0-beta.15"
+RELEASE_VERSION = "0.9.0-beta.17"
 
 STRIPPED_API_KEYS = (
     "ANTHROPIC_API_KEY",
@@ -2185,6 +2185,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.add_argument("--no-alerts", action="store_true")
         parser.add_argument("--alerts", default="")
         parser.add_argument("--strict-free", action="store_true")
+        parser.add_argument("--settings", default="")
+        parser.add_argument("--approval-mode", default="")
+        parser.add_argument("--allowed-tools", default="")
+        parser.add_argument("--extra-args", default="")
+        parser.add_argument("--timeout", default="")
+        parser.add_argument("--write-dirs", default="")
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--json", action="store_true")
         ns = parser.parse_args(args[1:])
@@ -2263,6 +2269,18 @@ def main(argv: Optional[List[str]] = None) -> int:
                 updates["UI_ENABLED"] = "false"
             if ns.strict_free:
                 updates["AGENT_BILLING_FAILSAFE"] = "strict-free"
+            if ns.settings.strip():
+                updates["AGENT_CLI_SETTINGS_FILE"] = ns.settings.strip()
+            if ns.approval_mode.strip():
+                updates["AGENT_APPROVAL_MODE"] = ns.approval_mode.strip()
+            if ns.allowed_tools.strip():
+                updates["AGENT_ALLOWED_TOOLS"] = ns.allowed_tools.strip()
+            if ns.extra_args.strip():
+                updates["AGENT_CLI_EXTRA_ARGS"] = ns.extra_args.strip()
+            if ns.timeout.strip():
+                updates["AGENT_WORKSPACE_TIMEOUT_MS"] = ns.timeout.strip()
+            if ns.write_dirs.strip():
+                updates["AGENT_SANDBOX_WRITE_DIRS"] = ns.write_dirs.strip()
             upsert_config_env(repo, updates)
             if ns.no_sources or ns.no_alerts or alert_ch == "none":
                 conn_path = repo / "agent" / "connectors.json"

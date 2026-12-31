@@ -4,6 +4,7 @@ import {
   type AccountCandidateTarget,
   parseAccountCandidateTarget,
 } from "./cli-runner/accounts.ts";
+import { parseCliExtraArgs } from "./cli-runner/cli-settings.ts";
 import { registerRuntimeSecrets } from "./security/redact.ts";
 import { loadUnlockedVaultSecrets } from "./security/vault.ts";
 import { type S3AdapterOptions, s3OptionsFromEnv } from "./storage/s3.ts";
@@ -79,7 +80,11 @@ export interface AgentConfig {
   sandboxDriver: SandboxDriverSetting;
   sandboxWriteDirs: string[];
   workspaceTimeoutMs: number;
+  cliSettingsFile?: string;
   claudeSettingsFile?: string;
+  approvalMode?: string;
+  allowedTools: string[];
+  cliExtraArgs: string[];
   actionQueue: {
     enabled: boolean;
     maxActionsPerRun: number;
@@ -211,6 +216,11 @@ const NON_SECRET_ENV_KEYS = new Set([
   "AGENT_SANDBOX",
   "AGENT_SANDBOX_WRITE_DIRS",
   "AGENT_WORKSPACE_TIMEOUT_MS",
+  "AGENT_CLI_SETTINGS_FILE",
+  "AGENT_APPROVAL_MODE",
+  "AGENT_PERMISSION_MODE",
+  "AGENT_ALLOWED_TOOLS",
+  "AGENT_CLI_EXTRA_ARGS",
   "AGENT_CLAUDE_SETTINGS_FILE",
   "AGENT_CLAUDE_PERMISSION_MODE",
   "AGENT_CLAUDE_ALLOWED_TOOLS",
@@ -348,11 +358,17 @@ function loadEnvFileIfPresent(
       env[key] = val;
     }
     const effective = env[key] ?? val;
+    const isNonSecretCliOverride =
+      /^AGENT_[A-Z0-9_]+_(?:SETTINGS_FILE|APPROVAL_MODE|PERMISSION_MODE|ALLOWED_TOOLS|EXTRA_ARGS)$/i.test(
+        key,
+      );
     if (
       effective &&
       effective.length >= 8 &&
       (trackAsSecrets ||
-        (!NON_SECRET_ENV_KEYS.has(key) && /(TOKEN|SECRET|KEY|PASSWORD|WEBHOOK)/i.test(key)))
+        (!NON_SECRET_ENV_KEYS.has(key) &&
+          !isNonSecretCliOverride &&
+          /(TOKEN|SECRET|KEY|PASSWORD|WEBHOOK)/i.test(key)))
     ) {
       candidateSecrets.push(effective);
     }
@@ -701,22 +717,25 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
   );
   const workspaceTimeoutMs = parseWorkspaceTimeoutMs(env.AGENT_WORKSPACE_TIMEOUT_MS, 600_000);
   const sandboxWriteDirs = parseSandboxWriteDirs(env.AGENT_SANDBOX_WRITE_DIRS, repoDir);
-  const rawClaudeSettings = nonEmpty(env.AGENT_CLAUDE_SETTINGS_FILE);
-  let claudeSettingsFile: string | undefined;
-  if (rawClaudeSettings) {
-    if (rawClaudeSettings.startsWith("{") || path.isAbsolute(rawClaudeSettings)) {
-      claudeSettingsFile = rawClaudeSettings.startsWith("{")
-        ? rawClaudeSettings
-        : path.resolve(rawClaudeSettings);
-    } else {
-      const repoCandidate = path.resolve(repoDir, rawClaudeSettings);
-      const wsCandidate = path.resolve(workspaceDir, rawClaudeSettings);
-      claudeSettingsFile =
-        !fs.existsSync(repoCandidate) && fs.existsSync(wsCandidate)
-          ? wsCandidate
-          : repoCandidate;
-    }
-  }
+  const resolveSettingsPathOrInline = (rawVal: string | undefined): string | undefined => {
+    const cleaned = nonEmpty(rawVal);
+    if (!cleaned) return undefined;
+    if (cleaned.startsWith("{")) return cleaned;
+    if (path.isAbsolute(cleaned)) return path.resolve(cleaned);
+    const repoCandidate = path.resolve(repoDir, cleaned);
+    const wsCandidate = path.resolve(workspaceDir, cleaned);
+    return !fs.existsSync(repoCandidate) && fs.existsSync(wsCandidate)
+      ? wsCandidate
+      : repoCandidate;
+  };
+  const cliSettingsFile = resolveSettingsPathOrInline(env.AGENT_CLI_SETTINGS_FILE);
+  const claudeSettingsFile = resolveSettingsPathOrInline(env.AGENT_CLAUDE_SETTINGS_FILE);
+  const approvalMode = nonEmpty(env.AGENT_APPROVAL_MODE ?? env.AGENT_PERMISSION_MODE);
+  const allowedTools = (nonEmpty(env.AGENT_ALLOWED_TOOLS) ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const cliExtraArgs = parseCliExtraArgs(env.AGENT_CLI_EXTRA_ARGS);
 
   const backend = parseEnum<StorageBackend>(
     env.STORAGE_BACKEND,
@@ -924,7 +943,11 @@ export function loadConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): AgentCon
     sandboxDriver,
     sandboxWriteDirs,
     workspaceTimeoutMs,
+    cliSettingsFile,
     claudeSettingsFile,
+    approvalMode,
+    allowedTools,
+    cliExtraArgs,
     actionQueue: {
       enabled: parseBool(env.ACTION_QUEUE_ENABLED, false),
       maxActionsPerRun,

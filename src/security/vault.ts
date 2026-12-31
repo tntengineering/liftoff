@@ -127,6 +127,11 @@ const NON_SECRET_CONFIG_KEYS = new Set([
   "AGENT_SANDBOX_DRIVER",
   "AGENT_SANDBOX_WRITE_DIRS",
   "AGENT_WORKSPACE_TIMEOUT_MS",
+  "AGENT_CLI_SETTINGS_FILE",
+  "AGENT_APPROVAL_MODE",
+  "AGENT_PERMISSION_MODE",
+  "AGENT_ALLOWED_TOOLS",
+  "AGENT_CLI_EXTRA_ARGS",
   "AGENT_CLAUDE_SETTINGS_FILE",
   "AGENT_CLAUDE_PERMISSION_MODE",
   "AGENT_CLAUDE_ALLOWED_TOOLS",
@@ -205,6 +210,15 @@ const NON_SECRET_CONFIG_KEYS = new Set([
   "AGENT_JUDGE_MODEL",
   "AGENT_JUDGE_THRESHOLD",
 ]);
+
+function isNonSecretVaultConfigKey(key: string): boolean {
+  return (
+    NON_SECRET_CONFIG_KEYS.has(key) ||
+    /^AGENT_[A-Z0-9_]+_(?:SETTINGS_FILE|APPROVAL_MODE|PERMISSION_MODE|ALLOWED_TOOLS|EXTRA_ARGS)$/i.test(
+      key,
+    )
+  );
+}
 
 function parseSimpleEnvLines(content: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -864,7 +878,7 @@ export function migratePlaintextEnvToVault(
     const parsed = parseSimpleEnvLines(fs.readFileSync(full, "utf8"));
     for (const [k, v] of Object.entries(parsed)) {
       if (!v) continue;
-      if (relName === ".env" && NON_SECRET_CONFIG_KEYS.has(k)) {
+      if (relName === ".env" && isNonSecretVaultConfigKey(k)) {
         configEntries[k] = v;
       } else {
         secretEntries[k] = v;
@@ -945,7 +959,7 @@ export function inspectVaultStatus(repoDir: string, opts?: VaultOptions): VaultS
     if (!fs.existsSync(p)) continue;
     const parsed = parseSimpleEnvLines(fs.readFileSync(p, "utf8"));
     const hasSecret = Object.entries(parsed).some(
-      ([k, v]) => Boolean(v.trim()) && !NON_SECRET_CONFIG_KEYS.has(k),
+      ([k, v]) => Boolean(v.trim()) && !isNonSecretVaultConfigKey(k),
     );
     if (hasSecret) {
       legacyPlaintextSecretFiles.push(name);

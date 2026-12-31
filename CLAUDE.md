@@ -29,6 +29,7 @@ Whenever a user asks to set up, migrate, deploy, schedule, add/pause/remove agen
 2. **Secret Hygiene:** Never hardcode credentials or commit `.env` / `agent.config.env`. Pass inbound external strings through `scrubSecrets(...)` (`src/security/redact.ts`) and keep outbound `scanForLeakedSecrets` / `db.scanForSecrets()` gates intact.
 3. **Structured Output Schemas:** Keep `additionalProperties: false` and complete `required` arrays on every object schema so both `claude -p --json-schema` and `codex exec --output-schema` enforce strict outputs.
 4. **Relative Imports:** Use explicit `.ts` extensions in relative imports (`import { ... } from "./foo.ts"`).
+5. **Provider & Runtime Agnosticism:** Every feature, environment variable, CLI flag, connector, and guardrail in LiftOff must be agnostic with parity across all supported AI CLIs/models (`claude`, `codex`, `gemini`, `copilot`, `grok`, `muse`, `glm`, `kimi`, `opencode`, `hermes`, `qwen`, `kiro`, `droid`, `pi`, `prime`, `ergo`, `agy`, `ollama`, `openai-compat`), cloud hosts, and the 4 CLI runtimes (`Node`, `Python`, `Go`, `Rust`). Always expose a universal `AGENT_*` / `AGENT_CLI_*` contract first with optional `AGENT_<PROVIDER>_*` overrides for failover chains.
 
 <!-- antislop:start -->
 ## antislop

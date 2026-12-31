@@ -153,6 +153,12 @@ export interface ConfigureStandaloneAgentOptions {
   ui?: boolean;
   noUi?: boolean;
   strictFree?: boolean;
+  settingsFile?: string;
+  approvalMode?: string;
+  allowedTools?: string;
+  extraArgs?: string;
+  timeout?: string;
+  writeDirs?: string;
   dryRun?: boolean;
 }
 
@@ -514,6 +520,24 @@ export function configureStandaloneAgentSettings(
     if (strictFree) {
       envUpdates.AGENT_BILLING_FAILSAFE = "strict-free";
     }
+    if (opts.settingsFile !== undefined) {
+      envUpdates.AGENT_CLI_SETTINGS_FILE = opts.settingsFile.trim();
+    }
+    if (opts.approvalMode !== undefined) {
+      envUpdates.AGENT_APPROVAL_MODE = opts.approvalMode.trim();
+    }
+    if (opts.allowedTools !== undefined) {
+      envUpdates.AGENT_ALLOWED_TOOLS = opts.allowedTools.trim();
+    }
+    if (opts.extraArgs !== undefined) {
+      envUpdates.AGENT_CLI_EXTRA_ARGS = opts.extraArgs.trim();
+    }
+    if (opts.timeout !== undefined) {
+      envUpdates.AGENT_WORKSPACE_TIMEOUT_MS = opts.timeout.trim();
+    }
+    if (opts.writeDirs !== undefined) {
+      envUpdates.AGENT_SANDBOX_WRITE_DIRS = opts.writeDirs.trim();
+    }
     if (opts.noSources) envUpdates.AGENT_SIGNALS_FILE = "";
     upsertEnvKeys(cfgPath, envUpdates);
 
@@ -604,6 +628,12 @@ export interface UnifiedDeployOptions {
   storageOnly?: boolean;
   allowPaid?: boolean;
   strictFree?: boolean;
+  settingsFile?: string;
+  approvalMode?: string;
+  allowedTools?: string;
+  extraArgs?: string;
+  timeout?: string;
+  writeDirs?: string;
   connectSubscription?: boolean;
   oauthToken?: string;
   dryRun?: boolean;
@@ -780,7 +810,13 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
       opts.noAlerts ||
       opts.alerts !== undefined ||
       opts.ui !== undefined ||
-      opts.strictFree,
+      opts.strictFree ||
+      opts.settingsFile !== undefined ||
+      opts.approvalMode !== undefined ||
+      opts.allowedTools !== undefined ||
+      opts.extraArgs !== undefined ||
+      opts.timeout !== undefined ||
+      opts.writeDirs !== undefined,
   );
   const standaloneSettings: ConfigureStandaloneAgentOptions = {
     repoDir,
@@ -797,6 +833,12 @@ export function runUnifiedCloudDeploy(opts: UnifiedDeployOptions): UnifiedDeploy
     ui: opts.ui,
     noUi: opts.noUi,
     strictFree: opts.strictFree,
+    settingsFile: opts.settingsFile,
+    approvalMode: opts.approvalMode,
+    allowedTools: opts.allowedTools,
+    extraArgs: opts.extraArgs,
+    timeout: opts.timeout,
+    writeDirs: opts.writeDirs,
   };
   const configuredAgent = hasStandaloneOverrides
     ? configureStandaloneAgentSettings({ ...standaloneSettings, dryRun: true })

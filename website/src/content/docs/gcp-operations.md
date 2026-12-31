@@ -104,14 +104,16 @@ Under the hood, `liftoff deploy -c gcp` invokes `./deploy/provision-gcp.sh` to c
 | **Cloud Run (`UI_ENABLED=true`)** | `<slug>-ui` (`256Mi`, scales to zero, `--iap`) | Stateless dashboard and JSON API with zero Secret Manager access. |
 | **Workload Identity** | `github-actions` OIDC pool | Keyless CI/CD deploys restricted to `refs/heads/main`. |
 
-## Multi-hour workspace runs, headless Claude settings & extra sandbox directories
+## Multi-hour workspace runs, agnostic CLI settings & extra sandbox directories
 
-For long-running autonomous coding or operations engines on a managed Linux VM, configure these settings in `agent.config.env` or `/etc/default/<slug>` (every non-root variable in `/etc/default/<slug>` is forwarded automatically to `agent` without needing `secrets.env`):
+For long-running autonomous coding or operations engines on a managed Linux VM, configure these provider-agnostic settings in `agent.config.env` or `/etc/default/<slug>` (every non-root variable in `/etc/default/<slug>` is forwarded automatically to `agent` without needing `secrets.env`):
 
 | Setting | Example | What it solves |
 |---|---|---|
 | `AGENT_WORKSPACE_TIMEOUT_MS` | `14400000` or `4h` (or `0` for unlimited) | Raises the default 10-minute (`600000` ms) workspace timeout and scales `systemd` `TimeoutStartSec` on `<slug>-run.service` for multi-hour runs. |
-| `AGENT_CLAUDE_SETTINGS_FILE` | `/etc/liftoff/claude-settings.json` | Passes `--settings <path>` to headless `claude -p` so `permissions.allow` rules (`Bash(...)`, MCP tools) apply without interactive folder trust. |
+| `AGENT_CLI_SETTINGS_FILE` | `/etc/liftoff/cli-settings.json` | Maps settings natively across every CLI (`claude --settings`, `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, staged `$CODEX_HOME/config.toml`, `OPENCODE_CONFIG`, Copilot `--config-dir` / `--additional-mcp-config`, `$GROK_HOME/settings.json`, `HERMES_CONFIG`). Also supports per-CLI `AGENT_<CLI>_SETTINGS_FILE` (such as `AGENT_GEMINI_SETTINGS_FILE`, `AGENT_CODEX_SETTINGS_FILE`, `AGENT_CLAUDE_SETTINGS_FILE`) and multi-CLI JSON envelopes. |
+| `AGENT_APPROVAL_MODE` & `AGENT_ALLOWED_TOOLS` | `full-auto` / `Bash,Edit,Write,Read` | Applies headless shell/tool permissions consistently across Claude, Gemini, Codex, Copilot, Grok, Muse, Qwen, and Kiro without vendor-specific flags. |
+| `AGENT_CLI_EXTRA_ARGS` | `--subagents` (or `AGENT_<CLI>_EXTRA_ARGS`) | Appends custom CLI flags to any harness. |
 | `AGENT_SANDBOX_WRITE_DIRS` | `/var/lib/my-engine` | Mounts additional host data directories read-write inside `bwrap` and OpenShell while keeping `/`, `/etc`, `/usr`, and secret paths read-only. |
 
 Managed runners also pre-create `<workspace>/.memory` and `<workspace>/.cli-scratch` owned by `agent` inside root-owned `/opt/<slug>` and bind `/run/systemd/resolve` read-only inside `bwrap` so VM DNS resolution continues to work.

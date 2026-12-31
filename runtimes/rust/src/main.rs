@@ -555,6 +555,12 @@ fn main() {
             let mut project_flag = String::new();
             let mut sched_flag = String::new();
             let mut alerts_flag = String::new();
+            let mut settings_flag = String::new();
+            let mut approval_mode_flag = String::new();
+            let mut allowed_tools_flag = String::new();
+            let mut extra_args_flag = String::new();
+            let mut timeout_flag = String::new();
+            let mut write_dirs_flag = String::new();
             let mut always_on = false;
             let mut no_sources = false;
             let mut no_alerts = false;
@@ -585,6 +591,30 @@ fn main() {
                     }
                     "--alerts" if i + 1 < args.len() => {
                         alerts_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--settings" if i + 1 < args.len() => {
+                        settings_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--approval-mode" if i + 1 < args.len() => {
+                        approval_mode_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--allowed-tools" if i + 1 < args.len() => {
+                        allowed_tools_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--extra-args" if i + 1 < args.len() => {
+                        extra_args_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--timeout" if i + 1 < args.len() => {
+                        timeout_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--write-dirs" if i + 1 < args.len() => {
+                        write_dirs_flag = args[i + 1].trim().to_string();
                         i += 2;
                     }
                     "--always-on" | "--no-schedule" => {
@@ -783,6 +813,24 @@ fn main() {
                 if strict_free {
                     entries.push(("AGENT_BILLING_FAILSAFE", "strict-free"));
                 }
+                if !settings_flag.is_empty() {
+                    entries.push(("AGENT_CLI_SETTINGS_FILE", &settings_flag));
+                }
+                if !approval_mode_flag.is_empty() {
+                    entries.push(("AGENT_APPROVAL_MODE", &approval_mode_flag));
+                }
+                if !allowed_tools_flag.is_empty() {
+                    entries.push(("AGENT_ALLOWED_TOOLS", &allowed_tools_flag));
+                }
+                if !extra_args_flag.is_empty() {
+                    entries.push(("AGENT_CLI_EXTRA_ARGS", &extra_args_flag));
+                }
+                if !timeout_flag.is_empty() {
+                    entries.push(("AGENT_WORKSPACE_TIMEOUT_MS", &timeout_flag));
+                }
+                if !write_dirs_flag.is_empty() {
+                    entries.push(("AGENT_SANDBOX_WRITE_DIRS", &write_dirs_flag));
+                }
                 upsert_config_entries_rust(Path::new("agent.config.env"), &entries);
                 if no_sources || no_alerts || alert_ch == "none" {
                     let conn_path = Path::new("agent").join("connectors.json");
@@ -856,6 +904,16 @@ fn main() {
                     }
                     "--alerts" if i + 1 < args.len() => {
                         alerts_flag = args[i + 1].trim().to_string();
+                        i += 2;
+                    }
+                    "--settings"
+                    | "--approval-mode"
+                    | "--allowed-tools"
+                    | "--extra-args"
+                    | "--timeout"
+                    | "--write-dirs"
+                        if i + 1 < args.len() =>
+                    {
                         i += 2;
                     }
                     "--always-on" | "--no-schedule" => {
